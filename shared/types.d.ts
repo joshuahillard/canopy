@@ -21,6 +21,7 @@ export interface CurrentTool {
 export interface Subagent {
   agent_id: string;
   agent_type: string | null;
+  /** agent_id of the dispatching subagent for crew, else the session key. */
   parent: string;
   prompt: string | null;
   description: string | null;
@@ -41,6 +42,8 @@ export interface PendingDispatch {
   prompt: string;
   description: string | null;
   reason: string | null;
+  /** agent_id of the subagent that dispatched this, or null when the session did. */
+  by: string | null;
 }
 
 export interface Session {

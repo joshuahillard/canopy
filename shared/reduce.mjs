@@ -54,6 +54,7 @@ function adoptPending(ses, sub) {
   sub.prompt = p.prompt;
   sub.description = p.description;
   sub.reason = p.reason;
+  sub.parent = p.by ?? ses.key;
 }
 
 function ensureSub(ses, ev, ts) {
@@ -116,7 +117,7 @@ export function reduce(state, ev) {
       ses.iterations += 1;
       ses.status = "working";
       ses.waiting_reason = null;
-      ses.ask = clip(ev.prompt, 300);
+      ses.ask = String(ev.prompt ?? "").trimStart().startsWith("<") ? "Continuing" : clip(ev.prompt, 300);
       ses.ask_at = ts;
       put(ses.trail, { ts, kind: "ask", text: ses.ask });
       break;
@@ -144,6 +145,7 @@ export function reduce(state, ev) {
           prompt: clip(prompt, 500),
           description: input?.description ?? null,
           reason: parseReason(prompt),
+          by: sub ? sub.agent_id : null,
         });
       }
       break;

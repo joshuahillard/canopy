@@ -1,6 +1,6 @@
 import { Check, Loader } from "lucide-react";
 import type { HookEvent as Event, Session, State } from "./shared";
-import { AgentCard } from "./AgentCard";
+import { FlowPanel } from "./FlowPanel";
 import { ActivityChart } from "./Charts";
 import { Button, PageHeader, Panel } from "./ui";
 
@@ -88,8 +88,6 @@ export function Overview({ state, events, range, onOpen }: Props) {
     0,
   );
 
-  const hosts = Array.from(new Set(live.map((s) => s.host))).sort();
-
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
@@ -118,39 +116,21 @@ export function Overview({ state, events, range, onOpen }: Props) {
 
       <section className="flex flex-col gap-4">
         <h2 className="nk-section-title">Agents</h2>
-        {hosts.length === 0 && (
+        {live.length === 0 && (
           <div className="text-sm text-text-3">No live sessions.</div>
         )}
-        <div className="flex flex-col gap-6">
-          {hosts.map((host) => {
-            const group = live.filter((s) => s.host === host);
-            const w = group.filter((s) => s.status === "working").length;
-            const q = group.filter((s) => s.status === "waiting").length;
-            return (
-              <section key={host} className="flex flex-col gap-2">
-                <div className="nk-group-label">
-                  {host} · {w} working · {q} waiting
-                </div>
-                <div
-                  className="grid gap-4"
-                  style={{
-                    gridTemplateColumns:
-                      "repeat(auto-fill, minmax(320px, 1fr))",
-                  }}
-                >
-                  {group.map((s) => (
-                    <AgentCard
-                      key={s.key}
-                      session={s}
-                      selected={false}
-                      hideHost
-                      onOpen={() => onOpen(s.key, "chat")}
-                    />
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+        <div className="flex flex-col gap-4">
+          {[...live]
+            .sort((a, b) => b.last_seen.localeCompare(a.last_seen) || b.started.localeCompare(a.started))
+            .map((s) => (
+              <FlowPanel
+                key={s.key}
+                session={s}
+                compact
+                onSelect={(k) => onOpen(k, "agents")}
+                onOpen={(k) => onOpen(k, "chat")}
+              />
+            ))}
         </div>
       </section>
     </div>

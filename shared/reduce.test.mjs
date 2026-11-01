@@ -215,3 +215,24 @@ test("fixture carries say and Notification events", () => {
   assert.ok(ses.trail.some((t) => t.kind === "message" && /permission/.test(t.text)));
   assert.equal(ses.waiting_reason, null);
 });
+
+test("system-notification prompts set ask to Continuing", () => {
+  const ses = run([
+    ev("UserPromptSubmit", { prompt: "real ask" }),
+    ev("UserPromptSubmit", { prompt: "  <task-notification>done</task-notification>" }),
+  ]).sessions["H:w"];
+  assert.equal(ses.ask, "Continuing");
+  assert.equal(ses.iterations, 2);
+  assert.equal(run([ev("UserPromptSubmit", { prompt: "real ask" })]).sessions["H:w"].ask, "real ask");
+});
+
+test("crew dispatched by a foreman parents to the foreman", () => {
+  const ses = run([
+    ev("PreToolUse", { tool_name: "Agent", tool_input: { subagent_type: "foreman", prompt: "p" } }),
+    ev("SubagentStart", { agent_id: "f1", agent_type: "foreman" }),
+    ev("PreToolUse", { agent_id: "f1", tool_name: "Agent", tool_input: { subagent_type: "foreman-builder", prompt: "q" } }),
+    ev("SubagentStart", { agent_id: "c1", agent_type: "foreman-builder" }),
+  ]).sessions["H:w"];
+  assert.equal(ses.subagents.f1.parent, "H:w");
+  assert.equal(ses.subagents.c1.parent, "f1");
+});

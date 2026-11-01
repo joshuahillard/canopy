@@ -26,7 +26,7 @@ function ago(ms: number) {
 
 interface Group { key: string; foremen: Subagent[]; crew: Subagent[] }
 
-// Subagent.parent is the session key, so crew tie to foremen only by sharing a session.
+// Subagent.parent is the dispatching subagent's agent_id for crew, else the session key; this grouping still pairs crew with foremen by session.
 function group(state: State | null): Group[] {
   if (!state) return [];
   return Object.values(state.sessions as Record<string, Session>).map((s) => {
