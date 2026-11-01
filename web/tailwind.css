@@ -1,36 +1,44 @@
 @import "tailwindcss" source("./src");
 
+@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-tight.woff2) format("woff2-variations"); }
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter.woff2) format("woff2-variations"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url(fonts/jetbrains-mono.woff2) format("woff2-variations"); }
+
 @theme {
-  --color-bg: #0f0f12;
-  --color-panel: #17171a;
-  --color-hover: #202024;
-  --color-faint: #6e6e76;
-  --color-muted: #a3a3ad;
-  --color-ink: #e8e8ec;
+  --color-bg: #0b0b0d;
+  --color-panel: #121215;
+  --color-line: #1e1e23;
+  --color-ink: #ededf0;
+  --color-dim: #9a9aa3;
+  /* The spec tone #5e5e68 measures 3.1:1 on the ground. This is the nearest tone that clears 4.5:1 on ground and panel. */
+  --color-faint: #7e7e89;
   --color-accent: #5b8def;
-  --color-accent-text: #8fb0f5;
-  --color-amber: #e3a948;
-  --font-sans: Inter, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --color-amber: #d9a441;
+  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-heading: "Inter Tight", "Inter", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --shadow-panel: 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
-html, body { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); }
-body {
-  min-height: 100vh;
-  background-image: radial-gradient(900px 500px at 12% -8%, rgba(91,141,239,.10), transparent 70%),
-                    radial-gradient(700px 420px at 100% 100%, rgba(91,141,239,.05), transparent 70%);
-  background-attachment: fixed;
+html, body { margin: 0; height: 100%; background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: 14px; }
+#root { height: 100%; }
+:root {
+  --panel: var(--color-panel); --hairline: var(--color-line); --text: var(--color-ink); --dim: var(--color-dim);
+  --faint: var(--color-faint); --accent: var(--color-accent); --amber: var(--color-amber);
+  --font-head: var(--font-heading); --font-ui: var(--font-sans);
 }
-.glass {
-  background: rgba(23,23,26,.72);
-  backdrop-filter: blur(14px) saturate(1.2);
-  border: 1px solid rgba(255,255,255,.07);
-  box-shadow: 0 10px 28px -14px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.04);
-}
-.glass-inner { background: rgba(32,32,36,.55); border: 1px solid rgba(255,255,255,.06); }
-:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-@keyframes pulse-dot { 0%,100% { opacity: 1; transform: scale(1);} 50% { opacity: .45; transform: scale(.8);} }
-.pulse-dot { animation: pulse-dot 1.6s ease-in-out infinite; }
-@keyframes dash { to { stroke-dashoffset: -24; } }
-.flow-dash { stroke-dasharray: 6 6; animation: dash 1s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .pulse-dot, .flow-dash { animation: none; } }
+@layer base { button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; } }
+:focus-visible { outline: 1px solid var(--color-accent); outline-offset: -1px; }
+.lane[data-sel] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 40%, transparent); }
+
+/* Subagent connector: hairline from the parent dot (x = 15px) down the stack, with a stub to each dot. */
+.lane.sub { position: relative; }
+.lane.sub::before { content: ""; position: absolute; left: 15px; top: 0; bottom: 0; width: 1px; background: var(--color-line); }
+.lane.sub::after { content: ""; position: absolute; left: 15px; top: 10px; width: 21px; height: 1px; background: var(--color-line); }
+li:last-child > .lane.sub::before { bottom: auto; height: 11px; }
+.lane.has-subs::after { content: ""; position: absolute; left: 15px; top: 16px; bottom: 0; width: 1px; background: var(--color-line); }
+.lane.has-subs { position: relative; }
+
+@keyframes pulse-once { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 100% { transform: scale(1); } }
+.pulse-once { animation: pulse-once 240ms cubic-bezier(0.16, 1, 0.3, 1) 1; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

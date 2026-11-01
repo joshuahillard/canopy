@@ -10,4 +10,8 @@ await build({
   define: { 'process.env.NODE_ENV': '"production"' },
 });
 await fs.copyFile('src/index.html', 'dist/index.html');
+await fs.mkdir('dist/fonts', { recursive: true });
+for (const f of ['inter-tight', 'inter', 'jetbrains-mono']) {
+  await fs.copyFile(`node_modules/@fontsource-variable/${f}/files/${f}-latin-wght-normal.woff2`, `dist/fonts/${f}.woff2`);
+}
 console.log('Built web/dist');

@@ -7,6 +7,13 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<!--
+THESIS: one living list of lanes, grouped by machine, where the row title is the Reason the agent exists and the only color on screen is the row that needs Josh. It refuses the dashboard default of cards, chips, tabs and stat tiles.
+OWN-WORLD: near-black ground (#0b0b0d), one panel tone (#121215), hairline dividers at 1px #1e1e23, text in three dims (#ededf0, #9a9aa3, #5e5e68 in the brief; #7e7e89 shipped so it reaches 4.5:1), one accent #5b8def used only for "waiting on you" and selection, one amber #d9a441 only for stale. Inter Tight for the three headings on screen (tight tracking -0.02em), Inter 14px body, JetBrains Mono 12.5px for commands, paths and times. No borders around things; separation by hairline and dimming. Shadows only on the inspector panel (offset 0 8px, blur 32px, 40% black).
+STORY: Josh glances and knows in two seconds who needs him, who is working where, and why each worker exists; he clicks a lane to read what it did; he drags the scrubber to see how the day went.
+FIRST VIEWPORT (1600x1000): top strip 48px: wordmark "Agent Watch" left in Inter Tight 15px, center "2 waiting on you" when nonzero in accent else "all working" in dim, right a mono clock and "Ctrl K". Below, two machine groups side by side (MAIN-PC left, STREAM-PC right), each a column of lanes. A lane is 44px tall: status dot (6px), title (Reason line or ask, Inter 14px), right side mono elapsed and tool count, below it a 12.5px mono line with the current tool summary. Subagent lanes indent 24px under their parent with a 1px vertical connector in #1e1e23 from the parent dot. Waiting lanes sort first and use the accent on dot and title. Ended sessions collapse into one dim row per machine: "3 ended today". Bottom strip 56px: the scrubber, a hairline track with hour ticks in mono, a handle, and a "Live" label at the right that lights accent when live. Right inspector 420px slides in on selection over the STREAM-PC column with the shadow.
+FORM: Lanes (Console minimap plus Linear list), user-pinned, so no concept roll. FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md.
+-->
 <div id="root"></div>
 <script src="app.js" defer></script>
 </body>

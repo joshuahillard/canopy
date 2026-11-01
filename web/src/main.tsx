@@ -1,91 +1,79 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { AnimatePresence, motion } from 'motion/react';
-import { Activity, GitFork, KanbanSquare, WifiOff, History } from 'lucide-react';
-import { Board } from './Board';
-import { Flow } from './Flow';
-import { Timeline } from './Timeline';
-import { NowProvider } from './ui';
+import { AnimatePresence } from 'motion/react';
+import { Inspector } from './Inspector';
+import { Palette } from './Palette';
+import { Scrubber } from './Scrubber';
+import { useAgentSounds } from './sound';
 import { useLive } from './useLive';
+import { Lanes, kindOf, laneOrder } from './Lanes';
+import type { Selection } from './Lanes';
 
-const VIEWS = [
-  { id: 'board', label: 'Board', Icon: KanbanSquare },
-  { id: 'timeline', label: 'Timeline', Icon: History },
-  { id: 'flow', label: 'Flow', Icon: GitFork },
-] as const;
-type ViewId = (typeof VIEWS)[number]['id'];
+const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 
-const params = new URLSearchParams(location.search);
-const MOCK = params.get('mock') === '1';
-const initialView = (VIEWS.find((v) => v.id === params.get('view'))?.id ?? 'board') as ViewId;
+const clockText = (ms: number) => new Date(ms).toLocaleTimeString([], { hour12: false });
 
 function App() {
-  const { state, connected } = useLive(MOCK, 4);
-  const [view, setView] = useState<ViewId>(initialView);
-  const [picked, setPicked] = useState<string | null>(params.get('session'));
-
-  const sessions = useMemo(
-    () => Object.values(state.sessions).sort((a, b) =>
-      Number(a.status === 'ended') - Number(b.status === 'ended') || Date.parse(b.last_seen) - Date.parse(a.last_seen)),
-    [state],
-  );
-  const live = sessions.filter((s) => s.status === 'working').length;
-  const selected = sessions.find((s) => s.key === picked) ?? sessions.find((s) => s.status === 'working') ?? sessions[0];
+  const { state, connected, live, range, t, setT, goLive } = useLive();
+  const [selected, setSelected] = useState<Selection>(null);
+  const [palette, setPalette] = useState(false);
+  const [wall, setWall] = useState(Date.now());
+  useAgentSounds(state, live);
 
   useEffect(() => {
-    const u = new URL(location.href);
-    u.searchParams.set('view', view);
-    history.replaceState(null, '', u);
-  }, [view]);
+    const id = setInterval(() => setWall(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const waiting = useMemo(
+    () => Object.values(state.sessions).filter((s) => kindOf(s) === 'waiting').length,
+    [state],
+  );
+  const session = selected ? state.sessions[selected.key] : undefined;
+
+  const close = useCallback(() => setSelected(null), []);
+  const openPalette = useCallback(() => setPalette(true), []);
+  const closePalette = useCallback(() => setPalette(false), []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (palette || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (e.key !== 'j' && e.key !== 'k') return;
+      const order = laneOrder(state);
+      if (!order.length) return;
+      const i = order.findIndex((o) => o.key === selected?.key && o.agentId === selected?.agentId);
+      const next = e.key === 'j' ? Math.min(order.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1);
+      setSelected(order[next]);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state, selected, palette]);
 
   return (
-    <NowProvider>
-      <header className="sticky top-0 z-10 border-b border-white/[0.06] bg-bg/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[1500px] items-center gap-5 px-5 py-3">
-          <div className="flex items-center gap-2">
-            <Activity size={18} className="text-accent" />
-            <h1 className="text-[15px] font-semibold tracking-tight">Agent Watch</h1>
-          </div>
-          <nav className="flex gap-1 rounded-xl bg-white/[0.04] p-1" aria-label="Views">
-            {VIEWS.map(({ id, label, Icon }) => (
-              <button key={id} onClick={() => setView(id)} aria-pressed={view === id}
-                className={`relative flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${view === id ? 'text-ink' : 'text-faint hover:text-muted'}`}>
-                {view === id && <motion.span layoutId="tab" className="absolute inset-0 rounded-lg bg-hover ring-1 ring-white/10" transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }} />}
-                <Icon size={14} className="relative" /><span className="relative">{label}</span>
-              </button>
-            ))}
-          </nav>
-          {view !== 'board' && sessions.length > 0 && (
-            <select aria-label="Session" value={selected?.key} onChange={(e) => setPicked(e.target.value)}
-              className="min-w-0 max-w-[340px] truncate rounded-lg border border-white/10 bg-panel px-2.5 py-1.5 text-[13px] text-ink">
-              {sessions.map((s) => (
-                <option key={s.key} value={s.key}>{s.host} / {s.project ?? s.session_id.slice(0, 8)} ({s.status})</option>
-              ))}
-            </select>
-          )}
-          <div className="ml-auto flex items-center gap-3 text-xs text-faint">
-            <span>{live} working</span>
-            <AnimatePresence>
-              {!connected && (
-                <motion.span initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }}
-                  className="flex items-center gap-1.5 rounded-full bg-amber/15 px-2.5 py-1 font-medium text-amber">
-                  <WifiOff size={12} /> disconnected
-                </motion.span>
-              )}
-            </AnimatePresence>
-            {MOCK && <span className="rounded-full bg-white/5 px-2.5 py-1 font-medium text-muted">mock</span>}
-          </div>
+    <div className="flex h-full flex-col">
+      <div aria-hidden className={`fixed inset-x-0 top-0 z-50 h-0.5 ${connected ? 'bg-transparent' : 'bg-amber'}`} />
+      <header className="grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-line px-3">
+        <h1 className="m-0 font-heading text-[15px] font-medium tracking-[-0.02em]">Agent Watch</h1>
+        <p className={`m-0 text-sm ${waiting ? 'text-accent' : 'text-dim'}`} aria-live="polite">
+          {waiting ? `${waiting} waiting on you` : 'all working'}
+        </p>
+        <div className="flex items-center justify-end gap-4 font-mono text-[12.5px] tabular-nums text-dim">
+          <span>{clockText(MOCK || !live ? t : wall)}</span>
+          <button type="button" onClick={openPalette} className="hidden text-faint transition-colors hover:text-ink md:block">Ctrl K</button>
         </div>
       </header>
-      <main className="mx-auto max-w-[1500px] px-5 py-6">
-        {sessions.length === 0 && view === 'board' && (
-          <p className="py-24 text-center text-sm text-faint">Waiting for the first hook event.</p>
-        )}
-        {view === 'board' && <Board state={state} />}
-        {view === 'timeline' && <Timeline session={selected} />}
-        {view === 'flow' && <Flow session={selected} />}
-      </main>
-    </NowProvider>
+      <Lanes state={state} selected={selected} onSelect={setSelected} at={MOCK || !live ? t : undefined} />
+      <footer className="shrink-0 border-t border-line">
+        <Scrubber range={range} t={t} live={live} onChange={setT} onLive={goLive} />
+      </footer>
+      <AnimatePresence>
+        {session && <Inspector key={`${selected!.key}/${selected!.agentId ?? ''}`} session={session} subagentId={selected!.agentId} onClose={close} />}
+      </AnimatePresence>
+      <Palette open={palette} sessions={state.sessions} onOpen={openPalette} onClose={closePalette}
+        onPick={(key, agentId) => { setSelected({ key, agentId }); setPalette(false); }} />
+    </div>
   );
 }
 
