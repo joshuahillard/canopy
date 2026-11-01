@@ -10,7 +10,6 @@ import { ModelsSection } from './settings/Models';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
 import { ShortcutsSection } from './settings/Shortcuts';
-import './settings/settings.css';
 
 export type TextSize = 'small' | 'default' | 'large';
 export interface AppSettings {

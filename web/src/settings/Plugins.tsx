@@ -32,7 +32,7 @@ export function PluginsSection() {
 
   const f = (s: string | undefined) => (s ?? '').toLowerCase().includes(q.toLowerCase());
   const inst = d?.installed.filter((p) => f(p.name) || f(p.description)) ?? [];
-  const avail = d?.available.filter((p) => f(p.name) || f(p.description)) ?? [];
+  const avail = (d?.available.filter((p) => f(p.name) || f(p.description)) ?? []).sort((a, b) => (b.installs ?? 0) - (a.installs ?? 0));
 
   return (
     <>
