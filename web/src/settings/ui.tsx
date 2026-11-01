@@ -1,0 +1,26 @@
+import type { ReactNode } from 'react';
+
+export const H = ({ children }: { children: ReactNode }) => <h3 className="text-[13px] font-semibold text-text">{children}</h3>;
+export const Hint = ({ children }: { children: ReactNode }) => <p className="text-[12px] text-text-2">{children}</p>;
+export const Field = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex flex-col gap-2"><H>{label}</H>{children}</div>
+);
+export const Row = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
+  <div className="st-row"><div className="min-w-0"><div className="text-[13px] text-text">{label}</div>{hint && <Hint>{hint}</Hint>}</div>{children}</div>
+);
+export function Switch({ on, label, busy, onChange }: { on: boolean; label: string; busy?: boolean; onChange: (v: boolean) => void }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={busy} className="st-sw" onClick={() => onChange(!on)} />;
+}
+
+export async function call<T>(url: string, method = 'GET', body?: unknown): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
+  try {
+    const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+    const text = await r.text();
+    let data: T | null = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* not json */ }
+    const error = r.ok ? undefined : ((data as { error?: string } | null)?.error ?? `Request failed (${r.status})`);
+    return { ok: r.ok, status: r.status, data, error };
+  } catch (e) {
+    return { ok: false, status: 0, data: null, error: e instanceof Error ? e.message : 'Network error' };
+  }
+}

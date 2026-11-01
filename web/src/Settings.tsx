@@ -1,38 +1,43 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { X } from 'lucide-react';
+import { Bot, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
 import { GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
+import { MODELS, PERMISSION_MODES } from './models';
+import { Field, Hint, Row } from './settings/ui';
+import { ModelsSection } from './settings/Models';
+import { McpSection } from './settings/Mcp';
+import { PluginsSection } from './settings/Plugins';
+import { ShortcutsSection } from './settings/Shortcuts';
+import './settings/settings.css';
 
 export type TextSize = 'small' | 'default' | 'large';
-export interface AppSettings { textSize: TextSize; sound: boolean; bindings: Overrides; sessions: { model: string; permissionMode: string; cwd: string } }
+export interface AppSettings {
+  textSize: TextSize; sound: boolean; bindings: Overrides;
+  sessions: { model: string; permissionMode: string; cwd: string };
+  accent?: string; density?: 'comfortable' | 'compact'; motion?: 'full' | 'reduced'; titleLines?: 1 | 2;
+}
 
 export const SETTINGS_KEY = 'agentwatch.settings';
 export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true, bindings: {}, sessions: { model: 'claude-opus-5-5', permissionMode: 'bypassPermissions', cwd: '' } };
 
-const MODELS = [
-  { value: 'claude-opus-5-5', label: 'Opus 5.5' },
-  { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
-  { value: 'claude-haiku-5-5', label: 'Haiku 5.5' },
-];
-const MODES = [
-  { value: 'bypassPermissions', label: 'Full access' },
-  { value: 'default', label: 'Ask me' },
-  { value: 'plan', label: 'Plan' },
+const ACCENTS = [
+  { name: 'Blue', fill: '#215ed7', text: '#6d91e6' },
+  { name: 'Violet', fill: '#6b46c8', text: '#a58ae6' },
+  { name: 'Teal', fill: '#1d8a8a', text: '#5fc4c4' },
+  { name: 'Green', fill: '#2c8a55', text: '#74c795' },
+  { name: 'Amber', fill: '#b57a1a', text: '#e0b266' },
+  { name: 'Rose', fill: '#c0405a', text: '#e98aa0' },
 ];
 const SIZES: { value: TextSize; label: string }[] = [
   { value: 'small', label: 'Small' },
   { value: 'default', label: 'Default' },
   { value: 'large', label: 'Large' },
 ];
-const SOUND = [
-  { value: 'off', label: 'Off' },
-  { value: 'on', label: 'On' },
-];
 const SCALE: Record<TextSize, number> = { small: 0.9, default: 1, large: 1.125 };
 
-const known = (list: { value: string }[], v: unknown, fallback: string) => (list.some((o) => o.value === v) ? (v as string) : fallback);
+const known = (ids: string[], v: unknown, fallback: string) => (ids.includes(v as string) ? (v as string) : fallback);
 
 export function readSettings(): AppSettings {
   try {
@@ -41,14 +46,14 @@ export function readSettings(): AppSettings {
     return {
       ...d,
       ...p,
-      textSize: known(SIZES, p.textSize, d.textSize) as TextSize,
+      textSize: known(SIZES.map((s) => s.value), p.textSize, d.textSize) as TextSize,
       sound: typeof p.sound === 'boolean' ? p.sound : d.sound,
       bindings: { ...p.bindings },
       sessions: {
         ...d.sessions,
         ...p.sessions,
-        model: known(MODELS, p.sessions?.model, d.sessions.model),
-        permissionMode: known(MODES, p.sessions?.permissionMode, d.sessions.permissionMode),
+        model: known(MODELS.map((m) => m.id), p.sessions?.model, d.sessions.model),
+        permissionMode: known(PERMISSION_MODES.map((m) => m.id), p.sessions?.permissionMode, d.sessions.permissionMode),
       },
     };
   } catch {
@@ -69,46 +74,90 @@ export function useSettings(): [AppSettings, (patch: Partial<AppSettings>) => vo
 }
 
 export function applyAppearance(s: AppSettings): void {
-  document.documentElement.style.zoom = String(SCALE[s.textSize]);
+  const root = document.documentElement;
+  root.style.zoom = String(SCALE[s.textSize]);
+  const a = ACCENTS.find((x) => x.fill === s.accent) ?? ACCENTS[0];
+  root.style.setProperty('--accent-fill', a.fill);
+  root.style.setProperty('--color-accent', a.fill);
+  root.style.setProperty('--accent-text', a.text);
+  root.style.setProperty('--color-accent-text', a.text);
+  root.style.setProperty('--focus-ring', a.text);
+  root.classList.toggle('nk-compact', s.density === 'compact');
+  root.classList.toggle('nk-reduce-motion', s.motion === 'reduced');
+  root.classList.toggle('nk-title-1', s.titleLines === 1);
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+type Section = 'appearance' | 'models' | 'mcp' | 'plugins' | 'shortcuts';
+const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
+  { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'models', label: 'Models', icon: Bot },
+  { id: 'mcp', label: 'MCP servers', icon: Plug },
+  { id: 'plugins', label: 'Plugins', icon: Puzzle },
+  { id: 'shortcuts', label: 'Shortcuts and sound', icon: Keyboard },
+];
+
+function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
+  const accent = settings.accent ?? ACCENTS[0].fill;
+  const set = (p: Partial<AppSettings>) => { onChange(p); applyAppearance({ ...settings, ...p }); };
   return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-[13px] text-text">{label}</span>
-      {children}
-    </div>
+    <>
+      <Field label="Accent color">
+        <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
+          {ACCENTS.map((a) => (
+            <button key={a.fill} type="button" role="radio" aria-checked={accent === a.fill} aria-label={a.name} title={a.name} className="st-swatch" style={{ background: a.fill }} onClick={() => set({ accent: a.fill })} />
+          ))}
+        </div>
+      </Field>
+      <Row label="Text size"><Segmented value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
+      <Row label="Density"><Segmented value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
+      <Row label="Motion"><Segmented value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
+      <Row label="Chat tile titles"><Segmented value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
+      <Hint>Changes apply right away.</Hint>
+    </>
+  );
+}
+
+function SoundBlock({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
+  return (
+    <Row label="Sound"><Segmented value={settings.sound ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onChange={(v) => onChange({ sound: v === 'on' })} /></Row>
   );
 }
 
 export function Settings({ open, onClose, settings, onChange }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void }) {
   const still = useReducedMotion();
-  const setSessions = (patch: Partial<AppSettings['sessions']>) => onChange({ sessions: { ...settings.sessions, ...patch } });
+  const [section, setSection] = useState<Section>('appearance');
+  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
+  const idx = SECTIONS.findIndex((s) => s.id === section);
+  const onKey = (e: KeyboardEvent) => {
+    const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const n = (idx + d + SECTIONS.length) % SECTIONS.length;
+    setSection(SECTIONS[n].id);
+    tabs.current[n]?.focus();
+  };
   return (
-    <GlassOverlay open={open} onClose={onClose} labelledBy="settings-title">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={still ? { duration: 0.01 } : leafFade}
-        className="flex w-[440px] max-w-full flex-col gap-3 p-6"
-      >
-        <div className="flex items-center justify-between">
-          <h2 id="settings-title" className="text-[15px] font-semibold text-text">Settings</h2>
-          <IconButton icon={X} label="Close settings" onClick={onClose} />
+    <GlassOverlay open={open} onClose={onClose} labelledBy="settings-title" className="st-shell">
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={still ? { duration: 0.01 } : leafFade} className="flex h-full w-full">
+        <div className="st-rail" role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onKey}>
+          <h2 id="settings-title" className="px-2 pb-3 text-[15px] font-semibold text-text">Settings</h2>
+          {SECTIONS.map(({ id, label, icon: Icon }, i) => (
+            <button key={id} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`st-tab-${id}`} aria-selected={section === id} aria-controls="st-panel" tabIndex={section === id ? 0 : -1} className="st-tab" onClick={() => setSection(id)}>
+              <Icon size={16} />{label}
+            </button>
+          ))}
         </div>
-        <Row label="Default model">
-          <Segmented value={settings.sessions.model} options={MODELS} onChange={(model) => setSessions({ model })} />
-        </Row>
-        <Row label="Default permissions">
-          <Segmented value={settings.sessions.permissionMode} options={MODES} onChange={(permissionMode) => setSessions({ permissionMode })} />
-        </Row>
-        <Row label="Text size">
-          <Segmented value={settings.textSize} options={SIZES} onChange={(textSize) => onChange({ textSize })} />
-        </Row>
-        <Row label="Sound">
-          <Segmented value={settings.sound ? 'on' : 'off'} options={SOUND} onChange={(v) => onChange({ sound: v === 'on' })} />
-        </Row>
-        <p className="text-[12px] text-text-2">New chats start with these.</p>
+        <div className="st-body" role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${section}`}>
+          <div className="flex items-center justify-between">
+            <h3 className="text-[15px] font-semibold text-text">{SECTIONS[idx].label}</h3>
+            <IconButton icon={X} label="Close settings" onClick={onClose} />
+          </div>
+          {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}
+          {section === 'models' && <ModelsSection settings={settings} onChange={onChange} />}
+          {section === 'mcp' && <McpSection />}
+          {section === 'plugins' && <PluginsSection />}
+          {section === 'shortcuts' && (<><SoundBlock settings={settings} onChange={onChange} /><ShortcutsSection settings={settings} onChange={onChange} /></>)}
+        </div>
       </motion.div>
     </GlassOverlay>
   );
