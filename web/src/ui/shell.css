@@ -1,0 +1,26 @@
+/* app shell: Nook sidebar, flat rows, hairline separation */
+.shell-nav { width: 232px; flex-shrink: 0; display: flex; flex-direction: column; background: var(--bg); border-right: 1px solid var(--border); padding: 14px 8px 12px; }
+.shell-brand { display: flex; align-items: center; gap: 8px; padding: 0 8px; height: 30px; margin-bottom: 12px; color: var(--text-2); }
+.shell-brand span { font-size: 13px; font-weight: 600; color: var(--text); }
+.shell-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.shell-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text-2); font-size: 14px; text-align: left; cursor: pointer; }
+.shell-row svg { color: var(--text-3); flex-shrink: 0; }
+.shell-row:hover { background: var(--hover); color: var(--text); }
+.shell-row[aria-current='page'] { background: var(--hover); color: var(--accent-text); }
+.shell-row[aria-current='page'] svg { color: var(--accent-text); }
+.shell-count { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--waiting); }
+.shell-section { margin-top: 20px; padding: 0 8px; }
+.shell-section-label { font-size: 12px; color: var(--text-3); margin-bottom: 6px; }
+.shell-host { display: flex; align-items: center; gap: 8px; height: 26px; font-size: 13px; color: var(--text); }
+.shell-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+.shell-host-counts { margin-left: auto; display: flex; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-3); }
+.shell-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 8px; }
+.shell-search { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-3); font-size: 12px; cursor: pointer; }
+.shell-search:hover { background: var(--hover); }
+.shell-search kbd { margin-left: auto; font: inherit; font-size: 11px; padding: 0 4px; border-radius: 4px; background: var(--hover); color: var(--text-3); }
+.shell-status { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-2); }
+.shell-status > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.shell-clock { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.shell-main { display: flex; flex-direction: column; flex: 1; min-width: 0; background: var(--surface); }
+.shell-content { flex: 1; min-height: 0; overflow-y: auto; padding: 24px 32px; }
+.shell-footer { flex-shrink: 0; background: var(--surface); border-top: 1px solid var(--border); }

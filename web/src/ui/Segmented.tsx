@@ -1,0 +1,42 @@
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import type { LucideIcon } from 'lucide-react';
+
+export interface SegmentedProps<T extends string> {
+  value: T;
+  options: { value: T; label: string; icon?: LucideIcon }[];
+  onChange: (v: T) => void;
+  className?: string;
+}
+
+export function Segmented<T extends string>({ value, options, onChange, className = '' }: SegmentedProps<T>) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const ready = useRef(false);
+  const [pill, setPill] = useState({ x: 0, w: 0 });
+  const idx = options.findIndex((o) => o.value === value);
+
+  useLayoutEffect(() => {
+    const b = refs.current[idx];
+    if (b) setPill({ x: b.offsetLeft, w: b.offsetWidth });
+    ready.current = true;
+  }, [idx, options]);
+
+  const onKey = (e: KeyboardEvent) => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const n = (idx + d + options.length) % options.length;
+    onChange(options[n].value);
+    refs.current[n]?.focus();
+  };
+
+  return (
+    <div role="radiogroup" onKeyDown={onKey} className={`nk-seg ${ready.current ? '' : 'is-static'} ${className}`}>
+      <span className="nk-seg-pill" style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} />
+      {options.map(({ value: v, label, icon: Icon }, i) => (
+        <button key={v} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={v === value} tabIndex={v === value ? 0 : -1} className={`nk-seg-item ${v === value ? 'is-active' : ''}`} onClick={() => onChange(v)}>
+          {Icon && <Icon size={14} />}{label}
+        </button>
+      ))}
+    </div>
+  );
+}

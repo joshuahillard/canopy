@@ -1,0 +1,34 @@
+.nk-toolbar { display: flex; align-items: center; gap: 4px; }
+
+.nk-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: var(--control-h); padding: 0 8px;
+  border: 1px solid transparent; border-radius: var(--radius-s);
+  font: inherit; font-size: 13px; line-height: 1; white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+}
+.nk-btn svg { flex: none; }
+.nk-btn:disabled { opacity: 0.5; cursor: default; }
+
+.nk-btn-default { background: var(--raised); border-color: var(--border); color: var(--text); }
+.nk-btn-default:hover:not(:disabled) { background: var(--hover); }
+
+.nk-btn-primary { background: var(--accent-fill); color: #fff; }
+.nk-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-fill), white 12%); }
+
+.nk-btn-ghost { background: transparent; color: var(--text-2); }
+.nk-btn-ghost:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+
+.nk-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: var(--icon-btn); height: var(--icon-btn); padding: 0;
+  border: 0; border-radius: var(--radius-s);
+  background: transparent; color: var(--text-3);
+  cursor: pointer;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+}
+.nk-icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.nk-icon-btn.is-active { background: var(--hover); color: var(--accent-text); }
+.nk-icon-btn:disabled { opacity: 0.5; cursor: default; }
+.nk-toolbar .nk-icon-btn { width: var(--control-h); height: var(--control-h); }

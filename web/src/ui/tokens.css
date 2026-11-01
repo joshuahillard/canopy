@@ -1,0 +1,65 @@
+/*
+ Agent Watch tokens, mapped from Library Nook (LibraryNookUI/src/nook.css, motion.css).
+
+ Nook variable                    | Value                          | Agent Watch token (CSS var / Tailwind color)
+ ---------------------------------|--------------------------------|---------------------------------------------
+ --nook-window-base               | #0b0b0c                        | --bg / bg
+ --nook-page                      | #111113                        | --surface / surface
+ --nook-raised                    | #18181b                        | --surface-2, --raised / surface-2, raised
+ --nook-hover                     | #202024                        | --hover / hover
+ --nook-hairline                  | rgba(255,255,255,0.08)         | --border / border
+ --nook-text                      | #ededef                        | --text / text
+ --nook-muted                     | #a0a0a8                        | --text-2 / text-2
+ --nook-faint                     | #6e6e76                        | --text-3 / text-3
+ --nook-accent                    | #215ed7                        | --accent-fill (fill only) / accent
+ --nook-accent-text               | #6d91e6                        | --accent-text / accent-text (use for text)
+ --nook-overlay-surface           | rgba(24,24,27,0.72)            | --overlay
+ --nook-overlay-filter            | blur(12px) saturate(140%)      | --overlay-filter
+ --nook-overlay-shadow            | 0 8px 24px rgba(0,0,0,0.24)    | --overlay-shadow
+ --nook-control-h (--input-height)| 24px                           | --control-h
+ icon button                      | 32px                           | --icon-btn
+ --nook-icon                      | 16px                           | --icon
+ --nook-radius-control (radius-s) | 6px                            | --radius-s
+ --nook-radius-card (radius-m)    | 8px                            | --radius-m
+ --nook-measure                   | 700px                          | --measure
+ --nook-space-1..6 (size-4)       | 4, 8, 12, 16, 24, 32px         | --space-1..6
+ --m-fast / --m-mid / --m-slow    | 150ms / 250ms / 350ms          | --dur-fast / --dur-base / --dur-slow
+ --m-ease                         | cubic-bezier(0.22,1,0.36,1)    | --ease-out
+
+ Status colors are soft, like Nook's color-mix(color 75%, white), not neon.
+*/
+@theme {
+  --color-bg: #0b0b0c; --color-surface: #111113; --color-surface-2: #18181b; --color-raised: #18181b; --color-hover: #202024;
+  --color-border: rgba(255,255,255,0.08);
+  --color-text: #ededef; --color-text-2: #a0a0a8; --color-text-3: #6e6e76;
+  --color-working: #7a9be6; --color-waiting: #d9ad5f; --color-done: #7cc096;
+  --color-idle: #8e8e96; --color-stale: #de8a84; --color-ended: #5f5f66;
+  --color-main: #a090d8; --color-stream: #6fb5bf;
+  --color-panel: #18181b; --color-line: rgba(255,255,255,0.08); --color-ink: #ededef; --color-dim: #a0a0a8; --color-faint: #6e6e76;
+  /* accent is the #215ed7 fill; use accent-text for text */
+  --color-accent: #215ed7; --color-accent-text: #6d91e6; --color-amber: #d9ad5f;
+  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-heading: var(--font-sans); --font-mono: var(--font-sans);
+  --radius-panel: 8px; --radius-inner: 6px;
+  --shadow-raised: 0 8px 24px rgba(0,0,0,0.24); --shadow-panel: none;
+}
+:root {
+  --bg: #0b0b0c; --surface: #111113; --surface-2: #18181b; --raised: #18181b; --hover: #202024; --border: rgba(255,255,255,0.08);
+  --text: #ededef; --text-2: #a0a0a8; --text-3: #6e6e76;
+  --working: #7a9be6; --waiting: #d9ad5f; --done: #7cc096; --idle: #8e8e96; --stale: #de8a84; --ended: #5f5f66;
+  --main: #a090d8; --stream: #6fb5bf;
+  --accent-fill: #215ed7; --accent-text: #6d91e6;
+  --overlay: rgba(24,24,27,0.72); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px rgba(0,0,0,0.24);
+  --control-h: 24px; --icon-btn: 32px; --icon: 16px; --radius-s: 6px; --radius-m: 8px;
+  --radius: 8px; --radius-sm: 6px; --radius-pill: 999px; --shadow: 0 8px 24px rgba(0,0,0,0.24);
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms; --dur-base: 250ms; --dur-slow: 350ms;
+  --ease: 150ms cubic-bezier(0.22, 1, 0.36, 1); --measure: 700px;
+  --panel: var(--raised); --hairline: var(--border); --dim: var(--text-2); --faint: var(--text-3);
+  --accent: var(--accent-text); --amber: var(--waiting);
+  --font-head: var(--font-sans); --font-ui: var(--font-sans);
+}
+.glass { background: var(--overlay); -webkit-backdrop-filter: var(--overlay-filter); backdrop-filter: var(--overlay-filter); box-shadow: var(--overlay-shadow); border: 1px solid var(--border); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: var(--raised); } }
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }

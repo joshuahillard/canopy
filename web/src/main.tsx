@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BarChart3, Clock, LayoutDashboard, MessageSquare, Users } from 'lucide-react';
+import { Activity, BarChart3, Clock, LayoutDashboard, MessageSquare, Search, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Agents } from './Agents';
 import { Chat } from './Chat';
@@ -9,6 +9,7 @@ import { Overview } from './Overview';
 import { Palette } from './Palette';
 import { Scrubber } from './Scrubber';
 import { Timeline } from './Timeline';
+import { PageHeader } from './ui';
 import { useAgentSounds } from './sound';
 import { useLive } from './useLive';
 import type { Session } from './shared';
@@ -94,64 +95,54 @@ function App() {
 
   return (
     <div className="flex h-full">
-      <nav aria-label="Primary" className="flex w-[220px] shrink-0 flex-col border-r border-border bg-surface px-3 py-5">
-        <div className="mb-6 flex items-center gap-2 px-2">
-          <Activity size={20} className="text-working" />
-          <span className="text-base font-semibold">Agent Watch</span>
+      <nav aria-label="Primary" className="shell-nav">
+        <div className="shell-brand">
+          <Activity size={16} />
+          <span>Agent Watch</span>
         </div>
-        <ul className="m-0 flex list-none flex-col gap-1 p-0">
-          {NAV.map(({ id, label, icon: Icon }) => {
-            const active = id === view;
-            return (
-              <li key={id}>
-                <button type="button" onClick={() => setView(id)} aria-current={active ? 'page' : undefined}
-                  className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors duration-[180ms] ${active ? 'bg-surface-2 font-medium text-text' : 'text-text-2 hover:bg-surface-2 hover:text-text'}`}>
-                  <Icon size={16} />{label}
-                  {id === 'overview' && waitingTotal > 0 && (
-                    <span className="ml-auto rounded-full bg-waiting/15 px-2 text-xs font-medium text-waiting">{waitingTotal}</span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
+        <ul className="shell-list">
+          {NAV.map(({ id, label, icon: Icon }) => (
+            <li key={id}>
+              <button type="button" onClick={() => setView(id)} aria-current={id === view ? 'page' : undefined} className="shell-row">
+                <Icon size={16} />{label}
+                {id === 'overview' && waitingTotal > 0 && <span className="shell-count">{waitingTotal}</span>}
+              </button>
+            </li>
+          ))}
         </ul>
-        <div className="mt-6 px-2">
-          <div className="label mb-2 uppercase tracking-wide">Machines</div>
-          <ul className="m-0 flex list-none flex-col gap-3 p-0">
+        <div className="shell-section">
+          <div className="shell-section-label">Machines</div>
+          <ul className="shell-list">
             {MACHINES.map((m) => (
-              <li key={m.host} className="flex items-center gap-2 text-[13px]">
-                <span className="h-2 w-2 rounded-full" style={{ background: m.color }} />
-                <span className="text-text">{m.host}</span>
-                <span className="ml-auto flex gap-2 text-xs text-text-2">
-                  <span className="text-working" title="working">{counts[m.host].working}</span>
-                  <span className={counts[m.host].waiting ? 'text-waiting' : 'text-text-3'} title="waiting">{counts[m.host].waiting}</span>
+              <li key={m.host} className="shell-host">
+                <span className="shell-dot" style={{ background: m.color }} />
+                <span>{m.host}</span>
+                <span className="shell-host-counts">
+                  <span className={counts[m.host].working ? 'text-working' : ''} title="working">{counts[m.host].working}</span>
+                  <span className={counts[m.host].waiting ? 'text-waiting' : ''} title="waiting">{counts[m.host].waiting}</span>
                 </span>
               </li>
             ))}
           </ul>
-          <div className="label mt-2 flex justify-end gap-2"><span>working</span><span>waiting</span></div>
         </div>
-        <div className="mt-auto flex flex-col gap-3 px-2">
-          <button type="button" onClick={openPalette} className="flex items-center justify-between rounded-lg border border-border px-3 py-2 text-[13px] text-text-2 transition-colors duration-[180ms] hover:bg-surface-2">
-            Search sessions <kbd className="text-xs text-text-3">Ctrl K</kbd>
+        <div className="shell-foot">
+          <button type="button" onClick={openPalette} className="shell-search">
+            <Search size={14} />Search <kbd>Ctrl K</kbd>
           </button>
-          <div className="flex items-center justify-between">
-            <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${connected ? 'bg-done/15 text-done' : 'bg-stale/15 text-stale'}`}>
-              <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-done' : 'bg-stale'}`} />
+          <div className="shell-status">
+            <span>
+              <span className="shell-dot" style={{ background: connected ? 'var(--done)' : 'var(--stale)' }} />
               {connected ? 'Live' : 'Disconnected'}
             </span>
-            <span className="text-[13px] tabular-nums text-text-2">{clockText(clock)}</span>
+            <span className="shell-clock">{clockText(clock)}</span>
           </div>
         </div>
       </nav>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <main className="min-h-0 flex-1 overflow-y-auto p-8">
+      <div className="shell-main">
+        <main className="shell-content">
           <div className="mx-auto max-w-[1400px]">
-            <header className="mb-6">
-              <h1 className="page-title">{nav.label}</h1>
-              <p className="page-sub">{view === 'chat' && session ? `${session.project ?? session.session_id}` : nav.sub}</p>
-            </header>
+            <PageHeader title={nav.label} subtitle={view === 'chat' && session ? `${session.project ?? session.session_id}` : nav.sub} />
             <div key={view} className="enter">
               {view === 'overview' && <Overview state={state} events={events} range={range} onOpen={open} />}
               {view === 'agents' && <Agents state={state} selected={effectiveKey} onSelect={select} onOpen={(k) => open(k, 'chat')} />}
@@ -162,7 +153,7 @@ function App() {
           </div>
         </main>
         {view !== 'timeline' && (
-          <footer className="shrink-0 border-t border-border bg-surface">
+          <footer className="shell-footer">
             <Scrubber range={range} t={t} live={live} onChange={setT} onLive={goLive} />
           </footer>
         )}
