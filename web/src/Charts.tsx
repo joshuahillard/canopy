@@ -103,3 +103,72 @@ export function ToolMix({ events, limit = 6 }: { events: Ev[] | null; limit?: nu
     </div>
   );
 }
+
+export interface HomeBucket { t: number; 'MAIN-PC': number; 'STREAM-PC': number }
+
+/** Sums one-minute buckets into `size`-minute buckets. */
+function rebucket(data: HomeBucket[], size: number): HomeBucket[] {
+  const out: HomeBucket[] = [];
+  for (let i = 0; i < data.length; i += size) {
+    const g = data.slice(i, i + size);
+    out.push({ t: g[0].t, 'MAIN-PC': g.reduce((a, x) => a + x['MAIN-PC'], 0), 'STREAM-PC': g.reduce((a, x) => a + x['STREAM-PC'], 0) });
+  }
+  return out;
+}
+
+/** Two-host area chart for Home. 2-minute buckets, 2px lines, soft gradient fills, glass tooltip, no animation on updates. */
+export function HostActivityChart({ data, height = 300 }: { data: HomeBucket[]; height?: number }) {
+  const d = rebucket(data, 2);
+  const sum = (h: 'MAIN-PC' | 'STREAM-PC') => data.reduce((a, x) => a + x[h], 0);
+  const label = `Activity, last 2 hours: MAIN-PC ${sum('MAIN-PC')} events, STREAM-PC ${sum('STREAM-PC')}`;
+  const step = 20 * 60_000;
+  const ticks: number[] = [];
+  if (d.length) for (let t = Math.ceil(d[0].t / step) * step; t <= d[d.length - 1].t; t += step) ticks.push(t);
+  return (
+    <div role="img" aria-label={label}>
+      <ResponsiveContainer width="100%" height={height}>
+        <AreaChart data={d} accessibilityLayer={false} tabIndex={-1} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
+          <defs>
+            <linearGradient id="hmMain" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--main)" stopOpacity={0.35} /><stop offset="100%" stopColor="var(--main)" stopOpacity={0} /></linearGradient>
+            <linearGradient id="hmStream" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--stream)" stopOpacity={0.35} /><stop offset="100%" stopColor="var(--stream)" stopOpacity={0} /></linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.6} />
+          <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={hhmm} tick={TICK} axisLine={false} tickLine={false} />
+          <YAxis allowDecimals={false} tickCount={3} tick={TICK} axisLine={false} tickLine={false} width={40} />
+          <Tooltip labelFormatter={(v) => hhmm(Number(v))} contentStyle={TOOLTIP} labelStyle={{ color: 'var(--text-2)', fontSize: 11 }}
+            itemStyle={{ color: 'var(--text)', padding: 0 }} cursor={{ stroke: 'var(--border)' }} />
+          <Area type="monotone" dataKey="MAIN-PC" stroke="var(--main)" strokeWidth={2} fill="url(#hmMain)" isAnimationActive={false} />
+          <Area type="monotone" dataKey="STREAM-PC" stroke="var(--stream)" strokeWidth={2} fill="url(#hmStream)" isAnimationActive={false} />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+/** Thin right-aligned bars: 6px wide, 4px gap, rounded tops, last 8 samples, scaled to the max. */
+export function ThinBars({ values, color, width = 96, height = 44 }: { values: number[]; color: string; width?: number; height?: number }) {
+  const v = values.slice(-8), max = Math.max(...v, 1), bw = 6, gap = 4;
+  const x0 = width - (v.length * bw + (v.length - 1) * gap);
+  return (
+    <svg className="hm-spark" width={width} height={height} aria-hidden>
+      {v.map((x, i) => { const h = Math.max(4, (x / max) * height); return <rect key={i} x={x0 + i * (bw + gap)} y={height - h} width={bw} height={h} rx={2} fill={color} />; })}
+    </svg>
+  );
+}
+
+/** Small tile chart from a rolling history. Draws nothing under 2 samples. */
+export function TrendChart({ values, color, kind, width = 96, height = 44 }: { values: number[]; color: string; kind: 'area' | 'line' | 'bars'; width?: number; height?: number }) {
+  if (values.length < 2) return null;
+  const max = Math.max(...values, 1), min = kind === 'bars' ? 0 : Math.min(...values);
+  const span = Math.max(max - min, 1e-9), pad = 2;
+  if (kind === 'bars') return <ThinBars values={values} color={color} width={width} height={height} />;
+  const pts = values.map((x, i) => [pad + (i * (width - 2 * pad)) / (values.length - 1), height - pad - ((x - min) / span) * (height - 2 * pad - 4) - 2] as const);
+  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const fill = `M${pts[0][0].toFixed(1)},${height} L${line.replace(/ /g, ' L')} L${pts[pts.length - 1][0].toFixed(1)},${height} Z`;
+  return (
+    <svg className="hm-spark" width={width} height={height} aria-hidden>
+      <path d={fill} fill={color} fillOpacity={kind === 'area' ? 0.22 : 0.1} />
+      <polyline points={line} fill="none" stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
