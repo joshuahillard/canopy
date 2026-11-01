@@ -12,7 +12,7 @@ const listen = (s) => new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.addr
 const close = async (s) => { s.closeClients(); s.closeAllConnections(); await new Promise((r) => s.close(r)); await s.sessions.shutdown(); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function setup() {
+async function setup(env = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-sess-"));
   const dataDir = path.join(root, "data");
   const sessionsDir = path.join(root, "sessions");
@@ -20,7 +20,7 @@ async function setup() {
   fs.mkdirSync(cwd);
   const argvFile = path.join(root, "argv.json");
   const start = async (dir = sessionsDir) => {
-    const server = createServer({ dataDir, sessionsDir: dir, claudeCommand: [process.execPath, FAKE], claudeEnv: { FAKE_CLAUDE_ARGV_FILE: argvFile } });
+    const server = createServer({ dataDir, sessionsDir: dir, claudeCommand: [process.execPath, FAKE], claudeEnv: { FAKE_CLAUDE_ARGV_FILE: argvFile, ...env } });
     const port = await listen(server);
     return { server, port };
   };
@@ -79,7 +79,7 @@ test("full flow over HTTP and WebSocket with permission", async () => {
   const t = await setup();
   const call = t.api(t.port);
   try {
-    const created = await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "run a tool", model: "m1" });
+    const created = await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "run a tool", model: "claude-opus-5-5" });
     assert.equal(created.status, 201);
     const id = created.body.id;
     const w = openWs(t.port, id);
@@ -97,7 +97,7 @@ test("full flow over HTTP and WebSocket with permission", async () => {
     const result = await w.waitFor((e) => e.type === "result");
     assert.equal(result.costUsd, 0.0123);
     assert.equal(result.total_cost_usd, 0.0123);
-    assert.equal(result.model, "m1");
+    assert.equal(result.model, "claude-opus-5-5");
     assert.deepEqual(result.usage, { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 });
     await waitStatus(call, id, "idle");
 
@@ -105,7 +105,7 @@ test("full flow over HTTP and WebSocket with permission", async () => {
     assert.ok(joined.includes("--permission-prompt-tool stdio"));
     assert.ok(joined.includes("--include-partial-messages"));
     assert.ok(joined.includes("--permission-mode default"));
-    assert.ok(joined.includes("--model m1"));
+    assert.ok(joined.includes("--model claude-opus-5-5"));
     w.ws.close();
   } finally {
     await cleanup(t, t.server);
@@ -370,6 +370,85 @@ test("PATCH during a running turn preserves that turn and resumes queued turns w
     assert.equal(spawns[1][spawns[1].indexOf("--permission-mode") + 1], "bypassPermissions");
     assert.equal(spawns[1][spawns[1].indexOf("--resume") + 1], first.claudeSessionId);
     w.ws.close();
+  } finally {
+    await cleanup(t, t.server);
+  }
+});
+
+for (const [name, env] of [
+  ["exit 1 on EOF", { FAKE_CLAUDE_EOF_EXIT_CODE: "1" }],
+  ["linger after EOF", { FAKE_CLAUDE_LINGER_ON_EOF: "1" }],
+  ["no Claude session ID", { FAKE_CLAUDE_OMIT_SESSION_ID: "1" }],
+]) {
+  test(`settings restart preserves every queued turn: ${name}`, async () => {
+    const t = await setup(env);
+    const call = t.api(t.port);
+    try {
+      const id = (await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "use a tool" })).body.id;
+      const w = openWs(t.port, id);
+      await w.opened;
+      const permission = await w.waitFor((e) => e.type === "permission_request");
+      const original = (await call("GET", `/api/sessions/${id}`)).body.session;
+      assert.equal((await call("PATCH", `/api/sessions/${id}`, { model: "claude-haiku-5-5", mode: "plan" })).status, 200);
+      for (const text of ["next turn", "last turn"]) {
+        const sent = await call("POST", `/api/sessions/${id}/send`, { text });
+        assert.equal(sent.status, 202);
+        assert.equal(sent.body.queued, true);
+      }
+      await call("POST", `/api/sessions/${id}/permission`, { requestId: permission.requestId, allow: true });
+      const first = await w.waitFor((e) => e.type === "result");
+      const second = await w.waitFor((e) => e.type === "result" && e.seq > first.seq);
+      const third = await w.waitFor((e) => e.type === "result" && e.seq > second.seq);
+      assert.equal(second.model, "claude-haiku-5-5");
+      assert.equal(third.model, "claude-haiku-5-5");
+      const session = await waitStatus(call, id, "idle");
+      assert.equal(session.queued, 0);
+      assert.deepEqual(w.events.filter((e) => e.type === "user").map((e) => e.text), ["use a tool", "next turn", "last turn"]);
+      assert.deepEqual(w.events.filter((e) => e.type === "assistant_text").map((e) => e.text), ["Echo: use a tool", "Echo: next turn", "Echo: last turn"]);
+      assert.equal(w.events.some((e) => e.type === "end" || e.type === "error"), false);
+      const spawns = fs.readFileSync(t.argvFile + ".jsonl", "utf8").trim().split("\n").map(JSON.parse);
+      assert.equal(spawns.length, 2);
+      assert.equal(spawns[1][spawns[1].indexOf("--model") + 1], "claude-haiku-5-5");
+      assert.equal(spawns[1][spawns[1].indexOf("--permission-mode") + 1], "plan");
+      if (env.FAKE_CLAUDE_OMIT_SESSION_ID) {
+        assert.equal(original.claudeSessionId, null);
+        assert.equal(spawns[1].includes("--resume"), false);
+        assert.match(session.note, /new conversation.*session ID/i);
+        const saved = JSON.parse(fs.readFileSync(path.join(t.sessionsDir, `${id}.json`), "utf8"));
+        assert.equal(saved.note, session.note);
+      } else {
+        assert.ok(original.claudeSessionId);
+        assert.equal(spawns[1][spawns[1].indexOf("--resume") + 1], original.claudeSessionId);
+      }
+      w.ws.close();
+    } finally {
+      await cleanup(t, t.server);
+    }
+  });
+}
+
+test("create validates the same model and mode choices as PATCH", async () => {
+  const t = await setup();
+  const call = t.api(t.port);
+  try {
+    for (const settings of [
+      ...["opus", "claude-opus-5-5 ", "", null, 42, [], {}].map((model) => ({ model })),
+      ...["acceptEdits", "bypass", "", null, 42, [], {}].map((mode) => ({ mode })),
+    ]) {
+      assert.equal((await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "hello", ...settings })).status, 400, JSON.stringify(settings));
+    }
+    assert.equal((await call("GET", "/api/sessions")).body.sessions.length, 0);
+    assert.equal(fs.existsSync(t.argvFile), false);
+    for (const [model, mode] of [
+      [undefined, undefined],
+      ["claude-opus-5-5", "bypassPermissions"],
+      ["claude-sonnet-5-5", "default"],
+      ["claude-haiku-5-5", "plan"],
+    ]) {
+      const created = await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "hello", model, mode });
+      assert.equal(created.status, 201);
+      await waitStatus(call, created.body.id, "idle");
+    }
   } finally {
     await cleanup(t, t.server);
   }

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, MODES, MODELS, SESSION_MODES,
+  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, MODELS, SESSION_MODES,
 } from "./claudeAdapter.mjs";
 
 const LIVE = new Set(["starting", "running", "waiting", "idle"]);
@@ -148,13 +148,17 @@ export function createSessionManager({ dir, command, env } = {}) {
       finished = true;
       if (s.stdoutBuf.trim()) onLine(s, s.stdoutBuf);
       s.stdoutBuf = "";
-      if (code !== 0 && !s.stopping && s.stderrTail) emit(s, { type: "error", message: s.stderrTail });
+      const restart = s.restarting && !s.stopping && !s.removed;
+      if (code !== 0 && !s.stopping && !restart && s.stderrTail) emit(s, { type: "error", message: s.stderrTail });
       s.pending.clear();
       if (s.child === child) s.child = null;
-      const restart = s.restarting && !s.stopping && !s.removed && code === 0;
       s.restarting = false;
       if (restart) {
         done();
+        if (!s.meta.claudeSessionId) {
+          s.meta.note = "started a new conversation after settings change because no Claude session ID was available";
+          save(s);
+        }
         spawnChild(s, s.meta.claudeSessionId);
         const next = s.queue.shift();
         if (next !== undefined && alive(s)) sendTurn(s, next);
@@ -191,7 +195,7 @@ export function createSessionManager({ dir, command, env } = {}) {
       s.queue.unshift(text);
       s.restarting = true;
       setStatus(s, "starting", true);
-      s.child.stdin.end();
+      endInput(s);
       return;
     }
     if (!write(s, userMessage(text))) {
@@ -208,18 +212,22 @@ export function createSessionManager({ dir, command, env } = {}) {
     return s;
   }
 
+  function endInput(s, force = false) {
+    const child = s.child;
+    try { child.stdin.end(); } catch { /* already closed */ }
+    if (force) { child.kill(); return; }
+    const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill(); }, 1500);
+    s.exited.then(() => clearTimeout(timer));
+  }
+
   function halt(s, force) {
     s.queue = [];
     s.pending.clear();
     s.stopping = true;
     s.restarting = false;
     if (!alive(s)) return;
-    const child = s.child;
     write(s, controlRequest(`stop-${++ctl}`, { subtype: "interrupt" }));
-    try { child.stdin.end(); } catch { /* already closed */ }
-    if (force) { child.kill(); return; }
-    const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill(); }, 1500);
-    s.exited.then(() => clearTimeout(timer));
+    endInput(s, force);
   }
 
   for (const file of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
@@ -240,7 +248,8 @@ export function createSessionManager({ dir, command, env } = {}) {
     create({ cwd, model, mode = "default", prompt, title } = {}) {
       if (typeof cwd !== "string" || !cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw fail(400, "cwd must be an existing directory");
       if (typeof prompt !== "string" || !prompt.trim()) throw fail(400, "prompt is required");
-      if (!MODES.includes(mode)) throw fail(400, "invalid mode");
+      if (model !== undefined && !MODELS.includes(model)) throw fail(400, "invalid model");
+      if (!SESSION_MODES.includes(mode)) throw fail(400, "invalid mode");
       const now = new Date().toISOString();
       const s = newState({
         id: randomUUID(), cwd, model: model || null, mode,

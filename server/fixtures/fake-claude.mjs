@@ -8,8 +8,10 @@ if (process.env.FAKE_CLAUDE_ARGV_FILE) {
   fs.appendFileSync(process.env.FAKE_CLAUDE_ARGV_FILE + ".jsonl", JSON.stringify(argv) + "\n");
 }
 const after = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : null);
-const sessionId = after("--resume") ?? `fake-${crypto.randomUUID()}`;
+const sessionId = process.env.FAKE_CLAUDE_OMIT_SESSION_ID === "1" ? undefined : after("--resume") ?? `fake-${crypto.randomUUID()}`;
 const model = after("--model") ?? "fake-model";
+const eofExitCode = Number(process.env.FAKE_CLAUDE_EOF_EXIT_CODE || 0);
+const lingerOnEof = process.env.FAKE_CLAUDE_LINGER_ON_EOF === "1";
 
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -68,7 +70,7 @@ async function pump() {
     turn = null;
   }
   running = false;
-  if (ended) process.exit(0);
+  if (ended && !lingerOnEof) process.exit(eofExitCode);
 }
 
 function handle(rec) {
@@ -100,5 +102,6 @@ rl.on("line", (line) => {
 });
 rl.on("close", () => {
   ended = true;
-  if (!running) process.exit(0);
+  if (lingerOnEof) setInterval(() => {}, 1000);
+  else if (!running) process.exit(eofExitCode);
 });
