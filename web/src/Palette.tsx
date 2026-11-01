@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { leafIn } from './ui/motion';
 import { GlassOverlay } from './ui/GlassOverlay';
 import type { Session } from './shared';
 import { cleanTitle } from './sessions';
+import { formatKeys } from './shortcuts';
 import { statusColor, type Status } from './StatusBadge';
+
+interface Row { cmd?: PaletteCommand; item?: Item }
 
 interface Item {
   sessionKey: string;
@@ -14,8 +19,8 @@ interface Item {
   status?: Status;
 }
 
-function buildItems(sessions: Session[] | Record<string, Session>): Item[] {
-  const list = Array.isArray(sessions) ? sessions : Object.values(sessions ?? {});
+function buildItems(sessions: Record<string, Session>): Item[] {
+  const list = Object.values(sessions ?? {});
   const sorted = [...list].sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen));
   const items: Item[] = [];
   for (const s of sorted) {
@@ -42,39 +47,26 @@ function buildItems(sessions: Session[] | Record<string, Session>): Item[] {
   return items;
 }
 
-/**
- * Ctrl+K / Cmd+K toggles: closes when open, otherwise calls onOpen (main.tsx may also bind it itself).
- * onPick receives the session key and, for a subagent row, its agent_id.
- */
+export interface PaletteCommand { id: string; label: string; keys?: string; run: () => void }
+
 export function Palette({
   open,
   sessions,
   onPick,
   onClose,
-  onOpen,
+  commands,
 }: {
   open: boolean;
-  sessions: Session[] | Record<string, Session>;
+  sessions: Record<string, Session>;
   onPick: (sessionKey: string, subagentId?: string) => void;
   onClose: () => void;
-  onOpen?: () => void;
+  commands: PaletteCommand[];
 }) {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-
-  useEffect(() => {
-    const h = (ev: KeyboardEvent) => {
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
-        ev.preventDefault();
-        if (open) onClose();
-        else onOpen?.();
-      }
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [open, onClose, onOpen]);
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     if (open) {
@@ -85,19 +77,30 @@ export function Palette({
   }, [open]);
 
   const all = useMemo(() => buildItems(sessions), [sessions]);
-  const shown = useMemo(() => {
+  const shown = useMemo<Row[]>(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    return all.filter((it) => terms.every((t) => it.hay.includes(t) || it.title.toLowerCase().includes(t))).slice(0, 50);
-  }, [all, q]);
+    const cmds: Row[] = commands
+      .filter((c) => terms.every((t) => c.label.toLowerCase().includes(t)))
+      .map((c) => ({ cmd: c }));
+    const chats: Row[] = all
+      .filter((it) => terms.every((t) => it.hay.includes(t) || it.title.toLowerCase().includes(t)))
+      .map((item) => ({ item }));
+    return [...cmds, ...chats].slice(0, 50);
+  }, [all, commands, q]);
 
   useEffect(() => setIdx(0), [q]);
   useEffect(() => {
     listRef.current?.children[idx]?.scrollIntoView({ block: 'nearest' });
   }, [idx]);
 
-  const pick = (it: Item) => {
-    onPick(it.sessionKey, it.subagentId);
-    onClose();
+  const pick = (r: Row) => {
+    if (r.cmd) {
+      onClose();
+      r.cmd.run();
+    } else if (r.item) {
+      onPick(r.item.sessionKey, r.item.subagentId);
+      onClose();
+    }
   };
 
   const onKey = (ev: React.KeyboardEvent) => {
@@ -115,7 +118,7 @@ export function Palette({
   };
 
   return (
-    <GlassOverlay open={open} onClose={onClose} label="Search sessions">
+    <GlassOverlay open={open} onClose={onClose} label="Command palette">
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3.5">
         <Search size={16} className="shrink-0 text-text-3" aria-hidden />
         <input
@@ -123,9 +126,9 @@ export function Palette({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Jump to an agent by project, host, reason or ask"
+          placeholder="Run a command or jump to a chat or agent"
           role="combobox"
-          aria-label="Search sessions"
+          aria-label="Command palette"
           aria-expanded="true"
           aria-controls="palette-list"
           aria-autocomplete="list"
@@ -134,34 +137,50 @@ export function Palette({
           className="w-full bg-transparent text-[15px] text-text outline-none focus-visible:underline focus-visible:decoration-[var(--focus-ring)] focus-visible:underline-offset-4 placeholder:text-text-3"
         />
       </div>
-      <ul ref={listRef} id="palette-list" role="listbox" aria-label="Sessions" className="max-h-[50vh] overflow-y-auto p-1">
+      <ul ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto p-1">
         {shown.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">No agent matches this search.</li>}
-        {shown.map((it, i) => (
-          <li
-            key={`${it.sessionKey}/${it.subagentId ?? ''}`}
-            id={`palette-opt-${i}`}
-            role="option"
-            aria-selected={i === idx}
-            onMouseMove={() => setIdx(i)}
-            onClick={() => pick(it)}
-            className={`min-h-[30px] cursor-pointer rounded-[var(--radius-s)] px-3 py-1.5 ${i === idx ? 'bg-hover' : ''}`}
-          >
-            <div className="flex items-center gap-2 text-[14px] text-text">
-              {it.status && (
+        {shown.map((r, i) => {
+          const it = r.item;
+          const key = r.cmd ? `cmd/${r.cmd.id}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
+          return (
+            <motion.li
+              key={key}
+              id={`palette-opt-${i}`}
+              role="option"
+              aria-selected={i === idx}
+              variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 } } : leafIn}
+              initial="hidden"
+              animate="shown"
+              onMouseMove={() => setIdx(i)}
+              onClick={() => pick(r)}
+              className={`min-h-[30px] cursor-pointer rounded-[var(--radius-s)] px-3 py-1.5 ${i === idx ? 'bg-hover' : ''}`}
+            >
+              {r.cmd ? (
+                <div className="flex items-center justify-between gap-2 text-[14px] text-text">
+                  <span className="truncate">{r.cmd.label}</span>
+                  {r.cmd.keys && <kbd className="nk-kbd">{formatKeys(r.cmd.keys)}</kbd>}
+                </div>
+              ) : (
                 <>
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full"
-                    style={{ background: statusColor(it.status) }}
-                    aria-hidden
-                  />
-                  <span className="sr-only">{it.status}:</span>
+                  <div className="flex items-center gap-2 text-[14px] text-text">
+                    {it!.status && (
+                      <>
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ background: statusColor(it!.status) }}
+                          aria-hidden
+                        />
+                        <span className="sr-only">{it!.status}:</span>
+                      </>
+                    )}
+                    <span className="truncate">{it!.title}</span>
+                  </div>
+                  <div className="truncate text-[12px] text-text-3">{it!.sub}</div>
                 </>
               )}
-              <span className="truncate">{it.title}</span>
-            </div>
-            <div className="truncate text-[12px] text-text-3">{it.sub}</div>
-          </li>
-        ))}
+            </motion.li>
+          );
+        })}
       </ul>
       <div className="flex items-center gap-3 border-t border-border px-4 py-2 text-[12px] text-text-3">
         <span><kbd className="nk-kbd">Enter</kbd> open</span>

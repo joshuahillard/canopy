@@ -1,18 +1,56 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Button, PageHeader, Panel, Segmented } from './ui';
-import { BROWSER_TAB_NOTE, DEFAULT_BINDINGS, eventToKeys, formatKeys, resolveBindings, type ActionId, type Binding, type Overrides } from './shortcuts';
-import { isAppWindow } from './useShortcuts';
+import { useCallback, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { X } from 'lucide-react';
+import { GlassOverlay, IconButton, Segmented } from './ui';
+import { leafFade } from './ui/motion';
+import type { Overrides } from './shortcuts';
 
 export type TextSize = 'small' | 'default' | 'large';
-export interface AppSettings { textSize: TextSize; zoom: number; bindings: Overrides; sessions: { model: string; permissionMode: string; cwd: string } }
+export interface AppSettings { textSize: TextSize; sound: boolean; bindings: Overrides; sessions: { model: string; permissionMode: string; cwd: string } }
 
 export const SETTINGS_KEY = 'agentwatch.settings';
-export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', zoom: 1, bindings: {}, sessions: { model: 'default', permissionMode: 'default', cwd: '' } };
+export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true, bindings: {}, sessions: { model: 'claude-opus-5-5', permissionMode: 'bypassPermissions', cwd: '' } };
+
+const MODELS = [
+  { value: 'claude-opus-5-5', label: 'Opus 5.5' },
+  { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
+  { value: 'claude-haiku-5-5', label: 'Haiku 5.5' },
+];
+const MODES = [
+  { value: 'bypassPermissions', label: 'Full access' },
+  { value: 'default', label: 'Ask me' },
+  { value: 'plan', label: 'Plan' },
+];
+const SIZES: { value: TextSize; label: string }[] = [
+  { value: 'small', label: 'Small' },
+  { value: 'default', label: 'Default' },
+  { value: 'large', label: 'Large' },
+];
+const SOUND = [
+  { value: 'off', label: 'Off' },
+  { value: 'on', label: 'On' },
+];
+const SCALE: Record<TextSize, number> = { small: 0.9, default: 1, large: 1.125 };
+
+const known = (list: { value: string }[], v: unknown, fallback: string) => (list.some((o) => o.value === v) ? (v as string) : fallback);
 
 export function readSettings(): AppSettings {
   try {
     const p = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
-    return { ...DEFAULT_SETTINGS, ...p, sessions: { ...DEFAULT_SETTINGS.sessions, ...p.sessions }, bindings: { ...p.bindings } };
+    const d = DEFAULT_SETTINGS;
+    return {
+      ...d,
+      ...p,
+      textSize: known(SIZES, p.textSize, d.textSize) as TextSize,
+      sound: typeof p.sound === 'boolean' ? p.sound : d.sound,
+      bindings: { ...p.bindings },
+      sessions: {
+        ...d.sessions,
+        ...p.sessions,
+        model: known(MODELS, p.sessions?.model, d.sessions.model),
+        permissionMode: known(MODES, p.sessions?.permissionMode, d.sessions.permissionMode),
+      },
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -30,118 +68,48 @@ export function useSettings(): [AppSettings, (patch: Partial<AppSettings>) => vo
   return [s, update];
 }
 
-const SCALE: Record<TextSize, number> = { small: 0.9, default: 1, large: 1.125 };
-
 export function applyAppearance(s: AppSettings): void {
-  const zoom = Math.min(2, Math.max(0.5, s.zoom));
-  document.documentElement.style.zoom = String(SCALE[s.textSize] * zoom);
+  document.documentElement.style.zoom = String(SCALE[s.textSize]);
 }
-
-const GROUPS: Binding['group'][] = ['App', 'Session', 'Tab', 'Pane', 'View'];
-const MODELS = ['default', 'opus', 'sonnet', 'haiku'];
-const MODES = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-4 py-2">
+    <div className="flex items-center justify-between gap-4">
       <span className="text-[13px] text-text">{label}</span>
-      <div className="flex items-center gap-2">{children}</div>
+      {children}
     </div>
   );
 }
 
-const fieldClass = 'rounded-[var(--radius-s)] border border-border bg-surface px-2 py-1 text-[13px] text-text';
-
-export function Settings({ settings, onChange }: { settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void }) {
-  const [capturing, setCapturing] = useState<ActionId | null>(null);
-  const [conflict, setConflict] = useState<string | null>(null);
-  const app = isAppWindow();
-  const keys = resolveBindings(settings.bindings);
+export function Settings({ open, onClose, settings, onChange }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void }) {
+  const still = useReducedMotion();
   const setSessions = (patch: Partial<AppSettings['sessions']>) => onChange({ sessions: { ...settings.sessions, ...patch } });
-
-  useEffect(() => {
-    if (!capturing) return;
-    document.body.dataset.awCapturing = '1';
-    const onKey = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key === 'Escape') { setCapturing(null); return; }
-      const next = e.key === 'Backspace' || e.key === 'Delete' ? '' : eventToKeys(e);
-      if (next === null) return;
-      const other = next ? DEFAULT_BINDINGS.find((b) => b.id !== capturing && keys[b.id] === next) : undefined;
-      setConflict(other ? `${formatKeys(next)} is also used by ${other.label}.` : null);
-      onChange({ bindings: { ...settings.bindings, [capturing]: next } });
-      setCapturing(null);
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      delete document.body.dataset.awCapturing;
-    };
-  }, [capturing, keys, settings.bindings, onChange]);
-
-  const resetOne = (id: ActionId) => {
-    const { [id]: _, ...rest } = settings.bindings;
-    onChange({ bindings: rest });
-  };
-
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto flex max-w-[700px] flex-col gap-6" style={{ padding: 24 }}>
-        <PageHeader title="Settings" />
-
-        <Panel title="Appearance">
-          <Row label="Theme"><span className="text-[13px] text-text-2">Library Nook dark</span></Row>
-          <Row label="Text size">
-            <Segmented<TextSize> value={settings.textSize} onChange={(textSize) => onChange({ textSize })} options={[{ value: 'small', label: 'Small' }, { value: 'default', label: 'Default' }, { value: 'large', label: 'Large' }]} />
-          </Row>
-          <Row label="Zoom">
-            <span className="text-[13px] text-text-2">{Math.round(settings.zoom * 100)}%</span>
-            <Button disabled={settings.zoom === 1} onClick={() => onChange({ zoom: 1 })}>Reset</Button>
-          </Row>
-        </Panel>
-
-        <Panel title="Shortcuts" actions={<Button onClick={() => { setConflict(null); onChange({ bindings: {} }); }}>Reset all shortcuts</Button>}>
-          <p className="mb-2 text-[13px] text-text-2">{app ? 'Shortcuts all reach the app in this window.' : BROWSER_TAB_NOTE}</p>
-          {conflict && <p className="mb-2 text-[13px] text-accent-text">{conflict}</p>}
-          {GROUPS.map((g) => (
-            <div key={g} className="mb-3">
-              <h3 className="mb-1 text-[12px] font-semibold uppercase text-text-3">{g}</h3>
-              {DEFAULT_BINDINGS.filter((b) => b.group === g).map((b) => (
-                <Row key={b.id} label={b.label}>
-                  {capturing === b.id ? (
-                    <span className="text-[13px] text-text-2">Press keys, Esc to cancel</span>
-                  ) : (
-                    <>
-                      {b.browserEats && !app && <span className="text-[11px] text-text-3">Browser</span>}
-                      <kbd className="nk-kbd">{formatKeys(keys[b.id])}</kbd>
-                    </>
-                  )}
-                  <Button onClick={() => { setConflict(null); setCapturing(b.id); }}>Rebind</Button>
-                  {b.id in settings.bindings && <Button variant="ghost" onClick={() => resetOne(b.id)}>Reset</Button>}
-                </Row>
-              ))}
-            </div>
-          ))}
-        </Panel>
-
-        <Panel title="Sessions">
-          <Row label="Default model">
-            <select className={fieldClass} value={settings.sessions.model} onChange={(e) => setSessions({ model: e.target.value })}>
-              {MODELS.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </Row>
-          <Row label="Default permission mode">
-            <select className={fieldClass} value={settings.sessions.permissionMode} onChange={(e) => setSessions({ permissionMode: e.target.value })}>
-              {MODES.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
-          </Row>
-          <Row label="Default working folder">
-            <input className={`${fieldClass} w-[320px]`} value={settings.sessions.cwd} placeholder="C:/Users/you/project" onChange={(e) => setSessions({ cwd: e.target.value })} />
-          </Row>
-          <p className="mt-1 text-[13px] text-text-3">New sessions start with these values.</p>
-        </Panel>
-      </div>
-    </div>
+    <GlassOverlay open={open} onClose={onClose} labelledBy="settings-title">
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={still ? { duration: 0.01 } : leafFade}
+        className="flex w-[440px] max-w-full flex-col gap-3 p-6"
+      >
+        <div className="flex items-center justify-between">
+          <h2 id="settings-title" className="text-[15px] font-semibold text-text">Settings</h2>
+          <IconButton icon={X} label="Close settings" onClick={onClose} />
+        </div>
+        <Row label="Default model">
+          <Segmented value={settings.sessions.model} options={MODELS} onChange={(model) => setSessions({ model })} />
+        </Row>
+        <Row label="Default permissions">
+          <Segmented value={settings.sessions.permissionMode} options={MODES} onChange={(permissionMode) => setSessions({ permissionMode })} />
+        </Row>
+        <Row label="Text size">
+          <Segmented value={settings.textSize} options={SIZES} onChange={(textSize) => onChange({ textSize })} />
+        </Row>
+        <Row label="Sound">
+          <Segmented value={settings.sound ? 'on' : 'off'} options={SOUND} onChange={(v) => onChange({ sound: v === 'on' })} />
+        </Row>
+        <p className="text-[12px] text-text-2">New chats start with these.</p>
+      </motion.div>
+    </GlassOverlay>
   );
 }
