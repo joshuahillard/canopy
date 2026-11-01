@@ -7,7 +7,7 @@ const PROMPT = "Write a 3 to 6 word title that sums up this chat for a sidebar l
 
 export function asksOf(session) {
   return (session.trail ?? [])
-    .filter((t) => t.kind === "ask" && t.text && !t.text.trimStart().startsWith("<"))
+    .filter((t) => t.kind === "ask" && t.text && t.text !== "Continuing" && !t.text.trimStart().startsWith("<"))
     .map((t) => t.text.replace(/\s+/g, " ").trim().slice(0, 400));
 }
 
@@ -70,6 +70,7 @@ export function createTitler({ file, run = runClaude } = {}) {
     scan(state) {
       for (const [key, s] of Object.entries(state.sessions ?? {})) {
         const asks = asksOf(s);
+        if (!asks.length) { delete cache[key]; continue; }
         if (needsTitle(cache[key], asks.length)) queue.set(key, asks);
       }
       void drain();

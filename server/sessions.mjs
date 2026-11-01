@@ -332,6 +332,7 @@ export function createSessionManager({ dir, command, env } = {}) {
       if (Object.hasOwn(patch, "mode")) s.meta.mode = patch.mode;
       if (Object.hasOwn(patch, "title")) {
         s.meta.title = patch.title.trim();
+        s.meta.renamed = true;
         emit(s, { type: "title", title: s.meta.title });
       }
       save(s);

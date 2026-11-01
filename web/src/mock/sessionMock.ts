@@ -29,7 +29,7 @@ let counter = 0;
 
 function make(id: string, cwd: string, model: string | null, mode: PermissionMode | null, title: string | null, status: ServerStatus): Sess {
   const s: Sess = {
-    info: { id, cwd, host: 'MAIN-PC', model, mode, title, status: 'idle', archived: false, created: now(), updated: now(), claudeSessionId: `claude-${id}` },
+    info: { id, cwd, host: 'MAIN-PC', model, mode, title, renamed: false, status: 'idle', archived: false, created: now(), updated: now(), claudeSessionId: `claude-${id}` },
     status, busy: false,
     events: [], sockets: new Set(), timers: [], turns: 0, pending: null, seq: 0, evSeq: 0,
   };

@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Plus, Search, Settings } from 'lucide-react';
+import { ChevronRight, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
-import { leafIn, leafStagger } from './ui/motion';
+import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
 import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
 import { cleanTitle, fmtElapsed } from './sessions';
 import { archiveSession, deleteSession, liveKey, renameSession } from './api';
 import type { LiveSessionInfo, LiveStatus } from './api';
-import { useLiveSessions } from './useSession';
+import { useLiveSessions, useTitles } from './useSession';
 
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -27,13 +27,13 @@ const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop(
 const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 const DAY = 86400000;
 
-export function mergeLive(state: State, lives: LiveSessionInfo[]): Row[] {
+export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record<string, string> = {}): Row[] {
   const rows = new Map<string, Row>();
   const byClaudeId = new Map<string, string>();
   for (const s of Object.values(state.sessions)) {
     const last = Date.parse(s.last_seen);
     rows.set(s.key, {
-      key: s.key, title: cleanTitle(s.ask), host: s.host, project: s.project ?? 'Unknown project', cwd: s.cwd ?? '',
+      key: s.key, title: titles[s.key] ?? cleanTitle(s.ask), host: s.host, project: s.project ?? 'Unknown project', cwd: s.cwd ?? '',
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: s.status, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
     });
@@ -46,7 +46,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[]): Row[] {
     const key = hook?.key ?? liveKey(live.id);
     rows.set(key, {
       key,
-      title: live.title || hook?.title || 'New session',
+      title: (live.renamed && live.title) || titles[key] || live.title || hook?.title || 'New session',
       host: live.host,
       project: hook?.project ?? baseName(live.cwd),
       cwd: live.cwd,
@@ -99,6 +99,11 @@ const DEFAULT_PROJECTS: Project[] = [
   { id: 'STREAM-PC', name: 'Stream-PC', host: 'STREAM-PC' },
 ];
 const PROJECTS_KEY = 'canopy.projects';
+const FOLDERS_KEY = 'canopy.folders';
+const FOLDER_OF_KEY = 'canopy.folderOf';
+const readJson = <T,>(key: string, fallback: T): T => {
+  try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback; } catch { return fallback; }
+};
 const FILTER_KEY = 'canopy.filter';
 const loadProjects = (): Project[] => {
   try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return DEFAULT_PROJECTS; }
@@ -133,27 +138,43 @@ function menuKeys(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   };
 }
 
-function Menu(p: { live: LiveSessionInfo; onClose: (refocus?: boolean) => void; onRename: () => void; refresh: () => void }) {
+interface ChatFolder { id: string; name: string; open: boolean }
+
+function Menu(p: {
+  live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string;
+  onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; refresh: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [confirm, setConfirm] = useState(false);
   useOutside(ref, () => p.onClose(false));
+  const live = p.live;
   const run = (fn: () => Promise<void>) => {
     p.onClose(false);
     fn().catch((e) => console.error(e)).finally(p.refresh);
   };
+  const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, () => p.onClose())} className="glass absolute right-2 top-8 z-20 w-36 rounded-[8px] p-1">
-      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
-      <button type="button" role="menuitem" className={itemCls} onClick={() => run(() => archiveSession(p.live.id))}>Archive</button>
-      <button
-        type="button"
-        role="menuitem"
-        className={itemCls}
-        style={confirm ? { color: 'var(--stale)' } : undefined}
-        onClick={() => (confirm ? run(() => deleteSession(p.live.id)) : setConfirm(true))}
-      >
-        {confirm ? 'Confirm delete' : 'Delete'}
-      </button>
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, () => p.onClose())} className="glass absolute right-2 top-8 z-20 w-48 rounded-[8px] p-1">
+      {live && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>}
+      {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
+        <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
+          <Folder size={14} aria-hidden /> <span className="truncate">Move to {f.name}</span>
+        </button>
+      ))}
+      {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
+      {!p.folders.length && <span className="block px-2 py-1 text-[12px] text-text-3">Make a folder to sort chats</span>}
+      {live && <button type="button" role="menuitem" className={itemCls} onClick={() => run(() => archiveSession(live.id))}>Archive</button>}
+      {live && (
+        <button
+          type="button"
+          role="menuitem"
+          className={itemCls}
+          style={confirm ? { color: 'var(--stale)' } : undefined}
+          onClick={() => (confirm ? run(() => deleteSession(live.id)) : setConfirm(true))}
+        >
+          {confirm ? 'Confirm delete' : 'Delete'}
+        </button>
+      )}
     </div>
   );
 }
@@ -211,13 +232,21 @@ export function Sidebar(p: {
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [folders, setFolders] = useState<ChatFolder[]>(() => readJson(FOLDERS_KEY, []));
+  const [folderOf, setFolderOf] = useState<Record<string, string>>(() => readJson(FOLDER_OF_KEY, {}));
+  const [folderEdit, setFolderEdit] = useState<string | null>(null);
+  const [folderMenu, setFolderMenu] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const titles = useTitles();
   const navRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLElement>(null);
 
   useEffect(() => { localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects)); }, [projects]);
   useEffect(() => { localStorage.setItem(FILTER_KEY, filter); }, [filter]);
 
-  const rows = useMemo(() => mergeLive(p.state, lives), [p.state, lives]);
+  useEffect(() => { localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders)); }, [folders]);
+  useEffect(() => { localStorage.setItem(FOLDER_OF_KEY, JSON.stringify(folderOf)); }, [folderOf]);
+  const rows = useMemo(() => mergeLive(p.state, lives, titles), [p.state, lives, titles]);
   const working = rows.filter((r) => r.status === 'working');
   const waiting = rows.filter((r) => r.status === 'waiting');
   const project = projects.find((x) => x.id === filter);
@@ -271,6 +300,134 @@ export function Sidebar(p: {
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
     />
   );
+
+  const grouped = !query.trim() && filter !== 'inbox';
+  const loose = grouped ? shown.filter((r) => !folders.some((f) => f.id === folderOf[r.key])) : shown;
+  const moveChat = (key: string, id: string | null) => {
+    if (!key) return;
+    setFolderOf((m) => {
+      const next = { ...m };
+      if (id) next[key] = id; else delete next[key];
+      return next;
+    });
+  };
+  const finishFolder = (save: boolean) => {
+    const name = draft.trim();
+    if (save && name) {
+      if (folderEdit === 'new') setFolders((fs) => [...fs, { id: `f-${Date.now()}`, name, open: true }]);
+      else setFolders((fs) => fs.map((x) => (x.id === folderEdit ? { ...x, name } : x)));
+    }
+    setFolderEdit(null);
+  };
+  const folderInput = (f?: ChatFolder) => (
+    <input
+      autoFocus
+      aria-label={f ? 'Folder name' : 'New folder name'}
+      placeholder="Folder name"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => finishFolder(true)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') finishFolder(true);
+        else if (e.key === 'Escape') finishFolder(false);
+      }}
+      className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
+    />
+  );
+
+  const tile = (r: Row) => {
+    const active = r.key === p.activeKey && !p.home;
+    const isWorking = r.status === 'working';
+    return (
+      <motion.div key={r.key} layout={!reduce} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative"
+          onContextMenu={(e) => {
+          e.preventDefault();
+          setMenuKey(r.key);
+        }}
+      >
+        {renaming === r.key ? (
+          <div className="rounded-[var(--radius-m)] bg-[var(--raised)] p-3">
+            <input
+              autoFocus
+              aria-label="Chat title"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={() => finishRename(r, true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') finishRename(r, true);
+                else if (e.key === 'Escape') finishRename(r, false);
+              }}
+              className="h-7 w-full rounded-[4px] border border-border bg-transparent px-2 text-[14px] text-text"
+            />
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-nav
+            draggable
+            onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
+            aria-current={active ? 'true' : undefined}
+            onClick={() => p.onOpen(r.key)}
+            className={`flex w-full flex-col gap-1.5 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
+          >
+            <span className="flex items-center gap-1.5 text-[12px] text-text-3">
+              <ModelLogo model={r.model} />
+              <span className="truncate">{modelLabel(r.model)}</span>
+              <span className={`ml-auto flex shrink-0 items-center gap-1 tabular-nums ${r.live ? 'group-hover:invisible group-focus-within:invisible' : ''}`}>
+                {isWorking ? (
+                  <span className="flex items-center gap-1" style={{ color: 'var(--accent-text)' }}>
+                    <CanopyMark size={13} blooming />
+                    Working
+                  </span>
+                ) : r.status === 'waiting' ? (
+                  <span className="flex items-center gap-1" style={{ color: 'var(--waiting)' }}>
+                    <Hand size={13} aria-hidden />
+                    Waiting on you
+                  </span>
+                ) : (
+                  ago(r.last, p.now)
+                )}
+              </span>
+            </span>
+            <span className={`line-clamp-2 text-[14px] font-semibold leading-snug ${active || isWorking ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
+            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
+              <GitBranch size={12} aria-hidden className="shrink-0" />
+              <span className="truncate">{r.branch ? `${r.project}/${r.branch}` : r.project}</span>
+              <span className="ml-auto size-1.5 shrink-0 rounded-full" style={{ background: hostColor(r.host) }} title={r.host} aria-label={r.host} role="img" />
+            </span>
+          </button>
+        )}
+        {renaming !== r.key && (
+          <div className="absolute right-1.5 top-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+            <IconButton
+              icon={MoreHorizontal}
+              label="Chat actions"
+              data-more={r.key}
+              aria-haspopup="menu"
+              aria-expanded={menuKey === r.key}
+              onClick={() => setMenuKey(menuKey === r.key ? null : r.key)}
+            />
+          </div>
+        )}
+        {menuKey === r.key && (
+          <Menu
+            live={r.live}
+            folders={folders}
+            folderId={folderOf[r.key]}
+            onMove={(id) => moveChat(r.key, id)}
+            refresh={refresh}
+            onClose={closeMenu}
+            onRename={() => {
+              setDraft(r.title);
+              setRenaming(r.key);
+            }}
+          />
+        )}
+      </motion.div>
+    );
+  };
 
   return (
     <>
@@ -382,7 +539,10 @@ export function Sidebar(p: {
       <section ref={listRef} aria-label="Chats" onKeyDown={arrowNav(listRef)} className="aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
         <div className="flex h-14 items-center justify-between px-4">
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
-          <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
+          <span className="flex items-center">
+            <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
+            <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
+          </span>
         </div>
         <div className="px-3 pb-2">
           <label className="flex h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3">
@@ -403,100 +563,68 @@ export function Sidebar(p: {
             />
           </label>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <div
+          className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
+        >
           {shown.length === 0 && (
             <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'inbox' ? 'Nothing is waiting on you.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
+          {grouped && folders.map((f) => {
+            const inside = shown.filter((r) => folderOf[r.key] === f.id);
+            const busy = inside.some((r) => r.status === 'working');
+            return (
+              <div
+                key={f.id}
+                className={`mb-1 rounded-[var(--radius-m)] ${dropTarget === f.id ? 'bg-hover shadow-[inset_0_0_0_1px_var(--accent-text)]' : ''}`}
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(f.id); }}
+                onDragLeave={() => setDropTarget((t) => (t === f.id ? null : t))}
+                onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), f.id); }}
+              >
+                <div className="group relative" onContextMenu={(e) => { e.preventDefault(); setFolderMenu(f.id); }}>
+                  {folderEdit === f.id ? (
+                    <div className={navCls}>{folderInput(f)}</div>
+                  ) : (
+                    <button type="button" data-nav aria-expanded={f.open} onClick={() => setFolders((fs) => fs.map((x) => (x.id === f.id ? { ...x, open: !x.open } : x)))} className={`${navCls} text-text-2`}>
+                      <motion.span animate={{ rotate: f.open ? 90 : 0 }} transition={reduce ? { duration: 0 } : leafSpring} className="flex"><ChevronRight size={14} aria-hidden /></motion.span>
+                      {busy ? <CanopyMark size={16} blooming /> : <Folder size={16} aria-hidden />}
+                      <span className="min-w-0 flex-1 truncate text-text">{f.name}</span>
+                      <Count n={inside.length} />
+                    </button>
+                  )}
+                  {folderMenu === f.id && (
+                    <ProjectMenu
+                      project={{ id: f.id, name: f.name }}
+                      onClose={() => setFolderMenu(null)}
+                      onRename={() => { setDraft(f.name); setFolderEdit(f.id); }}
+                      onRemove={() => {
+                        setFolders((fs) => fs.filter((x) => x.id !== f.id));
+                        setFolderOf((m) => Object.fromEntries(Object.entries(m).filter(([, v]) => v !== f.id)));
+                      }}
+                    />
+                  )}
+                </div>
+                <AnimatePresence initial={false}>
+                  {f.open && (
+                    <motion.div
+                      initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                      animate={reduce ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+                      exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                      transition={leafFade}
+                      className="ml-3 flex flex-col gap-1 overflow-hidden border-l border-border pl-1"
+                    >
+                      {inside.length ? inside.map(tile) : <p className="px-3 py-2 text-[12px] text-text-3">Drag a chat here</p>}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            );
+          })}
+          {folderEdit === 'new' && <div className={navCls}>{folderInput()}</div>}
           <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-1">
             <AnimatePresence initial={false}>
-              {shown.map((r) => {
-                const active = r.key === p.activeKey && !p.home;
-                const isWorking = r.status === 'working';
-                return (
-                  <motion.div key={r.key} layout={!reduce} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative"
-                    onContextMenu={(e) => {
-                      if (!r.live) return;
-                      e.preventDefault();
-                      setMenuKey(r.key);
-                    }}
-                  >
-                    {renaming === r.key ? (
-                      <div className="rounded-[var(--radius-m)] bg-[var(--raised)] p-3">
-                        <input
-                          autoFocus
-                          aria-label="Chat title"
-                          value={draft}
-                          onChange={(e) => setDraft(e.target.value)}
-                          onFocus={(e) => e.currentTarget.select()}
-                          onBlur={() => finishRename(r, true)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') finishRename(r, true);
-                            else if (e.key === 'Escape') finishRename(r, false);
-                          }}
-                          className="h-7 w-full rounded-[4px] border border-border bg-transparent px-2 text-[14px] text-text"
-                        />
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        data-nav
-                        aria-current={active ? 'true' : undefined}
-                        onClick={() => p.onOpen(r.key)}
-                        className={`flex w-full flex-col gap-1.5 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
-                      >
-                        <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-                          <ModelLogo model={r.model} />
-                          <span className="truncate">{modelLabel(r.model)}</span>
-                          <span className={`ml-auto flex shrink-0 items-center gap-1 tabular-nums ${r.live ? 'group-hover:invisible group-focus-within:invisible' : ''}`}>
-                            {isWorking ? (
-                              <span className="flex items-center gap-1" style={{ color: 'var(--accent-text)' }}>
-                                <CanopyMark size={13} blooming />
-                                Working
-                              </span>
-                            ) : r.status === 'waiting' ? (
-                              <span className="flex items-center gap-1" style={{ color: 'var(--waiting)' }}>
-                                <Hand size={13} aria-hidden />
-                                Waiting on you
-                              </span>
-                            ) : (
-                              ago(r.last, p.now)
-                            )}
-                          </span>
-                        </span>
-                        <span className={`line-clamp-2 text-[14px] font-semibold leading-snug ${active || isWorking ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
-                        <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
-                          <GitBranch size={12} aria-hidden className="shrink-0" />
-                          <span className="truncate">{r.branch ? `${r.project}/${r.branch}` : r.project}</span>
-                          <span className="ml-auto size-1.5 shrink-0 rounded-full" style={{ background: hostColor(r.host) }} title={r.host} aria-label={r.host} role="img" />
-                        </span>
-                      </button>
-                    )}
-                    {r.live && renaming !== r.key && (
-                      <div className="absolute right-1.5 top-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                        <IconButton
-                          icon={MoreHorizontal}
-                          label="Chat actions"
-                          data-more={r.key}
-                          aria-haspopup="menu"
-                          aria-expanded={menuKey === r.key}
-                          onClick={() => setMenuKey(menuKey === r.key ? null : r.key)}
-                        />
-                      </div>
-                    )}
-                    {r.live && menuKey === r.key && (
-                      <Menu
-                        live={r.live}
-                        refresh={refresh}
-                        onClose={closeMenu}
-                        onRename={() => {
-                          setDraft(r.title);
-                          setRenaming(r.key);
-                        }}
-                      />
-                    )}
-                  </motion.div>
-                );
-              })}
+              {loose.map(tile)}
             </AnimatePresence>
           </motion.div>
         </div>

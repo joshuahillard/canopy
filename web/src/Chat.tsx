@@ -6,7 +6,7 @@ import { Button, IconButton } from './ui';
 import { leafIn } from './ui/motion';
 import { liveIdFromKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
 import { COMMAND_EVENT } from './useShortcuts';
-import { useLiveSessions, useSession, useSessionHistory, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
+import { useLiveSessions, useSession, useSessionHistory, useTitles, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
 import { SessionPickers } from './NewSession';
 import { Markdown, markdownStyles } from './markdown';
 import { costOf } from './prices';
@@ -288,6 +288,7 @@ function Header({ title, host, elapsed, tokens, cost, estimated, liveId, onOpenT
 function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: {
   session: Session | null; info: LiveSessionInfo | null; liveId: string | null; live: boolean; onOpenTree?: () => void; active: boolean; refresh: () => void;
 }) {
+  const titles = useTitles();
   const handle = useSession(liveId);
   const history = useSessionHistory(session, live);
   const rows = useMemo(() => conversationRows(liveId ? handle.items : null, session, history), [liveId, handle.items, session, history]);
@@ -333,7 +334,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const firstUser = handle.items.find(item => item.kind === 'user' && item.text.trim() && !item.text.trimStart().startsWith('<'));
   const firstAsk = history.firstAsk || (firstUser?.kind === 'user' ? firstUser.text : undefined)
     || session?.trail.find(t => t.kind === 'ask' && !t.agent_id && t.iteration === 1 && t.text !== 'Continuing')?.text;
-  const title = cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
+  const synopsis = session ? titles[session.key] : undefined;
+  const renamed = info?.renamed ? info.title : undefined;
+  const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
     <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} tokens={tokens} cost={cost} estimated={!costs.length || results.some((r) => r.costUsd === undefined)} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />

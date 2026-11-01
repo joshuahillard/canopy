@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveSessionInfo, SessionEvent, SessionTokens } from './api';
-import { answerPermission, listSessions, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession } from './api';
+import { answerPermission, listSessions, listTitles, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession } from './api';
 import type { HookEvent, Session } from './shared';
 
 export interface SessionHistory {
@@ -366,4 +366,17 @@ export function useLiveSessions(): { sessions: LiveSessionInfo[]; refresh: () =>
     return () => { alive.current = false; request.current++; clearInterval(t); };
   }, [refresh]);
   return { sessions, refresh };
+}
+
+let titleCache: Record<string, string> = {};
+export function useTitles(): Record<string, string> {
+  const [titles, setTitles] = useState(titleCache);
+  useEffect(() => {
+    let alive = true;
+    const load = () => listTitles().then((t) => { titleCache = t; if (alive) setTitles(t); }, () => {});
+    load();
+    const id = setInterval(load, 10000);
+    return () => { alive = false; clearInterval(id); };
+  }, []);
+  return titles;
 }

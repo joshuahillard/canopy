@@ -15,6 +15,7 @@ export interface LiveSessionInfo {
   model: string | null;
   mode: PermissionMode | null;
   title: string | null;
+  renamed: boolean;       // true once Josh renames the chat; his title beats the synopsis
   status: LiveStatus;
   archived: boolean;
   created: string;         // ISO
@@ -164,6 +165,7 @@ function toInfo(j: Rec): LiveSessionInfo {
     model: str(j.model) ?? null,
     mode: (str(j.mode) as PermissionMode | undefined) ?? null,
     title: str(j.title) ?? null,
+    renamed: !!j.renamed,
     status: mapStatus(j.status),
     archived: !!j.archived,
     created,
@@ -204,6 +206,10 @@ export async function updateSession(id: string, patch: { title?: string; model?:
 }
 export function renameSession(id: string, title: string): Promise<void> {
   return updateSession(id, { title });
+}
+/** Short synopsis titles by session key, written by the server titler. */
+export async function listTitles(): Promise<Record<string, string>> {
+  return MOCK_SESSIONS ? {} : http('GET', 'api/titles');
 }
 export async function listSessions(): Promise<LiveSessionInfo[]> {
   const j = MOCK_SESSIONS ? mock.mockList() : await http('GET', 'api/sessions');

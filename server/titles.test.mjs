@@ -8,7 +8,7 @@ import { asksOf, cleanTitle, createTitler, needsTitle } from "./titles.mjs";
 const session = (...asks) => ({ trail: asks.map((text) => ({ kind: "ask", text, ts: "", iteration: 0 })) });
 
 test("asksOf skips task notifications and tool trail", () => {
-  const s = session("fix codex", "<task-notification>x</task-notification>");
+  const s = session("fix codex", "<task-notification>x</task-notification>", "Continuing");
   s.trail.push({ kind: "tool", text: "Bash", ts: "", iteration: 1 });
   assert.deepEqual(asksOf(s), ["fix codex"]);
 });
