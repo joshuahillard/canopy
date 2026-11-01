@@ -142,7 +142,7 @@ function App() {
       <div className="shell-main">
         <main className="shell-content">
           <div className="mx-auto max-w-[1400px]">
-            <PageHeader title={nav.label} subtitle={view === 'chat' && session ? `${session.project ?? session.session_id}` : nav.sub} />
+            {(view === 'chat' || view === 'timeline') && <PageHeader title={nav.label} subtitle={view === 'chat' && session ? `${session.project ?? session.session_id}` : nav.sub} />}
             <div key={view} className="enter">
               {view === 'overview' && <Overview state={state} events={events} range={range} onOpen={open} />}
               {view === 'agents' && <Agents state={state} selected={effectiveKey} onSelect={select} onOpen={(k) => open(k, 'chat')} />}
