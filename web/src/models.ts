@@ -2,13 +2,27 @@
 // Server copy of the ids: server/claudeAdapter.mjs MODELS.
 import type { PermissionMode } from './api';
 
-export interface ModelInfo { id: string; label: string; family: 'fable' | 'opus' | 'sonnet' | 'haiku'; blurb: string }
+export type Engine = 'claude' | 'codex' | 'cursor';
+
+export const ENGINES: { id: Engine; label: string; color: string }[] = [
+  { id: 'claude', label: 'Claude', color: '#d97757' },
+  { id: 'codex', label: 'Codex', color: '#10a37f' },
+  { id: 'cursor', label: 'Cursor', color: '#c8c8d0' },
+];
+
+export interface ModelInfo { id: string; label: string; engine: Engine; family: string; blurb: string }
 
 export const MODELS: ModelInfo[] = [
-  { id: 'claude-opus-5-5', label: 'Opus 5.5', family: 'opus', blurb: 'Plans, routes and handles hard builds' },
-  { id: 'claude-fable-5-1', label: 'Fable 5.1', family: 'fable', blurb: 'Most capable; long, careful work' },
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', family: 'sonnet', blurb: 'Fast everyday coding and edits' },
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', family: 'haiku', blurb: 'Quick lookups and small checks' },
+  { id: 'claude-opus-5-5', label: 'Opus 5.5', engine: 'claude', family: 'opus', blurb: 'Plans, routes and handles hard builds' },
+  { id: 'claude-fable-5-1', label: 'Fable 5.1', engine: 'claude', family: 'fable', blurb: 'Most capable; long, careful work' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', engine: 'claude', family: 'sonnet', blurb: 'Fast everyday coding and edits' },
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', engine: 'claude', family: 'haiku', blurb: 'Quick lookups and small checks' },
+  { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', engine: 'codex', family: 'sol', blurb: 'First pick for writing and fixing code' },
+  { id: 'gpt-6-astra', label: 'GPT-6 Astra', engine: 'codex', family: 'astra', blurb: 'Top tier for long, hard builds' },
+  { id: 'gpt-6-luna', label: 'GPT-6 Luna', engine: 'codex', family: 'luna', blurb: 'Cheapest; lookups and small edits' },
+  { id: 'composer-2.5', label: 'Composer 2.5', engine: 'cursor', family: 'composer', blurb: 'Fast multi-file edits' },
+  { id: 'grok-4.7-high', label: 'Grok 4.7 High', engine: 'cursor', family: 'grok', blurb: 'Reviews, scorecards and long reads' },
+  { id: 'grok-4.7-xhigh', label: 'Grok 4.7 Extra High', engine: 'cursor', family: 'grok', blurb: 'Hard reviews' },
 ];
 
 export interface ModeInfo { id: PermissionMode; label: string; blurb: string }
@@ -22,3 +36,8 @@ export const PERMISSION_MODES: ModeInfo[] = [
 
 export const modelInfo = (id: string | null | undefined): ModelInfo | undefined =>
   MODELS.find((m) => id && id.replace(/\[.*\]$/, '') === m.id);
+
+export const engineOf = (id: string | null | undefined): Engine =>
+  modelInfo(id)?.engine ?? (/^(gpt|o\d|codex)/i.test(id ?? '') ? 'codex' : /^(composer|grok|cursor)/i.test(id ?? '') ? 'cursor' : 'claude');
+
+export const engineColor = (engine: Engine) => ENGINES.find((e) => e.id === engine)!.color;

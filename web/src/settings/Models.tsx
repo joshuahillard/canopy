@@ -1,4 +1,4 @@
-import { MODELS, PERMISSION_MODES } from '../models';
+import { ENGINES, MODELS, PERMISSION_MODES, engineColor } from '../models';
 import type { AppSettings } from '../Settings';
 import { Field, Hint } from './ui';
 
@@ -9,16 +9,21 @@ export function ModelsSection({ settings, onChange }: P) {
   return (
     <>
       <Field label="Default model">
-        <div role="radiogroup" aria-label="Default model" className="st-grid">
-          {MODELS.map((m) => (
+        {ENGINES.map((e) => (
+        <div key={e.id} className="mb-3">
+        <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-text-3">{e.label}</div>
+        <div role="radiogroup" aria-label={`Default model, ${e.label}`} className="st-grid">
+          {MODELS.filter((m) => m.engine === e.id).map((m) => (
             <button key={m.id} type="button" role="radio" aria-checked={settings.sessions.model === m.id} className="st-card" onClick={() => set({ model: m.id })}>
               <span className="flex items-center gap-2 text-[13px] font-semibold text-text">
-                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: m.family === 'fable' ? 'var(--accent-text)' : `var(--model-${m.family})` }} />{m.label}
+                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: engineColor(m.engine) }} />{m.label}
               </span>
               <span className="text-[12px] text-text-2">{m.blurb}</span>
             </button>
           ))}
         </div>
+        </div>
+        ))}
       </Field>
       <Field label="Default permissions">
         <div role="radiogroup" aria-label="Default permissions" className="st-grid">

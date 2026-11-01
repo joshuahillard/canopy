@@ -11,6 +11,7 @@ import { cleanTitle, fmtElapsed } from './sessions';
 import { archiveSession, deleteSession, liveKey, renameSession, unarchiveSession } from './api';
 import type { LiveSessionInfo, LiveStatus } from './api';
 import { useLiveSessions, useTitles } from './useSession';
+import { engineColor, engineOf, modelInfo } from './models';
 
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -71,9 +72,11 @@ function ago(last: number, now: number): string {
   return new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-/** "claude-opus-5-5[1m]" -> "Opus 5.5"; other vendors pass through. */
+/** "claude-opus-5-5[1m]" -> "Opus 5.5", "gpt-6.1-sol" -> "GPT-6.1 Sol"; unknown ids pass through. */
 export function modelLabel(model: string | null): string {
   if (!model) return 'Claude';
+  const known = modelInfo(model);
+  if (known) return known.label;
   const m = model.replace(/^claude-/, '').replace(/\[.*\]$/, '');
   const hit = /^(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?/i.exec(m);
   if (!hit) return m;
@@ -81,13 +84,15 @@ export function modelLabel(model: string | null): string {
 }
 
 function ModelLogo({ model }: { model: string | null }) {
-  const claude = !model || /claude|opus|sonnet|haiku|fable/i.test(model);
-  if (!claude) return <span className="size-3 shrink-0 rounded-full border border-[var(--text-3)]" aria-hidden />;
+  const engine = engineOf(model);
+  if (engine !== 'claude') {
+    return <span className="size-3 shrink-0 rounded-[3px]" style={{ background: engineColor(engine) }} aria-hidden />;
+  }
   const rays = [0, 45, 90, 135, 180, 225, 270, 315];
   return (
     <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden className="shrink-0">
       {rays.map((r, i) => (
-        <rect key={r} x="10.6" y={i % 2 ? 3.5 : 1.5} width="2.8" height={i % 2 ? 8.5 : 10.5} rx="1.4" fill="#d97757" transform={`rotate(${r} 12 12)`} />
+        <rect key={r} x="10.6" y={i % 2 ? 3.5 : 1.5} width="2.8" height={i % 2 ? 8.5 : 10.5} rx="1.4" fill={engineColor('claude')} transform={`rotate(${r} 12 12)`} />
       ))}
     </svg>
   );

@@ -237,7 +237,7 @@ function Composer({ liveId, info, handle, active, refresh }: { liveId: string | 
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none border-0 bg-transparent text-sm leading-6 text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <SessionPickers model={model} mode={mode} disabled={!liveId || saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />
+          <SessionPickers lockEngine model={model} mode={mode} disabled={!liveId || saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />
           <div className="ml-auto flex items-center gap-2">
             {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>Stop</Button>}
             <Button icon={Send} variant="primary" disabled={!liveId || !text.trim() || saving} onClick={submit}>Send</Button>
