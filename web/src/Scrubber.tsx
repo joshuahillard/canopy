@@ -19,18 +19,19 @@ const clock = (ms: number, seconds = false) =>
     hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), hour12: false,
   });
 
-function hourTicks([a, b]: [number, number]) {
-  const stepH = Math.max(1, Math.ceil((b - a) / HOUR / 12));
+const STEPS = [10_000, 30_000, MINUTE, 5 * MINUTE, 10 * MINUTE, 15 * MINUTE, 30 * MINUTE, HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR];
+
+/** Ticks on round local-time marks across the whole range, at most about nine. */
+function ticksFor([a, b]: [number, number]) {
+  const step = STEPS.find((x) => (b - a) / x <= 9) ?? STEPS[STEPS.length - 1];
+  const off = new Date(a).getTimezoneOffset() * MINUTE;
   const ticks: number[] = [];
-  const d = new Date(a);
-  d.setMinutes(0, 0, 0);
-  for (let t = d.getTime() + HOUR; t < b; t += HOUR) {
-    if (new Date(t).getHours() % stepH === 0) ticks.push(t);
-  }
-  return ticks;
+  for (let t = Math.ceil((a - off) / step) * step + off; t <= b; t += step) ticks.push(t);
+  return { ticks, seconds: step < MINUTE };
 }
 
 export function Scrubber({ range, t, live, onChange, onLive }: Props) {
+  const { ticks, seconds } = ticksFor(range);
   const track = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
   const [a, b] = range;
@@ -71,17 +72,17 @@ export function Scrubber({ range, t, live, onChange, onLive }: Props) {
         style={{ position: 'relative', flex: 1, height: 56, cursor: 'pointer', touchAction: 'none', outlineOffset: -2 }}
       >
         <div style={{ position: 'absolute', left: 0, right: 0, top: 22, height: 1, background: 'var(--hairline, #1e1e23)' }} />
-        {hourTicks(range).map((ms) => (
+        {ticks.map((ms) => (
           <div key={ms} style={{ position: 'absolute', left: pct(ms), top: 22 }}>
-            <div style={{ width: 1, height: 6, background: 'var(--faint, #5e5e68)' }} />
-            <div style={{ ...mono, fontSize: 11, color: 'var(--faint, #5e5e68)', transform: 'translateX(-50%)', marginTop: 4, whiteSpace: 'nowrap' }}>
-              {clock(ms)}
+            <div style={{ width: 1, height: 8, background: 'var(--dim, #9a9aa3)' }} />
+            <div style={{ ...mono, fontSize: 12, color: 'var(--dim, #9a9aa3)', transform: 'translateX(-50%)', marginTop: 4, whiteSpace: 'nowrap' }}>
+              {clock(ms, seconds)}
             </div>
           </div>
         ))}
         <div
           style={{
-            position: 'absolute', top: 14, left: pct(t), width: 2, height: 18, marginLeft: -1,
+            position: 'absolute', top: 10, left: pct(t), width: 3, height: 26, marginLeft: -1, borderRadius: 1,
             background: live ? 'var(--accent, #5b8def)' : 'var(--text, #ededf0)',
             transition: dragging ? 'none' : `left 180ms ${EASE}`,
           }}

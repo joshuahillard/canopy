@@ -73,7 +73,7 @@ function Dot({ tone, status }: { tone: Kind | 'done'; status: string }) {
     tone === 'waiting' ? 'bg-accent' :
     tone === 'working' ? 'bg-dim' :
     tone === 'stale' ? 'bg-amber' : 'bg-transparent ring-1 ring-inset ring-faint';
-  return <span key={status} aria-hidden className={`mt-[7px] size-1.5 shrink-0 rounded-full ${color} ${changed ? 'pulse-once' : ''}`} />;
+  return <span key={status} aria-hidden className={`mt-3 size-1.5 shrink-0 rounded-full ${color} ${changed ? 'pulse-once' : ''}`} />;
 }
 
 interface LaneProps {
@@ -82,13 +82,14 @@ interface LaneProps {
   title: string;
   line: string;
   meta: string;
+  metaAccent?: boolean;
   selected: boolean;
   sub?: boolean;
   hasSubs?: boolean;
   onClick: () => void;
 }
 
-function Lane({ tone, status, title, line, meta, selected, sub, hasSubs, onClick }: LaneProps) {
+function Lane({ tone, status, title, line, meta, metaAccent, selected, sub, hasSubs, onClick }: LaneProps) {
   const waiting = tone === 'waiting';
   const dimmed = tone === 'done' || tone === 'ended';
   return (
@@ -96,10 +97,10 @@ function Lane({ tone, status, title, line, meta, selected, sub, hasSubs, onClick
       className={`lane flex min-h-11 w-full items-start gap-3 pr-4 text-left transition-colors hover:bg-panel ${sub ? 'sub pl-9' : 'pl-3'} ${hasSubs ? 'has-subs' : ''} ${selected ? 'bg-panel' : ''}`}>
       <Dot tone={tone} status={status} />
       <span className="min-w-0 flex-1 py-[5px]">
-        <span className={`block truncate text-sm leading-[18px] ${waiting ? 'text-accent' : dimmed ? 'text-faint' : 'text-ink'}`}>{title}</span>
-        <span className="block truncate font-mono text-[12.5px] leading-4 text-faint">{line || ' '}</span>
+        <span className={`block truncate text-[15px] leading-5 ${waiting ? 'text-accent' : dimmed ? 'text-faint' : 'text-ink'}`}>{title}</span>
+        <span className="block truncate font-mono text-[13px] leading-4 text-faint">{line || ' '}</span>
       </span>
-      <span className="shrink-0 whitespace-pre pt-[5px] font-mono text-[12.5px] leading-[18px] tabular-nums text-faint">{meta}</span>
+      <span className={`shrink-0 whitespace-pre pt-[5px] font-mono text-[13px] leading-5 tabular-nums ${metaAccent ? 'text-accent' : 'text-faint'}`}>{meta}</span>
     </button>
   );
 }
@@ -120,12 +121,12 @@ function SessionGroup({ s, now, selected, onSelect }: { s: Session; now: number;
     ? firstLine(reason) || firstLine(s.last_message)
     : toolLine(s.current_tool) || firstLine(s.last_message);
   const meta = kind === 'waiting'
-    ? fmtDur(now - Date.parse(s.last_seen))
+    ? `waiting ${fmtDur(now - Date.parse(s.last_seen))}`
     : `${fmtDur(now - Date.parse(s.started))}  ${s.tool_count}`;
   const subs = sortedSubs(s);
   return (
     <motion.li {...enter} className="list-none overflow-hidden">
-      <Lane hasSubs={subs.length > 0} tone={kind} status={s.status} title={firstLine(s.ask) || s.project || s.session_id.slice(0, 8)} line={line} meta={meta}
+      <Lane hasSubs={subs.length > 0} tone={kind} status={s.status} title={firstLine(s.ask) || s.project || s.session_id.slice(0, 8)} line={line} meta={meta} metaAccent={kind === 'waiting'}
         selected={selected?.key === s.key && !selected.agentId} onClick={() => onSelect({ key: s.key })} />
       <ul className="m-0 p-0">
         <AnimatePresence initial={false}>
@@ -152,7 +153,7 @@ function Machine({ host, state, now, selected, onSelect }: { host: string; state
   const ended = all.filter((s) => kindOf(s) === 'ended');
   return (
     <section aria-label={host} className="min-w-0 pb-6">
-      <h2 className="m-0 px-3 pb-2 pt-5 font-heading text-[15px] font-medium tracking-[-0.02em] text-ink">{host}</h2>
+      <h2 className="m-0 px-3 pb-1.5 pt-8 font-heading text-[20px] font-semibold leading-7 tracking-[-0.02em] text-ink">{host}</h2>
       <ul className="m-0 p-0">
         <AnimatePresence initial={false}>
           {live.map((s) => <SessionGroup key={s.key} s={s} now={now} selected={selected} onSelect={onSelect} />)}
@@ -187,15 +188,15 @@ export function Lanes({ state, selected, onSelect, at }: { state: State; selecte
   const now = useNow(at);
   if (Object.keys(state.sessions).length === 0) {
     return (
-      <div className="grid flex-1 place-items-center">
+      <div className="grid min-h-0 flex-1 place-items-center">
         <p className="m-0 text-sm text-faint">No agents running on either PC.</p>
       </div>
     );
   }
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 content-start overflow-y-auto md:content-stretch md:grid-cols-2">
+    <div className="min-h-0 flex-1 overflow-y-auto">
       {MACHINES.map((h) => (
-        <div key={h} className="min-w-0 border-line md:[&:nth-child(2)]:border-l"><Machine host={h} state={state} now={now} selected={selected} onSelect={onSelect} /></div>
+        <Machine key={h} host={h} state={state} now={now} selected={selected} onSelect={onSelect} />
       ))}
     </div>
   );

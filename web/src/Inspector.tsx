@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import type { Session, Subagent, Trail } from './shared';
 
 // Builder D adds "say", Trail.iteration and Session.iterations. Read them defensively.
@@ -7,7 +6,6 @@ type Entry = Trail & { iteration?: number };
 
 const UI = 'var(--font-ui, Inter, system-ui, sans-serif)';
 const MONO = 'var(--font-mono, "JetBrains Mono", ui-monospace, monospace)';
-const SHADOW = '0 8px 32px rgba(0,0,0,0.4)';
 
 function fmtDur(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -57,7 +55,7 @@ const NO_SUBS = new Map<Entry, Subagent>();
 function Row({ e, subs }: { e: Entry; subs: Map<Entry, Subagent> }) {
   const kind = e.kind as string;
   const time = (
-    <span className="shrink-0 w-[58px] pt-[2px] tabular-nums" style={{ fontFamily: MONO, fontSize: 12.5, color: 'var(--faint, #5e5e68)' }}>
+    <span className="shrink-0 w-[58px] pt-[2px] tabular-nums" style={{ fontFamily: MONO, fontSize: 13, color: 'var(--faint, #5e5e68)' }}>
       {clock(e.ts)}
     </span>
   );
@@ -74,13 +72,13 @@ function Row({ e, subs }: { e: Entry; subs: Map<Entry, Subagent> }) {
     const name = e.tool_name ?? '';
     const rest = name && e.text.startsWith(name) ? e.text.slice(name.length).trimStart() : e.text;
     body = (
-      <div className="break-all" style={{ fontFamily: MONO, fontSize: 12.5, color: 'var(--dim, #9a9aa3)' }}>
+      <div className="break-all" style={{ fontFamily: MONO, fontSize: 13, color: 'var(--dim, #9a9aa3)' }}>
         <span style={{ color: 'var(--text, #ededf0)' }}>{name}</span> {rest}
       </div>
     );
   } else if (kind === 'tool_done') {
     body = (
-      <div className="truncate" style={{ fontFamily: MONO, fontSize: 12.5, color: 'var(--faint, #5e5e68)' }}>
+      <div className="truncate" style={{ fontFamily: MONO, fontSize: 13, color: 'var(--faint, #5e5e68)' }}>
         {firstLine(e.text)}
       </div>
     );
@@ -103,7 +101,7 @@ function Row({ e, subs }: { e: Entry; subs: Map<Entry, Subagent> }) {
       </div>
     );
   } else {
-    body = <div style={{ fontFamily: MONO, fontSize: 12.5, color: 'var(--faint, #5e5e68)' }}>{kind} {e.text}</div>;
+    body = <div style={{ fontFamily: MONO, fontSize: 13, color: 'var(--faint, #5e5e68)' }}>{kind} {e.text}</div>;
   }
   return (
     <div className="flex gap-3">
@@ -113,7 +111,7 @@ function Row({ e, subs }: { e: Entry; subs: Map<Entry, Subagent> }) {
   );
 }
 
-export function Inspector({ session, subagentId, onClose }: { session: Session; subagentId?: string | null; onClose: () => void }) {
+export function Inspector({ session, subagentId }: { session: Session; subagentId?: string | null }) {
   const sub = subagentId ? session.subagents[subagentId] : undefined;
   const trail = ((sub ? sub.trail : session.trail) ?? []) as Entry[];
   const subList = useMemo(() => Object.values(session.subagents ?? {}), [session.subagents]);
@@ -157,14 +155,6 @@ export function Inspector({ session, subagentId, onClose }: { session: Session; 
     setPinned(true);
   };
 
-  useEffect(() => {
-    const h = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [onClose]);
-
   const title = sub ? sub.reason ?? sub.description ?? sub.agent_type ?? sub.agent_id : session.project ?? session.cwd ?? session.session_id;
   const meta: [string, string][] = [
     ['host', session.host],
@@ -174,25 +164,17 @@ export function Inspector({ session, subagentId, onClose }: { session: Session; 
   ];
 
   return (
-    <motion.aside
-      initial={{ x: '100%' }}
-      animate={{ x: 0 }}
-      exit={{ x: '100%' }}
-      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-      className="fixed right-0 top-12 bottom-14 z-30 flex w-full flex-col sm:w-[420px]"
-      style={{ background: 'var(--panel, #121215)', boxShadow: SHADOW, fontFamily: UI, color: 'var(--text, #ededf0)' }}
-      aria-label="Session trail"
+    <div
+      className="relative flex min-h-0 flex-1 flex-col"
+      style={{ fontFamily: UI, color: 'var(--text, #ededf0)' }}
     >
       <header className="px-5 pt-5 pb-4" style={{ borderBottom: '1px solid var(--hairline, #1e1e23)' }}>
         <div className="flex items-start justify-between gap-4">
           <h2 className="break-words" style={{ fontFamily: 'var(--font-head, "Inter Tight", Inter, sans-serif)', fontSize: 15, fontWeight: 600, letterSpacing: '-0.02em' }}>
             {title}
           </h2>
-          <button onClick={onClose} className="shrink-0 focus-visible:outline focus-visible:outline-1" style={{ fontFamily: MONO, fontSize: 12.5, color: 'var(--dim, #9a9aa3)', outlineColor: 'var(--accent, #5b8def)' }}>
-            Esc
-          </button>
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1" style={{ fontFamily: MONO, fontSize: 12.5, color: 'var(--dim, #9a9aa3)' }}>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1" style={{ fontFamily: MONO, fontSize: 13, color: 'var(--dim, #9a9aa3)' }}>
           {meta.map(([k, v]) => (
             <span key={k}>
               <span style={{ color: 'var(--faint, #5e5e68)' }}>{k}</span> {v}
@@ -205,7 +187,7 @@ export function Inspector({ session, subagentId, onClose }: { session: Session; 
         {groups.length === 0 && <div style={{ fontSize: 14, color: 'var(--faint, #5e5e68)' }}>Nothing recorded yet.</div>}
         {groups.map(([n, entries]) => (
           <section key={n} className="mb-5">
-            <div className="mb-3 flex items-center gap-3" style={{ fontFamily: MONO, fontSize: 12.5, color: 'var(--dim, #9a9aa3)' }}>
+            <div className="mb-3 flex items-center gap-3" style={{ fontFamily: MONO, fontSize: 13, color: 'var(--dim, #9a9aa3)' }}>
               <span>iteration {n}</span>
               <span className="h-px flex-1" style={{ background: 'var(--hairline, #1e1e23)' }} />
             </div>
@@ -227,6 +209,6 @@ export function Inspector({ session, subagentId, onClose }: { session: Session; 
           jump to latest
         </button>
       )}
-    </motion.aside>
+    </div>
   );
 }

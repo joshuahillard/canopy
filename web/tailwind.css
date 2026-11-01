@@ -33,10 +33,10 @@ html, body { margin: 0; height: 100%; background: var(--color-bg); color: var(--
 
 /* Subagent connector: hairline from the parent dot (x = 15px) down the stack, with a stub to each dot. */
 .lane.sub { position: relative; }
-.lane.sub::before { content: ""; position: absolute; left: 15px; top: 0; bottom: 0; width: 1px; background: var(--color-line); }
-.lane.sub::after { content: ""; position: absolute; left: 15px; top: 10px; width: 21px; height: 1px; background: var(--color-line); }
-li:last-child > .lane.sub::before { bottom: auto; height: 11px; }
-.lane.has-subs::after { content: ""; position: absolute; left: 15px; top: 16px; bottom: 0; width: 1px; background: var(--color-line); }
+.lane.sub::before { content: ""; position: absolute; left: 15px; top: 0; bottom: 0; width: 1px; background: #2a2a31; }
+.lane.sub::after { content: ""; position: absolute; left: 15px; top: 15px; width: 21px; height: 1px; background: #2a2a31; }
+li:last-child > .lane.sub::before { bottom: auto; height: 16px; }
+.lane.has-subs::after { content: ""; position: absolute; left: 15px; top: 18px; bottom: 0; width: 1px; background: #2a2a31; }
 .lane.has-subs { position: relative; }
 
 @keyframes pulse-once { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 100% { transform: scale(1); } }
