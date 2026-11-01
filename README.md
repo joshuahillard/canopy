@@ -1,6 +1,8 @@
-# Agent Watch
+# Canopy
 
-Agent Watch shows every live Claude Code session and subagent running on MAIN-PC and STREAM-PC. It runs on one page. Each Claude hook event on either PC is sent to a small server on MAIN-PC, which keeps the live state and pushes changes to the browser within a few seconds. You can see what each session was asked, what tool it is running now, which subagents it started and why, and what it last said. Slice 1 covers Claude Code only. Codex, Cursor and Grok are out of scope for now.
+The app is Canopy. Scheduled task names, the folder and the repo still say Agent Watch.
+
+Canopy shows every live Claude Code session and subagent running on MAIN-PC and STREAM-PC. It runs on one page. Each Claude hook event on either PC is sent to a small server on MAIN-PC, which keeps the live state and pushes changes to the browser within a few seconds. You can see what each session was asked, what tool it is running now, which subagents it started and why, and what it last said. Slice 1 covers Claude Code only. Codex, Cursor and Grok are out of scope for now.
 
 ## Architecture
 
@@ -32,7 +34,7 @@ Options:
 
 - `--settings <path>` writes to another settings file.
 - `--url <url>` sets the server address. The default is `http://MAIN-PC:8790`.
-- `--remove` takes the Agent Watch hooks out again.
+- `--remove` takes the Canopy hooks out again.
 
 ## Run the tests
 
@@ -56,4 +58,4 @@ The `deploy/` folder holds the scripts for MAIN-PC and STREAM-PC. Each script ru
 
 ## What it cannot show
 
-Claude's private reasoning is empty in transcripts and hook streams as of 2026-11-01. Agent Watch cannot show why a session chose a step. The decision trail is made of what it can see: the user asks, tool calls, subagent dispatch prompts, and the `Reason:` line at the start of a dispatch prompt when the agent writes one.
+Claude's private reasoning is empty in transcripts and hook streams as of 2026-11-01. Canopy cannot show why a session chose a step. The decision trail is made of what it can see: the user asks, tool calls, subagent dispatch prompts, and the `Reason:` line at the start of a dispatch prompt when the agent writes one.

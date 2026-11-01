@@ -1,4 +1,6 @@
-# Agent Watch deploy
+# Canopy deploy
+
+The app is Canopy. Scheduled task names ("Agent Watch Server", "Agent Watch Tailer", "Agent Watch Watch") and the firewall rule keep the old name.
 
 Windows PowerShell 5.1 scripts. Each task starts at logon through `conhost.exe --headless`, restarts up to 3 times at 1 minute intervals on failure, and has no time limit. Existing tasks are exported to `~/Backups-local/agent-watch-<yyyyMMdd-HHmmss>/task.xml` before replacement. Re-running a script is safe.
 
