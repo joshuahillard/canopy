@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { emptyState, reduce, markStale } from "../shared/reduce.mjs";
+import { createSessionManager } from "./sessions.mjs";
+import { acceptWebSocket } from "./ws.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -18,6 +20,11 @@ const normIp = (a = "") => a.replace(/^::ffff:/, "");
 const defaultAllow = (addr) => {
   const ip = normIp(addr);
   return ip === "127.0.0.1" || ip === "::1" || /^10\.0\.0\.\d{1,3}$/.test(ip);
+};
+
+const crossSite = (req) => {
+  if (!req.headers.origin) return false;
+  try { return new URL(req.headers.origin).host !== req.headers.host; } catch { return true; }
 };
 
 const dayFile = (dir, d = new Date()) => path.join(dir, d.toISOString().slice(0, 10) + ".jsonl");
@@ -45,7 +52,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
@@ -53,6 +60,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
   let todayKey = new Date().toDateString();
   let today = readLines(dayFile(dataDir));
   const clients = new Set();
+  const wsClients = new Set();
+  const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv });
   let writeChain = Promise.resolve();
 
   const send = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -84,6 +93,55 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream", "cache-control": "no-cache" });
       res.end(buf);
     });
+  }
+
+  function readBody(req, res, cb) {
+    const chunks = [];
+    let size = 0;
+    let over = false;
+    req.on("data", (c) => {
+      if (over) return;
+      size += c.length;
+      if (size > 1_000_000) { over = true; json(res, 413, { error: "body too large" }); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => {
+      if (over) return;
+      let body = {};
+      const text = Buffer.concat(chunks).toString("utf8");
+      if (text.trim()) {
+        try { body = JSON.parse(text); } catch { return json(res, 400, { error: "bad JSON" }); }
+      }
+      if (!body || typeof body !== "object") return json(res, 400, { error: "bad JSON" });
+      cb(body);
+    });
+  }
+
+  function sessionRoute(req, res, pathname) {
+    const m = /^\/api\/sessions(?:\/([^/]+)(?:\/(send|permission|stop|archive))?)?$/.exec(pathname);
+    if (!m) return false;
+    let id = m[1];
+    if (id !== undefined) { try { id = decodeURIComponent(id); } catch { json(res, 400, { error: "bad id" }); return true; } }
+    const action = m[2];
+    const run = (code, fn) => {
+      try { json(res, code, fn()); } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
+    };
+    const { method } = req;
+    if (id === undefined) {
+      if (method === "POST") readBody(req, res, (b) => run(201, () => sessions.create(b)));
+      else if (method === "GET") run(200, () => ({ sessions: sessions.list() }));
+      else return false;
+    } else if (!action) {
+      if (method === "GET") run(200, () => sessions.get(id));
+      else if (method === "DELETE") {
+        try { sessions.remove(id); res.writeHead(204); res.end(); } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
+      } else if (method === "PATCH") readBody(req, res, (b) => run(200, () => sessions.rename(id, b.title)));
+      else return false;
+    } else if (method !== "POST") return false;
+    else if (action === "send") readBody(req, res, (b) => run(202, () => sessions.send(id, b.text)));
+    else if (action === "permission") readBody(req, res, (b) => run(200, () => { sessions.permission(id, b.requestId, !!b.allow, b.message); return { ok: true }; }));
+    else run(200, () => (action === "stop" ? sessions.stop(id) : sessions.archive(id)));
+    return true;
   }
 
   const server = http.createServer((req, res) => {
@@ -120,6 +178,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
         for (const c of clients) send(c, "event", ev);
       });
       return;
+    }
+
+    if (pathname.startsWith("/api/sessions")) {
+      if (crossSite(req)) { res.writeHead(403); return res.end(); }
+      if (sessionRoute(req, res, pathname)) return;
     }
 
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
@@ -180,11 +243,32 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
   staleTimer.unref();
   pingTimer.unref();
 
+  server.on("upgrade", (req, socket) => {
+    const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
+    if (!allow(req.socket.remoteAddress ?? "") || crossSite(req)) return deny("403 Forbidden");
+    const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
+    let id = null;
+    try { id = m && decodeURIComponent(m[1]); } catch {}
+    if (!id || !sessions.has(id)) return deny("404 Not Found");
+    const ws = acceptWebSocket(req, socket);
+    if (!ws) return;
+    wsClients.add(ws);
+    ws.send(JSON.stringify({ type: "replay", events: sessions.transcript(id).slice(-2000) }));
+    const unsubscribe = sessions.subscribe(id, (event) => ws.send(JSON.stringify({ type: "event", event })));
+    ws.on("close", () => { unsubscribe(); wsClients.delete(ws); });
+  });
+
   server.on("close", () => {
     clearInterval(staleTimer);
     clearInterval(pingTimer);
+    sessions.shutdown();
   });
-  server.closeClients = () => { for (const c of clients) c.end(); clients.clear(); };
+  server.sessions = sessions;
+  server.closeClients = () => {
+    for (const c of clients) c.end();
+    clients.clear();
+    for (const w of wsClients) w.close();
+  };
   server.flush = () => writeChain;
   return server;
 }
@@ -192,7 +276,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
 export function main() {
   const port = Number(process.env.PORT ?? 8790);
   const dataDir = process.env.AGENT_WATCH_DATA ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "events");
-  const server = createServer({ dataDir });
+  const sessionsDir = process.env.AGENT_WATCH_SESSIONS ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "sessions");
+  const server = createServer({ dataDir, sessionsDir });
   server.listen(port, "0.0.0.0", () => console.log(`agent-watch listening on ${port}, data ${dataDir}`));
 }
 

@@ -1,0 +1,333 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, MODES,
+} from "./claudeAdapter.mjs";
+
+const LIVE = new Set(["starting", "running", "waiting", "idle"]);
+
+function fail(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+function defaultTitle(prompt) {
+  const stripped = prompt.replace(/^(\s*<[^>]*>)+/, "");
+  const line = stripped.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "Untitled";
+  return line.slice(0, 60);
+}
+
+export function createSessionManager({ dir, command, env } = {}) {
+  const cmd = command?.length ? command : [process.env.AGENT_WATCH_CLAUDE || "claude"];
+  const sessions = new Map();
+  let ctl = 0;
+
+  const metaPath = (id) => path.join(dir, `${id}.json`);
+  const logPath = (id) => path.join(dir, `${id}.jsonl`);
+
+  function save(s) {
+    if (s.removed) return;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(metaPath(s.meta.id), JSON.stringify(s.meta, null, 2));
+  }
+
+  function loadLog(s) {
+    if (s.log) return s.log;
+    s.log = [];
+    try {
+      for (const line of fs.readFileSync(logPath(s.meta.id), "utf8").split("\n")) {
+        if (!line) continue;
+        try { s.log.push(JSON.parse(line)); } catch { /* skip torn line */ }
+      }
+    } catch { /* no transcript yet */ }
+    s.seq = s.log.length ? s.log[s.log.length - 1].seq : 0;
+    return s.log;
+  }
+
+  function newState(meta) {
+    return { meta, child: null, busy: false, queue: [], pending: new Map(), subs: new Set(), log: null, seq: 0, stopping: false, exited: Promise.resolve() };
+  }
+
+  function emit(s, event) {
+    if (s.removed) return;
+    const log = loadLog(s);
+    const full = { seq: ++s.seq, ts: new Date().toISOString(), ...event };
+    log.push(full);
+    s.meta.last = full.ts;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(logPath(s.meta.id), JSON.stringify(full) + "\n");
+    for (const fn of [...s.subs]) {
+      try { fn(full); } catch { /* subscriber failure is its own */ }
+    }
+  }
+
+  function setStatus(s, status, busy = s.busy) {
+    const changed = s.meta.status !== status || s.busy !== busy;
+    s.meta.status = status;
+    s.busy = busy;
+    if (changed) emit(s, { type: "status", status, busy });
+    save(s);
+  }
+
+  function view(s) {
+    return {
+      ...s.meta,
+      busy: s.busy,
+      queued: s.queue.length,
+      pending: [...s.pending.values()],
+      hasDraft: false,
+    };
+  }
+
+  function write(s, obj) {
+    const stdin = s.child?.stdin;
+    if (!stdin || stdin.destroyed || !stdin.writable) return false;
+    try { stdin.write(JSON.stringify(obj) + "\n"); return true; } catch { return false; }
+  }
+
+  function alive(s) {
+    return !!s.child && s.child.exitCode === null && s.child.signalCode === null;
+  }
+
+  function onLine(s, line) {
+    for (const ev of parseLine(line)) {
+      if (ev.type === "control_request") {
+        write(s, controlResponse(ev.requestId, {}));
+        continue;
+      }
+      emit(s, ev);
+      if (ev.type === "init") {
+        if (ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
+        setStatus(s, s.busy ? "running" : "idle");
+      } else if (ev.type === "permission_request") {
+        s.pending.set(ev.requestId, { requestId: ev.requestId, toolName: ev.toolName, input: ev.input });
+        setStatus(s, "waiting");
+      } else if (ev.type === "permission_cancel") {
+        s.pending.delete(ev.requestId);
+        if (!s.pending.size) setStatus(s, "running");
+      } else if (ev.type === "result") {
+        if (ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
+        setStatus(s, "idle", false);
+        const next = s.queue.shift();
+        if (next !== undefined) sendTurn(s, next);
+      }
+    }
+  }
+
+  function spawnChild(s, resume) {
+    const childEnv = { ...process.env, ...env };
+    delete childEnv.CLAUDECODE;
+    s.stopping = false;
+    s.pending.clear();
+    s.stdoutBuf = "";
+    s.stderrTail = "";
+    let child;
+    try {
+      child = spawn(cmd[0], [...cmd.slice(1), ...buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume })], {
+        cwd: s.meta.cwd, env: childEnv, stdio: "pipe", windowsHide: true,
+      });
+    } catch (err) {
+      emit(s, { type: "error", message: String(err.message || err) });
+      setStatus(s, "error", false);
+      return;
+    }
+    s.child = child;
+    let finished = false;
+    let done;
+    s.exited = new Promise((r) => { done = r; });
+    const finish = (code, signal) => {
+      if (finished) return;
+      finished = true;
+      if (s.stdoutBuf.trim()) onLine(s, s.stdoutBuf);
+      s.stdoutBuf = "";
+      if (code !== 0 && !s.stopping && s.stderrTail) emit(s, { type: "error", message: s.stderrTail });
+      emit(s, { type: "end", code, signal });
+      s.queue = [];
+      s.pending.clear();
+      if (s.child === child) s.child = null;
+      setStatus(s, s.stopping || code === 0 ? "stopped" : "error", false);
+      done();
+    };
+    child.stdin.on("error", () => {});
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      s.stdoutBuf += chunk;
+      let i;
+      while ((i = s.stdoutBuf.indexOf("\n")) >= 0) {
+        const line = s.stdoutBuf.slice(0, i);
+        s.stdoutBuf = s.stdoutBuf.slice(i + 1);
+        onLine(s, line);
+      }
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => { s.stderrTail = (s.stderrTail + chunk).slice(-4096); });
+    child.on("error", (err) => {
+      emit(s, { type: "error", message: String(err.message || err) });
+      finish(null, null);
+    });
+    child.on("close", (code, signal) => finish(code, signal));
+    write(s, controlRequest("init-1", { subtype: "initialize" }));
+  }
+
+  function sendTurn(s, text) {
+    if (!write(s, userMessage(text))) {
+      emit(s, { type: "error", message: "session process is not accepting input" });
+      return;
+    }
+    emit(s, { type: "user", text });
+    setStatus(s, s.meta.status === "starting" ? "starting" : "running", true);
+  }
+
+  function need(id) {
+    const s = sessions.get(id);
+    if (!s) throw fail(404, "unknown session");
+    return s;
+  }
+
+  function halt(s, force) {
+    s.queue = [];
+    s.pending.clear();
+    if (!alive(s)) return;
+    s.stopping = true;
+    const child = s.child;
+    write(s, controlRequest(`stop-${++ctl}`, { subtype: "interrupt" }));
+    try { child.stdin.end(); } catch { /* already closed */ }
+    if (force) { child.kill(); return; }
+    const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill(); }, 1500);
+    s.exited.then(() => clearTimeout(timer));
+  }
+
+  for (const file of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    if (!file.endsWith(".json")) continue;
+    let meta;
+    try { meta = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")); } catch { continue; }
+    if (!meta?.id) continue;
+    const s = newState(meta);
+    sessions.set(meta.id, s);
+    if (LIVE.has(meta.status)) {
+      meta.status = "stopped";
+      meta.note = "process lost on server restart; reconnect not supported";
+      save(s);
+    }
+  }
+
+  return {
+    create({ cwd, model, mode = "default", prompt, title } = {}) {
+      if (typeof cwd !== "string" || !cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw fail(400, "cwd must be an existing directory");
+      if (typeof prompt !== "string" || !prompt.trim()) throw fail(400, "prompt is required");
+      if (!MODES.includes(mode)) throw fail(400, "invalid mode");
+      const now = new Date().toISOString();
+      const s = newState({
+        id: randomUUID(), cwd, model: model || null, mode,
+        title: (typeof title === "string" && title.trim()) || defaultTitle(prompt),
+        claudeSessionId: null, status: "starting", created: now, last: now, archived: false, note: null,
+      });
+      sessions.set(s.meta.id, s);
+      s.log = [];
+      save(s);
+      spawnChild(s);
+      if (alive(s)) sendTurn(s, prompt);
+      return view(s);
+    },
+
+    send(id, text) {
+      const s = need(id);
+      if (typeof text !== "string" || !text.trim()) throw fail(400, "text is required");
+      if (!alive(s)) {
+        if (!s.meta.claudeSessionId) throw fail(409, "session has ended and cannot be resumed");
+        s.meta.note = null;
+        setStatus(s, "starting", false);
+        spawnChild(s, s.meta.claudeSessionId);
+        if (!alive(s)) throw fail(409, "session could not be restarted");
+        sendTurn(s, text);
+        return { queued: false };
+      }
+      if (s.busy) {
+        s.queue.push(text);
+        emit(s, { type: "queued", text });
+        save(s);
+        return { queued: true };
+      }
+      sendTurn(s, text);
+      return { queued: false };
+    },
+
+    permission(id, requestId, allow, message) {
+      const s = need(id);
+      const p = s.pending.get(requestId);
+      if (!p) throw fail(404, "unknown permission request");
+      write(s, controlResponse(requestId, permissionResult(!!allow, p.input, message)));
+      s.pending.delete(requestId);
+      emit(s, { type: "permission_response", requestId, allow: !!allow });
+      if (!s.pending.size) setStatus(s, "running");
+    },
+
+    stop(id) {
+      const s = need(id);
+      if (alive(s) || LIVE.has(s.meta.status)) {
+        halt(s, false);
+        setStatus(s, "stopped", false);
+      }
+      return view(s);
+    },
+
+    archive(id) {
+      const s = need(id);
+      this.stop(id);
+      s.meta.archived = true;
+      save(s);
+      return view(s);
+    },
+
+    remove(id) {
+      const s = need(id);
+      halt(s, true);
+      s.removed = true;
+      sessions.delete(id);
+      fs.rmSync(metaPath(id), { force: true });
+      fs.rmSync(logPath(id), { force: true });
+    },
+
+    rename(id, title) {
+      const s = need(id);
+      if (typeof title !== "string" || !title.trim()) throw fail(400, "title is required");
+      s.meta.title = title.trim();
+      save(s);
+      emit(s, { type: "title", title: s.meta.title });
+      return view(s);
+    },
+
+    list() {
+      return [...sessions.values()].map(view).sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
+    },
+
+    get(id, tail = 200) {
+      const s = need(id);
+      return { session: view(s), transcript: loadLog(s).slice(-tail) };
+    },
+
+    transcript(id) {
+      return [...loadLog(need(id))];
+    },
+
+    has: (id) => sessions.has(id),
+
+    subscribe(id, fn) {
+      const s = need(id);
+      s.subs.add(fn);
+      return () => s.subs.delete(fn);
+    },
+
+    shutdown() {
+      const waits = [];
+      for (const s of sessions.values()) {
+        if (!alive(s)) continue;
+        s.stopping = true;
+        waits.push(s.exited);
+        s.child.kill();
+      }
+      return Promise.all(waits).then(() => undefined);
+    },
+  };
+}

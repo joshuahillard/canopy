@@ -1,0 +1,135 @@
+export const MODES = ["default", "acceptEdits", "plan", "bypassPermissions"];
+
+export function buildSpawnArgs({ model, mode = "default", resume } = {}) {
+  return [
+    "--output-format", "stream-json", "--verbose", "--input-format", "stream-json",
+    "--permission-prompt-tool", "stdio", "--include-partial-messages",
+    "--permission-mode", mode,
+    ...(mode === "bypassPermissions" ? ["--allow-dangerously-skip-permissions"] : []),
+    ...(model ? ["--model", model] : []),
+    ...(resume ? ["--resume", resume] : []),
+  ];
+}
+
+export function userMessage(text) {
+  return {
+    type: "user",
+    session_id: "",
+    parent_tool_use_id: null,
+    message: { role: "user", content: [{ type: "text", text }] },
+  };
+}
+
+export function controlRequest(requestId, request) {
+  return { type: "control_request", request_id: requestId, request };
+}
+
+export function controlResponse(requestId, response) {
+  return { type: "control_response", response: { subtype: "success", request_id: requestId, response } };
+}
+
+export function permissionResult(allow, input, message) {
+  return allow
+    ? { behavior: "allow", updatedInput: input }
+    : { behavior: "deny", message: message || "User declined tool execution." };
+}
+
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+function resultText(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((b) => isObj(b) && b.type === "text" && typeof b.text === "string")
+    .map((b) => b.text)
+    .join("\n");
+}
+
+function convert(rec) {
+  switch (rec.type) {
+    case "system":
+      return rec.subtype === "init"
+        ? [{ type: "init", claudeSessionId: rec.session_id, model: rec.model }]
+        : [];
+    case "stream_event": {
+      const ev = rec.event;
+      if (!isObj(ev)) return [];
+      if (ev.type === "message_start") return [{ type: "message_start", messageId: ev.message?.id }];
+      if (ev.type === "content_block_delta" && isObj(ev.delta)) {
+        if (ev.delta.type === "text_delta") return [{ type: "text_delta", text: ev.delta.text }];
+        if (ev.delta.type === "thinking_delta") return [{ type: "thinking_delta", text: ev.delta.thinking }];
+      }
+      return [];
+    }
+    case "assistant": {
+      const messageId = rec.message?.id;
+      const content = Array.isArray(rec.message?.content) ? rec.message.content : [];
+      const out = [];
+      for (const b of content) {
+        if (!isObj(b)) continue;
+        if (b.type === "text") out.push({ type: "assistant_text", messageId, text: b.text });
+        else if (b.type === "tool_use") out.push({ type: "tool_use", messageId, id: b.id, name: b.name, input: b.input });
+        else if (b.type === "thinking") out.push({ type: "thinking", messageId, text: b.thinking });
+      }
+      return out;
+    }
+    case "user": {
+      const content = Array.isArray(rec.message?.content) ? rec.message.content : [];
+      return content
+        .filter((b) => isObj(b) && b.type === "tool_result")
+        .map((b) => ({
+          type: "tool_result",
+          toolUseId: b.tool_use_id,
+          content: resultText(b.content),
+          isError: b.is_error === true,
+        }));
+    }
+    case "result":
+      return [{
+        type: "result",
+        subtype: rec.subtype,
+        isError: !!rec.is_error,
+        text: rec.result ?? null,
+        costUsd: rec.total_cost_usd ?? null,
+        usage: rec.usage ?? null,
+        durationMs: rec.duration_ms ?? null,
+        numTurns: rec.num_turns ?? null,
+        claudeSessionId: rec.session_id ?? null,
+      }];
+    case "control_request": {
+      const req = rec.request;
+      if (isObj(req) && req.subtype === "can_use_tool") {
+        return [{
+          type: "permission_request",
+          requestId: rec.request_id,
+          toolName: req.tool_name,
+          input: req.input ?? {},
+          toolUseId: req.tool_use_id ?? null,
+        }];
+      }
+      return [{ type: "control_request", requestId: rec.request_id, subtype: req?.subtype }];
+    }
+    case "control_cancel_request":
+      return [{ type: "permission_cancel", requestId: rec.request_id }];
+    default:
+      return [];
+  }
+}
+
+export function parseLine(line) {
+  const trimmed = typeof line === "string" ? line.trim() : "";
+  if (!trimmed.startsWith("{")) return [];
+  let rec;
+  try {
+    rec = JSON.parse(trimmed);
+  } catch {
+    return [];
+  }
+  if (!isObj(rec)) return [];
+  const events = convert(rec);
+  if ("parent_tool_use_id" in rec) {
+    const parentToolUseId = rec.parent_tool_use_id ?? null;
+    for (const e of events) e.parentToolUseId = parentToolUseId;
+  }
+  return events;
+}
