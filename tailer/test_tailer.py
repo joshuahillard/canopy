@@ -146,6 +146,29 @@ class TailerTest(unittest.TestCase):
         self.assertEqual(ev["usage"], {"input_tokens": 0, "output_tokens": 12,
                                      "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0})
 
+    def test_separate_content_lines_and_reposts_keep_message_id_and_cache_durations(self):
+        self.run_once()
+        usage = {"input_tokens": 12, "output_tokens": 34,
+                 "cache_read_input_tokens": 56, "cache_creation_input_tokens": 90,
+                 "cache_creation": {"ephemeral_1h_input_tokens": 70, "ephemeral_5m_input_tokens": 20}}
+        for block in [text("first"), {"type": "tool_use", "name": "Read"}]:
+            self.append("proj/s1.jsonl", line([], message={
+                "id": "msg-1", "content": [block], "model": "claude-opus-5-5", "usage": usage}))
+        self.run_once()
+        tailer.save_state(self.state, {})
+        self.run_once()
+        self.assertEqual(len(self.posts), 4)
+        for _, ev, _ in self.posts:
+            self.assertEqual(ev["message_id"], "msg-1")
+            self.assertEqual(ev["usage"], usage)
+
+    def test_synthetic_model_values_are_not_posted(self):
+        self.run_once()
+        for model in ["<synthetic>", "<other>", "claude-opus-5-5"]:
+            self.append("proj/s1.jsonl", line([], message={"content": [text("hello")], "model": model}))
+        self.run_once()
+        self.assertEqual([p[1].get("model") for p in self.posts], [None, None, "claude-opus-5-5"])
+
     def test_baseline_inside_partial_line_still_posts_completed_record(self):
         full = line([text("split")])
         self.append("proj/s1.jsonl", full[:25])

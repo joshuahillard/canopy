@@ -1,5 +1,6 @@
 export type SessionStatus = "working" | "idle" | "waiting" | "ended" | "stale";
-export interface Tokens { input: number; output: number; cacheRead: number; cacheWrite: number }
+/** cacheWrite contains 5-minute writes (or legacy writes with unknown TTL), excluding cacheWrite1h. */
+export interface Tokens { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h: number }
 
 export interface Trail {
   ts: string;
@@ -22,6 +23,8 @@ export interface CurrentTool {
 export interface Subagent {
   model: string | null;
   tokens: Tokens;
+  tokensByModel: Record<string, Tokens>;
+  usageMessageIds: string[];
   agent_id: string;
   agent_type: string | null;
   /** agent_id of the dispatching subagent for crew, else the session key. */
@@ -57,6 +60,8 @@ export interface Session {
   project: string | null;
   model: string | null;
   tokens: Tokens;
+  tokensByModel: Record<string, Tokens>;
+  usageMessageIds: string[];
   git_branch?: string | null;
   /** Actual main-session result cost, when supplied by the session engine. */
   costUsd?: number;
@@ -96,7 +101,11 @@ export interface HookEvent {
   permission_mode?: string;
   model?: string;
   git_branch?: string;
-  usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
+  message_id?: string | null;
+  usage?: {
+    input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number;
+    cache_creation?: { ephemeral_1h_input_tokens?: number; ephemeral_5m_input_tokens?: number };
+  };
   source?: string;
   reason?: string;
   prompt?: string;

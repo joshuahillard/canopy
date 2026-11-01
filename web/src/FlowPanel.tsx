@@ -15,12 +15,12 @@ export function FlowPanel({ session }: { session: Session }) {
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
   const workers = Object.values(session.subagents);
   const tokens = [session, ...workers].reduce((n, worker) => n + tokenCount(worker), 0);
-  const cost = (actualCost ?? costOf(session.model, session.tokens)) + workers.reduce((n, worker) => n + costOf(worker.model, worker.tokens), 0);
+  const cost = (actualCost ?? costOf(session.model, session.tokens, session.tokensByModel)) + workers.reduce((n, worker) => n + costOf(worker.model, worker.tokens, worker.tokensByModel), 0);
   return <section aria-label="Canopy" className="flex h-full min-h-0 flex-col">
     <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-xs text-text-2 tabular-nums" aria-label="Chat totals">
       <span>{workers.length + 1} {workers.length ? 'workers' : 'worker'}</span>
       <span title="Input plus output tokens">{formatTokens(tokens)} tokens</span>
-      <span title="Estimated API cost. Uses each worker's latest model, 5-minute cache writes and Haiku's short-prompt rate. Session-engine cost is used when available.">{actualCost === undefined || workers.length > 0 ? '~' : ''}${cost.toFixed(2)}</span>
+      <span title="Estimated API cost by model and cache duration. Legacy writes use the 5-minute rate; Haiku uses the short-prompt rate. Session-engine cost is used when available.">{actualCost === undefined || workers.length > 0 ? '~' : ''}${cost.toFixed(2)}</span>
       <span>{elapsed(session, now)}</span>
     </div>
     <div className="min-h-0 flex-1"><Flow session={session} /></div>

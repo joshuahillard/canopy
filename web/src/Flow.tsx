@@ -4,6 +4,7 @@ import { ReactFlow, ReactFlowProvider, Handle, Position, Background, getBezierPa
 import { Maximize, Minus, Plus } from 'lucide-react';
 import type { Session } from './shared';
 import { layoutSession, type Worker } from './flowLayout';
+import { costOf } from './prices';
 import { leafIn, leafStagger, breathe, edgeDraw } from './ui/motion';
 
 type WorkerNode = Node<{ worker: Worker; name: string; now: number; order: number }, 'worker'>;
@@ -34,7 +35,7 @@ function WorkerCard({ data }: NodeProps<WorkerNode>) {
         <motion.div style={{ height: '100%', width: working ? '68%' : '100%', background: color, boxShadow: working ? '0 0 8px var(--working-glow)' : undefined }} animate={working && !reduced ? breathe.animate : { opacity: 1 }} transition={working && !reduced ? breathe.transition : { duration: 0 }} />
       </div>
       <div className="canopy-step" title={step}>{step}</div>
-      <div className="canopy-elapsed">{worker.status === 'waiting' ? 'Waiting' : done ? 'Done' : working ? 'Working' : worker.status === 'idle' ? 'Ready' : 'Stale'}<span>{elapsed(worker, now)}</span></div>
+      <div className="canopy-elapsed">{worker.status === 'waiting' ? 'Waiting' : done ? 'Done' : working ? 'Working' : worker.status === 'idle' ? 'Ready' : 'Stale'}<span title="Estimated API cost by model and cache duration">~${costOf(worker.model, worker.tokens, worker.tokensByModel).toFixed(2)}</span><span>{elapsed(worker, now)}</span></div>
       <Handle type="source" position={Position.Bottom} isConnectable={false} />
     </motion.div>
   </motion.div>;

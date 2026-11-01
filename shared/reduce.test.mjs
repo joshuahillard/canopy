@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { emptyState, reduce, markStale } from "./reduce.mjs";
+import { costOf } from "../web/src/prices.ts";
 
 const load = (name) =>
   readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8")
@@ -250,10 +251,10 @@ test('assistant usage accumulates once on its owner and tracks the latest model'
   const next = reduce(state, ev('AssistantText', { model: 'claude-sonnet-5-5', text: 'done', usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 } }));
   assert.equal(JSON.stringify(state), before);
   const session = next.sessions['H:w'];
-  assert.deepEqual(session.tokens, { input: 101, output: 22, cacheRead: 303, cacheWrite: 44 });
+  assert.deepEqual(session.tokens, { input: 101, output: 22, cacheRead: 303, cacheWrite: 44, cacheWrite1h: 0 });
   assert.equal(session.model, 'claude-sonnet-5-5');
   assert.equal(session.git_branch, 'canopy-v1');
-  assert.deepEqual(session.subagents.kid.tokens, { input: 7, output: 8, cacheRead: 0, cacheWrite: 0 });
+  assert.deepEqual(session.subagents.kid.tokens, { input: 7, output: 8, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
   assert.equal(session.subagents.kid.model, 'claude-haiku-5-5');
   assert.equal(session.trail.length, 1);
   assert.equal(session.subagents.kid.trail.length, 0);
@@ -265,7 +266,7 @@ test('missing and invalid usage keeps totals finite and preserves model', () => 
     ev('AssistantText', { usage: { input_tokens: -3, output_tokens: '9', cache_read_input_tokens: Infinity, cache_creation_input_tokens: NaN } }),
     ev('AssistantText', { text: 'legacy line' }),
   ]).sessions['H:w'];
-  assert.deepEqual(session.tokens, { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 });
+  assert.deepEqual(session.tokens, { input: 10, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
   assert.equal(session.model, 'claude-opus-5-5');
 });
 
@@ -275,4 +276,71 @@ test('workers can wait and resume without changing the session status', () => {
   assert.equal(state.sessions['H:w'].status, 'idle');
   const next = reduce(state, ev('PreToolUse', { agent_id: 'kid', tool_name: 'Read' }));
   assert.equal(next.sessions['H:w'].subagents.kid.status, 'working');
+});
+
+test('message usage is counted once across content blocks, replay and serialized state', () => {
+  const first = ev('AssistantText', { message_id: 'm1', model: 'claude-opus-5-5', text: 'first block', usage: { input_tokens: 100, output_tokens: 20 } });
+  const second = { ...first, text: 'second block' };
+  const later = { ...first, message_id: 'm2', model: 'claude-sonnet-5-5', text: 'later message' };
+  const state = run([first, second, later]);
+  const replayed = run([first, second, later], JSON.parse(JSON.stringify(state)));
+  const session = replayed.sessions['H:w'];
+  assert.equal(session.tokens.input, 200);
+  assert.equal(session.tokens.output, 40);
+  assert.deepEqual(session.tokensByModel, state.sessions['H:w'].tokensByModel);
+  assert.equal(session.model, 'claude-sonnet-5-5');
+  assert.ok(session.trail.some(t => t.text === 'first block'));
+  assert.ok(session.trail.some(t => t.text === 'second block'));
+  assert.equal(run([first, second, later, first, second, later]).sessions['H:w'].tokens.input, 200);
+});
+
+test('message dedupe is scoped to the owning session and subagent, beyond the trail cap', () => {
+  const message = ev('AssistantText', { message_id: 'same', usage: { input_tokens: 3 } });
+  const state = run([message, { ...message, agent_id: 'kid' }, { ...message, agent_id: 'kid' }, { ...message, session_id: 'other' }, { ...message, host: 'OTHER' },
+    ...Array.from({ length: 205 }, (_, i) => ({ ...message, message_id: `m${i}`, text: `${i}` })), message]);
+  assert.equal(state.sessions['H:w'].tokens.input, 618);
+  assert.equal(state.sessions['H:w'].subagents.kid.tokens.input, 3);
+  assert.equal(state.sessions['H:other'].tokens.input, 3);
+  assert.equal(state.sessions['OTHER:w'].tokens.input, 3);
+});
+
+test('model switches preserve each owner\'s history and price both cache write durations', () => {
+  const usage = { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 3_000_000,
+    cache_creation: { ephemeral_5m_input_tokens: 1_000_000, ephemeral_1h_input_tokens: 2_000_000 } };
+  const events = ['claude-opus-5-5', 'claude-sonnet-5-5'].map((model, i) => ev('AssistantText', { message_id: `m${i}`, model, usage }));
+  const session = run([...events, ...events.map(e => ({ ...e, agent_id: 'kid' }))]).sessions['H:w'];
+  for (const owner of [session, session.subagents.kid]) {
+    assert.equal(owner.model, 'claude-sonnet-5-5');
+    const bucket = { input: 1_000_000, output: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000, cacheWrite1h: 2_000_000 };
+    assert.deepEqual(owner.tokensByModel, { 'claude-opus-5-5': bucket, 'claude-sonnet-5-5': bucket });
+    assert.deepEqual(owner.tokens, Object.fromEntries(Object.entries(bucket).map(([k, v]) => [k, v * 2])));
+    assert.ok(Math.abs(costOf(owner.model, owner.tokens, owner.tokensByModel) - 67.8) < 1e-10);
+  }
+});
+
+test('cache writes use explicit durations or legacy total without counting the total twice', () => {
+  const session = run([
+    ev('AssistantText', { usage: { cache_creation_input_tokens: 20 } }),
+    ev('AssistantText', { usage: { cache_creation_input_tokens: 30, cache_creation: { ephemeral_1h_input_tokens: 30, ephemeral_5m_input_tokens: 0 } } }),
+    ev('AssistantText', { usage: { cache_creation_input_tokens: 40, cache_creation: { ephemeral_1h_input_tokens: 15 } } }),
+    ev('AssistantText', { usage: { cache_creation: { ephemeral_5m_input_tokens: 5, ephemeral_1h_input_tokens: 7 } } }),
+  ]).sessions['H:w'];
+  assert.equal(session.tokens.cacheWrite, 50);
+  assert.equal(session.tokens.cacheWrite1h, 52);
+  assert.equal(costOf('claude-opus-5-5', { cacheWrite1h: 1_000_000 }), 8);
+  assert.equal(costOf('claude-opus-5-5', { cacheWrite: 1_000_000 }), 5);
+  assert.equal(costOf('claude-sonnet-5-5', { cacheWrite1h: 1_000_000 }), 4);
+  assert.equal(costOf('claude-haiku-5-5', { cacheWrite1h: 1_000_000 }), 0.2);
+});
+
+test('legacy totals keep their original model when a new model starts', () => {
+  const state = run([ev('AssistantText', { model: 'claude-opus-5-5', usage: { input_tokens: 1_000_000 } })]);
+  const legacy = state.sessions['H:w'];
+  delete legacy.tokensByModel;
+  delete legacy.usageMessageIds;
+  delete legacy.tokens.cacheWrite1h;
+  const session = reduce(state, ev('AssistantText', { model: 'claude-sonnet-5-5', usage: { input_tokens: 1_000_000 } })).sessions['H:w'];
+  assert.equal(session.tokens.input, 2_000_000);
+  assert.equal(costOf(session.model, session.tokens, session.tokensByModel), 6);
+  assert.equal(costOf('claude-opus-5-5', legacy.tokens), 4);
 });

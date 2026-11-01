@@ -14,21 +14,22 @@ function ownedPull(pull: Pull) {
 export function PrStrip({ branch }: { branch?: string | null }) {
   const [pull, setPull] = useState<Pull | null>(null);
   useEffect(() => {
-    const controller = new AbortController();
     setPull(null);
+    if (!branch) return;
+    const controller = new AbortController();
     const refresh = async () => {
       try {
-        const response = await fetch(`/api/pulls${branch ? `?branch=${encodeURIComponent(branch)}` : ''}`, { signal: controller.signal });
+        const response = await fetch(`/api/pulls?branch=${encodeURIComponent(branch)}`, { signal: controller.signal });
         if (!response.ok) throw new Error('Pull requests unavailable');
         const data = await response.json() as { pulls: Pull[] };
-        if (!controller.signal.aborted) setPull(data.pulls.find(p => ownedPull(p) && (!branch || p.branch === branch)) ?? null);
+        if (!controller.signal.aborted) setPull(data.pulls.find(p => ownedPull(p) && p.branch === branch) ?? null);
       } catch { if (!controller.signal.aborted) setPull(null); }
     };
     void refresh();
     const timer = setInterval(() => void refresh(), 60_000);
     return () => { controller.abort(); clearInterval(timer); };
   }, [branch]);
-  if (!pull) return null;
+  if (!branch || !pull || pull.branch !== branch) return null;
   return <section aria-label="Pull request" className="m-3 shrink-0 rounded-md border border-border bg-raised p-3 text-xs">
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">

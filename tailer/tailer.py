@@ -79,15 +79,23 @@ def build_events(line, path, root):
                      if isinstance(block, dict) and block.get("type") == "text"
                      and isinstance(block.get("text"), str))
     usage = msg.get("usage") if isinstance(msg.get("usage"), dict) else {}
+    model = msg.get("model")
     ev = {
         "hook_event_name": "AssistantText",
         "session_id": session_id,
         "transcript_path": path,
         "text": text[:MAX_TEXT],
-        "model": msg.get("model"),
+        "message_id": msg.get("id"),
+        "model": model if isinstance(model, str) and not model.startswith("<") else None,
         "usage": {key: usage.get(key, 0) for key in (
             "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")},
     }
+    if isinstance(usage.get("cache_creation"), dict):
+        ev["usage"]["cache_creation"] = {
+            key: usage["cache_creation"][key] for key in (
+                "ephemeral_1h_input_tokens", "ephemeral_5m_input_tokens")
+            if key in usage["cache_creation"]
+        }
     if obj.get("cwd"):
         ev["cwd"] = obj["cwd"]
     if agent_id:
