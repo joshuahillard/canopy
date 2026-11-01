@@ -14,6 +14,8 @@ import type { Handlers } from './useShortcuts';
 import { leafSpring } from './ui/motion';
 import { useAgentSounds } from './sound';
 import { useLive } from './useLive';
+import { useLiveSessions } from './useSession';
+import { liveIdFromKey } from './api';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 const NAV_KEY = 'canopy.nav';
@@ -57,6 +59,7 @@ function App() {
   }, [active]);
 
   const home = active === 'home';
+  const { sessions: lives } = useLiveSessions();
   const goHome = useCallback(() => setActive('home'), []);
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
   const newChat = useCallback(() => setNewOpen(true), []);
@@ -81,7 +84,12 @@ function App() {
   ];
 
   const clock = MOCK || !live ? t : wall;
-  const session = home ? null : state.sessions[active] ?? null;
+  const liveId = liveIdFromKey(active);
+  const managed = liveId ? lives.find((s) => s.id === liveId) : undefined;
+  const hookKey = managed?.claudeSessionId
+    ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
+    : undefined;
+  const session = home ? null : state.sessions[hookKey ?? active] ?? null;
   const showPanel = !home && panelOpen;
 
   return (
