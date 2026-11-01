@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import { Radio } from 'lucide-react';
+import { Button } from './ui';
 
 type Props = {
   range: [number, number];
@@ -11,8 +13,6 @@ type Props = {
 
 const MINUTE = 60_000;
 const HOUR = 3_600_000;
-const MONO = 'var(--font-mono, "JetBrains Mono Variable", ui-monospace, monospace)';
-const EASE = 'cubic-bezier(0.16, 1, 0.3, 1)';
 
 const clock = (ms: number, seconds = false) =>
   new Date(ms).toLocaleTimeString([], {
@@ -51,10 +51,13 @@ export function Scrubber({ range, t, live, onChange, onLive }: Props) {
     onChange(Math.min(b, Math.max(a, t + dir * MINUTE)));
   };
 
-  const mono: CSSProperties = { fontFamily: MONO, fontSize: 12.5 };
+  const label: CSSProperties = { fontSize: 12, lineHeight: '16px', fontVariantNumeric: 'tabular-nums', color: 'var(--text-2)', whiteSpace: 'nowrap' };
 
   return (
-    <div style={{ height: 56, width: '100%', display: 'flex', alignItems: 'center', gap: 20, padding: '0 24px', boxSizing: 'border-box' }}>
+    <div
+      className="glass"
+      style={{ height: 48, width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '0 12px', boxSizing: 'border-box', borderRadius: 8 }}
+    >
       <div
         ref={track}
         role="slider"
@@ -69,37 +72,25 @@ export function Scrubber({ range, t, live, onChange, onLive }: Props) {
         onPointerMove={(e) => { if (dragging) fromPointer(e); }}
         onPointerUp={() => setDragging(false)}
         onPointerCancel={() => setDragging(false)}
-        style={{ position: 'relative', flex: 1, height: 56, cursor: 'pointer', touchAction: 'none', outlineOffset: -2 }}
+        style={{ position: 'relative', flex: 1, height: 40, cursor: 'pointer', touchAction: 'none', outlineOffset: -2, margin: '0 16px' }}
       >
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 22, height: 1, background: 'var(--hairline, #1e1e23)' }} />
+        <div style={{ position: 'absolute', left: 0, right: 0, top: 11, height: 2, borderRadius: 1, background: 'var(--border)' }} />
+        <div style={{ position: 'absolute', left: 0, top: 11, height: 2, borderRadius: 1, width: pct(t), background: 'var(--accent-fill)' }} />
         {ticks.map((ms) => (
-          <div key={ms} style={{ position: 'absolute', left: pct(ms), top: 22 }}>
-            <div style={{ width: 1, height: 8, background: 'var(--dim, #9a9aa3)' }} />
-            <div style={{ ...mono, fontSize: 12, color: 'var(--dim, #9a9aa3)', transform: 'translateX(-50%)', marginTop: 4, whiteSpace: 'nowrap' }}>
-              {clock(ms, seconds)}
-            </div>
+          <div key={ms} style={{ position: 'absolute', left: pct(ms), top: 16 }}>
+            <div style={{ width: 1, height: 4, background: 'var(--text-3)' }} />
+            <div style={{ ...label, color: 'var(--text-3)', transform: 'translateX(-50%)', marginTop: 2 }}>{clock(ms, seconds)}</div>
           </div>
         ))}
         <div
           style={{
-            position: 'absolute', top: 10, left: pct(t), width: 3, height: 26, marginLeft: -1, borderRadius: 1,
-            background: live ? 'var(--accent, #5b8def)' : 'var(--text, #ededf0)',
-            transition: dragging ? 'none' : `left 180ms ${EASE}`,
+            position: 'absolute', top: 6, left: pct(t), width: 4, height: 12, marginLeft: -2, borderRadius: 2,
+            background: live ? 'var(--accent-text)' : 'var(--text)',
           }}
         />
       </div>
-      {!live && <span style={{ ...mono, color: 'var(--dim, #9a9aa3)' }}>{clock(t, true)}</span>}
-      <button
-        type="button"
-        onClick={onLive}
-        aria-pressed={live}
-        style={{
-          font: 'inherit', fontSize: 14, background: 'none', border: 0, padding: '8px 0', cursor: 'pointer',
-          color: live ? 'var(--accent, #5b8def)' : 'var(--dim, #9a9aa3)',
-        }}
-      >
-        Live
-      </button>
+      {!live && <span style={label}>{clock(t, true)}</span>}
+      <Button variant={live ? 'primary' : 'ghost'} icon={Radio} onClick={onLive} aria-pressed={live}>Live</Button>
     </div>
   );
 }

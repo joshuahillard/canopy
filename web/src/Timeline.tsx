@@ -3,6 +3,7 @@ import type { CSSProperties, MouseEvent } from 'react';
 import { MachineBadge, StatusBadge } from './StatusBadge';
 import type { Status } from './StatusBadge';
 import { Scrubber } from './Scrubber';
+import { Panel } from './ui';
 import type { HookEvent, Session, State, Subagent, Trail } from './shared';
 
 type Props = {
@@ -141,14 +142,15 @@ export function Timeline({ state, events, range, t, live, onScrub, onLive, selec
 
   return (
     <div>
-      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20 }}>
-        <div style={{ display: 'flex' }}>
+      <Panel padded={false}>
+        <div style={{ display: 'flex', borderBottom: '1px solid var(--border)' }}>
           <div style={{ width: LABEL_W, flex: 'none' }} />
-          <div style={{ position: 'relative', flex: 1, height: 24 }}>
+          <div style={{ position: 'relative', flex: 1, height: 32 }}>
             {hours.map((h) => (
               <span
                 key={h}
-                style={{ position: 'absolute', left: `${pct(h)}%`, transform: 'translateX(-50%)', fontSize: 12, color: 'var(--text-3)', whiteSpace: 'nowrap' }}
+                className="tabular-nums"
+                style={{ position: 'absolute', left: `${pct(h)}%`, top: 0, lineHeight: '32px', transform: 'translateX(-50%)', fontSize: 12, color: 'var(--text-3)', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}
               >
                 {clock(h)}
               </span>
@@ -157,31 +159,41 @@ export function Timeline({ state, events, range, t, live, onScrub, onLive, selec
         </div>
 
         {bars.length === 0 && (
-          <div style={{ padding: '32px 0', textAlign: 'center', fontSize: 14, color: 'var(--text-3)' }}>No sessions in this range.</div>
+          <div style={{ padding: '32px 0', textAlign: 'center', fontSize: 13, color: 'var(--text-3)' }}>No sessions in this range.</div>
         )}
 
         <div style={{ position: 'relative' }}>
-          {bars.map((bar) => {
-            const h = bar.sub ? 24 : 32;
+          <div style={{ position: 'absolute', top: 0, bottom: 0, left: LABEL_W, right: 0, pointerEvents: 'none' }}>
+            {hours.map((h) => (
+              <div key={h} style={{ position: 'absolute', top: 0, bottom: 0, left: `${pct(h)}%`, width: 1, background: 'var(--border)' }} />
+            ))}
+          </div>
+          {bars.map((bar, n) => {
+            const h = bar.sub ? 6 : 10;
+            const rowH = bar.sub ? 28 : 36;
             const isSel = selected === bar.key;
             const l = pct(bar.start);
             const w = Math.max(pct(bar.end) - l, 0.4);
             const dur = Math.max(bar.end - bar.start, 1);
             const inBar = (v: number) => ((v - bar.start) / dur) * 100;
             const color = bar.sub ? `var(--${bar.status})` : machineVar(bar.host);
+            const next = bars[n + 1];
+            const divider = !next || !next.sub;
             return (
               <div
                 key={bar.id}
                 onClick={() => onSelect(bar.key)}
+                className={isSel ? '' : 'hover:bg-hover'}
                 style={{
-                  display: 'flex', alignItems: 'center', height: h + 8, cursor: 'pointer',
-                  background: isSel && !bar.sub ? 'var(--surface-2)' : 'transparent', borderRadius: 8,
+                  position: 'relative', display: 'flex', alignItems: 'center', height: rowH, cursor: 'pointer',
+                  background: isSel ? 'var(--hover)' : undefined,
+                  borderBottom: divider ? '1px solid var(--border)' : 'none',
                 }}
               >
                 <div
                   style={{
                     width: LABEL_W, flex: 'none', display: 'flex', alignItems: 'center', gap: 8, overflow: 'hidden',
-                    paddingLeft: bar.sub ? 24 : 8, paddingRight: 8, fontSize: bar.sub ? 13 : 14,
+                    paddingLeft: bar.sub ? 32 : 16, paddingRight: 8, fontSize: 13,
                     color: bar.sub ? 'var(--text-2)' : 'var(--text)',
                   }}
                 >
@@ -192,12 +204,9 @@ export function Timeline({ state, events, range, t, live, onScrub, onLive, selec
                   <div
                     onMouseMove={(e) => showTip(e, bar)}
                     onMouseLeave={() => setTip(null)}
-                    style={{
-                      position: 'absolute', left: `${l}%`, width: `${w}%`, top: 0, height: h, borderRadius: 6, overflow: 'hidden',
-                      outline: isSel ? '1px solid var(--text)' : 'none',
-                    }}
+                    style={{ position: 'absolute', left: `${l}%`, width: `${w}%`, top: 0, height: h, borderRadius: 3, overflow: 'hidden' }}
                   >
-                    <div style={{ position: 'absolute', inset: 0, background: color, opacity: 0.7 }} />
+                    <div style={{ position: 'absolute', inset: 0, background: color, opacity: isSel ? 0.9 : 0.6 }} />
                     {bar.waits.map(([x, y], i) => (
                       <div
                         key={i}
@@ -207,10 +216,10 @@ export function Timeline({ state, events, range, t, live, onScrub, onLive, selec
                         }}
                       />
                     ))}
-                    {bar.tools.map((v, i) => (
+                    {!bar.sub && bar.tools.map((v, i) => (
                       <div
                         key={i}
-                        style={{ position: 'absolute', top: 4, bottom: 4, left: `${inBar(v)}%`, width: 1, background: 'var(--text-3)' }}
+                        style={{ position: 'absolute', top: 2, bottom: 2, left: `${inBar(v)}%`, width: 1, background: 'var(--text-3)' }}
                       />
                     ))}
                   </div>
@@ -222,26 +231,25 @@ export function Timeline({ state, events, range, t, live, onScrub, onLive, selec
             <div style={nowLine} />
           </div>
         </div>
-      </div>
-
-      <div style={{ marginTop: 16, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12 }}>
+      </Panel>
+      <div style={{ marginTop: 16 }}>
         <Scrubber range={range} t={t} live={live} onChange={onScrub} onLive={onLive} />
       </div>
 
       {tip && (
         <div
+          className="glass"
           style={{
             position: 'fixed', left: tip.x + 12, top: tip.y + 12, zIndex: 50, pointerEvents: 'none',
-            background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 12px',
-            fontSize: 13, color: 'var(--text)', boxShadow: '0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25)',
-            display: 'grid', gap: 2,
+            border: '1px solid var(--border)', borderRadius: 8, padding: '8px 12px',
+            fontSize: 12, color: 'var(--text-2)', display: 'grid', gap: 2, fontVariantNumeric: 'tabular-nums',
           }}
         >
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{tip.bar.label}</div>
+          <div style={{ fontSize: 13, color: 'var(--text)' }}>{tip.bar.label}</div>
           <div style={{ display: 'flex' }}><StatusBadge status={tip.bar.status as Status} /></div>
-          <div style={{ color: 'var(--text-2)' }}>Started {clock(tip.bar.start)}</div>
-          <div style={{ color: 'var(--text-2)' }}>Duration {fmtDur(tip.bar.end - tip.bar.start)}</div>
-          <div style={{ color: 'var(--text-2)' }}>{tip.bar.toolCount} tool calls</div>
+          <div>Started {clock(tip.bar.start)}</div>
+          <div>Duration {fmtDur(tip.bar.end - tip.bar.start)}</div>
+          <div>{tip.bar.toolCount} tool calls</div>
         </div>
       )}
     </div>
