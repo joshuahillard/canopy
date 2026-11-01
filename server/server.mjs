@@ -52,7 +52,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, loadModule = (specifier) => import(specifier) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
@@ -112,7 +112,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       if (text.trim()) {
         try { body = JSON.parse(text); } catch { return json(res, 400, { error: "bad JSON" }); }
       }
-      if (!body || typeof body !== "object") return json(res, 400, { error: "bad JSON" });
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "bad JSON" });
       cb(body);
     });
   }
@@ -135,7 +135,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       if (method === "GET") run(200, () => sessions.get(id));
       else if (method === "DELETE") {
         try { sessions.remove(id); res.writeHead(204); res.end(); } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
-      } else if (method === "PATCH") readBody(req, res, (b) => run(200, () => sessions.rename(id, b.title)));
+      } else if (method === "PATCH") readBody(req, res, (b) => run(200, () => sessions.update(id, b)));
       else return false;
     } else if (method !== "POST") return false;
     else if (action === "send") readBody(req, res, (b) => run(202, () => sessions.send(id, b.text)));
@@ -144,7 +144,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     return true;
   }
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     const remote = req.socket.remoteAddress ?? "";
     if (!allow(remote)) { res.writeHead(403); return res.end(); }
     const url = new URL(req.url, "http://x");
@@ -188,6 +188,18 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
     if (pathname === "/api/state") return json(res, 200, state);
+    if (pathname === "/api/metrics" || pathname === "/api/pulls") {
+      try {
+        if (pathname === "/api/metrics") {
+          const { computeMetrics } = await loadModule("./metrics.mjs");
+          return json(res, 200, computeMetrics(state, sessions.list(), Date.now()));
+        }
+        const { getPulls } = await loadModule("./pulls.mjs");
+        return json(res, 200, await getPulls({ branch: url.searchParams.get("branch") ?? undefined }));
+      } catch (err) {
+        return json(res, err.code === "ERR_MODULE_NOT_FOUND" ? 503 : 500, { error: err.code === "ERR_MODULE_NOT_FOUND" ? "dashboard module unavailable" : err.message });
+      }
+    }
     if (pathname === "/healthz") {
       return json(res, 200, { ok: true, sessions: Object.keys(state.sessions).length, uptime: Math.round((Date.now() - started) / 1000) });
     }

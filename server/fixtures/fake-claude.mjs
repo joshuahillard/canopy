@@ -3,7 +3,10 @@ import crypto from "node:crypto";
 import readline from "node:readline";
 
 const argv = process.argv.slice(2);
-if (process.env.FAKE_CLAUDE_ARGV_FILE) fs.writeFileSync(process.env.FAKE_CLAUDE_ARGV_FILE, JSON.stringify(argv));
+if (process.env.FAKE_CLAUDE_ARGV_FILE) {
+  fs.writeFileSync(process.env.FAKE_CLAUDE_ARGV_FILE, JSON.stringify(argv));
+  fs.appendFileSync(process.env.FAKE_CLAUDE_ARGV_FILE + ".jsonl", JSON.stringify(argv) + "\n");
+}
 const after = (flag) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : null);
 const sessionId = after("--resume") ?? `fake-${crypto.randomUUID()}`;
 const model = after("--model") ?? "fake-model";
@@ -54,7 +57,7 @@ async function runTurn(text) {
     await sleep(300);
     if (t.aborted) return;
   }
-  out({ type: "result", subtype: "success", is_error: false, result: "done", total_cost_usd: 0.0123, usage: { input_tokens: 10, output_tokens: 5 }, duration_ms: 5, num_turns: 1, session_id: sessionId });
+  out({ type: "result", subtype: "success", is_error: false, result: "done", ...(text.includes("explicit model") ? { model: "fake-reported-model" } : {}), total_cost_usd: 0.0123, usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 }, duration_ms: 5, num_turns: 1, session_id: sessionId });
 }
 
 async function pump() {

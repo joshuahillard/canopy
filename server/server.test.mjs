@@ -188,3 +188,100 @@ test("version endpoint reports newest dist mtime", async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("metrics route passes reducer state, session list and current time and returns the metrics shape", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-metrics-"));
+  const sessionsDir = path.join(dir, "sessions");
+  fs.mkdirSync(sessionsDir);
+  const saved = { id: "chat-1", status: "stopped", model: "claude-opus-5-5", mode: "plan", created: new Date().toISOString() };
+  fs.writeFileSync(path.join(sessionsDir, "chat-1.json"), JSON.stringify(saved));
+  const metrics = {
+    agentsWorking: 1, waitingOnYou: 0, tokensToday: { byModel: { "claude-opus-5-5": 15 }, total: 15 },
+    costToday: 0.0123, chatsFinished: 1, chatsFailed: 0, medianFirstReplyMs: 20,
+    activity: [{ t: Date.now(), byHost: { "MAIN-PC": 1 } }], changes: [{ text: "Chats finished", value: 1 }],
+  };
+  let inputs;
+  const server = createServer({
+    dataDir: path.join(dir, "events"), sessionsDir,
+    loadModule: async (specifier) => {
+      assert.equal(specifier, "./metrics.mjs");
+      return { computeMetrics: (...args) => { inputs = args; return metrics; } };
+    },
+  });
+  const port = await listen(server);
+  try {
+    await post(port, "SessionStart", { session_id: "s1", cwd: dir, model: "claude-opus-5-5" });
+    const state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+    const before = Date.now();
+    const response = await fetch(`http://127.0.0.1:${port}/api/metrics`);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /application\/json/);
+    assert.deepEqual(await response.json(), metrics);
+    assert.deepEqual(inputs[0], state);
+    assert.deepEqual(inputs[1], server.sessions.list());
+    assert.equal(inputs[1][0].id, saved.id);
+    assert.ok(inputs[2] >= before && inputs[2] <= Date.now());
+    await server.flush();
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pulls route forwards the optional decoded branch and returns the pulls shape", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-pulls-"));
+  const branches = [];
+  const payload = { pulls: [{
+    repo: "joshuahillard/agent-watch", number: 12, title: "Canopy", state: "OPEN", isDraft: false,
+    url: "https://github.com/joshuahillard/agent-watch/pull/12", branch: "feature/canopy",
+    checks: { passed: 3, total: 4 }, additions: 42, deletions: 6, reviewRequested: false, updatedAt: new Date().toISOString(),
+  }] };
+  const server = createServer({
+    dataDir: dir,
+    loadModule: async (specifier) => {
+      assert.equal(specifier, "./pulls.mjs");
+      return { getPulls: async (options) => { branches.push(options); return payload; } };
+    },
+  });
+  const port = await listen(server);
+  try {
+    for (const query of ["?branch=feature%2Fcanopy", ""]) {
+      const response = await fetch(`http://127.0.0.1:${port}/api/pulls${query}`);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+      assert.deepEqual(await response.json(), payload);
+    }
+    assert.deepEqual(branches, [{ branch: "feature/canopy" }, { branch: undefined }]);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("dashboard modules return 503 while missing and recover when available", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-dashboard-"));
+  let available = false;
+  const server = createServer({
+    dataDir: dir,
+    loadModule: async () => {
+      if (!available) throw Object.assign(new Error("missing"), { code: "ERR_MODULE_NOT_FOUND" });
+      return { computeMetrics: () => ({ agentsWorking: 0 }), getPulls: async () => ({ pulls: [] }) };
+    },
+  });
+  const port = await listen(server);
+  try {
+    for (const route of ["metrics", "pulls"]) {
+      const response = await fetch(`http://127.0.0.1:${port}/api/${route}`);
+      assert.equal(response.status, 503);
+      assert.deepEqual(await response.json(), { error: "dashboard module unavailable" });
+    }
+    available = true;
+    for (const route of ["metrics", "pulls"]) {
+      assert.equal((await fetch(`http://127.0.0.1:${port}/api/${route}`)).status, 200);
+    }
+    assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

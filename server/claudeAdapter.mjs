@@ -1,4 +1,6 @@
 export const MODES = ["default", "acceptEdits", "plan", "bypassPermissions"];
+export const MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+export const SESSION_MODES = ["bypassPermissions", "default", "plan"];
 
 export function buildSpawnArgs({ model, mode = "default", resume } = {}) {
   return [
@@ -90,7 +92,9 @@ function convert(rec) {
         subtype: rec.subtype,
         isError: !!rec.is_error,
         text: rec.result ?? null,
+        model: rec.model ?? null,
         costUsd: rec.total_cost_usd ?? null,
+        total_cost_usd: rec.total_cost_usd ?? null,
         usage: rec.usage ?? null,
         durationMs: rec.duration_ms ?? null,
         numTurns: rec.num_turns ?? null,

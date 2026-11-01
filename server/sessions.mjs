@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, MODES,
+  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, MODES, MODELS, SESSION_MODES,
 } from "./claudeAdapter.mjs";
 
 const LIVE = new Set(["starting", "running", "waiting", "idle"]);
@@ -46,7 +46,7 @@ export function createSessionManager({ dir, command, env } = {}) {
   }
 
   function newState(meta) {
-    return { meta, child: null, busy: false, queue: [], pending: new Map(), subs: new Set(), log: null, seq: 0, stopping: false, exited: Promise.resolve() };
+    return { meta, child: null, busy: false, queue: [], pending: new Map(), subs: new Set(), log: null, seq: 0, stopping: false, restarting: false, spawnOptions: null, activeModel: null, exited: Promise.resolve() };
   }
 
   function emit(s, event) {
@@ -96,8 +96,10 @@ export function createSessionManager({ dir, command, env } = {}) {
         write(s, controlResponse(ev.requestId, {}));
         continue;
       }
+      if (ev.type === "result") ev.model ??= s.activeModel;
       emit(s, ev);
       if (ev.type === "init") {
+        s.activeModel = ev.model ?? s.activeModel;
         if (ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
         setStatus(s, s.busy ? "running" : "idle");
       } else if (ev.type === "permission_request") {
@@ -108,6 +110,7 @@ export function createSessionManager({ dir, command, env } = {}) {
         if (!s.pending.size) setStatus(s, "running");
       } else if (ev.type === "result") {
         if (ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
+        if (s.stopping) continue;
         setStatus(s, "idle", false);
         const next = s.queue.shift();
         if (next !== undefined) sendTurn(s, next);
@@ -119,6 +122,9 @@ export function createSessionManager({ dir, command, env } = {}) {
     const childEnv = { ...process.env, ...env };
     delete childEnv.CLAUDECODE;
     s.stopping = false;
+    s.restarting = false;
+    s.spawnOptions = { model: s.meta.model, mode: s.meta.mode };
+    s.activeModel = s.meta.model;
     s.pending.clear();
     s.stdoutBuf = "";
     s.stderrTail = "";
@@ -128,6 +134,7 @@ export function createSessionManager({ dir, command, env } = {}) {
         cwd: s.meta.cwd, env: childEnv, stdio: "pipe", windowsHide: true,
       });
     } catch (err) {
+      s.queue = [];
       emit(s, { type: "error", message: String(err.message || err) });
       setStatus(s, "error", false);
       return;
@@ -142,10 +149,19 @@ export function createSessionManager({ dir, command, env } = {}) {
       if (s.stdoutBuf.trim()) onLine(s, s.stdoutBuf);
       s.stdoutBuf = "";
       if (code !== 0 && !s.stopping && s.stderrTail) emit(s, { type: "error", message: s.stderrTail });
-      emit(s, { type: "end", code, signal });
-      s.queue = [];
       s.pending.clear();
       if (s.child === child) s.child = null;
+      const restart = s.restarting && !s.stopping && !s.removed && code === 0;
+      s.restarting = false;
+      if (restart) {
+        done();
+        spawnChild(s, s.meta.claudeSessionId);
+        const next = s.queue.shift();
+        if (next !== undefined && alive(s)) sendTurn(s, next);
+        return;
+      }
+      emit(s, { type: "end", code, signal });
+      s.queue = [];
       setStatus(s, s.stopping || code === 0 ? "stopped" : "error", false);
       done();
     };
@@ -171,6 +187,13 @@ export function createSessionManager({ dir, command, env } = {}) {
   }
 
   function sendTurn(s, text) {
+    if (s.spawnOptions.model !== s.meta.model || s.spawnOptions.mode !== s.meta.mode) {
+      s.queue.unshift(text);
+      s.restarting = true;
+      setStatus(s, "starting", true);
+      s.child.stdin.end();
+      return;
+    }
     if (!write(s, userMessage(text))) {
       emit(s, { type: "error", message: "session process is not accepting input" });
       return;
@@ -188,8 +211,9 @@ export function createSessionManager({ dir, command, env } = {}) {
   function halt(s, force) {
     s.queue = [];
     s.pending.clear();
-    if (!alive(s)) return;
     s.stopping = true;
+    s.restarting = false;
+    if (!alive(s)) return;
     const child = s.child;
     write(s, controlRequest(`stop-${++ctl}`, { subtype: "interrupt" }));
     try { child.stdin.end(); } catch { /* already closed */ }
@@ -234,6 +258,12 @@ export function createSessionManager({ dir, command, env } = {}) {
     send(id, text) {
       const s = need(id);
       if (typeof text !== "string" || !text.trim()) throw fail(400, "text is required");
+      if (s.busy || s.restarting) {
+        s.queue.push(text);
+        emit(s, { type: "queued", text });
+        save(s);
+        return { queued: true };
+      }
       if (!alive(s)) {
         if (!s.meta.claudeSessionId) throw fail(409, "session has ended and cannot be resumed");
         s.meta.note = null;
@@ -242,12 +272,6 @@ export function createSessionManager({ dir, command, env } = {}) {
         if (!alive(s)) throw fail(409, "session could not be restarted");
         sendTurn(s, text);
         return { queued: false };
-      }
-      if (s.busy) {
-        s.queue.push(text);
-        emit(s, { type: "queued", text });
-        save(s);
-        return { queued: true };
       }
       sendTurn(s, text);
       return { queued: false };
@@ -289,12 +313,19 @@ export function createSessionManager({ dir, command, env } = {}) {
       fs.rmSync(logPath(id), { force: true });
     },
 
-    rename(id, title) {
+    update(id, patch) {
       const s = need(id);
-      if (typeof title !== "string" || !title.trim()) throw fail(400, "title is required");
-      s.meta.title = title.trim();
+      if (Object.keys(patch).some((key) => !["title", "model", "mode"].includes(key))) throw fail(400, "unknown session field");
+      if (Object.hasOwn(patch, "model") && !MODELS.includes(patch.model)) throw fail(400, "invalid model");
+      if (Object.hasOwn(patch, "mode") && !SESSION_MODES.includes(patch.mode)) throw fail(400, "invalid mode");
+      if (Object.hasOwn(patch, "title") && (typeof patch.title !== "string" || !patch.title.trim())) throw fail(400, "title is required");
+      if (Object.hasOwn(patch, "model")) s.meta.model = patch.model;
+      if (Object.hasOwn(patch, "mode")) s.meta.mode = patch.mode;
+      if (Object.hasOwn(patch, "title")) {
+        s.meta.title = patch.title.trim();
+        emit(s, { type: "title", title: s.meta.title });
+      }
       save(s);
-      emit(s, { type: "title", title: s.meta.title });
       return view(s);
     },
 
@@ -322,10 +353,12 @@ export function createSessionManager({ dir, command, env } = {}) {
     shutdown() {
       const waits = [];
       for (const s of sessions.values()) {
-        if (!alive(s)) continue;
         s.stopping = true;
+        s.restarting = false;
+        s.queue = [];
+        if (!s.child) continue;
         waits.push(s.exited);
-        s.child.kill();
+        if (alive(s)) s.child.kill();
       }
       return Promise.all(waits).then(() => undefined);
     },

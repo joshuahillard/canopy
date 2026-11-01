@@ -96,6 +96,9 @@ test("full flow over HTTP and WebSocket with permission", async () => {
     assert.equal(tr.content, "hi");
     const result = await w.waitFor((e) => e.type === "result");
     assert.equal(result.costUsd, 0.0123);
+    assert.equal(result.total_cost_usd, 0.0123);
+    assert.equal(result.model, "m1");
+    assert.deepEqual(result.usage, { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 3, cache_creation_input_tokens: 2 });
     await waitStatus(call, id, "idle");
 
     const joined = JSON.parse(fs.readFileSync(t.argvFile, "utf8")).join(" ");
@@ -185,6 +188,7 @@ test("persistence survives a server restart", async () => {
     const call = t.api(t.port);
     const id = (await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "persist me" })).body.id;
     await waitStatus(call, id, "idle");
+    assert.equal((await call("PATCH", `/api/sessions/${id}`, { model: "claude-haiku-5-5", mode: "plan" })).status, 200);
     assert.ok(fs.existsSync(path.join(t.sessionsDir, `${id}.json`)));
     assert.ok(fs.existsSync(path.join(t.sessionsDir, `${id}.jsonl`)));
     const crashed = path.join(t.root, "crashed");
@@ -198,14 +202,26 @@ test("persistence survives a server restart", async () => {
     assert.equal(list[0].id, id);
     assert.equal(list[0].status, "stopped");
     assert.equal(list[0].note, "process lost on server restart; reconnect not supported");
+    assert.equal(list[0].model, "claude-haiku-5-5");
+    assert.equal(list[0].mode, "plan");
 
     const got = (await call2("GET", `/api/sessions/${id}`)).body;
     assert.ok(got.transcript.some((e) => e.type === "assistant_text" && e.text === "Echo: persist me"));
 
     const w = openWs(second.port, id);
     await w.opened;
-    await w.waitFor((e) => e.type === "result");
+    const replay = await w.waitFor((e) => e.type === "result");
+    assert.equal(replay.model, "fake-model");
+    assert.equal(replay.total_cost_usd, 0.0123);
+    assert.equal(replay.usage.input_tokens, 10);
     assert.ok(w.events.some((e) => e.type === "user" && e.text === "persist me"));
+    assert.equal((await call2("POST", `/api/sessions/${id}/send`, { text: "after restart" })).status, 202);
+    const resumed = await w.waitFor((e) => e.type === "result" && e.seq > replay.seq);
+    assert.equal(resumed.model, "claude-haiku-5-5");
+    const argv = JSON.parse(fs.readFileSync(t.argvFile, "utf8"));
+    assert.equal(argv[argv.indexOf("--model") + 1], "claude-haiku-5-5");
+    assert.equal(argv[argv.indexOf("--permission-mode") + 1], "plan");
+    assert.equal(argv[argv.indexOf("--resume") + 1], list[0].claudeSessionId);
     w.ws.close();
   } finally {
     await cleanup(t, ...(second ? [second.server] : []));
@@ -269,6 +285,116 @@ test("cross-site origin is refused for session routes and the socket", async () 
     const ws = new WebSocket(`ws://127.0.0.1:${t.port}/ws/sessions/${id}`, { headers: { origin: "https://evil.example" } });
     const opened = await new Promise((r) => { ws.addEventListener("open", () => r(true)); ws.addEventListener("error", () => r(false)); });
     assert.equal(opened, false);
+  } finally {
+    await cleanup(t, t.server);
+  }
+});
+
+test("PATCH settings apply to the next idle turn and unchanged settings reuse the process", async () => {
+  const t = await setup();
+  const call = t.api(t.port);
+  try {
+    const id = (await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "hello" })).body.id;
+    const original = await waitStatus(call, id, "idle");
+    const w = openWs(t.port, id);
+    await w.opened;
+    let result = await w.waitFor((e) => e.type === "result");
+    for (const [model, mode] of [
+      ["claude-opus-5-5", "bypassPermissions"],
+      ["claude-sonnet-5-5", "default"],
+      ["claude-haiku-5-5", "plan"],
+    ]) {
+      const patched = await call("PATCH", `/api/sessions/${id}`, { model, mode });
+      assert.equal(patched.status, 200);
+      assert.equal(patched.body.model, model);
+      assert.equal(patched.body.mode, mode);
+      const saved = JSON.parse(fs.readFileSync(path.join(t.sessionsDir, `${id}.json`), "utf8"));
+      assert.equal(saved.model, model);
+      assert.equal(saved.mode, mode);
+      assert.equal((await call("POST", `/api/sessions/${id}/send`, { text: model })).status, 202);
+      result = await w.waitFor((e) => e.type === "result" && e.seq > result.seq);
+      assert.equal(result.model, model);
+      await waitStatus(call, id, "idle");
+      const argv = JSON.parse(fs.readFileSync(t.argvFile, "utf8"));
+      assert.equal(argv[argv.indexOf("--model") + 1], model);
+      assert.equal(argv[argv.indexOf("--permission-mode") + 1], mode);
+      assert.equal(argv[argv.indexOf("--resume") + 1], original.claudeSessionId);
+      assert.equal(argv.includes("--allow-dangerously-skip-permissions"), mode === "bypassPermissions");
+    }
+    assert.equal((await call("PATCH", `/api/sessions/${id}`, { model: "claude-haiku-5-5", mode: "plan" })).status, 200);
+    await call("POST", `/api/sessions/${id}/send`, { text: "explicit model" });
+    result = await w.waitFor((e) => e.type === "result" && e.seq > result.seq);
+    assert.equal(result.model, "fake-reported-model");
+    const spawns = fs.readFileSync(t.argvFile + ".jsonl", "utf8").trim().split("\n");
+    assert.equal(spawns.length, 4);
+    assert.equal(w.events.some((e) => e.type === "end"), false);
+    w.ws.close();
+  } finally {
+    await cleanup(t, t.server);
+  }
+});
+
+test("PATCH during a running turn preserves that turn and resumes queued turns with the latest flags", async () => {
+  const t = await setup();
+  const call = t.api(t.port);
+  try {
+    const id = (await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "use a tool", model: "claude-opus-5-5" })).body.id;
+    const w = openWs(t.port, id);
+    await w.opened;
+    const permission = await w.waitFor((e) => e.type === "permission_request");
+    const originalArgv = fs.readFileSync(t.argvFile, "utf8");
+    assert.equal((await call("PATCH", `/api/sessions/${id}`, { model: "claude-sonnet-5-5" })).status, 200);
+    const patched = await call("PATCH", `/api/sessions/${id}`, { mode: "bypassPermissions" });
+    assert.equal(patched.status, 200);
+    assert.equal(patched.body.model, "claude-sonnet-5-5");
+    assert.equal(patched.body.busy, true);
+    assert.equal(patched.body.status, "waiting");
+    for (const text of ["next turn", "last turn"]) {
+      const sent = await call("POST", `/api/sessions/${id}/send`, { text });
+      assert.equal(sent.status, 202);
+      assert.equal(sent.body.queued, true);
+    }
+    assert.equal(fs.readFileSync(t.argvFile, "utf8"), originalArgv);
+    assert.equal((await call("POST", `/api/sessions/${id}/permission`, { requestId: permission.requestId, allow: true })).status, 200);
+    const first = await w.waitFor((e) => e.type === "result");
+    assert.equal(first.model, "claude-opus-5-5");
+    assert.equal(first.isError, false);
+    const second = await w.waitFor((e) => e.type === "result" && e.seq > first.seq);
+    const third = await w.waitFor((e) => e.type === "result" && e.seq > second.seq);
+    assert.equal(second.model, "claude-sonnet-5-5");
+    assert.equal(third.model, "claude-sonnet-5-5");
+    assert.deepEqual(w.events.filter((e) => e.type === "user").map((e) => e.text), ["use a tool", "next turn", "last turn"]);
+    assert.equal(w.events.some((e) => e.type === "end"), false);
+    const spawns = fs.readFileSync(t.argvFile + ".jsonl", "utf8").trim().split("\n").map(JSON.parse);
+    assert.equal(spawns.length, 2);
+    assert.equal(spawns[1][spawns[1].indexOf("--permission-mode") + 1], "bypassPermissions");
+    assert.equal(spawns[1][spawns[1].indexOf("--resume") + 1], first.claudeSessionId);
+    w.ws.close();
+  } finally {
+    await cleanup(t, t.server);
+  }
+});
+
+test("PATCH rejects invalid settings with 400 without partially changing the session", async () => {
+  const t = await setup();
+  const call = t.api(t.port);
+  try {
+    const id = (await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "hello", model: "claude-opus-5-5" })).body.id;
+    const before = await waitStatus(call, id, "idle");
+    const saved = fs.readFileSync(path.join(t.sessionsDir, `${id}.json`), "utf8");
+    const invalid = [
+      ...["opus", "claude-opus-5-5 ", "", null, 42, [], {}].map((model) => ({ model })),
+      ...["acceptEdits", "bypass", "", null, 42, [], {}].map((mode) => ({ mode })),
+      { title: "changed", model: "claude-sonnet-5-5", mode: "bad" },
+      { model: "claude-sonnet-5-5", title: "" },
+      { arbitrary: true }, [], null,
+    ];
+    for (const patch of invalid) {
+      assert.equal((await call("PATCH", `/api/sessions/${id}`, patch)).status, 400, JSON.stringify(patch));
+    }
+    assert.deepEqual((await call("GET", `/api/sessions/${id}`)).body.session, before);
+    assert.equal(fs.readFileSync(path.join(t.sessionsDir, `${id}.json`), "utf8"), saved);
+    assert.equal((await call("PATCH", "/api/sessions/missing", { model: "claude-haiku-5-5" })).status, 404);
   } finally {
     await cleanup(t, t.server);
   }
