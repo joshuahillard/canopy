@@ -2,19 +2,18 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Session, State, Subagent } from '../shared';
 
-const KEY = 'aw-build-collapsed';
 const FOREMAN = 'foreman';
 const CREW = ['foreman-builder', 'foreman-worker', 'foreman-light'];
 
 const box: React.CSSProperties = {
-  position: 'fixed', right: 16, bottom: 64, zIndex: 2147483000, minWidth: 180, maxWidth: 320,
-  background: 'rgba(24,24,27,0.72)', backdropFilter: 'blur(12px) saturate(140%)',
-  WebkitBackdropFilter: 'blur(12px) saturate(140%)', border: '1px solid rgba(255,255,255,0.08)',
-  borderRadius: 8, boxShadow: '0 8px 24px rgba(0,0,0,0.24)', color: '#ededef', fontSize: 12,
-  fontFamily: 'inherit', padding: '0 8px',
+  position: 'fixed', right: 16, bottom: 64, zIndex: 2147483000, maxWidth: 320,
+  background: 'var(--overlay)', backdropFilter: 'var(--overlay-filter)',
+  WebkitBackdropFilter: 'var(--overlay-filter)', border: '1px solid var(--border)',
+  borderRadius: 'var(--radius-m)', boxShadow: 'var(--overlay-shadow)', color: 'var(--text-2)', fontSize: 12,
+  fontFamily: 'inherit', padding: '0 12px',
 };
 const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8, height: 24, whiteSpace: 'nowrap' };
-const muted: React.CSSProperties = { color: '#a0a0a8' };
+const muted: React.CSSProperties = { color: 'var(--text-2)' };
 const ellipsis: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 };
 
 function ago(ms: number) {
@@ -49,7 +48,7 @@ function CrewRows({ crew, indent }: { crew: Subagent[]; indent: number }) {
 }
 
 function Strip() {
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(KEY) === '1');
+  const [collapsed, setCollapsed] = useState(true);
   const [builtAt, setBuiltAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [state, setState] = useState<State | null>(null);
@@ -77,41 +76,36 @@ function Strip() {
   }, []);
 
   useEffect(() => {
-    if (collapsed) return;
     let stop = false;
     const tick = () => fetch('api/state', { cache: 'no-store' }).then((r) => r.json())
       .then((s) => { if (!stop) setState(s); }).catch(() => {});
     tick();
     const t = setInterval(tick, 3000);
     return () => { stop = true; clearInterval(t); };
-  }, [collapsed]);
+  }, []);
 
-  const toggle = () => {
-    const next = !collapsed;
-    localStorage.setItem(KEY, next ? '1' : '0');
-    setCollapsed(next);
-  };
+  const toggle = () => setCollapsed((c) => !c);
 
   const groups = group(state);
   const foremen = groups.reduce((n, g) => n + g.foremen.length, 0);
   const crew = groups.reduce((n, g) => n + g.crew.length, 0);
   const orphans = groups.filter((g) => !g.foremen.length && g.crew.length);
 
+  const summary = [builtAt ? `Built ${ago(now - builtAt)}` : 'Build',
+    foremen ? `${foremen} ${foremen === 1 ? 'foreman' : 'foremen'}` : '',
+    crew ? `${crew} crew` : ''].filter(Boolean).join(' · ');
+
   return (
     <div style={box}>
-      <div style={row}>
-        <span>Build</span>
-        <span style={muted}>{builtAt ? `built ${ago(now - builtAt)}` : ''}</span>
-        <button onClick={toggle} aria-label={collapsed ? 'Expand build strip' : 'Collapse build strip'}
-          style={{ marginLeft: 'auto', background: 'none', border: 0, color: '#a0a0a8', cursor: 'pointer', font: 'inherit', padding: 0 }}>
-          {collapsed ? '▴' : '▾'}
-        </button>
+      <div role="button" tabIndex={0} aria-expanded={!collapsed} onClick={toggle}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}
+        style={{ ...row, cursor: 'pointer' }}>
+        <span>{summary}</span>
       </div>
       {!collapsed && (
         <div style={{ paddingBottom: 4 }}>
-          {foremen + crew === 0 ? <div style={{ ...row, ...muted }}>No foremen running</div> : (
+          {foremen + crew > 0 && (
             <>
-              <div style={{ ...row, ...muted }}>{foremen} {foremen === 1 ? 'foreman' : 'foremen'}, {crew} crew</div>
               {groups.filter((g) => g.foremen.length).map((g) => (
                 <div key={g.key}>
                   {g.foremen.map((f) => <div key={f.agent_id} style={row}><span style={ellipsis}>{f.description || 'foreman'}</span></div>)}
@@ -120,8 +114,8 @@ function Strip() {
               ))}
               {orphans.length > 0 && (
                 <>
-                  <div style={row}>crew</div>
-                  <CrewRows crew={orphans.flatMap((g) => g.crew)} indent={12} />
+                  {foremen > 0 && <div style={row}>crew</div>}
+                  <CrewRows crew={orphans.flatMap((g) => g.crew)} indent={foremen > 0 ? 12 : 0} />
                 </>
               )}
             </>

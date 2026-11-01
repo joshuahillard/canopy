@@ -50,14 +50,14 @@ export function Agents({ state, selected, onSelect, onOpen }: {
           <div className="grid items-start gap-3" style={{ gridAutoFlow: 'column', gridAutoColumns: 'minmax(300px, 1fr)', overflowX: 'auto' }}>
             {groups.map(([host, list]) => (
               <section key={host} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3">
-                <div className="flex h-6 items-center gap-2 px-1 text-xs text-text-3">
-                  <span className="text-text-2">{host}</span>
+                <div className="nk-group-label flex h-6 items-center gap-2 px-1">
+                  <span>{host}</span>
                   <span className="tabular-nums">{list.length}</span>
                 </div>
                 <div className="flex flex-col gap-2">
                   {list.map((s) => (
                     <div key={s.key} onClickCapture={() => onSelect(s.key)}>
-                      <AgentCard session={s} selected={s.key === selected} onOpen={onOpen} />
+                      <AgentCard session={s} selected={s.key === selected} onOpen={onOpen} hideHost />
                     </div>
                   ))}
                 </div>

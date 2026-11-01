@@ -1,7 +1,24 @@
 import { FileText, Pencil, Search, Terminal, Users, Wrench } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { Session, Subagent } from './shared';
-import { MachineBadge, StatusBadge, type Status } from './StatusBadge';
+import { statusColor, type Status } from './StatusBadge';
+
+const STATUS_LABEL: Record<Status, string> = {
+  working: 'Working', waiting: 'Waiting', done: 'Done', idle: 'Idle', stale: 'Stale', ended: 'Ended',
+};
+
+function Dot({ status }: { status: Status }) {
+  const label = STATUS_LABEL[status] ?? 'Idle';
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={`mt-1 inline-block size-[7px] shrink-0 rounded-full ${status === 'working' ? 'animate-pulse' : ''}`}
+      style={{ background: statusColor(status) }}
+    />
+  );
+}
 
 type IconType = ComponentType<{ size?: number; strokeWidth?: number }>;
 
@@ -29,13 +46,14 @@ function Progress({ status, tool, waiting }: { status: Status; tool: { name: str
   if (status === 'waiting') text = `Waiting: ${waiting ?? 'needs you'}`;
   else if (status === 'stale') text = 'No signal';
   else if (status === 'working') text = tool ? `${tool.name} ${tool.summary}`.trim() : 'Thinking';
-  return <div className="truncate text-[13px] text-text-2">{text}</div>;
+  return <div className="truncate text-xs text-text-2">{text}</div>;
 }
 
-export function AgentCard({ session, subagent, selected, onOpen }: {
+export function AgentCard({ session, subagent, selected, hideHost = false, onOpen }: {
   session: Session;
   subagent?: Subagent;
   selected?: boolean;
+  hideHost?: boolean;
   onOpen: (key: string) => void;
 }) {
   const status: Status = subagent
@@ -61,29 +79,33 @@ export function AgentCard({ session, subagent, selected, onOpen }: {
       tabIndex={0}
       onClick={() => onOpen(session.key)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(session.key); } }}
-      className={`flex cursor-pointer flex-col gap-2 rounded-lg border bg-raised p-3 text-text outline-none transition-colors hover:bg-hover focus-visible:border-accent-text ${selected ? 'border-accent-text' : 'border-border'}`}
+      className={`flex cursor-pointer flex-col gap-2 rounded-lg border bg-raised p-4 text-text outline-none transition-colors hover:bg-hover focus-visible:border-accent-text ${selected ? 'border-accent-text' : 'border-border'}`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <MachineBadge host={session.host} />
-          <span className="truncate text-xs text-text-3">
-            {subagent ? (subagent.agent_type ?? 'agent') : (session.project ?? 'session')}
-          </span>
+      <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="line-clamp-2 text-sm font-bold leading-snug text-text">{title}</div>
+          <Dot status={status} />
         </div>
-        <StatusBadge status={status} size="sm" />
+        <div className="truncate text-xs text-text-3">
+          {[subagent ? (subagent.agent_type ?? 'agent') : (session.project ?? 'session'), hideHost ? null : session.host].filter(Boolean).join(' · ')}
+        </div>
       </div>
-      <div className="line-clamp-2 text-sm font-medium leading-snug text-text">{title}</div>
       <Progress status={status} tool={tool} waiting={subagent ? null : session.waiting_reason} />
       <div className="text-xs text-text-3">{meta}</div>
       {subs.length > 0 && (
-        <div className="flex flex-col gap-1 border-t border-border pt-2">
-          {subs.map((sa) => (
-            <div key={sa.agent_id} className="flex items-center justify-between gap-2">
-              <span className="truncate text-xs text-text-2">{sa.reason ?? sa.agent_type ?? 'agent'}</span>
-              <StatusBadge status={sa.status === 'working' ? 'working' : 'done'} size="sm" />
-            </div>
-          ))}
-        </div>
+        <details className="group border-t border-border pt-1" onClick={(e) => e.stopPropagation()}>
+          <summary className="flex cursor-pointer list-none items-center gap-2.5 py-2 text-xs text-text-3 [&::-webkit-details-marker]:hidden before:ml-0.5 before:size-1.5 before:shrink-0 before:-rotate-45 before:border-b-[1.5px] before:border-r-[1.5px] before:border-text-3 before:transition-transform before:duration-150 before:content-[''] group-open:before:rotate-45">
+            {subs.length} {subs.length === 1 ? 'subagent' : 'subagents'}
+          </summary>
+          <div className="flex flex-col gap-1 pb-1">
+            {subs.map((sa) => (
+              <div key={sa.agent_id} className="flex items-center justify-between gap-2">
+                <span className="truncate text-xs text-text-2">{sa.reason ?? sa.agent_type ?? 'agent'}</span>
+                <Dot status={sa.status === 'working' ? 'working' : 'done'} />
+              </div>
+            ))}
+          </div>
+        </details>
       )}
     </div>
   );

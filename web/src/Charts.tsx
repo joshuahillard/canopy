@@ -43,7 +43,7 @@ const TOOLTIP = {
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
-export function ActivityChart({ events, range, height = 220 }: { events: Ev[] | null; range: Range; height?: number }) {
+export function ActivityChart({ events, range, height = 120 }: { events: Ev[] | null; range: Range; height?: number }) {
   if (!events || events.length === 0) return <Empty height={height} />;
   const data = bucketEvents(events, range, 60);
   return (
@@ -60,8 +60,8 @@ export function ActivityChart({ events, range, height = 220 }: { events: Ev[] | 
           itemStyle={{ color: 'var(--color-text)', padding: 0 }}
           cursor={{ stroke: 'rgba(255,255,255,0.04)', fill: 'rgba(255,255,255,0.04)' }}
         />
-        <Area type="monotone" dataKey="MAIN-PC" stroke="var(--color-main)" strokeWidth={1.5} fill="var(--color-main)" fillOpacity={0.12} isAnimationActive={false} />
-        <Area type="monotone" dataKey="STREAM-PC" stroke="var(--color-stream)" strokeWidth={1.5} fill="var(--color-stream)" fillOpacity={0.12} isAnimationActive={false} />
+        <Area type="monotone" dataKey="MAIN-PC" stroke="var(--accent-text)" strokeWidth={1.5} fill="var(--accent-text)" fillOpacity={0.25} isAnimationActive={false} />
+        <Area type="monotone" dataKey="STREAM-PC" stroke="var(--text-3)" strokeWidth={1} fill="var(--text-3)" fillOpacity={0.05} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   );
