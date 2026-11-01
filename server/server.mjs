@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { emptyState, reduce, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { acceptWebSocket } from "./ws.mjs";
+import { createTitler } from "./titles.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -52,11 +53,12 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, loadModule = (specifier) => import(specifier) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, loadModule = (specifier) => import(specifier) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
   for (const ev of readLines(dayFile(dataDir))) state = reduce(state, ev);
+  titler?.scan(state);
   let todayKey = new Date().toDateString();
   let today = readLines(dayFile(dataDir));
   const clients = new Set();
@@ -175,6 +177,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
         if (new Date().toDateString() !== todayKey) { todayKey = new Date().toDateString(); today = []; }
         today.push(ev);
         state = reduce(state, ev);
+        if (event === "UserPromptSubmit") titler?.scan(state);
         for (const c of clients) send(c, "event", ev);
       });
       return;
@@ -188,6 +191,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
     if (pathname === "/api/state") return json(res, 200, state);
+    if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
     if (pathname === "/api/metrics" || pathname === "/api/pulls") {
       try {
         if (pathname === "/api/metrics") {
@@ -289,7 +293,8 @@ export function main() {
   const port = Number(process.env.PORT ?? 8790);
   const dataDir = process.env.AGENT_WATCH_DATA ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "events");
   const sessionsDir = process.env.AGENT_WATCH_SESSIONS ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "sessions");
-  const server = createServer({ dataDir, sessionsDir });
+  const titler = createTitler({ file: path.join(dataDir, "..", "titles.json") });
+  const server = createServer({ dataDir, sessionsDir, titler });
   server.listen(port, "0.0.0.0", () => console.log(`agent-watch listening on ${port}, data ${dataDir}`));
 }
 

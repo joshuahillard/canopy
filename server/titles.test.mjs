@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { asksOf, cleanTitle, createTitler, needsTitle } from "./titles.mjs";
+
+const session = (...asks) => ({ trail: asks.map((text) => ({ kind: "ask", text, ts: "", iteration: 0 })) });
+
+test("asksOf skips task notifications and tool trail", () => {
+  const s = session("fix codex", "<task-notification>x</task-notification>");
+  s.trail.push({ kind: "tool", text: "Bash", ts: "", iteration: 1 });
+  assert.deepEqual(asksOf(s), ["fix codex"]);
+});
+
+test("needsTitle retitles young chats, then every 5 asks", () => {
+  assert.equal(needsTitle(undefined, 0), false);
+  assert.equal(needsTitle(undefined, 1), true);
+  assert.equal(needsTitle({ n: 1 }, 2), true);
+  assert.equal(needsTitle({ n: 3 }, 4), false);
+  assert.equal(needsTitle({ n: 3 }, 8), true);
+});
+
+test("cleanTitle keeps the first line without quotes or period", () => {
+  assert.equal(cleanTitle('\n"Fix Codex process startup."\nextra'), "Fix Codex process startup");
+});
+
+test("titler writes titles once per change and persists them", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const prompts = [];
+  const t = createTitler({ file, run: async (p) => { prompts.push(p); return "Canopy sidebar folders"; } });
+  const state = { sessions: { a: session("add folders"), b: session() } };
+  t.scan(state);
+  t.scan(state);
+  while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(prompts.length, 1);
+  assert.deepEqual(t.titles(), { a: "Canopy sidebar folders" });
+  assert.deepEqual(createTitler({ file, run: async () => "x" }).titles(), { a: "Canopy sidebar folders" });
+  fs.rmSync(dir, { recursive: true, force: true });
+});

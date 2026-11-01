@@ -1,0 +1,82 @@
+// Short chat titles ("synopsis") written by Haiku from the user's asks, like a desktop chat sidebar.
+// Runs headless with hooks off and no session file, so title calls never show up as chats.
+import fs from "node:fs";
+import { spawn } from "node:child_process";
+
+const PROMPT = "Write a 3 to 6 word title that sums up this chat for a sidebar list. Plain words, no quotes, no ending period. Reply with the title only.\n\nThe user's messages, oldest first:\n";
+
+export function asksOf(session) {
+  return (session.trail ?? [])
+    .filter((t) => t.kind === "ask" && t.text && !t.text.trimStart().startsWith("<"))
+    .map((t) => t.text.replace(/\s+/g, " ").trim().slice(0, 400));
+}
+
+/** Title again while a chat is young (asks 1 to 3), then every 5 asks. */
+export function needsTitle(cached, n) {
+  if (!n) return false;
+  if (!cached) return true;
+  return (cached.n < 3 && n > cached.n) || n >= cached.n + 5;
+}
+
+export function runClaude(prompt, { command = process.env.AGENT_WATCH_CLAUDE || "claude", timeoutMs = 45_000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, [
+      "-p", "--model", "haiku", "--no-session-persistence", "--setting-sources", "",
+      "--settings", '{"disableAllHooks":true}', "--tools", "",
+    ], { stdio: "pipe", windowsHide: true, cwd: process.env.TEMP || undefined });
+    let out = "";
+    const timer = setTimeout(() => { child.kill(); reject(new Error("title timeout")); }, timeoutMs);
+    child.stdout.on("data", (d) => { out += d; });
+    child.on("error", (e) => { clearTimeout(timer); reject(e); });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code !== 0) return reject(new Error(`claude exited ${code}`));
+      resolve(out);
+    });
+    child.stdin.end(prompt);
+  });
+}
+
+export const cleanTitle = (raw) =>
+  String(raw).split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.replace(/^["'#*\s]+|["'.*\s]+$/g, "").slice(0, 70) ?? "";
+
+export function createTitler({ file, run = runClaude } = {}) {
+  let cache = {};
+  try { cache = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
+  const queue = new Map();
+  let busy = false;
+
+  const save = () => { try { fs.writeFileSync(file, JSON.stringify(cache)); } catch {} };
+
+  async function drain() {
+    if (busy) return;
+    busy = true;
+    while (queue.size) {
+      const [key, asks] = queue.entries().next().value;
+      queue.delete(key);
+      const picked = asks.length > 4 ? [asks[0], ...asks.slice(-3)] : asks;
+      // Record the ask count before the call so a scan during it does not queue the same chat again.
+      cache[key] = { title: cache[key]?.title ?? "", n: asks.length };
+      try {
+        const title = cleanTitle(await run(PROMPT + picked.map((a) => `- ${a}`).join("\n")));
+        if (title) { cache[key].title = title; save(); }
+      } catch {}
+    }
+    busy = false;
+  }
+
+  return {
+    /** Queue every session whose asks changed enough to need a new title. */
+    scan(state) {
+      for (const [key, s] of Object.entries(state.sessions ?? {})) {
+        const asks = asksOf(s);
+        if (needsTitle(cache[key], asks.length)) queue.set(key, asks);
+      }
+      void drain();
+    },
+    titles() {
+      return Object.fromEntries(Object.entries(cache).filter(([, v]) => v.title).map(([k, v]) => [k, v.title]));
+    },
+    idle: () => !busy && !queue.size,
+  };
+}
