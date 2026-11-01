@@ -38,3 +38,29 @@ Removes both tasks and the firewall rule. Rule removal needs elevation; otherwis
 ```
 Register-ScheduledTask -TaskName "Agent Watch Server" -Xml (Get-Content -Raw <backup>\task.xml | Out-String)
 ```
+
+## Live reload watcher (MAIN-PC)
+
+`npm run watch` in `web/` rebuilds `web/dist` when the source changes. The open page reloads when `/api/version` changes.
+
+Start it by hand:
+
+```
+cd web
+npm run watch
+```
+
+Install the logon task (`Agent Watch Watch`, same restart and backup rules as above):
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-watch.ps1
+```
+
+Output is appended to `%LOCALAPPDATA%\agent-watch\watch.log`.
+
+Stop it by PID. Find the node process whose command line contains `build.mjs --watch`, then stop that PID. Do not stop node by image name:
+
+```
+Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -like '*build.mjs --watch*' } | Select-Object ProcessId, CommandLine
+Stop-Process -Id <ProcessId>
+```

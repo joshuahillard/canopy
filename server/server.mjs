@@ -45,7 +45,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
@@ -56,8 +56,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
   let writeChain = Promise.resolve();
 
   const send = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
-  const json = (res, code, obj) => {
-    res.writeHead(code, { "content-type": "application/json" });
+  const json = (res, code, obj, headers) => {
+    res.writeHead(code, { "content-type": "application/json", ...headers });
     res.end(JSON.stringify(obj));
   };
 
@@ -72,16 +72,16 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
   }
 
   function serveStatic(res, pathname) {
-    if (!fs.existsSync(DIST)) {
+    if (!fs.existsSync(distDir)) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end("<!doctype html><title>Agent Watch</title><p>Agent Watch server is running. Build the web app to see the board.</p>");
     }
-    let file = path.join(DIST, decodeURIComponent(pathname));
-    if (!file.startsWith(DIST)) { res.writeHead(403); return res.end(); }
-    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, "index.html");
+    let file = path.join(distDir, decodeURIComponent(pathname));
+    if (!file.startsWith(distDir)) { res.writeHead(403); return res.end(); }
+    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(distDir, "index.html");
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream" });
+      res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream", "cache-control": "no-cache" });
       res.end(buf);
     });
   }
@@ -131,6 +131,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     if (pathname === "/api/events") {
       const limit = Math.max(1, parseInt(url.searchParams.get("limit") ?? "500", 10) || 500);
       return json(res, 200, listEvents(url.searchParams.get("since"), limit));
+    }
+    if (pathname === "/api/version") {
+      const mtime = (f) => { try { return fs.statSync(path.join(distDir, f)).mtimeMs; } catch { return 0; } };
+      const version = Math.max(mtime("app.js"), mtime("app.css"), mtime("live.js"));
+      return json(res, 200, { version, builtAt: version ? new Date(version).toISOString() : null }, { "cache-control": "no-store" });
     }
     if (pathname === "/api/lessons") {
       let text = "";

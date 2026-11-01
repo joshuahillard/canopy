@@ -167,3 +167,24 @@ test("lessons and stats endpoints", async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("version endpoint reports newest dist mtime", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const distDir = path.join(dir, "dist");
+  fs.mkdirSync(distDir);
+  fs.writeFileSync(path.join(distDir, "app.js"), "x");
+  fs.writeFileSync(path.join(distDir, "app.css"), "y");
+  fs.utimesSync(path.join(distDir, "app.css"), new Date(), new Date(Date.now() + 60_000));
+  const server = createServer({ dataDir: path.join(dir, "ev"), distDir });
+  const port = await listen(server);
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/version`);
+    const v = await r.json();
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.equal(v.version, fs.statSync(path.join(distDir, "app.css")).mtimeMs);
+    assert.equal(v.builtAt, new Date(v.version).toISOString());
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
