@@ -1,9 +1,9 @@
-import { Activity, Check, Hand, Loader, Wrench } from 'lucide-react';
-import type { CSSProperties, ReactNode } from 'react';
+import { Check, Loader } from 'lucide-react';
 import type { HookEvent as Event, Session, State } from './shared';
 import { AgentCard } from './AgentCard';
 import { ActivityChart, Sparkline } from './Charts';
-import { MachineBadge, StatusBadge } from './StatusBadge';
+import { MachineBadge } from './StatusBadge';
+import { Button, PageHeader, Panel } from './ui';
 
 type Props = {
   state: State;
@@ -14,17 +14,6 @@ type Props = {
 
 const BUCKET_MS = 10 * 60 * 1000;
 const BUCKETS = 7;
-
-const panel: CSSProperties = {
-  background: 'var(--surface)',
-  border: '1px solid var(--border)',
-  borderRadius: 12,
-  padding: 20,
-  boxShadow: '0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25)',
-};
-
-const sectionTitle: CSSProperties = { margin: 0, fontSize: 16, fontWeight: 600 };
-const ellipsis: CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 
 function ms(iso: string | null | undefined): number {
   return iso ? Date.parse(iso) || 0 : 0;
@@ -68,63 +57,39 @@ function times(state: State, events: Event[] | null, kind: 'tool' | 'wait' | 'do
   return out;
 }
 
-function Tile(props: { icon: ReactNode; value: number; label: string; color: string; spark: number[] }) {
+function Stat({ dot, value, label }: { dot?: string; value: number; label: string }) {
   return (
-    <div style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: props.color }}>
-        {props.icon}
-        <div style={{ width: 96, height: 32 }}>
-          <Sparkline values={props.spark} color={props.color} />
-        </div>
-      </div>
-      <div style={{ fontSize: 28, fontWeight: 600, lineHeight: '32px', color: 'var(--text)' }}>{props.value}</div>
-      <div style={{ fontSize: 13, color: 'var(--text-2)' }}>{props.label}</div>
-    </div>
+    <span className="inline-flex items-center gap-2">
+      {dot && <span className={`h-2 w-2 rounded-full ${dot}`} />}
+      <span className="text-text">{value}</span>
+      <span>{label}</span>
+    </span>
   );
 }
 
 function NeedsYou({ sessions, now, onOpen }: { sessions: Session[]; now: number; onOpen: Props['onOpen'] }) {
   return (
-    <div style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-      <h2 style={sectionTitle}>Needs you</h2>
+    <Panel title="Needs you">
       {sessions.length === 0 ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-3)', fontSize: 14 }}>
+        <div className="flex items-center gap-2 text-sm text-text-3">
           <Check size={16} /> Nothing is waiting on you.
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="flex flex-col">
           {sessions.map((s) => (
-            <div
-              key={s.key}
-              style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 12, background: 'var(--surface-2)', borderRadius: 8 }}
-            >
-              <StatusBadge status="waiting" />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 500, ...ellipsis }}>{s.project ?? s.session_id.slice(0, 8)}</div>
-                <div style={{ fontSize: 13, color: 'var(--text-2)', ...ellipsis }}>{s.waiting_reason ?? 'Waiting for input'}</div>
+            <div key={s.key} className="flex h-12 items-center gap-3 border-t border-border first:border-t-0">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-waiting" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm text-text">{s.project ?? s.session_id.slice(0, 8)}</div>
+                <div className="truncate text-xs text-text-2">{s.waiting_reason ?? 'Waiting for input'}</div>
               </div>
-              <span style={{ fontSize: 12, color: 'var(--text-3)', whiteSpace: 'nowrap' }}>{ago(ms(s.last_seen), now)}</span>
-              <button
-                onClick={() => onOpen(s.key, 'chat')}
-                style={{
-                  background: 'var(--surface)',
-                  color: 'var(--text)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  padding: '8px 12px',
-                  fontSize: 13,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer',
-                  transition: 'background 180ms ease-out',
-                }}
-              >
-                Open chat
-              </button>
+              <span className="whitespace-nowrap text-xs text-text-3">{ago(ms(s.last_seen), now)}</span>
+              <Button onClick={() => onOpen(s.key, 'chat')}>Open chat</Button>
             </div>
           ))}
         </div>
       )}
-    </div>
+    </Panel>
   );
 }
 
@@ -141,62 +106,70 @@ export function Overview({ state, events, range, onOpen }: Props) {
     0,
   );
 
-  const toolStamps = times(state, events, 'tool');
-  const sparkTools = buckets(toolStamps, now);
-  const sparkWait = buckets(times(state, events, 'wait'), now);
-  const sparkDone = buckets(times(state, events, 'done'), now);
+  const sparkTools = buckets(times(state, events, 'tool'), now);
 
   const hosts = Array.from(new Set(live.map((s) => s.host))).sort();
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 16 }}>
-        <Tile icon={<Loader size={20} />} value={working} label="Working now" color="var(--working)" spark={sparkTools} />
-        <Tile icon={<Hand size={20} />} value={waiting.length} label="Waiting on you" color="var(--waiting)" spark={sparkWait} />
-        <Tile icon={<Check size={20} />} value={doneToday} label="Done today" color="var(--done)" spark={sparkDone} />
-        <Tile icon={<Wrench size={20} />} value={toolsToday} label="Tool calls today" color="var(--text-2)" spark={sparkTools} />
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title="Overview"
+        subtitle={
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <Stat dot="bg-working" value={working} label="working" />
+            <Stat dot="bg-waiting" value={waiting.length} label="waiting on you" />
+            <Stat dot="bg-done" value={doneToday} label="done today" />
+            <span className="inline-flex items-center gap-2">
+              <Stat value={toolsToday} label="tool calls today" />
+              <span className="inline-block h-6 w-20 text-text-3">
+                <Sparkline values={sparkTools} color="var(--text-3)" />
+              </span>
+            </span>
+          </span>
+        }
+      />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }}>
+      <div className="grid grid-cols-2 gap-4">
         <NeedsYou sessions={waiting} now={now} onOpen={onOpen} />
-        <div style={{ ...panel, display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-          <h2 style={sectionTitle}>Activity</h2>
+        <Panel title="Activity" className="min-w-0">
           {events ? (
-            <div style={{ height: 200 }}>
+            <div className="h-[200px]">
               <ActivityChart events={events} range={range} />
             </div>
           ) : (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--text-3)', fontSize: 14, height: 200 }}>
-              <Activity size={16} /> Loading activity.
+            <div className="flex h-[200px] items-center gap-2 text-sm text-text-3">
+              <Loader size={16} /> Loading activity.
             </div>
           )}
-        </div>
+        </Panel>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <h2 style={sectionTitle}>Agents</h2>
-        {hosts.length === 0 && <div style={{ color: 'var(--text-3)', fontSize: 14 }}>No live sessions.</div>}
-        {hosts.map((host) => {
-          const group = live.filter((s) => s.host === host);
-          const w = group.filter((s) => s.status === 'working').length;
-          const q = group.filter((s) => s.status === 'waiting').length;
-          return (
-            <section key={host} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--text-3)' }}>
-                <MachineBadge host={host} />
-                <span>
-                  {w} working, {q} waiting
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 16 }}>
-                {group.map((s) => (
-                  <AgentCard key={s.key} session={s} selected={false} onOpen={() => onOpen(s.key, 'chat')} />
-                ))}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+      <section className="flex flex-col gap-4">
+        <h2 className="nk-panel-title">Agents</h2>
+        {hosts.length === 0 && <div className="text-sm text-text-3">No live sessions.</div>}
+        <div className="flex flex-col gap-6">
+          {hosts.map((host) => {
+            const group = live.filter((s) => s.host === host);
+            const w = group.filter((s) => s.status === 'working').length;
+            const q = group.filter((s) => s.status === 'waiting').length;
+            return (
+              <section key={host} className="flex flex-col gap-2">
+                <div className="flex h-6 items-center gap-2 text-xs text-text-3">
+                  <MachineBadge host={host} />
+                  <span>
+                    {w} working, {q} waiting
+                  </span>
+                </div>
+                <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))' }}>
+                  {group.map((s) => (
+                    <AgentCard key={s.key} session={s} selected={false} onOpen={() => onOpen(s.key, 'chat')} />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

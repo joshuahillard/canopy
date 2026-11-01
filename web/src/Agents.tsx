@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { AgentCard } from './AgentCard';
 import type { Session, State } from './shared';
-import { MachineBadge } from './StatusBadge';
 import { Tree } from './Tree';
+import { PageHeader, Panel, Segmented } from './ui';
 
 type Filter = 'all' | 'working' | 'waiting' | 'done';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -35,45 +35,40 @@ export function Agents({ state, selected, onSelect, onOpen }: {
   const sel = selected ? state.sessions[selected] : undefined;
 
   return (
-    <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', fontFamily: 'Inter, sans-serif' }}>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div style={{ display: 'inline-flex', alignSelf: 'flex-start', background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: 2 }}>
-          {FILTERS.map((f) => {
-            const on = f.id === filter;
-            return (
-              <button key={f.id} onClick={() => setFilter(f.id)} style={{
-                border: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 500,
-                padding: '6px 14px', borderRadius: 6,
-                background: on ? 'var(--surface-2)' : 'transparent',
-                color: on ? 'var(--text)' : 'var(--text-2)',
-                transition: 'background 180ms ease-out, color 180ms ease-out',
-              }}>
-                {f.label} <span style={{ color: 'var(--text-3)' }}>{sessions.filter((s) => matches(s, f.id)).length}</span>
-              </button>
-            );
-          })}
-        </div>
-        {groups.length === 0 && <div style={{ color: 'var(--text-3)', fontSize: 14 }}>No sessions match this filter.</div>}
-        {groups.map(([host, list]) => (
-          <section key={host} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <MachineBadge host={host} />
-              <span style={{ color: 'var(--text-3)', fontSize: 12 }}>{list.length}</span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
-              {list.map((s) => (
-                <div key={s.key} onClickCapture={() => onSelect(s.key)}>
-                  <AgentCard session={s} selected={s.key === selected} onOpen={onOpen} />
-                </div>
-              ))}
-            </div>
-          </section>
-        ))}
+    <div className="flex flex-col gap-4">
+      <PageHeader title="Agents" subtitle={`${sessions.length} sessions across ${new Set(sessions.map((s) => s.host)).size} machines`} />
+      <div className="flex h-8 items-center">
+        <Segmented<Filter>
+          value={filter}
+          onChange={setFilter}
+          options={FILTERS.map((f) => ({ value: f.id, label: `${f.label} ${sessions.filter((s) => matches(s, f.id)).length}` }))}
+        />
       </div>
-      <aside style={{ width: 440, flexShrink: 0, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, padding: 20, position: 'sticky', top: 0 }}>
-        <div style={{ fontSize: 16, fontWeight: 600, marginBottom: 12 }}>Tree</div>
-        {sel ? <Tree session={sel} /> : <div style={{ color: 'var(--text-3)', fontSize: 14 }}>Select an agent to see its tree.</div>}
-      </aside>
+      <div className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          {groups.length === 0 && <div className="text-sm text-text-3">No sessions match this filter.</div>}
+          <div className="grid items-start gap-3" style={{ gridAutoFlow: 'column', gridAutoColumns: 'minmax(300px, 1fr)', overflowX: 'auto' }}>
+            {groups.map(([host, list]) => (
+              <section key={host} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-3">
+                <div className="flex h-6 items-center gap-2 px-1 text-xs text-text-3">
+                  <span className="text-text-2">{host}</span>
+                  <span className="tabular-nums">{list.length}</span>
+                </div>
+                <div className="flex flex-col gap-2">
+                  {list.map((s) => (
+                    <div key={s.key} onClickCapture={() => onSelect(s.key)}>
+                      <AgentCard session={s} selected={s.key === selected} onOpen={onOpen} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        </div>
+        <Panel title="Tree" glass className="sticky top-0 w-[440px] shrink-0">
+          {sel ? <Tree session={sel} /> : <div className="text-sm text-text-3">Select an agent to see its tree.</div>}
+        </Panel>
+      </div>
     </div>
   );
 }

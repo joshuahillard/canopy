@@ -1,4 +1,4 @@
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { HookEvent } from './shared';
 
 type Range = [number, number];
@@ -24,11 +24,22 @@ export function bucketEvents(events: Ev[] | null, range: Range, minutes: number,
 
 function Empty({ height }: { height?: number }) {
   return (
-    <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-3)', fontSize: 13 }}>
+    <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-3)', fontSize: 13 }}>
       No activity yet
     </div>
   );
 }
+
+const TICK = { fill: 'var(--color-text-3)', fontSize: 11 };
+const TOOLTIP = {
+  background: 'rgba(24,24,27,0.72)',
+  backdropFilter: 'blur(12px) saturate(140%)',
+  border: '1px solid var(--color-border)',
+  borderRadius: 8,
+  boxShadow: '0 8px 24px rgba(0,0,0,0.24)',
+  fontSize: 11,
+  padding: '4px 8px',
+};
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -38,18 +49,19 @@ export function ActivityChart({ events, range, height = 220 }: { events: Ev[] | 
   return (
     <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
+        <CartesianGrid vertical={false} stroke="var(--color-border)" />
         <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={hhmm}
-          tick={{ fill: 'var(--text-3)', fontSize: 12 }} axisLine={false} tickLine={false} minTickGap={40} />
-        <YAxis allowDecimals={false} tick={{ fill: 'var(--text-3)', fontSize: 12 }} axisLine={false} tickLine={false} />
+          tick={TICK} axisLine={false} tickLine={false} minTickGap={40} />
+        <YAxis allowDecimals={false} tick={TICK} axisLine={false} tickLine={false} />
         <Tooltip
           labelFormatter={(v) => hhmm(Number(v))}
-          contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12, padding: '4px 8px' }}
-          labelStyle={{ color: 'var(--text-2)', fontSize: 12 }}
-          itemStyle={{ color: 'var(--text)', padding: 0 }}
-          cursor={{ stroke: 'var(--border)' }}
+          contentStyle={TOOLTIP}
+          labelStyle={{ color: 'var(--color-text-2)', fontSize: 11 }}
+          itemStyle={{ color: 'var(--color-text)', padding: 0 }}
+          cursor={{ stroke: 'rgba(255,255,255,0.04)', fill: 'rgba(255,255,255,0.04)' }}
         />
-        <Area type="monotone" dataKey="MAIN-PC" stroke="var(--main)" strokeWidth={1.5} fill="var(--main)" fillOpacity={0.2} isAnimationActive={false} />
-        <Area type="monotone" dataKey="STREAM-PC" stroke="var(--stream)" strokeWidth={1.5} fill="var(--stream)" fillOpacity={0.2} isAnimationActive={false} />
+        <Area type="monotone" dataKey="MAIN-PC" stroke="var(--color-main)" strokeWidth={1.5} fill="var(--color-main)" fillOpacity={0.12} isAnimationActive={false} />
+        <Area type="monotone" dataKey="STREAM-PC" stroke="var(--color-stream)" strokeWidth={1.5} fill="var(--color-stream)" fillOpacity={0.12} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   );
@@ -80,10 +92,10 @@ export function ToolMix({ events, limit = 6 }: { events: Ev[] | null; limit?: nu
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {rows.map(([name, n]) => (
-        <div key={name} style={{ display: 'grid', gridTemplateColumns: '96px 1fr 40px', alignItems: 'center', gap: 12, fontSize: 13, color: 'var(--text-2)' }}>
+        <div key={name} style={{ display: 'grid', gridTemplateColumns: '96px 1fr 40px', alignItems: 'center', gap: 12, fontSize: 13, color: 'var(--color-text-2)' }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-          <div style={{ height: 8, borderRadius: 999, background: 'var(--surface-2)' }}>
-            <div style={{ width: `${(n / max) * 100}%`, height: '100%', borderRadius: 999, background: 'var(--working)' }} />
+          <div style={{ height: 8, borderRadius: 999, background: 'var(--color-surface-2)' }}>
+            <div style={{ width: `${(n / max) * 100}%`, height: '100%', borderRadius: 999, background: 'var(--color-accent)' }} />
           </div>
           <span style={{ textAlign: 'right' }}>{n}</span>
         </div>
