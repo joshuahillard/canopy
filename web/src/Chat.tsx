@@ -11,6 +11,7 @@ import { SessionPickers } from './NewSession';
 import { Markdown, markdownStyles } from './markdown';
 import { costOf } from './prices';
 import { cleanTitle } from './sessions';
+import { fullTrailText } from './trailText';
 import { formatTokens, tokenCount } from './Flow';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -107,7 +108,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
     }
     return rows;
   }
-  const trail = session?.trail.filter((t) => !t.agent_id) ?? [];
+  const trail = fullTrailText(session?.trail.filter((t) => !t.agent_id) ?? [], history.texts);
   const results = new Map(trail.filter((t) => t.kind === 'tool_done' && t.tool_use_id).map((t) => [t.tool_use_id, t.text]));
   trail.forEach((item, index) => {
     const key = `${index}-${item.ts}`;
@@ -346,7 +347,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
           if (row.kind === 'tools') return <ToolSteps key={row.key} steps={row.steps} />;
           if (row.kind === 'dispatch') return <DispatchLine key={row.key} row={row} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
-          return <Settle key={row.key} className={`my-5 flex ${row.mine ? 'justify-end' : 'justify-start'}`}>
+          return <Settle key={row.key} className={`flex ${row.mine ? 'justify-end' : 'justify-start'} ${row.mine && row !== rows[0] ? 'mt-8 border-t border-border pt-6' : 'my-5'}`}>
             <div aria-live={row.mine ? undefined : 'off'} className={row.mine ? 'max-w-[85%] whitespace-pre-wrap break-words rounded-[var(--radius-s)] bg-raised px-3 py-2 text-sm text-text' : 'min-w-0 w-full text-sm text-text'}>
               <span className="sr-only">{row.mine ? 'You: ' : 'Assistant: '}</span>
               {row.mine ? row.text : <Markdown text={row.text} />}

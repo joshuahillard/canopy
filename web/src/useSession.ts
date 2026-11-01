@@ -6,15 +6,16 @@ import type { HookEvent, Session } from './shared';
 export interface SessionHistory {
   firstAsk?: string;
   tools: Map<string, HookEvent>;
+  texts: Map<string, string>;
 }
 
 export function useSessionHistory(session: Session | null, live: boolean): SessionHistory {
-  const [history, setHistory] = useState<SessionHistory>({ tools: new Map() });
+  const [history, setHistory] = useState<SessionHistory>({ tools: new Map(), texts: new Map() });
   const key = session?.key;
   const host = session?.host;
   const id = session?.session_id;
   useEffect(() => {
-    setHistory({ tools: new Map() });
+    setHistory({ tools: new Map(), texts: new Map() });
     if (!id || new URLSearchParams(location.search).get('mock') === '1') return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -28,12 +29,14 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
         const relevant = events.filter(e => e.host === host && e.session_id === id && !e.agent_id);
         setHistory(previous => {
           const tools = new Map(previous.tools);
+          const texts = new Map(previous.texts);
           let firstAsk = previous.firstAsk;
           for (const event of relevant) {
             if (!firstAsk && event.event === 'UserPromptSubmit' && event.prompt?.trim() && !event.prompt.trimStart().startsWith('<')) firstAsk = event.prompt;
+            if (event.event === 'AssistantText' && event.text) texts.set(event.ts, event.text);
             if (event.tool_use_id) tools.set(event.tool_use_id, { ...tools.get(event.tool_use_id), ...event });
           }
-          return { firstAsk, tools };
+          return { firstAsk, tools, texts };
         });
         if (events.length) since = events.at(-1)!.ts;
       } catch {
