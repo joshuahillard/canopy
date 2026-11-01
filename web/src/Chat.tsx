@@ -4,18 +4,19 @@ import { motion, useReducedMotion } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
 import { leafIn } from './ui/motion';
-import { liveIdFromKey, updateSession, type LiveSessionInfo, type PermissionMode, type SessionTokens } from './api';
+import { liveIdFromKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
 import { COMMAND_EVENT } from './useShortcuts';
-import { useLiveSessions, useSession, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
+import { useLiveSessions, useSession, useSessionHistory, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
 import { SessionPickers } from './NewSession';
 import { Markdown, markdownStyles } from './markdown';
 import { costOf } from './prices';
+import { cleanTitle } from './sessions';
+import { formatTokens, tokenCount } from './Flow';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const reasonOf = (prompt: string) => /^\s*Reason:\s*(.+)/i.exec(prompt)?.[1]?.trim();
-const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 
 function duration(ms: number) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
@@ -23,13 +24,54 @@ function duration(ms: number) {
   return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
 }
 
-function summary(input: unknown): string {
-  const value = record(input);
-  const text = value.command ?? value.file_path ?? value.path ?? value.pattern ?? value.query ?? value.url ?? value.description;
-  return typeof text === 'string' ? text : JSON.stringify(input) ?? '';
+function commandLabel(command: string): string {
+  const parts = command.match(/"[^"]*"|'[^']*'|[;&|]|[^\s;&|]+/g) ?? [];
+  const end = parts.findIndex(word => /^[;&|]$/.test(word));
+  const words = (end < 0 ? parts : parts.slice(0, end)).map(word => word.replace(/^["']|["']$/g, ''));
+  const executable = basename(words[0] ?? 'command');
+  const args = words.slice(1).filter(word => !word.startsWith('-'));
+  const file = args.find(word => /[\\/]|\.[a-z0-9]+$/i.test(word));
+  const target = file ? [file] : args[0] === 'run' ? args.slice(0, 2) : args.slice(0, 1);
+  return [executable, ...target.map(basename)].join(' ');
 }
 
-type Step = { name: string; input: string; output: string | null; isError?: boolean };
+type Step = { name: string; input: unknown; output: string | null; isError?: boolean };
+function stepLabel(step: Step): { label: string; verb: string; noun: string } {
+  const input = record(step.input);
+  const fallback = typeof step.input === 'string' && step.input !== step.name ? step.input : '';
+  const field = (...names: string[]) => names.map(name => input[name]).find(value => typeof value === 'string' && value.trim()) as string | undefined;
+  const name = step.name.replace(/^mcp__.*?__/, '');
+  if (name === 'Bash') {
+    const description = field('description')?.replace(/^(?:run|ran)\s+/i, '')
+      .replace(/"[^"\n]*[\\/][^"\n]*"|'[^'\n]*[\\/][^'\n]*'|(?:[A-Za-z]:[\\/]|\/)[^\s]+/g, path => basename(path.replace(/^["']|["']$/g, '')));
+    return { label: `Ran ${description || commandLabel(field('command') || fallback)}`, verb: 'Ran', noun: 'command' };
+  }
+  if (['Read', 'Edit', 'Write'].includes(name)) {
+    const verb = name === 'Read' ? 'Read' : name === 'Edit' ? 'Edited' : 'Wrote';
+    return { label: `${verb} ${basename(field('file_path', 'path') || fallback || 'file')}`, verb, noun: 'file' };
+  }
+  if (name === 'Grep' || name === 'Glob') return { label: `Searched ${field('pattern') || basename(field('file_path', 'path') || fallback) || 'files'}`, verb: 'Ran', noun: 'search' };
+  if (name === 'SendMessage') return { label: `Messaged ${field('to', 'recipient', 'target') || fallback || 'recipient unavailable'}`, verb: 'Sent', noun: 'message' };
+  if (/screenshot/i.test(name)) return { label: 'Took a screenshot', verb: 'Took', noun: 'screenshot' };
+  if (/^(browser_)?click$/.test(name)) return { label: 'Clicked', verb: 'Made', noun: 'click' };
+  if (/^(browser_)?navigate$/.test(name)) return { label: 'Opened page', verb: 'Opened', noun: 'page' };
+  if (name === 'browser_resize') return { label: 'Resized browser', verb: 'Resized', noun: 'window' };
+  const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_+/g, ' ').toLowerCase();
+  return { label: `Used ${words}`, verb: 'Ran', noun: 'tool' };
+}
+
+function groupLabel(steps: Step[]): string {
+  if (steps.length === 1) return stepLabel(steps[0]).label;
+  const counts = new Map<string, { verb: string; noun: string; count: number }>();
+  for (const step of steps) {
+    const { verb, noun } = stepLabel(step);
+    const key = `${verb} ${noun}`;
+    const entry = counts.get(key);
+    if (entry) entry.count++;
+    else counts.set(key, { verb, noun, count: 1 });
+  }
+  return [...counts.values()].map(({ verb, noun, count }, i) => `${i ? verb.toLowerCase() : verb} ${count} ${noun}${count === 1 ? '' : noun === 'search' ? 'es' : 's'}`).join(', ');
+}
 type Row =
   | { kind: 'message'; key: string; text: string; mine: boolean; streaming?: boolean }
   | { kind: 'tools'; key: string; steps: Step[] }
@@ -37,8 +79,9 @@ type Row =
   | { kind: 'error'; key: string; text: string };
 
 function appendTool(rows: Row[], key: string, step: Step) {
+  if (step.name === 'ToolSearch') return;
   const last = rows.at(-1);
-  if (step.name === 'Read' && last?.kind === 'tools' && last.steps[0].name === 'Read') last.steps.push(step);
+  if (last?.kind === 'tools') last.steps.push(step);
   else rows.push({ kind: 'tools', key, steps: [step] });
 }
 
@@ -47,7 +90,7 @@ function matchAgent(agents: Subagent[], prompt: string): Subagent | undefined {
   return found < 0 ? undefined : agents.splice(found, 1)[0];
 }
 
-function conversationRows(items: ChatItem[] | null, session: Session | null): Row[] {
+function conversationRows(items: ChatItem[] | null, session: Session | null, history: SessionHistory): Row[] {
   const rows: Row[] = [];
   const agents = Object.values(session?.subagents ?? {}).filter((a) => a.parent === session?.key).sort((a, b) => a.started.localeCompare(b.started));
   if (items) {
@@ -59,7 +102,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null): Ro
           const prompt = typeof input.prompt === 'string' ? input.prompt : '';
           const agent = matchAgent(agents, prompt);
           rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided' });
-        } else appendTool(rows, item.key, { name: item.name, input: summary(item.input), output: item.result?.content ?? null, isError: item.result?.isError });
+        } else appendTool(rows, item.key, { name: item.name, input: item.input, output: item.result?.content ?? null, isError: item.result?.isError });
       } else if (item.kind === 'error' || (item.kind === 'result' && item.isError)) rows.push({ kind: 'error', key: item.key, text: item.kind === 'error' ? item.message : item.text || 'The turn failed.' });
     }
     return rows;
@@ -72,7 +115,13 @@ function conversationRows(items: ChatItem[] | null, session: Session | null): Ro
     else if (item.kind === 'dispatch') {
       const agent = matchAgent(agents, item.text);
       rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || 'agent', reason: agent?.reason || reasonOf(item.text) || 'No Reason provided' });
-    } else if (item.kind === 'tool' && item.tool_name !== 'Agent' && item.tool_name !== 'Task') appendTool(rows, key, { name: item.tool_name || 'Tool', input: item.text, output: results.get(item.tool_use_id) ?? (session?.status === 'working' ? null : '') });
+    } else if (item.kind === 'tool' && item.tool_name !== 'Agent' && item.tool_name !== 'Task') {
+      const event = item.tool_use_id ? history.tools.get(item.tool_use_id) : undefined;
+      const response = record(event?.tool_response);
+      const output = event?.tool_response;
+      const isError = event?.event === 'PostToolUseFailure' || response.is_error === true || response.isError === true || response.success === false || (typeof response.exit_code === 'number' && response.exit_code !== 0);
+      appendTool(rows, key, { name: item.tool_name || 'Tool', input: event?.tool_input ?? item.text, output: output === undefined ? results.get(item.tool_use_id) ?? (isError ? 'Tool failed.' : session?.status === 'working' ? null : '') : typeof output === 'string' ? output : JSON.stringify(output), isError });
+    }
   });
   return rows;
 }
@@ -83,14 +132,7 @@ function Settle({ children, className }: { children: ReactNode; className?: stri
 }
 
 function ToolSteps({ steps }: { steps: Step[] }) {
-  const first = steps[0];
-  const allRead = first.name === 'Read';
-  const count = new Set(steps.map((s) => s.input)).size;
-  const label = allRead ? `Read ${count} ${count === 1 ? 'file' : 'files'}`
-    : first.name === 'Bash' ? `Ran ${first.input}`
-    : first.name === 'Edit' || first.name === 'Write' ? `${first.name === 'Edit' ? 'Edited' : 'Wrote'} ${basename(first.input)}`
-    : first.name === 'Grep' || first.name === 'Glob' ? `Searched ${first.input}`
-    : `${first.name}: ${first.input}`;
+  const label = groupLabel(steps);
   const failed = steps.filter((s) => s.isError).length;
   return <Settle className="my-1">
     <details className="group border-b border-border text-[13px]">
@@ -101,10 +143,10 @@ function ToolSteps({ steps }: { steps: Step[] }) {
         <ChevronRight size={14} aria-hidden className="shrink-0 text-text-2 group-open:rotate-90" />
       </summary>
       <div className="max-h-80 overflow-auto pb-3 text-text-2">
-        {steps.map((step, i) => <div key={i} className="py-2">
-          <p className="mb-1 break-words text-text">{step.input}</p>
+        {steps.map((step, i) => <details key={i} className="py-2">
+          <summary className="cursor-pointer break-words text-text">{stepLabel(step).label}{step.isError ? ' · Failed' : ''}</summary>
           <pre className={`whitespace-pre-wrap break-words text-xs ${step.isError ? 'text-stale' : ''}`} style={{ fontFamily: 'ui-monospace, monospace' }}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
-        </div>)}
+        </details>)}
       </div>
     </details>
   </Settle>;
@@ -209,7 +251,7 @@ function Composer({ liveId, info, handle, active, refresh }: { liveId: string | 
 }
 
 function Header({ title, host, elapsed, tokens, cost, estimated, liveId, onOpenTree, onUpdated }: {
-  title: string; host: string; elapsed: number; tokens?: SessionTokens; cost: number | null; estimated?: boolean; liveId: string | null; onOpenTree?: () => void; onUpdated: () => void;
+  title: string; host: string; elapsed: number; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; onOpenTree?: () => void; onUpdated: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -235,7 +277,7 @@ function Header({ title, host, elapsed, tokens, cost, estimated, liveId, onOpenT
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: host === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)' }} />{host}</span>
-      <span>{duration(elapsed)}</span><span>{tokens ? `${compact.format(tokens.input + tokens.output)} tokens` : 'Tokens unavailable'}</span>
+      <span>{duration(elapsed)}</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
       <span title={cost === null ? undefined : estimated ? 'Estimated from token usage' : 'Reported cost'}>{cost === null ? 'Cost unavailable' : `${estimated ? '~' : ''}$${cost.toFixed(2)}`}</span>
     </div>
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
@@ -246,7 +288,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   session: Session | null; info: LiveSessionInfo | null; liveId: string | null; live: boolean; onOpenTree?: () => void; active: boolean; refresh: () => void;
 }) {
   const handle = useSession(liveId);
-  const rows = useMemo(() => conversationRows(liveId ? handle.items : null, session), [liveId, handle.items, session]);
+  const history = useSessionHistory(session, live);
+  const rows = useMemo(() => conversationRows(liveId ? handle.items : null, session, history), [liveId, handle.items, session, history]);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [away, setAway] = useState(false);
@@ -276,7 +319,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
   const measured = results.filter((r) => r.tokens);
   const fallback = session?.tokens;
-  const tokens = measured.length ? measured.reduce((total, r) => ({ input: total.input + r.tokens!.input, output: total.output + r.tokens!.output, cacheRead: total.cacheRead + r.tokens!.cacheRead, cacheWrite: total.cacheWrite + r.tokens!.cacheWrite }), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }) : fallback;
+  const tokens = session ? [session, ...Object.values(session.subagents)].reduce((total, worker) => total + tokenCount(worker), 0)
+    : measured.length ? measured.reduce((total, r) => total + r.tokens!.input + r.tokens!.output, 0) : undefined;
   const costs = results.map((r) => typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : r.tokens && r.model ? costOf(r.model, r.tokens) : null);
   const cost = costs.length && costs.every((value) => value !== null) ? costs.reduce<number>((total, value) => total + value!, 0)
     : fallback && session?.model ? costOf(session.model, fallback) : null;
@@ -285,7 +329,10 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const lastTurn = [...handle.items].reverse().find((item) => item.kind === 'user');
   const elapsed = elapsedResults.length ? elapsedResults.reduce((total, r) => total + r.durationMs!, 0) + (busy && lastTurn ? Math.max(0, now - Date.parse(lastTurn.ts)) : 0)
     : Math.max(0, (busy ? now : Date.parse(info?.updated ?? session?.last_seen ?? new Date(now).toISOString())) - started);
-  const title = info?.title || session?.trail.find((t) => t.kind === 'ask' && !t.agent_id)?.text || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat');
+  const firstUser = handle.items.find(item => item.kind === 'user' && item.text.trim() && !item.text.trimStart().startsWith('<'));
+  const firstAsk = history.firstAsk || (firstUser?.kind === 'user' ? firstUser.text : undefined)
+    || session?.trail.find(t => t.kind === 'ask' && !t.agent_id && t.iteration === 1 && t.text !== 'Continuing')?.text;
+  const title = cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
     <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} tokens={tokens} cost={cost} estimated={!costs.length || results.some((r) => r.costUsd === undefined)} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />

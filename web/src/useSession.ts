@@ -1,6 +1,52 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveSessionInfo, SessionEvent, SessionTokens } from './api';
 import { answerPermission, listSessions, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession } from './api';
+import type { HookEvent, Session } from './shared';
+
+export interface SessionHistory {
+  firstAsk?: string;
+  tools: Map<string, HookEvent>;
+}
+
+export function useSessionHistory(session: Session | null, live: boolean): SessionHistory {
+  const [history, setHistory] = useState<SessionHistory>({ tools: new Map() });
+  const key = session?.key;
+  const host = session?.host;
+  const id = session?.session_id;
+  useEffect(() => {
+    setHistory({ tools: new Map() });
+    if (!id || new URLSearchParams(location.search).get('mock') === '1') return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let since = '';
+    const load = async () => {
+      try {
+        const response = await fetch(`api/events?since=${encodeURIComponent(since)}&limit=100000`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`History: ${response.status}`);
+        const events: HookEvent[] = await response.json();
+        if (controller.signal.aborted) return;
+        const relevant = events.filter(e => e.host === host && e.session_id === id && !e.agent_id);
+        setHistory(previous => {
+          const tools = new Map(previous.tools);
+          let firstAsk = previous.firstAsk;
+          for (const event of relevant) {
+            if (!firstAsk && event.event === 'UserPromptSubmit' && event.prompt?.trim() && !event.prompt.trimStart().startsWith('<')) firstAsk = event.prompt;
+            if (event.tool_use_id) tools.set(event.tool_use_id, { ...tools.get(event.tool_use_id), ...event });
+          }
+          return { firstAsk, tools };
+        });
+        if (events.length) since = events.at(-1)!.ts;
+      } catch {
+        // Keep the available trail while history is unavailable; retry on the next poll.
+      } finally {
+        if (live && !controller.signal.aborted) timer = setTimeout(load, 5000);
+      }
+    };
+    void load();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [key, host, id, live]);
+  return history;
+}
 
 export type ChatItem =
   | { kind: 'user'; key: string; ts: string; text: string }
