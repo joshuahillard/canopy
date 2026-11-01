@@ -30,6 +30,7 @@ export function FlowPanel({ session, compact, selected, onSelect, onOpen }: {
       role="button"
       tabIndex={0}
       aria-pressed={!!selected}
+      aria-label={`${session.project ?? 'unknown'} session, ${session.status}`}
       className="min-w-0 cursor-pointer rounded-lg"
       style={{ outline: selected ? '1px solid var(--accent-text)' : undefined }}
       onClick={() => onSelect?.(session.key)}

@@ -182,7 +182,17 @@ export function Timeline({ state, events, range, t, live, onScrub, onLive, selec
             return (
               <div
                 key={bar.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`${bar.label}, ${bar.status}`}
+                aria-pressed={isSel}
                 onClick={() => onSelect(bar.key)}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    onSelect(bar.key);
+                  }
+                }}
                 className={isSel ? '' : 'hover:bg-hover'}
                 style={{
                   position: 'relative', display: 'flex', alignItems: 'center', height: rowH, cursor: 'pointer',

@@ -13,17 +13,17 @@ interface Props {
   onOpen: (sessionKey: string) => void;
 }
 
+const LABEL = { info: 'Info', warn: 'Warning', bad: 'Problem' } as const;
 const DOT = { info: 'bg-working', warn: 'bg-waiting', bad: 'bg-stale' } as const;
 
 function Row({ i, onOpen }: { i: Insight; onOpen: Props['onOpen'] }) {
   const key = i.sessionKey;
-  return (
-    <div
-      onClick={key ? () => onOpen(key) : undefined}
-      className={`flex gap-3 rounded-lg px-3 py-3 ${key ? 'cursor-pointer hover:bg-hover' : ''}`}
-      style={{ transition: 'background var(--ease)' }}
-    >
-      <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${DOT[i.severity]}`} />
+  const cls = `flex w-full gap-3 rounded-lg px-3 py-3 text-left ${key ? 'cursor-pointer hover:bg-hover' : ''}`;
+  const style = { transition: 'background var(--ease)' };
+  const body = (
+    <>
+      <span className={`mt-[7px] h-2 w-2 shrink-0 rounded-full ${DOT[i.severity]}`} aria-hidden="true" />
+      <span className="sr-only">{LABEL[i.severity]}: </span>
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium text-text">{i.title}</div>
         <div className="mt-1 text-[13px] text-text-2" style={{ overflowWrap: 'anywhere' }}>{i.evidence}</div>
@@ -31,7 +31,12 @@ function Row({ i, onOpen }: { i: Insight; onOpen: Props['onOpen'] }) {
           Suggested rule <span className="text-text-2">{i.rule}</span>
         </div>
       </div>
-    </div>
+    </>
+  );
+  return key ? (
+    <button type="button" onClick={() => onOpen(key)} className={cls} style={style}>{body}</button>
+  ) : (
+    <div className={cls} style={style}>{body}</div>
   );
 }
 

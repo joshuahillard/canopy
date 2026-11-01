@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { State } from './shared';
 
 const MACHINES = [
@@ -51,13 +51,25 @@ export function StatusStrip(p: {
   const count = (host: string, status: string) =>
     sessions.filter((s) => s.host === host && s.status === status).length;
 
+  const summary = MACHINES.map(
+    (m) => `${m.name}: ${count(m.name, 'working')} working, ${count(m.name, 'waiting')} waiting`,
+  ).join('. ');
+  const [announce, setAnnounce] = useState('');
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    if (last.current !== null && last.current !== summary) setAnnounce(summary);
+    last.current = summary;
+  }, [summary]);
+
   return (
     <div
       className="flex h-6 shrink-0 items-center gap-4 border-t border-border px-3 text-xs text-text-3"
       style={{ background: 'var(--bg)' }}
     >
+      <span role="status" aria-live="polite" className="sr-only">{announce}</span>
       <span className="flex items-center gap-1.5">
         <span
+          aria-hidden="true"
           className="inline-block size-1.5 rounded-full"
           style={{ background: p.connected ? 'var(--done)' : 'var(--stale)' }}
         />
@@ -70,7 +82,7 @@ export function StatusStrip(p: {
       )}
       {MACHINES.map((m) => (
         <span key={m.name} className="flex items-center gap-1.5 tabular-nums">
-          <span className="inline-block size-1.5 rounded-full" style={{ background: m.color }} />
+          <span aria-hidden="true" className="inline-block size-1.5 rounded-full" style={{ background: m.color }} />
           {m.name}
           <span>
             {count(m.name, 'working')} working, {count(m.name, 'waiting')} waiting

@@ -49,9 +49,10 @@ function NeedsYou({
               key={s.key}
               className="flex min-h-12 items-center gap-3 border-t border-border first:border-t-0"
             >
-              <span className="h-2 w-2 shrink-0 rounded-full bg-waiting" />
+              <span className="h-2 w-2 shrink-0 rounded-full bg-waiting" aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm text-text">
+                  <span className="sr-only">Waiting: </span>
                   {s.project ?? s.session_id.slice(0, 8)}
                 </div>
                 <div className="truncate text-xs text-text-2">

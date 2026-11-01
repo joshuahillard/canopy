@@ -1,4 +1,4 @@
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 
 export type Status = 'working' | 'waiting' | 'done' | 'idle' | 'stale' | 'ended';
 
@@ -17,6 +17,7 @@ export function statusColor(status: Status): string {
 
 export function StatusBadge({ status, size = 'md' }: { status: Status; size?: 'sm' | 'md' }) {
   const { label, color } = META[status] ?? META.idle;
+  const still = useReducedMotion();
   const dot = { width: 7, height: 7, borderRadius: 999, background: color, flexShrink: 0 } as const;
   return (
     <span
@@ -30,14 +31,15 @@ export function StatusBadge({ status, size = 'md' }: { status: Status; size?: 's
         whiteSpace: 'nowrap',
       }}
     >
-      {status === 'working' ? (
+      {status === 'working' && !still ? (
         <motion.span
           style={dot}
+          aria-hidden
           animate={{ opacity: [1, 0.4, 1] }}
           transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
         />
       ) : (
-        <span style={dot} />
+        <span style={dot} aria-hidden />
       )}
       {label}
     </span>
@@ -48,7 +50,7 @@ export function MachineBadge({ host }: { host: string }) {
   const color = host === 'STREAM-PC' ? 'var(--stream)' : host === 'MAIN-PC' ? 'var(--main)' : 'var(--text-3)';
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>
-      <span style={{ width: 8, height: 8, borderRadius: 999, background: color, flexShrink: 0 }} />
+      <span style={{ width: 8, height: 8, borderRadius: 999, background: color, flexShrink: 0 }} aria-hidden />
       {host}
     </span>
   );

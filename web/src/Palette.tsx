@@ -115,7 +115,7 @@ export function Palette({
   };
 
   return (
-    <GlassOverlay open={open} onClose={onClose}>
+    <GlassOverlay open={open} onClose={onClose} label="Search sessions">
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3.5">
         <Search size={16} className="shrink-0 text-text-3" aria-hidden />
         <input
@@ -124,27 +124,38 @@ export function Palette({
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKey}
           placeholder="Jump to an agent by project, host, reason or ask"
-          aria-label="Jump to agent"
+          role="combobox"
+          aria-label="Search sessions"
+          aria-expanded="true"
+          aria-controls="palette-list"
+          aria-autocomplete="list"
+          aria-activedescendant={shown[idx] ? `palette-opt-${idx}` : undefined}
           spellCheck={false}
-          className="w-full bg-transparent text-[15px] text-text outline-none placeholder:text-text-3"
+          className="w-full bg-transparent text-[15px] text-text outline-none focus-visible:underline focus-visible:decoration-[var(--focus-ring)] focus-visible:underline-offset-4 placeholder:text-text-3"
         />
       </div>
-      <ul ref={listRef} className="max-h-[50vh] overflow-y-auto p-1">
-        {shown.length === 0 && <li className="px-3 py-2 text-[13px] text-text-3">No agent matches this search.</li>}
+      <ul ref={listRef} id="palette-list" role="listbox" aria-label="Sessions" className="max-h-[50vh] overflow-y-auto p-1">
+        {shown.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">No agent matches this search.</li>}
         {shown.map((it, i) => (
           <li
             key={`${it.sessionKey}/${it.subagentId ?? ''}`}
+            id={`palette-opt-${i}`}
+            role="option"
+            aria-selected={i === idx}
             onMouseMove={() => setIdx(i)}
             onClick={() => pick(it)}
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-s)] px-3 py-1.5 ${i === idx ? 'bg-hover' : ''}`}
           >
             <div className="flex items-center gap-2 text-[14px] text-text">
               {it.status && (
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{ background: statusColor(it.status) }}
-                  aria-hidden
-                />
+                <>
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ background: statusColor(it.status) }}
+                    aria-hidden
+                  />
+                  <span className="sr-only">{it.status}:</span>
+                </>
               )}
               <span className="truncate">{it.title}</span>
             </div>

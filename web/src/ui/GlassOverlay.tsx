@@ -1,19 +1,47 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
-export interface GlassOverlayProps { open: boolean; onClose: () => void; className?: string; children?: ReactNode }
+export interface GlassOverlayProps {
+  open: boolean;
+  onClose: () => void;
+  className?: string;
+  children?: ReactNode;
+  labelledBy?: string;
+  label?: string;
+}
 
-export function GlassOverlay({ open, onClose, className = '', children }: GlassOverlayProps) {
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+export function GlassOverlay({ open, onClose, className = '', children, labelledBy, label }: GlassOverlayProps) {
   const still = useReducedMotion();
+  const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const prev = document.activeElement as HTMLElement | null;
+    const root = document.getElementById('root');
+    root?.setAttribute('inert', '');
+    const h = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key !== 'Tab' || !dialog.current) return;
+      const els = Array.from(dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (els.length === 0) { e.preventDefault(); return; }
+      const first = els[0];
+      const last = els[els.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !dialog.current.contains(active))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (active === last || !dialog.current.contains(active))) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    return () => {
+      window.removeEventListener('keydown', h);
+      root?.removeAttribute('inert');
+      if (prev && document.contains(prev)) prev.focus();
+    };
   }, [open, onClose]);
   const y = still ? 0 : -4;
-  return (
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -25,8 +53,11 @@ export function GlassOverlay({ open, onClose, className = '', children }: GlassO
           onMouseDown={onClose}
         >
           <motion.div
+            ref={dialog}
             role="dialog"
             aria-modal="true"
+            aria-labelledby={labelledBy}
+            aria-label={label}
             className={`glass nk-overlay ${className}`}
             initial={{ opacity: 0, y }}
             animate={{ opacity: 1, y: 0 }}
@@ -38,6 +69,7 @@ export function GlassOverlay({ open, onClose, className = '', children }: GlassO
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }

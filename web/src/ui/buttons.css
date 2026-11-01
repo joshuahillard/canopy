@@ -32,3 +32,5 @@
 .nk-icon-btn.is-active { background: var(--hover); color: var(--accent-text); }
 .nk-icon-btn:disabled { opacity: 0.5; cursor: default; }
 .nk-toolbar .nk-icon-btn { width: var(--control-h); height: var(--control-h); }
+.nk-btn:focus-visible, .nk-icon-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+@media (prefers-reduced-motion: reduce) { .nk-btn, .nk-icon-btn { transition: none; } }
