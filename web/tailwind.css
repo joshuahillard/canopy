@@ -1,44 +1,78 @@
 @import "tailwindcss" source("./src");
 
-@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-tight.woff2) format("woff2-variations"); }
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter.woff2) format("woff2-variations"); }
-@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url(fonts/jetbrains-mono.woff2) format("woff2-variations"); }
 
 @theme {
-  --color-bg: #0b0b0d;
-  --color-panel: #121215;
-  --color-line: #1e1e23;
-  --color-ink: #ededf0;
-  --color-dim: #9a9aa3;
-  /* The spec tone #5e5e68 measures 3.1:1 on the ground. This is the nearest tone that clears 4.5:1 on ground and panel. */
-  --color-faint: #7e7e89;
-  --color-accent: #5b8def;
-  --color-amber: #d9a441;
+  --color-bg: #0f1117;
+  --color-surface: #171a22;
+  --color-surface-2: #1e222c;
+  --color-border: #272b36;
+  --color-text: #e8eaf0;
+  --color-text-2: #a0a6b5;
+  --color-text-3: #6b7280;
+  --color-working: #3b82f6;
+  --color-waiting: #f59e0b;
+  --color-done: #22c55e;
+  --color-idle: #a0a6b5;
+  --color-stale: #ef4444;
+  --color-ended: #6b7280;
+  --color-main: #8b5cf6;
+  --color-stream: #06b6d4;
+  /* Aliases so the kept Palette and Scrubber files keep rendering in the new system. */
+  --color-panel: #171a22;
+  --color-line: #272b36;
+  --color-ink: #e8eaf0;
+  --color-dim: #a0a6b5;
+  --color-faint: #a0a6b5;
+  --color-accent: #3b82f6;
+  --color-amber: #f59e0b;
   --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-heading: "Inter Tight", "Inter", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
-  --shadow-panel: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --font-heading: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Inter", "Segoe UI", system-ui, sans-serif;
+  --radius-panel: 12px;
+  --radius-inner: 8px;
+  --shadow-raised: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+  --shadow-panel: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
 }
 
-html, body { margin: 0; height: 100%; background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: 14px; }
-#root { height: 100%; }
 :root {
-  --panel: var(--color-panel); --hairline: var(--color-line); --text: var(--color-ink); --dim: var(--color-dim);
-  --faint: var(--color-faint); --accent: var(--color-accent); --amber: var(--color-amber);
-  --font-head: var(--font-heading); --font-ui: var(--font-sans);
+  --bg: #0f1117; --surface: #171a22; --surface-2: #1e222c; --border: #272b36;
+  --text: #e8eaf0; --text-2: #a0a6b5; --text-3: #6b7280;
+  --working: #3b82f6; --waiting: #f59e0b; --done: #22c55e; --idle: #a0a6b5; --stale: #ef4444; --ended: #6b7280;
+  --main: #8b5cf6; --stream: #06b6d4;
+  --radius: 12px; --radius-sm: 8px; --radius-pill: 999px;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+  --ease: 180ms ease-out;
+  /* legacy names used by Palette and Scrubber */
+  --panel: var(--surface); --hairline: var(--border); --dim: var(--text-2); --faint: var(--text-2);
+  --accent: var(--working); --amber: var(--waiting);
+  --font-head: var(--font-sans); --font-ui: var(--font-sans);
 }
-@layer base { button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; } }
-:focus-visible { outline: 1px solid var(--color-accent); outline-offset: -1px; }
-.lane[data-sel] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 40%, transparent); }
 
-/* Subagent connector: hairline from the parent dot (x = 15px) down the stack, with a stub to each dot. */
-.lane.sub { position: relative; }
-.lane.sub::before { content: ""; position: absolute; left: 15px; top: 0; bottom: 0; width: 1px; background: #2a2a31; }
-.lane.sub::after { content: ""; position: absolute; left: 15px; top: 15px; width: 21px; height: 1px; background: #2a2a31; }
-li:last-child > .lane.sub::before { bottom: auto; height: 16px; }
-.lane.has-subs::after { content: ""; position: absolute; left: 15px; top: 18px; bottom: 0; width: 1px; background: #2a2a31; }
-.lane.has-subs { position: relative; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+#root { height: 100%; }
+* { box-sizing: border-box; }
+@layer base {
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  input, textarea { font: inherit; color: inherit; }
+  code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; background: var(--surface-2); border-radius: 6px; padding: 1px 6px; }
+  h1, h2, h3 { margin: 0; }
+}
+:focus-visible { outline: 2px solid var(--working); outline-offset: 2px; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; border: 2px solid var(--bg); }
 
-@keyframes pulse-once { 0% { transform: scale(1); } 40% { transform: scale(1.4); } 100% { transform: scale(1); } }
-.pulse-once { animation: pulse-once 240ms cubic-bezier(0.16, 1, 0.3, 1) 1; }
+.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.panel-raised { box-shadow: var(--shadow); }
+.page-title { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.page-sub { font-size: 14px; color: var(--text-2); margin-top: 4px; }
+.section-title { font-size: 16px; font-weight: 600; }
+.label { font-size: 12px; color: var(--text-3); }
+.hoverable { transition: transform var(--ease), box-shadow var(--ease), border-color var(--ease); }
+.hoverable:hover { transform: translateY(-1px); box-shadow: var(--shadow); border-color: #343947; }
+
+@keyframes aw-spin { to { transform: rotate(360deg); } }
+.spin-slow { animation: aw-spin 1.2s linear infinite; }
+@keyframes aw-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.enter { animation: aw-enter 180ms ease-out 1; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

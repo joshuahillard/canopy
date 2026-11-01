@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { AlertTriangle, BookOpen, Info, ListChecks, XCircle } from 'lucide-react';
 import type { HookEvent, State } from './shared';
-import { computeInsights } from './insights';
-import type { Insight } from './insights';
+import { computeInsights } from './insightsLogic';
+import type { Insight } from './insightsLogic';
 
 interface Lesson { date: string; text: string }
 
@@ -55,7 +55,7 @@ export function Insights({ state, events, now, onOpen }: Props) {
 
   useEffect(() => {
     let live = true;
-    fetch('/api/lessons')
+    fetch('api/lessons')
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d: { lessons: Lesson[] }) => { if (live) setLessons(d.lessons); })
       .catch(() => { if (live) setFailed(true); });
