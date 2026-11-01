@@ -1,0 +1,185 @@
+"""Tail Claude Code transcripts and post assistant text to the Agent Watch server."""
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.request
+
+MAX_TEXT = 2000
+
+
+def default_state():
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    return os.path.join(base, "AgentWatch", "tailer-state.json")
+
+
+def log(msg):
+    print(msg, file=sys.stderr, flush=True)
+
+
+def load_state(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return {k: int(v) for k, v in data.items()}, True
+    except (OSError, ValueError, AttributeError):
+        return {}, False
+
+
+def save_state(path, offsets):
+    try:
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(offsets, f)
+        os.replace(tmp, path)
+    except OSError as e:
+        log(f"state write failed: {e}")
+
+
+def find_files(root):
+    out = []
+    for dirpath, _, names in os.walk(root):
+        for n in names:
+            if n.endswith(".jsonl"):
+                out.append(os.path.join(dirpath, n))
+    return out
+
+
+def parent_session(path, root):
+    """Return the parent session id if path sits under <session-id>/ next to <session-id>.jsonl."""
+    root = os.path.abspath(root)
+    d = os.path.dirname(os.path.abspath(path))
+    while len(d) > len(root):
+        if os.path.isfile(d + ".jsonl"):
+            return os.path.basename(d)
+        d = os.path.dirname(d)
+    return None
+
+
+def build_events(line, path, root):
+    try:
+        obj = json.loads(line)
+    except ValueError:
+        return []
+    if not isinstance(obj, dict) or obj.get("type") != "assistant":
+        return []
+    msg = obj.get("message")
+    content = msg.get("content") if isinstance(msg, dict) else None
+    if not isinstance(content, list):
+        return []
+    parent = parent_session(path, root)
+    session_id = parent or obj.get("sessionId") or obj.get("session_id")
+    agent_id = obj.get("agentId") or obj.get("agent_id")
+    if parent and not agent_id:
+        stem = os.path.splitext(os.path.basename(path))[0]
+        agent_id = stem[6:] if stem.startswith("agent-") else stem
+    events = []
+    for block in content:
+        if not isinstance(block, dict) or block.get("type") != "text":
+            continue
+        text = block.get("text")
+        if not isinstance(text, str) or not text:
+            continue
+        ev = {
+            "hook_event_name": "AssistantText",
+            "session_id": session_id,
+            "transcript_path": path,
+            "text": text[:MAX_TEXT],
+        }
+        if obj.get("cwd"):
+            ev["cwd"] = obj["cwd"]
+        if agent_id:
+            ev["agent_id"] = agent_id
+        if obj.get("timestamp"):
+            ev["ts_source"] = obj["timestamp"]
+        events.append(ev)
+    return events
+
+
+def post(url, ev, verbose):
+    req = urllib.request.Request(
+        url.rstrip("/") + "/hooks/AssistantText",
+        data=json.dumps(ev).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "X-Agent-Host": os.environ.get("COMPUTERNAME", ""),
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=2) as r:
+            r.read()
+        if verbose:
+            log(f"posted {ev['session_id']} {ev['text'][:60]!r}")
+    except Exception as e:
+        log(f"post failed: {e}")
+
+
+def read_new(path, offset):
+    """Return (complete lines as bytes, new offset). A trailing partial line is left unread."""
+    try:
+        size = os.path.getsize(path)
+        if size < offset:
+            offset = 0
+        if size == offset:
+            return [], offset
+        with open(path, "rb") as f:
+            f.seek(offset)
+            data = f.read()
+    except OSError:
+        return [], offset
+    end = data.rfind(b"\n")
+    if end < 0:
+        return [], offset
+    return data[: end + 1].splitlines(), offset + end + 1
+
+
+def scan(args, offsets, baseline):
+    changed = False
+    for path in find_files(args.root):
+        if path not in offsets:
+            if baseline:
+                try:
+                    offsets[path] = os.path.getsize(path)
+                except OSError:
+                    continue
+                changed = True
+                continue
+            offsets[path] = 0
+        lines, new = read_new(path, offsets[path])
+        if new != offsets[path]:
+            offsets[path] = new
+            changed = True
+        for raw in lines:
+            for ev in build_events(raw.decode("utf-8", "replace"), path, args.root):
+                post(args.url, ev, args.verbose)
+    return changed
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--root", default=os.path.join(os.path.expanduser("~"), ".claude", "projects"))
+    p.add_argument("--state", default=default_state())
+    p.add_argument("--url", default="http://MAIN-PC:8790")
+    p.add_argument("--once", action="store_true")
+    p.add_argument("--verbose", action="store_true")
+    args = p.parse_args(argv)
+
+    offsets, had_state = load_state(args.state)
+    baseline = not had_state
+    while True:
+        try:
+            if scan(args, offsets, baseline) or baseline:
+                save_state(args.state, offsets)
+        except Exception as e:
+            log(f"scan failed: {e}")
+        baseline = False
+        if args.once:
+            return 0
+        time.sleep(0.5)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

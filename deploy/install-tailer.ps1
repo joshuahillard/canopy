@@ -1,0 +1,26 @@
+# Registers the "Agent Watch Tailer" scheduled task. Idempotent. Works on both PCs.
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1
+$ErrorActionPreference = 'Stop'
+$taskName = 'Agent Watch Tailer'
+$repo     = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$script   = Join-Path $repo 'tailer\tailer.py'
+if (-not (Test-Path $script)) { throw "Missing $script" }
+
+$existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+if ($existing) {
+    $dir = Join-Path $HOME ('Backups-local\agent-watch-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    Export-ScheduledTask -TaskName $taskName | Out-File -FilePath (Join-Path $dir 'task.xml') -Encoding Unicode
+    Write-Host "Backed up existing task to $dir\task.xml"
+}
+$user      = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+$action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless python -I "' + $script + '" --url http://MAIN-PC:8790') -WorkingDirectory $repo
+$trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+$settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
+Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+if ((Get-ScheduledTask -TaskName $taskName).State -eq 'Running') { Stop-ScheduledTask -TaskName $taskName }
+Start-ScheduledTask -TaskName $taskName
+Write-Host "Task '$taskName' registered and started."
+Write-Host "Task state: $((Get-ScheduledTask -TaskName $taskName).State)"

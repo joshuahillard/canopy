@@ -1,0 +1,127 @@
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tailer
+
+
+def make_server():
+    posts = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            posts.append((self.path, json.loads(body), self.headers.get("X-Agent-Host")))
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, posts
+
+
+def line(blocks, **extra):
+    d = {"type": "assistant", "sessionId": "s1", "cwd": "C:/x", "timestamp": "2026-11-01T00:00:00Z",
+         "message": {"content": blocks}}
+    d.update(extra)
+    return json.dumps(d) + "\n"
+
+
+def text(t):
+    return {"type": "text", "text": t}
+
+
+class TailerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="tailer-scratch-")
+        self.root = os.path.join(self.tmp, "projects")
+        os.makedirs(os.path.join(self.root, "proj"))
+        self.state = os.path.join(self.tmp, "state.json")
+        self.srv, self.posts = make_server()
+        self.url = f"http://127.0.0.1:{self.srv.server_port}"
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_once(self, url=None):
+        tailer.main(["--once", "--root", self.root, "--state", self.state, "--url", url or self.url])
+
+    def append(self, rel, content):
+        p = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(content)
+        return p
+
+    def test_first_run_skips_history_then_posts_new(self):
+        self.append("proj/s1.jsonl", line([text("old")]))
+        self.run_once()
+        self.assertEqual(self.posts, [])
+        self.append("proj/s1.jsonl", line([text("new")], agentId="a9"))
+        self.run_once()
+        self.assertEqual(len(self.posts), 1)
+        path, ev, _ = self.posts[0]
+        self.assertEqual(path, "/hooks/AssistantText")
+        self.assertEqual(ev["text"], "new")
+        self.assertEqual(ev["session_id"], "s1")
+        self.assertEqual(ev["agent_id"], "a9")
+        self.assertEqual(ev["cwd"], "C:/x")
+        self.assertEqual(ev["ts_source"], "2026-11-01T00:00:00Z")
+        self.assertEqual(ev["hook_event_name"], "AssistantText")
+
+    def test_new_file_after_first_run_posted_from_start(self):
+        self.run_once()
+        self.append("proj/s2.jsonl", line([text("hello")], sessionId="s2"))
+        self.run_once()
+        self.assertEqual([p[1]["text"] for p in self.posts], ["hello"])
+
+    def test_offsets_persist_across_runs(self):
+        self.run_once()
+        self.append("proj/s1.jsonl", line([text("a")]))
+        self.run_once()
+        self.run_once()
+        self.assertEqual(len(self.posts), 1)
+        self.append("proj/s1.jsonl", line([text("b")]))
+        self.run_once()
+        self.assertEqual([p[1]["text"] for p in self.posts], ["a", "b"])
+
+    def test_subagent_folder_mapping(self):
+        self.append("proj/parent1.jsonl", line([text("p")], sessionId="parent1"))
+        self.run_once()
+        self.append("proj/parent1/subagents/agent-abc.jsonl", line([text("sub")], sessionId="other"))
+        self.run_once()
+        ev = self.posts[0][1]
+        self.assertEqual(ev["session_id"], "parent1")
+        self.assertEqual(ev["agent_id"], "abc")
+
+    def test_ignores_non_assistant_thinking_and_bad_lines(self):
+        self.run_once()
+        self.append("proj/s1.jsonl",
+                    json.dumps({"type": "user", "message": {"content": "hi"}}) + "\n"
+                    + "not json\n"
+                    + line([{"type": "thinking", "thinking": "hm"}])
+                    + line([{"type": "tool_use", "name": "Bash"}, text("x" * 3000)]))
+        self.run_once()
+        self.assertEqual(len(self.posts), 1)
+        self.assertEqual(len(self.posts[0][1]["text"]), 2000)
+
+    def test_server_down_does_not_raise(self):
+        self.run_once()
+        self.append("proj/s1.jsonl", line([text("a")]))
+        self.run_once(url="http://127.0.0.1:1")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,127 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { emptyState, reduce, markStale } from "./reduce.mjs";
+
+const load = (name) =>
+  readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((l) => JSON.parse(l));
+const run = (events, state = emptyState()) => events.reduce(reduce, state);
+
+test("main-pc fixture reduces to the expected session", () => {
+  const st = run(load("main-pc-session.jsonl"));
+  const ses = st.sessions["MAIN-PC:s-main-1"];
+  assert.equal(ses.project, "agent-watch");
+  assert.equal(ses.model, "claude-opus-4-1");
+  assert.equal(ses.source, "startup");
+  assert.equal(ses.status, "ended");
+  assert.equal(ses.tool_count, 4);
+  assert.equal(ses.current_tool, null);
+  assert.match(ses.ask, /^Find where the hook installer/);
+  assert.match(ses.last_message, /^Added the --dry-run flag/);
+  assert.equal(ses.trail.at(-1).kind, "end");
+  assert.equal(ses.trail.at(-1).text, "prompt_input_exit");
+  assert.ok(ses.trail.some((t) => t.kind === "dispatch"));
+  assert.deepEqual(ses.pending_dispatches, []);
+
+  const sub = ses.subagents["agent-a1"];
+  assert.equal(sub.agent_type, "foreman-light");
+  assert.equal(sub.status, "done");
+  assert.equal(sub.description, "Find config path");
+  assert.equal(sub.reason, "lookup is cheap, send it to foreman-light");
+  assert.match(sub.prompt, /^Reason: lookup is cheap/);
+  assert.equal(sub.tool_count, 1);
+  assert.equal(sub.ended, "2026-11-01T14:00:22.000Z");
+  assert.match(sub.last_message, /settings\.json/);
+  assert.equal(sub.trail[0].kind, "start");
+  assert.equal(sub.trail.at(-1).kind, "end");
+});
+
+test("summary per tool type", () => {
+  const st = run(load("main-pc-session.jsonl").slice(0, 3));
+  assert.equal(st.sessions["MAIN-PC:s-main-1"].current_tool.summary, "git status --short");
+  assert.equal(st.sessions["MAIN-PC:s-main-1"].status, "working");
+});
+
+test("subagent events before SubagentStart create the subagent", () => {
+  const st = run(load("stream-pc-session.jsonl"));
+  const ses = st.sessions["STREAM-PC:s-stream-1"];
+  const sub = ses.subagents["agent-b9"];
+  assert.equal(ses.status, "idle");
+  assert.equal(sub.agent_type, "foreman-heavy");
+  assert.equal(sub.status, "done");
+  assert.equal(sub.tool_count, 1);
+  assert.equal(sub.reason, null);
+  assert.match(sub.prompt, /^Run pytest/);
+  assert.equal(ses.tool_count, 1);
+});
+
+test("reason parsing is case-insensitive and only reads the first line", () => {
+  const dispatch = (prompt) => ({
+    ts: "2026-11-01T10:00:00.000Z", host: "H", event: "PreToolUse", session_id: "x",
+    tool_name: "Agent", tool_input: { description: "d", subagent_type: "t", prompt },
+  });
+  const a = run([dispatch("reason: because\nbody")]).sessions["H:x"];
+  assert.equal(a.pending_dispatches[0].reason, "because");
+  const b = run([dispatch("Do it.\nReason: late")]).sessions["H:x"];
+  assert.equal(b.pending_dispatches[0].reason, null);
+});
+
+test("SubagentStart picks the pending dispatch with the matching agent_type", () => {
+  const base = { host: "H", session_id: "x" };
+  const st = run([
+    { ...base, ts: "2026-11-01T10:00:00.000Z", event: "PreToolUse", tool_name: "Agent",
+      tool_input: { description: "one", subagent_type: "a", prompt: "Reason: r1" } },
+    { ...base, ts: "2026-11-01T10:00:01.000Z", event: "PreToolUse", tool_name: "Agent",
+      tool_input: { description: "two", subagent_type: "b", prompt: "Reason: r2" } },
+    { ...base, ts: "2026-11-01T10:00:02.000Z", event: "SubagentStart", agent_id: "g", agent_type: "b" },
+  ]);
+  const ses = st.sessions["H:x"];
+  assert.equal(ses.subagents.g.reason, "r2");
+  assert.equal(ses.subagents.g.description, "two");
+  assert.equal(ses.pending_dispatches.length, 1);
+  assert.equal(ses.pending_dispatches[0].agent_type, "a");
+});
+
+test("markStale flips only working sessions older than 30 minutes", () => {
+  let st = run(load("main-pc-session.jsonl").slice(0, 3));
+  assert.equal(markStale(st, "2026-11-01T14:20:00.000Z"), st);
+  const stale = markStale(st, "2026-11-01T14:31:00.000Z");
+  assert.notEqual(stale, st);
+  assert.equal(stale.sessions["MAIN-PC:s-main-1"].status, "stale");
+  assert.equal(st.sessions["MAIN-PC:s-main-1"].status, "working");
+  const idle = run(load("stream-pc-session.jsonl"));
+  assert.equal(markStale(idle, "2026-11-02T00:00:00.000Z").sessions["STREAM-PC:s-stream-1"].status, "idle");
+  const woken = reduce(stale, { host: "MAIN-PC", session_id: "s-main-1", ts: "2026-11-01T14:40:00.000Z", event: "PostToolUse", tool_name: "Bash" });
+  assert.notEqual(woken.sessions["MAIN-PC:s-main-1"].status, "stale");
+});
+
+test("text fields are truncated and the trail is capped at 200", () => {
+  const long = "x".repeat(2000);
+  const base = { host: "H", session_id: "x" };
+  let st = run([
+    { ...base, ts: "2026-11-01T10:00:00.000Z", event: "UserPromptSubmit", prompt: long },
+    { ...base, ts: "2026-11-01T10:00:01.000Z", event: "Stop", last_assistant_message: long },
+    { ...base, ts: "2026-11-01T10:00:02.000Z", event: "PreToolUse", tool_name: "Bash", tool_input: { command: long } },
+    { ...base, ts: "2026-11-01T10:00:03.000Z", event: "PostToolUse", tool_name: "Bash", tool_response: { stdout: long } },
+  ]);
+  const ses = st.sessions["H:x"];
+  assert.equal(ses.ask.length, 300);
+  assert.equal(ses.last_message.length, 500);
+  assert.equal(ses.trail.find((t) => t.kind === "tool").text.length, 120);
+  assert.equal(ses.trail.find((t) => t.kind === "tool_done").text.length, 160);
+  for (let i = 0; i < 250; i++) {
+    st = reduce(st, { ...base, ts: "2026-11-01T11:00:00.000Z", event: "PostToolUse", tool_name: "Read", tool_response: String(i) });
+  }
+  assert.equal(st.sessions["H:x"].trail.length, 200);
+  assert.equal(st.sessions["H:x"].trail.at(-1).text, "249");
+});
+
+test("reduce does not mutate its input", () => {
+  const before = emptyState();
+  const frozen = JSON.stringify(before);
+  reduce(before, load("main-pc-session.jsonl")[0]);
+  assert.equal(JSON.stringify(before), frozen);
+});

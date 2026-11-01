@@ -1,0 +1,96 @@
+export type SessionStatus = "working" | "idle" | "ended" | "stale";
+
+export interface Trail {
+  ts: string;
+  kind: "ask" | "tool" | "tool_done" | "dispatch" | "message" | "start" | "end";
+  text: string;
+  tool_name?: string;
+  tool_use_id?: string;
+  agent_id?: string;
+}
+
+export interface CurrentTool {
+  name: string;
+  summary: string;
+  tool_use_id: string | null;
+  since: string;
+}
+
+export interface Subagent {
+  agent_id: string;
+  agent_type: string | null;
+  parent: string;
+  prompt: string | null;
+  description: string | null;
+  /** First line of the dispatch prompt when it starts with "Reason:", prefix removed. */
+  reason: string | null;
+  started: string;
+  ended: string | null;
+  status: "working" | "done";
+  current_tool: CurrentTool | null;
+  tool_count: number;
+  last_message: string | null;
+  trail: Trail[];
+}
+
+export interface PendingDispatch {
+  tool_use_id: string | null;
+  agent_type: string | null;
+  prompt: string;
+  description: string | null;
+  reason: string | null;
+}
+
+export interface Session {
+  key: string;
+  host: string;
+  session_id: string;
+  cwd: string | null;
+  project: string | null;
+  model: string | null;
+  permission_mode: string | null;
+  source: string | null;
+  started: string;
+  last_seen: string;
+  status: SessionStatus;
+  ask: string | null;
+  ask_at: string | null;
+  current_tool: CurrentTool | null;
+  tool_count: number;
+  last_message: string | null;
+  subagents: Record<string, Subagent>;
+  pending_dispatches: PendingDispatch[];
+  trail: Trail[];
+}
+
+export interface State {
+  sessions: Record<string, Session>;
+  updated: string;
+}
+
+/** Raw stored event: Claude hook JSON plus the fields the server adds. */
+export interface HookEvent {
+  ts: string;
+  host: string;
+  event: string;
+  hook_event_name?: string;
+  session_id: string;
+  transcript_path?: string;
+  cwd?: string;
+  permission_mode?: string;
+  model?: string;
+  source?: string;
+  reason?: string;
+  prompt?: string;
+  tool_name?: string;
+  tool_input?: unknown;
+  tool_use_id?: string;
+  tool_response?: unknown;
+  agent_id?: string;
+  agent_type?: string;
+  last_assistant_message?: string;
+}
+
+export function emptyState(): State;
+export function reduce(state: State, event: HookEvent): State;
+export function markStale(state: State, nowIso: string): State;
