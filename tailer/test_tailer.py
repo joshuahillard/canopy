@@ -117,6 +117,14 @@ class TailerTest(unittest.TestCase):
         self.assertEqual(len(self.posts), 1)
         self.assertEqual(len(self.posts[0][1]["text"]), 2000)
 
+    def test_baseline_inside_partial_line_still_posts_completed_record(self):
+        full = line([text("split")])
+        self.append("proj/s1.jsonl", full[:25])
+        self.run_once()
+        self.append("proj/s1.jsonl", full[25:])
+        self.run_once()
+        self.assertEqual([p[1]["text"] for p in self.posts], ["split"])
+
     def test_server_down_does_not_raise(self):
         self.run_once()
         self.append("proj/s1.jsonl", line([text("a")]))

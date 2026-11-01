@@ -86,7 +86,51 @@ class InstallTest(unittest.TestCase):
     def test_url_option(self):
         self.run_cli("--url", "http://example:9999")
         for event, items in self.load()["hooks"].items():
-            self.assertEqual(items[0]["hooks"][0]["url"], f"http://example:9999/hooks/{event}")
+            self.assertTrue(items[0]["hooks"][0]["command"].endswith(f"http://example:9999/hooks/{event}"))
+
+    def test_command_form(self):
+        c = ih.child("http://MAIN-PC:8790", "Stop")
+        self.assertEqual(c, {"type": "command", "async": True, "timeout": 5, "command":
+            'curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
+            '-H "X-Agent-Host: $COMPUTERNAME" --data-binary @- http://MAIN-PC:8790/hooks/Stop'})
+
+    SIBLING = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
+        {"type": "command", "command": "guard.sh"},
+        {"type": "http", "url": "http://MAIN-PC:8790/hooks/PreToolUse"}]}]}}
+
+    def test_sibling_kept_on_install(self):
+        self.write(self.SIBLING)
+        self.run_cli()
+        group = self.load()["hooks"]["PreToolUse"]
+        self.assertEqual(len(group), 1)
+        self.assertEqual(group[0]["matcher"], "Bash")
+        self.assertEqual(group[0]["hooks"], [{"type": "command", "command": "guard.sh"},
+                                             ih.child("http://MAIN-PC:8790", "PreToolUse")])
+
+    def test_sibling_kept_on_remove(self):
+        self.write(self.SIBLING)
+        self.run_cli("--remove")
+        self.assertEqual(self.load()["hooks"]["PreToolUse"],
+                         [{"matcher": "Bash", "hooks": [{"type": "command", "command": "guard.sh"}]}])
+        self.run_cli()
+        self.run_cli("--remove")
+        self.assertEqual(self.load()["hooks"]["PreToolUse"][0]["hooks"], [{"type": "command", "command": "guard.sh"}])
+
+    def test_old_http_replaced(self):
+        old = {"hooks": {e: [{"hooks": [{"type": "http", "url": f"http://MAIN-PC:8790/hooks/{e}", "timeout": 2}]}]
+                         for e in ih.EVENTS}}
+        self.write(old)
+        self.run_cli()
+        for e, items in self.load()["hooks"].items():
+            self.assertEqual(items, [ih.entry("http://MAIN-PC:8790", e)])
+
+    def test_backup_unique_same_second(self):
+        self.write(EXISTING)
+        self.run_cli()
+        self.run_cli("--remove")
+        self.run_cli()
+        files = list(self.backups.glob("agent-watch-*/settings.json"))
+        self.assertEqual(len(files), 3)
 
 
 if __name__ == "__main__":

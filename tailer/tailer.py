@@ -142,7 +142,8 @@ def scan(args, offsets, baseline):
         if path not in offsets:
             if baseline:
                 try:
-                    offsets[path] = os.path.getsize(path)
+                    with open(path, "rb") as f:
+                        offsets[path] = f.read().rfind(b"\n") + 1
                 except OSError:
                     continue
                 changed = True

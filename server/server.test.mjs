@@ -64,3 +64,76 @@ test("disallowed address gets 403", async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("structured tool_input survives for summary and agent dispatch", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const server = createServer({ dataDir: dir });
+  const port = await listen(server);
+  try {
+    const base = { session_id: "s2", cwd: "C:/x/proj" };
+    await post(port, "UserPromptSubmit", { ...base, prompt: "go" });
+    await post(port, "PreToolUse", { ...base, tool_name: "Bash", tool_input: { command: "echo hello" }, tool_use_id: "t1" });
+    await server.flush();
+    let state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+    assert.ok(state.sessions["MAIN-PC:s2"].current_tool.summary.startsWith("echo hello"));
+
+    const prompt = "Reason: bounded fix\ndo it";
+    await post(port, "PreToolUse", { ...base, tool_name: "Agent", tool_use_id: "t2", tool_input: { prompt, description: "desc", subagent_type: "general" } });
+    await post(port, "SubagentStart", { ...base, agent_id: "a1", agent_type: "general" });
+    await server.flush();
+    state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+    const sub = Object.values(state.sessions["MAIN-PC:s2"].subagents)[0];
+    assert.ok(sub.prompt.includes("do it"));
+    assert.equal(sub.description, "desc");
+    assert.ok(sub.reason);
+
+    await post(port, "PreToolUse", { ...base, tool_name: "Write", tool_use_id: "t3", tool_input: { content: "x".repeat(10000) } });
+    await server.flush();
+    const evs = await (await fetch(`http://127.0.0.1:${port}/api/events?limit=1`)).json();
+    assert.equal(evs[0].tool_input._truncated, true);
+    assert.ok(evs[0].tool_input.text.length <= 4096);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("malformed hook URL returns 400 and server survives", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const server = createServer({ dataDir: dir });
+  const port = await listen(server);
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/hooks/%`, { method: "POST", body: "{}" });
+    assert.equal(r.status, 400);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("stale transition is broadcast over SSE", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const server = createServer({ dataDir: dir, staleEveryMs: 20, staleAfterMs: 50 });
+  const port = await listen(server);
+  const ac = new AbortController();
+  try {
+    await post(port, "UserPromptSubmit", { session_id: "s3", cwd: "C:/x/p", prompt: "go" });
+    const sse = await fetch(`http://127.0.0.1:${port}/api/stream`, { signal: ac.signal });
+    const reader = sse.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "", found = false;
+    const deadline = Date.now() + 3000;
+    while (!found && Date.now() < deadline) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value);
+      found = /event: state\ndata: .*"status":"stale"/.test(buf);
+    }
+    assert.ok(found, "expected state message with stale status");
+  } finally {
+    ac.abort();
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

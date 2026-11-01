@@ -22,7 +22,8 @@ const defaultAllow = (addr) => {
 const dayFile = (dir, d = new Date()) => path.join(dir, d.toISOString().slice(0, 10) + ".jsonl");
 const clipJson = (v, max) => {
   const t = typeof v === "string" ? v : JSON.stringify(v);
-  return t.length > max ? t.slice(0, max) : t;
+  if (t.length <= max) return v;
+  return { _truncated: true, text: t.slice(0, max) };
 };
 
 function readLines(file) {
@@ -33,7 +34,7 @@ function readLines(file) {
   } catch { return []; }
 }
 
-export function createServer({ dataDir, allow = defaultAllow } = {}) {
+export function createServer({ dataDir, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
@@ -79,7 +80,8 @@ export function createServer({ dataDir, allow = defaultAllow } = {}) {
     const { pathname } = url;
 
     if (req.method === "POST" && pathname.startsWith("/hooks/")) {
-      const event = decodeURIComponent(pathname.slice(7));
+      let event;
+      try { event = decodeURIComponent(pathname.slice(7)); } catch { res.writeHead(400); return res.end(); }
       const chunks = [];
       req.on("data", (c) => chunks.push(c));
       req.on("end", () => {
@@ -125,9 +127,14 @@ export function createServer({ dataDir, allow = defaultAllow } = {}) {
     serveStatic(res, pathname);
   });
 
+  // shared markStale uses a fixed 30 min threshold; shift "now" to emulate a custom one
+  const staleShiftMs = staleAfterMs === undefined ? 0 : 30 * 60 * 1000 - staleAfterMs;
   const staleTimer = setInterval(() => {
-    state = markStale(state, new Date().toISOString());
-  }, 60_000);
+    const next = markStale(state, new Date(Date.now() + staleShiftMs).toISOString());
+    if (next === state) return;
+    state = next;
+    for (const c of clients) send(c, "state", state);
+  }, staleEveryMs);
   const pingTimer = setInterval(() => {
     for (const c of clients) send(c, "ping", {});
   }, 15_000);

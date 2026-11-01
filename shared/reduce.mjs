@@ -96,6 +96,10 @@ export function reduce(state, ev) {
 
   switch (type) {
     case "SessionStart":
+      if (sub) {
+        push(sub.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160), agent_id: sub.agent_id });
+        break;
+      }
       ses.status = "idle";
       ses.started = ts;
       if (ev.model) ses.model = ev.model;
@@ -103,6 +107,10 @@ export function reduce(state, ev) {
       push(ses.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160) });
       break;
     case "UserPromptSubmit":
+      if (sub) {
+        push(sub.trail, { ts, kind: "ask", text: clip(ev.prompt, 300), agent_id: sub.agent_id });
+        break;
+      }
       ses.status = "working";
       ses.ask = clip(ev.prompt, 300);
       ses.ask_at = ts;
@@ -161,12 +169,21 @@ export function reduce(state, ev) {
       }
       break;
     case "Stop":
+      if (sub) {
+        sub.last_message = clip(ev.last_assistant_message, 500);
+        push(sub.trail, { ts, kind: "message", text: sub.last_message, agent_id: sub.agent_id });
+        break;
+      }
       ses.status = "idle";
       ses.current_tool = null;
       ses.last_message = clip(ev.last_assistant_message, 500);
       push(ses.trail, { ts, kind: "message", text: ses.last_message });
       break;
     case "SessionEnd":
+      if (sub) {
+        push(sub.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160), agent_id: sub.agent_id });
+        break;
+      }
       ses.status = "ended";
       ses.current_tool = null;
       push(ses.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160) });

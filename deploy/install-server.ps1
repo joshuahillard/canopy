@@ -10,10 +10,12 @@ if (-not (Test-Path $script)) { throw "Missing $script" }
 # Step 1: scheduled task
 $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 if ($existing) {
-    $dir = Join-Path $HOME ('Backups-local\agent-watch-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $base = Join-Path $HOME ('Backups-local\agent-watch-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $dir = $base; $i = 1
+    while (Test-Path $dir) { $dir = "$base-$i"; $i++ }
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    Export-ScheduledTask -TaskName $taskName | Out-File -FilePath (Join-Path $dir 'task.xml') -Encoding Unicode
-    Write-Host "Backed up existing task to $dir\task.xml"
+    Export-ScheduledTask -TaskName $taskName | Out-File -FilePath (Join-Path $dir 'agent-watch-server.task.xml') -Encoding Unicode
+    Write-Host "Backed up existing task to $dir"
 }
 $user      = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless node "' + $script + '"') -WorkingDirectory $repo

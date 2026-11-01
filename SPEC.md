@@ -15,16 +15,18 @@ Claude Code HTTP hooks on both PCs POST each hook event to a small Node server o
 
 ## Hook registration (both PCs)
 
-`tools/install_hooks.py` merges these into a Claude `settings.json` (default `~/.claude/settings.json`; `--settings <path>` for another; `--url` default `http://MAIN-PC:8790`; `--remove` takes them out). It backs the file up first to `~/Backups-local/agent-watch-<YYYYMMDD-HHMMSS>/settings.json`, is idempotent (a second run changes nothing), and leaves every existing hook untouched. Run with `python -I`.
+`tools/install_hooks.py` merges these into a Claude `settings.json` (default `~/.claude/settings.json`; `--settings <path>` for another; `--url` default `http://MAIN-PC:8790`; `--remove` takes them out). It backs the file up first to `~/Backups-local/agent-watch-<YYYYMMDD-HHMMSS>/settings.json` (a `-2`, `-3` suffix is added if that folder exists), is idempotent (a second run changes nothing), and leaves every other hook untouched, including other hooks in the same group and group fields such as `matcher`. Run with `python -I`.
 
-Events: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SubagentStart, SubagentStop, Stop, SessionEnd. Each entry:
+Events: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SubagentStart, SubagentStop, Stop, SessionEnd. Each entry is an async command hook:
 
 ```json
-{ "hooks": [ { "type": "http", "url": "http://MAIN-PC:8790/hooks/<EventName>", "timeout": 2,
-  "headers": { "X-Agent-Host": "$COMPUTERNAME" }, "allowedEnvVars": ["COMPUTERNAME"] } ] }
+{ "hooks": [ { "type": "command", "async": true, "timeout": 5,
+  "command": "curl.exe -s -m 2 -o /dev/null -X POST -H \"Content-Type: application/json\" -H \"X-Agent-Host: $COMPUTERNAME\" --data-binary @- http://MAIN-PC:8790/hooks/<EventName>" } ] }
 ```
 
-No `matcher` (fire on everything). `onFailure` stays at the default `continue`, so a down server never blocks a tool call. Timeout 2 seconds caps the worst case.
+Why a command and not an HTTP hook: Claude Code refuses HTTP hooks to private LAN addresses ("HTTP hook blocked: main-pc resolves to 10.0.0.248 (private/link-local address). Loopback (127.0.0.1, ::1) is allowed"). Command hooks run through Git Bash on both PCs, Windows ships `curl.exe`, and Claude pipes the hook JSON to stdin, which `--data-binary @-` posts. Our child is identified by a command containing `<url>/hooks/<Event>`; an old `type: http` child with that url is also ours and is replaced by the command form on the next run. Install and remove touch only our child, never its siblings.
+
+No `matcher` (fire on everything). `async` means a down server never blocks a tool call; `-m 2` and `timeout 5` cap the worst case.
 
 ## Server HTTP API
 

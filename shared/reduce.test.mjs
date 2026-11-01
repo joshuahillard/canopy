@@ -125,3 +125,23 @@ test("reduce does not mutate its input", () => {
   reduce(before, load("main-pc-session.jsonl")[0]);
   assert.equal(JSON.stringify(before), frozen);
 });
+
+test("events carrying agent_id route to the subagent, never the parent status", () => {
+  const base = [{ host: "H", session_id: "parent", event: "UserPromptSubmit", prompt: "go", ts: "2026-01-01T00:00:00Z" }];
+  const st = run([
+    ...base,
+    { host: "H", session_id: "parent", event: "Stop", agent_id: "child", last_assistant_message: "child finished" },
+    { host: "H", session_id: "parent", event: "UserPromptSubmit", agent_id: "child", prompt: "sub ask" },
+    { host: "H", session_id: "parent", event: "SessionStart", agent_id: "child", source: "startup" },
+    { host: "H", session_id: "parent", event: "SessionEnd", agent_id: "child", reason: "bye" },
+  ]);
+  const ses = st.sessions["H:parent"];
+  const child = ses.subagents.child;
+  assert.equal(ses.status, "working");
+  assert.equal(ses.last_message, null);
+  assert.equal(ses.ask, "go");
+  assert.equal(ses.trail.length, 1);
+  assert.equal(child.last_message, "child finished");
+  assert.equal(child.status, "working");
+  assert.deepEqual(child.trail.map((t) => t.kind), ["message", "ask", "start", "end"]);
+});
