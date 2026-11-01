@@ -97,7 +97,7 @@ export function Overview({ state, events, range, onOpen }: Props) {
         subtitle={`${working} working · ${waiting.length} waiting on you · ${doneToday} done today · ${toolsToday} tool calls today`}
       />
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 items-start gap-4">
         <section className="flex flex-col gap-3">
           <h2 className="nk-section-title">Needs you</h2>
           <NeedsYou sessions={waiting} now={now} onOpen={onOpen} />
@@ -106,11 +106,9 @@ export function Overview({ state, events, range, onOpen }: Props) {
           <h2 className="nk-section-title">Activity</h2>
           <Panel>
             {events ? (
-              <div className="h-[200px]">
-                <ActivityChart events={events} range={range} />
-              </div>
+              <ActivityChart events={events} range={range} />
             ) : (
-              <div className="flex h-[200px] items-center gap-2 text-sm text-text-3">
+              <div className="flex h-[120px] items-center gap-2 text-sm text-text-3">
                 <Loader size={16} /> Loading activity.
               </div>
             )}
