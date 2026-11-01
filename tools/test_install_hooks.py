@@ -46,6 +46,13 @@ class InstallTest(unittest.TestCase):
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
         self.assertTrue(raw.endswith(b"\n"))
 
+    def test_notification_event_registered(self):
+        self.assertEqual(len(ih.EVENTS), 9)
+        self.run_cli()
+        hooks = self.load()["hooks"]
+        self.assertIn("Notification", hooks)
+        self.assertTrue(hooks["Notification"][0]["hooks"][0]["command"].endswith("/hooks/Notification"))
+
     def test_merge_keeps_existing(self):
         self.write(EXISTING)
         self.run_cli()

@@ -40,7 +40,7 @@ test("main-pc fixture reduces to the expected session", () => {
 });
 
 test("summary per tool type", () => {
-  const st = run(load("main-pc-session.jsonl").slice(0, 3));
+  const st = run(load("main-pc-session.jsonl").slice(0, 4));
   assert.equal(st.sessions["MAIN-PC:s-main-1"].current_tool.summary, "git status --short");
   assert.equal(st.sessions["MAIN-PC:s-main-1"].status, "working");
 });
@@ -144,4 +144,74 @@ test("events carrying agent_id route to the subagent, never the parent status", 
   assert.equal(child.last_message, "child finished");
   assert.equal(child.status, "working");
   assert.deepEqual(child.trail.map((t) => t.kind), ["message", "ask", "start", "end"]);
+});
+
+const ev = (event, extra = {}) => ({ host: "H", session_id: "w", ts: "2026-01-01T00:00:00Z", event, ...extra });
+
+test("AssistantText adds a say entry (500 chars) without changing status", () => {
+  const long = "y".repeat(900);
+  const st = run([
+    ev("UserPromptSubmit", { prompt: "go" }),
+    ev("AssistantText", { text: long }),
+    ev("AssistantText", { text: "from child", agent_id: "kid" }),
+  ]);
+  const ses = st.sessions["H:w"];
+  assert.equal(ses.status, "working");
+  const say = ses.trail.filter((t) => t.kind === "say");
+  assert.equal(say.length, 1);
+  assert.equal(say[0].text.length, 500);
+  assert.equal(say[0].iteration, 1);
+  const kid = ses.subagents.kid;
+  assert.deepEqual(kid.trail.map((t) => [t.kind, t.text]), [["say", "from child"]]);
+  assert.equal(kid.trail[0].agent_id, "kid");
+  assert.equal(ses.trail.length, 2);
+});
+
+test("Notification sets waiting with a reason until the next prompt or tool use", () => {
+  const msg = "m".repeat(400);
+  let st = run([ev("UserPromptSubmit", { prompt: "go" }), ev("Notification", { message: msg, notification_type: "permission_prompt" })]);
+  let ses = st.sessions["H:w"];
+  assert.equal(ses.status, "waiting");
+  assert.equal(ses.waiting_reason.length, 300);
+  st = reduce(st, ev("PreToolUse", { tool_name: "Bash", tool_input: { command: "ls" } }));
+  ses = st.sessions["H:w"];
+  assert.equal(ses.status, "working");
+  assert.equal(ses.waiting_reason, null);
+  st = run([ev("Notification", { message: "idle too long" })], st);
+  assert.equal(st.sessions["H:w"].status, "waiting");
+  st = reduce(st, ev("UserPromptSubmit", { prompt: "again" }));
+  assert.equal(st.sessions["H:w"].status, "working");
+  assert.equal(st.sessions["H:w"].waiting_reason, null);
+});
+
+test("agent-scoped Notification only touches the subagent trail", () => {
+  const st = run([ev("UserPromptSubmit", { prompt: "go" }), ev("Notification", { message: "kid asks", agent_id: "kid" })]);
+  const ses = st.sessions["H:w"];
+  assert.equal(ses.status, "working");
+  assert.equal(ses.waiting_reason, null);
+  assert.equal(ses.trail.length, 1);
+  assert.equal(ses.subagents.kid.trail[0].text, "kid asks");
+});
+
+test("iterations count prompts and every trail entry carries the current value", () => {
+  const st = run([
+    ev("SessionStart", { source: "startup" }),
+    ev("UserPromptSubmit", { prompt: "one" }),
+    ev("PreToolUse", { tool_name: "Read", tool_input: { file_path: "a" } }),
+    ev("UserPromptSubmit", { agent_id: "kid", prompt: "sub" }),
+    ev("UserPromptSubmit", { prompt: "two" }),
+    ev("AssistantText", { text: "hi", agent_id: "kid" }),
+  ]);
+  const ses = st.sessions["H:w"];
+  assert.equal(ses.iterations, 2);
+  assert.deepEqual(ses.trail.map((t) => t.iteration), [0, 1, 1, 2]);
+  assert.deepEqual(ses.subagents.kid.trail.map((t) => t.iteration), [1, 2]);
+});
+
+test("fixture carries say and Notification events", () => {
+  const ses = run(load("main-pc-session.jsonl")).sessions["MAIN-PC:s-main-1"];
+  assert.equal(ses.iterations, 1);
+  assert.ok(ses.trail.some((t) => t.kind === "say" && t.text.startsWith("Looking at")));
+  assert.ok(ses.trail.some((t) => t.kind === "message" && /permission/.test(t.text)));
+  assert.equal(ses.waiting_reason, null);
 });

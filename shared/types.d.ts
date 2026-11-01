@@ -1,12 +1,14 @@
-export type SessionStatus = "working" | "idle" | "ended" | "stale";
+export type SessionStatus = "working" | "idle" | "waiting" | "ended" | "stale";
 
 export interface Trail {
   ts: string;
-  kind: "ask" | "tool" | "tool_done" | "dispatch" | "message" | "start" | "end";
+  kind: "ask" | "tool" | "tool_done" | "dispatch" | "message" | "start" | "end" | "say";
   text: string;
   tool_name?: string;
   tool_use_id?: string;
   agent_id?: string;
+  /** Session iterations value when the entry was recorded (0 before the first ask). */
+  iteration: number;
 }
 
 export interface CurrentTool {
@@ -61,6 +63,10 @@ export interface Session {
   subagents: Record<string, Subagent>;
   pending_dispatches: PendingDispatch[];
   trail: Trail[];
+  /** Count of non-agent UserPromptSubmit events. */
+  iterations: number;
+  /** Notification message while status is waiting, else null. */
+  waiting_reason: string | null;
 }
 
 export interface State {
@@ -89,6 +95,11 @@ export interface HookEvent {
   agent_id?: string;
   agent_type?: string;
   last_assistant_message?: string;
+  /** AssistantText */
+  text?: string;
+  /** Notification */
+  message?: string;
+  notification_type?: string;
 }
 
 export function emptyState(): State;

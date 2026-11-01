@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
-          "SubagentStart", "SubagentStop", "Stop", "SessionEnd"]
+          "SubagentStart", "SubagentStop", "Stop", "SessionEnd", "Notification"]
 
 
 def target(url, event):

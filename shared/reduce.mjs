@@ -42,7 +42,7 @@ function newSession(key, host, sessionId, ts) {
     key, host, session_id: sessionId, cwd: null, project: null, model: null,
     permission_mode: null, source: null, started: ts, last_seen: ts, status: "idle",
     ask: null, ask_at: null, current_tool: null, tool_count: 0, last_message: null,
-    subagents: {}, pending_dispatches: [], trail: [],
+    subagents: {}, pending_dispatches: [], trail: [], iterations: 0, waiting_reason: null,
   };
 }
 
@@ -90,6 +90,8 @@ export function reduce(state, ev) {
   }
   if (ev.permission_mode) ses.permission_mode = ev.permission_mode;
 
+  const put = (arr, item) => push(arr, { ...item, iteration: ses.iterations });
+
   const sub = ev.agent_id ? ensureSub(ses, ev, ts) : null;
   const target = sub ?? ses;
   const input = ev.tool_input;
@@ -97,40 +99,45 @@ export function reduce(state, ev) {
   switch (type) {
     case "SessionStart":
       if (sub) {
-        push(sub.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160), agent_id: sub.agent_id });
+        put(sub.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160), agent_id: sub.agent_id });
         break;
       }
       ses.status = "idle";
       ses.started = ts;
       if (ev.model) ses.model = ev.model;
       if (ev.source) ses.source = ev.source;
-      push(ses.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160) });
+      put(ses.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160) });
       break;
     case "UserPromptSubmit":
       if (sub) {
-        push(sub.trail, { ts, kind: "ask", text: clip(ev.prompt, 300), agent_id: sub.agent_id });
+        put(sub.trail, { ts, kind: "ask", text: clip(ev.prompt, 300), agent_id: sub.agent_id });
         break;
       }
+      ses.iterations += 1;
       ses.status = "working";
+      ses.waiting_reason = null;
       ses.ask = clip(ev.prompt, 300);
       ses.ask_at = ts;
-      push(ses.trail, { ts, kind: "ask", text: ses.ask });
+      put(ses.trail, { ts, kind: "ask", text: ses.ask });
       break;
     case "PreToolUse": {
-      if (!sub && ses.status !== "ended") ses.status = "working";
+      if (!sub && ses.status !== "ended") {
+        ses.status = "working";
+        ses.waiting_reason = null;
+      }
       const summary = toolSummary(ev.tool_name, input);
       target.current_tool = { name: ev.tool_name, summary, tool_use_id: ev.tool_use_id ?? null, since: ts };
       target.tool_count += 1;
       const entry = { ts, kind: "tool", text: summary, tool_name: ev.tool_name, tool_use_id: ev.tool_use_id };
       if (sub) entry.agent_id = sub.agent_id;
-      push(target.trail, entry);
+      put(target.trail, entry);
       if (ev.tool_name === "Agent") {
         const prompt = input && typeof input === "object" ? input.prompt : null;
         const d = {
           ts, kind: "dispatch", text: clip(prompt, 500), tool_name: "Agent", tool_use_id: ev.tool_use_id,
         };
         if (sub) d.agent_id = sub.agent_id;
-        push(target.trail, d);
+        put(target.trail, d);
         ses.pending_dispatches.push({
           tool_use_id: ev.tool_use_id ?? null,
           agent_type: input?.subagent_type ?? null,
@@ -148,14 +155,14 @@ export function reduce(state, ev) {
         tool_name: ev.tool_name, tool_use_id: ev.tool_use_id,
       };
       if (sub) entry.agent_id = sub.agent_id;
-      push(target.trail, entry);
+      put(target.trail, entry);
       break;
     }
     case "SubagentStart":
       if (sub) {
         sub.status = "working";
-        push(sub.trail, { ts, kind: "start", text: sub.agent_type ?? "", agent_id: sub.agent_id });
-        push(ses.trail, { ts, kind: "start", text: sub.agent_type ?? "", agent_id: sub.agent_id });
+        put(sub.trail, { ts, kind: "start", text: sub.agent_type ?? "", agent_id: sub.agent_id });
+        put(ses.trail, { ts, kind: "start", text: sub.agent_type ?? "", agent_id: sub.agent_id });
       }
       break;
     case "SubagentStop":
@@ -164,29 +171,50 @@ export function reduce(state, ev) {
         sub.ended = ts;
         sub.current_tool = null;
         sub.last_message = clip(ev.last_assistant_message, 500);
-        push(sub.trail, { ts, kind: "end", text: sub.last_message, agent_id: sub.agent_id });
-        push(ses.trail, { ts, kind: "end", text: sub.last_message, agent_id: sub.agent_id });
+        put(sub.trail, { ts, kind: "end", text: sub.last_message, agent_id: sub.agent_id });
+        put(ses.trail, { ts, kind: "end", text: sub.last_message, agent_id: sub.agent_id });
       }
       break;
     case "Stop":
       if (sub) {
         sub.last_message = clip(ev.last_assistant_message, 500);
-        push(sub.trail, { ts, kind: "message", text: sub.last_message, agent_id: sub.agent_id });
+        put(sub.trail, { ts, kind: "message", text: sub.last_message, agent_id: sub.agent_id });
         break;
       }
       ses.status = "idle";
+      ses.waiting_reason = null;
       ses.current_tool = null;
       ses.last_message = clip(ev.last_assistant_message, 500);
-      push(ses.trail, { ts, kind: "message", text: ses.last_message });
+      put(ses.trail, { ts, kind: "message", text: ses.last_message });
       break;
+    case "AssistantText": {
+      const entry = { ts, kind: "say", text: clip(ev.text, 500) };
+      if (sub) entry.agent_id = sub.agent_id;
+      put(target.trail, entry);
+      break;
+    }
+    case "Notification": {
+      const entry = { ts, kind: "message", text: clip(ev.message, 300) };
+      if (sub) {
+        entry.agent_id = sub.agent_id;
+        put(sub.trail, entry);
+        break;
+      }
+      if (ses.status !== "ended") {
+        ses.status = "waiting";
+        ses.waiting_reason = entry.text;
+      }
+      put(ses.trail, entry);
+      break;
+    }
     case "SessionEnd":
       if (sub) {
-        push(sub.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160), agent_id: sub.agent_id });
+        put(sub.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160), agent_id: sub.agent_id });
         break;
       }
       ses.status = "ended";
       ses.current_tool = null;
-      push(ses.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160) });
+      put(ses.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160) });
       break;
   }
   return s;
