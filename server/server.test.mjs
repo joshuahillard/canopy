@@ -137,3 +137,33 @@ test("stale transition is broadcast over SSE", async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("lessons and stats endpoints", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const lessonsFile = path.join(dir, "lessons.md");
+  fs.writeFileSync(lessonsFile, ["# Lessons", "", "- 2026-11-01: Never kill node by name.", "- No date here.", "not a bullet", ""].join(String.fromCharCode(10)));
+  const server = createServer({ dataDir: path.join(dir, "ev"), lessonsFile });
+  const port = await listen(server);
+  try {
+    const l = await (await fetch(`http://127.0.0.1:${port}/api/lessons`)).json();
+    assert.deepEqual(l.lessons, [
+      { date: "2026-11-01", text: "Never kill node by name." },
+      { date: "", text: "No date here." },
+    ]);
+
+    const base = { session_id: "s1", cwd: "C:/x/proj" };
+    await post(port, "PreToolUse", { ...base, tool_name: "Bash", tool_input: {}, tool_use_id: "t1" });
+    await post(port, "PostToolUse", { ...base, tool_name: "Bash", tool_use_id: "t1" });
+    await server.flush();
+    const st = await (await fetch(`http://127.0.0.1:${port}/api/stats?minutes=5`)).json();
+    assert.equal(st.minutes.length, 5);
+    assert.equal(st.to - st.from, 5 * 60000);
+    const total = (k) => st.minutes.reduce((a, m) => a + Object.values(m[k]).reduce((x, y) => x + y, 0), 0);
+    assert.equal(total("byHost"), 2);
+    assert.equal(st.minutes.reduce((a, m) => a + (m.byHost["MAIN-PC"] ?? 0), 0), 2);
+    assert.equal(st.minutes.reduce((a, m) => a + (m.byEvent.PreToolUse ?? 0), 0), 1);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

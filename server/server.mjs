@@ -6,6 +6,7 @@ import { emptyState, reduce, markStale } from "../shared/reduce.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
+const LESSONS = path.join(HERE, "..", "lessons.md");
 const HOSTS = { "10.0.0.248": "MAIN-PC", "10.0.0.48": "STREAM-PC" };
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
@@ -34,11 +35,23 @@ function readLines(file) {
   } catch { return []; }
 }
 
-export function createServer({ dataDir, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs } = {}) {
+export function parseLessons(text) {
+  const lessons = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.startsWith("- ")) continue;
+    const m = /^(\d{4}-\d{2}-\d{2}):\s*(.*)$/.exec(line.slice(2).trim());
+    lessons.push(m ? { date: m[1], text: m[2] } : { date: "", text: line.slice(2).trim() });
+  }
+  return lessons;
+}
+
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
   for (const ev of readLines(dayFile(dataDir))) state = reduce(state, ev);
+  let todayKey = new Date().toDateString();
+  let today = readLines(dayFile(dataDir));
   const clients = new Set();
   let writeChain = Promise.resolve();
 
@@ -101,6 +114,8 @@ export function createServer({ dataDir, allow = defaultAllow, staleEveryMs = 60_
         if (ev.tool_response !== undefined) ev.tool_response = clipJson(ev.tool_response, 2048);
         const line = JSON.stringify(ev) + "\n";
         writeChain = writeChain.then(() => fs.promises.appendFile(dayFile(dataDir), line)).catch(() => {});
+        if (new Date().toDateString() !== todayKey) { todayKey = new Date().toDateString(); today = []; }
+        today.push(ev);
         state = reduce(state, ev);
         for (const c of clients) send(c, "event", ev);
       });
@@ -116,6 +131,25 @@ export function createServer({ dataDir, allow = defaultAllow, staleEveryMs = 60_
     if (pathname === "/api/events") {
       const limit = Math.max(1, parseInt(url.searchParams.get("limit") ?? "500", 10) || 500);
       return json(res, 200, listEvents(url.searchParams.get("since"), limit));
+    }
+    if (pathname === "/api/lessons") {
+      let text = "";
+      try { text = fs.readFileSync(lessonsFile, "utf8"); } catch {}
+      return json(res, 200, { lessons: parseLessons(text) });
+    }
+    if (pathname === "/api/stats") {
+      const n = Math.min(1440, Math.max(1, parseInt(url.searchParams.get("minutes") ?? "60", 10) || 60));
+      const to = Math.floor(Date.now() / 60000) * 60000;
+      const from = to - (n - 1) * 60000;
+      const minutes = Array.from({ length: n }, (_, i) => ({ t: from + i * 60000, byHost: {}, byEvent: {} }));
+      for (const ev of today) {
+        const i = Math.floor((Date.parse(ev.ts) - from) / 60000);
+        if (i < 0 || i >= n) continue;
+        const b = minutes[i];
+        b.byHost[ev.host] = (b.byHost[ev.host] ?? 0) + 1;
+        b.byEvent[ev.event] = (b.byEvent[ev.event] ?? 0) + 1;
+      }
+      return json(res, 200, { from, to: to + 60000, minutes });
     }
     if (pathname === "/api/stream") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
