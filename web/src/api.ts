@@ -5,6 +5,7 @@ export const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'pl
 export const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 
 export type LiveStatus = 'starting' | 'working' | 'idle' | 'waiting' | 'ended' | 'error';
+export interface SessionTokens { input: number; output: number; cacheRead: number; cacheWrite: number }
 
 /** A server-managed session (GET /api/sessions, GET /api/sessions/:id). */
 export interface LiveSessionInfo {
@@ -29,7 +30,7 @@ export type SessionEvent =
   | { type: 'tool_use'; ts: string; id: string; name: string; input: unknown }
   | { type: 'tool_result'; ts: string; toolUseId: string; content: string; isError: boolean }
   | { type: 'permission'; ts: string; requestId: string; toolName: string; input: unknown; reason?: string }
-  | { type: 'result'; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number }
+  | { type: 'result'; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string }
   | { type: 'error'; ts: string; message: string }
   | { type: 'end'; ts: string; code?: number | null }
   | { type: 'message_start'; ts: string; messageId?: string }
@@ -112,12 +113,22 @@ export function normalizeEvent(raw: unknown): SessionEvent | null {
       return { type: 'permission', ts, requestId: str(r.requestId) ?? str(r.request_id) ?? str(r.id) ?? '', toolName: str(r.toolName) ?? str(r.tool_name) ?? str(r.name) ?? '', input: r.input, reason: str(r.reason) };
     case 'result': {
       const sub = str(r.subtype);
+      const usage = r.tokens ?? r.usage;
+      const metric = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+      const count = (value: unknown) => metric(value) ?? 0;
       return {
         type: 'result', ts,
         isError: !!(r.isError ?? r.is_error) || (!!sub && sub.startsWith('error')),
         text: str(r.text) ?? str(r.result),
-        costUsd: r.costUsd ?? r.total_cost_usd,
-        durationMs: r.durationMs ?? r.duration_ms,
+        costUsd: metric(r.costUsd ?? r.total_cost_usd),
+        durationMs: metric(r.durationMs ?? r.duration_ms),
+        model: str(r.model),
+        tokens: usage && typeof usage === 'object' ? {
+          input: count(usage.input ?? usage.input_tokens),
+          output: count(usage.output ?? usage.output_tokens),
+          cacheRead: count(usage.cacheRead ?? usage.cache_read_input_tokens),
+          cacheWrite: count(usage.cacheWrite ?? usage.cache_creation_input_tokens),
+        } : undefined,
       };
     }
     case 'error':
@@ -186,7 +197,7 @@ export async function deleteSession(id: string): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockDelete(id);
   await http('DELETE', sid(id));
 }
-/** PATCH /api/sessions/:id. The contract guarantees {title}; model and mode are sent too and the server may ignore them. */
+/** PATCH /api/sessions/:id. Model and mode apply on the next spawn or resume; title renames the session. */
 export async function updateSession(id: string, patch: { title?: string; model?: string; mode?: PermissionMode }): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockUpdate(id, patch);
   await http('PATCH', sid(id), patch);

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LiveSessionInfo, SessionEvent } from './api';
+import type { LiveSessionInfo, SessionEvent, SessionTokens } from './api';
 import { answerPermission, listSessions, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession } from './api';
 
 export type ChatItem =
   | { kind: 'user'; key: string; ts: string; text: string }
   | { kind: 'assistant'; key: string; ts: string; text: string; streaming: boolean }
   | { kind: 'tool'; key: string; ts: string; id: string; name: string; input: unknown; result: { content: string; isError: boolean } | null }
-  | { kind: 'result'; key: string; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number }
+  | { kind: 'result'; key: string; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string }
   | { kind: 'error'; key: string; ts: string; message: string };
 
 export interface PendingPermission { requestId: string; toolName: string; input: unknown; reason?: string; ts: string }
@@ -55,6 +55,7 @@ function errMsg(e: unknown): string {
 export function useSession(id: string | null): SessionHandle {
   const store = useRef<Store>(EMPTY);
   const counter = useRef(0);
+  const generation = useRef(0);
   // Optimistic user items not yet echoed by the server.
   const optimistic = useRef<{ key: string; text: string }[]>([]);
   // messageId of the current streaming assistant item, if known.
@@ -70,14 +71,16 @@ export function useSession(id: string | null): SessionHandle {
   };
 
   const sendNow = useCallback((sid: string, text: string) => {
+    const epoch = generation.current;
     const st = store.current;
     const key = nextKey();
     optimistic.current.push({ key, text });
     st.items = [...st.items, { kind: 'user', key, ts: new Date().toISOString(), text }];
     st.busy = true;
     sendMessage(sid, text).then(
-      () => { store.current.error = null; publish(); },
+      () => { if (generation.current !== epoch) return; store.current.error = null; publish(); },
       (e) => {
+        if (generation.current !== epoch) return;
         store.current.error = errMsg(e);
         store.current.busy = false;
         publish();
@@ -86,6 +89,7 @@ export function useSession(id: string | null): SessionHandle {
   }, [publish]);
 
   useEffect(() => {
+    generation.current++;
     store.current = { ...EMPTY };
     optimistic.current = [];
     streamMid.current = undefined;
@@ -96,12 +100,15 @@ export function useSession(id: string | null): SessionHandle {
     let ws: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let delay = 1000;
+    let observedModel: string | undefined;
+    const results = new Set<string>();
 
-    const apply = (ev: SessionEvent) => {
+    const apply = (ev: SessionEvent, replay: boolean) => {
       const st = store.current;
       const items = st.items.slice();
       switch (ev.type) {
         case 'start':
+          observedModel = ev.model;
           st.busy = true;
           st.ended = false;
           break;
@@ -156,18 +163,22 @@ export function useSession(id: string | null): SessionHandle {
           st.pending = { requestId: ev.requestId, toolName: ev.toolName, input: ev.input, reason: ev.reason, ts: ev.ts };
           st.busy = true;
           break;
-        case 'result':
+        case 'result': {
+          const signature = JSON.stringify(ev);
+          if (results.has(signature)) return;
+          results.add(signature);
           stopStreaming(items);
-          items.push({ kind: 'result', key: nextKey(), ts: ev.ts, isError: ev.isError, text: ev.text, costUsd: ev.costUsd, durationMs: ev.durationMs });
+          items.push({ kind: 'result', key: nextKey(), ts: ev.ts, isError: ev.isError, text: ev.text, costUsd: ev.costUsd, durationMs: ev.durationMs, tokens: ev.tokens, model: ev.model ?? observedModel });
           st.busy = false;
           st.pending = null;
           st.items = items;
-          if (st.queue.length) {
+          if (!replay && st.queue.length) {
             const [head, ...rest] = st.queue;
             st.queue = rest;
             sendNow(sid, head);
           }
           return;
+        }
         case 'error':
           stopStreaming(items);
           items.push({ kind: 'error', key: nextKey(), ts: ev.ts, message: ev.message });
@@ -197,14 +208,22 @@ export function useSession(id: string | null): SessionHandle {
         if (closed) return;
         let frame: unknown;
         try { frame = JSON.parse(String(m.data)); } catch { return; }
-        if ((frame as { type?: string } | null)?.type === 'replay') {
+        const replay = (frame as { type?: string } | null)?.type === 'replay';
+        if (replay) {
+          observedModel = undefined;
+          results.clear();
           optimistic.current = [];
           streamMid.current = undefined;
           store.current = { ...store.current, items: [], pending: null, busy: false, ended: false, connected: true };
         }
         for (const raw of unwrapFrame(frame)) {
           const ev = normalizeEvent(raw);
-          if (ev) apply(ev);
+          if (ev) apply(ev, replay);
+        }
+        if (replay && !store.current.busy && !store.current.ended && !store.current.pending && store.current.queue.length) {
+          const [head, ...rest] = store.current.queue;
+          store.current.queue = rest;
+          sendNow(sid, head);
         }
         publish();
       };
@@ -220,6 +239,7 @@ export function useSession(id: string | null): SessionHandle {
     connect();
 
     return () => {
+      generation.current++;
       closed = true;
       if (timer) clearTimeout(timer);
       if (ws) {
@@ -242,25 +262,31 @@ export function useSession(id: string | null): SessionHandle {
   }, [id, publish, sendNow]);
 
   const answer = useCallback(async (allow: boolean, message?: string) => {
+    const epoch = generation.current;
     const p = store.current.pending;
     if (!id || !p) return;
     try {
       await answerPermission(id, p.requestId, allow, message);
-      store.current.pending = null;
+      if (generation.current !== epoch) return;
+      if (store.current.pending?.requestId === p.requestId) store.current.pending = null;
       store.current.error = null;
     } catch (e) {
+      if (generation.current !== epoch) return;
       store.current.error = errMsg(e);
     }
     publish();
   }, [id, publish]);
 
   const stop = useCallback(async () => {
+    const epoch = generation.current;
     if (!id) return;
     store.current.queue = [];
     try {
       await stopSession(id);
+      if (generation.current !== epoch) return;
       store.current.error = null;
     } catch (e) {
+      if (generation.current !== epoch) return;
       store.current.error = errMsg(e);
     }
     publish();
