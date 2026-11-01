@@ -3,8 +3,11 @@ import { execFile } from 'node:child_process';
 const OWNER = 'joshuahillard';
 const FIELDS = 'repository,number,title,state,isDraft,url,updatedAt';
 let cache = null;
+let repoCache = null;
+const branchCache = new Map();
+const TTL = 60000;
 
-export function _resetCache() { cache = null; }
+export function _resetCache() { cache = null; repoCache = null; branchCache.clear(); }
 
 export function defaultRunner(args) {
   return new Promise((resolve, reject) => {
@@ -40,16 +43,58 @@ async function load(runner) {
       out.deletions = v.deletions || 0;
       out.reviewRequested = (v.reviewRequests || []).length > 0;
       out.checks = { passed: roll.filter((c) => (c.conclusion || c.state) === 'SUCCESS').length, total: roll.length };
-    } catch { /* keep defaults */ }
+    } catch { return null; }
     return out;
-  }));
+  })).then((list) => list.filter(Boolean));
+}
+
+const rollup = (roll = []) => ({ passed: roll.filter((c) => (c.conclusion || c.state) === 'SUCCESS').length, total: roll.length });
+
+async function listRepos(runner) {
+  if (!repoCache || Date.now() - repoCache.at > TTL) {
+    const repos = await json(runner, ['repo', 'list', OWNER, '--limit', '100', '--json', 'nameWithOwner']);
+    repoCache = { at: Date.now(), names: repos.map((r) => r.nameWithOwner).filter((n) => typeof n === 'string' && n.startsWith(`${OWNER}/`)) };
+  }
+  return repoCache.names;
+}
+
+async function loadBranch(runner, branch) {
+  const names = await listRepos(runner);
+  const pulls = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < names.length) {
+      const repo = names[next++];
+      let list;
+      try {
+        list = await json(runner, ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'number,title,state,isDraft,url,headRefName,additions,deletions,statusCheckRollup,reviewRequests,updatedAt']);
+      } catch { continue; }
+      for (const p of list) {
+        if (p.headRefName !== branch) continue;
+        pulls.push({
+          repo, number: p.number, title: p.title, state: String(p.state).toLowerCase(), isDraft: !!p.isDraft, url: p.url,
+          branch, checks: rollup(p.statusCheckRollup), additions: p.additions || 0, deletions: p.deletions || 0,
+          reviewRequested: (p.reviewRequests || []).length > 0, updatedAt: p.updatedAt,
+        });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, names.length) }, worker));
+  return pulls;
 }
 
 export async function getPulls({ branch } = {}, runner = defaultRunner) {
   try {
-    if (!cache || Date.now() - cache.at > 60000) cache = { at: Date.now(), pulls: await load(runner) };
+    if (branch) {
+      const hit = branchCache.get(branch);
+      if (hit && Date.now() - hit.at <= TTL) return { pulls: hit.pulls };
+      const pulls = await loadBranch(runner, branch);
+      branchCache.set(branch, { at: Date.now(), pulls });
+      return { pulls };
+    }
+    if (!cache || Date.now() - cache.at > TTL) cache = { at: Date.now(), pulls: await load(runner) };
+    return { pulls: cache.pulls };
   } catch {
     return { pulls: [] };
   }
-  return { pulls: branch ? cache.pulls.filter((p) => p.branch === branch) : cache.pulls };
 }
