@@ -63,15 +63,17 @@ function App() {
   const goHome = useCallback(() => setActive('home'), []);
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
   const newChat = useCallback(() => setNewOpen(true), []);
-  const openSettings = useCallback(() => setSettingsOpen(true), []);
+  const openSettings = useCallback(() => { setPalette(false); setSettingsOpen(true); }, []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const closePalette = useCallback(() => setPalette(false), []);
 
   const handlers = useMemo<Handlers>(() => ({
     'app.settings': openSettings,
-    'app.palette': () => setPalette((p) => !p),
+    'app.palette': () => { if (!settingsOpen) setPalette((p) => !p); },
     'app.home': goHome,
     'app.toggleCanopy': togglePanel,
     'session.new': newChat,
-  }), [openSettings, goHome, togglePanel, newChat]);
+  }), [openSettings, goHome, togglePanel, newChat, settingsOpen]);
   useShortcuts(handlers, settings.bindings);
 
   const keys = resolveBindings(settings.bindings);
@@ -114,10 +116,10 @@ function App() {
           <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />
         </div>
       </motion.aside>
-      <Palette open={palette} sessions={state.sessions} onClose={() => setPalette(false)} commands={commands}
+      <Palette open={palette} sessions={state.sessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); setActive(key); }} />
       <NewSessionDialog open={newOpen} onClose={() => setNewOpen(false)} state={state} onStarted={setActive} />
-      <Settings open={settingsOpen} onClose={() => setSettingsOpen(false)} settings={settings} onChange={updateSettings} />
+      <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings} />
     </div>
   );
 }
