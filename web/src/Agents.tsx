@@ -25,7 +25,7 @@ export function Agents({ state, selected, onSelect, onOpen }: {
   const sessions = Object.values(state.sessions);
   const list = useMemo(
     () => sessions.filter((x) => matches(x, filter))
-      .sort((a, b) => b.last_seen.localeCompare(a.last_seen) || b.started.localeCompare(a.started)),
+      .sort((a, b) => b.started.localeCompare(a.started)),
     [state, filter],
   );
 

@@ -116,12 +116,12 @@ export function Overview({ state, events, range, onOpen }: Props) {
 
       <section className="flex flex-col gap-4">
         <h2 className="nk-section-title">Agents</h2>
-        {live.length === 0 && (
-          <div className="text-sm text-text-3">No live sessions.</div>
+        {sessions.length === 0 && (
+          <div className="text-sm text-text-3">No sessions yet.</div>
         )}
         <div className="flex flex-col gap-4">
-          {[...live]
-            .sort((a, b) => b.last_seen.localeCompare(a.last_seen) || b.started.localeCompare(a.started))
+          {[...sessions]
+            .sort((a, b) => b.started.localeCompare(a.started))
             .map((s) => (
               <FlowPanel
                 key={s.key}
