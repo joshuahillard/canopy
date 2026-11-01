@@ -1,0 +1,292 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { LiveSessionInfo, SessionEvent } from './api';
+import { answerPermission, listSessions, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession } from './api';
+
+export type ChatItem =
+  | { kind: 'user'; key: string; ts: string; text: string }
+  | { kind: 'assistant'; key: string; ts: string; text: string; streaming: boolean }
+  | { kind: 'tool'; key: string; ts: string; id: string; name: string; input: unknown; result: { content: string; isError: boolean } | null }
+  | { kind: 'result'; key: string; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number }
+  | { kind: 'error'; key: string; ts: string; message: string };
+
+export interface PendingPermission { requestId: string; toolName: string; input: unknown; reason?: string; ts: string }
+
+export interface SessionHandle {
+  items: ChatItem[];
+  connected: boolean;
+  /** A turn is running: true from start or a send until result, error or end. */
+  busy: boolean;
+  /** Process ended (end event). The composer stays usable only if the server accepts sends after end. */
+  ended: boolean;
+  pending: PendingPermission | null;
+  /** Messages typed while busy, sent one at a time after each result. */
+  queue: string[];
+  error: string | null;
+  send: (text: string) => void;
+  answer: (allow: boolean, message?: string) => Promise<void>;
+  stop: () => Promise<void>;
+  /** Remove a queued message by index. */
+  unqueue: (index: number) => void;
+}
+
+interface Store {
+  items: ChatItem[];
+  pending: PendingPermission | null;
+  busy: boolean;
+  ended: boolean;
+  queue: string[];
+  error: string | null;
+  connected: boolean;
+}
+
+const EMPTY: Store = { items: [], pending: null, busy: false, ended: false, queue: [], error: null, connected: false };
+const INERT: SessionHandle = {
+  ...EMPTY,
+  send: () => {},
+  answer: async () => {},
+  stop: async () => {},
+  unqueue: () => {},
+};
+
+function errMsg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+export function useSession(id: string | null): SessionHandle {
+  const store = useRef<Store>(EMPTY);
+  const counter = useRef(0);
+  // Optimistic user items not yet echoed by the server.
+  const optimistic = useRef<{ key: string; text: string }[]>([]);
+  // messageId of the current streaming assistant item, if known.
+  const streamMid = useRef<string | undefined>(undefined);
+  const [snap, setSnap] = useState<Store>(EMPTY);
+
+  const publish = useCallback(() => setSnap({ ...store.current }), []);
+  const nextKey = () => `i${++counter.current}`;
+
+  const stopStreaming = (items: ChatItem[]) => {
+    const last = items[items.length - 1];
+    if (last && last.kind === 'assistant' && last.streaming) items[items.length - 1] = { ...last, streaming: false };
+  };
+
+  const sendNow = useCallback((sid: string, text: string) => {
+    const st = store.current;
+    const key = nextKey();
+    optimistic.current.push({ key, text });
+    st.items = [...st.items, { kind: 'user', key, ts: new Date().toISOString(), text }];
+    st.busy = true;
+    sendMessage(sid, text).then(
+      () => { store.current.error = null; publish(); },
+      (e) => {
+        store.current.error = errMsg(e);
+        store.current.busy = false;
+        publish();
+      },
+    );
+  }, [publish]);
+
+  useEffect(() => {
+    store.current = { ...EMPTY };
+    optimistic.current = [];
+    streamMid.current = undefined;
+    setSnap(EMPTY);
+    if (!id) return;
+    const sid = id;
+    let closed = false;
+    let ws: WebSocket | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = 1000;
+
+    const apply = (ev: SessionEvent) => {
+      const st = store.current;
+      const items = st.items.slice();
+      switch (ev.type) {
+        case 'start':
+          st.busy = true;
+          st.ended = false;
+          break;
+        case 'user': {
+          const o = optimistic.current;
+          if (o.length && o[o.length - 1].text === ev.text) { o.pop(); break; }
+          items.push({ kind: 'user', key: nextKey(), ts: ev.ts, text: ev.text });
+          break;
+        }
+        case 'text': {
+          const last = items[items.length - 1];
+          const cur = last && last.kind === 'assistant' && last.streaming ? last : null;
+          const sameMsg = !ev.messageId || !streamMid.current || streamMid.current === ev.messageId;
+          if (cur && sameMsg) {
+            items[items.length - 1] = { ...cur, text: ev.delta ? cur.text + ev.text : ev.text, streaming: ev.delta };
+            if (ev.messageId) streamMid.current = ev.messageId;
+          } else {
+            if (cur) stopStreaming(items);
+            items.push({ kind: 'assistant', key: nextKey(), ts: ev.ts, text: ev.text, streaming: ev.delta });
+            streamMid.current = ev.messageId ?? streamMid.current;
+          }
+          break;
+        }
+        case 'message_start':
+          stopStreaming(items);
+          streamMid.current = ev.messageId;
+          break;
+        case 'permission_cancel':
+          if (st.pending && st.pending.requestId === ev.requestId) st.pending = null;
+          break;
+        case 'status':
+          st.busy = ev.busy;
+          if (ev.status === 'idle' || ev.status === 'ended' || ev.status === 'error') st.busy = false;
+          if (ev.status === 'ended') st.ended = true;
+          break;
+        case 'title':
+          break;
+        case 'tool_use':
+          stopStreaming(items);
+          items.push({ kind: 'tool', key: nextKey(), ts: ev.ts, id: ev.id, name: ev.name, input: ev.input, result: null });
+          break;
+        case 'tool_result':
+          for (let i = items.length - 1; i >= 0; i--) {
+            const it = items[i];
+            if (it.kind === 'tool' && it.id === ev.toolUseId) {
+              items[i] = { ...it, result: { content: ev.content, isError: ev.isError } };
+              break;
+            }
+          }
+          break;
+        case 'permission':
+          st.pending = { requestId: ev.requestId, toolName: ev.toolName, input: ev.input, reason: ev.reason, ts: ev.ts };
+          st.busy = true;
+          break;
+        case 'result':
+          stopStreaming(items);
+          items.push({ kind: 'result', key: nextKey(), ts: ev.ts, isError: ev.isError, text: ev.text, costUsd: ev.costUsd, durationMs: ev.durationMs });
+          st.busy = false;
+          st.pending = null;
+          st.items = items;
+          if (st.queue.length) {
+            const [head, ...rest] = st.queue;
+            st.queue = rest;
+            sendNow(sid, head);
+          }
+          return;
+        case 'error':
+          stopStreaming(items);
+          items.push({ kind: 'error', key: nextKey(), ts: ev.ts, message: ev.message });
+          st.busy = false;
+          break;
+        case 'end':
+          stopStreaming(items);
+          st.ended = true;
+          st.busy = false;
+          st.pending = null;
+          break;
+      }
+      st.items = items;
+    };
+
+    const connect = () => {
+      if (closed) return;
+      const sock = openSessionSocket(sid);
+      ws = sock;
+      sock.onopen = () => {
+        if (closed) return;
+        delay = 1000;
+        store.current = { ...store.current, connected: true };
+        publish();
+      };
+      sock.onmessage = (m) => {
+        if (closed) return;
+        let frame: unknown;
+        try { frame = JSON.parse(String(m.data)); } catch { return; }
+        if ((frame as { type?: string } | null)?.type === 'replay') {
+          optimistic.current = [];
+          streamMid.current = undefined;
+          store.current = { ...store.current, items: [], pending: null, busy: false, ended: false, connected: true };
+        }
+        for (const raw of unwrapFrame(frame)) {
+          const ev = normalizeEvent(raw);
+          if (ev) apply(ev);
+        }
+        publish();
+      };
+      sock.onclose = () => {
+        if (closed || ws !== sock) return;
+        store.current.connected = false;
+        publish();
+        timer = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, 15000);
+      };
+      sock.onerror = () => { try { sock.close(); } catch { /* ignore */ } };
+    };
+    connect();
+
+    return () => {
+      closed = true;
+      if (timer) clearTimeout(timer);
+      if (ws) {
+        ws.onclose = null;
+        ws.onmessage = null;
+        ws.onopen = null;
+        ws.onerror = null;
+        try { ws.close(); } catch { /* ignore */ }
+      }
+    };
+  }, [id, publish, sendNow]);
+
+  const send = useCallback((raw: string) => {
+    const text = raw.trim();
+    if (!id || !text) return;
+    const st = store.current;
+    if (st.busy || st.pending) st.queue = [...st.queue, text];
+    else sendNow(id, text);
+    publish();
+  }, [id, publish, sendNow]);
+
+  const answer = useCallback(async (allow: boolean, message?: string) => {
+    const p = store.current.pending;
+    if (!id || !p) return;
+    try {
+      await answerPermission(id, p.requestId, allow, message);
+      store.current.pending = null;
+      store.current.error = null;
+    } catch (e) {
+      store.current.error = errMsg(e);
+    }
+    publish();
+  }, [id, publish]);
+
+  const stop = useCallback(async () => {
+    if (!id) return;
+    store.current.queue = [];
+    try {
+      await stopSession(id);
+      store.current.error = null;
+    } catch (e) {
+      store.current.error = errMsg(e);
+    }
+    publish();
+  }, [id, publish]);
+
+  const unqueue = useCallback((i: number) => {
+    store.current.queue = store.current.queue.filter((_, j) => j !== i);
+    publish();
+  }, [publish]);
+
+  if (!id) return INERT;
+  return { ...snap, send, answer, stop, unqueue };
+}
+
+/** Polls GET /api/sessions every 5 s (and on refresh()). Keeps the last list on failure. */
+export function useLiveSessions(): { sessions: LiveSessionInfo[]; refresh: () => void } {
+  const [sessions, setSessions] = useState<LiveSessionInfo[]>([]);
+  const alive = useRef(true);
+  const refresh = useCallback(() => {
+    listSessions().then((l) => { if (alive.current) setSessions(l); }, () => {});
+  }, []);
+  useEffect(() => {
+    alive.current = true;
+    refresh();
+    const t = setInterval(refresh, 5000);
+    return () => { alive.current = false; clearInterval(t); };
+  }, [refresh]);
+  return { sessions, refresh };
+}

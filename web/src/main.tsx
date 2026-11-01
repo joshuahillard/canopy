@@ -222,7 +222,7 @@ function App() {
       </div>
       <Palette open={palette} sessions={state.sessions} onOpen={openPalette} onClose={closePalette}
         onPick={(key) => { setPalette(false); openSession(key); }} />
-      <NewSessionDialog open={newOpen} onClose={() => setNewOpen(false)} state={state} />
+      <NewSessionDialog open={newOpen} onClose={() => setNewOpen(false)} state={state} onStarted={openSession} />
     </div>
   );
 }

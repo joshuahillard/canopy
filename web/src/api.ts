@@ -1,0 +1,224 @@
+import * as mock from './mock/sessionMock';
+
+export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'bypassPermissions';
+export const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
+export const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+
+export type LiveStatus = 'starting' | 'working' | 'idle' | 'waiting' | 'ended' | 'error';
+
+/** A server-managed session (GET /api/sessions, GET /api/sessions/:id). */
+export interface LiveSessionInfo {
+  id: string;
+  cwd: string;
+  host: string;            // defaults to 'MAIN-PC' when the server omits it
+  model: string | null;
+  mode: PermissionMode | null;
+  title: string | null;
+  status: LiveStatus;
+  archived: boolean;
+  created: string;         // ISO
+  updated: string;         // ISO
+  claudeSessionId: string | null; // Claude's own session_id, matches hook Session.session_id
+}
+
+/** Normalized stream events from WebSocket /ws/sessions/:id (snake or camel fields from the server are normalized by normalizeEvent). */
+export type SessionEvent =
+  | { type: 'start'; ts: string; model?: string; claudeSessionId?: string }
+  | { type: 'user'; ts: string; text: string }
+  | { type: 'text'; ts: string; text: string; delta: boolean; messageId?: string }
+  | { type: 'tool_use'; ts: string; id: string; name: string; input: unknown }
+  | { type: 'tool_result'; ts: string; toolUseId: string; content: string; isError: boolean }
+  | { type: 'permission'; ts: string; requestId: string; toolName: string; input: unknown; reason?: string }
+  | { type: 'result'; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number }
+  | { type: 'error'; ts: string; message: string }
+  | { type: 'end'; ts: string; code?: number | null }
+  | { type: 'message_start'; ts: string; messageId?: string }
+  | { type: 'permission_cancel'; ts: string; requestId: string }
+  | { type: 'status'; ts: string; status: LiveStatus; busy: boolean }
+  | { type: 'title'; ts: string; title: string };
+
+export interface CreateSessionBody { cwd: string; model?: string; mode?: PermissionMode; prompt: string; title?: string }
+
+/** True when the page runs with ?mock=1; every call below then goes to mock/sessionMock.ts. */
+export const MOCK_SESSIONS: boolean = new URLSearchParams(location.search).get('mock') === '1';
+/** Sidebar/tab key for a server-managed session with no hook session yet. */
+export function liveKey(id: string): string { return `live:${id}`; }
+export function liveIdFromKey(key: string | null | undefined): string | null {
+  return key && key.startsWith('live:') ? key.slice(5) : null;
+}
+
+type Rec = Record<string, any>;
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+
+/** Splits a socket frame into raw events: replay -> events[], event -> [event], else the frame itself. */
+export function unwrapFrame(raw: unknown): unknown[] {
+  const r = raw as Rec | null;
+  if (r && typeof r === 'object') {
+    if (r.type === 'replay') return Array.isArray(r.events) ? r.events : [];
+    if (r.type === 'event') return [r.event];
+  }
+  return [raw];
+}
+
+function mapStatus(v: unknown): LiveStatus {
+  if (v === 'running') return 'working';
+  if (v === 'stopped') return 'ended';
+  return STATUSES.includes(v as LiveStatus) ? (v as LiveStatus) : 'idle';
+}
+
+export function normalizeEvent(raw: unknown): SessionEvent | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Rec;
+  const ts: string = str(r.ts) ?? new Date().toISOString();
+  switch (r.type) {
+    case 'init':
+    case 'start':
+      return { type: 'start', ts, model: str(r.model), claudeSessionId: str(r.claudeSessionId) ?? str(r.session_id) };
+    case 'message_start':
+      return { type: 'message_start', ts, messageId: str(r.messageId) ?? str(r.message_id) };
+    case 'text_delta':
+      return { type: 'text', ts, text: str(r.text) ?? '', delta: true, messageId: str(r.messageId) ?? str(r.message_id) };
+    case 'assistant_text':
+      return { type: 'text', ts, text: str(r.text) ?? '', delta: false, messageId: str(r.messageId) ?? str(r.message_id) };
+    case 'permission_cancel':
+      return { type: 'permission_cancel', ts, requestId: str(r.requestId) ?? str(r.request_id) ?? '' };
+    case 'status':
+      return { type: 'status', ts, status: mapStatus(r.status), busy: !!r.busy };
+    case 'title':
+      return { type: 'title', ts, title: str(r.title) ?? '' };
+    case 'thinking':
+    case 'thinking_delta':
+    case 'queued':
+    case 'permission_response':
+      return null;
+    case 'user':
+      return { type: 'user', ts, text: str(r.text) ?? '' };
+    case 'text': {
+      const delta = r.delta === true || typeof r.delta === 'string' || r.partial === true;
+      return { type: 'text', ts, text: str(r.text) ?? str(r.delta) ?? '', delta, messageId: str(r.messageId) ?? str(r.message_id) };
+    }
+    case 'tool_use':
+      return { type: 'tool_use', ts, id: str(r.id) ?? str(r.tool_use_id) ?? '', name: str(r.name) ?? str(r.tool_name) ?? '', input: r.input };
+    case 'tool_result': {
+      const c = r.content;
+      const content = typeof c === 'string' ? c
+        : Array.isArray(c) && c.every((b) => b && b.type === 'text')
+          ? c.map((b) => b.text).join('\n')
+          : JSON.stringify(c);
+      return { type: 'tool_result', ts, toolUseId: str(r.toolUseId) ?? str(r.tool_use_id) ?? '', content, isError: !!(r.isError ?? r.is_error) };
+    }
+    case 'permission_request':
+    case 'permission':
+      return { type: 'permission', ts, requestId: str(r.requestId) ?? str(r.request_id) ?? str(r.id) ?? '', toolName: str(r.toolName) ?? str(r.tool_name) ?? str(r.name) ?? '', input: r.input, reason: str(r.reason) };
+    case 'result': {
+      const sub = str(r.subtype);
+      return {
+        type: 'result', ts,
+        isError: !!(r.isError ?? r.is_error) || (!!sub && sub.startsWith('error')),
+        text: str(r.text) ?? str(r.result),
+        costUsd: r.costUsd ?? r.total_cost_usd,
+        durationMs: r.durationMs ?? r.duration_ms,
+      };
+    }
+    case 'error':
+      return { type: 'error', ts, message: str(r.message) ?? str(r.error) ?? 'Error' };
+    case 'end':
+      return { type: 'end', ts, code: r.code };
+    default:
+      return null;
+  }
+}
+
+async function http(method: string, url: string, body?: unknown): Promise<any> {
+  const res = await fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(text || `${res.status} ${res.statusText}`);
+  if (!text) return undefined;
+  try { return JSON.parse(text); } catch { return undefined; }
+}
+
+const sid = (id: string) => `api/sessions/${encodeURIComponent(id)}`;
+const STATUSES: LiveStatus[] = ['starting', 'working', 'idle', 'waiting', 'ended', 'error'];
+
+function toInfo(j: Rec): LiveSessionInfo {
+  const created = str(j.created) ?? str(j.created_at) ?? str(j.started) ?? new Date().toISOString();
+  return {
+    id: String(j.id),
+    cwd: str(j.cwd) ?? '',
+    host: str(j.host) ?? 'MAIN-PC',
+    model: str(j.model) ?? null,
+    mode: (str(j.mode) as PermissionMode | undefined) ?? null,
+    title: str(j.title) ?? null,
+    status: mapStatus(j.status),
+    archived: !!j.archived,
+    created,
+    updated: str(j.updated) ?? str(j.updated_at) ?? str(j.last_seen) ?? created,
+    claudeSessionId: str(j.claude_session_id) ?? str(j.claudeSessionId) ?? str(j.sessionId) ?? null,
+  };
+}
+
+export async function createSession(body: CreateSessionBody): Promise<{ id: string }> {
+  if (MOCK_SESSIONS) return mock.mockCreate(body);
+  const j = await http('POST', 'api/sessions', body);
+  return { id: String(j.id) };
+}
+export async function sendMessage(id: string, text: string): Promise<void> {
+  if (MOCK_SESSIONS) return mock.mockSend(id, text);
+  await http('POST', `${sid(id)}/send`, { text });
+}
+export async function answerPermission(id: string, requestId: string, allow: boolean, message?: string): Promise<void> {
+  if (MOCK_SESSIONS) return mock.mockPermission(id, requestId, allow, message);
+  await http('POST', `${sid(id)}/permission`, { requestId, allow, message });
+}
+export async function stopSession(id: string): Promise<void> {
+  if (MOCK_SESSIONS) return mock.mockStop(id);
+  await http('POST', `${sid(id)}/stop`, {});
+}
+export async function archiveSession(id: string): Promise<void> {
+  if (MOCK_SESSIONS) return mock.mockArchive(id);
+  await http('POST', `${sid(id)}/archive`, {});
+}
+export async function deleteSession(id: string): Promise<void> {
+  if (MOCK_SESSIONS) return mock.mockDelete(id);
+  await http('DELETE', sid(id));
+}
+/** PATCH /api/sessions/:id. The contract guarantees {title}; model and mode are sent too and the server may ignore them. */
+export async function updateSession(id: string, patch: { title?: string; model?: string; mode?: PermissionMode }): Promise<void> {
+  if (MOCK_SESSIONS) return mock.mockUpdate(id, patch);
+  await http('PATCH', sid(id), patch);
+}
+export function renameSession(id: string, title: string): Promise<void> {
+  return updateSession(id, { title });
+}
+export async function listSessions(): Promise<LiveSessionInfo[]> {
+  const j = MOCK_SESSIONS ? mock.mockList() : await http('GET', 'api/sessions');
+  const arr: Rec[] = Array.isArray(j) ? j : Array.isArray(j?.sessions) ? j.sessions : [];
+  return arr.map(toInfo);
+}
+export async function getSession(id: string): Promise<LiveSessionInfo> {
+  const j = MOCK_SESSIONS ? mock.mockGet(id) : await http('GET', sid(id));
+  return toInfo(j?.session ?? j);
+}
+/** GET /api/models when present (array of ids or {id} objects), else FALLBACK_MODELS. Never rejects. */
+export async function listModels(): Promise<string[]> {
+  if (MOCK_SESSIONS) return FALLBACK_MODELS;
+  try {
+    const j = await http('GET', 'api/models');
+    const arr: unknown[] = Array.isArray(j) ? j : Array.isArray(j?.models) ? j.models : [];
+    const ids = arr.map((m) => (typeof m === 'string' ? m : str((m as Rec)?.id))).filter((m): m is string => !!m);
+    return ids.length ? ids : FALLBACK_MODELS;
+  } catch {
+    return FALLBACK_MODELS;
+  }
+}
+/** Opens the session stream: real WebSocket at ws(s)://<host>/ws/sessions/:id, or the mock socket. */
+export function openSessionSocket(id: string): WebSocket {
+  if (MOCK_SESSIONS) return mock.mockSocket(id);
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const dir = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);
+  return new WebSocket(`${proto}//${location.host}${dir}ws/sessions/${encodeURIComponent(id)}`);
+}

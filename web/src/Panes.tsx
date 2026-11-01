@@ -26,7 +26,7 @@ function Pane({ state, live, k, side, focused, split, onFocus, onClose, onOpenTr
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-        <Chat session={s} state={state} live={live} onOpenTree={onOpenTree} onSplit={onSplit} />
+        <Chat session={s} sessionKey={k} active={focused} state={state} live={live} onOpenTree={onOpenTree} onSplit={onSplit} />
       </div>
     </section>
   );
