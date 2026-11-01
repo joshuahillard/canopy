@@ -31,7 +31,7 @@ function summary(input: unknown): string {
 
 type Step = { name: string; input: string; output: string | null; isError?: boolean };
 type Row =
-  | { kind: 'message'; key: string; text: string; mine: boolean }
+  | { kind: 'message'; key: string; text: string; mine: boolean; streaming?: boolean }
   | { kind: 'tools'; key: string; steps: Step[] }
   | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; reason: string }
   | { kind: 'error'; key: string; text: string };
@@ -52,7 +52,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null): Ro
   const agents = Object.values(session?.subagents ?? {}).filter((a) => a.parent === session?.key).sort((a, b) => a.started.localeCompare(b.started));
   if (items) {
     for (const item of items) {
-      if (item.kind === 'user' || item.kind === 'assistant') rows.push({ kind: 'message', key: item.key, text: item.text, mine: item.kind === 'user' });
+      if (item.kind === 'user' || item.kind === 'assistant') rows.push({ kind: 'message', key: item.key, text: item.text, mine: item.kind === 'user', streaming: item.kind === 'assistant' && item.streaming });
       else if (item.kind === 'tool') {
         if (item.name === 'Agent' || item.name === 'Task') {
           const input = record(item.input);
@@ -72,7 +72,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null): Ro
     else if (item.kind === 'dispatch') {
       const agent = matchAgent(agents, item.text);
       rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || 'agent', reason: agent?.reason || reasonOf(item.text) || 'No Reason provided' });
-    } else if (item.kind === 'tool' && item.tool_name !== 'Agent' && item.tool_name !== 'Task') appendTool(rows, key, { name: item.tool_name || 'Tool', input: item.text, output: results.get(item.tool_use_id) ?? null });
+    } else if (item.kind === 'tool' && item.tool_name !== 'Agent' && item.tool_name !== 'Task') appendTool(rows, key, { name: item.tool_name || 'Tool', input: item.text, output: results.get(item.tool_use_id) ?? (session?.status === 'working' ? null : '') });
   });
   return rows;
 }
@@ -91,19 +91,19 @@ function ToolSteps({ steps }: { steps: Step[] }) {
     : first.name === 'Edit' || first.name === 'Write' ? `${first.name === 'Edit' ? 'Edited' : 'Wrote'} ${basename(first.input)}`
     : first.name === 'Grep' || first.name === 'Glob' ? `Searched ${first.input}`
     : `${first.name}: ${first.input}`;
-  const failed = steps.some((s) => s.isError);
+  const failed = steps.filter((s) => s.isError).length;
   return <Settle className="my-1">
     <details className="group border-b border-border text-[13px]">
       <summary className="flex min-h-9 cursor-pointer list-none items-center gap-3 rounded-[var(--radius-s)] py-2 text-text hover:bg-hover [&::-webkit-details-marker]:hidden" title={label}>
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        {failed && <span className="text-stale">Failed</span>}
+        {failed > 0 && <span className="shrink-0 text-stale">{failed} failed</span>}
         {steps.some((s) => s.output === null) && <span className="text-text-2">Working</span>}
         <ChevronRight size={14} aria-hidden className="shrink-0 text-text-2 group-open:rotate-90" />
       </summary>
       <div className="max-h-80 overflow-auto pb-3 text-text-2">
         {steps.map((step, i) => <div key={i} className="py-2">
           <p className="mb-1 break-words text-text">{step.input}</p>
-          <pre className={`whitespace-pre-wrap break-words text-xs ${step.isError ? 'text-stale' : ''}`} style={{ fontFamily: 'ui-monospace, monospace' }}>{step.output ?? 'Waiting for output.'}</pre>
+          <pre className={`whitespace-pre-wrap break-words text-xs ${step.isError ? 'text-stale' : ''}`} style={{ fontFamily: 'ui-monospace, monospace' }}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
         </div>)}
       </div>
     </details>
@@ -138,7 +138,7 @@ function PermissionCard({ pending, onAnswer }: { pending: PendingPermission; onA
   </section>;
 }
 
-function Composer({ liveId, info, handle, active }: { liveId: string | null; info: LiveSessionInfo | null; handle: SessionHandle; active: boolean }) {
+function Composer({ liveId, info, handle, active, refresh }: { liveId: string | null; info: LiveSessionInfo | null; handle: SessionHandle; active: boolean; refresh: () => void }) {
   const [text, setText] = useState('');
   const [model, setModel] = useState(info?.model ?? '');
   const [mode, setMode] = useState<PermissionMode | ''>(info?.mode ?? '');
@@ -176,6 +176,7 @@ function Composer({ liveId, info, handle, active }: { liveId: string | null; inf
     setSaving(true); setError(''); setSaved(false);
     try {
       await updateSession(liveId, patch);
+      refresh();
       if (patch.model) setModel(patch.model);
       if (patch.mode) setMode(patch.mode);
       setSaved(true);
@@ -288,7 +289,10 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
     <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} tokens={tokens} cost={cost} estimated={!costs.length || results.some((r) => r.costUsd === undefined)} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />
-    <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-live="polite" aria-relevant="additions text" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">
+    <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
+      {rows.map((row) => row.kind === 'message' && !row.mine && !row.streaming ? <p key={row.key}>Assistant: {row.text}</p> : null)}
+    </div>
+    <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">
       <div className="mx-auto max-w-[var(--measure)]">
         {!rows.length && <p className="py-8 text-[13px] text-text-2">{handle.connected || !liveId ? 'No messages yet.' : 'Connecting to this chat…'}</p>}
         {rows.map((row) => {
@@ -296,7 +300,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
           if (row.kind === 'dispatch') return <DispatchLine key={row.key} row={row} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           return <Settle key={row.key} className={`my-5 flex ${row.mine ? 'justify-end' : 'justify-start'}`}>
-            <div className={row.mine ? 'max-w-[85%] whitespace-pre-wrap break-words rounded-[var(--radius-s)] bg-raised px-3 py-2 text-sm text-text' : 'min-w-0 w-full text-sm text-text'}>
+            <div aria-live={row.mine ? undefined : 'off'} className={row.mine ? 'max-w-[85%] whitespace-pre-wrap break-words rounded-[var(--radius-s)] bg-raised px-3 py-2 text-sm text-text' : 'min-w-0 w-full text-sm text-text'}>
               <span className="sr-only">{row.mine ? 'You: ' : 'Assistant: '}</span>
               {row.mine ? row.text : <Markdown text={row.text} />}
             </div>
@@ -306,7 +310,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
       </div>
     </div>
     {away && <Button icon={ArrowDown} onClick={jump} className="absolute bottom-44 right-6">Jump to latest</Button>}
-    <Composer liveId={liveId} info={info} handle={handle} active={active} />
+    <Composer liveId={liveId} info={info} handle={handle} active={active} refresh={refresh} />
   </section>;
 }
 

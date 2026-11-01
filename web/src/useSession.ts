@@ -305,14 +305,16 @@ export function useSession(id: string | null): SessionHandle {
 export function useLiveSessions(): { sessions: LiveSessionInfo[]; refresh: () => void } {
   const [sessions, setSessions] = useState<LiveSessionInfo[]>([]);
   const alive = useRef(true);
+  const request = useRef(0);
   const refresh = useCallback(() => {
-    listSessions().then((l) => { if (alive.current) setSessions(l); }, () => {});
+    const current = ++request.current;
+    listSessions().then((l) => { if (alive.current && current === request.current) setSessions(l); }, () => {});
   }, []);
   useEffect(() => {
     alive.current = true;
     refresh();
     const t = setInterval(refresh, 5000);
-    return () => { alive.current = false; clearInterval(t); };
+    return () => { alive.current = false; request.current++; clearInterval(t); };
   }, [refresh]);
   return { sessions, refresh };
 }
