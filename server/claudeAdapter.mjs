@@ -1,6 +1,6 @@
 export const MODES = ["default", "acceptEdits", "plan", "bypassPermissions"];
-export const MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
-export const SESSION_MODES = ["bypassPermissions", "default", "plan"];
+export const MODELS = ["claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5", "claude-haiku-5-5"];
+export const SESSION_MODES = ["bypassPermissions", "default", "acceptEdits", "plan"];
 
 export function buildSpawnArgs({ model, mode = "default", resume } = {}) {
   return [

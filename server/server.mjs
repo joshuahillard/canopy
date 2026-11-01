@@ -6,6 +6,8 @@ import { emptyState, reduce, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createTitler } from "./titles.mjs";
+import { createClaudeConfig } from "./claudeConfig.mjs";
+import { MODELS } from "./claudeAdapter.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -53,7 +55,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, loadModule = (specifier) => import(specifier) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, claudeConfig, loadModule = (specifier) => import(specifier) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
@@ -117,6 +119,28 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "bad JSON" });
       cb(body);
     });
+  }
+
+  function configRoute(req, res, pathname) {
+    if (!claudeConfig) return false;
+    const reply = (p) => p.then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message }));
+    const { method } = req;
+    let m;
+    if (pathname === "/api/config/plugins" && method === "GET") { reply(claudeConfig.plugins()); return true; }
+    if ((m = /^\/api\/config\/plugins\/([^/]+)\/([^/]+)$/.exec(pathname)) && method === "POST") {
+      try { reply(claudeConfig.pluginAction(decodeURIComponent(m[1]), m[2])); } catch { json(res, 400, { error: "bad id" }); }
+      return true;
+    }
+    if (pathname === "/api/config/mcp" && method === "GET") { reply(Promise.resolve().then(() => claudeConfig.mcp())); return true; }
+    if (pathname === "/api/config/mcp" && method === "POST") {
+      readBody(req, res, (b) => reply(claudeConfig.mcpAdd(b.name, b.config)));
+      return true;
+    }
+    if ((m = /^\/api\/config\/mcp\/([^/]+)$/.exec(pathname)) && method === "DELETE") {
+      try { reply(claudeConfig.mcpRemove(decodeURIComponent(m[1]))); } catch { json(res, 400, { error: "bad name" }); }
+      return true;
+    }
+    return false;
   }
 
   function sessionRoute(req, res, pathname) {
@@ -183,6 +207,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       return;
     }
 
+    if (pathname.startsWith("/api/config/")) {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      if (configRoute(req, res, pathname)) return;
+    }
+
     if (pathname.startsWith("/api/sessions")) {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       if (sessionRoute(req, res, pathname)) return;
@@ -190,6 +219,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
 
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
+    if (pathname === "/api/models") return json(res, 200, MODELS);
     if (pathname === "/api/state") return json(res, 200, state);
     if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
     if (pathname === "/api/metrics" || pathname === "/api/pulls") {
@@ -294,7 +324,7 @@ export function main() {
   const dataDir = process.env.AGENT_WATCH_DATA ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "events");
   const sessionsDir = process.env.AGENT_WATCH_SESSIONS ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "sessions");
   const titler = createTitler({ file: path.join(dataDir, "..", "titles.json") });
-  const server = createServer({ dataDir, sessionsDir, titler });
+  const server = createServer({ dataDir, sessionsDir, titler, claudeConfig: createClaudeConfig() });
   server.listen(port, "0.0.0.0", () => console.log(`agent-watch listening on ${port}, data ${dataDir}`));
 }
 

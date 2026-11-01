@@ -437,7 +437,7 @@ test("create validates the same model and mode choices as PATCH", async () => {
   try {
     for (const settings of [
       ...["opus", "claude-opus-5-5 ", "", null, 42, [], {}].map((model) => ({ model })),
-      ...["acceptEdits", "bypass", "", null, 42, [], {}].map((mode) => ({ mode })),
+      ...["bypass", "Plan", "", null, 42, [], {}].map((mode) => ({ mode })),
     ]) {
       assert.equal((await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "hello", ...settings })).status, 400, JSON.stringify(settings));
     }
@@ -467,7 +467,7 @@ test("PATCH rejects invalid settings with 400 without partially changing the ses
     const saved = fs.readFileSync(path.join(t.sessionsDir, `${id}.json`), "utf8");
     const invalid = [
       ...["opus", "claude-opus-5-5 ", "", null, 42, [], {}].map((model) => ({ model })),
-      ...["acceptEdits", "bypass", "", null, 42, [], {}].map((mode) => ({ mode })),
+      ...["bypass", "Plan", "", null, 42, [], {}].map((mode) => ({ mode })),
       { title: "changed", model: "claude-sonnet-5-5", mode: "bad" },
       { model: "claude-sonnet-5-5", title: "" },
       { arbitrary: true }, [], null,
