@@ -1,4 +1,5 @@
 import { PanelRightClose } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { FlowPanel } from './FlowPanel';
 import type { Session } from './shared';
@@ -26,9 +27,21 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 const fmt = (iso: string) => new Date(iso).toLocaleString();
 
 export function RightPanel({ session, open, onClose }: { session: Session | null; open: boolean; onClose: () => void }) {
+  const rootRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const prev = document.activeElement as HTMLElement | null;
+    const root = rootRef.current;
+    return () => {
+      const active = document.activeElement;
+      if (active !== document.body && !root?.contains(active)) return;
+      if (prev?.isConnected && !root?.contains(prev)) prev.focus();
+      else document.querySelector<HTMLElement>('[aria-label="Toggle right panel"]')?.focus();
+    };
+  }, [open]);
   if (!open) return null;
   return (
-    <aside className="flex h-full w-[380px] shrink-0 flex-col border-l border-border bg-[var(--bg)]">
+    <aside ref={rootRef} className="flex h-full w-[380px] shrink-0 flex-col border-l border-border bg-[var(--bg)]">
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pl-3 pr-1">
         <span className="text-[13px] text-text">Agents</span>
         <IconButton icon={PanelRightClose} label="Collapse" onClick={onClose} />

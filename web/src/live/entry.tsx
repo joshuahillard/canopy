@@ -16,14 +16,6 @@ const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8
 const muted: React.CSSProperties = { color: 'var(--text-2)' };
 const ellipsis: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 };
 
-function ago(ms: number) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
-}
-
 interface Group { key: string; foremen: Subagent[]; crew: Subagent[] }
 
 // Subagent.parent is the dispatching subagent's agent_id for crew, else the session key; this grouping still pairs crew with foremen by session.
@@ -49,14 +41,7 @@ function CrewRows({ crew, indent }: { crew: Subagent[]; indent: number }) {
 
 function Strip() {
   const [collapsed, setCollapsed] = useState(true);
-  const [builtAt, setBuiltAt] = useState<number | null>(null);
-  const [now, setNow] = useState(Date.now());
   const [state, setState] = useState<State | null>(null);
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
 
   useEffect(() => {
     let first: number | null = null;
@@ -65,7 +50,6 @@ function Strip() {
       try {
         const v = await (await fetch('api/version', { cache: 'no-store' })).json();
         if (stop) return;
-        if (v.builtAt) setBuiltAt(Date.parse(v.builtAt));
         if (first === null) first = v.version;
         else if (v.version && v.version !== first) location.reload();
       } catch { /* server restarting */ }
@@ -91,8 +75,9 @@ function Strip() {
   const crew = groups.reduce((n, g) => n + g.crew.length, 0);
   const orphans = groups.filter((g) => !g.foremen.length && g.crew.length);
 
-  const summary = [builtAt ? `Built ${ago(now - builtAt)}` : 'Build',
-    foremen ? `${foremen} ${foremen === 1 ? 'foreman' : 'foremen'}` : '',
+  if (!foremen && !crew) return null;
+
+  const summary = [foremen ? `${foremen} ${foremen === 1 ? 'foreman' : 'foremen'}` : '',
     crew ? `${crew} crew` : ''].filter(Boolean).join(' · ');
 
   return (
