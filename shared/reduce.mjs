@@ -117,7 +117,11 @@ export function reduce(state, ev) {
       ses.iterations += 1;
       ses.status = "working";
       ses.waiting_reason = null;
-      ses.ask = String(ev.prompt ?? "").trimStart().startsWith("<") ? "Continuing" : clip(ev.prompt, 300);
+      if (String(ev.prompt ?? "").trimStart().startsWith("<")) {
+        put(ses.trail, { ts, kind: "ask", text: "Continuing" });
+        break;
+      }
+      ses.ask = clip(ev.prompt, 300);
       ses.ask_at = ts;
       put(ses.trail, { ts, kind: "ask", text: ses.ask });
       break;

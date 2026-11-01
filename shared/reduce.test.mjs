@@ -216,13 +216,17 @@ test("fixture carries say and Notification events", () => {
   assert.equal(ses.waiting_reason, null);
 });
 
-test("system-notification prompts set ask to Continuing", () => {
+test("system-notification prompts keep the previous real ask", () => {
   const ses = run([
     ev("UserPromptSubmit", { prompt: "real ask" }),
     ev("UserPromptSubmit", { prompt: "  <task-notification>done</task-notification>" }),
   ]).sessions["H:w"];
-  assert.equal(ses.ask, "Continuing");
+  assert.equal(ses.ask, "real ask");
   assert.equal(ses.iterations, 2);
+  assert.ok(ses.trail.some((t) => t.kind === "ask" && t.text === "Continuing"));
+  const only = run([ev("UserPromptSubmit", { prompt: "<task-notification>x</task-notification>" })]).sessions["H:w"];
+  assert.equal(only.ask, null);
+  assert.equal(only.ask_at, null);
   assert.equal(run([ev("UserPromptSubmit", { prompt: "real ask" })]).sessions["H:w"].ask, "real ask");
 });
 
