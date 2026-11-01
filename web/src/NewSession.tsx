@@ -1,32 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Button, GlassOverlay, Segmented } from './ui';
+import { Shield } from 'lucide-react';
+import { Button, GlassOverlay, Menu, Segmented } from './ui';
+import type { MenuEntry } from './ui';
+import { MODELS, PERMISSION_MODES, modelInfo } from './models';
 import type { State } from './shared';
-import { FALLBACK_MODELS, createSession, liveKey } from './api';
+import { createSession, liveKey } from './api';
 import type { PermissionMode } from './api';
 import { readSettings } from './Settings';
 
-const MODES: { value: PermissionMode; label: string }[] = [
-  { value: 'bypassPermissions', label: 'Full access' },
-  { value: 'default', label: 'Ask me' },
-  { value: 'plan', label: 'Plan' },
-];
-const MODEL_NAMES = ['Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5'];
 const field = 'min-h-8 rounded-[var(--radius-s)] border border-border bg-raised px-2 text-[13px] text-text';
+const dot = <span className="h-2 w-2 rounded-full" style={{ background: '#d97757' }} />;
+const modelEntries: MenuEntry[] = MODELS.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb, icon: dot }));
+const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
 export function SessionPickers({ model, mode, disabled, onModel, onMode }: {
   model: string; mode: PermissionMode | ''; disabled?: boolean;
   onModel: (model: string) => void; onMode: (mode: PermissionMode) => void;
 }) {
+  const m = modelInfo(model);
+  const pm = PERMISSION_MODES.find((x) => x.id === mode);
   return <div className="flex flex-wrap items-center gap-2">
-    <select aria-label="Model" title="Model for the next turn" value={model} disabled={disabled} onChange={(e) => onModel(e.target.value)} className={field}>
-      {!FALLBACK_MODELS.includes(model) && <option value={model} disabled>{model || 'Default model'}</option>}
-      {FALLBACK_MODELS.map((value, i) => <option key={value} value={value}>{MODEL_NAMES[i]}</option>)}
-    </select>
-    <select aria-label="Permissions" title="Permissions for the next turn" value={mode} disabled={disabled} onChange={(e) => onMode(e.target.value as PermissionMode)} className={field}>
-      {!MODES.some((m) => m.value === mode) && <option value={mode} disabled>{mode === 'acceptEdits' ? 'Accept edits' : 'Default permissions'}</option>}
-      {MODES.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-    </select>
+    <Menu label="Model" title="Model for the next turn" disabled={disabled} value={m?.id} entries={modelEntries} onSelect={onModel}
+      trigger={<>{dot}<span>{m?.label ?? (model || 'Default model')}</span></>} />
+    <Menu label="Permissions" title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
+      trigger={<><Shield size={13} className="text-text-3" aria-hidden /><span>{pm?.label ?? 'Default permissions'}</span></>} />
   </div>;
 }
 
@@ -43,7 +41,7 @@ const base = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() 
 export function NewSession(p: { open: boolean; onClose: () => void; state: State; onStarted?: (key: string) => void }) {
   const [host, setHost] = useState<Host>('MAIN-PC');
   const [cwd, setCwd] = useState('');
-  const [model, setModel] = useState(FALLBACK_MODELS[0]);
+  const [model, setModel] = useState(MODELS[0].id);
   const [mode, setMode] = useState<PermissionMode>('default');
   const [title, setTitle] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -58,8 +56,8 @@ export function NewSession(p: { open: boolean; onClose: () => void; state: State
     setError('');
     const defaults = readSettings().sessions;
     setCwd(defaults.cwd || load('aw.newSession.cwd'));
-    setModel([defaults.model, load('aw.newSession.model')].find((m) => FALLBACK_MODELS.includes(m)) ?? FALLBACK_MODELS[0]);
-    const permission = [defaults.permissionMode, load('aw.newSession.mode')].find((m) => MODES.some(({ value }) => value === m));
+    setModel([defaults.model, load('aw.newSession.model')].find((m) => MODELS.some((x) => x.id === m)) ?? MODELS[0].id);
+    const permission = [defaults.permissionMode, load('aw.newSession.mode')].find((m) => PERMISSION_MODES.some(({ id }) => id === m));
     setMode(permission as PermissionMode || 'default');
   }, [p.open]);
 
@@ -91,10 +89,9 @@ export function NewSession(p: { open: boolean; onClose: () => void; state: State
       <Segmented value={host} options={HOSTS.map((h) => ({ value: h, label: h }))} onChange={setHost} />
       {host !== 'MAIN-PC' && <p className="text-[13px] text-text-2">Start STREAM-PC chats on STREAM-PC. They appear here for viewing.</p>}
       <label className="flex flex-col gap-1 text-[13px] text-text-2">Project
-        <select aria-label="Known projects" value={cwds.includes(cwd) ? cwd : ''} onChange={(e) => e.target.value && setCwd(e.target.value)} disabled={busy} className={field}>
-          <option value="">Select a known project</option>
-          {cwds.map((c) => <option key={c} value={c} title={c}>{base(c)}</option>)}
-        </select>
+        <Menu label="Known projects" disabled={busy || cwds.length === 0} width={420} className="w-full justify-between" value={cwd}
+          entries={cwds.map((c) => ({ value: c, label: base(c), secondary: c }))} onSelect={setCwd}
+          trigger={<span className="truncate">{cwds.includes(cwd) ? base(cwd) : cwds.length ? 'Select a known project' : 'No known projects'}</span>} />
       </label>
       <input aria-label="Project path" value={cwd} disabled={busy} onChange={(e) => setCwd(e.target.value)} placeholder="Project path" spellCheck={false} className={field} />
       <SessionPickers model={model} mode={mode} disabled={busy} onModel={setModel} onMode={setMode} />

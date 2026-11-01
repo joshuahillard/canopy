@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Bot, MessageSquare, Search, Zap } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { leafIn } from './ui/motion';
 import { GlassOverlay } from './ui/GlassOverlay';
@@ -90,7 +90,7 @@ export function Palette({
 
   useEffect(() => setIdx(0), [q]);
   useEffect(() => {
-    listRef.current?.children[idx]?.scrollIntoView({ block: 'nearest' });
+    document.getElementById(`palette-opt-${idx}`)?.scrollIntoView({ block: 'nearest' });
   }, [idx]);
 
   const pick = (r: Row) => {
@@ -142,43 +142,47 @@ export function Palette({
         {shown.map((r, i) => {
           const it = r.item;
           const key = r.cmd ? `cmd/${r.cmd.id}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
+          const group = r.cmd ? 'Actions' : 'Chats';
+          const heading = i === 0 || (shown[i - 1].cmd ? 'Actions' : 'Chats') !== group;
           return (
-            <motion.li
-              key={key}
-              id={`palette-opt-${i}`}
-              role="option"
-              aria-selected={i === idx}
-              variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 } } : leafIn}
-              initial="hidden"
-              animate="shown"
-              onMouseMove={() => setIdx(i)}
-              onClick={() => pick(r)}
-              className={`min-h-[30px] cursor-pointer rounded-[var(--radius-s)] px-3 py-1.5 ${i === idx ? 'bg-hover' : ''}`}
-            >
-              {r.cmd ? (
-                <div className="flex items-center justify-between gap-2 text-[14px] text-text">
-                  <span className="truncate">{r.cmd.label}</span>
-                  {r.cmd.keys && <kbd className="nk-kbd">{formatKeys(r.cmd.keys)}</kbd>}
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2 text-[14px] text-text">
-                    {it!.status && (
-                      <>
-                        <span
-                          className="h-1.5 w-1.5 shrink-0 rounded-full"
-                          style={{ background: statusColor(it!.status) }}
-                          aria-hidden
-                        />
-                        <span className="sr-only">{it!.status}:</span>
-                      </>
-                    )}
-                    <span className="truncate">{it!.title}</span>
+            <Fragment key={key}>
+              {heading && <li role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-text-3">{group}</li>}
+              <motion.li
+                id={`palette-opt-${i}`}
+                role="option"
+                aria-selected={i === idx}
+                variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 } } : leafIn}
+                initial="hidden"
+                animate="shown"
+                onMouseMove={() => setIdx(i)}
+                onClick={() => pick(r)}
+                className={`min-h-[34px] cursor-pointer rounded-[var(--radius-s)] px-3 py-1.5 ${i === idx ? 'bg-hover' : ''}`}
+              >
+                {r.cmd ? (
+                  <div className="flex items-center gap-2.5 text-[14px] text-text">
+                    <Zap size={14} className="shrink-0 text-text-3" aria-hidden />
+                    <span className="min-w-0 flex-1 truncate">{r.cmd.label}</span>
+                    {r.cmd.keys && <kbd className="nk-kbd ml-auto shrink-0">{formatKeys(r.cmd.keys)}</kbd>}
                   </div>
-                  <div className="truncate text-[12px] text-text-3">{it!.sub}</div>
-                </>
-              )}
-            </motion.li>
+                ) : (
+                  <div className="flex items-center gap-2.5">
+                    {it!.subagentId ? <Bot size={14} className="shrink-0 text-text-3" aria-hidden /> : <MessageSquare size={14} className="shrink-0 text-text-3" aria-hidden />}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-[14px] text-text">
+                        {it!.status && (
+                          <>
+                            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: statusColor(it!.status) }} aria-hidden />
+                            <span className="sr-only">{it!.status}:</span>
+                          </>
+                        )}
+                        <span className="truncate">{it!.title}</span>
+                      </div>
+                      <div className="truncate text-[12px] text-text-3">{it!.sub}</div>
+                    </div>
+                  </div>
+                )}
+              </motion.li>
+            </Fragment>
           );
         })}
       </ul>
