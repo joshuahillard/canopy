@@ -1,6 +1,8 @@
 # Agent Watch
 
-One screen on MAIN-PC that shows every AI agent working across Josh Hillard's two home PCs (MAIN-PC and STREAM-PC): which Claude Code sessions are live, which subagents each one spawned and why, what each is doing right now, which ones are waiting on Josh, and what happened over the day.
+Restated 2026-11-01 15:52: Agent Watch is Josh's own MonoCode, a chat surface for running and steering coding agents on both PCs, with live agent trees, a dashboard and insights in service of the chat. Inspirations: MonoCode and Cydonia. See CHAT-SURFACE-BRIEF.md.
+
+Earlier framing: one screen on MAIN-PC that shows every AI agent working across Josh Hillard's two home PCs (MAIN-PC and STREAM-PC): which Claude Code sessions are live, which subagents each one spawned and why, what each is doing right now, which ones are waiting on Josh, and what happened over the day.
 
 Audience: Josh, alone, at a three-monitor desk, dark room, evenings and weekends, with the board left open on a side monitor while he works or plays. He glances at it dozens of times an hour. Mode: Operate.
 
