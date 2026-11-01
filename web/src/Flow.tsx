@@ -1,121 +1,122 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { FileText, Pencil, Search, Terminal, Users, Wrench } from 'lucide-react';
+import { ReactFlow, ReactFlowProvider, Handle, Position, Background, getBezierPath, useReactFlow, useNodesInitialized, type Node, type NodeProps, type EdgeProps, type Edge } from '@xyflow/react';
+import { Maximize, Minus, Plus } from 'lucide-react';
 import type { Session } from './shared';
-import { statusColor, type Status } from './StatusBadge';
-import { layoutSession, type LayoutNode, type Measure } from './flowLayout';
+import { layoutSession, type Worker } from './flowLayout';
+import { leafIn, leafStagger, breathe, edgeDraw } from './ui/motion';
 
-const EASE = [0.22, 1, 0.36, 1] as const;
-const PAD = 16;
-const ICONS: Record<string, typeof Wrench> = { Bash: Terminal, Read: FileText, Edit: Pencil, Write: Pencil, Grep: Search, Glob: Search, Agent: Users };
-const FONTS = { node: '13px Inter', label: '12px Inter' } as const;
-
-const ctx = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
-const widths = new Map<string, number>();
-const measure: Measure = (text, font) => {
-  const key = font + '|' + text;
-  let w = widths.get(key);
-  if (w === undefined) {
-    if (ctx) ctx.font = FONTS[font];
-    w = ctx ? ctx.measureText(text).width : text.length * 7;
-    widths.set(key, w);
-  }
-  return w;
-};
-
-function NodeView({ n, tabIndex, reduce, onNav }: { n: LayoutNode; tabIndex: 0 | -1; reduce: boolean; onNav: (e: KeyboardEvent<SVGGElement>) => void }) {
-  const mounted = useRef(false);
-  const [focused, setFocused] = useState(false);
-  useEffect(() => { mounted.current = true; }, []);
-  const leaf = n.kind === 'tool';
-  const Icon = leaf ? ICONS[n.tool ?? ''] ?? Wrench : null;
-  const color = statusColor(n.status as Status);
-  const opacity = n.dim ? 0.5 : 1;
-  return (
-    <motion.g
-      data-node-id={n.id}
-      role="treeitem"
-      tabIndex={tabIndex}
-      aria-label={`${n.full}, ${n.status}`}
-      onKeyDown={onNav}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      style={{ outline: 'none' }}
-      initial={reduce ? false : { opacity: 0, x: n.x, y: n.y + 6 }}
-      animate={{ opacity, x: n.x, y: n.y }}
-      transition={reduce ? { duration: 0 } : { duration: 0.3, ease: EASE }}
-    >
-      <motion.g key={n.pulse ?? ''} initial={{ scale: !reduce && n.pulse && mounted.current ? 1.06 : 1 }} animate={{ scale: 1 }} transition={reduce ? { duration: 0 } : { duration: 0.4, ease: EASE }} style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
-        <title>{n.full}</title>
-        <rect width={n.w} height={n.h} rx={leaf ? 6 : 8} fill="var(--raised)"
-          stroke={focused ? 'var(--focus-ring, var(--accent-fill))' : n.status === 'working' ? color : 'var(--border)'} strokeWidth={focused ? 2 : 1} />
-        {Icon ? <Icon x={7} y={n.h / 2 - 7} size={14} color="var(--text-3)" /> : <circle cx={14} cy={n.h / 2} r={4} fill={color} />}
-        <text x={26} y={n.h / 2} dominantBaseline="central" fontSize={13} fill={leaf ? 'var(--text-2)' : 'var(--text)'} fontFamily="var(--font-sans)">{n.text}</text>
-      </motion.g>
-    </motion.g>
-  );
+type WorkerNode = Node<{ worker: Worker; name: string; now: number; order: number }, 'worker'>;
+type ReasonEdge = Edge<{ reason: string; done: boolean }, 'reason'>;
+export const formatTokens = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}m` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+export const tokenCount = (worker: Worker) => (worker.tokens?.input || 0) + (worker.tokens?.output || 0);
+export function elapsed(worker: Worker, now: number) {
+  const end = 'ended' in worker ? worker.ended : worker.status === 'ended' || worker.status === 'idle' ? worker.last_seen : null;
+  const seconds = Math.max(0, Math.floor(((end ? Date.parse(end) : now) - Date.parse(worker.started)) / 1000)) || 0;
+  return seconds < 60 ? `${seconds}s` : seconds < 3600 ? `${Math.floor(seconds / 60)}m` : `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
+}
+function shortModel(model: string | null) {
+  return model ? model.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/(\d)-(\d)/, '$1.$2').replace(/-/g, ' ').replace(/\b(opus|sonnet|haiku|gpt|astra)\b/gi, s => s === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1)) : 'Model unknown';
+}
+function WorkerCard({ data }: NodeProps<WorkerNode>) {
+  const reduced = useReducedMotion();
+  const { worker, name, now, order } = data;
+  const done = worker.status === 'done' || worker.status === 'ended';
+  const working = worker.status === 'working';
+  const color = `var(--${done ? 'done' : worker.status})`;
+  const step = worker.current_tool?.summary || [...worker.trail].reverse().find(t => ['say', 'message', 'end'].includes(t.kind) && t.text)?.text || ('description' in worker ? worker.description : worker.ask) || (working ? 'Working' : worker.status === 'waiting' ? 'Waiting for you' : done ? 'Finished' : 'Ready');
+  return <motion.div variants={reduced ? undefined : { ...leafStagger, shown: { transition: { staggerChildren: 0.06, delayChildren: Math.min(order, 8) * 0.06 } } }} initial={reduced ? false : 'hidden'} animate="shown">
+    <motion.div className={`canopy-card${done ? ' canopy-complete' : ''}`} variants={reduced ? undefined : leafIn} animate={done ? { opacity: 0.62, y: 0, rotate: 0, scale: 1 } : undefined} style={reduced ? { opacity: done ? 0.62 : 1 } : undefined} transition={reduced ? { duration: 0 } : { duration: 0.9 }}>
+      <Handle type="target" position={Position.Top} isConnectable={false} />
+      <div className="canopy-name" title={name}>{name}</div>
+      <div className="canopy-meta"><span title={worker.model || undefined}>{shortModel(worker.model)}</span><span>{formatTokens(tokenCount(worker))}</span></div>
+      <div className="canopy-track" title={worker.status}>
+        <motion.div style={{ height: '100%', width: working ? '68%' : '100%', background: color, boxShadow: working ? '0 0 8px var(--working-glow)' : undefined }} animate={working && !reduced ? breathe.animate : { opacity: 1 }} transition={working && !reduced ? breathe.transition : { duration: 0 }} />
+      </div>
+      <div className="canopy-step" title={step}>{step}</div>
+      <div className="canopy-elapsed">{worker.status === 'waiting' ? 'Waiting' : done ? 'Done' : working ? 'Working' : worker.status === 'idle' ? 'Ready' : 'Stale'}<span>{elapsed(worker, now)}</span></div>
+      <Handle type="source" position={Position.Bottom} isConnectable={false} />
+    </motion.div>
+  </motion.div>;
+}
+function DispatchEdge(props: EdgeProps<ReasonEdge>) {
+  const reduced = useReducedMotion();
+  const [path, x, y] = getBezierPath(props);
+  const reason = props.data?.reason || '';
+  return <g opacity={props.data?.done ? 0.62 : 1}>
+    <motion.path d={path} fill="none" stroke="var(--working)" strokeWidth={1.2} initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={reduced ? { duration: 0 } : edgeDraw} />
+    {reason && <g transform={`translate(${x},${y})`} className="canopy-reason"><title>{reason}</title><rect x={-86} y={-10} width={172} height={20} rx={4} fill="var(--surface)" /><text textAnchor="middle" dominantBaseline="central" fill={props.data?.done ? 'var(--text)' : 'var(--text-2)'} fontSize={10}>{reason.length > 28 ? reason.slice(0, 27) + '…' : reason}</text></g>}
+  </g>;
+}
+const nodeTypes = { worker: WorkerCard };
+const edgeTypes = { reason: DispatchEdge };
+function Tree({ session }: { session: Session }) {
+  const reduced = useReducedMotion();
+  const [now, setNow] = useState(Date.now);
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const { fitView, zoomIn, zoomOut } = useReactFlow();
+  const initialized = useNodesInitialized();
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  useEffect(() => {
+    const highlight = (event: Event) => setHighlighted((event as CustomEvent<{ agentId: string | null }>).detail.agentId);
+    window.addEventListener('canopy:highlight', highlight);
+    return () => window.removeEventListener('canopy:highlight', highlight);
+  }, []);
+  const layout = useMemo(() => layoutSession(session), [session]);
+  const structure = layout.edges.map(e => e.id).join('|') + session.key;
+  useEffect(() => { if (initialized) void fitView({ padding: 0.1, maxZoom: 1.05, duration: reduced ? 0 : 520 }); }, [structure, initialized, fitView, reduced]);
+  useEffect(() => {
+    if (!container.current || !initialized) return;
+    const observer = new ResizeObserver(() => { void fitView({ padding: 0.1, maxZoom: 1.05, duration: 0 }); });
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [initialized, fitView]);
+  const nodes: WorkerNode[] = layout.nodes.map((n, order) => ({ id: n.id, type: 'worker', position: { x: n.x, y: n.y }, width: n.w, height: n.h, className: highlighted === n.id ? 'canopy-highlighted' : '', data: { worker: n.worker, name: n.name, now, order }, ariaLabel: `${n.name}, ${shortModel(n.worker.model)}, ${formatTokens(tokenCount(n.worker))} tokens, ${n.worker.status}`, focusable: true }));
+  const edges: ReasonEdge[] = layout.edges.map(e => ({ id: e.id, source: e.from, target: e.to, type: 'reason', data: { reason: e.reason, done: session.subagents[e.to].status === 'done' } }));
+  return <div ref={container} style={{ height: '100%' }}>
+    <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={{ padding: 0.1, maxZoom: 1.05 }} minZoom={0.08} maxZoom={2} nodesDraggable={false} nodesConnectable={false} edgesFocusable={false} proOptions={{ hideAttribution: true }} aria-label="Canopy worker tree">
+      <Background gap={20} size={0.7} color="var(--border)" />
+    </ReactFlow>
+    <div className="canopy-controls" aria-label="Tree view controls">
+      <button aria-label="Zoom in" onClick={() => void zoomIn({ duration: reduced ? 0 : 200 })}><Plus size={16} /></button>
+      <button aria-label="Zoom out" onClick={() => void zoomOut({ duration: reduced ? 0 : 200 })}><Minus size={16} /></button>
+      <button aria-label="Fit tree" onClick={() => void fitView({ padding: 0.1, maxZoom: 1.05, duration: reduced ? 0 : 520 })}><Maximize size={16} /></button>
+    </div>
+  </div>;
 }
 
-export function Flow({ session, compact = false }: { session: Session; compact?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(640);
-  const [fontTick, setFontTick] = useState(0);
-  const [cur, setCur] = useState(0);
-  const reduce = !!useReducedMotion();
-  const treeRef = useRef<SVGGElement>(null);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setWidth(Math.floor(el.clientWidth) || 640);
-    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width) || 640));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    let live = true;
-    document.fonts?.ready.then(() => { if (live) { widths.clear(); setFontTick((t) => t + 1); } });
-    return () => { live = false; };
-  }, []);
-
-  const layout = useMemo(() => layoutSession(session, measure, { maxWidth: width - 2 * PAD, compact }), [session, width, compact, fontTick]);
-  const { nodes, edges, labels, bounds } = layout;
-  const active = Math.min(cur, Math.max(0, nodes.length - 1));
-  const onNav = (e: KeyboardEvent<SVGGElement>) => {
-    const last = nodes.length - 1;
-    const next = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? Math.min(active + 1, last)
-      : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? Math.max(active - 1, 0)
-      : e.key === 'Home' ? 0 : e.key === 'End' ? last : null;
-    if (e.key === ' ') e.preventDefault();
-    if (next === null) return;
-    e.preventDefault();
-    setCur(next);
-    treeRef.current?.querySelector<SVGGElement>(`[data-node-id="${CSS.escape(nodes[next].id)}"]`)?.focus();
-  };
-  const w = bounds.width + 2 * PAD, h = bounds.height + 2 * PAD;
-
-  return (
-    <div ref={ref} style={{ width: '100%', overflowX: 'auto', overflowY: 'visible' }}>
-      <svg width={w} height={h} viewBox={`${-PAD} ${-PAD} ${w} ${h}`} role="group" aria-label={`Flow for ${session.project ?? 'session'}`} style={{ display: 'block' }}>
-        {edges.map((e) => {
-          const working = e.status === 'working';
-          return (
-            <g key={e.id} opacity={e.dim ? 0.5 : 1}>
-              <motion.path d={e.d} fill="none" strokeWidth={1.25} stroke={working ? statusColor('working') : 'var(--border)'} strokeOpacity={working ? 0.7 : 1}
-                initial={reduce ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={reduce ? { duration: 0 } : { duration: 0.4, ease: EASE }} />
-            </g>
-          );
-        })}
-        {labels.map((l) => (
-          <text key={l.id} x={l.x} y={l.y + l.h / 2} dominantBaseline="central" fontSize={12} fill="var(--text-2)" fontFamily="var(--font-sans)" opacity={l.dim ? 0.5 : 1}>
-            {l.text}<title>{l.full}</title>
-          </text>
-        ))}
-        <g ref={treeRef} role="tree" aria-label={`Agents in ${session.project ?? 'session'}`}>
-          {nodes.map((n, i) => <NodeView key={n.id} n={n} tabIndex={i === active ? 0 : -1} reduce={reduce} onNav={onNav} />)}
-        </g>
-      </svg>
-    </div>
-  );
+// Structural Flow styles live here because this area does not own the shared CSS bundle.
+const styles = `
+.canopy-flow { position:relative; width:100%; height:100%; min-height:240px; }
+.canopy-flow .react-flow__container { position:absolute; width:100%; height:100%; top:0; left:0; }
+.canopy-flow .react-flow__pane { z-index:1; touch-action:none; cursor:grab; }
+.canopy-flow .react-flow__pane.dragging { cursor:grabbing; }
+.canopy-flow .react-flow__viewport { transform-origin:0 0; z-index:2; pointer-events:none; }
+.canopy-flow .react-flow__renderer { z-index:4; }
+.canopy-flow .react-flow__nodes { pointer-events:none; transform-origin:0 0; }
+.canopy-flow .react-flow__node { position:absolute; user-select:none; pointer-events:all; transform-origin:0 0; }
+.canopy-flow .react-flow__node:focus-visible { outline:2px solid var(--focus-ring); outline-offset:4px; border-radius:var(--radius-s); }
+.canopy-highlighted .canopy-card { border-color:var(--focus-ring); outline:1px solid var(--focus-ring); }
+.canopy-flow .react-flow__edges, .canopy-flow .react-flow__edges svg { position:absolute; overflow:visible; pointer-events:none; }
+.canopy-flow .react-flow__handle { position:absolute; width:1px; height:1px; opacity:0; left:50%; }
+.canopy-flow .react-flow__handle-top { top:0; } .canopy-flow .react-flow__handle-bottom { bottom:0; }
+.canopy-flow .react-flow__background { pointer-events:none; z-index:-1; }
+.canopy-flow .react-flow__edge-labels { position:absolute; width:100%; height:100%; pointer-events:none; }
+.canopy-flow .react-flow__a11y-descriptions { display:none; }
+.canopy-card { box-sizing:border-box; width:184px; height:112px; padding:var(--space-3); border:1px solid var(--border); border-radius:var(--radius-s); background:var(--raised); color:var(--text); font:12px/1.35 var(--font-sans); }
+.canopy-name { font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.canopy-meta { display:flex; gap:var(--space-1); color:var(--text-2); margin-top:2px; font-size:11px; font-variant-numeric:tabular-nums; }
+.canopy-meta span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .canopy-meta span:last-child { margin-left:auto; }
+.canopy-track { height:3px; margin:8px 0; background:var(--border); border-radius:2px; }
+.canopy-step { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.canopy-elapsed { display:flex; justify-content:space-between; color:var(--text-2); font-size:10px; margin-top:4px; font-variant-numeric:tabular-nums; }
+.canopy-complete .canopy-meta, .canopy-complete .canopy-elapsed { color:var(--text); }
+.canopy-reason { pointer-events:all; cursor:help; font-family:var(--font-sans); }
+.canopy-controls { position:absolute; right:var(--space-3); bottom:var(--space-3); display:flex; z-index:5; border:1px solid var(--border); background:var(--raised); border-radius:var(--radius-s); }
+.canopy-controls button { width:var(--icon-btn); height:var(--icon-btn); display:grid; place-items:center; color:var(--text-2); cursor:pointer; }
+.canopy-controls button:hover { background:var(--hover); } .canopy-controls button:focus-visible { outline:2px solid var(--focus-ring); }
+`;
+export function Flow({ session }: { session: Session }) {
+  return <div className="canopy-flow"><style>{styles}</style><ReactFlowProvider key={session.key}><Tree session={session} /></ReactFlowProvider></div>;
 }

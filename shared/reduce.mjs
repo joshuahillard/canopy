@@ -1,5 +1,6 @@
 const MAX_TRAIL = 200;
 const STALE_MS = 30 * 60 * 1000;
+const emptyTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 
 const clip = (v, n) => String(v ?? "").slice(0, n);
 const asText = (v) => (v == null ? "" : typeof v === "string" ? v : JSON.stringify(v));
@@ -39,7 +40,7 @@ const lastSegment = (cwd) => String(cwd).split(/[\\/]/).filter(Boolean).pop() ??
 
 function newSession(key, host, sessionId, ts) {
   return {
-    key, host, session_id: sessionId, cwd: null, project: null, model: null,
+    key, host, session_id: sessionId, cwd: null, project: null, model: null, tokens: emptyTokens(), git_branch: null,
     permission_mode: null, source: null, started: ts, last_seen: ts, status: "idle",
     ask: null, ask_at: null, current_tool: null, tool_count: 0, last_message: null,
     subagents: {}, pending_dispatches: [], trail: [], iterations: 0, waiting_reason: null,
@@ -63,7 +64,7 @@ function ensureSub(ses, ev, ts) {
     sub = {
       agent_id: ev.agent_id, agent_type: ev.agent_type ?? null, parent: ses.key,
       prompt: null, description: null, reason: null, started: ts, ended: null,
-      status: "working", current_tool: null, tool_count: 0, last_message: null, trail: [],
+      status: "working", current_tool: null, tool_count: 0, last_message: null, trail: [], model: null, tokens: emptyTokens(),
     };
     ses.subagents[ev.agent_id] = sub;
   } else if (!sub.agent_type && ev.agent_type) {
@@ -95,6 +96,9 @@ export function reduce(state, ev) {
 
   const sub = ev.agent_id ? ensureSub(ses, ev, ts) : null;
   const target = sub ?? ses;
+  target.tokens ??= emptyTokens();
+  if (ev.model) target.model = ev.model;
+  if (!sub && ev.git_branch) ses.git_branch = ev.git_branch;
   const input = ev.tool_input;
 
   switch (type) {
@@ -105,7 +109,6 @@ export function reduce(state, ev) {
       }
       ses.status = "idle";
       ses.started = ts;
-      if (ev.model) ses.model = ev.model;
       if (ev.source) ses.source = ev.source;
       put(ses.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160) });
       break;
@@ -126,6 +129,7 @@ export function reduce(state, ev) {
       put(ses.trail, { ts, kind: "ask", text: ses.ask });
       break;
     case "PreToolUse": {
+      if (sub && sub.status !== "done") sub.status = "working";
       if (!sub && ses.status !== "ended") {
         ses.status = "working";
         ses.waiting_reason = null;
@@ -194,6 +198,11 @@ export function reduce(state, ev) {
       put(ses.trail, { ts, kind: "message", text: ses.last_message });
       break;
     case "AssistantText": {
+      for (const [field, key] of Object.entries({ input: "input_tokens", output: "output_tokens", cacheRead: "cache_read_input_tokens", cacheWrite: "cache_creation_input_tokens" })) {
+        const value = ev.usage?.[key];
+        if (Number.isFinite(value) && value >= 0) target.tokens[field] += value;
+      }
+      if (!ev.text) break;
       const entry = { ts, kind: "say", text: clip(ev.text, 500) };
       if (sub) entry.agent_id = sub.agent_id;
       put(target.trail, entry);
@@ -202,6 +211,7 @@ export function reduce(state, ev) {
     case "Notification": {
       const entry = { ts, kind: "message", text: clip(ev.message, 300) };
       if (sub) {
+        if (sub.status !== "done") sub.status = "waiting";
         entry.agent_id = sub.agent_id;
         put(sub.trail, entry);
         break;

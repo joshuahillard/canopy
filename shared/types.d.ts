@@ -1,4 +1,5 @@
 export type SessionStatus = "working" | "idle" | "waiting" | "ended" | "stale";
+export interface Tokens { input: number; output: number; cacheRead: number; cacheWrite: number }
 
 export interface Trail {
   ts: string;
@@ -19,6 +20,8 @@ export interface CurrentTool {
 }
 
 export interface Subagent {
+  model: string | null;
+  tokens: Tokens;
   agent_id: string;
   agent_type: string | null;
   /** agent_id of the dispatching subagent for crew, else the session key. */
@@ -29,7 +32,7 @@ export interface Subagent {
   reason: string | null;
   started: string;
   ended: string | null;
-  status: "working" | "done";
+  status: "working" | "waiting" | "done";
   current_tool: CurrentTool | null;
   tool_count: number;
   last_message: string | null;
@@ -53,6 +56,10 @@ export interface Session {
   cwd: string | null;
   project: string | null;
   model: string | null;
+  tokens: Tokens;
+  git_branch?: string | null;
+  /** Actual main-session result cost, when supplied by the session engine. */
+  costUsd?: number;
   permission_mode: string | null;
   source: string | null;
   started: string;
@@ -88,6 +95,8 @@ export interface HookEvent {
   cwd?: string;
   permission_mode?: string;
   model?: string;
+  git_branch?: string;
+  usage?: { input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number };
   source?: string;
   reason?: string;
   prompt?: string;

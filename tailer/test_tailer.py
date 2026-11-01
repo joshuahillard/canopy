@@ -5,6 +5,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import uuid
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -43,7 +44,7 @@ def text(t):
 
 class TailerTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="tailer-scratch-")
+        self.tmp = os.path.join(tempfile.gettempdir(), "canopy-area2-scratch", "tailer-" + uuid.uuid4().hex)
         self.root = os.path.join(self.tmp, "projects")
         os.makedirs(os.path.join(self.root, "proj"))
         self.state = os.path.join(self.tmp, "state.json")
@@ -114,8 +115,36 @@ class TailerTest(unittest.TestCase):
                     + line([{"type": "thinking", "thinking": "hm"}])
                     + line([{"type": "tool_use", "name": "Bash"}, text("x" * 3000)]))
         self.run_once()
+        self.assertEqual(len(self.posts), 2)
+        self.assertEqual(self.posts[0][1]["text"], "")
+        self.assertEqual(len(self.posts[1][1]["text"]), 2000)
+
+    def test_usage_is_posted_once_for_multiple_text_blocks(self):
+        self.run_once()
+        usage = {"input_tokens": 123, "output_tokens": 45,
+                 "cache_read_input_tokens": 600, "cache_creation_input_tokens": 70}
+        self.append("proj/s1.jsonl", line([], gitBranch="canopy-v1", message={
+            "content": [text("one"), text("two")], "model": "claude-opus-5-5", "usage": usage}))
+        self.run_once()
         self.assertEqual(len(self.posts), 1)
-        self.assertEqual(len(self.posts[0][1]["text"]), 2000)
+        ev = self.posts[0][1]
+        self.assertEqual(ev["text"], "one\ntwo")
+        self.assertEqual(ev["usage"], usage)
+        self.assertEqual(ev["model"], "claude-opus-5-5")
+        self.assertEqual(ev["git_branch"], "canopy-v1")
+
+    def test_tool_only_subagent_line_preserves_usage(self):
+        self.append("proj/parent1.jsonl", line([text("old")]))
+        self.run_once()
+        self.append("proj/parent1/subagents/agent-kid.jsonl", line([], message={
+            "content": [{"type": "tool_use", "name": "Read"}],
+            "model": "claude-haiku-5-5", "usage": {"output_tokens": 12}}))
+        self.run_once()
+        ev = self.posts[0][1]
+        self.assertEqual(ev["agent_id"], "kid")
+        self.assertEqual(ev["text"], "")
+        self.assertEqual(ev["usage"], {"input_tokens": 0, "output_tokens": 12,
+                                     "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0})
 
     def test_baseline_inside_partial_line_still_posts_completed_record(self):
         full = line([text("split")])

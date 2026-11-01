@@ -75,27 +75,28 @@ def build_events(line, path, root):
     if parent and not agent_id:
         stem = os.path.splitext(os.path.basename(path))[0]
         agent_id = stem[6:] if stem.startswith("agent-") else stem
-    events = []
-    for block in content:
-        if not isinstance(block, dict) or block.get("type") != "text":
-            continue
-        text = block.get("text")
-        if not isinstance(text, str) or not text:
-            continue
-        ev = {
-            "hook_event_name": "AssistantText",
-            "session_id": session_id,
-            "transcript_path": path,
-            "text": text[:MAX_TEXT],
-        }
-        if obj.get("cwd"):
-            ev["cwd"] = obj["cwd"]
-        if agent_id:
-            ev["agent_id"] = agent_id
-        if obj.get("timestamp"):
-            ev["ts_source"] = obj["timestamp"]
-        events.append(ev)
-    return events
+    text = "\n".join(block["text"] for block in content
+                     if isinstance(block, dict) and block.get("type") == "text"
+                     and isinstance(block.get("text"), str))
+    usage = msg.get("usage") if isinstance(msg.get("usage"), dict) else {}
+    ev = {
+        "hook_event_name": "AssistantText",
+        "session_id": session_id,
+        "transcript_path": path,
+        "text": text[:MAX_TEXT],
+        "model": msg.get("model"),
+        "usage": {key: usage.get(key, 0) for key in (
+            "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")},
+    }
+    if obj.get("cwd"):
+        ev["cwd"] = obj["cwd"]
+    if agent_id:
+        ev["agent_id"] = agent_id
+    if obj.get("timestamp"):
+        ev["ts_source"] = obj["timestamp"]
+    if obj.get("gitBranch"):
+        ev["git_branch"] = obj["gitBranch"]
+    return [ev]
 
 
 def post(url, ev, verbose):

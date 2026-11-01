@@ -240,3 +240,39 @@ test("crew dispatched by a foreman parents to the foreman", () => {
   assert.equal(ses.subagents.f1.parent, "H:w");
   assert.equal(ses.subagents.c1.parent, "f1");
 });
+
+test('assistant usage accumulates once on its owner and tracks the latest model', () => {
+  let state = run([
+    ev('AssistantText', { model: 'claude-opus-5-5', git_branch: 'canopy-v1', usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 300, cache_creation_input_tokens: 40 } }),
+    ev('AssistantText', { agent_id: 'kid', model: 'claude-haiku-5-5', usage: { input_tokens: 7, output_tokens: 8 } }),
+  ]);
+  const before = JSON.stringify(state);
+  const next = reduce(state, ev('AssistantText', { model: 'claude-sonnet-5-5', text: 'done', usage: { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 } }));
+  assert.equal(JSON.stringify(state), before);
+  const session = next.sessions['H:w'];
+  assert.deepEqual(session.tokens, { input: 101, output: 22, cacheRead: 303, cacheWrite: 44 });
+  assert.equal(session.model, 'claude-sonnet-5-5');
+  assert.equal(session.git_branch, 'canopy-v1');
+  assert.deepEqual(session.subagents.kid.tokens, { input: 7, output: 8, cacheRead: 0, cacheWrite: 0 });
+  assert.equal(session.subagents.kid.model, 'claude-haiku-5-5');
+  assert.equal(session.trail.length, 1);
+  assert.equal(session.subagents.kid.trail.length, 0);
+});
+
+test('missing and invalid usage keeps totals finite and preserves model', () => {
+  const session = run([
+    ev('AssistantText', { model: 'claude-opus-5-5', usage: { input_tokens: 10 } }),
+    ev('AssistantText', { usage: { input_tokens: -3, output_tokens: '9', cache_read_input_tokens: Infinity, cache_creation_input_tokens: NaN } }),
+    ev('AssistantText', { text: 'legacy line' }),
+  ]).sessions['H:w'];
+  assert.deepEqual(session.tokens, { input: 10, output: 0, cacheRead: 0, cacheWrite: 0 });
+  assert.equal(session.model, 'claude-opus-5-5');
+});
+
+test('workers can wait and resume without changing the session status', () => {
+  const state = run([ev('SubagentStart', { agent_id: 'kid' }), ev('Notification', { agent_id: 'kid', message: 'Waiting for permission' })]);
+  assert.equal(state.sessions['H:w'].subagents.kid.status, 'waiting');
+  assert.equal(state.sessions['H:w'].status, 'idle');
+  const next = reduce(state, ev('PreToolUse', { agent_id: 'kid', tool_name: 'Read' }));
+  assert.equal(next.sessions['H:w'].subagents.kid.status, 'working');
+});

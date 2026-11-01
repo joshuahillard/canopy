@@ -1,52 +1,28 @@
-import type { KeyboardEvent } from 'react';
+import { useEffect, useState } from 'react';
 import type { Session } from './shared';
-import { Flow } from './Flow';
-import { MachineBadge, StatusBadge } from './StatusBadge';
-import { Panel } from './ui';
+import { Flow, elapsed, formatTokens, tokenCount } from './Flow';
+import { costOf } from './prices';
+import { useLiveSessions, useSession } from './useSession';
 
-function elapsed(from: string): string {
-  const m = Math.max(0, Math.floor((Date.now() - Date.parse(from)) / 60000));
-  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
-}
-
-export function FlowPanel({ session, compact, selected, onSelect, onOpen }: {
-  session: Session;
-  compact?: boolean;
-  selected?: boolean;
-  onSelect?: (key: string) => void;
-  onOpen?: (key: string) => void;
-}) {
-  const ask = session.ask ?? 'No ask yet';
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === 'Enter') onOpen?.(session.key);
-    else if (e.key === ' ') {
-      e.preventDefault();
-      onSelect?.(session.key);
-    }
-  };
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-pressed={!!selected}
-      aria-label={`${session.project ?? 'unknown'} session, ${session.status}`}
-      className="min-w-0 cursor-pointer rounded-lg"
-      style={{ outline: selected ? '1px solid var(--accent-text)' : undefined }}
-      onClick={() => onSelect?.(session.key)}
-      onDoubleClick={() => onOpen?.(session.key)}
-      onKeyDown={onKeyDown}
-    >
-      <Panel glass padded={false} className={compact ? 'p-2.5' : 'p-4'}>
-        <div className={`flex min-w-0 items-center gap-3 ${compact ? 'mb-1.5 text-xs' : 'mb-3 text-sm'}`}>
-          <MachineBadge host={session.host} />
-          <span className="shrink-0 font-medium text-text">{session.project ?? 'unknown'}</span>
-          <StatusBadge status={session.status} size="sm" />
-          <span className="min-w-0 flex-1 truncate text-text-2" title={session.ask ?? undefined}>{ask}</span>
-          <span className="shrink-0 tabular-nums text-text-3">{elapsed(session.started)}</span>
-        </div>
-        <Flow session={session} compact={compact} />
-      </Panel>
+export function FlowPanel({ session }: { session: Session }) {
+  const [now, setNow] = useState(Date.now);
+  const { sessions } = useLiveSessions();
+  const managed = sessions.find(s => s.claudeSessionId === session.session_id && s.host === session.host);
+  const live = useSession(managed?.id ?? null);
+  const results = live.items.filter(item => item.kind === 'result');
+  const measuredCosts = results.filter(item => item.costUsd !== undefined);
+  const actualCost = measuredCosts.length ? measuredCosts.reduce((sum, item) => sum + item.costUsd!, 0) : session.costUsd;
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
+  const workers = Object.values(session.subagents);
+  const tokens = [session, ...workers].reduce((n, worker) => n + tokenCount(worker), 0);
+  const cost = (actualCost ?? costOf(session.model, session.tokens)) + workers.reduce((n, worker) => n + costOf(worker.model, worker.tokens), 0);
+  return <section aria-label="Canopy" className="flex h-full min-h-0 flex-col">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-xs text-text-2 tabular-nums" aria-label="Chat totals">
+      <span>{workers.length + 1} {workers.length ? 'workers' : 'worker'}</span>
+      <span title="Input plus output tokens">{formatTokens(tokens)} tokens</span>
+      <span title="Estimated API cost. Uses each worker's latest model, 5-minute cache writes and Haiku's short-prompt rate. Session-engine cost is used when available.">{actualCost === undefined || workers.length > 0 ? '~' : ''}${cost.toFixed(2)}</span>
+      <span>{elapsed(session, now)}</span>
     </div>
-  );
+    <div className="min-h-0 flex-1"><Flow session={session} /></div>
+  </section>;
 }
