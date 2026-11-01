@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { GlassOverlay } from './ui/GlassOverlay';
 import type { Session } from './shared';
+import { cleanTitle } from './sessions';
+import { statusColor, type Status } from './StatusBadge';
 
 interface Item {
   sessionKey: string;
@@ -9,30 +11,31 @@ interface Item {
   title: string;
   sub: string;
   hay: string;
-  waiting: boolean;
+  status?: Status;
 }
 
 function buildItems(sessions: Session[] | Record<string, Session>): Item[] {
   const list = Array.isArray(sessions) ? sessions : Object.values(sessions ?? {});
+  const sorted = [...list].sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen));
   const items: Item[] = [];
-  for (const s of list) {
-    const st = s.status as string;
-    const project = s.project ?? s.cwd ?? s.session_id;
+  for (const s of sorted) {
+    const folder = s.cwd?.split(/[\/]/).filter(Boolean).pop() ?? s.project ?? 'unknown';
+    const title = cleanTitle(s.ask);
     items.push({
       sessionKey: s.key,
-      title: s.ask ?? project,
-      sub: `${project}  ${s.host}`,
-      hay: [project, s.host, s.ask, s.model, s.cwd].filter(Boolean).join(' ').toLowerCase(),
-      waiting: st === 'waiting' || st === 'idle',
+      title,
+      sub: `${folder}  ${s.host}`,
+      hay: [title, folder, s.project, s.host, s.ask, s.model, s.cwd].filter(Boolean).join(' ').toLowerCase(),
+      status: s.status as Status,
     });
     for (const a of Object.values(s.subagents ?? {})) {
+      const reason = a.reason ?? a.description ?? a.agent_type ?? a.agent_id;
       items.push({
         sessionKey: s.key,
         subagentId: a.agent_id,
-        title: a.reason ?? a.description ?? a.agent_type ?? a.agent_id,
-        sub: `${project}  ${s.host}  subagent`,
-        hay: [project, s.host, a.reason, a.description, a.agent_type, s.ask].filter(Boolean).join(' ').toLowerCase(),
-        waiting: false,
+        title: reason,
+        sub: `${folder}  ${s.host}  subagent`,
+        hay: [folder, s.host, a.reason, a.description, a.agent_type, s.ask].filter(Boolean).join(' ').toLowerCase(),
       });
     }
   }
@@ -136,8 +139,14 @@ export function Palette({
             className={`min-h-[30px] cursor-pointer rounded-[var(--radius-s)] px-3 py-1.5 ${i === idx ? 'bg-hover' : ''}`}
           >
             <div className="flex items-center gap-2 text-[14px] text-text">
+              {it.status && (
+                <span
+                  className="h-1.5 w-1.5 shrink-0 rounded-full"
+                  style={{ background: statusColor(it.status) }}
+                  aria-hidden
+                />
+              )}
               <span className="truncate">{it.title}</span>
-              {it.waiting && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--amber)' }} title="Waiting" />}
             </div>
             <div className="truncate text-[12px] text-text-3">{it.sub}</div>
           </li>
