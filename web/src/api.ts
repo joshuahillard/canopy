@@ -195,6 +195,10 @@ export async function archiveSession(id: string): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockArchive(id);
   await http('POST', `${sid(id)}/archive`, {});
 }
+export async function unarchiveSession(id: string): Promise<void> {
+  if (MOCK_SESSIONS) return;
+  await http('POST', `${sid(id)}/unarchive`, {});
+}
 export async function deleteSession(id: string): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockDelete(id);
   await http('DELETE', sid(id));

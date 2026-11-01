@@ -244,6 +244,10 @@ test("rename, archive, delete and bad input", async () => {
     assert.equal(a.status, 200);
     assert.equal(a.body.archived, true);
     assert.equal(a.body.status, "stopped");
+    const u = await call("POST", `/api/sessions/${id}/unarchive`);
+    assert.equal(u.status, 200);
+    assert.equal(u.body.archived, false);
+    await call("POST", `/api/sessions/${id}/archive`);
 
     assert.equal((await call("POST", "/api/sessions", { cwd: path.join(t.cwd, "missing"), prompt: "x" })).status, 400);
     assert.equal((await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "   " })).status, 400);

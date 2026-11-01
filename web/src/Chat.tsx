@@ -136,8 +136,8 @@ function ToolSteps({ steps }: { steps: Step[] }) {
   const label = groupLabel(steps);
   const failed = steps.filter((s) => s.isError).length;
   return <Settle className="my-1">
-    <details className="group border-b border-border text-[13px]">
-      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-3 rounded-[var(--radius-s)] py-2 text-text hover:bg-hover [&::-webkit-details-marker]:hidden" title={label}>
+    <details className="group text-[13px] text-text-2">
+      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-3 rounded-[var(--radius-s)] px-2 py-1.5 text-text-2 hover:bg-hover hover:text-text [&::-webkit-details-marker]:hidden" title={label}>
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {failed > 0 && <span className="shrink-0 text-stale">{failed} failed</span>}
         {steps.some((s) => s.output === null) && <span className="text-text-2">Working</span>}
@@ -350,7 +350,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
           if (row.kind === 'tools') return <ToolSteps key={row.key} steps={row.steps} />;
           if (row.kind === 'dispatch') return <DispatchLine key={row.key} row={row} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
-          return <Settle key={row.key} className={`flex ${row.mine ? 'justify-end' : 'justify-start'} ${row.mine && row !== rows[0] ? 'mt-8 border-t border-border pt-6' : 'my-5'}`}>
+          return <Settle key={row.key} className={`flex ${row.mine ? 'justify-end' : 'justify-start'} ${row.mine && row !== rows[0] ? 'mt-10 mb-5' : 'my-4'}`}>
             <div aria-live={row.mine ? undefined : 'off'} className={row.mine ? 'max-w-[85%] whitespace-pre-wrap break-words rounded-[var(--radius-s)] bg-raised px-3 py-2 text-sm text-text' : 'min-w-0 w-full text-sm text-text'}>
               <span className="sr-only">{row.mine ? 'You: ' : 'Assistant: '}</span>
               {row.mine ? row.text : <Markdown text={row.text} />}

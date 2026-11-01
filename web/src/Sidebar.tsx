@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ChevronRight, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Plus, Search, Settings } from 'lucide-react';
+import { Archive, ChevronRight, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
 import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
 import { cleanTitle, fmtElapsed } from './sessions';
-import { archiveSession, deleteSession, liveKey, renameSession } from './api';
+import { archiveSession, deleteSession, liveKey, renameSession, unarchiveSession } from './api';
 import type { LiveSessionInfo, LiveStatus } from './api';
 import { useLiveSessions, useTitles } from './useSession';
 
@@ -17,7 +17,7 @@ export { NewSession as NewSessionDialog } from './NewSession';
 interface Row {
   key: string; title: string; host: string; project: string; cwd: string;
   model: string | null; branch: string | null; tool: CurrentTool | null;
-  status: SessionStatus; last: number; since: number; live?: LiveSessionInfo;
+  status: SessionStatus; last: number; since: number; live?: LiveSessionInfo; archived?: boolean;
 }
 
 const LIVE_STATUS: Record<LiveStatus, SessionStatus> = {
@@ -40,7 +40,6 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
     if (s.session_id) byClaudeId.set(s.session_id, s.key);
   }
   for (const live of lives) {
-    if (live.archived) continue;
     const hookKey = live.claudeSessionId ? byClaudeId.get(live.claudeSessionId) : undefined;
     const hook = hookKey ? rows.get(hookKey) : undefined;
     const key = hook?.key ?? liveKey(live.id);
@@ -57,6 +56,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       last: Math.max(Date.parse(live.updated), hook?.last ?? 0),
       since: hook?.since ?? Date.parse(live.updated),
       live,
+      archived: live.archived,
     });
   }
   return [...rows.values()].sort((a, b) => b.last - a.last);
@@ -100,6 +100,7 @@ const DEFAULT_PROJECTS: Project[] = [
 ];
 const PROJECTS_KEY = 'canopy.projects';
 const FOLDERS_KEY = 'canopy.folders';
+const ARCHIVED_KEY = 'canopy.archived';
 const FOLDER_OF_KEY = 'canopy.folderOf';
 const readJson = <T,>(key: string, fallback: T): T => {
   try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback; } catch { return fallback; }
@@ -141,7 +142,7 @@ function menuKeys(ref: React.RefObject<HTMLElement | null>, close: () => void) {
 interface ChatFolder { id: string; name: string; open: boolean }
 
 function Menu(p: {
-  live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string;
+  live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
   onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; refresh: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -163,7 +164,7 @@ function Menu(p: {
       ))}
       {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
       {!p.folders.length && <span className="block px-2 py-1 text-[12px] text-text-3">Make a folder to sort chats</span>}
-      {live && <button type="button" role="menuitem" className={itemCls} onClick={() => run(() => archiveSession(live.id))}>Archive</button>}
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? 'Unarchive' : 'Archive'}</button>
       {live && (
         <button
           type="button"
@@ -246,16 +247,28 @@ export function Sidebar(p: {
 
   useEffect(() => { localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders)); }, [folders]);
   useEffect(() => { localStorage.setItem(FOLDER_OF_KEY, JSON.stringify(folderOf)); }, [folderOf]);
-  const rows = useMemo(() => mergeLive(p.state, lives, titles), [p.state, lives, titles]);
+  const [archivedKeys, setArchivedKeys] = useState<Record<string, true>>(() => readJson(ARCHIVED_KEY, {}));
+  useEffect(() => { localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedKeys)); }, [archivedKeys]);
+  const all = useMemo(() => mergeLive(p.state, lives, titles).map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys]);
+  const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
+  const archived = useMemo(() => all.filter((r) => r.archived), [all]);
+  const setArchived = (r: Row, on: boolean) => {
+    setArchivedKeys((m) => {
+      const next = { ...m };
+      if (on) next[r.key] = true; else delete next[r.key];
+      return next;
+    });
+    if (r.live && r.live.archived !== on) (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id)).catch((e) => console.error(e)).finally(refresh);
+  };
   const working = rows.filter((r) => r.status === 'working');
   const waiting = rows.filter((r) => r.status === 'waiting');
   const project = projects.find((x) => x.id === filter);
-  const scoped = filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : rows;
+  const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : rows;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''}`.toLowerCase().includes(q)) : scoped;
   }, [scoped, query]);
-  const heading = filter === 'inbox' ? 'Inbox' : project?.name ?? 'All chats';
+  const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : project?.name ?? 'All chats';
 
   const rowVariants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
 
@@ -301,7 +314,7 @@ export function Sidebar(p: {
     />
   );
 
-  const grouped = !query.trim() && filter !== 'inbox';
+  const grouped = !query.trim() && filter !== 'inbox' && filter !== 'archived';
   const loose = grouped ? shown.filter((r) => !folders.some((f) => f.id === folderOf[r.key])) : shown;
   const moveChat = (key: string, id: string | null) => {
     if (!key) return;
@@ -417,6 +430,8 @@ export function Sidebar(p: {
             folders={folders}
             folderId={folderOf[r.key]}
             onMove={(id) => moveChat(r.key, id)}
+            archived={!!r.archived}
+            onArchive={(on) => setArchived(r, on)}
             refresh={refresh}
             onClose={closeMenu}
             onRename={() => {
@@ -447,6 +462,11 @@ export function Sidebar(p: {
             <Inbox size={16} />
             Inbox
             <Count n={waiting.length} tone="var(--waiting)" />
+          </button>
+          <button type="button" data-nav aria-pressed={filter === 'archived'} onClick={() => setFilter('archived')} className={`${navCls} ${filter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}`}>
+            <Archive size={16} />
+            Archived
+            <Count n={archived.length} />
           </button>
         </div>
 
@@ -569,7 +589,7 @@ export function Sidebar(p: {
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
           {shown.length === 0 && (
-            <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'inbox' ? 'Nothing is waiting on you.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
+            <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
           {grouped && folders.map((f) => {
             const inside = shown.filter((r) => folderOf[r.key] === f.id);

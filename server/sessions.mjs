@@ -313,6 +313,13 @@ export function createSessionManager({ dir, command, env } = {}) {
       return view(s);
     },
 
+    unarchive(id) {
+      const s = need(id);
+      s.meta.archived = false;
+      save(s);
+      return view(s);
+    },
+
     remove(id) {
       const s = need(id);
       halt(s, true);
