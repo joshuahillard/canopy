@@ -16,6 +16,7 @@ import { useAgentSounds } from './sound';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
+import { MODELS } from './models';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 const NAV_KEY = 'canopy.nav';
@@ -83,6 +84,11 @@ function App() {
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
+    ...MODELS.map((m) => ({
+      id: `model-${m.id}`,
+      label: `${settings.sessions.model === m.id ? 'Default model is' : 'Set default model to'} ${m.label}`,
+      run: () => updateSettings({ sessions: { ...settings.sessions, model: m.id } }),
+    })),
   ];
 
   const clock = MOCK || !live ? t : wall;
