@@ -1,5 +1,5 @@
-/* app shell: sidebar | center (home or chat) | canopy panel */
-.aw-app { display: grid; grid-template-columns: 280px minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
+/* app shell: nav | chat tiles | center (home or chat) | canopy panel */
+.aw-app { display: grid; grid-template-columns: 232px 312px minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
 .aw-center { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 .aw-panel { min-height: 0; overflow: hidden; background: var(--surface); }
 .aw-panel-inner { width: 400px; height: 100%; }

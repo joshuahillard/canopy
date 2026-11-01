@@ -98,6 +98,7 @@ function App() {
     <div className="aw-app">
       <Sidebar state={state} now={clock} activeKey={home ? null : active} home={home} onHome={goHome}
         onOpen={setActive} onNewChat={newChat} onSettings={openSettings}
+        onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
         footer={<StatusStrip connected={connected} clock={clock} />} />
       <div className="aw-center">
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
