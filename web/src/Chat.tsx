@@ -491,7 +491,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
     row.focus({ preventScroll: true });
   }, [dispatchTarget, visibleCount, rows, reduced]);
-  useMessageJump({ sessionKey: session?.key, rows, loading, scroller, reduced, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
+  useMessageJump({ sessionKey: session?.key, rows, loading: loading || handle.loadingEarlier, scroller, reduced, hasEarlier: !!liveId && handle.hasEarlier, loadEarlier: handle.loadEarlier, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
   const visible = usePageVisible();
   useEffect(() => {
     if (!visible) return;

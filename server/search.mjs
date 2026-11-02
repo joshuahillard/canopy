@@ -14,21 +14,22 @@ const textOf = (e) => {
 
 function snippetOf(text, term) {
   // Table pipes, headings and emphasis marks read as noise in a one-line preview.
-  const flat = text.replace(/-{3,}|[`*_#>|]+/g, " ").replace(/\s+/g, " ").trim();
-  const at = Math.max(0, flat.toLowerCase().indexOf(term));
+  const flat = text.replace(/-{3,}|[`*#>|]+/g, " ").replace(/\s+/g, " ").trim();
+  const found = flat.toLowerCase().indexOf(term);
+  const at = Math.max(0, found);
   const start = Math.max(0, Math.min(at - 60, flat.length - 160));
   const end = Math.min(flat.length, start + 160);
   const pre = start > 0 ? "…" : "";
   const snippet = pre + flat.slice(start, end) + (end < flat.length ? "…" : "");
   const from = pre.length + at - start;
-  return { snippet, match: [from, from + term.length] };
+  return { snippet, match: found < 0 ? [0, 0] : [from, from + term.length] };
 }
 
 export function searchEvents(events, q, { limit = 40, perChat = 5, titles = {} } = {}) {
   const terms = String(q ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length || terms.every(t => t.length < 2)) return { q, chats: [], total: 0 };
   const chats = new Map();
-  const prevAssistant = new Map();
+  const turnReplies = new Map();
   for (const e of events) {
     const key = `${e.host}:${e.session_id}`;
     let chat = chats.get(key);
@@ -40,15 +41,15 @@ export function searchEvents(events, q, { limit = 40, perChat = 5, titles = {} }
     const t = textOf(e);
     if (!t) continue;
     const trimmed = t.text.trim();
-    if (e.event === "AssistantText") prevAssistant.set(key, trimmed);
-    else if (e.event === "Stop" && prevAssistant.get(key) === trimmed) continue;
+    if (e.event === "UserPromptSubmit" && !e.agent_id) turnReplies.set(key, []);
+    // A Stop repeats a longer or shorter copy of a reply from the same turn.
+    const replies = turnReplies.get(key) ?? [];
+    if (e.event === "AssistantText" && !e.agent_id) { replies.push(trimmed); turnReplies.set(key, replies); }
+    else if (e.event === "Stop" && replies.some(x => x.startsWith(trimmed) || trimmed.startsWith(x))) continue;
     const lower = t.text.toLowerCase();
     if (!terms.every(term => lower.includes(term)) || chat.seen.has(trimmed)) continue;
     chat.seen.add(trimmed);
     const preview = snippetOf(t.text, terms[0]);
-    // A Stop often repeats a longer or shorter copy of the reply; the same preview means the same message.
-    if (chat.seen.has(`preview:${preview.snippet}`)) continue;
-    chat.seen.add(`preview:${preview.snippet}`);
     const hit = { ts: e.ts, kind: t.kind };
     if (e.agent_id) hit.agent_id = e.agent_id;
     if (e.agent_type) hit.agent_type = e.agent_type;

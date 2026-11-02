@@ -8,7 +8,7 @@ export async function searchTranscripts(q: string, signal?: AbortSignal): Promis
   return res.json();
 }
 
-export interface JumpTarget { sessionKey: string; ts: string; q: string }
+export interface JumpTarget { sessionKey: string; ts: string; q: string; agentId?: string }
 export const JUMP_EVENT = 'canopy:jump-message';
 let pending: JumpTarget | null = null;
 
@@ -31,6 +31,5 @@ export function pickRow<T extends { ts?: string; text: string }>(rows: T[], targ
   const at = Date.parse(target.ts);
   const distance = (row: T) => Math.abs((Date.parse(row.ts ?? '') || 0) - at);
   const matching = rows.filter((row) => terms.every((t) => row.text.toLowerCase().includes(t)));
-  const pool = matching.length ? matching : rows;
-  return pool.reduce<T | undefined>((best, row) => (!best || distance(row) < distance(best) ? row : best), undefined);
+  return matching.reduce<T | undefined>((best, row) => (!best || distance(row) < distance(best) ? row : best), undefined);
 }

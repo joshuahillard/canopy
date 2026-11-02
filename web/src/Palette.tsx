@@ -132,7 +132,7 @@ export function Palette({
       onPick(r.item.sessionKey, r.item.subagentId);
       onClose();
     } else if (r.hit) {
-      requestJump({ sessionKey: r.hit.chat.key, ts: r.hit.hit.ts, q: found?.q ?? q });
+      requestJump({ sessionKey: r.hit.chat.key, ts: r.hit.hit.ts, q: found?.q ?? q, agentId: r.hit.hit.agent_id });
       onPick(r.hit.chat.key);
       onClose();
     }
@@ -141,7 +141,7 @@ export function Palette({
   const onKey = (ev: React.KeyboardEvent) => {
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
-      setIdx((i) => Math.min(rows.length - 1, i + 1));
+      setIdx((i) => Math.max(0, Math.min(rows.length - 1, i + 1)));
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
       setIdx((i) => Math.max(0, i - 1));

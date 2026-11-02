@@ -55,3 +55,15 @@ test("repeated text in one chat counts once and snippets drop markdown marks", (
   assert.equal(r.chats[0].hits[0].snippet, "Obsidian link");
   assert.deepEqual(r.chats[0].hits[0].match, [0, 8]);
 });
+
+test("Stop that extends a reply from the same turn is skipped; identifiers keep underscores", () => {
+  const events = [
+    ev("01", "UserPromptSubmit", { prompt: "go" }),
+    ev("02", "AssistantText", { text: "Fixed foo_bar in the loader" }),
+    ev("03", "Stop", { last_assistant_message: "Fixed foo_bar in the loader. Tests pass." }),
+  ];
+  const r = searchEvents(events, "foo_bar");
+  assert.equal(r.total, 1);
+  const h = r.chats[0].hits[0];
+  assert.equal(h.snippet.slice(...h.match), "foo_bar");
+});
