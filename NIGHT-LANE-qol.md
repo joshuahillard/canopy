@@ -204,3 +204,10 @@ READY fc716ef Old chat re-review fixes (picks survive live events and repeat pic
 - Next session: bug fixes only. Run another legibility pass at 1712 x 1000 on the chat header icon buttons and the bulk bar, which have icons and no text labels.
 
 READY f496251 Legibility at Josh's window: wider palette that shows why a row matched, shortcut sheet and saved prompts at their real widths, undimmed notification rows, review fixes (also closes Grok on deb7e81..fc716ef)
+
+### Fresh session 4, 10:57: legibility of icon-only controls (freeze on)
+1. canopy-night is still 971cfa3, already merged; nothing to merge.
+2. Screenshot the chat header icon buttons, the bulk bar and other icon-only QoL controls at 1712 x 1000 dark; read each.
+3. Give icon-only controls a visible word where there is room, tooltips and accessible names everywhere; keep 32 px targets.
+4. Codex and Grok on the diff; fix confirmed findings.
+5. Full checks, e2e qol, commit, push, READY line.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ClipboardCopy, Download, FileText, Share } from 'lucide-react';
-import { IconButton } from '../ui';
+import { Button } from '../ui';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { chatMarkdown, chatSummary, fileName, type ExportMeta, type ExportRow } from './exportChat';
 
@@ -60,7 +60,7 @@ export function ExportMenu({ data, hidden = false, waiting = false }: { data: ()
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
   };
   return <div className={waiting ? 'relative invisible' : 'relative'} hidden={hidden}>
-    <div ref={button}><IconButton icon={Share} label="Share or export chat" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} /></div>
+    <div ref={button}><Button variant="ghost" icon={Share} aria-label="Share or export chat" title="Share or export chat" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><span className="aw-hdr-label">Share</span></Button></div>
     {open && <div ref={ref} role="menu" aria-label="Share or export" onKeyDown={onKey} className="glass absolute right-0 top-9 z-30 w-max min-w-60 rounded-[8px] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => void run('summary')}><ClipboardCopy size={14} aria-hidden />Copy summary for a teammate</button>
       <button type="button" role="menuitem" className={itemCls} onClick={() => void run('markdown')}><FileText size={14} aria-hidden />Copy as markdown</button>

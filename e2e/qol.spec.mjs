@@ -191,6 +191,18 @@ test('files changed lists the edit as a diff', async ({ page }) => {
   await expect(dialog.locator('.aw-diff-add')).toContainText('three');
 });
 
+test('header Files and Share and every bulk action show a word, not just an icon', async ({ page }) => {
+  await openChat(page, A);
+  await expect(page.getByRole('button', { name: 'Files changed' })).toHaveText('Files');
+  await expect(page.getByRole('button', { name: 'Share or export chat' })).toHaveText('Share');
+  await page.locator(`[data-chat="${A}"]`).click({ modifiers: ['Control'] });
+  await page.locator(`[data-chat="${B}"]`).click({ modifiers: ['Control'] });
+  const bar = page.getByRole('toolbar', { name: '2 chats selected' });
+  for (const word of ['Star', 'Pin', 'Tag', 'Mark read', 'Archive', 'Clear']) await expect(bar.getByRole('button', { name: word })).toContainText(word);
+  await bar.getByRole('button', { name: 'Star' }).click();
+  await expect(bar.getByRole('button', { name: 'Unstar' })).toBeVisible();
+});
+
 test('Ctrl+F finds words across the chat', async ({ page }) => {
   await openChat(page, A);
   await page.locator('main').click({ position: { x: 40, y: 200 } });
