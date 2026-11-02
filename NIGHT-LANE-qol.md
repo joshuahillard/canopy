@@ -76,3 +76,6 @@ READY 13fbd95 Unread markers, message links, find in chat, palette commands, bud
 - Persona pass 3: 16 complaints; fixed the 6 in this lane. For the lead: at 768 px Home clips "Hand...", "Quieter than last h..." and the rail label "Machine"; three chats share the title "Night lane slice run" with only the repo tag to tell them apart.
 
 READY 14bb8c4 Budget, draft and turn-key fixes from Codex, persona pass 3 fixes
+- Slice 15: @ file mentions in the chat composer and New chat box. GET /api/files lists files only for folders a chat already runs in (404 for any other folder, checked with C:\Windows). Codex: 5 findings, all fixed in 5aef590, including two P1s: git now runs with core.fsmonitor and core.untrackedCache off so a repo's config cannot start a command, and the fallback walk is async with budgets so a huge tree cannot stall the server.
+
+READY 5aef590 @ file mentions with server-side folder allow list and safe git listing
