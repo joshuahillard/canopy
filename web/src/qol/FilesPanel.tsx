@@ -91,10 +91,10 @@ export function FilesPanel({ open, onClose, host, sessionId, title }: { open: bo
                 {f.created && <FilePlus2 size={12} aria-hidden className="shrink-0 text-[var(--done)]" />}
                 <span className="truncate">{base(f.path)}</span>
                 {f.created && <span className="shrink-0 text-[11px] text-[var(--done)]">new</span>}
-                {f.edits.some((e) => e.truncated) && <span className="shrink-0 text-[11px] text-text-3" title="Some edits were saved only in part">partial</span>}
+                {f.edits.some((e) => e.truncated) && <span className="shrink-0 text-[11px] text-text-2" title="Some edits were saved only in part">partial</span>}
                 {f.counted && <span className="ml-auto shrink-0 text-[11.5px] tabular-nums"><span className="text-[var(--done)]">+{f.added}</span> <span className="text-stale">-{f.removed}</span></span>}
               </span>
-              <span className="truncate text-[11.5px] text-text-3">{dir(f.path)}</span>
+              <span className="truncate text-[11.5px] text-text-2">{dir(f.path)}</span>
             </button>
           </li>)}
           {!shown.length && <li className="px-2.5 py-2 text-[12.5px] text-text-3">No file matches.</li>}

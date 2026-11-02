@@ -137,13 +137,16 @@ export function Settings({ open, onClose, settings, onChange, section: requested
   return (
     <GlassOverlay open={open} onClose={onClose} labelledBy="settings-title" className="st-shell">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={still ? { duration: 0.01 } : leafFade} className="flex h-full w-full">
-        <div className="st-rail" role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onKey}>
+        <div className="st-rail">
           <h2 id="settings-title" className="px-2 pb-3 text-[15px] font-semibold text-text">Settings</h2>
+          {/* A tablist may only hold tabs, so the heading sits outside it; display: contents keeps the rail layout. */}
+          <div role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onKey} className="contents">
           {SECTIONS.map(({ id, label, icon: Icon }, i) => (
             <button key={id} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`st-tab-${id}`} aria-selected={section === id} aria-controls="st-panel" tabIndex={section === id ? 0 : -1} className="st-tab" onClick={() => setSection(id)}>
               <Icon size={16} />{label}
             </button>
           ))}
+          </div>
         </div>
         <div className="st-body" role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${section}`}>
           <div className="flex items-center justify-between">

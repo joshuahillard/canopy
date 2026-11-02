@@ -6,7 +6,7 @@ import { allTags, getMarks, normTag, setMark, STARRED_FILTER, TAG_FILTER, tagHue
 const itemCls = 'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 
 /** Pin, star and tag entries for a chat's action menu. */
-export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; onClose: () => void; onTags: () => void }) {
+export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; onClose: (refocus?: boolean) => void; onTags: () => void }) {
   const mark = useChatMarks()[chatKey] ?? {};
   return <>
     <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); setMark(chatKey, { pinned: !mark.pinned }); }}>
@@ -15,7 +15,8 @@ export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; o
     <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); setMark(chatKey, { starred: !mark.starred }); }}>
       <Star size={14} aria-hidden />{mark.starred ? 'Remove star' : 'Star'}
     </button>
-    <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); onTags(); }}>
+    {/* No refocus here: the tag editor takes focus, and a late refocus would pull it out of the tag box. */}
+    <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(false); onTags(); }}>
       <Tag size={14} aria-hidden />{mark.tags?.length ? 'Edit tags' : 'Add tags'}
     </button>
   </>;
