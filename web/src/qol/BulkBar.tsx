@@ -69,14 +69,15 @@ export function BulkBar({ keys, lastOf, onArchive, onClear }: { keys: string[]; 
       ? <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={(e) => { e.preventDefault(); addTag(); }}>
         <Hash size={13} aria-hidden className="shrink-0 text-text-3" />
         <input autoFocus value={tag} onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setTagging(false); } }}
-          aria-label="Tag for the selected chats" placeholder="tag name" className="min-w-0 flex-1 bg-transparent text-[12.5px] text-text outline-none placeholder:text-text-3" />
+          aria-label={`Tag to add to ${keys.length} chats`} placeholder={`Tag for ${keys.length} chats`} className="min-w-0 flex-1 bg-transparent text-[12.5px] text-text outline-none placeholder:text-text-3" />
+        <button type="submit" className={btn}>Add</button>
       </form>
       : <>
-        <button type="button" className={btn} onClick={() => toggle('starred')}><Star size={13} aria-hidden />Star</button>
-        <button type="button" className={btn} onClick={() => toggle('pinned')}><Pin size={13} aria-hidden />Pin</button>
-        <button type="button" className={btn} onClick={() => setTagging(true)}><Hash size={13} aria-hidden />Tag</button>
-        <button type="button" className={btn} onClick={() => { markAllSeen(Object.fromEntries(keys.map((k) => [k, lastOf(k)]))); onClear(); }}><CheckCheck size={13} aria-hidden />Read</button>
-        <button type="button" className={btn} onClick={() => { onArchive(keys); onClear(); }}><Archive size={13} aria-hidden />Archive</button>
+        <button type="button" className={btn} aria-label="Star" title="Star" onClick={() => toggle('starred')}><Star size={14} aria-hidden /></button>
+        <button type="button" className={btn} aria-label="Pin" title="Pin" onClick={() => toggle('pinned')}><Pin size={14} aria-hidden /></button>
+        <button type="button" className={btn} aria-label="Tag" title="Tag" onClick={() => setTagging(true)}><Hash size={14} aria-hidden /></button>
+        <button type="button" className={btn} aria-label="Mark read" title="Mark read" onClick={() => { markAllSeen(Object.fromEntries(keys.map((k) => [k, lastOf(k)]))); onClear(); }}><CheckCheck size={14} aria-hidden /></button>
+        <button type="button" className={btn} aria-label="Archive" title="Archive" onClick={() => { onArchive(keys); onClear(); }}><Archive size={14} aria-hidden /></button>
       </>}
     <button type="button" className={`${btn} ml-auto`} aria-label="Clear selection" onClick={onClear}><X size={13} aria-hidden /></button>
   </div>;

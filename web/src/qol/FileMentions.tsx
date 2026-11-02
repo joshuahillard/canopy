@@ -50,7 +50,7 @@ export function useFileMentions(text: string, setText: (t: string) => void, text
   };
   const optionId = (i: number) => `${listId}-file-${i}`;
   const menu = open ? <div className="glass absolute bottom-full left-0 right-0 z-30 mb-2 rounded-[10px] p-1" onMouseDown={(e) => e.preventDefault()}>
-    <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-text-3">Files in this folder</div>
+    <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-text-3">Files in this folder · Enter inserts the path</div>
     <ul id={listId} role="listbox" aria-label="Files" className="max-h-64 overflow-y-auto">
       {files.map((f, i) => {
         const slash = f.lastIndexOf('/');
