@@ -31,10 +31,11 @@ export function searchEvents(events, q, { limit = 40, perChat = 5, titles = {} }
   const chats = new Map();
   const turnReplies = new Map();
   for (const e of events) {
+    if (!e || typeof e.ts !== "string") continue;
     const key = `${e.host}:${e.session_id}`;
     let chat = chats.get(key);
     if (!chat) {
-      chat = { key, host: e.host, session_id: e.session_id, cwd: e.cwd, title: null, first: null, last: "", count: 0, strong: 0, all: [], seen: new Set() };
+      chat = { key, host: e.host, session_id: e.session_id, cwd: typeof e.cwd === "string" ? e.cwd : null, title: null, first: null, last: "", count: 0, strong: 0, all: [], seen: new Set() };
       chats.set(key, chat);
     }
     if (e.event === "UserPromptSubmit" && chat.first === null && typeof e.prompt === "string" && !e.agent_id && !e.prompt.trim().startsWith("<")) chat.first = e.prompt.replace(/\s+/g, " ").trim().slice(0, 80);
@@ -45,7 +46,8 @@ export function searchEvents(events, q, { limit = 40, perChat = 5, titles = {} }
     // A Stop repeats a longer or shorter copy of a reply from the same turn.
     const replies = turnReplies.get(key) ?? [];
     if (e.event === "AssistantText" && !e.agent_id) { replies.push(trimmed); turnReplies.set(key, replies); }
-    else if (e.event === "Stop" && replies.some(x => x.startsWith(trimmed) || trimmed.startsWith(x))) continue;
+    // Replies are capped at 2,000 characters, so a longer Stop can hold words its reply lost; skip it only when the reply already matched.
+    else if (e.event === "Stop" && replies.some(x => (x.startsWith(trimmed) || trimmed.startsWith(x)) && terms.every(term => x.toLowerCase().includes(term)))) continue;
     const lower = t.text.toLowerCase();
     if (!terms.every(term => lower.includes(term)) || chat.seen.has(trimmed)) continue;
     chat.seen.add(trimmed);

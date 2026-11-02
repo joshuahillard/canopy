@@ -119,6 +119,7 @@ export function Palette({
   }, [found, shown, q, sessions]);
 
   useEffect(() => setIdx(0), [q]);
+  useEffect(() => setIdx((i) => Math.max(0, Math.min(i, rows.length - 1))), [rows.length]);
   useEffect(() => {
     document.getElementById(`palette-opt-${idx}`)?.scrollIntoView({ block: 'nearest' });
   }, [idx]);
@@ -176,7 +177,7 @@ export function Palette({
         {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">{searching ? 'Searching messages…' : 'Nothing matches this search.'}</li>}
         {rows.map((r, i) => {
           const it = r.item;
-          const key = r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
+          const key = r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}/${i}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
           const group = groupOf(r);
           const heading = i === 0 || groupOf(rows[i - 1]) !== group;
           const statusRow = !!r.cmd?.status;

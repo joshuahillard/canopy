@@ -56,6 +56,9 @@ export function useMessageJump({ sessionKey, rows, loading, scroller, onReveal, 
       return;
     }
     const messages = rows.filter((r): r is MessageLike & { text: string } => r.kind === 'message' && typeof r.text === 'string');
+    // A hit older than everything loaded lives in earlier history; page back before matching a repeat of the words.
+    const earliest = messages.find((m) => m.ts)?.ts;
+    if (hasEarlier && earliest && Date.parse(earliest) > Date.parse(target.ts)) { void loadEarlier(); return; }
     const row = pickRow(messages, target);
     if (!row && hasEarlier) { void loadEarlier(); return; }
     setTarget(null);

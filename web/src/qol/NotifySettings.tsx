@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Segmented } from '../ui';
 import { Button } from '../ui';
 import { Hint, Row, Switch } from '../settings/ui';
@@ -11,6 +11,13 @@ const BLOCKED = 'The browser blocks notifications for this site. Allow them in t
 export function NotifySettings({ sound, onSound }: { sound: boolean; onSound: (on: boolean) => void }) {
   const p = useNotify();
   const [perm, setPerm] = useState<Permission>(permission);
+  // The browser's site settings can change permission while this panel is open.
+  useEffect(() => {
+    const check = () => setPerm(permission());
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => { window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
+  }, []);
   const blocked = perm === 'denied' || perm === 'unsupported';
   const turnOn = async (on: boolean) => {
     if (!on) { setNotify({ desktop: false }); return; }

@@ -333,7 +333,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     }
     if (pathname === "/api/search") {
       if (!eventIndex) await writeChain;
-      return json(res, 200, searchEvents(allEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: titler?.titles() ?? {} }));
+      try { return json(res, 200, searchEvents(allEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: titler?.titles() ?? {} })); }
+      catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/lessons") {
       let text = "";

@@ -67,3 +67,15 @@ test("Stop that extends a reply from the same turn is skipped; identifiers keep 
   const h = r.chats[0].hits[0];
   assert.equal(h.snippet.slice(...h.match), "foo_bar");
 });
+
+test("a Stop longer than its capped reply still matches words only it holds", () => {
+  const capped = "x".repeat(10) + " start";
+  const events = [
+    ev("01", "UserPromptSubmit", { prompt: "go" }),
+    ev("02", "AssistantText", { text: capped }),
+    ev("03", "Stop", { last_assistant_message: capped + " tailword" }),
+    { host: "h", session_id: "s1", ts: 5, event: "AssistantText", text: "tailword bad ts" },
+  ];
+  assert.equal(searchEvents(events, "tailword").total, 1);
+  assert.equal(searchEvents(events, "start").total, 1);
+});
