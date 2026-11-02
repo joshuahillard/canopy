@@ -17,8 +17,9 @@ function preset(specs: Spec[]): DashboardItem[] {
 }
 
 export const PRESETS: Record<string, () => DashboardItem[]> = {
+  // The headline already says how many agents work and what waits on you, so Overview starts with cost and tokens.
   Overview: () => preset([
-    ['agentsWorking'], ['waitingOnYou'], ['costToday'], ['tokensToday'],
+    ['costToday', 2], ['tokensToday', 2],
     ['liveStrip'], ['usageGraph'],
     ['costByDay'], ['models'],
     ['month'], ['cache'],

@@ -34,7 +34,7 @@ test('normalize keeps saved order, drops unknown ids and bad ranges, appends new
 
 test('normalize falls back to the default layout on junk', () => {
   assert.equal(normalize('nope').length, WIDGET_IDS.length);
-  assert.equal(normalize(null)[0].id, 'agentsWorking');
+  assert.equal(normalize(null)[0].id, 'costToday');
 });
 
 test('normalize keeps tall only when true', () => {
