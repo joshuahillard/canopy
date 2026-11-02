@@ -29,7 +29,7 @@ export const toolCss = `
 .dt-card-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dt-card-name { font-size: 13px; line-height: 18px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-card-desc { font-size: 11px; line-height: 15px; color: var(--text-2); }
-.dt-card-add { align-self: center; height: 26px; padding: 0 10px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); cursor: pointer; white-space: nowrap; }
+.dt-card-add { align-self: center; height: 32px; padding: 0 10px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); cursor: pointer; white-space: nowrap; }
 .dt-card-add:hover { background: var(--hover); }
 .dt-card-add:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .dt-gallery-empty { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-3); }
