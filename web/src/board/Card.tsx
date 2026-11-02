@@ -130,7 +130,7 @@ export function Card(p: CardProps) {
       onDoubleClick={p.onEditStart}
     >
       <div className="bd-card-row">
-        <button type="button" className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-label={card.checked ? 'Mark not done' : 'Mark done'} aria-pressed={card.checked}
+        <button type="button" className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-label={card.checked ? `Mark ${label} not done` : `Mark ${label} done`} aria-pressed={card.checked}
           onClick={(e) => { e.stopPropagation(); p.onToggle(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
           <Check size={10} strokeWidth={3} aria-hidden />
         </button>
@@ -164,7 +164,7 @@ export function Card(p: CardProps) {
         </div>
         {p.moves.length > 0 && <ActionMenu label={`Card actions for ${label}`} className="bd-card-more" trigger={<MoreHorizontal size={13} aria-hidden />}
           entries={p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove }))} />}
-        <button type="button" className="bd-card-x nk-icon-btn" aria-label="Delete card" title="Delete card"
+        <button type="button" className="bd-card-x nk-icon-btn" aria-label={`Delete ${label}`} title="Delete card"
           onClick={(e) => { e.stopPropagation(); p.onDelete(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
           <Trash2 size={13} aria-hidden />
         </button>

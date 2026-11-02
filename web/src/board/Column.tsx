@@ -24,6 +24,7 @@ export interface ColumnProps {
   columnDropBefore: boolean;
   columnDropAfter: boolean;
   onOpenChat: (key: string) => void;
+  onTagClick: (tag: string) => void;
   onRename: (title: string) => void;
   onToggleComplete: () => void;
   onDelete: () => void;
@@ -134,7 +135,7 @@ export function Column(p: ColumnProps) {
           <Card card={c} state={p.state} vault={p.vault} listTitle={list.title}
             position={`${list.title}, ${i + 1} of ${shown.length}`}
             grabbed={grabbedId === c.id} editing={editingId === c.id}
-            onOpenChat={p.onOpenChat}
+            onOpenChat={p.onOpenChat} onTagClick={p.onTagClick}
             onEditStart={() => p.onEditStart(c.id)} onEditEnd={(t) => p.onEditEnd(c.id, t)}
             moves={p.moveTargets.map((t) => ({ title: t.title, onMove: () => p.onMoveCard(c.id, t.id) }))}
             onToggle={() => p.onToggleCard(c.id)} onDelete={() => p.onDeleteCard(c.id)}

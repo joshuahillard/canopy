@@ -18,7 +18,7 @@ test.describe.configure({ mode: 'serial' });
 
 const boardText = [
   '---', 'title: E2E Board', 'aliases: [E2E Board]', 'kanban-plugin: basic', '---', '',
-  '## Backlog', '', '- [ ] First card', '- [ ] Second card · [[Team Notes]]', '', '',
+  '## Backlog', '', '- [ ] First card', '- [ ] Second card · [[Team Notes]]', '- [ ] Tagged card #docs @{2030-01-15}', '', '',
   '## Done', '', '**Complete**', '- [x] Shipped', '', '',
   '%% kanban:settings', '```', '{"kanban-plugin":"basic","list-collapse":[false,false]}', '```', '%%', '',
 ].join('\r\n');
@@ -57,7 +57,7 @@ test('board page opens from the sidebar and shows the vault board', async ({ pag
   await page.getByRole('button', { name: 'Board' }).first().click();
   await expect(page).toHaveURL(/view=board/);
   await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(3);
 });
 
 test('keyboard move writes the card to the next list in the markdown file', async ({ page }) => {
@@ -90,6 +90,41 @@ test('Escape cancels a card edit without saving', async ({ page }) => {
   await page.waitForTimeout(1000);
   expect(fileText()).not.toContain('Should not save');
   expect(fileText()).toContain('Added from e2e');
+});
+
+test('tags and due dates show as chips and a tag chip filters the board', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Tagged card' });
+  await expect(card.locator('.bd-card-title')).toHaveText('Tagged card');
+  await expect(card.getByLabel(/^Due Jan 15/)).toBeVisible();
+  await card.getByRole('button', { name: 'Tag docs, filter by tag' }).click();
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(3);
+});
+
+test('Escape cancels a keyboard move and leaves the file alone', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const before = fileText();
+  await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem').filter({ hasText: 'Tagged card' })).toHaveCount(1);
+  await page.waitForTimeout(800);
+  expect(fileText()).toBe(before);
+});
+
+test('a save after an Obsidian edit merges both changes', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await expect(page.getByRole('list', { name: 'Backlog' })).toBeVisible();
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Second card', '- [ ] From Obsidian\r\n- [ ] Second card'));
+  await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
+  await page.getByLabel('New card text').fill('Local add');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => fileText().includes('- [ ] Local add') && fileText().includes('- [ ] From Obsidian')).toBe(true);
+  await expect(page.getByRole('listitem').filter({ hasText: 'From Obsidian' })).toHaveCount(1);
+  await expect(page.getByRole('status').filter({ hasText: 'Merged your edits' })).toBeVisible();
 });
 
 test('settings shows the linked vault', async ({ page }) => {
