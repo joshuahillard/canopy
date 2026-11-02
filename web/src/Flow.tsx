@@ -27,7 +27,7 @@ export function runsOn(worker: Worker): { label: string; title: string } {
   const type = 'agent_type' in worker ? worker.agent_type : null;
   const cli = type ? WRAPPERS[type] : undefined;
   if (!cli) return { label: shortModel(worker.model), title: worker.model ?? '' };
-  const id = ('prompt' in worker ? worker.prompt : null)?.match(/^Model:\s*([\w.\-\[\]]+)/m)?.[1];
+  const id = ('prompt' in worker ? worker.prompt : null)?.match(/^Model:\s*([\w.\-\[\]]+)/m)?.[1]?.replace(/\.+$/, '');
   const model = id ? modelInfo(id)?.label ?? id : cli;
   return { label: model, title: `${cli} CLI${id ? ` on ${id}` : ''}, launched by a ${shortModel(worker.model)} wrapper` };
 }
