@@ -973,34 +973,65 @@ test('a card with a real due date and a bad date token shows both chips, names b
   fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
 });
 
-test('at Josh\'s 1712 px window the board reads at a glance: 14 px titles, nothing under 12 px or faded, and card menus are solid', async ({ page }) => {
+test('at Josh\'s 1712 px window the board reads at a glance: 14 px titles, nothing under 12 px or faded on the board, drawer, menu or toast, and menus are solid', async ({ page }) => {
   const legible = 'Canopy/Boards/Legible Board.md';
   const abs = path.join(dir, 'vault', legible);
   fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Alpha #docs @{2030-01-15}', '- [ ] Bravo', '', '', '## Done', '', '**Complete**', '- [x] Shipped', '', ''].join('\n'));
+  // Every visible text node and ::before label under the given roots, with its size and the product of its ancestors' opacity.
+  const scan = (sel) => page.evaluate((s) => {
+    const out = [];
+    const fade = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
+    for (const root of document.querySelectorAll(s)) {
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n; (n = w.nextNode());) {
+        const el = n.parentElement; if (!n.textContent.trim() || !el.getClientRects().length) continue;
+        out.push({ t: n.textContent.trim(), size: parseFloat(getComputedStyle(el).fontSize), o: fade(el) });
+      }
+      for (const el of root.querySelectorAll('input, textarea, select, *')) {
+        const b = getComputedStyle(el, '::before');
+        if (b.content && b.content !== 'none' && b.content !== '""' && el.getClientRects().length) out.push({ t: `${el.className}::before`, size: parseFloat(b.fontSize), o: fade(el) * +b.opacity });
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.getClientRects().length) out.push({ t: `${el.tagName} field`, size: parseFloat(getComputedStyle(el).fontSize), o: fade(el) });
+      }
+    }
+    return out;
+  }, sel);
+  const legibleText = (items) => {
+    expect(items.filter((x) => x.size < 12)).toEqual([]);
+    expect(items.filter((x) => x.o < 0.99)).toEqual([]);
+  };
   try {
     await page.setViewportSize({ width: 1712, height: 1000 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(legible)}`);
     const alpha = page.locator('[data-card-id]').filter({ hasText: 'Alpha' });
     await expect(page.locator('[data-card-id]').filter({ hasText: 'Shipped' })).toBeVisible();
-    const text = await page.locator('.bd-page').evaluate((root) => {
-      const out = [];
-      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      for (let n; (n = w.nextNode());) {
-        const el = n.parentElement; if (!n.textContent.trim() || !el.getClientRects().length) continue;
-        let o = 1; for (let e = el; e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
-        out.push({ t: n.textContent.trim(), size: parseFloat(getComputedStyle(el).fontSize), o });
-      }
-      return out;
-    });
-    expect(text.filter((x) => x.size < 12)).toEqual([]);
-    expect(text.filter((x) => x.o < 1)).toEqual([]);
-    for (const t of ['Alpha', 'Shipped']) expect(text.find((x) => x.t === t).size).toBeGreaterThanOrEqual(14);
+    const board = await scan('.bd-page');
+    legibleText(board);
+    for (const t of ['Alpha', 'Shipped', 'Next', 'Done']) expect(board.find((x) => x.t === t).size).toBeGreaterThanOrEqual(14);
+    for (const t of ['docs', 'Jan 15, 2030']) expect(board.find((x) => x.t === t).size).toBeGreaterThanOrEqual(12.5);
+
+    await alpha.click();
+    const dialog = page.getByRole('dialog', { name: /Card details/ });
+    await expect(dialog).toBeVisible();
+    await expect.poll(async () => (await scan('[role="dialog"]')).every((x) => x.o >= 0.99)).toBe(true);
+    const drawer = await scan('[role="dialog"]');
+    legibleText(drawer);
+    // Title, description, list and due date fields at 14 px; only the tag chip's own input stays chip-sized.
+    expect(drawer.filter((x) => / field$/.test(x.t) && x.size >= 14).length).toBeGreaterThanOrEqual(4);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+
     await alpha.hover();
     await page.getByRole('button', { name: /^Card actions for Alpha/ }).click();
-    const bg = await page.getByRole('menu').evaluate((m) => getComputedStyle(m).backgroundColor);
-    expect(bg).toMatch(/^rgb\(/); // no alpha: card text never shows through the menu
-    await page.keyboard.press('Escape');
+    const menu = page.getByRole('menu');
+    await expect.poll(() => menu.evaluate((m) => { let o = 1; for (let e = m; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; })).toBeGreaterThanOrEqual(0.99);
+    expect(await menu.evaluate((m) => getComputedStyle(m).backgroundColor)).toMatch(/^rgb\(/); // no alpha: card text never shows through
+    legibleText(await scan('[role="menu"]'));
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
+    const toast = page.locator('.bd-notice');
+    await expect(toast).toContainText('Archived');
+    await expect.poll(async () => (await scan('.bd-notice')).every((x) => x.o >= 0.99)).toBe(true);
+    legibleText(await scan('.bd-notice'));
   } finally {
     fs.rmSync(abs, { force: true });
   }
