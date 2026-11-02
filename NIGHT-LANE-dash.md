@@ -127,3 +127,5 @@ Post-freeze check (04:12): merged canopy-night 33e3746 (lead merged dash dae0b5c
 Post-freeze check (04:46): merged canopy-night b879265 (lead slice 6d, which edited Home.tsx and dashCss.ts). Server 181/181, web 157/157, all e2e 47/47, axe 0 on Home and edit mode, no widget overflow at 1440 or 768, Everything layout read at 1600. No dashboard regressions.
 
 Post-freeze check (05:18): merged canopy-night f9786e7, no dashboard files changed. Server 181/181, web unit all pass, e2e all pass (see counts above in this run).
+
+Post-freeze check (05:50): merged canopy-night bc90811 (lead changed the model table cost column to No price for unpriced models, homeParts and UsageWidgets small edits). Server 188/188, web 165/165, all e2e 67/67, axe 0, model table read at 1600.
