@@ -85,7 +85,7 @@ export function RecentChats({ chats, now, onOpen }: { chats: RecentChat[]; now: 
     <ul className="hm-list">
       {chats.map((c) => (
         <li key={c.key}>
-          <button type="button" className="hm-row" onClick={() => onOpen(c.key)} aria-label={`${c.title}, ${c.status}, ${c.host}`}>
+          <button type="button" className="hm-row" onClick={() => onOpen(c.key)}>
             <i className="hm-dot" style={{ background: STATUS_COLOR[c.status] ?? 'var(--idle)' }} aria-hidden />
             <span className="hm-row-main">
               <span className="hm-row-title">{c.title}</span>

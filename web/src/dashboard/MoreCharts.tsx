@@ -200,8 +200,8 @@ export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: stri
         return (
           <li key={r.id} className="dm-chat">
             {onOpen && r.openable
-              ? <button type="button" className="dm-chat-row dm-chat-btn" onClick={() => onOpen(r.id)} aria-label={`Open ${aria}`}>{body}</button>
-              : <div className="dm-chat-row" aria-label={aria}>{body}</div>}
+              ? <button type="button" className="dm-chat-row dm-chat-btn" onClick={() => onOpen(r.id)} title={`Open ${aria}`}>{body}</button>
+              : <div className="dm-chat-row" title={aria}>{body}</div>}
           </li>
         );
       })}

@@ -92,7 +92,7 @@ export function DashboardWidget({
             ))}
             {onTall && TALL_WIDGETS.has(item.id) && (
               <button type="button" className={item.tall ? 'hm-dash-pill is-on' : 'hm-dash-pill'} aria-pressed={Boolean(item.tall)}
-                aria-label={`${label}: show more rows`} title="Show twice as many rows" onClick={() => onTall(!item.tall)}>Tall</button>
+                aria-label={`Tall ${label}`} title="Show twice as many rows" onClick={() => onTall(!item.tall)}>Tall</button>
             )}
           </div>
           <button type="button" className="hm-dash-remove" aria-label={`Remove ${label} from dashboard`} onClick={(e) => {

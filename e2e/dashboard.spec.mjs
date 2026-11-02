@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../server/server.mjs';
+import AxeBuilder from '../web/node_modules/@axe-core/playwright/dist/index.mjs';
 
 let dir, server, base;
 test.describe.configure({ mode: 'serial' });
@@ -107,8 +108,8 @@ test('edit mode resizes, makes a list Tall, removes and re-adds a widget, and sa
   await page.getByRole('button', { name: 'Edit dashboard' }).click();
   await page.getByRole('button', { name: 'By model size Large' }).click();
   await expect(page.locator('[data-widget="models"]')).toHaveAttribute('data-size', '3');
-  await page.getByRole('button', { name: 'Busiest folders: show more rows' }).click();
-  await expect(page.getByRole('button', { name: 'Busiest folders: show more rows' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Tall Busiest folders' }).click();
+  await expect(page.getByRole('button', { name: 'Tall Busiest folders' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Remove Tools agents use from dashboard' }).click();
   await expect(page.locator('[data-widget="tools"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Add Tools agents use' }).click();
@@ -161,6 +162,15 @@ test('a repo day opens its commit list and Escape returns to the graph', async (
   await expect(list.locator('.dg-commit').first()).toBeVisible();
   await list.getByRole('button', { name: 'Close' }).click();
   await expect(list).toHaveCount(0);
+});
+
+test('dashboard and edit mode have no serious or critical axe violations', async ({ page }) => {
+  await open(page);
+  const scan = async () => (await new AxeBuilder({ page }).include('.hm-page').analyze()).violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
+  expect(await scan()).toEqual([]);
+  await page.getByRole('button', { name: 'Edit dashboard' }).click();
+  expect(await scan()).toEqual([]);
 });
 
 test('a machine with no agent history says so', async ({ page }) => {
