@@ -89,12 +89,12 @@ export function LayoutPicker({ names, active, custom, editing, onPick, onSaveAs,
           {names.map((n) => <option key={n} value={n}>{n}</option>)}
         </select>
       </label>
-      {editing && <button type="button" onClick={() => setNaming('')}>Save as new</button>}
-      {editing && custom && <button type="button" onClick={() => onDelete(active)}>Delete layout</button>}
+      {editing && <button type="button" className="dg-layout-action" onClick={() => setNaming('')}>Save as new</button>}
+      {editing && custom && <button type="button" className="dg-layout-action" onClick={() => onDelete(active)}>Delete layout</button>}
       {editing && (
-        <button type="button" title="Copies this layout as text you can send a teammate" onClick={() => void copy()}>{copied ?? 'Copy layout'}</button>
+        <button type="button" className="dg-layout-action" title="Copies this layout as text you can send a teammate" onClick={() => void copy()}>{copied ?? 'Copy layout'}</button>
       )}
-      {editing && <button type="button" onClick={() => { clearTimeout(timer.current); setCopied(null); setNote(null); setPasting(''); }}>Paste layout</button>}
+      {editing && <button type="button" className="dg-layout-action" onClick={() => { clearTimeout(timer.current); setCopied(null); setNote(null); setPasting(''); }}>Paste layout</button>}
     </span>
   );
 }

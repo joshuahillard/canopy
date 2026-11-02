@@ -379,7 +379,7 @@ export function Home(props: HomeProps) {
   const headerActions = dash.editing ? (
     <div className="hm-dash-actions">
       {picker}
-      <button type="button" onClick={dash.reset}>Reset</button>
+      <button type="button" className="dg-layout-action" onClick={dash.reset}>Reset</button>
       <button type="button" className="hm-dash-primary" onClick={() => dash.setEditing(false)}>Done</button>
     </div>
   ) : (
