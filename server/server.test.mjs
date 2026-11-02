@@ -285,3 +285,36 @@ test("dashboard modules return 503 while missing and recover when available", as
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("security: rebinding hosts, browser hooks, cross-site calls, bad paths and page headers", async () => {
+  const http = await import("node:http");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const dist = fs.mkdtempSync(path.join(os.tmpdir(), "aw-dist-"));
+  fs.writeFileSync(path.join(dist, "index.html"), "<script>var a=1</script><script type=module src=/app.js></script>");
+  const server = createServer({ dataDir: dir, distDir: dist });
+  const port = await listen(server);
+  const req = (method, p, headers = {}, body) => new Promise((resolve) => {
+    const q = http.request({ host: "127.0.0.1", port, method, path: p, headers }, (r) => { r.resume(); r.on("end", () => resolve(r)); });
+    if (body) q.write(body);
+    q.end();
+  });
+  try {
+    const evil = { host: `evil.example:${port}`, origin: `http://evil.example:${port}`, "content-type": "application/json" };
+    assert.equal((await req("POST", "/api/sessions", evil, JSON.stringify({ cwd: dir, prompt: "x" }))).statusCode, 403);
+    assert.equal((await req("GET", "/api/state", { host: `evil.example:${port}` })).statusCode, 403);
+    assert.equal((await req("GET", "/api/state", { host: `localhost:${port}` })).statusCode, 200);
+    assert.equal((await req("POST", "/hooks/Stop", { origin: "https://evil.example", "content-type": "text/plain" }, "{}")).statusCode, 403);
+    assert.equal((await req("POST", "/hooks/Stop", { "sec-fetch-site": "cross-site" }, "{}")).statusCode, 403);
+    assert.equal((await req("GET", "/api/events", { "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors" })).statusCode, 403);
+    assert.equal((await req("GET", "/", { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" })).statusCode, 200);
+    assert.equal((await req("GET", "/%E0%A4%A")).statusCode, 400);
+    assert.equal((await req("GET", "/healthz")).statusCode, 200);
+    const page = await req("GET", "/");
+    assert.equal(page.headers["x-frame-options"], "DENY");
+    const csp = page.headers["content-security-policy"];
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.equal(csp.match(/'sha256-/g).length, 1);
+  } finally {
+    await close(server);
+  }
+});

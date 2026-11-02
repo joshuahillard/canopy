@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
@@ -19,7 +20,7 @@ import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
 import { createVault } from "./vault.mjs"; // board lane
-import { configPathFor, createSetup, detect, detectHooks } from "./setup.mjs"; // slice 5
+import { configPathFor, createSetup, detect, detectHooks, localName } from "./setup.mjs"; // slice 5
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -36,6 +37,29 @@ const crossSite = (req) => {
   if (!req.headers.origin) return false;
   try { return new URL(req.headers.origin).host !== req.headers.host; } catch { return true; }
 };
+
+const hostOf = (h = "") => { try { return new URL(`http://${h}`).hostname.toLowerCase().replace(/^\[|\]$/g, ""); } catch { return ""; } };
+
+// Fetch metadata: the browser says a page on another site started this request.
+const fromBrowserElsewhere = (req) => req.headers["sec-fetch-site"] === "cross-site";
+
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
+  "referrer-policy": "no-referrer",
+  "cross-origin-resource-policy": "same-origin",
+};
+
+// Inline scripts in a page are allowed by hash, so no other inline script can run.
+export function cspFor(html) {
+  const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map((m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`);
+  return [
+    "default-src 'self'", `script-src 'self' ${hashes.join(" ")}`.trim(), "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self' ws: wss:",
+    "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+  ].join("; ");
+}
 
 const dayFile = (dir, d = new Date()) => path.join(dir, d.toISOString().slice(0, 10) + ".jsonl");
 const clipJson = (v, max) => {
@@ -68,6 +92,18 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   allow ??= (addr) => {
     const ip = normIp(addr);
     return ip === "127.0.0.1" || ip === "::1" || setup.get().machines.some((m) => m.ip && normIp(m.ip) === ip);
+  };
+  // DNS rebinding defense: answer only to names that mean this computer or a configured machine.
+  let ownAddrs = { at: 0, set: new Set() };
+  const knownHost = (req) => {
+    const h = hostOf(req.headers.host);
+    if (!h) return false;
+    if (h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "::1" || h === localName().toLowerCase()) return true;
+    if (setup.get().machines.some((m) => m.name.toLowerCase() === h || (m.ip && normIp(m.ip).toLowerCase() === h))) return true;
+    if (Date.now() - ownAddrs.at > 30_000) {
+      ownAddrs = { at: Date.now(), set: new Set(Object.values(os.networkInterfaces()).flat().map((a) => a.address.toLowerCase())) };
+    }
+    return ownAddrs.set.has(h);
   };
   const started = Date.now();
   let state = emptyState();
@@ -182,14 +218,17 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end("<!doctype html><title>Agent Watch</title><p>Agent Watch server is running. Build the web app to see the board.</p>");
     }
-    let file = path.join(distDir, decodeURIComponent(pathname));
-    if (!file.startsWith(distDir)) { res.writeHead(403); return res.end(); }
+    let file;
+    try { file = path.join(distDir, decodeURIComponent(pathname)); } catch { res.writeHead(400); return res.end(); }
+    const rel = path.relative(distDir, file);
+    if (rel.startsWith("..") || path.isAbsolute(rel)) { res.writeHead(403); return res.end(); }
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(distDir, "index.html");
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404); return res.end(); }
       const ext = path.extname(file);
       const hashed = /-[A-Z0-9]{8}\.js$/.test(file);
       const headers = { "content-type": MIME[ext] ?? "application/octet-stream", "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache", vary: "Accept-Encoding" };
+      if (ext === ".html") headers["content-security-policy"] = cspFor(buf.toString("utf8"));
       if (/^\.(js|css|html|svg|json)$/.test(ext) && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "")) {
         const stat = fs.statSync(file);
         let hit = gzipCache.get(file);
@@ -279,16 +318,32 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   }
 
   const server = http.createServer(async (req, res) => {
+    try { await handleRequest(req, res); } catch {
+      if (!res.headersSent) res.writeHead(500);
+      res.end();
+    }
+  });
+
+  async function handleRequest(req, res) {
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const remote = req.socket.remoteAddress ?? "";
-    if (!allow(remote)) { res.writeHead(403); return res.end(); }
+    if (!allow(remote) || !knownHost(req)) { res.writeHead(403); return res.end(); }
     const url = new URL(req.url, "http://x");
     const { pathname } = url;
+    // Another site may link to the app, but may not call the API, hooks or sockets from its pages.
+    if (fromBrowserElsewhere(req) && (req.headers["sec-fetch-mode"] !== "navigate" || /^\/(api|hooks|ws)\//.test(pathname))) { res.writeHead(403); return res.end(); }
 
     if (req.method === "POST" && pathname.startsWith("/hooks/")) {
+      // Hooks come from curl on a configured machine; a browser always adds Origin or Sec-Fetch-Site.
+      if (req.headers.origin || req.headers["sec-fetch-site"]) { res.writeHead(403); return res.end(); }
       let event;
       try { event = decodeURIComponent(pathname.slice(7)); } catch { res.writeHead(400); return res.end(); }
       const chunks = [];
-      req.on("data", (c) => chunks.push(c));
+      let size = 0;
+      req.on("data", (c) => {
+        if ((size += c.length) > 16_000_000) { res.writeHead(413); res.end(); req.destroy(); return; }
+        chunks.push(c);
+      });
       req.on("end", () => {
         res.writeHead(200, { "content-length": "0" });
         res.end();
@@ -464,7 +519,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return;
     }
     serveStatic(req, res, pathname);
-  });
+  }
 
   // shared markStale uses a fixed 30 min threshold; shift "now" to emulate a custom one
   const staleShiftMs = staleAfterMs === undefined ? 0 : 30 * 60 * 1000 - staleAfterMs;
@@ -484,8 +539,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   usageTimer.unref();
 
   server.on("upgrade", (req, socket) => {
-    if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty });
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
+    if (!knownHost(req) || fromBrowserElsewhere(req)) return deny("403 Forbidden");
+    if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty });
     if (!allow(req.socket.remoteAddress ?? "") || crossSite(req)) return deny("403 Forbidden");
     const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
     let id = null;
