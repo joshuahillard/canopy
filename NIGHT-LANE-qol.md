@@ -90,3 +90,6 @@ READY f3d730e Palette chat commands, Up to recall, Grok fixes for slices 12 to 1
 - Slice 17: While you were away card. After 5 minutes or more in the background it lists chats whose activity moved and that now wait, finished or ended, plus agents that returned; each opens its chat. Codex: 2 findings, both fixed in c9d747a.
 
 READY c9d747a While you were away card
+- Slice 18: select several chats with Ctrl or Shift click, then star, pin, tag, mark read or archive them from a bar at the bottom of the list; Esc clears. Also fixed a real race found by e2e: Enter in the tag editor right after typing could add nothing. e2e/qol now retries once (other lanes load this PC at night).
+
+READY 34aa677 Multi-select with bulk actions, tag editor Enter race fix
