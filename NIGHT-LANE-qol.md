@@ -72,3 +72,7 @@ READY 1b32d3f Export and copy summary, saved prompts and slash menu, keyboard j/
 - For the lead, layout bug at 1280 px: menu 216 + list 300 + chat minimum 480 + panel 400 = 1396 px, so the grid is wider than the window, the panel ends about 116 px off screen and its resize handle (left = 100% minus 400 px) sits on the chat header buttons. Measured: center column ends at 996 px, splitter at 877 px, Files changed button at 865 to 897 px. Switching the panel to overlay mode when it does not fit fixes the overflow but covers the chat, so I left web/src/layout.tsx alone; shrinking the panel or the chat minimum is a layout call for the lead.
 
 READY 13fbd95 Unread markers, message links, find in chat, palette commands, budget warning, drafts, turn keys, e2e/qol.spec.mjs
+- Codex on 12 and 13: 5 findings, 4 fixed in 15a40db (budget follows the dashboard's edits in the same tab and drops yesterday's warning, drafts flush on leave, Alt+Up and Down stay with text boxes). Not fixed: the budget day uses the browser's date while costToday uses the server's; they match when a teammate runs their own Canopy.
+- Persona pass 3: 16 complaints; fixed the 6 in this lane. For the lead: at 768 px Home clips "Hand...", "Quieter than last h..." and the rail label "Machine"; three chats share the title "Night lane slice run" with only the repo tag to tell them apart.
+
+READY 14bb8c4 Budget, draft and turn-key fixes from Codex, persona pass 3 fixes
