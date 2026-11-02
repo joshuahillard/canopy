@@ -72,6 +72,22 @@ function DayDetail({ day, model, onClose, resolve, onOpen }: { day: UsageDay; mo
   );
 }
 
+const sourcesLine = (u: UsageResponse) => {
+  const parts = u.sources.filter(x => x.files > 0).map(x => `${x.files.toLocaleString()} ${x.engine === 'codex' ? 'Codex session' : 'Claude Code transcript'}${x.files === 1 ? '' : 's'}`);
+  return `Read from ${parts.join(' and ')} on this computer${u.scanning ? ', still scanning' : ''}. Nothing leaves this machine.`;
+};
+
+/** First run on a machine with no agent history yet. */
+function NoSources() {
+  return (
+    <div className="hm-empty dg-pending" style={{ flexDirection: 'column', gap: 6 }}>
+      <b style={{ color: 'var(--text)', fontWeight: 500 }}>No agent history on this computer yet</b>
+      <span>Canopy reads Claude Code transcripts from ~/.claude/projects and Codex sessions from ~/.codex/sessions.</span>
+      <span>Run a chat in either, or point Canopy elsewhere with the CLAUDE_PROJECTS or CODEX_SESSIONS environment variables.</span>
+    </div>
+  );
+}
+
 export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: UsageResponse | null; now: number; resolve: ChatResolver; onOpen: (key: string) => void }) {
   const [metric, setMetric] = useState<'tokens' | 'cost'>('tokens');
   const [picked, setPicked] = useState<string | null>(null);
@@ -112,7 +128,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
         <Seg label="Shade by" value={metric} onChange={setMetric} options={[['tokens', 'Tokens'], ['cost', 'Cost']]} />
       </span>
     }>
-      {days.length === 0 ? <Pending usage={usage} /> : (
+      {days.length === 0 ? (usage && !usage.scanning && usage.sources.every(x => x.files === 0) ? <NoSources /> : <Pending usage={usage} />) : (
         <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, past year. Press Enter or click a day for detail.`} detail={detail}
           onSelect={(day) => setPicked(day === picked ? null : day)}
           summary={
@@ -124,6 +140,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
             </span>
           } />
       )}
+      {usage && usage.sources.some(x => x.files > 0) && <p className="hm-context dg-basis">{sourcesLine(usage)}</p>}
       {picked && byDay.get(picked) && <DayDetail day={byDay.get(picked)!} model={model} onClose={closeDay} resolve={resolve} onOpen={onOpen} />}
     </Panel>
   );
