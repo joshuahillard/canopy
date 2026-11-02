@@ -82,7 +82,7 @@ export function CanopyTree({ session, liveId }: { session: Session; liveId: stri
         <Legend />
       </div>}
     </div>
-    <div role="status" aria-live="polite" title={sentence} className="shrink-0 truncate px-3 py-1.5 text-[13px] leading-[18px] text-text-2">{sentence}</div>
+    <div role="status" aria-live="polite" title={sentence} className="shrink-0 line-clamp-2 min-h-[30px] px-3 py-1.5 text-[13px] leading-[18px] text-text-2">{sentence}</div>
     {view === 'tree'
       ? <>
         <div className="min-h-0 flex-1">
