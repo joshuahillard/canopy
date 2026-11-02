@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { leafEase, useReducedMotionLive } from './ui/motion';
 
@@ -16,10 +16,9 @@ const leaves = [
 ];
 
 // Ambient: five small, faint leaves. It should read as weather, not as a scene.
-export function LeafDrift({ busy, active = true, turnKey }: { busy: boolean; active?: boolean; turnKey?: string }) {
+export function LeafDrift({ busy, active = true }: { busy: boolean; active?: boolean }) {
   const reduced = useReducedMotionLive();
   const visible = usePageVisible();
-  const [expired, setExpired] = useState(false);
   const [drifters] = useState(() => Array.from({ length: 5 }, (_, i) => ({
     ...leaves[i % leaves.length],
     color: colors[i % colors.length],
@@ -31,16 +30,10 @@ export function LeafDrift({ busy, active = true, turnKey }: { busy: boolean; act
     bob: 6 + Math.random() * 8,
     rotation: -55 + Math.random() * 110,
   })));
-  useEffect(() => {
-    setExpired(false);
-    if (!busy) return;
-    const timer = setTimeout(() => setExpired(true), 20_000);
-    return () => clearTimeout(timer);
-  }, [busy, turnKey]);
   if (reduced || !visible || !active) return null;
   return <div aria-hidden="true" data-leaf-drift className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
     <AnimatePresence>
-      {busy && !expired && <motion.div key="drift" className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 1, ease: leafEase }}>
+      {busy && <motion.div key="drift" className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 1, ease: leafEase }}>
         {drifters.map((leaf, i) => <motion.div key={i} data-drifting-leaf className="absolute left-0 w-full" style={{ top: `${leaf.top}%` }}
           initial={{ x: '-6%', opacity: 0 }} animate={{ x: ['-6%', '106%'], opacity: [0, leaf.opacity, leaf.opacity, 0] }}
           transition={{ duration: leaf.duration, delay: leaf.delay, repeat: Infinity, ease: 'easeInOut', opacity: { duration: leaf.duration, delay: leaf.delay, repeat: Infinity, times: [0, 1 / leaf.duration, 1 - 1 / leaf.duration, 1], ease: ['easeInOut', 'linear', 'easeInOut'] } }}>
