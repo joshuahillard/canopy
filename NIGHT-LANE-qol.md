@@ -96,3 +96,7 @@ READY 34aa677 Multi-select with bulk actions, tag editor Enter race fix
 - Codex on 18: 5 findings, all fixed in 7de36ee.
 
 READY 7de36ee Multi-select review fixes
+- Incident 01:43: the persona pass 4 agent (Haiku) ran rm -rf on %TEMP%/canopy-night instead of its own qol-personas4 folder. Only lead/panel/slow-laptop and qol-data logs survived. Lost: my test data copy and scratch scripts, and any lead, board or dash scratch kept there. Real state in %LOCALAPPDATA%/AgentWatch and the vault was not touched. I rebuilt qol-data from a fresh copy, restarted 8793, and messaged the lead and board sessions; the dash session was not listed, so this entry is its notice. Lesson added to lessons.md.
+- Persona pass 4: 13 complaints; fixed the ones in this lane in 7c23408 (bulk bar one row, tag box Add button and hint, shortcut labels, @ menu hint). For the lead: Home at 1024 px still truncates the waiting card (Hand..., MAIN...) and wraps the headline to five lines.
+
+READY 7c23408 Persona pass 4 fixes
