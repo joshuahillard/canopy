@@ -167,3 +167,22 @@ READY 1bdf754 Final: lane work through 5fdc634 plus merges of canopy-night up to
 - Next session: Codex and Grok re-review of 644b195..d8bb153 if wanted; otherwise bug fixes from the newest Sentiment panel that fall in this lane.
 
 READY d8bb153 Old chats open from search and links (da5acab), replay folds events into one state copy so server startup takes 1 s, review fixes for old-chat races
+
+### Fresh session 2, 10:00: re-review of the old-chat work and a header fix (freeze on)
+1. Merged canopy-night 0e52d76 (timeline lanes, board B18), no conflicts.
+2. Codex and Grok re-review of b7791d3..d8bb153 (da5acab, 22b99b3, 644b195, d8bb153), which were not re-reviewed after their fixes; the lead restarts 8790 on 644b195, so the server replay change gets checked first.
+3. Panel 5 medium in this lane: chat header facts run together without separators; add a dot between them.
+4. Fix confirmed findings, full checks, e2e qol, screenshots at 1600, 1024, 768.
+5. Commit, push, READY line.
+
+### Fresh session 2 result, 10:45
+- Merged canopy-night 0e52d76 as 95c131c, no conflicts.
+- Re-review of b7791d3..d8bb153: Codex 3 medium, Grok 1 high and 2 medium (Grok confirmed reduceAll matches per-event reduce). All six confirmed in the code and fixed in deb7e81: an older-chat pick was dropped when any live event arrived (routeRef was replaced by the ?chat= effect; now a navGen count that only navigation changes); a missed ?chat= lookup answering after a newer pick sent you home (the effect now skips while another pick is pending); a resumed old chat lost its history to the live copy (the folded copy wins and catches up from its cursor); a server error read "Chat not found." (pages tried three times, then "Could not load this chat from the server." with Try again); deleted chats came back as message hits; loaded old chats were never freed (open tabs plus ten others kept).
+- Panel 5 medium in this lane: chat header facts now have dot separators; a dot that would start a wrapped line is clipped. Screenshots at 1600, 1024, 768, dark and light: dots in the gaps, no overflow, 0 page errors; the Try again banner read on screen.
+- Codex on deb7e81: 4 medium, all fixed in fc716ef (a repeat pick of the same chat opened nothing; every live event in any chat refetched every resumed old chat, since reduce clones every session; loads after navigation skipped the keep limit; transcript models and tokens from live subagents were dropped). Not re-reviewed after fc716ef; Grok not run on deb7e81 or fc716ef (its first review took 20 minutes).
+- e2e/qol.spec.mjs has 14 tests; the 3 new ones, and the repeat-pick check, each failed on the code before its fix.
+- Checks at fc716ef: root npm test 197 pass 0 fail; web unit 181 pass 0 fail; tsc clean; build OK; all e2e specs 87 passed.
+- For the lead: merging this line needs a restart of 8790, since 644b195 changes the server's startup replay (3 lines in server/server.mjs).
+- Next session: Grok on deb7e81..fc716ef if wanted; otherwise bug fixes from the newest Sentiment panel that fall in this lane.
+
+READY fc716ef Old chat re-review fixes (picks survive live events and repeat picks, resumed old chats keep history, Try again on server errors, deleted chats out of hits, bounded memory), chat header dot separators; supersedes d8bb153
