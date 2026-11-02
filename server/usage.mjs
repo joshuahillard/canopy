@@ -157,6 +157,17 @@ async function readLines(file, start, onLine) {
   return offset;
 }
 
+// First 256 bytes, so a file replaced by a longer one is not mistaken for an append.
+async function headOf(file) {
+  try {
+    const fh = await fs.promises.open(file, "r");
+    try {
+      const { buffer, bytesRead } = await fh.read(Buffer.alloc(256), 0, 256, 0);
+      return buffer.subarray(0, bytesRead).toString("base64");
+    } finally { await fh.close(); }
+  } catch { return null; }
+}
+
 function loadCache(cachePath) {
   try {
     const raw = JSON.parse(fs.readFileSync(cachePath, "utf8"));
@@ -168,6 +179,10 @@ function loadCache(cachePath) {
 }
 
 function writeCache(cachePath, files) {
+  try { writeCacheFile(cachePath, files); } catch { /* disk full or locked; the next scan retries */ }
+}
+
+function writeCacheFile(cachePath, files) {
   fs.mkdirSync(path.dirname(cachePath), { recursive: true });
   const tmp = `${cachePath}.${process.pid}.tmp`;
   const body = { version: CACHE_VERSION, files: Object.fromEntries(files) };
@@ -197,6 +212,8 @@ async function runScan(st) {
   const oldest = dayKey(Date.now() - 400 * DAY_MS);
   for (const [p, f] of st.files) {
     for (const key of Object.keys(f.days)) if (key < oldest) delete f.days[key];
+    const firstMinute = Math.floor((Date.now() - 400 * DAY_MS) / 60_000);
+    for (const m of f.minutes) if (m < firstMinute) f.minutes.delete(m);
     if (f.gone && !Object.keys(f.days).length) st.files.delete(p);
   }
   const counts = { claude: { files: claude.length, scanned: 0 }, codex: { files: codex.length, scanned: 0 } };
@@ -210,12 +227,14 @@ async function runScan(st) {
     const unchanged = fs_ && fs_.size === stat.size && fs_.mtimeMs === stat.mtimeMs;
     if (!unchanged) {
       // Appended files resume from their offset; shrunk or rewritten files are read again.
-      const resume = fs_ && fs_.engine === engine && stat.size > fs_.size && fs_.offset <= stat.size;
+      const head = await headOf(file);
+      const resume = fs_ && fs_.engine === engine && stat.size > fs_.size && fs_.offset <= stat.size && fs_.head === head;
       const work = resume ? structuredClone(fs_) : newFileState(engine);
       const handler = engine === "claude" ? claudeLine : codexLine;
       try {
         work.offset = await readLines(file, work.offset, (buf) => handler(work, buf));
         work.size = stat.size;
+        work.head = head;
         work.mtimeMs = stat.mtimeMs;
         st.files.set(file, work);
       } catch {

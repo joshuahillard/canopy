@@ -3,7 +3,8 @@ import { sharedPollStore } from '../api';
 import type { ReposResponse, UsageResponse } from './usageTypes';
 
 const usageStore = sharedPollStore<UsageResponse>('api/usage', 30_000);
-const reposStore = sharedPollStore<ReposResponse>('api/repos', 600_000);
+// The server caches git counts; a short poll picks up folders found later in the first usage scan.
+const reposStore = sharedPollStore<ReposResponse>('api/repos', 120_000);
 
 export function useUsage(): UsageResponse | null {
   return useSyncExternalStore(usageStore.subscribe, usageStore.getSnapshot);

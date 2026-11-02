@@ -139,7 +139,13 @@ export function BlockGraph({
     if (!focused) return;
     const el = svgRef.current?.querySelector(`[data-day="${active}"]`);
     if (el) {
-      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      // Scroll the grid sideways only; scrollIntoView would also move the page.
+      const s = scrollRef.current, r = el.getBoundingClientRect();
+      if (s) {
+        const sr = s.getBoundingClientRect();
+        if (r.left < sr.left) s.scrollLeft -= sr.left - r.left + 4;
+        else if (r.right > sr.right) s.scrollLeft += r.right - sr.right + 4;
+      }
       showTip(active, el);
     }
   }, [active, focused]);

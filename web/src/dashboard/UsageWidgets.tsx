@@ -132,7 +132,8 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
   const [metric, setMetric] = useState<'cost' | 'tokens'>('cost');
   const [draft, setDraft] = useState<string | null>(null);
   const series = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric), [usage, range, now, metric]);
-  const over = budget ? series.filter(d => d.value > budget).length : 0;
+  const costs = useMemo(() => dailySeries(usage?.days ?? [], range, now, 'cost'), [usage, range, now]);
+  const over = budget ? costs.filter(d => d.value > budget).length : 0;
   const any = series.some(d => d.value > 0);
   const commit = () => {
     if (draft == null) return;
@@ -162,7 +163,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
       </span>
     }>
       {any ? <CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} /> : <Pending usage={usage} />}
-      {metric === 'cost' && <p className="hm-context dg-basis">Claude models at list prices. Codex and Cursor models run on plans and count as $0 here.</p>}
+      {metric === 'cost' && <p className="hm-context dg-basis">Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on plans and count as $0 here.</p>}
     </Panel>
   );
 }

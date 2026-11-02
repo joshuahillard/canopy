@@ -10,8 +10,8 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const cache = new Map();
 
-const git = (args) => new Promise((resolve) => {
-  execFile("git", args, { timeout: 5000, windowsHide: true, maxBuffer: 16 << 20 }, (err, stdout) => resolve(err ? null : stdout));
+const git = (args, timeout = 5000) => new Promise((resolve) => {
+  execFile("git", args, { timeout, windowsHide: true, maxBuffer: 16 << 20 }, (err, stdout) => resolve(err ? null : stdout));
 });
 
 async function mapLimit(items, fn) {
@@ -44,7 +44,7 @@ export async function getRepos({ folders = [], now = Date.now() } = {}) {
 
   const since = sinceDate(now);
   const repos = await mapLimit([...unique.values()], async (top) => {
-    const out = await git(["-C", top, "log", "--all", `--since=${since}`, "--date=short-local", "--format=%ad"]);
+    const out = await git(["-C", top, "log", "--all", `--since=${since}`, "--date=short-local", "--format=%ad"], 30_000);
     const days = {};
     let total = 0;
     for (const line of (out ?? "").split(/\r?\n/)) {
