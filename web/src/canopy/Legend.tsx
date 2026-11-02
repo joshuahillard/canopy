@@ -20,9 +20,9 @@ function Item({ swatch, children }: { swatch: ReactNode; children: ReactNode }) 
   </li>;
 }
 
-const Bar = ({ fill, cap }: { fill: string; cap?: string }) => <>
+const Bar = ({ fill, cap, gap }: { fill: string; cap?: string; gap?: boolean }) => <>
   <rect x="1" y="3" width="14" height="6" rx="2" fill={fill} fillOpacity={cap ? 0.5 : 1} />
-  {cap && <rect x="12" y="3" width="3" height="6" fill={cap} />}
+  {cap && <rect x={gap ? 11 : 12} y="3" width={gap ? 2 : 3} height="6" fill={cap} />}
 </>;
 
 /**
@@ -42,7 +42,7 @@ export function Legend({ open, onToggle }: { open: boolean; onToggle: () => void
         <li className="whitespace-nowrap">Colour: model</li>
         {FAMILIES.map(f => <Item key={f.label} swatch={<Bar fill={f.color} />}>{f.label}</Item>)}
         <Item swatch={<Bar fill="var(--text-2)" cap="var(--stale)" />}>Failed</Item>
-        <Item swatch={<Bar fill="var(--text-2)" cap="var(--waiting)" />}>Quiet</Item>
+        <Item swatch={<Bar fill="var(--text-2)" cap="var(--waiting)" gap />}>Quiet</Item>
         <Item swatch={<Bar fill="var(--text-2)" cap="var(--waiting)" />}>Waiting on you</Item>
       </> : null}
     </ul>

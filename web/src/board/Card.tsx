@@ -9,7 +9,7 @@ import { modelInfo } from '../models';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
 import { ActionMenu } from './ActionMenu';
-import { cardLabel, parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type DueState } from './cardText';
+import { cardLabel, dueDateLabel, parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type DueState } from './cardText';
 
 export interface CardProps {
   card: BoardCard;
@@ -34,10 +34,8 @@ export interface CardProps {
   onTagClick?: (tag: string) => void;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const shortDate = (ymd: string) => { const [, m, d] = ymd.split('-'); return `${MONTHS[Number(m) - 1]} ${Number(d)}`; };
-const dueText = (due: string, s: DueState) => (s === 'today' ? 'Today' : s === 'overdue' ? `Overdue · ${shortDate(due)}` : shortDate(due));
+const dueText = (date: string, s: DueState) => (s === 'today' ? 'Today' : s === 'overdue' ? `Overdue · ${date}` : date);
 
 export const modelLabel = (id: string | null | undefined) => (id ? modelInfo(id)?.label ?? id.replace(/\[.*\]$/, '') : null);
 
@@ -170,8 +168,8 @@ export function Card(p: CardProps) {
                 </button>
               ))}
               {meta.due && dueState && (
-                <span className={`bd-chip bd-due is-${dueState}`} aria-label={`Due ${shortDate(meta.due)}${dueState === 'overdue' ? ', overdue' : dueState === 'today' ? ', today' : ''}`} title={`Due ${meta.due}`}>
-                  <CalendarDays size={11} aria-hidden /><span className="bd-chip-title">{dueText(meta.due, dueState)}</span>
+                <span className={`bd-chip bd-due is-${dueState}`} aria-label={`Due ${dueDateLabel(meta.due, today)}${dueState === 'overdue' ? ', overdue' : dueState === 'today' ? ', today' : ''}`} title={`Due ${meta.due}`}>
+                  <CalendarDays size={11} aria-hidden /><span className="bd-chip-title">{dueText(dueDateLabel(meta.due, today), dueState)}</span>
                 </span>
               )}
             </div>

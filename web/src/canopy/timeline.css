@@ -41,6 +41,7 @@
 .tl-text { display: flex; min-width: 0; flex: 1; flex-direction: column; }
 .tl-name { display: block; font-size: 13px; font-weight: 500; line-height: 16px; color: var(--text); overflow-wrap: anywhere; }
 .tl-lane.is-done .tl-name { color: var(--text-2); }
+.tl-task { display: block; height: 16px; font-size: 11.5px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-meta { display: block; height: 16px; font-size: 11.5px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-line { display: flex; align-items: center; gap: 6px; height: 16px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .tl-line > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -48,23 +49,25 @@
 .tl-chip { flex: none; height: 16px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: 0.01em; color: var(--chip); background: color-mix(in srgb, var(--chip) 16%, transparent); }
 .tl-lane.is-failed .tl-line { --chip: var(--stale); color: var(--stale); }
 .tl-lane.is-quiet .tl-line, .tl-lane.is-waiting .tl-line { --chip: var(--waiting); color: var(--waiting); }
+.tl-lane.is-quiet .tl-chip { background: transparent; box-shadow: inset 0 0 0 1px var(--waiting); }
 
 .tl-track { position: relative; min-width: 0; overflow: hidden; }
-.tl-bar { position: absolute; top: 50%; height: 12px; min-width: 3px; transform: translateY(-50%); border-radius: 4px; background: color-mix(in srgb, var(--c) 48%, transparent); overflow: hidden; }
+.tl-bar { position: absolute; top: 50%; height: 12px; min-width: 3px; transform: translateY(-50%); border-radius: 4px; background: color-mix(in srgb, var(--c) 72%, transparent); outline: 1px solid var(--c); outline-offset: -1px; overflow: hidden; }
 .tl-bar.is-running { background: var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent), 0 0 12px 1px color-mix(in srgb, var(--c) 45%, transparent); }
 .tl-bar.is-running::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--lift) 45%, transparent) 50%, transparent 100%); background-size: 40% 100%; background-repeat: no-repeat; background-position: 160% 0; }
 @media (prefers-reduced-motion: no-preference) {
   .tl:not(.is-still) .tl-bar.is-running::after { animation: tl-shimmer 1.9s ease-in-out infinite; }
 }
 @keyframes tl-shimmer { from { background-position: -60% 0; } to { background-position: 160% 0; } }
-.tl-bar.is-failed, .tl-bar.is-quiet, .tl-bar.is-waiting { background: color-mix(in srgb, var(--c) 48%, transparent); }
+.tl-bar.is-failed, .tl-bar.is-quiet, .tl-bar.is-waiting { background: color-mix(in srgb, var(--c) 72%, transparent); }
 .tl-bar.is-failed { box-shadow: inset -3px 0 0 var(--stale); }
-.tl-bar.is-quiet, .tl-bar.is-waiting { box-shadow: inset -3px 0 0 var(--waiting); }
+.tl-bar.is-waiting { box-shadow: inset -3px 0 0 var(--waiting); }
+.tl-bar.is-quiet { box-shadow: inset -3px 0 0 var(--bg), inset -5px 0 0 var(--waiting); }
 .tl-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--bg) 55%, transparent); }
 .tl-bar.is-running .tl-tick { background: color-mix(in srgb, var(--bg) 42%, transparent); }
 
 /* Hover card: fixed, flipped away from the panel edges by the component. */
-.tl-card { position: fixed; z-index: 60; width: 280px; max-width: calc(100vw - 16px); padding: 10px 12px; border-radius: var(--radius-s); background: var(--raised); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-size: 12px; line-height: 16px; color: var(--text-2); pointer-events: none; }
+.tl-card { position: fixed; z-index: 60; width: 280px; max-width: calc(100vw - 16px); padding: 10px 12px; border-radius: var(--radius-s); background: var(--raised); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-size: 12px; line-height: 16px; color: var(--text-2); }
 .tl-card-name { font-size: 13px; font-weight: 600; line-height: 18px; color: var(--text); overflow-wrap: anywhere; }
 .tl-card-task { margin-top: 2px; color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tl-card-status { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 600; color: var(--s); }

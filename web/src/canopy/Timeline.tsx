@@ -2,7 +2,7 @@ import { ZoomIn, ZoomOut } from 'lucide-react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { LEAF_LABEL, type Branch, type BranchStatus, type CanopyTree, type LeafKind } from './treeModel.ts';
 import { shortAge, tokensLabel } from './live.ts';
-import { axisTicks, barEnd, fitWindow, runOrigin, laneColor, laneLine, laneMeta, laneSections, panWindow, PROBLEM_WORD, zoomWindow, type Lane, type Window } from './lanes.ts';
+import { axisTicks, barEnd, barStart, fitWindow, runOrigin, laneColor, laneLine, laneMeta, laneSections, panWindow, PROBLEM_WORD, zoomWindow, type Lane, type Window } from './lanes.ts';
 import { smallButton } from './Legend';
 
 const STATUS_WORD: Record<BranchStatus, string> = { running: 'Running', quiet: 'Quiet', waiting: 'Waiting on you', done: 'Returned', failed: 'Failed' };
@@ -52,22 +52,33 @@ export function Timeline({ tree, now, follow, reduced, selected, onSelect, onOpe
   const restAllFinished = sections.rest.every(l => l.branch.status === 'done' || l.branch.status === 'failed');
   const restTitle = restAllFinished ? 'Finished' : 'Workers';
 
-  // A new session starts fitted; a zoomed window pinned to the right edge rides along with now while Follow is on.
+  // A zoomed window held at the right edge ends just past now, never in empty future time.
+  const nowT = Math.min(now, tree.at);
+  const atNow = useCallback((span: number): Window => {
+    const t1 = Math.min(fit.t1, nowT + span * 0.03);
+    return { t0: Math.max(fit.t0, t1 - span), t1 };
+  }, [fit, nowT]);
+
+  // A new session starts fitted; a zoomed window pinned to now rides along with it while Follow is on.
   useEffect(() => { setWin(null); pinnedRight.current = true; }, [tree.sessionKey]);
   useEffect(() => {
     const prev = lastFitEnd.current;
     lastFitEnd.current = fit.t1;
     if (!win || !follow || !active || !pinnedRight.current || prev === fit.t1) return;
-    const span = win.t1 - win.t0;
-    setWin({ t0: fit.t1 - span, t1: fit.t1 });
-  }, [fit, follow, active, win]);
+    setWin(atNow(win.t1 - win.t0));
+  }, [fit, follow, active, win, atNow]);
 
   const applyWindow = useCallback((next: Window) => {
-    const whole = next.t1 - next.t0 >= fit.t1 - fit.t0 - 1;
-    pinnedRight.current = next.t1 >= fit.t1 - 1;
-    setWin(whole ? null : next);
-  }, [fit]);
-  const zoomBy = useCallback((factor: number, anchor = pinnedRight.current ? 1 : 0.5) => applyWindow(zoomWindow(win ?? fit, factor, anchor, fit)), [applyWindow, win, fit]);
+    const span = next.t1 - next.t0;
+    pinnedRight.current = next.t1 >= atNow(span).t1 - 1;
+    setWin(span >= fit.t1 - fit.t0 - 1 ? null : pinnedRight.current ? atNow(span) : next);
+  }, [fit, atNow]);
+  const zoomBy = useCallback((factor: number, anchor?: number) => {
+    const w = win ?? fit;
+    // Held at now, zoom keeps now in place; otherwise it zooms around the centre.
+    const at = anchor ?? (pinnedRight.current ? Math.min(1, Math.max(0, (nowT - w.t0) / (w.t1 - w.t0))) : 0.5);
+    applyWindow(zoomWindow(w, factor, at, fit));
+  }, [applyWindow, win, fit, nowT]);
   const panBy = useCallback((fraction: number) => applyWindow(panWindow(win ?? fit, fraction, fit)), [applyWindow, win, fit]);
   const fitAll = useCallback(() => { pinnedRight.current = true; setWin(null); }, []);
 
@@ -115,6 +126,28 @@ export function Timeline({ tree, now, follow, reduced, selected, onSelect, onOpe
 
   const tabbable = focusId && order.includes(focusId) ? focusId : selected && order.includes(selected) ? selected : order[0];
 
+  // A focused lane that moves between sections remounts; its focus follows it instead of dropping to the page.
+  const lastFocused = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const id = lastFocused.current;
+    if (id && document.activeElement === document.body) root.current?.querySelector<HTMLElement>(`[data-lane-id="${CSS.escape(id)}"]`)?.focus();
+  });
+
+  // The card stays while the pointer crosses from the lane onto it (WCAG 1.4.13), and Escape dismisses it.
+  const leaveTimer = useRef(0);
+  const holdCard = () => window.clearTimeout(leaveTimer.current);
+  const dropCard = (id: string) => {
+    window.clearTimeout(leaveTimer.current);
+    leaveTimer.current = window.setTimeout(() => setHover(h => (h?.id === id && document.activeElement?.getAttribute('data-lane-id') !== id ? null : h)), 160);
+  };
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  useEffect(() => {
+    if (!hover) return;
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setHover(null); } };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [hover]);
+
   const focusLane = (id: string) => {
     setFocusId(id);
     root.current?.querySelector<HTMLElement>(`[data-lane-id="${CSS.escape(id)}"]`)?.focus();
@@ -160,23 +193,25 @@ export function Timeline({ tree, now, follow, reduced, selected, onSelect, onOpe
     const status = b.status;
     const line = laneLine(b, now);
     const meta = laneMeta(b);
-    const left = pct(b.start, window_);
+    const begin = barStart(b, tree);
+    const left = pct(begin, window_);
     const right = pct(barEnd(b, tree.at), window_);
     const problem = lane.problem;
     const style = { '--c': laneColor(b) } as CSSProperties;
     const classes = ['tl-lane', `is-${status}`, selected === id ? 'is-selected' : '', entering.has(id) && !reduced ? 'is-enter' : ''].filter(Boolean).join(' ');
     return <div key={id} role="treeitem" data-lane-id={id} aria-level={level} aria-selected={selected === id} tabIndex={tabbable === id ? 0 : -1}
-      aria-label={`${b.name}, ${statusWord(b)}, ${meta}, ${line}`} aria-describedby={hover?.id === id ? cardId : undefined}
+      aria-label={`${b.name}${b.task ? `, ${b.task}` : ''}, ${statusWord(b)}, ${meta}, ${line}`} aria-describedby={hover?.id === id ? cardId : undefined}
       className={classes} style={style}
       onClick={() => { onSelect(id); onOpen(id); }}
-      onFocus={() => { setFocusId(id); setHover(h => h?.id === id ? h : { id, x: root.current?.getBoundingClientRect().left ?? 8 }); }}
-      onBlur={() => setHover(h => (h?.id === id ? null : h))}
-      onPointerEnter={e => setHover({ id, x: e.clientX })}
-      onPointerLeave={() => setHover(h => (h?.id === id && document.activeElement?.getAttribute('data-lane-id') !== id ? null : h))}>
+      onFocus={() => { lastFocused.current = id; setFocusId(id); setHover(h => h?.id === id ? h : { id, x: root.current?.getBoundingClientRect().left ?? 8 }); }}
+      onBlur={e => { if (e.currentTarget.isConnected) lastFocused.current = null; setHover(h => (h?.id === id ? null : h)); }}
+      onPointerEnter={e => { holdCard(); setHover({ id, x: e.clientX }); }}
+      onPointerLeave={() => dropCard(id)}>
       <div className="tl-label">
         {lane.indent > 0 && <span className="tl-guide" aria-hidden="true">{Array.from({ length: lane.indent }, (_, i) => <i key={i} />)}</span>}
         <div className="tl-text">
           <span className="tl-name" data-lane-name>{b.name}</span>
+          {b.task && b.task !== line && <span className="tl-task">{b.task}</span>}
           <span className="tl-meta">{meta}</span>
           <span className="tl-line">
             {problem && <span className="tl-chip">{PROBLEM_WORD[problem]}</span>}
@@ -186,7 +221,7 @@ export function Timeline({ tree, now, follow, reduced, selected, onSelect, onOpe
       </div>
       <div className="tl-track" aria-hidden="true">
         {right >= 0 && left <= 100 && <div className={`tl-bar is-${status}`} style={{ left: `${left}%`, width: `max(3px, ${right - left}%)` }}>
-          {sampleTicks(b).map((ts, i) => <i key={i} className="tl-tick" style={{ left: `${((ts - b.start) / Math.max(1, barEnd(b, tree.at) - b.start)) * 100}%` }} />)}
+          {sampleTicks(b).map((ts, i) => <i key={i} className="tl-tick" style={{ left: `${((ts - begin) / Math.max(1, barEnd(b, tree.at) - begin)) * 100}%` }} />)}
         </div>}
       </div>
     </div>;
@@ -204,7 +239,7 @@ export function Timeline({ tree, now, follow, reduced, selected, onSelect, onOpe
         {showNow && <span className="tl-axis-now" style={{ left: `clamp(18px, ${nowPct}%, 100% - 18px)` }}>now</span>}
       </div>
     </div>
-    <div className="tl-list" role="tree" aria-label="Workers" onPointerLeave={() => setHover(h => (h && document.activeElement?.getAttribute('data-lane-id') === h.id ? h : null))}>
+    <div className="tl-list" role="tree" aria-label="Workers">
       <div className="tl-grid" aria-hidden="true">
         {ticks.map(t => <span key={t.t} className="tl-gridline" style={{ left: `${pct(t.t, window_)}%` }} />)}
         {showNow && <span className="tl-nowline" style={{ left: `${nowPct}%` }} />}
@@ -212,7 +247,7 @@ export function Timeline({ tree, now, follow, reduced, selected, onSelect, onOpe
       {renderLane(sections.main, 1)}
       {sections.now.length > 0 && <div role="group" aria-label="Running now">
         <div className="tl-section is-live" aria-hidden="true">Running now <span className="tl-count">({sections.now.length})</span></div>
-        {sections.now.map(l => renderLane(l, 1))}
+        {sections.now.map(l => renderLane(l, l.indent + 1))}
       </div>}
       {sections.rest.length > 0 && <div role="group" aria-label={restTitle}>
         <div className="tl-section" aria-hidden="true">{restTitle} <span className="tl-count">({sections.rest.length})</span></div>
@@ -220,14 +255,15 @@ export function Timeline({ tree, now, follow, reduced, selected, onSelect, onOpe
       </div>}
       {tree.branches.length === 0 && <p className="tl-empty">This chat sent no workers.</p>}
     </div>
-    {hovered && <div ref={card} id={cardId} role="tooltip" className="tl-card" style={{ '--s': STATUS_COLOR[hovered.status] } as CSSProperties}>
+    {hovered && <div ref={card} id={cardId} role="tooltip" className="tl-card" style={{ '--s': STATUS_COLOR[hovered.status] } as CSSProperties}
+      onPointerEnter={holdCard} onPointerLeave={() => dropCard(hovered.id)}>
       <div className="tl-card-name">{hovered.name}</div>
       {hovered.task && <div className="tl-card-task">{hovered.task}</div>}
       <div className="tl-card-status">{statusWord(hovered)}</div>
       <dl>
         <dt>Model</dt><dd>{hovered.modelLabel}</dd>
-        <dt>Started</dt><dd>{clockTime(hovered.start)}</dd>
-        <dt>Duration</dt><dd>{shortAge(Math.max(0, barEnd(hovered, tree.at) - hovered.start))}</dd>
+        <dt>Started</dt><dd>{clockTime(barStart(hovered, tree))}</dd>
+        <dt>Duration</dt><dd>{shortAge(Math.max(0, barEnd(hovered, tree.at) - barStart(hovered, tree)))}</dd>
         <dt>Tokens</dt><dd>{hovered.tokens > 0 ? tokensLabel(hovered.tokens) : 'Not reported'}</dd>
         {hovered.leaves.length > 0 && <><dt>Tools</dt><dd>{hovered.leaves.map(g => `${g.count} ${g.count === 1 ? LEAF_SINGULAR[g.kind] : LEAF_LABEL[g.kind].toLowerCase()}`).join(', ')}</dd></>}
         {hovered.reason && <><dt>Reason</dt><dd>{hovered.reason}</dd></>}

@@ -18,7 +18,7 @@ export interface Lane {
 
 export interface LaneSections {
   main: Lane;
-  /** Running, waiting or quiet while the chat works: pinned under the chat lane. */
+  /** Running or waiting on you: pinned under the chat lane, indented under any pinned dispatcher. */
   now: Lane[];
   /** Everything else, in dispatch order, children under the agent that sent them. */
   rest: Lane[];
@@ -26,10 +26,8 @@ export interface LaneSections {
 
 export interface ProblemCounts { failed: number; quiet: number; waiting: number }
 
-/** Running now: busy or waiting, or quiet while the chat itself still works. In an idle chat a worker that never reported back is history. */
-export function isActive(b: Branch, chatActive: boolean) {
-  return b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet');
-}
+/** Pinned as running now. A quiet worker is a problem, not running, so it stays in place with its mark. */
+const pinned = (b: Branch) => b.status === 'running' || b.status === 'waiting';
 
 export function problemOf(b: Branch): Problem | null {
   return b.status === 'failed' || b.status === 'quiet' || b.status === 'waiting' ? b.status : null;
@@ -41,15 +39,20 @@ function walk(tree: CanopyTree, id: string, out: Branch[]) {
   for (const child of children) { out.push(child); walk(tree, child.id, out); }
 }
 
+function pinnedAncestors(tree: CanopyTree, b: Branch): number {
+  let n = 0;
+  for (let p = b.parentId && tree.byId.get(b.parentId); p && p.parentId; p = p.parentId ? tree.byId.get(p.parentId) : undefined) if (pinned(p)) n++;
+  return n;
+}
+
 export function laneSections(tree: CanopyTree): LaneSections {
-  const chatActive = tree.trunk.status !== 'done';
   const ordered: Branch[] = [];
   walk(tree, tree.trunk.id, ordered);
   const lane = (b: Branch): Lane => ({ branch: b, indent: Math.max(0, b.depth - 1), problem: problemOf(b) });
   return {
     main: { branch: tree.trunk, indent: 0, problem: problemOf(tree.trunk) },
-    now: ordered.filter(b => isActive(b, chatActive)).map(b => ({ ...lane(b), indent: 0 })),
-    rest: ordered.filter(b => !isActive(b, chatActive)).map(lane),
+    now: ordered.filter(pinned).map(b => ({ ...lane(b), indent: pinnedAncestors(tree, b) })),
+    rest: ordered.filter(b => !pinned(b)).map(lane),
   };
 }
 
@@ -67,6 +70,7 @@ export function problemSummary(c: ProblemCounts): string | null {
 
 /** Colour of a lane's bar: the model family, so Opus, Fable, Haiku, Codex, Grok and Composer read apart at a glance. */
 export function laneColor(b: Branch): string {
+  if (b.modelLabel === 'Model unknown') return 'var(--idle)';
   const id = (b.modelId ?? '').toLowerCase();
   if (/grok/.test(id) || b.engine === 'grok') return 'var(--model-grok)';
   if (b.engine === 'codex' || /^gpt|codex/.test(id)) return 'var(--model-codex)';
@@ -86,7 +90,7 @@ export function laneLine(b: Branch, now: number): string {
   switch (b.status) {
     case 'running': return b.step ? b.step[0].toUpperCase() + b.step.slice(1) : 'Working';
     case 'waiting': return 'Waiting for your answer';
-    case 'quiet': return `No update for ${shortAge(Math.max(0, now - (b.tools.at(-1)?.ts ?? b.end ?? b.start)))}`;
+    case 'quiet': return `No update for ${shortAge(Math.max(0, now - (b.end ?? b.start)))}`;
     case 'failed': return shortResult(b.result) ?? 'Returned an error';
     case 'done': return shortResult(b.result) ?? (b.parentId ? 'Returned' : 'Idle');
   }
@@ -97,6 +101,9 @@ export function laneMeta(b: Branch): string {
   const model = b.modelLabel === 'Model unknown' ? null : b.modelLabel;
   return [model, b.tokens > 0 ? tokensLabel(b.tokens) : USAGE_MISSING].filter(Boolean).join(' · ');
 }
+
+/** Where a lane's bar starts: the chat lane starts with the run, even when its own start was recorded late. */
+export const barStart = (b: Branch, tree: CanopyTree) => (b.parentId ? b.start : runOrigin(tree));
 
 /** Where a lane's bar ends: its return, or the cutoff while it still runs. */
 export const barEnd = (b: Branch, at: number) => Math.max(b.start, b.end ?? at);
