@@ -134,6 +134,8 @@ test('card drawer edits title, tag and due date in the markdown file, Escape ret
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Card details' });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Card title')).toBeFocused();
+  expect(await dialog.getByLabel('Card title').evaluate((t) => [t.selectionStart, t.selectionEnd, t.value.length].join())).toMatch(/^(\d+),\1,\1$/);
   await dialog.getByLabel('Card title').fill('Second card renamed');
   await page.keyboard.press('Enter');
   await dialog.getByLabel('Add tag, Enter adds').fill('release');
