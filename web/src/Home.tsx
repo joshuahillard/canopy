@@ -202,7 +202,8 @@ export function Home(props: HomeProps) {
   const agentTrend = !act || act.length === 0 ? 'No data yet' : last > prev * 1.2 ? 'Busier than last hour' : last < prev * 0.8 ? 'Quieter than last hour' : 'Steady this hour';
 
   const workingHosts = activity.workingHosts;
-  const merged = useMemo(() => mergeLive(state, lives, titles), [state, lives, titles]);
+  // Runs a script started are not chats; Home lists and counts chats only, like the sidebar.
+  const merged = useMemo(() => mergeLive(state, lives, titles).filter(r => !r.headless), [state, lives, titles]);
   const chats = useMemo(() => {
     const statuses = new Map(activity.chats.map(chat => [chat.key, chat.status]));
     return merged.map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));

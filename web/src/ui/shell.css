@@ -24,8 +24,8 @@
 }
 .aw-tabbar-list-btn:hover { background: var(--hover); color: var(--text); }
 .aw-tabbar-inner { display: flex; align-items: stretch; flex: 1; height: 100%; min-width: 0; }
-.aw-tab-scroll { display: flex; align-items: stretch; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-.aw-tab-scroll::-webkit-scrollbar { height: 4px; }
+.aw-tab-scroll { display: flex; align-items: stretch; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.aw-tab-scroll::-webkit-scrollbar { display: none; }
 .aw-tab-reorder { display: flex; align-items: stretch; min-width: 0; }
 .aw-tab-item { flex: 0 0 auto; display: flex; min-width: 0; list-style: none; position: relative; align-items: stretch; }
 .aw-tab {
@@ -34,13 +34,15 @@
   color: var(--text-2); font-size: 13px; font-weight: 400; cursor: pointer; text-align: left; position: relative; box-sizing: border-box;
 }
 .aw-tab.is-active { color: var(--text); }
-.aw-tab.is-active::after {
-  content: ""; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 1px; background: var(--accent-text);
-}
+/* The open tab is a glass pill on the bar: lit top edge, soft shadow, no underline. */
+.aw-tab::before { content: ""; position: absolute; inset: 6px 2px; z-index: -1; border-radius: var(--radius-s); border: 1px solid transparent; transition: background-color 150ms var(--ease-out); }
+.aw-tab { isolation: isolate; }
+.aw-tab.is-active::before { background: var(--glass-fill-hover); border-color: var(--glass-edge); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.aw-tab:not(.is-active):hover::before { background: var(--glass-fill); }
 .aw-tab:not(.is-active):hover { color: var(--text-2); }
 .aw-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aw-tab-close {
-  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
   flex: 0 0 auto; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; margin: 0;
   border: none; border-radius: var(--radius-s); background: transparent; color: var(--text-3); cursor: pointer; opacity: 0;
 }

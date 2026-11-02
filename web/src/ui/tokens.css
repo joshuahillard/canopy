@@ -11,7 +11,7 @@
  --nook-text                      | #ededef                        | --text / text
  --nook-muted                     | #a0a0a8                        | --text-2 / text-2
  --nook-faint                     | #888890                        | --text-3 / text-3
- --nook-accent                    | #215ed7                        | --accent-fill (fill only) / accent
+ --nook-accent                    | #3d7a5a                        | --accent-fill (fill only) / accent
  --nook-accent-text               | #6d91e6                        | --accent-text / accent-text (use for text)
  --nook-overlay-surface           | rgba(24,24,27,0.72)            | --overlay
  --nook-overlay-filter            | blur(12px) saturate(140%)      | --overlay-filter
@@ -37,19 +37,19 @@
  --on-accent is the text on --accent-fill and on the segmented pill. --scrim darkens the page under a sheet.
 */
 @theme {
-  --color-bg: #151517; --color-surface: #1f1f23; --color-surface-2: #242428; --color-raised: #242428; --color-hover: #2d2d32;
-  --color-border: #2e2e33;
-  --color-text: #ececee; --color-text-2: #babac2; --color-text-3: #a0a0a8;
-  --color-working: #7a9be6; --color-waiting: #d9ad5f; --color-done: #7cc096;
-  --color-idle: #8e8e96; --color-stale: #de8a84; --color-ended: #5f5f66;
-  --color-main: #a090d8; --color-stream: #6fb5bf;
-  --color-panel: #242428; --color-line: #2e2e33; --color-ink: #ececee; --color-dim: #babac2; --color-faint: #a0a0a8;
-  /* accent is the #215ed7 fill; use accent-text for text */
-  --color-accent: #215ed7; --color-accent-text: #6d91e6; --color-amber: #d9ad5f;
-  --color-working-glow: rgba(122,155,230,0.28);
-  --color-model-opus: #b49be8; --color-model-sonnet: #6d91e6; --color-model-haiku: #7cc096; --color-model-codex: #e0a46a;
+  --color-bg: #131714; --color-surface: #1b201c; --color-surface-2: #222823; --color-raised: #222823; --color-hover: #2a312b;
+  --color-border: #2c342e;
+  --color-text: #eaefeb; --color-text-2: #b7c2bb; --color-text-3: #9eaba3;
+  --color-working: #8cc4a4; --color-waiting: #d9ad5f; --color-done: #b3d39f;
+  --color-idle: #8d9890; --color-stale: #de8a84; --color-ended: #5e6862;
+  --color-main: #8cc4a4; --color-stream: #a3b8c8;
+  --color-panel: #222823; --color-line: #2c342e; --color-ink: #eaefeb; --color-dim: #b7c2bb; --color-faint: #9eaba3;
+  /* accent is the #3d7a5a fill; use accent-text for text */
+  --color-accent: #3d7a5a; --color-accent-text: #8cc4a4; --color-amber: #d9ad5f;
+  --color-working-glow: rgba(140,196,164,0.28);
+  --color-model-opus: #b49be8; --color-model-sonnet: #8cc4a4; --color-model-haiku: #b3d39f; --color-model-codex: #e0a46a;
   --color-model-fable: #d98fb0; --color-model-grok: #8b8bf5;
-  --color-border-strong: #6a6a72; --color-on-accent: #ffffff;
+  --color-border-strong: #75827a; --color-on-accent: #ffffff;
   --shadow-leaf: 0 2px 10px rgba(0,0,0,0.28);
   --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-heading: var(--font-sans); --font-mono: var(--font-sans);
@@ -58,30 +58,33 @@
 }
 :root {
   color-scheme: dark;
-  --bg: #151517; --surface: #1f1f23; --surface-2: #242428; --raised: #242428; --hover: #2d2d32; --border: #2e2e33;
+  --bg: #131714; --surface: #1b201c; --surface-2: #222823; --raised: #222823; --hover: #2a312b; --border: #2c342e;
   /* 3:1 on raised for control outlines (inputs, switches, segmented tracks). */
-  --border-strong: #6a6a72;
+  --border-strong: #75827a;
   /* Elevation: a sheet sits on the page, a menu or popover floats over it. Offset plus soft blur, never a halo. */
-  --pill: #3a3a40;
+  --pill: #34403a;
+  /* Glass controls: a faint fill over what sits behind, a lit top edge, and a blur. */
+  --glass-fill: rgba(255,255,255,0.055); --glass-fill-hover: rgba(255,255,255,0.09);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,0.08);
   --shadow-1: 0 1px 2px rgba(0,0,0,0.28), 0 1px 1px rgba(0,0,0,0.18);
   --shadow-2: 0 8px 24px rgba(0,0,0,0.32), 0 2px 6px rgba(0,0,0,0.22);
   /* Hovers and lifts mix toward this: white on black, black on paper. */
   --lift: #ffffff;
-  --text: #ececee; --text-2: #babac2; --text-3: #a0a0a8;
+  --text: #eaefeb; --text-2: #b7c2bb; --text-3: #9eaba3;
   /* Reading type: softer than the shell. Inter here ships the wght axis only, so optical sizing is a no-op until an opsz build lands. */
   --text-body: 14.5px; --leading-body: 1.65; --text-bubble: 14px; --text-tool: 13px; --text-meta: 12.5px; --weight-heading: 500;
-  --working: #7a9be6; --waiting: #d9ad5f; --done: #7cc096; --idle: #8e8e96; --stale: #de8a84; --ended: #5f5f66;
-  --main: #a090d8; --stream: #6fb5bf;
-  --working-glow: rgba(122,155,230,0.28);
-  --model-opus: #b49be8; --model-sonnet: #6d91e6; --model-haiku: #7cc096; --model-codex: #e0a46a; --model-fable: #d98fb0; --model-grok: #8b8bf5;
+  --working: #8cc4a4; --waiting: #d9ad5f; --done: #b3d39f; --idle: #8d9890; --stale: #de8a84; --ended: #5e6862;
+  --main: #8cc4a4; --stream: #a3b8c8;
+  --working-glow: rgba(140,196,164,0.28);
+  --model-opus: #b49be8; --model-sonnet: #8cc4a4; --model-haiku: #b3d39f; --model-codex: #e0a46a; --model-fable: #d98fb0; --model-grok: #8b8bf5;
   --shadow-leaf: 0 2px 10px rgba(0,0,0,0.28);
-  --accent-fill: #215ed7; --accent-text: #6d91e6; --on-accent: #ffffff;
+  --accent-fill: #3d7a5a; --accent-text: #8cc4a4; --on-accent: #ffffff;
   /* Ink on a status fill: the done check and the current find hit. */
   --on-done: #0b0b0b; --on-waiting: #111111;
   --danger-fill: color-mix(in srgb, var(--stale) 60%, #000); --danger-fill-hover: color-mix(in srgb, var(--stale) 70%, #000); --on-danger: #ffffff;
   /* Board tag chips: hsl(var(--tag-h) 60% var(--tag-l)) */
   --tag-l: 72%;
-  --overlay: rgba(36,36,40,0.82); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px rgba(0,0,0,0.32), 0 2px 6px rgba(0,0,0,0.22);
+  --overlay: rgba(34,40,35,0.78); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px rgba(0,0,0,0.32), 0 2px 6px rgba(0,0,0,0.22);
   --glass-edge: rgba(255,255,255,0.08); --shadow-arrow: -2px -2px 6px rgba(0,0,0,0.12);
   --scrim: rgba(0,0,0,0.58); --scrollbar: rgba(255,255,255,0.10);
   --control-h: 24px; --icon-btn: 32px; --icon: 16px; --radius-s: 6px; --radius-m: 12px;
@@ -92,44 +95,46 @@
   --ease: 150ms cubic-bezier(0.22, 1, 0.36, 1); --measure: 700px;
   --panel: var(--raised); --hairline: var(--border); --dim: var(--text-2); --faint: var(--text-3);
   --accent: var(--accent-text); --amber: var(--waiting);
-  --focus-ring: #6d91e6; --focus-ring-width: 2px; --focus-ring-offset: 2px;
+  --focus-ring: #8cc4a4; --focus-ring-width: 2px; --focus-ring-offset: 2px;
   --font-head: var(--font-sans); --font-ui: var(--font-sans);
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #ebe7df; --surface: #f5f2ec; --surface-2: #fdfbf7; --raised: #fdfbf7; --hover: #e3ded4; --border: #d8d2c6;
-  --border-strong: #857f78; --lift: #000000;
+  --bg: #e7ebe4; --surface: #f2f5ef; --surface-2: #fbfcf9; --raised: #fbfcf9; --hover: #dfe5db; --border: #d0d9cc;
+  --border-strong: #68756c; --lift: #000000;
   --pill: #ffffff;
-  --shadow-1: 0 1px 2px rgba(32,26,14,0.07), 0 1px 3px rgba(32,26,14,0.06);
-  --shadow-2: 0 10px 28px rgba(32,26,14,0.12), 0 2px 6px rgba(32,26,14,0.07);
-  --text: #1c1b19; --text-2: #4d4a44; --text-3: #615d56;
-  --working: #2653b8; --waiting: #7f5207; --done: #1b6b3d; --idle: #615d56; --stale: #b5302d; --ended: #66625b;
-  --main: #5f45b5; --stream: #126670;
-  --working-glow: rgba(38,83,184,0.22);
-  --model-opus: #6246b6; --model-sonnet: #2653b8; --model-haiku: #1b6b3d; --model-codex: #8c4c0c; --model-fable: #a8366f; --model-grok: #4f49bd;
-  --shadow-leaf: 0 2px 10px rgba(32,26,14,0.10);
-  --accent-fill: #215ed7; --accent-text: #1f55c2; --on-accent: #ffffff;
+  --glass-fill: rgba(255,255,255,0.6); --glass-fill-hover: rgba(255,255,255,0.85);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,0.9);
+  --shadow-1: 0 1px 2px rgba(20,40,28,0.07), 0 1px 3px rgba(20,40,28,0.06);
+  --shadow-2: 0 10px 28px rgba(20,40,28,0.12), 0 2px 6px rgba(20,40,28,0.07);
+  --text: #18201b; --text-2: #425047; --text-3: #56645b;
+  --working: #2f6b4d; --waiting: #7f5207; --done: #4a6b22; --idle: #56645b; --stale: #b5302d; --ended: #5e6a62;
+  --main: #2f6b4d; --stream: #3d5f73;
+  --working-glow: rgba(47,107,77,0.22);
+  --model-opus: #6246b6; --model-sonnet: #2f6b4d; --model-haiku: #4a6b22; --model-codex: #8c4c0c; --model-fable: #a8366f; --model-grok: #4f49bd;
+  --shadow-leaf: 0 2px 10px rgba(20,40,28,0.10);
+  --accent-fill: #3d7a5a; --accent-text: #2f6b4d; --on-accent: #ffffff;
   --on-done: #ffffff; --on-waiting: #ffffff;
   --danger-fill: var(--stale); --danger-fill-hover: color-mix(in srgb, var(--stale) 88%, #000); --on-danger: #ffffff;
   --tag-l: 26%;
-  --overlay: rgba(253,251,247,0.80); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px rgba(32,26,14,0.16);
-  --glass-edge: rgba(0,0,0,0.08); --shadow-arrow: -2px -2px 6px rgba(32,26,14,0.08);
-  --scrim: rgba(26,22,16,0.42); --scrollbar: rgba(0,0,0,0.18);
-  --shadow: 0 8px 24px rgba(32,26,14,0.16);
-  --focus-ring: #1f55c2;
+  --overlay: rgba(251,252,249,0.72); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px rgba(20,40,28,0.16);
+  --glass-edge: rgba(0,0,0,0.08); --shadow-arrow: -2px -2px 6px rgba(20,40,28,0.08);
+  --scrim: rgba(16,30,22,0.42); --scrollbar: rgba(0,0,0,0.18);
+  --shadow: 0 8px 24px rgba(20,40,28,0.16);
+  --focus-ring: #2f6b4d;
   /* Tailwind utilities read these. */
-  --color-bg: #ebe7df; --color-surface: #f5f2ec; --color-surface-2: #fdfbf7; --color-raised: #fdfbf7; --color-hover: #e3ded4;
-  --color-border: #d8d2c6; --color-border-strong: #857f78;
-  --color-text: #1c1b19; --color-text-2: #4d4a44; --color-text-3: #615d56;
-  --color-working: #2653b8; --color-waiting: #7f5207; --color-done: #1b6b3d;
-  --color-idle: #615d56; --color-stale: #b5302d; --color-ended: #66625b;
-  --color-main: #5f45b5; --color-stream: #126670;
-  --color-panel: #fdfbf7; --color-line: #d8d2c6; --color-ink: #1c1b19; --color-dim: #4d4a44; --color-faint: #615d56;
-  --color-accent: #215ed7; --color-accent-text: #1f55c2; --color-amber: #7f5207; --color-on-accent: #ffffff;
-  --color-working-glow: rgba(38,83,184,0.22);
-  --color-model-opus: #6246b6; --color-model-sonnet: #2653b8; --color-model-haiku: #1b6b3d; --color-model-codex: #8c4c0c;
+  --color-bg: #e7ebe4; --color-surface: #f2f5ef; --color-surface-2: #fbfcf9; --color-raised: #fbfcf9; --color-hover: #dfe5db;
+  --color-border: #d0d9cc; --color-border-strong: #68756c;
+  --color-text: #18201b; --color-text-2: #425047; --color-text-3: #56645b;
+  --color-working: #2f6b4d; --color-waiting: #7f5207; --color-done: #4a6b22;
+  --color-idle: #56645b; --color-stale: #b5302d; --color-ended: #5e6a62;
+  --color-main: #2f6b4d; --color-stream: #3d5f73;
+  --color-panel: #fbfcf9; --color-line: #d0d9cc; --color-ink: #18201b; --color-dim: #425047; --color-faint: #56645b;
+  --color-accent: #3d7a5a; --color-accent-text: #2f6b4d; --color-amber: #7f5207; --color-on-accent: #ffffff;
+  --color-working-glow: rgba(47,107,77,0.22);
+  --color-model-opus: #6246b6; --color-model-sonnet: #2f6b4d; --color-model-haiku: #4a6b22; --color-model-codex: #8c4c0c;
   --color-model-fable: #a8366f; --color-model-grok: #4f49bd;
-  --shadow-raised: 0 8px 24px rgba(32,26,14,0.16);
+  --shadow-raised: 0 8px 24px rgba(20,40,28,0.16);
 }
 .glass { background: var(--overlay); -webkit-backdrop-filter: var(--overlay-filter); backdrop-filter: var(--overlay-filter); box-shadow: var(--overlay-shadow); border: 1px solid var(--border); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: var(--raised); } }

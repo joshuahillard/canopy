@@ -21,22 +21,22 @@
 .nk-btn:disabled { opacity: 0.5; cursor: default; }
 
 .nk-btn-default { color: var(--text); }
-.nk-btn-default::before { background: var(--raised); border-color: var(--border); box-shadow: var(--shadow-1); }
-.nk-btn-default:hover:not(:disabled)::before { background: var(--hover); }
+.nk-btn-default::before { background: var(--glass-fill); border-color: var(--glass-edge); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
+.nk-btn-default:hover:not(:disabled)::before { background: var(--glass-fill-hover); }
 
 .nk-btn-primary { color: var(--on-accent); }
-.nk-btn-primary::before { background: var(--accent-fill); box-shadow: var(--shadow-1); }
+.nk-btn-primary::before { background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-fill), #fff 10%), var(--accent-fill)); border-color: color-mix(in srgb, var(--accent-fill), #000 15%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), var(--shadow-1); }
 .nk-btn-primary:hover:not(:disabled)::before { background: color-mix(in srgb, var(--accent-fill), var(--lift) 12%); }
 
 .nk-btn-ghost { color: var(--text-2); }
 .nk-btn-ghost:hover:not(:disabled) { color: var(--text); }
-.nk-btn-ghost:hover:not(:disabled)::before { background: var(--hover); }
+.nk-btn-ghost:hover:not(:disabled)::before { background: var(--glass-fill-hover); border-color: var(--glass-edge); box-shadow: var(--glass-highlight); }
 
 /* The chat header's Canopy opener sits with 32 px icon buttons, so its control fills the whole target. */
 .nk-btn.aw-canopy-opener { height: 32px; margin: 0; }
 .nk-btn.aw-canopy-opener::before { inset: 0; }
 .nk-btn.aw-canopy-opener[aria-expanded="true"] { background: transparent; }
-.nk-btn.aw-canopy-opener[aria-expanded="true"]::before { background: var(--hover); }
+.nk-btn.aw-canopy-opener[aria-expanded="true"]::before { background: var(--glass-fill-hover); border-color: var(--glass-edge); box-shadow: var(--glass-highlight); }
 
 .nk-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -46,8 +46,8 @@
   cursor: pointer;
   transition: background-color 120ms var(--ease), color 120ms var(--ease);
 }
-.nk-icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
-.nk-icon-btn.is-active { background: var(--hover); color: var(--accent-text); }
+.nk-icon-btn:hover:not(:disabled) { background: var(--glass-fill-hover); box-shadow: var(--glass-highlight), 0 0 0 1px var(--glass-edge); color: var(--text); }
+.nk-icon-btn.is-active { background: var(--glass-fill-hover); box-shadow: var(--glass-highlight), 0 0 0 1px var(--glass-edge); color: var(--accent-text); }
 .nk-icon-btn:disabled { opacity: 0.5; cursor: default; }
 .aw-head-toolbar .nk-icon-btn,
 .aw-head-toolbar-pill .nk-icon-btn,

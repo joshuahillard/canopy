@@ -1,6 +1,6 @@
 /* The selected segment is a raised neutral pill with a soft shadow, not an accent box: weight and shade mark the choice. */
-.nk-seg { position: relative; isolation: isolate; display: inline-flex; align-items: stretch; gap: 2px; height: var(--control-h); padding: 2px; box-sizing: border-box; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-s); }
-.nk-seg-pill { position: absolute; top: 2px; bottom: 2px; left: 0; width: 0; z-index: 0; border-radius: calc(var(--radius-s) - 2px); background: var(--pill); box-shadow: var(--shadow-1); pointer-events: none; transition: transform 180ms var(--ease-out), width 180ms var(--ease-out); }
+.nk-seg { position: relative; isolation: isolate; display: inline-flex; align-items: stretch; gap: 2px; height: var(--control-h); padding: 2px; box-sizing: border-box; background: var(--glass-fill); border: 1px solid var(--glass-edge); border-radius: var(--radius-s); }
+.nk-seg-pill { position: absolute; top: 2px; bottom: 2px; left: 0; width: 0; z-index: 0; border-radius: calc(var(--radius-s) - 2px); background: var(--pill); box-shadow: var(--glass-highlight), var(--shadow-1); pointer-events: none; transition: transform 180ms var(--ease-out), width 180ms var(--ease-out); }
 .nk-seg.is-static .nk-seg-pill { transition: none; }
 .nk-seg-item { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 100%; padding: 0 10px; border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 13px; line-height: 1; white-space: nowrap; border-radius: calc(var(--radius-s) - 2px); cursor: pointer; transition: color 120ms var(--ease-out); }
 .nk-seg-item:hover { color: var(--text); }

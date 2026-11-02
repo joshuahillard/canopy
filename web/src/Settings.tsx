@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true,
 
 /* fill carries white text at 4.5:1 or more; text is the accent as text on the black, textLight on the paper (4.5:1 on every surface, hover included). */
 const ACCENTS = [
+  { name: 'Sage', fill: '#3d7a5a', text: '#8cc4a4', textLight: '#2f6b4d' },
   { name: 'Blue', fill: '#215ed7', text: '#6d91e6', textLight: '#1f55c2' },
   { name: 'Violet', fill: '#6b46c8', text: '#a58ae6', textLight: '#5f3fb8' },
   { name: 'Teal', fill: '#167676', text: '#5fc4c4', textLight: '#126a6a' },
@@ -35,7 +36,8 @@ const ACCENTS = [
   { name: 'Rose', fill: '#b83a53', text: '#e98aa0', textLight: '#ad2f49' },
 ];
 /* Settings saved before the fills were darkened for white text keep their swatch. */
-const ACCENT_ALIASES: Record<string, string> = { '#1d8a8a': '#167676', '#2c8a55': '#24764a', '#b57a1a': '#9a6410', '#c0405a': '#b83a53' };
+/* The old blue default moves to Sage, the Canopy theme (Josh 2026-11-02); Blue stays pickable. */
+const ACCENT_ALIASES: Record<string, string> = { '#215ed7': '#3d7a5a', '#1d8a8a': '#167676', '#2c8a55': '#24764a', '#b57a1a': '#9a6410', '#c0405a': '#b83a53' };
 const THEME_HINTS: Record<Theme, string> = { system: 'System follows your OS.', light: 'Light stays light, whatever your OS uses.', dark: 'Dark stays dark, whatever your OS uses.' };
 const THEMES: { value: Theme; label: string }[] = [
   { value: 'system', label: 'System' },
