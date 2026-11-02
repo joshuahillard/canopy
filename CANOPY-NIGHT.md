@@ -228,3 +228,19 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - Evidence kept for the handoff: %TEMP%/canopy-night/evidence-0505/passlist (pass list screenshots) and %TEMP%/canopy-night/lead7/shots (30 panel screenshots). Delete both at the end of the night.
 - Morning handoff written: Library Nook `Operations/Handoff/Canopy Night Handoff 2026-11-02.md`.
 - Next lead session (bug fixes only, test before every deploy): merge new READY lane commits; fix in this order: palette #palette-list aria-required-children (axe critical); README install steps (root npm ci, AGENT_WATCH_SESSIONS) and a transcripts-dir override so a scratch config reads no real transcripts; leaves stop after 20 s while a chat works (LeafDrift.tsx); "Continued automatically" divider line (Chat.tsx:657); working sessions with no prompt hidden from the list; GPT rows say "price unknown" instead of $0.00; chat skeleton time on the 94-worker chat at 1024. Then re-run e2e, update the handoff table.
+
+### Lead session 8, 05:27 to 05:52: post-release bug fixes (freeze on)
+- Merged board READY fd140c0 (log 38813ab) as 135392f. Board B12 READY 0d9990b appeared at 05:45 and is not merged; dash and qol had only integration logs.
+- Fixed: `ca78910` server/homes.mjs, CLAUDE_CONFIG_DIR and CODEX_HOME override every Claude and Codex path the server reads, README run steps and env table; `3472b6c` chats with no prompt hidden while working unless open, unpriced models read No price; `e8b69d1` palette status rows drop aria-disabled (the axe critical), leaves drift the whole time a chat works, "Continued automatically" without lines; `ad07965` Cost column wide enough for No price (it ran into Msgs at 1600); `bc90811` review fixes (open Canopy chat matched by its live key, chats with tool activity stay listed, [1m] ids priced, palette arrows skip status rows, AGENT_WATCH_USAGE_CACHE in the README recipe).
+- Checks at bc90811: root 188 pass 0 fail; web unit 165 pass 0 fail; tsc clean; build OK; e2e 67 pass, 1 flaky on retry (qol "? opens the shortcut sheet and j opens a chat", 8 of 8 when run alone). Server restarted on 8790 at 05:38 (241 s to listen) after the server change; web rebuilt after. Axe on Home with the palette open at 1600, 1024, 768, dark and light: 0 serious or critical, 0 page errors. Read on screen: By model table at 1600, 1024, 768 has no overflowing cells; Home at 1600 and 768 light.
+- Reviews of 135392f..HEAD: Grok FAIL 3, Codex FAIL 4; all fixed in bc90811. Not re-reviewed.
+- Handoff in Library Nook has a new "Lead fixes after release testing, 05:50" section. Backup of the note before the edit: %TEMP%/canopy-night/lead8/handoff-backup.md.
+- Not done: fresh install not re-run; pass list items 8, 9 and 12 not re-checked; Sentiment panel not run; chat skeleton time on the 94-worker chat at 1024 not looked at. A "New session" row with tool activity and no prompt now shows (Working 46m on board/night-board); that is the intended rule after review.
+- Next lead session: merge board B12 0d9990b, run all checks and e2e, deploy; re-check pass list items 8, 9, 12 with screenshots and log them in NIGHT-SENTIMENT.md; re-run the fresh install from the README in %TEMP%/canopy-night/fresh; then the chat skeleton time at 1024 and pass list items 2, 3, 4 (Home scroll at 1600, Home nav entry, duplicate New chat).
+
+### Lead session 9, 05:50: merge board B12 and pass list re-checks (freeze on)
+1. Merge board READY 0d9990b (through log a8a55d9); B13 7a2d8c6 is not READY and stays out.
+2. Full checks: root npm test, web unit, tsc, build, e2e; deploy to 8790 only if all pass.
+3. Re-check pass list items 8, 9, 12, then 2, 3, 4 with screenshots at 1600, 1024, 768 light and dark; log PASS or FAIL in NIGHT-SENTIMENT.md.
+4. Fix any item that fails with a small bug fix; review with Grok and Codex.
+5. Re-run the fresh install from the README in %TEMP%/canopy-night/fresh if time allows; commit, push, log.
