@@ -110,3 +110,6 @@ READY 8484fb0 Accessibility sweep, tag editor focus fix
 - Slice 20, from Sentiment panel 1 high item 9: the chat header no longer prints "Tokens unavailable, Cost unavailable"; it shows what is known and says "No usage saved" once when nothing is. New runaway-cost signal: any working chat that spends more than $5 (setting in Notifications, 0 is off) in 10 minutes gets an in-app warning and a desktop notification, at most once per 10 minutes per chat. Server search timed at 37 to 141 ms over 200,000 synthetic events.
 
 READY 379754e Header usage labels, fast-spending chat warning
+- Codex on 19 and 20: 3 findings, all fixed in da28805.
+
+READY da28805 Runaway warning review fixes
