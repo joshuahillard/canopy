@@ -306,3 +306,33 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 3. Item 13: CLS 0 and 60 fps on the tree from a headless trace.
 4. Items 14 and 15: Library Nook look side by side, and the Settings model list per engine; fix small bugs only.
 5. Grok and Codex review any fix; commit, push, log in NIGHT-SENTIMENT.md. Fresh install re-run if time allows.
+
+### Lead session 13, 08:40: timeline lanes replace the Canopy tree (Josh's top priority)
+1. Lead: `canopy/lanes.ts` model with tests (sections: chat lane, Running now pinned, the rest in dispatch order indented under their parent; problem counts; model colours; zoom, pan, fit; axis ticks), shell with Lanes and List only, panel header "Needs a look" count; tree renderer, layout and scrubber deleted.
+2. Fable 5.1: `canopy/Timeline.tsx`, the Key in `Legend.tsx`, timeline CSS through tailwind.css: lanes on a shared time axis, bars dispatch to return, tool ticks, now line, doing-now and result lines, problem words, hover card, click opens steps, wheel zoom, Fit.
+3. Lead: e2e/canopy.spec.mjs moves from tree labels to lane names; full checks; restart not needed unless server files change.
+4. Screenshots of the 94-worker chat and a live chat at 1600, 1024, 768; Grok and Codex Astra review the screenshots and diff; fix.
+5. Commit, push, one line for Josh.
+
+### Lead session 13 result, 09:35
+- Josh: the Canopy timeline lanes are ready to look at on localhost:8790 (open any chat, the Canopy panel shows Lanes by default; List is the other toggle).
+- Shipped: `81b22d2` lanes replace the drawn tree (lead `canopy/lanes.ts` model and shell; Fable 5.1 built `canopy/Timeline.tsx`, `timeline.css` and the Key): chat lane on top, Running now pinned under it with a doing-now line, every lane shows name, model and tokens and its result phrase, Failed, Quiet and Waiting on you marked with colour plus a word and counted in the panel header, tool ticks on bars, now line, wheel zoom over the axis (Ctrl+wheel anywhere, Shift+wheel pans), Fit by default, hover card, click opens the agent's steps. TreeArt, its layout, the replay scrubber and their tests are deleted. Review fixes in the commit after it.
+- Checks at the final commit: root 196 pass 0 fail; web unit 179 pass 0 fail; tsc clean; build OK; e2e 81 passed (canopy spec now checks lane names at 1600, 1024, 768). Web-only, so 8790 serves it without a restart. Lead screenshots of the 94-worker chat and a live chat at 1600, 1024, 768 in dark and light: 95 and 4 lanes, 0 names cut, 0 horizontal overflow, 0 page errors; hover card stays while hovered and Escape closes it.
+- Reviews of 81b22d2: Grok 6/10 mixed (9 findings), Codex GPT-6 Astra 6/10 mixed (6 findings). Fixed: quiet lanes pinned as running, pinned lanes lost their indent, chat bar started late, zoom and Follow anchored past now, hover card failed WCAG 1.4.13, focus lost when a lane changed section, task hidden on duplicate names, quiet and waiting looked the same, header counts all red, unknown model drawn as Opus, settled bars under 3:1. Not fixed: problem chip on its own line (low). Not re-reviewed after fixes.
+- The 94-worker chat's own start was recorded after its first workers; the lane model now starts the axis at the earliest bar (`runOrigin`).
+- Next lead session: wait for Josh to approve this surface before more Canopy work (CANOPY-NIGHT.md top priority). Merge board B18 when READY. Delete %TEMP%/canopy-night/lead9 to lead13 at the end.
+
+### Lead session 14, 09:10: merge board B18 (freeze on, no Canopy work until Josh approves the lanes)
+- Merged board READY 1e02dcb (log 7606196) as f8faaf8: due chips show the year outside this year, board title, search and first list share one left edge, keepIds ties go to the nearest list. Web only, 8790 serves it without a restart.
+- Not merged: board B19 d0735a1 (in progress, not READY), dash 5326c25 (Home says Loading until live state arrives; no READY line yet), qol da5acab and 644b195 (older-chat links and a fast startup replay; no READY line yet; 644b195 touches the server replay, so its merge needs a restart).
+- Checks at f8faaf8: root 196 pass 0 fail; web unit 181 pass 0 fail; tsc clean; build OK; e2e 82 pass 0 fail. Lead screenshots of Board and Home at 1600, 1024, 768, dark and light: no horizontal overflow, 0 page errors; board h1, search field and Add list share one left edge.
+- No Grok or Codex review this session: the merge holds only board lane code that the lane already reviewed (Grok PASS, Codex 1 low, fixed in 1e02dcb).
+- Josh has not approved the timeline lanes yet; no Canopy panel work was done.
+- Next lead session: merge board B19, dash 5326c25 and qol 644b195 when each has a READY line; restart 8790 after the qol merge; keep Canopy work on hold until Josh approves the lanes. Delete %TEMP%/canopy-night/lead9 to lead13 at the end of the night.
+
+### Lead session 15, 09:15: fresh teammate install re-run (freeze on, Canopy on hold for Josh)
+- No lane has a new READY line: board B19 (d0735a1, e1d8271), dash 5326c25 and qol 644b195 (plus uncommitted qol edits) are still in progress. Josh has not approved the timeline lanes, so no Canopy panel work.
+- Fresh install from the README in a scratch clone with a scratch config, user Sam, one machine: PASS with notes. Setup, Home, Health, Board, Settings and New chat at 1600, 1024, 768 load with 0 overflow and 0 page errors, and read no real transcripts or hooks. install.ps1 not run (it would register real tasks on this PC). Details in NIGHT-SENTIMENT.md.
+- Fixed: Home's "No agent history" text now names CLAUDE_CONFIG_DIR and CODEX_HOME like the README (web/src/dashboard/UsageWidgets.tsx). One-line text change, so no Grok or Codex review.
+- Checks: root 196 pass 0 fail; web unit 181 pass 0 fail; tsc clean; build OK; e2e 82 pass 0 fail. Web only, so 8790 serves it without a restart.
+- Next lead session: merge board B19, dash 5326c25 and qol 644b195 when each has a READY line; restart 8790 after the qol merge; keep Canopy work on hold until Josh approves the lanes. Delete %TEMP%/canopy-night/lead9 to lead13 at the end of the night.

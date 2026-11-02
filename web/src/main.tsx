@@ -34,6 +34,7 @@ import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route
 import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthRoute';
 import { hostNames, useMachines } from './machines';
 import { HealthPage, SetupScreen } from './setup/Setup';
+import { useOldChats } from './qol/oldChats'; // qol lane
 
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
@@ -164,7 +165,8 @@ const readNav = (): string => {
 };
 
 function App() {
-  const { state, ready, connected, live, range, t, setT, goLive, events, fetchEvents } = useLive();
+  const { state: liveState, ready, connected, live, range, t, setT, goLive, events, fetchEvents } = useLive();
+  const [state, loadOldChat] = useOldChats(liveState); // qol lane: chats older than the replayed two days
   const [settings, updateSettings] = useSettings();
   const reduce = useReducedMotion();
   const initialRoute = parseRoute();
@@ -219,16 +221,23 @@ function App() {
       setSettingsOpen(route.settingsOpen);
       setSettingsSection(route.settingsSection);
       const key = route.active;
+      const show = () => {
+        setChatNotFound(null);
+        setActive(key);
+        if (key !== 'home') setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
+      };
       if (key !== 'home' && !chatKnown(key, state, lives)) {
         setActive('home');
-        setChatNotFound(key);
-        setTabKeys((tabs) => tabs.filter((k) => k !== key));
+        void loadOldChat(key).then((ok) => {
+          if (parseRoute().active !== key) return;
+          if (ok) return show();
+          setChatNotFound(key);
+          setTabKeys((tabs) => tabs.filter((k) => k !== key));
+        });
         applyingHistory.current = false;
         return;
       }
-      setChatNotFound(null);
-      setActive(key);
-      if (key !== 'home') setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
+      show();
       applyingHistory.current = false;
     };
     window.addEventListener('popstate', h);
@@ -254,14 +263,21 @@ function App() {
       syncUrl({ ...routeRef.current, active: chat }, false);
       return;
     }
-    if (!linkSettled || Object.keys(state.sessions).length === 0) return;
-    setLinkChat(null);
-    setActive('home');
-    setTabKeys((tabs) => tabs.filter((k) => k !== chat));
-    setChatNotFound(chat);
-    routeRef.current = { ...routeRef.current, active: 'home', settingsOpen: false, settingsSection: null };
-    syncUrl(routeRef.current, false);
-  }, [state, lives, linkSettled]);
+    // The stream's first state holds every live chat (even none), so an unknown link can look further back as soon as it lands.
+    if (!ready && (!linkSettled || Object.keys(state.sessions).length === 0)) return;
+    let stale = false;
+    void loadOldChat(chat).then((ok) => {
+      // Found: the state change runs this effect again and opens the chat. Moved on: leave the new place alone.
+      if (ok || stale || new URLSearchParams(location.search).get('chat') !== chat) return;
+      setLinkChat(null);
+      setActive('home');
+      setTabKeys((tabs) => tabs.filter((k) => k !== chat));
+      setChatNotFound(chat);
+      routeRef.current = { ...routeRef.current, active: 'home', settingsOpen: false, settingsSection: null };
+      syncUrl(routeRef.current, false);
+    });
+    return () => { stale = true; };
+  }, [state, lives, linkSettled, ready]);
   useEffect(() => { void fetchEvents(); }, [fetchEvents]);
   useEffect(() => applyAppearance(settings), [settings]);
   useEffect(() => {
@@ -284,20 +300,28 @@ function App() {
   }, []);
 
   const home = active === 'home';
+  const opening = useRef<string | null>(null);
   const openChat = useCallback((key: string) => {
-    if (!chatKnown(key, state, lives)) {
+    opening.current = key;
+    const show = () => {
+      setChatNotFound(null);
+      setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
+      setActive(key);
+      setNewChatPage(null);
+      pushRoute({ active: key, settingsOpen: false, settingsSection: null });
+    };
+    if (chatKnown(key, state, lives)) return show();
+    const before = routeRef.current;
+    void loadOldChat(key).then((ok) => {
+      // Only act if nothing else navigated or was picked while the older chat loaded.
+      if (routeRef.current !== before || opening.current !== key) return;
+      if (ok) return show();
       setChatNotFound(key);
       setActive('home');
       setNewChatPage(null);
       pushRoute({ active: 'home', settingsOpen: false, settingsSection: null });
-      return;
-    }
-    setChatNotFound(null);
-    setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
-    setActive(key);
-    setNewChatPage(null);
-    pushRoute({ active: key, settingsOpen: false, settingsSection: null });
-  }, [state, lives, pushRoute]);
+    });
+  }, [state, lives, pushRoute, loadOldChat]);
   useEffect(() => {
     const onOpen = (e: Event) => {
       const d = (e as CustomEvent<string | { key?: string }>).detail;

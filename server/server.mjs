@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
-import { emptyState, reduce, markStale } from "../shared/reduce.mjs";
+import { emptyState, reduce, reduceAll, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createTitler } from "./titles.mjs";
@@ -81,7 +81,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (recent.push([ev.host, ev.ts]) % 5000 === 0) prune();
   };
   // Day files are UTC, so an evening restart in Boston starts a new file; replay yesterday's too.
-  for (const ev of [...readLines(dayFile(dataDir, new Date(Date.now() - 86_400_000))), ...readLines(dayFile(dataDir))]) { state = reduce(state, ev); note(ev); }
+  const replay = [...readLines(dayFile(dataDir, new Date(Date.now() - 86_400_000))), ...readLines(dayFile(dataDir))];
+  state = reduceAll(state, replay);
+  replay.forEach(note);
   titler?.scan(state);
   let todayKey = new Date().toDateString();
   let today = readLines(dayFile(dataDir));

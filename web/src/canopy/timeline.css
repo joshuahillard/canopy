@@ -1,0 +1,80 @@
+/* Canopy timeline lanes: one row per agent on a shared elapsed-time axis. Tokens only; both themes. */
+.tl { --tl-label: clamp(150px, 44%, 280px); --tl-row: 56px; position: relative; height: 100%; overflow: hidden auto; overscroll-behavior: contain; font-variant-numeric: tabular-nums; outline: none; }
+.tl:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }
+
+/* Axis row: sticky, with the zoom controls in the label column and elapsed labels across the track. */
+.tl-axis { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: var(--tl-label) minmax(0, 1fr); height: 32px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.tl-axis-tools { display: flex; align-items: center; gap: 2px; padding: 0 8px; }
+.tl-axis-tools .tl-btn { width: 28px; }
+.tl-axis-tools .tl-btn-fit { width: auto; padding: 0 6px; font-size: 11.5px; font-weight: 500; }
+.tl-axis-track { position: relative; overflow: hidden; cursor: ew-resize; }
+.tl-axis-tick { position: absolute; top: 0; bottom: 0; display: flex; align-items: flex-end; transform: translateX(-50%); font-size: 11px; line-height: 16px; color: var(--text-3); padding-bottom: 4px; white-space: nowrap; pointer-events: none; }
+.tl-axis-tick.is-first { transform: none; padding-left: 4px; }
+.tl-axis-tick::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 1px; height: 4px; background: var(--border-strong); }
+.tl-axis-tick.is-first::after { left: 0; }
+.tl-axis-now { position: absolute; top: 6px; transform: translateX(-50%); height: 18px; padding: 0 6px; border-radius: 999px; background: var(--working); color: var(--bg); font-size: 10.5px; font-weight: 600; line-height: 18px; letter-spacing: 0.02em; pointer-events: none; }
+
+/* The lane list and the overlay of gridlines and the now line that runs across every track. */
+.tl-list { position: relative; padding-bottom: 8px; }
+.tl-grid { position: absolute; top: 0; bottom: 0; right: 0; left: var(--tl-label); pointer-events: none; z-index: 0; }
+.tl-gridline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); opacity: 0.7; }
+.tl-nowline { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--working); z-index: 2; }
+
+.tl-section { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; height: 28px; margin-top: 4px; padding: 0 12px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
+.tl-section .tl-count { font-weight: 500; letter-spacing: 0; color: var(--text-3); }
+.tl-section.is-live { color: var(--working); }
+.tl-section.is-live .tl-count { color: var(--working); }
+.tl-section.is-live::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--working); box-shadow: 0 0 0 3px var(--working-glow); }
+
+/* One lane: label column with three text lines; track column with the bar. Heights depend on the name only, never on the clock. */
+.tl-lane { position: relative; z-index: 1; display: grid; grid-template-columns: var(--tl-label) minmax(0, 1fr); min-height: var(--tl-row); border-top: 1px solid transparent; cursor: pointer; outline: none; }
+.tl-lane + .tl-lane { border-top-color: color-mix(in srgb, var(--border) 60%, transparent); }
+.tl-lane:hover { background: var(--hover); }
+.tl-lane.is-selected { background: color-mix(in srgb, var(--accent-fill) 14%, transparent); box-shadow: inset 2px 0 0 var(--accent-text); }
+.tl-lane:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; z-index: 2; }
+.tl-lane.is-enter { animation: tl-enter 320ms var(--ease-out) 1; }
+@keyframes tl-enter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+.tl-label { display: flex; min-width: 0; align-items: stretch; padding: 7px 8px 8px 12px; }
+.tl-guide { flex: none; display: flex; }
+.tl-guide > i { display: block; width: 12px; border-left: 1px solid var(--border-strong); opacity: 0.55; margin-top: -8px; margin-bottom: -8px; }
+.tl-text { display: flex; min-width: 0; flex: 1; flex-direction: column; }
+.tl-name { display: block; font-size: 13px; font-weight: 500; line-height: 16px; color: var(--text); overflow-wrap: anywhere; }
+.tl-lane.is-done .tl-name { color: var(--text-2); }
+.tl-task { display: block; height: 16px; font-size: 11.5px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-meta { display: block; height: 16px; font-size: 11.5px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-line { display: flex; align-items: center; gap: 6px; height: 16px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.tl-line > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tl-lane.is-running .tl-line { color: var(--working); }
+.tl-chip { flex: none; height: 16px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: 0.01em; color: var(--chip); background: color-mix(in srgb, var(--chip) 16%, transparent); }
+.tl-lane.is-failed .tl-line { --chip: var(--stale); color: var(--stale); }
+.tl-lane.is-quiet .tl-line, .tl-lane.is-waiting .tl-line { --chip: var(--waiting); color: var(--waiting); }
+.tl-lane.is-quiet .tl-chip { background: transparent; box-shadow: inset 0 0 0 1px var(--waiting); }
+
+.tl-track { position: relative; min-width: 0; overflow: hidden; }
+.tl-bar { position: absolute; top: 50%; height: 12px; min-width: 3px; transform: translateY(-50%); border-radius: 4px; background: color-mix(in srgb, var(--c) 72%, transparent); outline: 1px solid var(--c); outline-offset: -1px; overflow: hidden; }
+.tl-bar.is-running { background: var(--c); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent), 0 0 12px 1px color-mix(in srgb, var(--c) 45%, transparent); }
+.tl-bar.is-running::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--lift) 45%, transparent) 50%, transparent 100%); background-size: 40% 100%; background-repeat: no-repeat; background-position: 160% 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .tl:not(.is-still) .tl-bar.is-running::after { animation: tl-shimmer 1.9s ease-in-out infinite; }
+}
+@keyframes tl-shimmer { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+.tl-bar.is-failed, .tl-bar.is-quiet, .tl-bar.is-waiting { background: color-mix(in srgb, var(--c) 72%, transparent); }
+.tl-bar.is-failed { box-shadow: inset -3px 0 0 var(--stale); }
+.tl-bar.is-waiting { box-shadow: inset -3px 0 0 var(--waiting); }
+.tl-bar.is-quiet { box-shadow: inset -3px 0 0 var(--bg), inset -5px 0 0 var(--waiting); }
+.tl-tick { position: absolute; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.tl-bar.is-running .tl-tick { background: color-mix(in srgb, var(--bg) 42%, transparent); }
+
+/* Hover card: fixed, flipped away from the panel edges by the component. */
+.tl-card { position: fixed; z-index: 60; width: 280px; max-width: calc(100vw - 16px); padding: 10px 12px; border-radius: var(--radius-s); background: var(--raised); border: 1px solid var(--border-strong); box-shadow: var(--shadow); font-size: 12px; line-height: 16px; color: var(--text-2); }
+.tl-card-name { font-size: 13px; font-weight: 600; line-height: 18px; color: var(--text); overflow-wrap: anywhere; }
+.tl-card-task { margin-top: 2px; color: var(--text-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tl-card-status { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-weight: 600; color: var(--s); }
+.tl-card-status::before { content: ""; width: 6px; height: 6px; border-radius: 999px; background: var(--s); }
+.tl-card dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 8px 0 0; }
+.tl-card dt { color: var(--text-3); }
+.tl-card dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.tl-card-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+
+.tl-empty { padding: 12px; font-size: 12px; line-height: 16px; color: var(--text-3); }

@@ -81,8 +81,6 @@ const showTree = async (page) => {
   }
   await expect(tree).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => tree.getByRole('treeitem').count(), { timeout: 20_000 }).toBeGreaterThan(10);
-  // Let the branches finish growing in.
-  await page.waitForTimeout(1500);
   return tree;
 };
 
@@ -109,7 +107,7 @@ test('the 94-worker chat shows its title and messages, and Load earlier adds ear
   }
 });
 
-test('Canopy tree at 1600: one tree, Follow toggles with a plain sentence, Tree and List switch', async ({ page }) => {
+test('Canopy lanes at 1600: one lane list, Follow toggles with a plain sentence, Lanes and List switch', async ({ page }) => {
   await openChat(page, BIG);
   const tree = await showTree(page);
   await expect(page.getByRole('tree')).toHaveCount(1);
@@ -125,25 +123,20 @@ test('Canopy tree at 1600: one tree, Follow toggles with a plain sentence, Tree 
   await panel.getByRole('radio', { name: 'List' }).or(panel.getByRole('button', { name: 'List', exact: true })).click();
   await expect(page.getByRole('tree', { name: 'Workers' })).toHaveCount(0);
   await expect(panel.getByLabel('Canopy worker tree')).toBeVisible();
-  await panel.getByRole('radio', { name: 'Tree' }).or(panel.getByRole('button', { name: 'Tree', exact: true })).click();
+  await panel.getByRole('radio', { name: 'Lanes' }).or(panel.getByRole('button', { name: 'Lanes', exact: true })).click();
   await expect(page.getByRole('tree', { name: 'Workers' })).toBeVisible();
 });
 
 for (const width of [1600, 1024, 768]) {
-  test(`tree worker names at ${width} do not overlap, stay in the canvas and are not cut`, async ({ page }) => {
+  test(`lane worker names at ${width} do not overlap, stay in the panel and are not cut`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openChat(page, BIG);
     const tree = await showTree(page);
-    const report = await tree.evaluate((svg) => {
-      const canvas = svg.getBoundingClientRect();
-      const names = [...svg.querySelectorAll('[data-tree-label] > text:first-of-type')]
-        .map((t) => {
-          // SVG text has no scroll box: a name line is cut when it is wider than its label box or ends in an ellipsis.
-          const room = Number(t.parentElement.querySelector('rect').getAttribute('width'));
-          const lines = [...t.querySelectorAll('tspan')];
-          return { text: lines.map((l) => l.textContent).join(' '), box: t.getBoundingClientRect(), wide: lines.some((l) => l.getComputedTextLength() > room + 0.5) };
-        })
-        .filter((n) => n.box.width > 0 && n.box.bottom > canvas.top && n.box.top < canvas.bottom);
+    const report = await tree.evaluate((list) => {
+      const box = list.getBoundingClientRect();
+      const names = [...list.querySelectorAll('[data-lane-name]')]
+        .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect(), wide: el.scrollWidth > el.clientWidth + 0.5 }))
+        .filter((n) => n.box.width > 0 && n.box.bottom > box.top && n.box.top < box.bottom);
       const overlaps = [];
       for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
         const a = names[i].box, b = names[j].box;
@@ -152,13 +145,13 @@ for (const width of [1600, 1024, 768]) {
       return {
         count: names.length,
         overlaps,
-        outside: names.filter((n) => n.box.left < canvas.left - 0.5 || n.box.right > canvas.right + 0.5).map((n) => n.text),
-        cut: names.filter((n) => /\u2026\s*$/.test(n.text) || n.wide).map((n) => n.text),
+        outside: names.filter((n) => n.box.left < box.left - 0.5 || n.box.right > box.right + 0.5).map((n) => n.text),
+        cut: names.filter((n) => /…\s*$/.test(n.text) || n.wide).map((n) => n.text),
       };
     });
     expect(report.count).toBeGreaterThan(0);
     expect(report.overlaps, 'names that overlap').toEqual([]);
-    expect(report.outside, 'names outside the canvas').toEqual([]);
+    expect(report.outside, 'names outside the panel').toEqual([]);
     expect(report.cut, 'names cut short').toEqual([]);
   });
 }
