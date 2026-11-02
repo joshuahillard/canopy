@@ -17,19 +17,27 @@ export function RightPanel({ session, open, onClose }: { session: Session | null
     key: `live:${managed.id}`, last_seen: managed.updated,
     status: managed.status === 'working' || managed.status === 'starting' ? 'working' : managed.status === 'waiting' ? 'waiting' : 'idle',
   } as Session : null);
+  const opened = useRef(open);
   useLayoutEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const root = rootRef.current;
+    // Focus follows a panel the user opens, not one restored on page load.
+    if (!opened.current) root?.focus();
+    opened.current = true;
     return () => {
+      opened.current = false;
       const active = document.activeElement;
       if (active !== document.body && !root?.contains(active)) return;
-      if (prev?.isConnected && !root?.contains(prev)) prev.focus();
-      else document.querySelector<HTMLElement>('[aria-label="Toggle right panel"]')?.focus();
+      // The chat's open button remounts after the panel closes, so look for it on the next frame.
+      requestAnimationFrame(() => {
+        if (prev && prev !== document.body && prev.isConnected && !root?.contains(prev)) prev.focus();
+        else document.querySelector<HTMLElement>('[aria-label="Open Canopy panel"]')?.focus();
+      });
     };
   }, [open]);
   if (!open) return null;
-  return <aside ref={rootRef} aria-label="Canopy panel" className="flex h-full min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface" style={{ width: 'min(var(--panel-w, 400px), 100vw)' }}>
+  return <aside ref={rootRef} tabIndex={-1} aria-label="Canopy panel" className="outline-none flex h-full min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface" style={{ width: 'min(var(--panel-w, 400px), 100vw)' }}>
     {current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} /></>
       : <>
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pl-3 pr-1">
