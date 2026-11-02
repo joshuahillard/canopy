@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -290,7 +291,7 @@ test("security: rebinding hosts, browser hooks, cross-site calls, bad paths and 
   const http = await import("node:http");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
   const dist = fs.mkdtempSync(path.join(os.tmpdir(), "aw-dist-"));
-  fs.writeFileSync(path.join(dist, "index.html"), "<script>var a=1</script><script type=module src=/app.js></script>");
+  fs.writeFileSync(path.join(dist, "index.html"), "<script>var a=1\r\n</script><script type=module src=/app.js></script>");
   const server = createServer({ dataDir: dir, distDir: dist });
   const port = await listen(server);
   const req = (method, p, headers = {}, body) => new Promise((resolve) => {
@@ -314,6 +315,7 @@ test("security: rebinding hosts, browser hooks, cross-site calls, bad paths and 
     const csp = page.headers["content-security-policy"];
     assert.match(csp, /frame-ancestors 'none'/);
     assert.equal(csp.match(/'sha256-/g).length, 1);
+    assert.ok(csp.includes(`'sha256-${createHash('sha256').update('var a=1\n').digest('base64')}'`));
   } finally {
     await close(server);
   }

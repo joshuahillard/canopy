@@ -50,10 +50,10 @@ const SECURITY_HEADERS = {
   "cross-origin-resource-policy": "same-origin",
 };
 
-// Inline scripts in a page are allowed by hash, so no other inline script can run.
+// Inline scripts in a page are allowed by hash, so no other inline script can run. Browsers hash the text with CRLF read as LF.
 export function cspFor(html) {
   const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)]
-    .map((m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`);
+    .map((m) => `'sha256-${createHash("sha256").update(m[1].replace(/\r\n?/g, "\n")).digest("base64")}'`);
   return [
     "default-src 'self'", `script-src 'self' ${hashes.join(" ")}`.trim(), "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self' ws: wss:",
