@@ -13,6 +13,14 @@ export type UsageDay = {
   agents: Record<string, { ok: number; failed: number }>;
   /** Distinct (session, minute) pairs that had an assistant message. */
   activeMinutes: number;
+  /** Per chat: Claude session id (transcript file name) or Codex rollout id. Optional for old caches. */
+  bySession?: Record<string, { tokens: number; cost: number; engine: 'claude' | 'codex'; folder: string }>;
+  /** Active minutes per local hour 0..23. Optional for old caches. */
+  hours?: number[];
+  /** Tool calls by tool name, with calls whose result was an error. Optional for old caches. */
+  tools?: Record<string, { calls: number; errors: number }>;
+  /** Cache reads per model and what they saved versus paying the full input price, in USD. Optional for old caches. */
+  cache?: Record<string, { reads: number; saved: number }>;
 };
 
 export type UsageResponse = {

@@ -1,4 +1,4 @@
-import { memo, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
 import { HostActivityChart, type HomeBucket } from './Charts';
@@ -17,6 +17,10 @@ import { dailySeries, inRange, modelRows, RANGE_LABEL, totals, type UsageRange }
 import { Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
+import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidgets';
+import { moreCss } from './dashboard/moreCss';
+import { CacheWidget, ExportCsv, ToolsWidget } from './dashboard/ToolWidgets';
+import { toolCss } from './dashboard/toolCss';
 import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
@@ -157,6 +161,12 @@ export function Home(props: HomeProps) {
     return mergeLive(state, lives, titles).map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));
   }, [state, lives, titles, activity]);
   const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, 5);
+  // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
+  const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
+  const resolveChat = useCallback((id: string) => {
+    const chat = chatById.get(id);
+    return chat ? { key: chat.key, title: chat.title } : null;
+  }, [chatById]);
   const attention = chats.filter(chat => chat.status === 'waiting' || chat.status === 'stale')
     .sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting') || b.last - a.last);
   const waitingChats = attention.filter(chat => chat.status === 'waiting');
@@ -169,13 +179,20 @@ export function Home(props: HomeProps) {
   const rangeOf = (id: WidgetId): UsageRange => dash.items.find((i) => i.id === id)?.range ?? 'today';
   /** Cost and tokens for a range: live metrics for today, the usage history otherwise. */
   const usageFor = (r: UsageRange) => {
-    if (r === 'today') return m ? { cost: m.costToday, tokens: m.tokensToday.total, byModel: m.tokensToday.byModel } : null;
+    if (r === 'today') {
+      const scan = usage ? inRange(usage.days, 'today', now) : [];
+      const t = totals(scan);
+      if (m && m.tokensToday.total >= t.tokens) return { cost: m.costToday, tokens: m.tokensToday.total, byModel: m.tokensToday.byModel };
+      if (!m && !usage) return null;
+      return { cost: Math.max(t.cost, m?.costToday ?? 0), tokens: t.tokens, byModel: Object.fromEntries(modelRows(scan).map((x) => [x.model, x.tokens])) };
+    }
     if (!usage) return null;
     const days = inRange(usage.days, r, now);
     const t = totals(days);
     return { cost: t.cost, tokens: t.tokens, byModel: Object.fromEntries(modelRows(days).map((x) => [x.model, x.tokens])) };
   };
-  const overBudget = budget != null && cost != null && cost > budget;
+  const todayCost = usageFor('today')?.cost ?? cost;
+  const overBudget = budget != null && todayCost != null && todayCost > budget;
 
   const renderWidget = (id: WidgetId, index: number) => {
     const item = dash.items.find((i) => i.id === id)!;
@@ -201,13 +218,13 @@ export function Home(props: HomeProps) {
       case 'agentsWorking': {
         const where = workingHosts.length === 2 ? 'Both PCs' : workingHosts[0];
         return wrap(
-          <Tile value={int(working)} label="Working now" ariaValue={working != null ? String(Math.round(working)) : 'no data'}
+          <Tile value={int(working)} label="Working now" title="Chats with an agent that did something in the last 30 minutes, on any PC." ariaValue={working != null ? String(Math.round(working)) : 'no data'}
             context={statusText ?? (working && where ? `${where}, ${agentTrend.toLowerCase()}` : agentTrend)} />,
         );
       }
       case 'waitingOnYou': {
         return wrap(
-          <Tile value={int(waiting)} label="Waiting on you" tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
+          <Tile value={int(waiting)} label="Waiting on you" title="Chats where the agent stopped and needs your reply or approval." tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
             context={statusText ?? (wait > 0 ? 'Needs a reply' : m ? 'Nothing waiting' : 'No data yet')}
             extra={<div style={{ height: 112, overflowY: 'auto' }}>{waitingChats.length > 0 && <RecentChats chats={waitingChats} now={now} onOpen={onOpen} />}</div>} />,
         );
@@ -216,9 +233,9 @@ export function Home(props: HomeProps) {
         const r = rangeOf('costToday');
         const n = usageFor(r)?.cost ?? null;
         const warn = r === 'today' && overBudget;
-        const share = budget && cost != null ? Math.round((cost / budget) * 100) : null;
+        const share = budget && todayCost != null ? Math.round((todayCost / budget) * 100) : null;
         const spark = usage ? dailySeries(usage.days, 'days30', now, 'cost').slice(-14).map((d) => d.value) : [];
-        if (spark.length && cost != null) spark[spark.length - 1] = Math.max(spark[spark.length - 1], cost);
+        if (spark.length && todayCost != null) spark[spark.length - 1] = Math.max(spark[spark.length - 1], todayCost);
         return wrap(
           <Tile value={n == null ? DASH : fmtCost(n)} label="Estimated cost" title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
             tone={warn ? 'waiting' : undefined}
@@ -226,7 +243,7 @@ export function Home(props: HomeProps) {
             context={statusText && r === 'today' ? statusText
               : n == null ? 'Reading usage history...'
               : warn ? `Over the ${fmtCost(budget!)} daily budget`
-              : r === 'today' && share != null ? `Today, ${share}% of the ${fmtCost(budget!)} budget`
+              : r === 'today' && share != null ? `${share}% of ${fmtCost(budget!)} budget`
               : RANGE_LABEL[r]} />,
         );
       }
@@ -285,7 +302,7 @@ export function Home(props: HomeProps) {
       case 'liveStrip':
         return wrap(<LiveStripWidget activity={act} now={now} />);
       case 'usageGraph':
-        return wrap(<UsageGraphWidget usage={usage} now={now} />);
+        return wrap(<UsageGraphWidget usage={usage} now={now} resolve={resolveChat} onOpen={onOpen} />);
       case 'repoGraphs':
         return wrap(<RepoGraphsWidget repos={repos} now={now} />);
       case 'costByDay':
@@ -296,6 +313,16 @@ export function Home(props: HomeProps) {
         return wrap(<AgentsWidget usage={usage} now={now} range={rangeOf(id)} />);
       case 'folders':
         return wrap(<FoldersWidget usage={usage} now={now} range={rangeOf(id)} />);
+      case 'month':
+        return wrap(<MonthWidget usage={usage} now={now} budget={budget} />);
+      case 'topChats':
+        return wrap(<TopChatsWidget usage={usage} now={now} range={rangeOf(id)} resolve={resolveChat} onOpen={onOpen} />);
+      case 'hours':
+        return wrap(<HoursWidget usage={usage} now={now} range={rangeOf(id)} />);
+      case 'tools':
+        return wrap(<ToolsWidget usage={usage} now={now} range={rangeOf(id)} />);
+      case 'cache':
+        return wrap(<CacheWidget usage={usage} now={now} range={rangeOf(id)} />);
       case 'agentTime':
         return wrap(<AgentTimeWidget usage={usage} now={now} range={rangeOf(id)} />);
       default:
@@ -314,13 +341,14 @@ export function Home(props: HomeProps) {
   ) : (
     <div className="hm-dash-actions">
       {picker}
+      <ExportCsv usage={usage} />
       <button type="button" onClick={() => dash.setEditing(true)}>Edit dashboard</button>
     </div>
   );
 
   return (
     <div className="h-full overflow-y-auto">
-      <style>{homeCss + dashCss}</style>
+      <style>{homeCss + dashCss + moreCss + toolCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{dash.announce}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0)} subtitle={date} actions={headerActions} />

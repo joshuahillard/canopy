@@ -10,7 +10,7 @@ const SIZE_LABEL: Record<WidgetSize, string> = { 1: 'Small', 2: 'Medium', 3: 'La
 const MIN_HEIGHT: Record<WidgetId, number> = {
   agentsWorking: 240, waitingOnYou: 240, costToday: 240, tokensToday: 240,
   stats: 20, activity: 205, recent: 490, today: 300,
-  liveStrip: 20, usageGraph: 200, costByDay: 280, models: 280, agentOutcomes: 240, folders: 240, agentTime: 160, repoGraphs: 120,
+  liveStrip: 20, usageGraph: 200, costByDay: 280, models: 280, agentOutcomes: 240, folders: 240, agentTime: 160, repoGraphs: 120, month: 240, topChats: 240, hours: 240, tools: 240, cache: 200,
 };
 
 const isWidgetId = (id: string): id is WidgetId => (WIDGET_IDS as readonly string[]).includes(id);
@@ -89,16 +89,6 @@ export function DashboardWidget({
                 {SIZE_LABEL[s][0]}
               </button>
             ))}
-            {canRange && (
-              <select
-                className="hm-dash-range"
-                aria-label={`${label} time range`}
-                value={item.range ?? 'today'}
-                onChange={(e) => onRange(e.target.value as TileTimeRange)}
-              >
-                {(WIDGET_RANGES[item.id] ?? []).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
-              </select>
-            )}
           </div>
           <button type="button" className="hm-dash-remove" aria-label={`Remove ${label} from dashboard`} onClick={(e) => {
             const handles = Array.from(document.querySelectorAll<HTMLElement>('.hm-dash-handle'));
@@ -112,7 +102,7 @@ export function DashboardWidget({
           </button>
         </div>
       )}
-      <RangeSlot.Provider value={canRange && !editing ? (
+      <RangeSlot.Provider value={canRange ? (
         <select
           className="hm-dash-range dg-range"
           aria-label={`${label} time range`}

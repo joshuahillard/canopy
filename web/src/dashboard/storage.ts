@@ -21,16 +21,22 @@ export const PRESETS: Record<string, () => DashboardItem[]> = {
     ['agentsWorking'], ['waitingOnYou'], ['costToday'], ['tokensToday'],
     ['liveStrip'], ['usageGraph'],
     ['costByDay'], ['models'],
+    ['month'], ['topChats'],
     ['recent'], ['today'],
     ['agentOutcomes'], ['folders'],
+    ['hours'], ['agentTime', 2],
+    ['tools'], ['cache'],
     ['repoGraphs'],
-    ['agentTime', 2], ['stats', 2],
+    ['stats'],
   ]),
   Usage: () => preset([
     ['costToday', 1, 'days30'], ['tokensToday', 1, 'days30'], ['agentTime', 2, 'days30'],
     ['usageGraph'],
+    ['month'], ['topChats', 2, 'days30'],
     ['costByDay', 3, 'days90'],
     ['models', 2, 'days90'], ['folders', 2, 'days90'],
+    ['cache', 2, 'days90'], ['tools', 2, 'days90'],
+    ['hours', 3, 'days90'],
   ]),
   Live: () => preset([
     ['agentsWorking'], ['waitingOnYou'], ['costToday'], ['tokensToday'],
@@ -41,6 +47,7 @@ export const PRESETS: Record<string, () => DashboardItem[]> = {
     ['repoGraphs'],
     ['agentOutcomes', 2, 'days90'], ['folders', 2, 'days90'],
     ['agentTime', 2, 'days30'], ['models', 2, 'days30'],
+    ['tools', 2, 'days30'],
   ]),
 };
 export const DEFAULT_PRESET = 'Overview';
