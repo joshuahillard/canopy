@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
@@ -32,7 +32,8 @@ export function GlassOverlay({ open, onClose, className = '', children, labelled
   // Callers often pass a fresh onClose each render; keep it in a ref so focus and inert do not reset every render.
   const close = useRef(onClose);
   close.current = onClose;
-  useEffect(() => {
+  // A layout effect, so Escape and the Tab trap work from the first frame the dialog is on screen.
+  useLayoutEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const root = document.getElementById('root');

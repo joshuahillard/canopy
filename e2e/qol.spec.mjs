@@ -14,6 +14,9 @@ import AxeBuilder from '../web/node_modules/@axe-core/playwright/dist/index.mjs'
 const HOST = 'TEST-PC';
 const A = `${HOST}:qol-a`;
 const B = `${HOST}:qol-b`;
+// A chat in an old day file: search finds it, but the live state replays only today and yesterday.
+const OLD = `${HOST}:qol-old`;
+const OLD_REPLY_TS = '2026-01-05T10:00:05.000Z';
 let dir, server, base;
 test.describe.configure({ mode: 'serial', retries: 1 });
 // At 1280 px the shell is wider than the window (see the lane log), so these checks run at a desktop width.
@@ -26,6 +29,13 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 test.beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-qol-'));
+  const old = { host: HOST, session_id: 'qol-old', cwd: 'C:/work/archive' };
+  fs.mkdirSync(path.join(dir, 'events'));
+  fs.writeFileSync(path.join(dir, 'events', '2026-01-05.jsonl'), [
+    { ...old, event: 'UserPromptSubmit', ts: '2026-01-05T10:00:00.000Z', prompt: 'Summarize the quarterly archive' },
+    { ...old, event: 'AssistantText', ts: OLD_REPLY_TS, text: 'The quarterly archive holds three boxes of receipts.' },
+    { ...old, event: 'Stop', ts: '2026-01-05T10:00:06.000Z', last_assistant_message: 'The quarterly archive holds three boxes of receipts.' },
+  ].map((e) => `${JSON.stringify(e)}\n`).join(''));
   server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -67,6 +77,24 @@ test('palette finds words inside messages and jumps to the reply', async ({ page
   await expect(page).toHaveURL(new RegExp(encodeURIComponent(A)));
   await expect(page.locator('.aw-jump-flash')).toHaveCount(1);
   expect(await page.evaluate(() => CSS.highlights?.get('canopy-search')?.size ?? 0)).toBeGreaterThan(0);
+});
+
+test('a search hit and a message link open a chat older than the live two days', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  await expect(page.locator(`[data-chat="${OLD}"]`)).toHaveCount(0);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('quarterly archive');
+  const hit = page.locator('[id^=palette-opt-]').filter({ hasText: 'three boxes' }).first();
+  await expect(hit).toBeVisible();
+  await hit.click();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD)));
+  await expect(page.locator('.aw-jump-flash')).toHaveCount(1);
+  await expect(page.getByText('Chat not found.')).toHaveCount(0);
+  await page.goto(`${base}/?chat=${encodeURIComponent(OLD)}&at=${encodeURIComponent(OLD_REPLY_TS)}`);
+  await expect(page.locator('.aw-jump-flash')).toHaveCount(1);
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
+  await expect(page.getByText('Chat not found.')).toHaveCount(0);
 });
 
 test('star, pin and tag a chat, then filter by Starred and by tag', async ({ page }) => {
