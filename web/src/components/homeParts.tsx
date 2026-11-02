@@ -65,7 +65,11 @@ export const TokenBar = memo(function TokenBar({ byModel }: { byModel: Record<st
       </div>
       {shares.length > 0 && (
         <p className="hm-legend" style={{ marginTop: 6 }}>
-          {shares.map(s => <span key={s.model} title={s.model}><i className="hm-dot" aria-hidden style={{ background: modelOf(s.model)?.color ?? 'var(--text-3)' }} />{modelInfo(s.model)?.label ?? s.model} {Math.round(s.percent)}%</span>)}
+          {shares.slice(0, 3).map(s => <span key={s.model} title={s.model}><i className="hm-dot" aria-hidden style={{ background: modelOf(s.model)?.color ?? 'var(--text-3)' }} />{modelInfo(s.model)?.label ?? s.model} {Math.round(s.percent)}%</span>)}
+          {shares.length > 3 && (() => {
+            const rest = shares.slice(3).map(s => `${modelInfo(s.model)?.label ?? s.model} ${Math.round(s.percent)}%`).join(', ');
+            return <span title={rest}>+{shares.length - 3} more<span className="sr-only">: {rest}</span></span>;
+          })()}
         </p>
       )}
     </div>

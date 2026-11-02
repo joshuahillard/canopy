@@ -184,7 +184,7 @@ export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: stri
       {rows.map((r, i) => {
         const body = (
           <>
-            <span className="dm-chat-rank" aria-hidden>{i + 1}</span>
+            <span className="dm-chat-rank">{i + 1}</span>
             <span className="dm-chat-main">
               <span className="dm-chat-title" title={r.title}>{r.title}</span>
               <span className="dm-chat-sub">

@@ -271,7 +271,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${RANGE_LABEL[r].toLowerCase()}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} title={HOME_USAGE_BASIS}
             context={statusText && r === 'today' ? statusText : u ? change(r, 'tokens', val) ?? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
-            extra={byModel && count > 0 && <div style={{ maxHeight: 64, overflow: 'hidden' }}><TokenBar byModel={byModel} /></div>} />,
+            extra={byModel && count > 0 && <TokenBar byModel={byModel} />} />,
         );
       }
       case 'stats':
