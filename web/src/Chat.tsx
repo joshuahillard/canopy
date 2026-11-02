@@ -25,6 +25,7 @@ import { MarkBadges } from './qol/MarkUI';
 import { ExportMenu } from './qol/ExportMenu';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { FilesPanel } from './qol/FilesPanel';
+import { FindBar } from './qol/FindBar';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -480,6 +481,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const [now, setNow] = useState(Date.now);
   const [draft, setDraft] = useState('');
   const [filesOpen, setFilesOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const quote = useCallback((text: string) => {
     const quoted = text.split('\n').map(line => `> ${line}`).join('\n');
@@ -546,6 +548,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     const onCommand = (event: Event) => {
       const d = (event as CustomEvent<{ id?: string; action?: string }>).detail;
       if (['session.jumpLatest', 'jumpLatest', 'jumpToLatest'].includes(d?.id ?? d?.action ?? '')) jump();
+      // Find needs every turn on the page, so it shows the whole conversation while open.
+      if (d?.id === 'session.find') { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); setFindOpen(true); }
     };
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);
@@ -572,6 +576,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
     <div className="relative isolate min-h-0 flex-1">
+      {findOpen && <FindBar scroller={scroller} version={rows} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
       <LeafDrift busy={!!busy} active={active} turnKey={lastTurn?.key ?? session?.trail.filter(t => t.kind === 'ask' && !t.agent_id).at(-1)?.ts} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
       <div className="mx-auto max-w-[68ch] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">

@@ -1,7 +1,7 @@
 export type ActionId =
   | 'app.settings' | 'app.palette' | 'app.home' | 'app.toggleCanopy' | 'app.help'
   | 'nav.next' | 'nav.prev'
-  | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest';
+  | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest' | 'session.find';
 
 export interface Binding {
   id: ActionId;
@@ -9,6 +9,8 @@ export interface Binding {
   group: 'App' | 'Navigate' | 'Session';
   keys: string;
   browserEats?: true;
+  /** Only claim the keys while this selector is on the page, so the browser keeps them elsewhere. */
+  scope?: string;
 }
 
 export type Overrides = Partial<Record<ActionId, string>>;
@@ -26,6 +28,7 @@ export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'session.stop', label: 'Stop', group: 'Session', keys: 'Escape' },
   { id: 'session.focusComposer', label: 'Focus composer', group: 'Session', keys: '/' },
   { id: 'session.jumpLatest', label: 'Jump to latest', group: 'Session', keys: 'Mod+End' },
+  { id: 'session.find', label: 'Find in this chat', group: 'Session', keys: 'Mod+F', scope: 'section[aria-label="Chat"]' },
 ];
 
 export function resolveBindings(o: Overrides): Record<ActionId, string> {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { eventToKeys, resolveBindings } from './shortcuts';
+import { DEFAULT_BINDINGS, eventToKeys, resolveBindings } from './shortcuts';
 import type { ActionId, Overrides } from './shortcuts';
 
 export type Handlers = Partial<Record<ActionId, () => void>>;
@@ -35,6 +35,8 @@ export function useShortcuts(handlers: Handlers, overrides: Overrides): void {
         if (k && k === keys) { id = action as ActionId; break; }
       }
       if (!id) return;
+      const scope = DEFAULT_BINDINGS.find((b) => b.id === id)?.scope;
+      if (scope && !document.querySelector(scope)) return;
 
       // With a dialog open, the palette key only closes the palette itself; it never stacks over another dialog.
       const dialog = document.querySelector('[role="dialog"],[aria-modal="true"]');
