@@ -41,8 +41,9 @@ export function dashboardActivity(state: { sessions: Record<string, HookWorker> 
     const last = lastActivity({ updated: live.last ?? live.updated, started: live.created });
     const status = live.status === 'running' || live.status === 'starting' ? 'working'
       : live.status === 'stopped' || live.status === 'error' ? 'ended' : live.status;
-    // An idle engine cannot dismiss a hook's request for input.
-    const keepHook = hook && (hook.last > last || hook.status === 'waiting' && status === 'idle');
+    // Idle or quiet engines cannot dismiss hook attention states.
+    const keepHook = hook && (hook.last > last || hook.status === 'waiting' && status === 'idle'
+      || hook.status === 'stale' && !isWorking({ status, updated: new Date(last).toISOString() }, now));
     chats.set(key, { key, host, status: keepHook ? hook.status : status, last: Math.max(last, hook?.last ?? 0), subagents: hook?.subagents ?? [] });
   }
   let agentsWorking = 0;

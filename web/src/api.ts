@@ -248,7 +248,7 @@ function toInfo(j: Rec): LiveSessionInfo {
     status: mapStatus(j.status),
     archived: !!j.archived,
     created,
-    updated: str(j.updated) ?? str(j.updated_at) ?? str(j.last_seen) ?? created,
+    updated: str(j.last) ?? str(j.updated) ?? str(j.updated_at) ?? str(j.last_seen) ?? created,
     claudeSessionId: str(j.claude_session_id) ?? str(j.claudeSessionId) ?? str(j.sessionId) ?? null,
   };
 }

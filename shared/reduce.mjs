@@ -101,11 +101,12 @@ export function reduce(state, ev) {
   const key = `${host}:${ev.session_id}`;
   const ts = ev.ts || s.updated;
   const type = ev.event ?? ev.hook_event_name;
+  const newer = !s.sessions[key] || Date.parse(ts) > Date.parse(s.sessions[key].last_seen);
   const ses = (s.sessions[key] ??= newSession(key, host, ev.session_id, ts));
 
   s.updated = Date.parse(ts) > Date.parse(s.updated) ? ts : s.updated;
   ses.last_seen = Date.parse(ts) > Date.parse(ses.last_seen) ? ts : ses.last_seen;
-  if (ses.status === "stale") ses.status = "idle";
+  if (newer && ses.status === "stale") ses.status = "idle";
   if (ev.cwd) {
     ses.cwd = ev.cwd;
     ses.project = lastSegment(ev.cwd);
@@ -114,6 +115,8 @@ export function reduce(state, ev) {
 
   const put = (arr, item) => push(arr, { ...item, iteration: ses.iterations });
 
+  const previousSub = ses.subagents[ev.agent_id];
+  const newerSub = !previousSub || Date.parse(ts) > Date.parse(previousSub.last_seen ?? previousSub.started);
   const sub = ev.agent_id ? ensureSub(ses, ev, ts) : null;
   const target = sub ?? ses;
   if (sub && Date.parse(ts) > Date.parse(sub.last_seen ?? sub.started)) sub.last_seen = ts;
@@ -132,7 +135,7 @@ export function reduce(state, ev) {
         put(sub.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160), agent_id: sub.agent_id });
         break;
       }
-      ses.status = "idle";
+      if (newer) ses.status = "idle";
       ses.started = ts;
       if (ev.source) ses.source = ev.source;
       put(ses.trail, { ts, kind: "start", text: clip(ev.source ?? "start", 160) });
@@ -143,8 +146,10 @@ export function reduce(state, ev) {
         break;
       }
       ses.iterations += 1;
-      ses.status = "working";
-      ses.waiting_reason = null;
+      if (newer) {
+        ses.status = "working";
+        ses.waiting_reason = null;
+      }
       if (String(ev.prompt ?? "").trimStart().startsWith("<")) {
         put(ses.trail, { ts, kind: "ask", text: "Continuing" });
         break;
@@ -154,8 +159,8 @@ export function reduce(state, ev) {
       put(ses.trail, { ts, kind: "ask", text: ses.ask });
       break;
     case "PreToolUse": {
-      if (sub && sub.status !== "done") sub.status = "working";
-      if (!sub && ses.status !== "ended") {
+      if (sub && newerSub && sub.status !== "done") sub.status = "working";
+      if (!sub && newer && ses.status !== "ended") {
         ses.status = "working";
         ses.waiting_reason = null;
       }
@@ -195,14 +200,14 @@ export function reduce(state, ev) {
     }
     case "SubagentStart":
       if (sub) {
-        sub.status = "working";
+        if (newerSub) sub.status = "working";
         put(sub.trail, { ts, kind: "start", text: sub.agent_type ?? "", agent_id: sub.agent_id });
         put(ses.trail, { ts, kind: "start", text: sub.agent_type ?? "", agent_id: sub.agent_id });
       }
       break;
     case "SubagentStop":
       if (sub) {
-        sub.status = "done";
+        if (newerSub) sub.status = "done";
         sub.ended = ts;
         sub.current_tool = null;
         sub.last_message = clip(ev.last_assistant_message, 500);
@@ -216,7 +221,7 @@ export function reduce(state, ev) {
         put(sub.trail, { ts, kind: "message", text: sub.last_message, agent_id: sub.agent_id });
         break;
       }
-      if (ses.status !== "waiting") ses.status = "idle";
+      if (newer && ses.status !== "waiting") ses.status = "idle";
       ses.current_tool = null;
       ses.last_message = clip(ev.last_assistant_message, 500);
       put(ses.trail, { ts, kind: "message", text: ses.last_message });
@@ -251,12 +256,12 @@ export function reduce(state, ev) {
     case "Notification": {
       const entry = { ts, kind: "message", text: clip(ev.message, 300) };
       if (sub) {
-        if (sub.status !== "done") sub.status = "waiting";
+        if (newerSub && sub.status !== "done") sub.status = "waiting";
         entry.agent_id = sub.agent_id;
         put(sub.trail, entry);
         break;
       }
-      if (ses.status !== "ended") {
+      if (newer && ses.status !== "ended") {
         ses.status = "waiting";
         ses.waiting_reason = entry.text;
       }
@@ -268,8 +273,10 @@ export function reduce(state, ev) {
         put(sub.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160), agent_id: sub.agent_id });
         break;
       }
-      ses.status = "ended";
-      ses.waiting_reason = null;
+      if (newer) {
+        ses.status = "ended";
+        ses.waiting_reason = null;
+      }
       ses.current_tool = null;
       put(ses.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160) });
       break;

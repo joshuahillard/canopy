@@ -128,6 +128,52 @@ test("a stop event cannot dismiss an idle-prompt notification", () => {
   assert.equal(ended.sessions['H:input'].waiting_reason, null);
 });
 
+test("replayed and equal-time events cannot change the latest session status", () => {
+  const base = { host: 'H', session_id: 'replay' };
+  const stopped = run([
+    { ...base, ts: '2026-11-01T10:00:00.000Z', event: 'UserPromptSubmit', prompt: 'Build it' },
+    { ...base, ts: '2026-11-01T10:02:00.000Z', event: 'Stop' },
+  ]);
+  for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'SessionEnd']) {
+    for (const ts of ['2026-11-01T10:01:00.000Z', '2026-11-01T10:02:00.000Z']) {
+      const next = reduce(stopped, { ...base, ts, event, prompt: 'Replayed ask', message: 'Replayed wait' });
+      assert.equal(next.sessions['H:replay'].status, 'idle', `${event} at ${ts}`);
+      assert.equal(next.sessions['H:replay'].last_seen, '2026-11-01T10:02:00.000Z');
+      assert.equal(next.sessions['H:replay'].waiting_reason, null);
+    }
+  }
+  const resumed = reduce(stopped, { ...base, ts: '2026-11-01T10:03:00.000Z', event: 'UserPromptSubmit' });
+  assert.equal(resumed.sessions['H:replay'].status, 'working');
+});
+
+test("replayed text retains stale status while still adding history and usage", () => {
+  const base = { host: 'H', session_id: 'stale-replay' };
+  const active = run([{ ...base, ts: '2026-11-01T10:00:00.000Z', event: 'UserPromptSubmit' }]);
+  const stale = markStale(active, '2026-11-01T10:31:00.000Z');
+  const next = reduce(stale, {
+    ...base, ts: '2026-11-01T09:59:00.000Z', event: 'AssistantText', text: 'Earlier reply', usage: { output_tokens: 12 },
+  });
+  assert.equal(next.sessions['H:stale-replay'].status, 'stale');
+  assert.equal(next.sessions['H:stale-replay'].trail.at(-1).text, 'Earlier reply');
+  assert.equal(next.sessions['H:stale-replay'].tokens.output, 12);
+});
+
+test("subagent status uses its own newest event time", () => {
+  const base = { host: 'H', session_id: 'sub-replay', agent_id: 'child' };
+  const stopped = run([
+    { ...base, ts: '2026-11-01T10:00:00.000Z', event: 'SubagentStart' },
+    { ...base, ts: '2026-11-01T10:02:00.000Z', event: 'SubagentStop' },
+  ]);
+  const replayed = reduce(stopped, { ...base, ts: '2026-11-01T10:01:00.000Z', event: 'SubagentStart' });
+  assert.equal(replayed.sessions['H:sub-replay'].subagents.child.status, 'done');
+  const waiting = run([
+    { ...base, ts: '2026-11-01T10:00:00.000Z', event: 'SubagentStart' },
+    { ...base, agent_id: undefined, ts: '2026-11-01T10:03:00.000Z', event: 'AssistantText', text: 'Parent activity' },
+    { ...base, ts: '2026-11-01T10:01:00.000Z', event: 'Notification', message: 'Need input' },
+  ]);
+  assert.equal(waiting.sessions['H:sub-replay'].subagents.child.status, 'waiting');
+});
+
 test("text fields are truncated and the trail is capped at 200", () => {
   const long = "x".repeat(2000);
   const base = { host: "H", session_id: "x" };
@@ -199,17 +245,17 @@ test("AssistantText adds a say entry (500 chars) without changing status", () =>
 
 test("Notification sets waiting with a reason until the next prompt or tool use", () => {
   const msg = "m".repeat(400);
-  let st = run([ev("UserPromptSubmit", { prompt: "go" }), ev("Notification", { message: msg, notification_type: "permission_prompt" })]);
+  let st = run([ev("UserPromptSubmit", { prompt: "go" }), ev("Notification", { ts: "2026-11-01T10:00:01.000Z", message: msg, notification_type: "permission_prompt" })]);
   let ses = st.sessions["H:w"];
   assert.equal(ses.status, "waiting");
   assert.equal(ses.waiting_reason.length, 300);
-  st = reduce(st, ev("PreToolUse", { tool_name: "Bash", tool_input: { command: "ls" } }));
+  st = reduce(st, ev("PreToolUse", { ts: "2026-11-01T10:00:02.000Z", tool_name: "Bash", tool_input: { command: "ls" } }));
   ses = st.sessions["H:w"];
   assert.equal(ses.status, "working");
   assert.equal(ses.waiting_reason, null);
-  st = run([ev("Notification", { message: "idle too long" })], st);
+  st = run([ev("Notification", { ts: "2026-11-01T10:00:03.000Z", message: "idle too long" })], st);
   assert.equal(st.sessions["H:w"].status, "waiting");
-  st = reduce(st, ev("UserPromptSubmit", { prompt: "again" }));
+  st = reduce(st, ev("UserPromptSubmit", { ts: "2026-11-01T10:00:04.000Z", prompt: "again" }));
   assert.equal(st.sessions["H:w"].status, "working");
   assert.equal(st.sessions["H:w"].waiting_reason, null);
 });
@@ -300,10 +346,10 @@ test('missing and invalid usage keeps totals finite and preserves model', () => 
 });
 
 test('workers can wait and resume without changing the session status', () => {
-  const state = run([ev('SubagentStart', { agent_id: 'kid' }), ev('Notification', { agent_id: 'kid', message: 'Waiting for permission' })]);
+  const state = run([ev('SubagentStart', { agent_id: 'kid' }), ev('Notification', { ts: '2026-11-01T10:00:01.000Z', agent_id: 'kid', message: 'Waiting for permission' })]);
   assert.equal(state.sessions['H:w'].subagents.kid.status, 'waiting');
   assert.equal(state.sessions['H:w'].status, 'idle');
-  const next = reduce(state, ev('PreToolUse', { agent_id: 'kid', tool_name: 'Read' }));
+  const next = reduce(state, ev('PreToolUse', { ts: '2026-11-01T10:00:02.000Z', agent_id: 'kid', tool_name: 'Read' }));
   assert.equal(next.sessions['H:w'].subagents.kid.status, 'working');
 });
 

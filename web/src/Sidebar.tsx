@@ -9,9 +9,9 @@ import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
 import { cleanTitle, fmtElapsed } from './sessions';
 import { archiveSession, deleteSession, liveKey, renameSession, unarchiveSession } from './api';
-import type { LiveSessionInfo, LiveStatus } from './api';
+import type { LiveSessionInfo } from './api';
 import { useLiveSessions, useTitles } from './useSession';
-import { isWorking } from './numbers';
+import { dashboardActivity, isWorking } from './numbers';
 import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
@@ -26,28 +26,26 @@ interface Row {
   empty?: boolean;
 }
 
-const LIVE_STATUS: Record<LiveStatus, SessionStatus> = {
-  starting: 'working', working: 'working', waiting: 'waiting', idle: 'idle', ended: 'ended', error: 'ended',
-};
 const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd || 'Unknown project';
 const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 const DAY = 86400000;
 
 export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record<string, string> = {}): Row[] {
+  const statuses = new Map(dashboardActivity(state, lives).chats.map(chat => [chat.key, chat.status as SessionStatus]));
   const rows = new Map<string, Row>();
   const byClaudeId = new Map<string, string>();
   for (const s of Object.values(state.sessions)) {
     const last = Date.parse(s.last_seen);
     rows.set(s.key, {
       key: s.key, title: titles[s.key] ?? cleanTitle(s.ask), host: s.host, project: s.project ?? 'Unknown project', cwd: s.cwd ?? '',
-      model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: s.status, last,
+      model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
       empty: !s.ask?.trim(),
     });
-    if (s.session_id) byClaudeId.set(s.session_id, s.key);
+    if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
   }
   for (const live of lives) {
-    const hookKey = live.claudeSessionId ? byClaudeId.get(live.claudeSessionId) : undefined;
+    const hookKey = live.claudeSessionId ? byClaudeId.get(`${live.host}:${live.claudeSessionId}`) : undefined;
     const hook = hookKey ? rows.get(hookKey) : undefined;
     const key = hook?.key ?? liveKey(live.id);
     rows.set(key, {
@@ -59,7 +57,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       model: live.model ?? hook?.model ?? null,
       branch: hook?.branch ?? null,
       tool: hook?.tool ?? null,
-      status: LIVE_STATUS[live.status],
+      status: statuses.get(key)!,
       last: Math.max(Date.parse(live.updated), hook?.last ?? 0),
       since: hook?.since ?? Date.parse(live.updated),
       live,
