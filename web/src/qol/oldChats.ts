@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { listEvents, type EventCursor } from '../api';
 import { emptyState, markStale, reduceAll, type Session, type State } from '../shared';
 
-const PAGES = 10;
 const loads = new Map<string, Promise<Session | null>>();
 
 /** Rebuild a chat the live state no longer replays (older than two days) from its saved events. */
@@ -15,7 +14,7 @@ function loadOldChat(key: string): Promise<Session | null> {
       const filters = { host: key.slice(0, cut), session_id: key.slice(cut + 1) };
       let cursor: EventCursor = { since: new Date(0).toISOString(), offset: '0' };
       let state = emptyState();
-      for (let page = 0; page < PAGES; page++) {
+      for (;;) {
         const { events, cursor: next } = await listEvents(cursor, filters);
         state = reduceAll(state, events);
         if (events.length < 2000) break;

@@ -263,12 +263,12 @@ function App() {
       syncUrl({ ...routeRef.current, active: chat }, false);
       return;
     }
-    // The stream's first state holds every live chat, so an unknown link can look further back as soon as it lands.
-    if (!(linkSettled || ready) || Object.keys(state.sessions).length === 0) return;
+    // The stream's first state holds every live chat (even none), so an unknown link can look further back as soon as it lands.
+    if (!ready && (!linkSettled || Object.keys(state.sessions).length === 0)) return;
     let stale = false;
     void loadOldChat(chat).then((ok) => {
-      // Found: the state change runs this effect again and opens the chat.
-      if (ok || stale) return;
+      // Found: the state change runs this effect again and opens the chat. Moved on: leave the new place alone.
+      if (ok || stale || new URLSearchParams(location.search).get('chat') !== chat) return;
       setLinkChat(null);
       setActive('home');
       setTabKeys((tabs) => tabs.filter((k) => k !== chat));
@@ -300,7 +300,9 @@ function App() {
   }, []);
 
   const home = active === 'home';
+  const opening = useRef<string | null>(null);
   const openChat = useCallback((key: string) => {
+    opening.current = key;
     const show = () => {
       setChatNotFound(null);
       setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
@@ -311,8 +313,8 @@ function App() {
     if (chatKnown(key, state, lives)) return show();
     const before = routeRef.current;
     void loadOldChat(key).then((ok) => {
-      // Only act if nothing else navigated while the older chat loaded.
-      if (routeRef.current !== before) return;
+      // Only act if nothing else navigated or was picked while the older chat loaded.
+      if (routeRef.current !== before || opening.current !== key) return;
       if (ok) return show();
       setChatNotFound(key);
       setActive('home');
