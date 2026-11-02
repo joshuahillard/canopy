@@ -321,3 +321,11 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - Reviews of 81b22d2: Grok 6/10 mixed (9 findings), Codex GPT-6 Astra 6/10 mixed (6 findings). Fixed: quiet lanes pinned as running, pinned lanes lost their indent, chat bar started late, zoom and Follow anchored past now, hover card failed WCAG 1.4.13, focus lost when a lane changed section, task hidden on duplicate names, quiet and waiting looked the same, header counts all red, unknown model drawn as Opus, settled bars under 3:1. Not fixed: problem chip on its own line (low). Not re-reviewed after fixes.
 - The 94-worker chat's own start was recorded after its first workers; the lane model now starts the axis at the earliest bar (`runOrigin`).
 - Next lead session: wait for Josh to approve this surface before more Canopy work (CANOPY-NIGHT.md top priority). Merge board B18 when READY. Delete %TEMP%/canopy-night/lead9 to lead13 at the end.
+
+### Lead session 14, 09:10: merge board B18 (freeze on, no Canopy work until Josh approves the lanes)
+- Merged board READY 1e02dcb (log 7606196) as f8faaf8: due chips show the year outside this year, board title, search and first list share one left edge, keepIds ties go to the nearest list. Web only, 8790 serves it without a restart.
+- Not merged: board B19 d0735a1 (in progress, not READY), dash 5326c25 (Home says Loading until live state arrives; no READY line yet), qol da5acab and 644b195 (older-chat links and a fast startup replay; no READY line yet; 644b195 touches the server replay, so its merge needs a restart).
+- Checks at f8faaf8: root 196 pass 0 fail; web unit 181 pass 0 fail; tsc clean; build OK; e2e 82 pass 0 fail. Lead screenshots of Board and Home at 1600, 1024, 768, dark and light: no horizontal overflow, 0 page errors; board h1, search field and Add list share one left edge.
+- No Grok or Codex review this session: the merge holds only board lane code that the lane already reviewed (Grok PASS, Codex 1 low, fixed in 1e02dcb).
+- Josh has not approved the timeline lanes yet; no Canopy panel work was done.
+- Next lead session: merge board B19, dash 5326c25 and qol 644b195 when each has a READY line; restart 8790 after the qol merge; keep Canopy work on hold until Josh approves the lanes. Delete %TEMP%/canopy-night/lead9 to lead13 at the end of the night.
