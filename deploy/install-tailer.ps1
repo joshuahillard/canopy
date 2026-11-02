@@ -1,5 +1,6 @@
-# Registers the "Agent Watch Tailer" scheduled task. Idempotent. Works on both PCs.
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1
+# Registers the "Agent Watch Tailer" scheduled task. Idempotent. Works on any machine.
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1 [-Server http://OTHER-PC:8790]
+param([string]$Server = 'http://localhost:8790')
 $ErrorActionPreference = 'Stop'
 $taskName = 'Agent Watch Tailer'
 $repo     = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -16,7 +17,7 @@ if ($existing) {
     Write-Host "Backed up existing task to $dir"
 }
 $user      = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-$action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless python -I "' + $script + '" --url http://MAIN-PC:8790') -WorkingDirectory $repo
+$action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless python -I "' + $script + '" --url ' + $Server) -WorkingDirectory $repo
 $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `

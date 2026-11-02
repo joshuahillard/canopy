@@ -1,5 +1,5 @@
 # Registers the "Agent Watch Server" scheduled task and the inbound firewall rule. Idempotent.
-# Run on MAIN-PC: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-server.ps1
+# Run on the machine that hosts Canopy: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-server.ps1
 $ErrorActionPreference = 'Stop'
 $taskName = 'Agent Watch Server'
 $ruleName = 'Agent Watch 8790'
@@ -33,11 +33,11 @@ $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIden
 if ($isAdmin) {
     Get-NetFirewallRule -DisplayName $ruleName -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     New-NetFirewallRule -DisplayName $ruleName -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8790 `
-        -RemoteAddress @('10.0.0.0/24', 'LocalSubnet') -Profile Private | Out-Null
+        -RemoteAddress LocalSubnet -Profile Private | Out-Null
     Write-Host "Firewall rule '$ruleName' created."
 } else {
     Write-Host "Not elevated: firewall step skipped. Run this in an elevated PowerShell:"
-    Write-Host ('  powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-NetFirewallRule -DisplayName ''{0}'' -ErrorAction SilentlyContinue | Remove-NetFirewallRule; New-NetFirewallRule -DisplayName ''{0}'' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8790 -RemoteAddress 10.0.0.0/24,LocalSubnet -Profile Private"' -f $ruleName)
+    Write-Host ('  powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-NetFirewallRule -DisplayName ''{0}'' -ErrorAction SilentlyContinue | Remove-NetFirewallRule; New-NetFirewallRule -DisplayName ''{0}'' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8790 -RemoteAddress LocalSubnet -Profile Private"' -f $ruleName)
 }
 
 # Summary

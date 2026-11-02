@@ -1,12 +1,14 @@
 # Agent Watch tailer
 
-Watches Claude Code transcripts (`~/.claude/projects/**/*.jsonl`) and posts each assistant text block to the Agent Watch server at `/hooks/AssistantText`, so the dashboard shows what an agent said before it acted. Python 3.13, standard library only.
+Watches Claude Code transcripts (`~/.claude/projects/**/*.jsonl`) and posts each assistant text block to the Canopy server at `/hooks/AssistantText`, so the dashboard shows what an agent said before it acted. Python 3.13, standard library only.
 
 ## Run
 
 ```
-python -I tailer\tailer.py --url http://MAIN-PC:8790 --verbose
+python -I tailer\tailer.py --url http://localhost:8790 --verbose
 ```
+
+`--url` defaults to `http://localhost:8790`. On a machine that sends to a Canopy server elsewhere, pass that server's address, for example `--url http://OTHER-PC:8790`.
 
 Options: `--root` (default `~/.claude/projects`), `--state` (default `%LOCALAPPDATA%\AgentWatch\tailer-state.json`), `--once` (one pass, then exit), `--verbose`.
 
@@ -17,13 +19,13 @@ First run with no state file starts at the end of existing files and does not re
 Windows Terminal ignores hidden windows, so the task must start through `conhost.exe --headless`:
 
 ```
-conhost.exe --headless python -I "<repo>\tailer\tailer.py" --url http://MAIN-PC:8790
+conhost.exe --headless python -I "<repo>\tailer\tailer.py" --url http://localhost:8790
 ```
 
 Example registration:
 
 ```
-schtasks /create /tn "Agent Watch Tailer" /sc onlogon /rl limited /tr "conhost.exe --headless python -I \"<repo>\tailer\tailer.py\" --url http://MAIN-PC:8790"
+schtasks /create /tn "Agent Watch Tailer" /sc onlogon /rl limited /tr "conhost.exe --headless python -I \"<repo>\tailer\tailer.py\" --url http://localhost:8790"
 ```
 
 Undo: `schtasks /delete /tn "Agent Watch Tailer" /f`.

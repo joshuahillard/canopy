@@ -41,7 +41,7 @@ class InstallTest(unittest.TestCase):
         self.run_cli()
         hooks = self.load()["hooks"]
         self.assertEqual(list(hooks), ih.EVENTS)
-        self.assertEqual(hooks["Stop"], [ih.entry("http://MAIN-PC:8790", "Stop")])
+        self.assertEqual(hooks["Stop"], [ih.entry("http://localhost:8790", "Stop")])
         raw = self.settings.read_bytes()
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
         self.assertTrue(raw.endswith(b"\n"))
@@ -96,14 +96,14 @@ class InstallTest(unittest.TestCase):
             self.assertTrue(items[0]["hooks"][0]["command"].endswith(f"http://example:9999/hooks/{event}"))
 
     def test_command_form(self):
-        c = ih.child("http://MAIN-PC:8790", "Stop")
+        c = ih.child("http://localhost:8790", "Stop")
         self.assertEqual(c, {"type": "command", "async": True, "timeout": 5, "command":
             'curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
-            '-H "X-Agent-Host: $COMPUTERNAME" --data-binary @- http://MAIN-PC:8790/hooks/Stop'})
+            '-H "X-Agent-Host: $COMPUTERNAME" --data-binary @- http://localhost:8790/hooks/Stop'})
 
     SIBLING = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
         {"type": "command", "command": "guard.sh"},
-        {"type": "http", "url": "http://MAIN-PC:8790/hooks/PreToolUse"}]}]}}
+        {"type": "http", "url": "http://localhost:8790/hooks/PreToolUse"}]}]}}
 
     def test_sibling_kept_on_install(self):
         self.write(self.SIBLING)
@@ -112,7 +112,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(len(group), 1)
         self.assertEqual(group[0]["matcher"], "Bash")
         self.assertEqual(group[0]["hooks"], [{"type": "command", "command": "guard.sh"},
-                                             ih.child("http://MAIN-PC:8790", "PreToolUse")])
+                                             ih.child("http://localhost:8790", "PreToolUse")])
 
     def test_sibling_kept_on_remove(self):
         self.write(self.SIBLING)
@@ -124,12 +124,12 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.load()["hooks"]["PreToolUse"][0]["hooks"], [{"type": "command", "command": "guard.sh"}])
 
     def test_old_http_replaced(self):
-        old = {"hooks": {e: [{"hooks": [{"type": "http", "url": f"http://MAIN-PC:8790/hooks/{e}", "timeout": 2}]}]
+        old = {"hooks": {e: [{"hooks": [{"type": "http", "url": f"http://localhost:8790/hooks/{e}", "timeout": 2}]}]
                          for e in ih.EVENTS}}
         self.write(old)
         self.run_cli()
         for e, items in self.load()["hooks"].items():
-            self.assertEqual(items, [ih.entry("http://MAIN-PC:8790", e)])
+            self.assertEqual(items, [ih.entry("http://localhost:8790", e)])
 
     def test_backup_unique_same_second(self):
         self.write(EXISTING)

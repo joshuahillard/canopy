@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -16,6 +16,8 @@ import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
+import { openHealth, useHealthRoute } from './healthRoute';
+import { hostColor, hostLabel, hostNames, useMachines } from './machines';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
@@ -100,10 +102,6 @@ function ModelLogo({ model }: { model: string | null }) {
 }
 
 interface Project { id: string; name: string; host?: string; match?: string }
-const DEFAULT_PROJECTS: Project[] = [
-  { id: 'MAIN-PC', name: 'Main-PC', host: 'MAIN-PC' },
-  { id: 'STREAM-PC', name: 'Stream-PC', host: 'STREAM-PC' },
-];
 const PROJECTS_KEY = 'canopy.projects';
 const FOLDERS_KEY = 'canopy.folders';
 const ARCHIVED_KEY = 'canopy.archived';
@@ -114,16 +112,13 @@ const readJson = <T,>(key: string, fallback: T): T => {
 };
 const FILTER_KEY = 'canopy.filter';
 const loadProjects = (): Project[] => {
-  try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return DEFAULT_PROJECTS; }
+  try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
 };
 const inProject = (r: Row, p: Project) =>
   p.host ? r.host === p.host : `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
 
 const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
-const hostColor = (h: string) => (h === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)');
-
-const hostDisplayName = (h: string) => (h === 'STREAM-PC' ? 'Stream-PC' : h === 'MAIN-PC' ? 'Main-PC' : h);
 
 const statusColor = (status: SessionStatus) => {
   if (status === 'working') return 'var(--working)';
@@ -393,7 +388,11 @@ export function Sidebar(p: {
   };
   const working = rows.filter((r) => isWorking(rowWorker(r)));
   const waiting = rows.filter((r) => r.status === 'waiting');
-  const project = projects.find((x) => x.id === filter);
+  useMachines();
+  // Machine entries come from the config; a stored entry for the same host keeps its custom name.
+  const machineProjects = hostNames().map((h) => projects.find((x) => x.host === h) ?? { id: h, name: hostLabel(h), host: h });
+  const customProjects = projects.filter((x) => !x.host);
+  const project = [...machineProjects, ...customProjects].find((x) => x.id === filter);
   const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : markFilter(filter, rows, marks) ?? rows;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -403,13 +402,12 @@ export function Sidebar(p: {
   }, [scoped, query, marks]);
   const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
 
-  const machineProjects = projects.filter((x) => x.host);
-  const customProjects = projects.filter((x) => !x.host);
-  const machinesLegend = 'Main-PC (violet) and Stream-PC (teal) host dots on chat tiles.';
+  const machinesLegend = `Host dots on chat tiles: ${hostNames().map(hostLabel).join(', ')}.`;
 
   const rowVariants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
   const navCompact = !!p.navRail;
   const boardOpen = useBoardRoute().open; // board lane
+  const healthOpen = useHealthRoute() && !boardOpen;
 
   const closeMenu = (refocus = true) => {
     const key = menuKey;
@@ -449,7 +447,7 @@ export function Sidebar(p: {
         setProjects((ps) => [...ps, { id, name, match: name }]);
         setFilter(id);
       } else if (renamingProject) {
-        setProjects((ps) => ps.map((x) => (x.id === renamingProject ? { ...x, name } : x)));
+        setProjects((ps) => ps.some((x) => x.id === renamingProject) ? ps.map((x) => (x.id === renamingProject ? { ...x, name } : x)) : [...ps, { id: renamingProject, name, host: renamingProject }]);
       }
     }
     setAdding(false);
@@ -576,7 +574,7 @@ export function Sidebar(p: {
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
               <span className="truncate">{pathLabel}</span>
-              {showHost && <span className="shrink-0 text-text-3">{hostDisplayName(r.host)}</span>}
+              {showHost && <span className="shrink-0 text-text-3">{hostLabel(r.host)}</span>}
               <span className="ml-auto flex shrink-0 items-center gap-1.5">
                 <span
                   className="aw-nav-machine-dot"
@@ -587,8 +585,8 @@ export function Sidebar(p: {
                 <span
                   className="aw-nav-machine-dot"
                   style={{ background: hostColor(r.host) }}
-                  title={hostDisplayName(r.host)}
-                  aria-label={hostDisplayName(r.host)}
+                  title={hostLabel(r.host)}
+                  aria-label={hostLabel(r.host)}
                   role="img"
                 />
               </span>
@@ -655,7 +653,7 @@ export function Sidebar(p: {
             <Search size={16} />
             {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
           </button>
-          <button type="button" data-nav aria-current={p.home && !boardOpen ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen && !healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Home size={16} />
             {!navCompact && 'Home'}
           </button>
@@ -663,6 +661,10 @@ export function Sidebar(p: {
           <button type="button" data-nav aria-current={boardOpen ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <KanbanSquare size={16} />
             {!navCompact && 'Board'}
+          </button>
+          <button type="button" data-nav aria-current={healthOpen ? 'page' : undefined} title="Health" onClick={openHealth} className={`${navCls} ${healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <Activity size={16} />
+            {!navCompact && 'Health'}
           </button>
           <button type="button" data-nav aria-pressed={filter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${filter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
@@ -816,7 +818,7 @@ export function Sidebar(p: {
                   {r.tool && <span className="truncate pl-5 font-mono text-[12px] text-text-3">{r.tool.summary || r.tool.name}</span>}
                   <span className="flex items-center gap-1.5 pl-5 text-[12px] text-text-3">
                     <span className="size-1.5 rounded-full" style={{ background: hostColor(r.host) }} aria-hidden />
-                    {r.host === 'STREAM-PC' ? 'Stream-PC' : 'Main-PC'}
+                    {hostLabel(r.host)}
                     <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
                   </span>
                 </button>

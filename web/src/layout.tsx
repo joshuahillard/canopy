@@ -54,6 +54,8 @@ export interface ShellGeometry {
   listDrawer: boolean;
   listW: number;
   panelOverlay: boolean;
+  /** Docked panel width after making room for the chat column. */
+  panelW: number;
   showNavSplitter: boolean;
   showListSplitter: boolean;
   showPanelSplitter: boolean;
@@ -64,8 +66,12 @@ export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, li
   const navW = layout.navOpen ? (navRail ? NAV_RAIL : layout.nav) : 0;
   const listDrawer = vw < BP_LIST;
   const listW = listDrawer ? 0 : (layout.listOpen ? layout.list : 0);
-  const panelOverlay = vw < BP_PANEL;
+  // The docked panel gives way so the chat keeps CHAT_MIN; below the panel minimum it becomes an overlay.
+  const room = vw - navW - listW - CHAT_MIN;
+  const panelOverlay = vw < BP_PANEL || room < LIMITS.panel[0];
+  const panelW = panelOverlay ? layout.panel : Math.min(layout.panel, room);
   return {
+    panelW,
     vw,
     navRail,
     navW,

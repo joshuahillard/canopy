@@ -5,7 +5,7 @@ import { Chat } from './Chat';
 import { Palette } from './Palette';
 import { RightPanel } from './RightPanel';
 import { Sidebar } from './Sidebar';
-import { listenForNewChat, type NewChatHost } from './NewSession';
+import { listenForNewChat } from './NewSession';
 import { StatusStrip } from './StatusStrip';
 import { applyAppearance, useSettings } from './Settings';
 import { formatKeys, resolveBindings } from './shortcuts';
@@ -30,6 +30,9 @@ import { mergeLive } from './Sidebar';
 import { useTitles } from './useSession';
 import { cleanTitle } from './sessions';
 import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
+import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthRoute';
+import { hostNames, useMachines } from './machines';
+import { HealthPage, SetupScreen } from './setup/Setup';
 
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
@@ -43,6 +46,8 @@ const pageFallback = (
 );
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
+// ?setup=1 forces setup; e2e browsers skip it otherwise so scratch servers are not blocked.
+const FORCE_SETUP = new URLSearchParams(location.search).get('setup') === '1';
 const NAV_KEY = 'canopy.nav';
 const PANEL_KEY = 'canopy.panel';
 const TABS_KEY = 'canopy.tabs';
@@ -209,6 +214,10 @@ function App() {
     syncUrl(routeRef.current, false);
   }, []);
   const board = useBoardPage(); // board lane
+  const healthOpen = useHealthPage();
+  useEffect(() => { if (board.open) closeHealth(); }, [board.open]);
+  const machines = useMachines();
+  const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
     const chat = new URLSearchParams(location.search).get('chat');
     if (!chat) return;
@@ -244,11 +253,11 @@ function App() {
 
   const pushRoute = useCallback((patch: Partial<Route>) => {
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) closeBoard(); // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeHealth(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
-    if (!next.settingsOpen) keepBoardUrl(); // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepHealthUrl(); } // board lane
   }, []);
 
   const home = active === 'home';
@@ -379,6 +388,7 @@ function App() {
     { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
     { id: 'board', label: 'Open board', run: () => openBoard() }, // board lane
+    { id: 'health', label: 'Open health', run: openHealth },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
@@ -401,7 +411,7 @@ function App() {
   const showPanel = !home && panelOpen;
   const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen);
   const { navW, listW, panelOverlay } = geom;
-  const panelGrid = panelOverlay || !showPanel ? '0px' : `${layout.panel}px`;
+  const panelGrid = panelOverlay || !showPanel ? '0px' : `${geom.panelW}px`;
 
   useEffect(() => {
     if (!geom.listDrawer) setListDrawerOpen(false);
@@ -430,6 +440,7 @@ function App() {
     let title = base;
     if (settingsOpen) title = `Settings - ${base}`;
     else if (board.open) title = `Board - ${base}`;
+    else if (healthOpen) title = `Health - ${base}`;
     else if (!home) {
       const row = mergeLive(state, lives, titles).find((r) => r.key === active);
       const session = state.sessions[active];
@@ -439,9 +450,9 @@ function App() {
     else if (listFilter === 'archived') title = `Archived - ${base}`;
     else if (active === 'home') title = `Home - ${base}`;
     document.title = title;
-  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open]);
+  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open, healthOpen]);
 
-  const newChatInitialHost: NewChatHost = listFilter === 'STREAM-PC' || listFilter === 'MAIN-PC' ? listFilter : 'MAIN-PC';
+  const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;
 
   const centerMin = centerColumnMin(vw);
 
@@ -455,12 +466,16 @@ function App() {
     showPanel && panelOverlay ? 'is-panel-overlay-open' : '',
   ].filter(Boolean).join(' ');
 
+  if (forceSetup || (machines.loaded && !machines.setupDone && !navigator.webdriver)) {
+    return <SetupScreen onDone={() => { setForceSetup(false); void machines.reload(); }} />;
+  }
+
   return (
     <div
       className={shellCls}
       style={{
         gridTemplateColumns: `${navW}px ${listW}px minmax(${centerMin}px, 1fr) ${panelGrid}`,
-        '--panel-w': `${layout.panel}px`,
+        '--panel-w': `${panelOverlay ? layout.panel : geom.panelW}px`,
         '--list-drawer-w': `${layout.list}px`,
         '--aw-list-drawer-left': `${navW}px`,
       } as React.CSSProperties}
@@ -479,7 +494,7 @@ function App() {
         footer={<StatusStrip connected={connected} clock={clock} />} />
       {geom.showNavSplitter && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
       {geom.showListSplitter && <Splitter left={navW + listW} label="Resize chat list" value={layout.list} min={LIMITS.list[0]} max={LIMITS.list[1]} onChange={(v) => setLayout({ list: v })} onDragging={setDragging} />}
-      {geom.showPanelSplitter && <Splitter left={`calc(100% - ${layout.panel}px)`} label="Resize Canopy panel" value={layout.panel} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
+      {geom.showPanelSplitter && <Splitter left={`calc(100% - ${geom.panelW}px)`} label="Resize Canopy panel" value={geom.panelW} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
       {listDrawerOpen && (
         <button type="button" className="aw-drawer-scrim" aria-label="Close chat list" onClick={() => setListDrawerOpen(false)} />
       )}
@@ -503,6 +518,8 @@ function App() {
             <Suspense fallback={pageFallback}>
               <Board state={state} now={clock} onOpenChat={openChat} />
             </Suspense>
+          ) : healthOpen ? (
+            <HealthPage />
           ) : home ? (
             <>
               {chatNotFound && (
@@ -522,7 +539,7 @@ function App() {
         </main>
       </div>
       <motion.aside aria-label="Canopy panel" className="aw-panel" initial={false} inert={!showPanel}
-        animate={{ width: panelOverlay ? (showPanel ? layout.panel : 0) : (showPanel ? layout.panel : 0) }}
+        animate={{ width: showPanel ? (panelOverlay ? layout.panel : geom.panelW) : 0 }}
         transition={reduce || dragging ? { duration: 0 } : leafSpring}>
         <div className="aw-panel-inner">
           <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />

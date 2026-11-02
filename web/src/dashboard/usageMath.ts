@@ -112,3 +112,82 @@ export function streaks(values: Record<string, number>, now: number) {
   const current = prev === today || prev === yesterday ? run : 0;
   return { longest, current };
 }
+
+/** Active minutes by weekday (0 = Sunday) and local hour, from per-day hour arrays. */
+export function hourCells(days: UsageDay[]): number[][] {
+  const cells = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+  for (const d of days) {
+    if (!d.hours) continue;
+    const [y, m, dd] = d.day.split('-').map(Number);
+    const row = cells[new Date(y, m - 1, dd).getDay()];
+    d.hours.forEach((v, h) => { row[h] += v; });
+  }
+  return cells;
+}
+
+export function sessionRows(days: UsageDay[], limit = 8) {
+  const by = new Map<string, { id: string; engine: 'claude' | 'codex'; folder: string; tokens: number; cost: number; lastDay: string }>();
+  for (const d of days) for (const [id, x] of Object.entries(d.bySession ?? {})) {
+    const r = by.get(id) ?? { id, engine: x.engine, folder: x.folder, tokens: 0, cost: 0, lastDay: d.day };
+    r.tokens += x.tokens; r.cost += x.cost;
+    if (d.day >= r.lastDay) r.lastDay = d.day;
+    by.set(id, r);
+  }
+  return [...by.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens).slice(0, limit);
+}
+
+/** Calendar month to date: spent, a straight-line projection, and daily cost so far. */
+export function monthToDate(days: UsageDay[], now: number) {
+  const d = new Date(now);
+  const prefix = dayKey(now).slice(0, 8);
+  const daysInMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const daysElapsed = d.getDate();
+  const byDay = new Map(days.filter(x => x.day.startsWith(prefix)).map(x => [x.day, x]));
+  const series: number[] = [];
+  for (let i = 1; i <= daysElapsed; i++) {
+    const x = byDay.get(`${prefix}${String(i).padStart(2, '0')}`);
+    series.push(x ? Object.values(x.byModel).reduce((s, m) => s + m.cost, 0) : 0);
+  }
+  const spent = series.reduce((a, b) => a + b, 0);
+  // Remaining days at the average of the 30 finished days before today, so one busy day early in the month does not set the pace.
+  const today = dayKey(now);
+  const from = dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 30).getTime());
+  const cost = (x: UsageDay) => Object.values(x.byModel).reduce((s, m) => s + m.cost, 0);
+  const dailyAverage = days.filter(x => x.day >= from && x.day < today).reduce((s, x) => s + cost(x), 0) / 30;
+  const projected = spent + dailyAverage * (daysInMonth - daysElapsed);
+  const lastPrefix = dayKey(new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime()).slice(0, 8);
+  const lastMonth = days.filter(x => x.day.startsWith(lastPrefix)).reduce((s, x) => s + cost(x), 0);
+  return { spent, projected, dailyAverage, lastMonth, daysElapsed, daysInMonth, series };
+}
+
+export function toolRows(days: UsageDay[], limit = 10) {
+  const by = new Map<string, { name: string; calls: number; errors: number }>();
+  for (const d of days) for (const [name, x] of Object.entries(d.tools ?? {})) {
+    const r = by.get(name) ?? { name, calls: 0, errors: 0 };
+    r.calls += x.calls; r.errors += x.errors;
+    by.set(name, r);
+  }
+  return [...by.values()].sort((a, b) => b.calls - a.calls).slice(0, limit);
+}
+
+export function cacheTotals(days: UsageDay[]) {
+  let reads = 0, saved = 0, cost = 0;
+  const series: number[] = [];
+  for (const d of days) {
+    let daySaved = 0;
+    for (const x of Object.values(d.cache ?? {})) { reads += x.reads; daySaved += x.saved; }
+    for (const x of Object.values(d.byModel)) cost += x.cost;
+    saved += daySaved;
+    series.push(daySaved);
+  }
+  return { reads, saved, cost, series };
+}
+
+/** Daily usage as CSV: one row per day and model. */
+export function usageCsv(days: UsageDay[]): string {
+  const rows = ['day,model,tokens,cost_usd,messages'];
+  // Quote every text field and neutralize a leading = + - @ so a spreadsheet never runs it as a formula.
+  const text = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+  for (const d of days) for (const [m, x] of Object.entries(d.byModel)) rows.push(`${d.day},${text(m)},${x.tokens},${x.cost.toFixed(4)},${x.msgs}`);
+  return rows.join('\n') + '\n';
+}

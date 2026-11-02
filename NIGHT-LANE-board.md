@@ -33,3 +33,18 @@ A supervisor now runs this lane as a chain of fresh sessions, one slice each, so
 
 ## Freeze (added 23:56, Josh)
 Feature freeze at 04:15: after that only bug fixes and tests for your features, with READY lines. Add Playwright end-to-end tests for every feature you built under e2e/board.spec.* in your branch so the lead can run them. See Release testing before 06:00 in the main CANOPY-NIGHT.md.
+
+### Slice B1 result (00:20)
+Shipped: Board page (sidebar Board entry, ?view=board) reading and writing Obsidian Kanban plugin markdown in the linked vault, lists every Kanban file in the vault, pointer and keyboard moves, Move to list and Move left/right menus, filters by machine, model, folder, From chat picker for chats and dispatches, chat header button adds a chat to the default board. Obsidian link: Settings > Obsidian vault (detects vaults from obsidian.json), Save to vault note from the chat header, Notes chip for notes that mention the chat, [[wiki links]] and vault paths open as obsidian://open links, vault notes in the command palette.
+Server: server/board.mjs, server/vault.mjs, one registration line in server.mjs; config in <data>/../vault.json.
+Verified: root npm test 133 pass; web node --test 48 pass; tsc clean; build ok; e2e/board.spec.mjs 7 pass (run: web/node_modules/.bin/playwright test e2e/board.spec.mjs --workers=1 after the web build). Screenshots at 1600, 1024, 768 on port 8791 against a scratch vault looked right. Round trip on read-only copies of the 7 Library Nook boards kept every list and card.
+Reviews: Codex Astra 11 findings, Grok 4.7 8 findings; all fixed except the open items below.
+Open items for the next session: (1) on a 409 with a pending local edit the board keeps the local edit and overwrites a simultaneous Obsidian change; rebase edits onto the server copy instead. (2) Escape is swallowed by the app shortcut hook (web/src/useShortcuts.ts); the board works around it in web/src/board/useEscape.ts, the lead may want to fix the hook. (3) Light theme: board and vault CSS use tokens only, not checked in a light theme because the app has none yet. (4) Persona complainers not run on the board and vault screens yet.
+READY 51b2f96 Kanban board in Obsidian Kanban markdown, Obsidian vault link, save chat to note, palette vault search, e2e/board.spec.mjs
+
+### Slice B2 plan (00:25)
+1. Conflict merge: web/src/board/merge.ts three-way merges local edits onto the Obsidian copy on a 409 (fixes B1 open item 1); unit tests.
+2. Obsidian Kanban card metadata: #tags and @{date} due dates parsed in cardText.ts, shown as chips (overdue, today), tag filter on the board.
+3. Persona complainers (4 Haiku personas) on the board and vault screens at port 8791, fix the high ones.
+4. Verify: tests, tsc, build, e2e/board.spec.mjs extended, screenshots at 1600, 1024, 768.
+5. Grok and Codex Astra review the slice diff; fix confirmed findings; READY line.

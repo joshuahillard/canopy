@@ -128,7 +128,7 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
   const trunk: Branch = {
     id: session.key, parentId: null, depth: 0, name: 'Main chat', agentType: session.host, engine: trunkModel.engine,
     modelId: trunkModel.id, modelLabel: trunkModel.label, reason: session.ask ? plainText(session.ask) : null,
-    start, end: live && !chatActive ? lastMain : null,
+    start, end: (live && !chatActive) || (!live && lastActivity(session) <= at) ? lastMain : null,
     // Past moments scale tokens by how many of the chat's tool calls had happened by then.
     tokens: live ? countTokens(session) : Math.round(countTokens(session) * mainTools.length / Math.max(1, session.tool_count || mainTools.length)),
     status: !live ? (lastActivity(session) <= at ? 'done' : 'running') : session.status === 'waiting' ? 'waiting' : session.status === 'working' ? (now - lastActivity(session) >= QUIET_AFTER_MS ? 'quiet' : 'running') : 'done',
@@ -148,9 +148,10 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
     const ended = ms(worker.ended);
     const finished = worker.status === 'done' && !Number.isNaN(ended) && ended <= at;
     const tools = toolCalls(worker.trail, at, worker.agent_id);
-    const quiet = !finished && live && (!chatActive || (worker.status === 'working' && now - lastActivity(worker) >= QUIET_AFTER_MS));
+    // Quiet means this worker has done nothing for two minutes; an idle chat alone does not make it quiet.
+    const quiet = !finished && live && now - lastActivity(worker) >= QUIET_AFTER_MS;
     const status: BranchStatus = finished ? (failed(worker) ? 'failed' : 'done') : quiet ? 'quiet' : worker.status === 'waiting' && live ? 'waiting' : 'running';
-    const end = finished ? ended : null;
+    const end = finished ? ended : quiet ? lastActivity(worker) : null;
     latest = Math.max(latest, end ?? begun, ...tools.map(t => t.ts));
     byId.set(worker.agent_id, {
       id: worker.agent_id, parentId: session.key, depth: 1, name: workerName(worker), agentType: cleanType(worker.agent_type),
@@ -208,7 +209,8 @@ export function followSentence(tree: CanopyTree, now = tree.at): string {
     const who = focus.modelLabel === 'Model unknown' ? focus.name : `${focus.modelLabel} (${focus.name})`;
     const age = shortAge(Math.max(0, Math.min(now, tree.at) - focus.start));
     const what = focus.status === 'waiting' ? 'is waiting for you' : focus.status === 'quiet' ? 'has gone quiet' : focus.step ? `is ${focus.step}` : 'is working';
-    const others = running.length > 1 ? ` ${article(running.length - 1, 'other worker')} running.` : '';
+    const busy = running.filter(b => b !== focus && (b.status === 'running' || b.status === 'waiting')).length;
+    const others = busy ? ` ${article(busy, 'other worker')} running.` : '';
     return `${who} ${what}, ${age} in.${others}`;
   }
   const { trunk } = tree;

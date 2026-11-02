@@ -94,6 +94,23 @@
 .bd-chip-meta { flex: none; color: var(--text-3); padding-left: 5px; border-left: 1px solid var(--border); white-space: nowrap; }
 .bd-chip-model { display: inline-flex; align-items: center; gap: 3px; }
 
+/* Tag and due chips (Obsidian Kanban "#tag" and "@{date}"). --tag-h is set inline per tag. */
+.bd-tag {
+  --tag-c: hsl(var(--tag-h) 60% 72%);
+  gap: 0; padding: 0 8px; color: var(--tag-c);
+  background: color-mix(in srgb, var(--tag-c) 12%, var(--raised));
+  border-color: color-mix(in srgb, var(--tag-c) 30%, var(--border));
+}
+.bd-tag::before { content: "#"; opacity: 0.6; margin-right: 1px; }
+.bd-tag:hover { color: var(--tag-c); background: color-mix(in srgb, var(--tag-c) 22%, var(--raised)); border-color: color-mix(in srgb, var(--tag-c) 50%, var(--border)); }
+.bd-tag .bd-chip-title { max-width: 140px; }
+.bd-due { cursor: default; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.bd-due:hover { background: var(--surface); color: var(--text-3); border-color: var(--border); }
+.bd-due.is-soon, .bd-due.is-today { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 35%, var(--border)); }
+.bd-due.is-overdue { color: var(--stale); background: color-mix(in srgb, var(--stale) 12%, var(--raised)); border-color: color-mix(in srgb, var(--stale) 40%, var(--border)); }
+.bd-due.is-soon:hover, .bd-due.is-today:hover { color: var(--amber); }
+.bd-due.is-overdue:hover { color: var(--stale); background: color-mix(in srgb, var(--stale) 12%, var(--raised)); }
+
 /* Drop indicator */
 .bd-drop-line { height: 2px; margin: -5px 2px; border-radius: 1px; background: var(--accent-fill); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-fill) 35%, transparent); animation: bd-line-in var(--dur-fast) var(--ease-out); }
 @keyframes bd-line-in { from { transform: scaleX(0.6); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }

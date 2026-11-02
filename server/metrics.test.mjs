@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { computeMetrics, CORRECTIONS_QUEUE_PATH } from "./metrics.mjs";
+import { computeMetrics } from "./metrics.mjs";
 import { dashboardActivity, estimatedCost, isWorking, modelShares, sessionCost, tokenCount, WORKING_WINDOW_MS } from "../web/src/numbers.ts";
 import { getPulls, _resetCache } from "./pulls.mjs";
 import fs from "node:fs";
@@ -19,7 +19,7 @@ async function browserModule(name, globals) {
       plugins: [{ name: "test-hooks", setup(builder) {
         builder.onResolve({ filter: /^react$/ }, () => ({ path: "react", namespace: "test" }));
         builder.onLoad({ filter: /.*/, namespace: "test" }, () => ({ contents:
-          ["useState", "useRef", "useEffect", "useMemo", "useCallback"].map(name => `export const ${name} = (...args) => hooks.${name}(...args);`).join("\n"),
+          ["useState", "useRef", "useEffect", "useMemo", "useCallback", "useSyncExternalStore"].map(name => `export const ${name} = (...args) => hooks.${name}(...args);`).join("\n"),
         }));
       } }],
     });
@@ -82,6 +82,7 @@ const logs = [
 const opts = {
   lessonsText: "- 2026-11-01: a\n- 2026-11-01: b\n- 2026-10-31: c\n",
   yesterdayTokens: 1000000, events, sessionLogs: logs, correctionsText: "",
+  machines: [{ name: "MAIN-PC", label: "Main", local: true }, { name: "STREAM-PC", label: "Stream", local: false }],
 };
 
 test("counts and tokens", () => {
@@ -182,8 +183,20 @@ test("rules changed counts approved or added entries dated today", () => {
   assert.equal(one.changes[3].text, "1 rule changed today");
 });
 
-test("corrections path constant is exported", () => {
-  assert.match(CORRECTIONS_QUEUE_PATH, /Corrections Queue\.md$/);
+test("corrections queue comes from config; null skips the rules-changed line", () => {
+  const base = { ...opts, correctionsText: undefined };
+  assert.equal(computeMetrics(state, sessions, now, { ...base, correctionsQueue: null }).changes.length, 3);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "metrics-cq-"));
+  const file = path.join(dir, "queue.md");
+  fs.writeFileSync(file, "### C-9 | 2026-11-01 10:00 | approved\n");
+  try {
+    assert.deepEqual(computeMetrics(state, sessions, now, { ...base, correctionsQueue: file }).changes[3], { text: "1 rule changed today", value: 1 });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("activity buckets start with the configured machines", () => {
+  const m = computeMetrics({ sessions: {} }, [], now, { ...opts, machines: [{ name: "LAPTOP", label: "Laptop", local: true }] });
+  assert.deepEqual(m.activity[0].byHost, { LAPTOP: 0 });
 });
 
 const one = (ev) => computeMetrics({ sessions: {} }, [], now, { ...opts, events: ev });

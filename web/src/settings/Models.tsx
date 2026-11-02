@@ -28,7 +28,7 @@ export function ModelsSection({ settings, onChange }: P) {
         </div>
       </Field>
       <Field label="Default working folder">
-        <input className="st-input" aria-label="Default working folder" placeholder="C:/Users/joshb/Documents/Personal" value={settings.sessions.cwd} onChange={(e) => set({ cwd: e.target.value })} />
+        <input className="st-input" aria-label="Default working folder" placeholder="~/code" value={settings.sessions.cwd} onChange={(e) => set({ cwd: e.target.value })} />
         <Hint>New chats start with these. Leave the folder empty to choose each time.</Hint>
       </Field>
       <FoundOnPcs />

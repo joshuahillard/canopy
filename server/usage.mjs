@@ -3,14 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
 
-export const CACHE_VERSION = 2;
+export const CACHE_VERSION = 4;
 const DAY_MS = 86_400_000;
 const RESCAN_MS = 60_000;
 const FIRST_SCAN_WRITE_MS = 30_000;
 const ID_MEMORY = 64;
 const NL = 0x0a;
 const CLAUDE_MARKS = [Buffer.from('"usage"'), Buffer.from('"tool_result"')];
-const CODEX_MARKS = [Buffer.from('"turn_context"'), Buffer.from('"session_meta"'), Buffer.from('"token_count"')];
+const TOOL_ID_MEMORY = 256;
+const CODEX_MARKS = [Buffer.from('"turn_context"'), Buffer.from('"session_meta"'), Buffer.from('"token_count"'),
+  Buffer.from('"function_call"'), Buffer.from('"custom_tool_call"')];
 
 const dayKey = (ms) => {
   const d = new Date(ms);
@@ -45,13 +47,34 @@ async function listJsonl(root) {
   return out;
 }
 
-const newFileState = (engine) => ({
-  engine, size: 0, mtimeMs: 0, offset: 0, ids: [], pending: {}, codex: { model: null, cwd: null, last: null }, minutes: new Set(), days: {},
+const UUID_TAIL = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
+
+// Claude: transcript name; a subagent transcript under <sessionId>/subagents/ counts toward its parent.
+// Codex: the trailing UUID of rollout-<timestamp>-<uuid>.jsonl.
+function sessionOf(file, engine) {
+  if (engine === "codex") return file.match(UUID_TAIL)?.[1] ?? path.basename(file, ".jsonl");
+  const dir = path.dirname(file);
+  if (path.basename(dir) === "subagents") return path.basename(path.dirname(dir));
+  return path.basename(file, ".jsonl");
+}
+
+const newFileState = (engine, session) => ({
+  engine, session, size: 0, mtimeMs: 0, offset: 0, ids: [], pending: {}, calls: {}, toolIds: [], codex: { model: null, cwd: null, last: null }, minutes: new Set(), days: {},
 });
 
 function dayOf(fileState, ms) {
   const key = dayKey(ms);
-  return (fileState.days[key] ??= { byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0 });
+  return (fileState.days[key] ??= {
+    byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0, bySession: {}, hours: Array(24).fill(0), tools: {}, cache: {},
+  });
+}
+
+const toolOf = (fileState, ms, name) => (dayOf(fileState, ms).tools[name] ??= { calls: 0, errors: 0 });
+
+function addCache(fileState, ms, model, reads, saved) {
+  if (!reads) return;
+  const c = (dayOf(fileState, ms).cache[model] ??= { reads: 0, saved: 0 });
+  c.reads += reads; c.saved += saved;
 }
 
 function addUsage(fileState, ms, model, folder, tokens, cost) {
@@ -60,12 +83,18 @@ function addUsage(fileState, ms, model, folder, tokens, cost) {
   m.tokens += tokens; m.cost += cost; m.msgs++;
   const f = (day.byFolder[folder] ??= { tokens: 0, cost: 0 });
   f.tokens += tokens; f.cost += cost;
+  const s = (day.bySession[fileState.session] ??= { tokens: 0, cost: 0, engine: fileState.engine, folder });
+  s.tokens += tokens; s.cost += cost;
   const minute = Math.floor(ms / 60_000);
-  if (!fileState.minutes.has(minute)) { fileState.minutes.add(minute); day.activeMinutes++; }
+  if (!fileState.minutes.has(minute)) {
+    fileState.minutes.add(minute);
+    day.activeMinutes++;
+    day.hours[new Date(ms).getHours()]++;
+  }
 }
 
 function claudeLine(fs_, buf) {
-  const pendingIds = Object.keys(fs_.pending);
+  const pendingIds = Object.keys(fs_.calls);
   const hasUsage = buf.includes(CLAUDE_MARKS[0]);
   const hasResult = pendingIds.length > 0 && buf.includes(CLAUDE_MARKS[1]) && pendingIds.some((id) => buf.includes(id));
   if (!hasUsage && !hasResult) return;
@@ -77,9 +106,14 @@ function claudeLine(fs_, buf) {
   const content = Array.isArray(msg?.content) ? msg.content : [];
   if (msg?.role === "assistant") {
     for (const block of content) {
-      if (block?.type === "tool_use" && (block.name === "Agent" || block.name === "Task") && block.id) {
-        fs_.pending[block.id] = block.input?.subagent_type || "general-purpose";
-      }
+      if (block?.type !== "tool_use" || !block.id || !block.name) continue;
+      if (block.name === "Agent" || block.name === "Task") fs_.pending[block.id] = block.input?.subagent_type || "general-purpose";
+      // Claude Code writes a message once per content block; each tool_use id counts once.
+      if (fs_.toolIds.includes(block.id)) continue;
+      fs_.toolIds.push(block.id);
+      if (fs_.toolIds.length > TOOL_ID_MEMORY) fs_.toolIds.shift();
+      fs_.calls[block.id] = block.name;
+      toolOf(fs_, ms, block.name).calls++;
     }
     const u = msg.usage;
     if (!u || !msg.model || msg.model === "<synthetic>") return;
@@ -99,9 +133,18 @@ function claudeLine(fs_, buf) {
       cacheWrite1h: w1h,
     };
     addUsage(fs_, ms, msg.model, line.cwd ?? "unknown", tokenCount(t), estimatedCost(msg.model, t));
+    const saved = msg.model.startsWith("claude")
+      ? estimatedCost(msg.model, { input: t.cacheRead }) - estimatedCost(msg.model, { cacheRead: t.cacheRead }) : 0;
+    addCache(fs_, ms, msg.model, t.cacheRead, saved);
     return;
   }
   for (const block of content) {
+    if (block?.type !== "tool_result") continue;
+    const name = fs_.calls[block.tool_use_id];
+    if (name) {
+      delete fs_.calls[block.tool_use_id];
+      if (block.is_error === true) toolOf(fs_, ms, name).errors++;
+    }
     const type = block?.type === "tool_result" && fs_.pending[block.tool_use_id];
     if (!type) continue;
     delete fs_.pending[block.tool_use_id];
@@ -125,9 +168,14 @@ function codexLine(fs_, buf) {
     if (p.cwd && !c.cwd) c.cwd = p.cwd;
     return;
   }
-  if (line.type !== "event_msg" || p.type !== "token_count" || !p.info?.last_token_usage) return;
   const ms = Date.parse(line.timestamp);
   if (!Number.isFinite(ms)) return;
+  // Codex logs no reliable failure flag on tool output, so errors stay 0.
+  if (line.type === "response_item" && (p.type === "function_call" || p.type === "custom_tool_call") && p.name) {
+    toolOf(fs_, ms, p.name).calls++;
+    return;
+  }
+  if (line.type !== "event_msg" || p.type !== "token_count" || !p.info?.last_token_usage) return;
   const u = p.info.last_token_usage;
   // Codex re-emits the same token_count; the cumulative total only repeats on a re-emit.
   const key = JSON.stringify(p.info.total_token_usage ?? u);
@@ -135,6 +183,7 @@ function codexLine(fs_, buf) {
   c.last = key;
   const tokens = Math.max(0, num(u.input_tokens) - num(u.cached_input_tokens)) + num(u.output_tokens);
   addUsage(fs_, ms, c.model ?? "unknown", c.cwd ?? "unknown", tokens, 0);
+  addCache(fs_, ms, c.model ?? "unknown", num(u.cached_input_tokens), 0);
 }
 
 // Reads complete lines from `start`, returns the byte offset after the last newline.
@@ -171,8 +220,10 @@ async function headOf(file) {
 function loadCache(cachePath) {
   try {
     const raw = JSON.parse(fs.readFileSync(cachePath, "utf8"));
-    if (raw.version !== CACHE_VERSION) return new Map();
-    return new Map(Object.entries(raw.files).map(([p, f]) => [p, { ...f, minutes: new Set(f.minutes) }]));
+    // An older version keeps its rollups: files still on disk are read again from the start
+    // (size -1 and no head never match), and deleted transcripts keep the history they had.
+    const stale = raw.version !== CACHE_VERSION;
+    return new Map(Object.entries(raw.files ?? {}).map(([p, f]) => [p, { ...f, minutes: new Set(f.minutes), ...(stale ? { size: -1, head: null } : {}) }]));
   } catch {
     return new Map();
   }
@@ -229,7 +280,7 @@ async function runScan(st) {
       // Appended files resume from their offset; shrunk or rewritten files are read again.
       const head = await headOf(file);
       const resume = fs_ && fs_.engine === engine && stat.size > fs_.size && fs_.offset <= stat.size && fs_.head === head;
-      const work = resume ? structuredClone(fs_) : newFileState(engine);
+      const work = resume ? structuredClone(fs_) : newFileState(engine, sessionOf(file, engine));
       const handler = engine === "claude" ? claudeLine : codexLine;
       try {
         work.offset = await readLines(file, work.offset, (buf) => handler(work, buf));
@@ -265,20 +316,35 @@ function respond(st, now) {
   for (const f of st.files.values()) {
     for (const [key, d] of Object.entries(f.days)) {
       if (key < cutoff) continue;
-      const out = days.get(key) ?? { day: key, byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0 };
+      const out = days.get(key) ?? {
+        day: key, byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0, bySession: {}, hours: Array(24).fill(0), tools: {}, cache: {},
+      };
       days.set(key, out);
       for (const [m, v] of Object.entries(d.byModel)) {
         const t = (out.byModel[m] ??= { tokens: 0, cost: 0, msgs: 0 });
         t.tokens += v.tokens; t.cost += v.cost; t.msgs += v.msgs;
       }
-      for (const [k, v] of Object.entries(d.byFolder)) {
+      for (const [k, v] of Object.entries(d.byFolder ?? {})) {
         const t = (out.byFolder[k] ??= { tokens: 0, cost: 0 });
         t.tokens += v.tokens; t.cost += v.cost;
       }
-      for (const [k, v] of Object.entries(d.agents)) {
+      for (const [k, v] of Object.entries(d.agents ?? {})) {
         const t = (out.agents[k] ??= { ok: 0, failed: 0 });
         t.ok += v.ok; t.failed += v.failed;
       }
+      for (const [k, v] of Object.entries(d.bySession ?? {})) {
+        const t = (out.bySession[k] ??= { tokens: 0, cost: 0, engine: v.engine, folder: v.folder });
+        t.tokens += v.tokens; t.cost += v.cost;
+      }
+      for (const [k, v] of Object.entries(d.tools ?? {})) {
+        const t = (out.tools[k] ??= { calls: 0, errors: 0 });
+        t.calls += v.calls; t.errors += v.errors;
+      }
+      for (const [k, v] of Object.entries(d.cache ?? {})) {
+        const t = (out.cache[k] ??= { reads: 0, saved: 0 });
+        t.reads += v.reads; t.saved += v.saved;
+      }
+      (d.hours ?? []).forEach((n, h) => { out.hours[h] += n; });
       out.activeMinutes += d.activeMinutes;
     }
   }

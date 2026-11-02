@@ -2,58 +2,109 @@
 
 The app is Canopy. Scheduled task names, the folder and the repo still say Agent Watch.
 
-Canopy shows every live Claude Code session and subagent running on MAIN-PC and STREAM-PC. It runs on one page. Each Claude hook event on either PC is sent to a small server on MAIN-PC, which keeps the live state and pushes changes to the browser within a few seconds. You can see what each session was asked, what tool it is running now, which subagents it started and why, and what it last said. Slice 1 covers Claude Code only. Codex, Cursor and Grok are out of scope for now.
+Canopy shows every live Claude Code session and subagent on your machines in one browser page. Claude Code hooks send each event to a small Node server on your machine. The server keeps the live state and pushes changes to the page within a few seconds. You can see what each session was asked, which tool it is running, which subagents it started and why, and what it last said. You can also start and steer Claude chats from the page.
 
-## Architecture
+Each person runs their own Canopy on their own machine.
 
-- Claude Code HTTP hooks on both PCs POST each event to `POST /hooks/:event`.
-- The Node server on MAIN-PC, port 8790, appends each event to a daily JSONL file and reduces it to live state.
-- The server streams the state to the browser over SSE at `/api/stream`.
-- `shared/reduce.mjs` is the pure reducer used by both the server and the web app.
-- The web app in `web/` has three views: Board, Timeline and Flow.
+## Install
 
-## Run it locally
-
-1. Install dependencies if the repo needs them, then run `npm start`.
-2. Open http://localhost:8790.
-3. Open http://localhost:8790?mock=1 to see the demo with fixture events.
-
-Event files go to `%LOCALAPPDATA%\AgentWatch\events\`. Set `AGENT_WATCH_DATA` to use another folder. On start, the server replays today's file to rebuild state.
-
-## Install the hooks on a PC
-
-Run this on each PC you want to watch:
+You need Windows, Node.js 24 and Python 3.13 on PATH, and Claude Code. From the repo folder, run:
 
 ```
-python -I tools/install_hooks.py
+powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install.ps1
 ```
 
-The script merges the hook entries into `~/.claude/settings.json`. It backs the file up first to `~/Backups-local/agent-watch-<YYYYMMDD-HHMMSS>/settings.json`. It leaves every existing hook alone, and a second run changes nothing.
+The script:
 
-Options:
+1. Checks that node, npm and python are on PATH.
+2. Installs the web packages and builds the web app in `web/`.
+3. Registers and starts the "Agent Watch Server" scheduled task through `deploy\install-server.ps1`. The task starts at sign-in.
+4. Adds the Canopy hooks to `~/.claude/settings.json` with `tools/install_hooks.py`, pointed at `http://localhost:8790`. The settings file is backed up first to `~/Backups-local/agent-watch-<YYYYMMDD-HHMMSS>/settings.json`.
+5. Prints the address: http://localhost:8790.
+
+Re-running the script is safe. New Claude Code sessions pick up the hooks; sessions that were already open do not.
+
+## First run
+
+The first time you open Canopy, it shows a setup screen. It detects your computer name, your user name, which agent CLIs are installed (Claude, Codex, Cursor, Grok), whether the hooks are in place, and your Obsidian vaults. Confirm your name and machine and finish setup. You can open the setup screen again with http://localhost:8790/?setup=1.
+
+## Config file
+
+Canopy keeps its own settings in `canopy.json`, next to the event folder: `%LOCALAPPDATA%\AgentWatch\canopy.json`. Set `CANOPY_CONFIG` to use another path. The setup screen writes this file; you can also edit it by hand and restart the server.
+
+```json
+{
+  "version": 1,
+  "user": "Sam",
+  "setupDone": true,
+  "machines": [
+    { "name": "DESKTOP-1", "label": "Desktop", "local": true },
+    { "name": "LAPTOP-2", "label": "Laptop", "local": false, "ip": "192.168.1.20", "ssh": "sam@laptop-2" }
+  ],
+  "correctionsQueue": null
+}
+```
+
+- `name` is the machine's Windows computer name in capitals. Hooks send it in the `X-Agent-Host` header, and Canopy groups events by it.
+- Exactly one machine has `"local": true`: the machine the server runs on.
+- `ip` is optional. Canopy uses it to name events that arrive without an `X-Agent-Host` header.
+- `ssh` is optional. When set, Canopy probes that machine's agent CLIs over ssh.
+- `correctionsQueue` is an optional path to a corrections queue markdown file. When it is null, the dashboard leaves out the "rules changed today" line.
+
+Without a config file, Canopy names only this machine and shows the setup screen.
+
+The API behind the setup screen is `GET` and `PUT /api/setup` and `GET /api/setup/detect`.
+
+## Add a second machine
+
+The server runs on one machine. Other machines send their events to it.
+
+1. On the server machine, run `deploy\install-server.ps1` once from an elevated PowerShell so it can add the firewall rule "Agent Watch 8790" (TCP 8790, local subnet only, Private network profile).
+2. On the other machine, install the hooks pointed at the server: `python -I tools/install_hooks.py --url http://<SERVER-NAME>:8790`.
+3. Optional: on the other machine, install the transcript tailer so Canopy shows assistant text: `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1 -Server http://<SERVER-NAME>:8790`.
+4. Add the machine to the list in setup (or in `canopy.json`) with its computer name, and its `ssh` target if you want its CLIs probed.
+
+The server accepts requests from this machine and from private network addresses (10.x, 172.16 to 172.31, 192.168.x).
+
+## Health
+
+The Health page (Sidebar, the command palette, or `?view=health`) shows, for each machine, when Canopy last heard from it, the last event name, and the event count for the last 24 hours. It also shows whether the hooks are installed here, and any host that sent events but is not in the config. The data comes from `GET /api/health`.
+
+## Hook options
+
+`tools/install_hooks.py` takes:
 
 - `--settings <path>` writes to another settings file.
-- `--url <url>` sets the server address. The default is `http://MAIN-PC:8790`.
+- `--url <url>` sets the server address. The default is `http://localhost:8790`.
 - `--remove` takes the Canopy hooks out again.
+
+## Data
+
+Event files go to `%LOCALAPPDATA%\AgentWatch\events\`, one JSONL file per UTC day. Set `AGENT_WATCH_DATA` to use another folder. On start, the server replays yesterday's and today's files to rebuild state. `PORT` changes the port from 8790.
+
+## Run it by hand
+
+Run `npm start` at the repo root, then open http://localhost:8790. Open http://localhost:8790/?mock=1 to see the demo with fixture events.
 
 ## Run the tests
 
 ```
-node --test "shared/**/*.test.mjs" "server/**/*.test.mjs"
+npm test
 python -I -m unittest discover -s tools -p "test_*.py"
 python -I -m unittest discover -s tailer -p "test_*.py"
-npm run build
+cd web && npm run build
 ```
 
-The last command runs in `web/`. The tests use temp folders and never touch the real event data.
+The tests use temp folders and never touch the real event data or `~/.claude`.
 
 ## Deploy scripts
 
-The `deploy/` folder holds the scripts for MAIN-PC and STREAM-PC. Each script runs with `powershell -NoProfile -ExecutionPolicy Bypass -File`.
+The `deploy/` folder holds the Windows scripts. Each runs with `powershell -NoProfile -ExecutionPolicy Bypass -File`. See `deploy/README.md`.
 
-- `install-server`: installs the server as a scheduled task on MAIN-PC.
-- `install-tailer`: installs the transcript tailer.
-- `uninstall`: removes the installed tasks.
+- `install`: the one-command install above.
+- `install-server`: the server scheduled task and the firewall rule.
+- `install-tailer`: the transcript tailer task. `-Server` sets the server address.
+- `uninstall`: removes the tasks and the firewall rule.
 - `status`: shows whether the server and tailer are running.
 
 ## What it cannot show

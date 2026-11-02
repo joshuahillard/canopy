@@ -17,7 +17,7 @@ function mulberry32(seed: number) {
 
 const MODEL_IDS = ['claude-opus-5-5', 'claude-fable-5-1', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'gpt-6-astra', 'gpt-6.1-sol', 'grok-4.7-high'];
 const PRICE: Record<string, number> = { 'claude-opus-5-5': 15, 'claude-fable-5-1': 20, 'claude-sonnet-5-5': 3, 'claude-haiku-5-5': 0.8, 'gpt-6-astra': 12, 'gpt-6.1-sol': 4, 'grok-4.7-high': 5 };
-const FOLDERS = ['C:/Users/joshb/Documents/Personal/agent-watch', 'C:/Users/joshb/Documents/Personal/two-pc', 'C:/Users/joshb/Documents/Library Nook', 'C:/Users/joshb/agent-rules', 'C:/Users/joshb/Documents/Personal/gen3-3ds/tools/sprites'];
+const FOLDERS = ['~/code/app', '~/code/api', '~/notes', '~/code/scripts', '~/code/game/tools/sprites'];
 const AGENTS = ['Explore', 'cursor', 'codex', 'grok', 'foreman', 'general-purpose'];
 
 function makeYear(end: Date) {
