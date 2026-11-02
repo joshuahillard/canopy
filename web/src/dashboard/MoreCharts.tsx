@@ -129,7 +129,6 @@ export function HourHeatmap({ cells, format, label = 'Activity by weekday and ho
                   className={`dm-heat-cell${isActive ? ' dm-heat-cursor' : ''}`}
                   role="gridcell"
                   aria-label={name(p)}
-                  aria-selected={isActive || undefined}
                   x={gutter + c * step}
                   y={top + r * step}
                   width={cell}

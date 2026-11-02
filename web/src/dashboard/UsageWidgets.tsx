@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockGraph } from './BlockGraph';
 import { AgentOutcomes, CostByDayChart, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline } from './UsageCharts';
 import { fmtCost, fmtTokens } from '../components/homeParts';
@@ -41,23 +41,25 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
   );
 }
 
-function DayDetail({ day, onClose, resolve, onOpen }: { day: UsageDay; onClose: () => void; resolve: ChatResolver; onOpen: (key: string) => void }) {
-  const models = Object.entries(day.byModel).sort((a, b) => b[1].tokens - a[1].tokens);
+function DayDetail({ day, model, onClose, resolve, onOpen }: { day: UsageDay; model: string; onClose: () => void; resolve: ChatResolver; onOpen: (key: string) => void }) {
+  const models = Object.entries(day.byModel).filter(([m]) => !model || m === model).sort((a, b) => b[1].tokens - a[1].tokens);
+  const headRef = useRef<HTMLElement>(null);
+  useEffect(() => { headRef.current?.focus(); }, [day.day]);
   const folders = Object.entries(day.byFolder).sort((a, b) => b[1].tokens - a[1].tokens).slice(0, 4);
   const chats = Object.entries(day.bySession ?? {}).sort((a, b) => b[1].cost - a[1].cost || b[1].tokens - a[1].tokens).slice(0, 6);
   const cost = models.reduce((s, [, x]) => s + x.cost, 0), tokens = models.reduce((s, [, x]) => s + x.tokens, 0);
   const tail = (p: string) => p.split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
   return (
-    <div className="dg-day" role="region" aria-label={`Usage on ${prettyDay(day.day)}`}>
+    <div className="dg-day" role="region" aria-label={`Usage on ${prettyDay(day.day)}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="dg-day-head">
-        <b>{prettyDay(day.day)}</b>
+        <b ref={headRef} tabIndex={-1}>{prettyDay(day.day)}</b>
         <span>{fmtTokens(tokens)} tokens, {fmtCost(cost)}, {fmtMinutes(day.activeMinutes)} of agent time</span>
         <button type="button" className="dg-link" onClick={onClose}>Close</button>
       </div>
       <div className="dg-day-cols">
-        <div><h3>Models</h3>{models.map(([m, x]) => <div key={m} className="dg-day-row"><span>{modelLabel(m)}</span><b>{fmtTokens(x.tokens)}</b><b>{fmtCost(x.cost)}</b></div>)}</div>
-        <div><h3>Folders</h3>{folders.map(([f, x]) => <div key={f} className="dg-day-row" title={f}><span>{tail(f)}</span><b>{fmtTokens(x.tokens)}</b></div>)}</div>
-        <div><h3>Chats</h3>{chats.length ? chats.map(([id, x]) => {
+        <div><h3>{model ? `${modelLabel(model)} only` : 'Models'}</h3>{models.map(([m, x]) => <div key={m} className="dg-day-row"><span>{modelLabel(m)}</span><b>{fmtTokens(x.tokens)}</b><b>{fmtCost(x.cost)}</b></div>)}</div>
+        <div><h3>{model ? 'Folders, all models' : 'Folders'}</h3>{folders.map(([f, x]) => <div key={f} className="dg-day-row" title={f}><span>{tail(f)}</span><b>{fmtTokens(x.tokens)}</b></div>)}</div>
+        <div><h3>{model ? 'Chats, all models' : 'Chats'}</h3>{chats.length ? chats.map(([id, x]) => {
           const chat = resolve(id);
           const label = chat?.title ?? `${x.engine === 'codex' ? 'Codex' : 'Claude'} chat in ${tail(x.folder)}`;
           return chat
@@ -121,7 +123,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
             </span>
           } />
       )}
-      {picked && byDay.get(picked) && <DayDetail day={byDay.get(picked)!} onClose={closeDay} resolve={resolve} onOpen={onOpen} />}
+      {picked && byDay.get(picked) && <DayDetail day={byDay.get(picked)!} model={model} onClose={closeDay} resolve={resolve} onOpen={onOpen} />}
     </Panel>
   );
 }

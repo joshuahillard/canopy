@@ -210,7 +210,6 @@ export function BlockGraph({
                     className={`dg-bg-cell${isActive ? ' dg-bg-cursor' : ''}`}
                     role="gridcell"
                     aria-label={`${fmtDay(day)}: ${format(v)}`}
-                    aria-selected={isActive || undefined}
                     x={c.x}
                     y={top + row * step}
                     width={cell}
