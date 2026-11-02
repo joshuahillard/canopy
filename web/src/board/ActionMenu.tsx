@@ -62,7 +62,7 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
             style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width, zIndex: 1000 }}
             className="glass rounded-[var(--radius-s)] p-1 outline-none">
             {entries.map((en, i) => (
-              <div key={en.label} id={`${id}-${i}`} role="menuitem" onMouseMove={() => setActive(i)} onClick={() => choose(i)}
+              <div key={en.label} id={`${id}-${i}`} role="menuitem" tabIndex={-1} onMouseMove={() => setActive(i)} onClick={() => choose(i)}
                 className={`flex min-h-8 cursor-pointer items-center gap-2.5 rounded-[var(--radius-s)] px-2.5 py-1.5 text-[13px] ${i === active ? 'bg-hover' : ''} ${en.danger ? 'text-[var(--stale)]' : 'text-text'}`}>
                 {en.icon && <en.icon size={14} className="shrink-0 opacity-80" aria-hidden />}
                 <span className="truncate">{en.label}</span>

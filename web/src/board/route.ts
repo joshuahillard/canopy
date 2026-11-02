@@ -12,7 +12,7 @@ const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 const url = () => `?view=board${route.path ? `&board=${encodeURIComponent(route.path)}` : ''}`;
 
-window.addEventListener('popstate', () => { route = read(); emit(); });
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { route = read(); emit(); });
 
 export function openBoard(path?: string | null) {
   route = { open: true, path: path === undefined ? route.path : path };
