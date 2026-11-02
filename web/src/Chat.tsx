@@ -458,7 +458,7 @@ function Header({ title, working, host, elapsed, lastActive, loading, tokens, co
       {onToggleCanopy && <Button variant="ghost" icon={Network} className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
         title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy}>Canopy</Button>}
     </div>
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
+    <div className="aw-facts mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: hostColor(host) }} />{host}</span>
       {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
       <span>{working ? `${working} ${working === 1 ? 'agent' : 'agents'} working` : 'Nothing running'}</span>

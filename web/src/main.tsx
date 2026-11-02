@@ -166,7 +166,7 @@ const readNav = (): string => {
 
 function App() {
   const { state: liveState, ready, connected, live, range, t, setT, goLive, events, fetchEvents } = useLive();
-  const [state, loadOldChat] = useOldChats(liveState); // qol lane: chats older than the replayed two days
+  const [state, loadOldChat, keepOldChats] = useOldChats(liveState); // qol lane: chats older than the replayed two days
   const [settings, updateSettings] = useSettings();
   const reduce = useReducedMotion();
   const initialRoute = parseRoute();
@@ -177,7 +177,7 @@ function App() {
   const [listFilter, setListFilter] = useState(initialRoute.listFilter);
   const [settingsOpen, setSettingsOpen] = useState(initialRoute.settingsOpen);
   const [settingsSection, setSettingsSection] = useState(initialRoute.settingsSection);
-  const [chatNotFound, setChatNotFound] = useState<string | null>(null);
+  const [chatNotFound, setChatNotFound] = useState<{ key: string; error: boolean } | null>(null);
   const [linkSettled, setLinkSettled] = useState(false);
   // A ?chat= link draws the chat skeleton, not Home, until the chat resolves or the user navigates.
   const [linkChat, setLinkChat] = useState(chatParam);
@@ -187,6 +187,9 @@ function App() {
   const tabKeysRef = useRef(tabKeys);
   tabKeysRef.current = tabKeys;
   const routeRef = useRef<Route>({ ...initialRoute, active: initialRoute.active });
+  // qol lane: an older chat that is still loading, and a count that changes only when the user navigates.
+  const opening = useRef<string | null>(null);
+  const navGen = useRef(0);
   const applyingHistory = useRef(false);
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== '0');
   const [palette, setPalette] = useState(false);
@@ -214,6 +217,7 @@ function App() {
   useEffect(() => {
     const h = () => {
       setLinkChat(null);
+      navGen.current++;
       applyingHistory.current = true;
       const route = parseRoute();
       routeRef.current = route;
@@ -228,10 +232,10 @@ function App() {
       };
       if (key !== 'home' && !chatKnown(key, state, lives)) {
         setActive('home');
-        void loadOldChat(key).then((ok) => {
+        void loadOldChat(key).then((r) => {
           if (parseRoute().active !== key) return;
-          if (ok) return show();
-          setChatNotFound(key);
+          if (r === 'ok') return show();
+          setChatNotFound({ key, error: r === 'error' });
           setTabKeys((tabs) => tabs.filter((k) => k !== key));
         });
         applyingHistory.current = false;
@@ -253,7 +257,7 @@ function App() {
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
     const chat = new URLSearchParams(location.search).get('chat');
-    if (!chat) return;
+    if (!chat || (opening.current && opening.current !== chat)) return;
     if (chatKnown(chat, state, lives)) {
       setLinkChat(null);
       setChatNotFound(null);
@@ -266,13 +270,13 @@ function App() {
     // The stream's first state holds every live chat (even none), so an unknown link can look further back as soon as it lands.
     if (!ready && (!linkSettled || Object.keys(state.sessions).length === 0)) return;
     let stale = false;
-    void loadOldChat(chat).then((ok) => {
-      // Found: the state change runs this effect again and opens the chat. Moved on: leave the new place alone.
-      if (ok || stale || new URLSearchParams(location.search).get('chat') !== chat) return;
+    void loadOldChat(chat).then((r) => {
+      // Found: the state change runs this effect again and opens the chat. Moved on or picked another chat: leave the new place alone.
+      if (r === 'ok' || stale || opening.current || new URLSearchParams(location.search).get('chat') !== chat) return;
       setLinkChat(null);
       setActive('home');
       setTabKeys((tabs) => tabs.filter((k) => k !== chat));
-      setChatNotFound(chat);
+      setChatNotFound({ key: chat, error: r === 'error' });
       routeRef.current = { ...routeRef.current, active: 'home', settingsOpen: false, settingsSection: null };
       syncUrl(routeRef.current, false);
     });
@@ -288,9 +292,11 @@ function App() {
     localStorage.setItem(FILTER_KEY, listFilter);
   }, [active, listFilter]);
   useEffect(() => { localStorage.setItem(TABS_KEY, JSON.stringify(tabKeys)); }, [tabKeys]);
+  useEffect(() => keepOldChats([...tabKeys, active]), [tabKeys, active, keepOldChats]);
 
   const pushRoute = useCallback((patch: Partial<Route>) => {
     setLinkChat(null);
+    navGen.current++;
     if (applyingHistory.current) return;
     if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeHealth(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
@@ -300,9 +306,7 @@ function App() {
   }, []);
 
   const home = active === 'home';
-  const opening = useRef<string | null>(null);
   const openChat = useCallback((key: string) => {
-    opening.current = key;
     const show = () => {
       setChatNotFound(null);
       setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
@@ -310,13 +314,16 @@ function App() {
       setNewChatPage(null);
       pushRoute({ active: key, settingsOpen: false, settingsSection: null });
     };
-    if (chatKnown(key, state, lives)) return show();
-    const before = routeRef.current;
-    void loadOldChat(key).then((ok) => {
+    if (chatKnown(key, state, lives)) { opening.current = null; return show(); }
+    opening.current = key;
+    const gen = navGen.current;
+    void loadOldChat(key).then((r) => {
       // Only act if nothing else navigated or was picked while the older chat loaded.
-      if (routeRef.current !== before || opening.current !== key) return;
-      if (ok) return show();
-      setChatNotFound(key);
+      if (opening.current !== key) return;
+      opening.current = null;
+      if (navGen.current !== gen) return;
+      if (r === 'ok') return show();
+      setChatNotFound({ key, error: r === 'error' });
       setActive('home');
       setNewChatPage(null);
       pushRoute({ active: 'home', settingsOpen: false, settingsSection: null });
@@ -581,7 +588,7 @@ function App() {
             <>
               {chatNotFound && (
                 <p className="border-b border-border bg-[var(--raised)] px-4 py-2 text-center text-[13px] text-text-2" role="status">
-                  Chat not found.
+                  {chatNotFound.error ? <>Could not load this chat from the server. <button type="button" className="font-medium text-accent-text underline underline-offset-2" onClick={() => openChat(chatNotFound.key)}>Try again</button></> : 'Chat not found.'}
                 </p>
               )}
               <Suspense fallback={pageFallback}>
@@ -607,7 +614,7 @@ function App() {
       {!MOCK && <Tour />}
       {!MOCK && <BudgetWatch state={state} />}
       {!MOCK && <AwayDigest state={state} live={live} />}
-      <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
+      <Palette open={palette} sessions={paletteSessions} deleted={deleted} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <Suspense fallback={null}>
         <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings}

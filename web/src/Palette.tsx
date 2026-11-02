@@ -67,12 +67,15 @@ export function Palette({
   onPick,
   onClose,
   commands,
+  deleted,
 }: {
   open: boolean;
   sessions: Record<string, Session>;
   onPick: (sessionKey: string, subagentId?: string) => void;
   onClose: () => void;
   commands: PaletteCommand[];
+  /** Chats deleted in the sidebar; their saved messages stay on the server but never show as hits. */
+  deleted: ReadonlySet<string>;
 }) {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
@@ -122,9 +125,9 @@ export function Palette({
     // Two copies of one reply can share a preview; show each preview once per chat.
     // When the words name a command, the command is the answer; keep message hits to a few below it.
     const commandHit = shown.some((r) => r.cmd);
-    const hits: Row[] = found.chats.flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, commandHit ? 4 : 14);
+    const hits: Row[] = found.chats.filter((c) => !deleted.has(c.key)).flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, commandHit ? 4 : 14);
     return [...shown.slice(0, 50 - hits.length - noteRows.length), ...hits, ...noteRows];
-  }, [found, shown, noteRows, q]);
+  }, [found, shown, noteRows, q, deleted]);
 
   // When late results (message hits, vault rows) arrive for the same query, the highlight stays on its row.
   const picked = useRef<string | null>(null);

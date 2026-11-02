@@ -247,3 +247,59 @@ test('palette hits, files dialog and shortcut sheet pass axe (WCAG 2.1 AA)', asy
   await expect(page.getByRole('dialog', { name: 'Files changed' }).locator('.aw-diff')).toBeVisible();
   await check('[role=dialog]');
 });
+
+// The tests below post live events, so they run last and leave the earlier tests' chat order alone.
+test('an older chat picked while live events arrive, or while a missed link answers, still opens', async ({ page }) => {
+  await page.route(/\/api\/events\?.*session_id=qol-gone/, async (route) => { await wait(800); await route.continue(); });
+  await page.route(/\/api\/events\?.*session_id=qol-old(?!2)/, async (route) => { await wait(1800); await route.continue(); });
+  // A missed ?chat= link answers first; the older chat picked after it still opens.
+  await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:qol-gone`)}`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  await page.evaluate((k) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: k })), OLD);
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD)));
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
+  await expect(page.getByText('Chat not found.')).toHaveCount(0);
+  // From an open chat, live events during the lookup do not cancel the pick.
+  await openChat(page, A);
+  await page.evaluate((k) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: k })), OLD);
+  await wait(300);
+  await hook('Notification', { session_id: 'qol-b', cwd: 'C:/work/other', message: 'still here' });
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD)));
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
+});
+
+test('an older chat the server cannot read offers Try again; deleted chats never show as message hits', async ({ page }) => {
+  let fail = true;
+  await page.route(/\/api\/events\?.*session_id=qol-old2/, (route) => (fail ? route.fulfill({ status: 500, body: 'down' }) : route.continue()));
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  await page.evaluate((k) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: k })), OLD2);
+  await expect(page.getByText('Could not load this chat from the server.')).toBeVisible();
+  await expect(page.getByText('Chat not found.')).toHaveCount(0);
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD2)));
+  await expect(page.getByText('There are four spare keys.').first()).toBeVisible();
+
+  await page.evaluate((k) => { localStorage.setItem('canopy.deleted', JSON.stringify([k])); }, OLD);
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  const searched = page.waitForResponse(/\/api\/search\?/);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('quarterly archive');
+  await searched;
+  await wait(500);
+  await expect(page.locator('[id^=palette-opt-]').filter({ hasText: 'three boxes' })).toHaveCount(0);
+});
+
+test('an older chat that resumes keeps its earlier history', async ({ page }) => {
+  await page.goto(`${base}/?chat=${encodeURIComponent(OLD)}`);
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
+  // The live state holds only the new event; the header must keep the chat's January start (ran 0s when it collapses).
+  const ran = async () => (await page.locator('.aw-facts').innerText()).match(/ran (\S+)/)?.[1];
+  await hook('UserPromptSubmit', { session_id: 'qol-old', cwd: 'C:/work/archive', prompt: 'Add a fourth box of invoices' });
+  await expect(page.getByText('Add a fourth box of invoices').first()).toBeVisible();
+  await expect.poll(ran).toMatch(/^\d+[hd]$/);
+  await wait(1500);
+  expect(await ran()).toMatch(/^\d+[hd]$/);
+});
