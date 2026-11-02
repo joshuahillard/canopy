@@ -96,16 +96,16 @@ function resizeCollapse(settings, count) {
 export function serializeBoard(board) {
   const out = ["---", ...(board.frontmatter ? board.frontmatter.split("\n") : []), "---", ""];
   if (board.preamble?.length) out.push(...board.preamble, "");
+  // Lists follow the Obsidian Kanban plugin's own laneToMd, so a save from either app writes the same spacing.
   for (const list of board.lists) {
     out.push(`## ${list.title}`, "");
-    if (list.complete) out.push("**Complete**", "");
+    if (list.complete) out.push("**Complete**");
     for (const c of list.cards) {
       const [first, ...more] = String(c.text).split("\n");
       out.push(`- [${c.checked ? "x" : " "}] ${first}`, ...more.map((l) => (l ? "    " + l : "")));
     }
     if (list.extra?.length) out.push("", ...list.extra);
-    if (!list.cards.length) out.push("");
-    out.push("");
+    out.push("", "");
   }
   if (board.archive != null) out.push(...board.archive.split("\n"), "");
   if (board.settings != null) {

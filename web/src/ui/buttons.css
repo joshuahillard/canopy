@@ -39,10 +39,10 @@
   flex-shrink: 0;
 }
 .nk-btn-danger {
-  background: color-mix(in srgb, var(--stale) 88%, #000);
+  background: color-mix(in srgb, var(--stale) 60%, #000);
   border-color: color-mix(in srgb, var(--stale) 60%, var(--border));
   color: #fff;
 }
-.nk-btn-danger:hover:not(:disabled) { background: var(--stale); }
+.nk-btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--stale) 70%, #000); }
 .nk-btn:focus-visible, .nk-icon-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 @media (prefers-reduced-motion: reduce) { .nk-btn, .nk-icon-btn { transition: none; } }
