@@ -154,3 +154,11 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - Not done: install.ps1 not run end to end on a clean machine (release test 3); slice 1 re-review of 3dc7be7..HEAD not run; lead scratch in %TEMP%/canopy-night/lead was deleted by a qol persona at 01:44.
 - Lanes not merged this session (no new READY after the ones above): board B3 (4ab244e and earlier), dash 013626c..0c784d4, qol 6f0d482 and 5f5c949.
 - Next lead session: merge new READY lane commits, then fix the panel's high list: chat list row overlap during reorder, Home at 1024 and 768 (headline wrap, card grid, rail label), Canopy panel at 768 should stack or cover fully, skip link target and main landmarks, Work Vault folder exclude on Busiest folders. Then slice 6 with a light theme.
+
+### Lead session 3, 02:05: lane merges and slice 6a plan (Sentiment panel 1 high list)
+- Merged READY board 07a96bc (b9f8828), dash e118099 (489070e), qol 08bd342 (a621026), no conflicts, as f16a11a. Checks: root 172 pass 0 fail, web 134 pass 0 fail, tsc clean, build OK. Server restarted on 8790 (took about 2.5 minutes to listen). Pushed.
+1. Home (Opus): headline on its own row in at most two lines, toolbar below it under 1280 px, metric cards wrap to two columns at 1024 and 768 with no truncation, headline counts match the sidebar (agents and chats named), `hiddenFolders` in canopy.json hides folders such as Work Vault from usage on the server.
+2. Shell (Opus): skip link lands on a real `main` with id main on every screen, setup gets a main landmark, Canopy panel under the docked breakpoint covers the chat fully with a scrim and close button instead of clipping text, chat header buttons stay reachable, axe fixes on the tab bar, Settings rail and mono text.
+3. Canopy panel (Fable 5.1): empty state no longer drawn through by the trunk, a visible legend caption for first-time users, the panel header reads in one pass.
+4. Sidebar (Opus): chat rows never overlap while the list reorders (no layout shift), Working tray titles readable, rail Machines label not clipped.
+5. Verify tests, tsc, build, restart, screenshots 1600, 1024, 768; Grok and Codex review; Sentiment panel 2; commit, push, log. Light theme stays slice 6b, next session.
