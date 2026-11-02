@@ -580,9 +580,9 @@ export function Sidebar(p: {
           {working.length > 0 && (
             <motion.section
               aria-label="Working"
-              initial={{ opacity: 0, y: 8 }}
+              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
+              exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
               className="mx-3 mb-2 rounded-[var(--radius-m)] border border-border bg-[var(--raised)] p-1.5"
             >
               <div className="flex items-center gap-2 px-2 py-1 text-[11.5px] text-text-2">
