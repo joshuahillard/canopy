@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import mockEvents from './mock/events.json';
-import { emptyState, markStale, reduce } from './shared';
+import { emptyState, markStale, reduce, reduceAll } from './shared';
 import type { HookEvent, State } from './shared';
 import { listEvents } from './api';
 
@@ -74,7 +74,7 @@ class Replay {
     while (j > 0 && !this.cache.has(j)) j--;
     let s = this.cache.get(j)!;
     for (; j < k; j++) {
-      for (let i = j * STEP; i < (j + 1) * STEP; i++) s = reduce(s, this.events[i]);
+      s = reduceAll(s, this.events.slice(j * STEP, (j + 1) * STEP));
       this.cache.set(j + 1, s);
     }
     return s;
@@ -84,7 +84,7 @@ class Replay {
     const n = this.count(t);
     const k = Math.floor(n / STEP);
     let s = this.checkpoint(k);
-    for (let i = k * STEP; i < n; i++) s = reduce(s, this.events[i]);
+    s = reduceAll(s, this.events.slice(k * STEP, n));
     return markStale(s, new Date(t).toISOString());
   }
 }

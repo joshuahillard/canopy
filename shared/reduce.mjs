@@ -95,7 +95,17 @@ function ensureSub(ses, ev, ts) {
 }
 
 export function reduce(state, ev) {
+  return applyEvent(structuredClone(state), ev);
+}
+
+/** Folds many events into one copy of the state. A copy per event makes a long replay quadratic. */
+export function reduceAll(state, events) {
   const s = structuredClone(state);
+  for (const ev of events) applyEvent(s, ev);
+  return s;
+}
+
+function applyEvent(s, ev) {
   if (!ev || !ev.session_id) return s;
   const host = ev.host || "unknown";
   const key = `${host}:${ev.session_id}`;

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { emptyState, reduce, markStale } from "./reduce.mjs";
+import { emptyState, reduce, reduceAll, markStale } from "./reduce.mjs";
 import { costOf } from "../web/src/prices.ts";
 
 const load = (name) =>
@@ -418,4 +418,13 @@ test('legacy totals keep their original model when a new model starts', () => {
   assert.equal(session.tokens.input, 2_000_000);
   assert.equal(costOf(session.model, session.tokens, session.tokensByModel), 6);
   assert.equal(costOf('claude-opus-5-5', legacy.tokens), 4);
+});
+
+test("reduceAll folds events into one copy and matches reduce event by event", () => {
+  const events = [...load("main-pc-session.jsonl"), ...load("stream-pc-session.jsonl")];
+  const start = run(events.slice(0, 3));
+  const before = JSON.stringify(start);
+  assert.deepEqual(reduceAll(start, events.slice(3)), run(events.slice(3), start));
+  assert.equal(JSON.stringify(start), before, "the input state is not changed");
+  assert.deepEqual(reduceAll(emptyState(), []), emptyState());
 });
