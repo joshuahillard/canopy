@@ -108,7 +108,7 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
           {showBudget && <Bar dataKey={OVER} stackId="m" fill="var(--waiting)" isAnimationActive={false} radius={[2, 2, 0, 0]} />}
           {showBudget && (
             <ReferenceLine y={budget!} stroke="var(--waiting)" strokeDasharray="4 4" strokeOpacity={0.8} ifOverflow="extendDomain"
-              label={{ value: `Budget ${fmtCost(budget!)}/day`, position: 'insideTopRight', fill: 'var(--waiting)', fontSize: 10, dy: -4 }} />
+              label={{ value: `Budget ${fmtCost(budget!)}/day`, position: 'insideTopRight', fill: 'var(--waiting)', fontSize: 11, dy: -4 }} />
           )}
         </BarChart>
       </ResponsiveContainer>

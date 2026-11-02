@@ -84,7 +84,7 @@ export const dashCss = `
 .dg-live-dot::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent-text); opacity: 0.45; animation: dg-pulse 1.8s ease-out infinite; }
 @keyframes dg-pulse { 0% { transform: scale(0.6); opacity: 0.5; } 100% { transform: scale(2.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dg-live-dot::before { animation: none; opacity: 0.25; transform: scale(1.8); } }
-.dg-live-labels { display: flex; justify-content: space-between; font-size: 10px; line-height: 12px; color: var(--text-3); margin-top: 3px; }
+.dg-live-labels { display: flex; justify-content: space-between; font-size: 11px; line-height: 14px; color: var(--text-3); margin-top: 3px; }
 
 /* night-dash: data type. Inter Tight for figures, JetBrains Mono for tabular data, scoped to the dashboard. */
 @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-tight.woff2) format("woff2-variations"); }
@@ -101,7 +101,7 @@ export const dashCss = `
 .dg-spark { display: block; margin-top: 6px; }
 .dg-panel { container-type: inline-size; }
 @container (max-width: 420px) { .dg-table th:nth-child(2), .dg-table .dg-share-cell, .dg-table th:nth-child(5), .dg-table td:nth-child(5) { display: none; } }
-.dg-range { height: 24px; font-size: 11px; padding: 0 4px; color: var(--text-2); flex: none; }
+.dg-range { height: 32px; font-size: 12px; padding: 0 4px; color: var(--text-2); flex: none; }
 .dg-panel-meta { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; min-width: 0; margin-left: auto; white-space: normal; text-align: right; }
 .dg-controls { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 /* Segment track and pill mirror .nk-seg: an accent pill with --on-accent text reads at 3:1 or better against the track in both themes.
@@ -116,7 +116,7 @@ export const dashCss = `
 .dg-seg button:focus-visible::before, .dg-link:focus-visible, .dg-more:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .dg-link { border: 0; background: none; padding: 0; color: var(--accent-text); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .dg-link:hover { text-decoration: underline; }
-.dg-budget input { width: 96px; height: 26px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); font-variant-numeric: tabular-nums; }
+.dg-budget input { width: 96px; height: 32px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-budget input[aria-invalid="true"] { border-color: var(--waiting); }
 .dg-day { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); }
 .dg-day-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
@@ -176,7 +176,7 @@ export const dashCss = `
 .dg-repo-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-top: 14px; }
 .dg-repo-name b { font-size: 13px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dg-repo-name span { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.dg-more { align-self: flex-start; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-2); font-size: 12px; padding: 5px 10px; cursor: pointer; }
+.dg-more { align-self: flex-start; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-2); font-size: 12px; min-height: 32px; padding: 5px 10px; cursor: pointer; }
 .dg-more:hover { background: var(--hover); color: var(--text); }
 .dg-layout { display: inline-flex; align-items: center; gap: 8px; }
 .dg-layout label { display: inline-flex; align-items: center; gap: 6px; }

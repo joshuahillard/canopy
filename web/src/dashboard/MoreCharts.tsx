@@ -42,8 +42,8 @@ export function HourHeatmap({ cells, format, label = 'Activity by weekday and ho
   const [active, setActive] = useState<Pos>({ r: 0, c: 0 });
   const [focused, setFocused] = useState(false);
 
-  const gutter = 28;
-  const top = 14;
+  const gutter = 30;
+  const top = 16;
   const gap = 2;
   const cell = width > 0 ? Math.max(10, Math.min(22, Math.floor((width - gutter) / 24) - gap)) : 12;
   const step = cell + gap;
@@ -112,10 +112,10 @@ export function HourHeatmap({ cells, format, label = 'Activity by weekday and ho
         onMouseLeave={() => { if (!focused) setTip(null); }}
       >
         {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
-          <text key={h} x={gutter + h * step} y={9} fill="var(--text-3)" fontSize={10}>{hourTick(h)}</text>
+          <text key={h} x={gutter + h * step} y={11} fill="var(--text-3)" fontSize={11}>{hourTick(h)}</text>
         ))}
         {WEEKDAYS.map((d, r) => (
-          <text key={d} x={0} y={top + r * step + cell / 2 + 3.5} fill="var(--text-3)" fontSize={10}>{d}</text>
+          <text key={d} x={0} y={top + r * step + cell / 2 + 4} fill="var(--text-3)" fontSize={11}>{d}</text>
         ))}
         {WEEKDAYS.map((_, r) => (
           <g key={r} role="row">
