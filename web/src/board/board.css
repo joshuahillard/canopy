@@ -155,7 +155,7 @@
 .bd-scroll::before { left: -4px; background: linear-gradient(90deg, var(--surface), transparent); }
 .bd-scroll::after { right: -4px; background: linear-gradient(270deg, var(--surface), transparent); }
 .bd-scroll.at-left::before, .bd-scroll.at-right::after { opacity: 1; }
-.bd-scroll-btn { position: absolute; top: 50%; margin-top: -16px; z-index: 3; width: 32px; height: 32px; border-radius: 999px; color: var(--text-2); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+.bd-scroll-btn { position: absolute; top: 60px; z-index: 3; width: 32px; height: 32px; border-radius: 999px; color: var(--text-2); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
 .bd-scroll-btn.is-left { left: 4px; }
 .bd-scroll-btn.is-right { right: 4px; }
 .bd-scroll.at-left .bd-scroll-btn.is-left, .bd-scroll.at-right .bd-scroll-btn.is-right { opacity: 1; pointer-events: auto; }
