@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { boardRoute } from "./board.mjs";
+import { boardRoute, sha1 } from "./board.mjs";
 
 const NO_VAULT = "No vault linked. Pick one in Settings.";
 const SKIP_DIRS = new Set(["node_modules"]);
@@ -41,10 +41,26 @@ const readBody = (req, res) => new Promise((resolve) => {
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
-function writeAtomic(file, text) {
+// With expectVersion, re-hashes the file right before the rename and returns false if it changed.
+export function writeAtomic(file, text, expectVersion) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, text);
+  if (expectVersion != null && sha1(fs.readFileSync(file)) !== expectVersion) {
+    fs.rmSync(tmp, { force: true });
+    return false;
+  }
   fs.renameSync(tmp, file);
+  return true;
+}
+
+function realOf(p) {
+  let cur = p;
+  while (!fs.existsSync(cur)) {
+    const up = path.dirname(cur);
+    if (up === cur) break;
+    cur = up;
+  }
+  return path.join(fs.realpathSync.native(cur), path.relative(cur, p));
 }
 
 function defaultObsidianConfig() {
@@ -109,6 +125,8 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     if (!inside || inside.startsWith("..") || path.isAbsolute(inside)) throw fail(400, "The path must stay inside the vault.");
     if (inside.split(path.sep).some((seg) => seg.startsWith(".obsidian"))) throw fail(400, "The path cannot touch the .obsidian folder.");
     if (!abs.toLowerCase().endsWith(".md")) throw fail(400, "The path must be a .md file.");
+    const real = path.relative(fs.realpathSync.native(root), realOf(abs));
+    if (!real || real.startsWith("..") || path.isAbsolute(real)) throw fail(400, "The path must stay inside the vault.");
     return abs;
   };
 

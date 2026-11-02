@@ -49,30 +49,36 @@ export function parseBoard(text) {
   }
 
   const lists = [];
+  const preamble = [];
   let list = null;
   let card = null;
-  for (const line of body.slice(0, end)) {
+  const lines = body.slice(0, end);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     if (line.startsWith("## ")) {
-      list = { id: nextId("l"), title: line.slice(3).trim(), complete: false, cards: [] };
+      list = { id: nextId("l"), title: line.slice(3).trim(), complete: false, cards: [], extra: [] };
       lists.push(list);
       card = null;
       continue;
     }
-    if (!list) continue;
-    const m = CARD.exec(line);
+    const m = list && CARD.exec(line);
     if (m) {
       card = { id: nextId("c"), text: m[2], checked: m[1] !== " " };
       list.cards.push(card);
-    } else if (line.trim() === "**Complete**") {
-      list.complete = true;
-      card = null;
     } else if (line.trim() === "") {
-      card = null;
+      const next = lines.slice(i + 1).find((x) => x.trim() !== "");
+      if (card && next && /^\s/.test(next)) card.text += "\n";
+      else card = null;
     } else if (card && /^\s/.test(line)) {
       card.text += "\n" + line.replace(/^( {1,4}|\t)/, "");
+    } else if (list && line === "**Complete**" && !list.cards.length && !list.extra.length) {
+      list.complete = true;
+    } else {
+      (list ? list.extra : preamble).push(line);
+      card = null;
     }
   }
-  return { frontmatter, lists, archive, settings, eol, bom };
+  return { frontmatter, preamble, lists, archive, settings, eol, bom };
 }
 
 function resizeCollapse(settings, count) {
@@ -89,13 +95,15 @@ function resizeCollapse(settings, count) {
 
 export function serializeBoard(board) {
   const out = ["---", ...(board.frontmatter ? board.frontmatter.split("\n") : []), "---", ""];
+  if (board.preamble?.length) out.push(...board.preamble, "");
   for (const list of board.lists) {
     out.push(`## ${list.title}`, "");
     if (list.complete) out.push("**Complete**", "");
     for (const c of list.cards) {
       const [first, ...more] = String(c.text).split("\n");
-      out.push(`- [${c.checked ? "x" : " "}] ${first}`, ...more.map((l) => "    " + l));
+      out.push(`- [${c.checked ? "x" : " "}] ${first}`, ...more.map((l) => (l ? "    " + l : "")));
     }
+    if (list.extra?.length) out.push("", ...list.extra);
     if (!list.cards.length) out.push("");
     out.push("");
   }
@@ -174,7 +182,7 @@ export async function boardRoute(req, res, url, ctx) {
       if (!fs.existsSync(abs)) return json(res, 404, { error: "That board file does not exist." });
       const cur = load(rel);
       if (cur.version !== body.version) return json(res, 409, { error: "The board changed on disk. Reload it.", current: cur });
-      ctx.writeAtomic(abs, serializeBoard(body.board));
+      if (!ctx.writeAtomic(abs, serializeBoard(body.board), cur.version)) return json(res, 409, { error: "The board changed on disk. Reload it.", current: load(rel) });
       ctx.invalidate();
       return json(res, 200, load(rel));
     }

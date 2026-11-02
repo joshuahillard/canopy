@@ -82,3 +82,24 @@ test("isKanban rejects plain notes", () => {
   assert.equal(isKanban("---\ntitle: x\n---\nbody"), false);
   assert.equal(isKanban("no frontmatter"), false);
 });
+
+test("blank lines inside a card survive a round trip", () => {
+  const b = { frontmatter: "kanban-plugin: basic", lists: [{ title: "A", complete: false, cards: [{ text: "first\n\nsecond", checked: false }] }], archive: null, settings: null, eol: "\n", bom: false };
+  const back = parseBoard(serializeBoard(b));
+  assert.equal(back.lists[0].cards[0].text, "first\n\nsecond");
+  assert.equal(back.lists[0].cards.length, 1);
+});
+
+test("indented Complete inside a card is card text", () => {
+  const b = parseBoard("---\nkanban-plugin: basic\n---\n\n## A\n\n- [ ] x\n    **Complete**\n\n");
+  assert.equal(b.lists[0].complete, false);
+  assert.equal(b.lists[0].cards[0].text, "x\n**Complete**");
+});
+
+test("unrecognized lines are kept", () => {
+  const src = "---\nkanban-plugin: basic\n---\n\nIntro prose\n\n## A\n\n- [ ] x\n\nSome prose\n\n## B\n\n- [ ] y\n\n";
+  const out = serializeBoard(parseBoard(src));
+  assert.match(out, /Intro prose/);
+  assert.match(out, /Some prose/);
+  assert.deepEqual(strip(parseBoard(out)), strip(parseBoard(src)));
+});

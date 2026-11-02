@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { createVault } from "./vault.mjs";
+import { createVault, writeAtomic } from "./vault.mjs";
+import { sha1 } from "./board.mjs";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "vault-test-"));
 const vaultDir = path.join(root, "Vault");
@@ -126,4 +127,28 @@ test("boards: list, create, get, stale put 409, put", async () => {
   const stale = await call("PUT", "/api/boards/file?path=Boards/Lane.md", { version: g.body.version, board });
   assert.equal(stale.status, 409);
   assert.equal(stale.body.current.version, ok.body.version);
+});
+
+test("junction inside the vault cannot reach outside", async () => {
+  const outside = path.join(root, "Outside");
+  fs.mkdirSync(outside, { recursive: true });
+  fs.writeFileSync(path.join(outside, "b.md"), "---\nkanban-plugin: basic\n---\n\n## A\n");
+  fs.symlinkSync(outside, path.join(vaultDir, "Link"), "junction");
+  assert.equal((await call("PUT", "/api/vault", { path: vaultDir })).status, 200);
+  assert.equal((await call("POST", "/api/vault/note", { path: "Link/evil.md", content: "x" })).status, 400);
+  assert.equal((await call("POST", "/api/vault/note", { path: "Link/sub/evil.md", content: "x" })).status, 400);
+  assert.equal(fs.existsSync(path.join(outside, "evil.md")) || fs.existsSync(path.join(outside, "sub")), false);
+  assert.equal((await call("GET", "/api/boards/file?path=Link/b.md")).status, 400);
+});
+
+test("writeAtomic refuses when the file changed before rename", () => {
+  const f = path.join(root, "race.md");
+  fs.writeFileSync(f, "old");
+  const v = sha1(Buffer.from("old"));
+  fs.writeFileSync(f, "obsidian edit");
+  assert.equal(writeAtomic(f, "mine", v), false);
+  assert.equal(fs.readFileSync(f, "utf8"), "obsidian edit");
+  assert.equal(fs.readdirSync(root).some((n) => n.endsWith(".tmp")), false);
+  assert.equal(writeAtomic(f, "mine", sha1(Buffer.from("obsidian edit"))), true);
+  assert.equal(fs.readFileSync(f, "utf8"), "mine");
 });
