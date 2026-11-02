@@ -1,25 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
-import { obsidianUrl, useVault } from './store.ts';
+import { obsidianUrl, saveVault, useKnownVaults, useVault, vaultState, type VaultState } from './store.ts';
 import { openBoard } from '../board/route';
 
 export type VaultHit = { path: string; title: string; snippet: string; href: string; run?: () => void; group?: 'Cards' };
 type CardResult = { path: string; board: string; list: string; listIndex: number; cardIndex: number; text: string; title: string };
 
 const WORDS = ['note', 'notes', 'vault', 'obsidian'];
-/** Shown in the Notes group when no vault is linked and the query asks for notes. */
-const LINK_HINT: VaultHit = {
-  path: '', title: 'Link an Obsidian vault to search notes', snippet: 'Opens Settings, Obsidian vault', href: '',
-  run: () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'vault' })),
-};
+const openSettings = () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'vault' }));
+/** Shown in the Notes group when no vault is linked and the query asks for notes: links the detected vault, else opens Settings. */
+export function linkHint(state: VaultState): VaultHit {
+  if (state.kind === 'detected') {
+    const { path, name } = state.detected;
+    return { path: '', title: `Link ${name} to search notes`, snippet: state.label, href: '', run: () => { void saveVault({ path }).catch(openSettings); } };
+  }
+  return { path: '', title: state.kind === 'none' ? 'Link an Obsidian vault to search notes' : state.label, snippet: 'Opens Settings, Obsidian vault', href: '', run: openSettings };
+}
 const asksForNotes = (q: string) => q.toLowerCase().split(/\s+/).some((t) => t.length >= 3 && WORDS.some((w) => w.startsWith(t)));
 
 /** Vault note and Kanban card search for the command palette, debounced 150 ms; stale requests are aborted.
  * The palette shows 8 vault rows, so notes leave room for up to 4 cards. */
 export function useVaultSearch(query: string, open: boolean): VaultHit[] {
   const vault = useVault();
+  const state = vaultState(vault, useKnownVaults());
   const [found, setFound] = useState<{ q: string; hits: VaultHit[] }>({ q: '', hits: [] });
   const q = query.trim();
-  const active = open && !!vault.name && q.length >= 2;
+  const active = open && state.kind === 'linked' && q.length >= 2;
   useEffect(() => {
     if (!active) { setFound({ q: '', hits: [] }); return; }
     const ctl = new AbortController();
@@ -46,6 +51,6 @@ export function useVaultSearch(query: string, open: boolean): VaultHit[] {
     const terms = q.toLowerCase().split(/\s+/);
     return found.hits.filter((h) => terms.every((t) => `${h.title} ${h.snippet}`.toLowerCase().includes(t)));
   }, [found, q]);
-  if (open && !vault.name && asksForNotes(q)) return [LINK_HINT];
+  if (open && state.kind !== 'linked' && asksForNotes(q)) return [linkHint(state)];
   return active ? current : [];
 }

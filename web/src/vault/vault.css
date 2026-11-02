@@ -10,7 +10,6 @@
 .vt-pick.is-on:hover { background: var(--raised); }
 .vt-go { flex: none; font-size: 12px; font-weight: 600; color: var(--accent-text); }
 .vt-pick.is-on .vt-go { color: var(--done); }
-.vt-badge { flex: none; font-size: 11px; padding: 2px 8px; border-radius: 999px; color: var(--color-done); border: 1px solid currentColor; }
 .vt-short { width: 240px; }
 .vt-dialog { width: min(560px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .vt-preview { max-height: 280px; overflow: auto; margin: 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface-2); color: var(--text-2); font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
