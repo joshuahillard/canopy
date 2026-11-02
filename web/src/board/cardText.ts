@@ -49,3 +49,40 @@ export function chatCardText(title: string, key: string, origin: string): string
 export function agentCardText(label: string, key: string, agentId: string, origin: string): string {
   return `[${safeLabel(label)}](${origin}/?chat=${encodeURIComponent(key)}&agent=${encodeURIComponent(agentId)})`;
 }
+
+// Obsidian Kanban metadata: "#tag" and "@{YYYY-MM-DD}" with an optional "@@{HH:mm}".
+export type DueState = 'overdue' | 'today' | 'soon' | 'later';
+export interface CardMeta { tags: string[]; due: string | null; dueState: DueState | null }
+
+const URL_TOKEN = /\bhttps?:\/\/\S+/g;
+const TAG = /(^|\s)#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu;
+const DATE = /@\{(\d{4}-\d{2}-\d{2})\}/g;
+const TIME = /@@\{\d{1,2}:\d{2}\}/g;
+
+const dayNumber = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+
+export function parseCardMeta(text: string, today: string): CardMeta {
+  const plain = text.replace(MD_LINK, '$1').replace(WIKI_LINK, '').replace(URL_TOKEN, '');
+  const tags: string[] = [];
+  for (const m of plain.matchAll(TAG)) if (!tags.includes(m[2])) tags.push(m[2]);
+  const due = DATE.exec(text)?.[1] ?? null;
+  DATE.lastIndex = 0;
+  let dueState: DueState | null = null;
+  if (due) {
+    const diff = dayNumber(due) - dayNumber(today);
+    dueState = Number.isNaN(diff) ? null : diff < 0 ? 'overdue' : diff === 0 ? 'today' : diff <= 3 ? 'soon' : 'later';
+  }
+  return { tags, due: dueState ? due : null, dueState };
+}
+
+/** Card text without links, tags or date tokens, for display. */
+export function stripCardMeta(text: string): string {
+  return stripCardLinks(text.replace(DATE, '').replace(TIME, '').replace(TAG, '$1').replace(/[ \t]+$/gm, ''));
+}
+
+/** Stable hue (0-359) for a tag so the same tag always gets the same color. */
+export function tagHue(tag: string): number {
+  let h = 2166136261;
+  for (const ch of tag.toLowerCase()) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
+  return (h >>> 0) % 360;
+}

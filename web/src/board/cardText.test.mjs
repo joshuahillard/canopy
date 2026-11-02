@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentCardText, chatCardText, parseCardLinks, stripCardLinks } from './cardText.ts';
+import { agentCardText, chatCardText, parseCardLinks, parseCardMeta, stripCardLinks, stripCardMeta, tagHue } from './cardText.ts';
 
 const origin = 'http://localhost:8790';
 
@@ -31,4 +31,39 @@ test('stripCardLinks leaves the human text', () => {
   assert.equal(stripCardLinks(`Vesktop minimize · [[Home Setup#Notes|Source needed]]`), 'Vesktop minimize');
   assert.equal(stripCardLinks(`${chatCardText('Fix it', 'k', origin)} after lunch`), 'after lunch');
   assert.equal(stripCardLinks('see [docs](https://example.com)'), 'see docs');
+});
+
+test('parseCardMeta finds Obsidian tags and skips links, urls, numbers and headings', () => {
+  const t = (s) => parseCardMeta(s, '2026-11-02').tags;
+  assert.deepEqual(t('Write the teammate README #docs @{2026-11-05}'), ['docs']);
+  assert.deepEqual(t('#a/b-c_1 #docs #docs'), ['a/b-c_1', 'docs']);
+  assert.deepEqual(t('see [[Note#Heading]] and https://x.com/p#anchor and [l](https://y.com/#frag) #ok'), ['ok']);
+  assert.deepEqual(t('# Heading\n#123 #2026 issue#5 x#y'), []);
+});
+
+test('parseCardMeta reads the date and due state', () => {
+  const m = (s, today = '2026-11-02') => parseCardMeta(s, today);
+  assert.deepEqual(m('Light theme tokens #design @{2026-10-30}\nNeeds contrast check'), { tags: ['design'], due: '2026-10-30', dueState: 'overdue' });
+  assert.equal(m('x @{2026-11-02} @@{09:30}').dueState, 'today');
+  assert.equal(m('x @{2026-11-05}').dueState, 'soon');
+  assert.equal(m('x @{2026-11-06}').dueState, 'later');
+  assert.deepEqual(m('no date #t'), { tags: ['t'], due: null, dueState: null });
+});
+
+test('stripCardMeta hides tags, dates and times but keeps links text', () => {
+  assert.equal(stripCardMeta('Write the teammate README #docs @{2026-11-05} @@{09:30}'), 'Write the teammate README');
+  assert.equal(stripCardMeta('Light theme tokens #design @{2026-10-30}\nNeeds contrast check'), 'Light theme tokens\nNeeds contrast check');
+  assert.equal(stripCardMeta('see [[Home Setup#Notes|Src]] #a'), 'see');
+  assert.equal(stripCardMeta('issue#5 and https://x.com/#f'), 'issue#5 and https://x.com/#f');
+});
+
+test('tagHue is stable, case-insensitive and in range', () => {
+  assert.equal(tagHue('Docs'), tagHue('docs'));
+  assert.ok(tagHue('design') >= 0 && tagHue('design') < 360);
+  assert.notEqual(tagHue('docs'), tagHue('design'));
+});
+
+test('tags need whitespace before them and a time before the date is stripped', () => {
+  assert.deepEqual(parseCardMeta('Fix (#docs) café#x #ok', '2026-11-02').tags, ['ok']);
+  assert.equal(stripCardMeta('Call @@{09:30} @{2026-11-05}'), 'Call');
 });

@@ -7,7 +7,8 @@ import { PageHeader } from '../ui/PageHeader';
 import { useReducedMotionLive } from '../ui/motion';
 import { obsidianUrl, useVault } from '../vault/store';
 import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
-import { parseCardLinks } from './cardText';
+import { parseCardLinks, parseCardMeta } from './cardText';
+import { adoptIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { Column, type DropTarget } from './Column';
 import { openBoard, useBoardRoute } from './route';
@@ -73,9 +74,11 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [dropAt, setDropAt] = useState<DropTarget | null>(null);
   const [colDrop, setColDrop] = useState<ColDrop | null>(null);
   const [colBusy, setColBusy] = useState<Record<string, boolean>>({});
-  const [filter, setFilter] = useState({ machine: '', model: '', folder: '', q: '' });
+  const [filter, setFilter] = useState({ machine: '', model: '', folder: '', tag: '', q: '' });
   const drag = useRef<Drag | null>(null);
   const dirty = useRef<BoardJson | null>(null);
+  /** Last board content the server is known to hold, the base for merging an Obsidian change. */
+  const base = useRef<BoardJson | null>(null);
   const inflight = useRef(false);
   const retries = useRef(0);
   const retryTimer = useRef<number | undefined>(undefined);
@@ -108,7 +111,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     let live = true;
     setFile(null); setFileError(null); setGrab(null); setEditingId(null); dirty.current = null;
     const ac = new AbortController();
-    getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) setFile(f); }, (e: Error) => { if (live) setFileError(e.message); });
+    getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) { base.current = f.board; setFile(f); } }, (e: Error) => { if (live) setFileError(e.message); });
     return () => { live = false; ac.abort(); };
   }, [path]);
 
@@ -132,6 +135,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       retries.current = 0;
       const cur = fileRef.current;
       if (cur && cur.path === res.path && pathRef.current === res.path) {
+        base.current = board;
         const keepLocal = dirty.current || grabRef.current || drag.current || contentKey(cur.board) === contentKey(res.board);
         const next = { ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) };
         fileRef.current = next;
@@ -141,13 +145,15 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     } catch (e) {
       if (pathRef.current !== f.path) { dirty.current = null; setSaving('idle'); }
       else if (e instanceof BoardConflict) {
-        // Keep the newest local edit and write it over the server version.
-        dirty.current = dirty.current ?? board;
-        const cur = fileRef.current;
-        const next = { ...e.current, board: cur?.board ?? board };
+        // Rebase the newest local edits onto the Obsidian copy.
+        const local = fileRef.current?.board ?? board;
+        const { board: merged, dropped } = mergeBoards(base.current ?? e.current.board, local, e.current.board);
+        base.current = adoptIds(e.current.board, merged);
+        dirty.current = contentKey(merged) === contentKey(e.current.board) ? null : merged;
+        const next = { ...e.current, board: merged };
         fileRef.current = next;
         setFile(next);
-        setNotice('Board changed in Obsidian, kept your edit');
+        setNotice(dropped ? `Board changed in Obsidian. ${dropped} of your edits clashed and were skipped.` : 'Board changed in Obsidian. Merged your edits.');
       } else {
         dirty.current = dirty.current ?? board;
         const wait = RETRY_MS[Math.min(retries.current, RETRY_MS.length - 1)];
@@ -183,6 +189,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         if (pathRef.current !== path || res.path !== path || !cur || cur.path !== path) return;
         if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {
           const next = { ...res, board: keepIds(cur.board, res.board) };
+          base.current = next.board;
           fileRef.current = next;
           setFile(next);
         }
@@ -205,7 +212,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     return m;
   }, [board]);
   const options = useMemo(() => {
-    const machines = new Set<string>(), models = new Set<string>(), folders = new Set<string>();
+    const machines = new Set<string>(), models = new Set<string>(), folders = new Set<string>(), tags = new Set<string>();
+    for (const l of board?.lists ?? []) for (const c of l.cards) for (const t of parseCardMeta(c.text, '').tags) tags.add(t);
     for (const keys of cardLinks.values()) for (const k of keys) {
       const s = state.sessions[k];
       if (!s) continue;
@@ -214,8 +222,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       const f = folderOf(s.cwd); if (f) folders.add(f);
     }
     const sorted = (s: Set<string>) => [...s].sort((a, b) => a.localeCompare(b));
-    return { machines: sorted(machines), models: sorted(models), folders: sorted(folders) };
-  }, [cardLinks, state]);
+    return { machines: sorted(machines), models: sorted(models), folders: sorted(folders), tags: sorted(tags) };
+  }, [board, cardLinks, state]);
   const visible = useMemo(() => {
     const out = new Set<string>();
     const q = filter.q.trim().toLowerCase();
@@ -229,6 +237,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       const linked = cardLinks.get(c.id) ?? [];
       const text = `${c.text} ${keys.map((k) => state.sessions[k].ask ?? '').join(' ')}`.toLowerCase();
       if (q && !text.includes(q)) continue;
+      if (filter.tag) { const tags = parseCardMeta(c.text, '').tags; if (filter.tag === NONE ? tags.length > 0 : !tags.includes(filter.tag)) continue; }
       if (!want(filter.machine, (k) => state.sessions[k].host, filter.machine === NONE ? linked : keys)) continue;
       if (!want(filter.model, (k) => modelLabel(state.sessions[k].model), filter.model === NONE ? linked : keys)) continue;
       if (!want(filter.folder, (k) => folderOf(state.sessions[k].cwd), filter.folder === NONE ? linked : keys)) continue;
@@ -275,13 +284,6 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
       return;
     }
-    if (e.key === 'Escape' && grab) {
-      e.preventDefault();
-      setFile((cur) => (cur ? { ...cur, board: grab.origin } : cur));
-      setGrab(null);
-      setAnnounce('Move cancelled.');
-      return;
-    }
     if (e.key === 'Enter' && !grab) { e.preventDefault(); setEditingId(cardId); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !grab) { e.preventDefault(); deleteCard(listId, cardId); setAnnounce(`Deleted ${title}.`); return; }
     if (!grab || !e.key.startsWith('Arrow')) return;
@@ -302,6 +304,20 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     const tl = next.lists.find((l) => l.id === to!.listId)!;
     setAnnounce(`${title} moved to ${tl.title}, position ${tl.cards.findIndex((c) => c.id === cardId) + 1} of ${tl.cards.length}.`);
   };
+
+  // The app shortcut layer takes Escape at window capture, so cancel a keyboard move there too.
+  useEffect(() => {
+    if (!grab) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (document.activeElement as HTMLElement | null)?.dataset?.cardId !== grab.cardId) return;
+      e.preventDefault();
+      setFile((cur) => (cur ? { ...cur, board: grab.origin } : cur));
+      setGrab(null);
+      setAnnounce('Move cancelled.');
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [grab]);
 
   // Pointer drag.
   const clearDrag = () => { drag.current = null; setDropAt(null); setColDrop(null); };
@@ -407,14 +423,15 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         <FilterMenu label="Machine" value={filter.machine} options={options.machines} onChange={(v) => setFilter({ ...filter, machine: v })} />
         <FilterMenu label="Model" value={filter.model} options={options.models} onChange={(v) => setFilter({ ...filter, model: v })} />
         <FilterMenu label="Folder" value={filter.folder} options={options.folders} onChange={(v) => setFilter({ ...filter, folder: v })} />
-        {(filter.machine || filter.model || filter.folder || filter.q) && <Button variant="ghost" onClick={() => setFilter({ machine: '', model: '', folder: '', q: '' })}>Clear</Button>}
+        {options.tags.length > 0 && <FilterMenu label="Tag" value={filter.tag} options={options.tags} none="No tag" show={(t) => `#${t}`} onChange={(v) => setFilter({ ...filter, tag: v })} />}
+        {(filter.machine || filter.model || filter.folder || filter.tag || filter.q) && <Button variant="ghost" onClick={() => setFilter({ machine: '', model: '', folder: '', tag: '', q: '' })}>Clear</Button>}
       </div>
       <div className={`bd-columns ${reduced ? 'is-still' : ''}`} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } }}>
         {board.lists.map((l, i) => (
           <Column key={l.id} list={l} listIndex={i} listCount={board.lists.length} visible={visible} state={state} vault={vault}
             grabbedId={grab?.cardId ?? null} editingId={editingId} dropAt={dropAt}
             columnDropBefore={colDrop?.listId === l.id && colDrop.side === 'before'} columnDropAfter={colDrop?.listId === l.id && colDrop.side === 'after'}
-            onOpenChat={onOpenChat}
+            onOpenChat={onOpenChat} onTagClick={(t) => setFilter((f) => ({ ...f, tag: t }))}
             onRename={(t) => updateList(l.id, (x) => ({ ...x, title: t }))}
             onToggleComplete={() => updateList(l.id, (x) => ({ ...x, complete: !x.complete }))}
             onDelete={() => { setColBusy((cur) => ({ ...cur, [l.id]: false })); updateList(l.id, () => null); }}
@@ -453,9 +470,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   );
 }
 
-function FilterMenu({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
-  const entries: MenuEntry[] = [{ value: '', label: `All ${label.toLowerCase()}s` }, ...options.map((o) => ({ value: o, label: o })), { value: NONE, label: 'Not linked' }];
-  const shown = value === NONE ? 'Not linked' : value || label;
+function FilterMenu({ label, value, options, onChange, none = 'Not linked', show = (o) => o }: { label: string; value: string; options: string[]; onChange: (v: string) => void; none?: string; show?: (o: string) => string }) {
+  const entries: MenuEntry[] = [{ value: '', label: `All ${label.toLowerCase()}s` }, ...options.map((o) => ({ value: o, label: show(o) })), { value: NONE, label: none }];
+  const shown = value === NONE ? none : value ? show(value) : label;
   return <Menu label={`Filter by ${label.toLowerCase()}`} trigger={<span className={`max-w-[160px] truncate ${value ? '' : 'text-text-2'}`}>{shown}</span>} entries={entries} value={value} onSelect={onChange} width={220} className={value ? 'is-set' : ''} />;
 }
 
