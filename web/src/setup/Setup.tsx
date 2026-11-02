@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy, Plus, RefreshCw, X } from 'lucide-react';
 import { Button, IconButton, PageHeader, Panel } from '../ui';
 import { CanopyMark } from '../CanopyMark';
-import { saveVault, useVault } from '../vault/store.ts';
+import { setMachines } from '../machines';
+import { loadVault, saveVault } from '../vault/store.ts';
 import { HOOK_INSTALL_COMMAND, getDetect, getHealth, getSetup, putSetup, type Detect, type EngineId, type Health, type Machine, type SetupConfig } from './api';
 
 const ENGINE_LABEL: Record<EngineId, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', grok: 'Grok' };
@@ -87,18 +88,19 @@ function HooksStatus({ hooks }: { hooks: { installed: boolean; url: string | nul
   );
 }
 
-function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string, describedBy?: string) => ReactNode }) {
   const id = useId();
+  const hintId = `${id}-hint`;
   return (
     <div className="su-field">
       <label htmlFor={id}>{label}</label>
-      {children(id)}
-      {hint && <p className="text-[12px] text-text-3">{hint}</p>}
+      {children(id, hint ? hintId : undefined)}
+      {hint && <p id={hintId} className="text-[12px] text-text-3">{hint}</p>}
     </div>
   );
 }
 
-const loadSetup = (signal: AbortSignal) => Promise.all([getSetup(signal), getDetect(signal)]);
+const loadSetup = (signal: AbortSignal) => Promise.all([getSetup(signal), getDetect(signal), loadVault()]);
 
 /** First run: name and machine, what Canopy found, vault and other machines. Finish or Skip both mark setup done. */
 export function SetupScreen({ onDone }: { onDone: () => void }) {
@@ -112,29 +114,41 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           <p className="text-[14px] text-text-2">Three short steps. Everything here can be changed later in Settings.</p>
         </header>
         {error ? <Failed error={error} onRetry={retry} />
-          : data ? <SetupForm cfg={data[0]} det={data[1]} onDone={onDone} />
+          : data ? <SetupForm cfg={data[0]} firstDetect={data[1]} linked={data[2].path ? { name: data[2].name ?? data[2].path, path: data[2].path } : null} onDone={onDone} />
           : <Skeleton rows={6} label="Looking at this machine" />}
       </div>
     </div>
   );
 }
 
-function SetupForm({ cfg, det, onDone }: { cfg: SetupConfig; det: Detect; onDone: () => void }) {
+type Vault = { name: string; path: string };
+
+function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; firstDetect: Detect; linked: Vault | null; onDone: () => void }) {
+  const [det, setDet] = useState(firstDetect);
   const local = cfg.machines.find((m) => m.local) ?? { name: cfg.localMachine, label: det.hostname, local: true };
-  const vault = useVault();
   const [user, setUser] = useState(cfg.user || det.user);
   const [label, setLabel] = useState(local.label || det.hostname);
   const [others, setOthers] = useState<Machine[]>(cfg.machines.filter((m) => !m.local));
-  const [picked, setPicked] = useState<string | null>(null);
+  const [vaultPath, setVaultPath] = useState(linked?.path ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const vaultPath = picked ?? vault.path ?? '';
+  const vaults = linked && !det.vaults.some((v) => samePath(v.path, linked.path)) ? [linked, ...det.vaults] : det.vaults;
+
+  // On a fresh install the engine probe may still be running; poll until it reports.
+  useEffect(() => {
+    if (!det.probing) return;
+    const ac = new AbortController();
+    const t = setTimeout(() => {
+      getDetect(ac.signal).then(setDet, () => { if (!ac.signal.aborted) setDet((d) => ({ ...d })); });
+    }, 2000);
+    return () => { ac.abort(); clearTimeout(t); };
+  }, [det]);
 
   const setOther = (i: number, patch: Partial<Machine>) => setOthers((list) => list.map((m, j) => (j === i ? { ...m, ...patch } : m)));
 
   const save = async (patch: Parameters<typeof putSetup>[0]) => {
     setBusy(true); setErr('');
-    try { await putSetup(patch); onDone(); }
+    try { setMachines(await putSetup(patch)); onDone(); }
     catch (e) { setErr(message(e)); setBusy(false); }
   };
 
@@ -146,9 +160,9 @@ function SetupForm({ cfg, det, onDone }: { cfg: SetupConfig; det: Detect; onDone
     const names = machines.map((m) => m.name);
     if (names.some((n) => !n)) { setErr('Every machine needs a computer name.'); return; }
     if (new Set(names).size !== names.length) { setErr('Two machines have the same computer name.'); return; }
-    if (vaultPath && !samePath(vault.path, vaultPath)) {
+    if (!samePath(linked?.path, vaultPath)) {
       setBusy(true); setErr('');
-      try { await saveVault({ path: vaultPath }); } catch (e) { setErr(message(e)); setBusy(false); return; }
+      try { await saveVault({ path: vaultPath || null }); } catch (e) { setErr(message(e)); setBusy(false); return; }
     }
     await save({ user: user.trim() || det.user, setupDone: true, machines });
   };
@@ -161,7 +175,7 @@ function SetupForm({ cfg, det, onDone }: { cfg: SetupConfig; det: Detect; onDone
           <h2>You and this machine</h2>
           <div className="su-body su-grid2">
             <Field label="Your name">{(id) => <input id={id} className="st-input" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="name" />}</Field>
-            <Field label="This machine" hint={`Computer name ${local.name}`}>{(id) => <input id={id} className="st-input" value={label} onChange={(e) => setLabel(e.target.value)} />}</Field>
+            <Field label="This machine" hint={`Computer name ${local.name}`}>{(id, hintId) => <input id={id} className="st-input" aria-describedby={hintId} value={label} onChange={(e) => setLabel(e.target.value)} />}</Field>
           </div>
         </li>
 
@@ -169,12 +183,12 @@ function SetupForm({ cfg, det, onDone }: { cfg: SetupConfig; det: Detect; onDone
           <span className="su-num" aria-hidden="true">2</span>
           <h2>What Canopy found</h2>
           <div className="su-body">
-            <ul className="su-found" aria-label="Installed agents">
+            <ul className="su-found" aria-label="Installed agents" aria-busy={det.probing || undefined}>
               {det.engines.map((e) => (
                 <li key={e.id}>
                   <span className={`su-dot ${e.installed ? 'is-on' : ''}`} aria-hidden="true" />
                   <span className="text-text">{ENGINE_LABEL[e.id] ?? e.id}</span>
-                  <span className="su-ver">{e.installed ? (e.version?.replace(/\s*[([].*$/, '') || 'Installed') : 'Not installed'}</span>
+                  <span className="su-ver">{e.installed ? (e.version?.replace(/\s*[([].*$/, '') || 'Installed') : det.probing ? 'Checking...' : 'Not installed'}</span>
                 </li>
               ))}
             </ul>
@@ -188,13 +202,13 @@ function SetupForm({ cfg, det, onDone }: { cfg: SetupConfig; det: Detect; onDone
           <div className="su-body">
             <fieldset className="su-field">
               <legend className="su-label">Obsidian vault (optional)</legend>
-              {det.vaults.length === 0
+              {vaults.length === 0
                 ? <p className="text-[13px] text-text-2">No Obsidian vaults found on this PC. Link one later from Settings.</p>
                 : (
                   <div className="vt-list">
-                    {[...det.vaults, { name: 'No vault for now', path: '' }].map((v) => (
+                    {[...vaults, { name: linked ? 'No vault (unlinks the current one)' : 'No vault for now', path: '' }].map((v) => (
                       <label key={v.path} className="vt-pick">
-                        <input type="radio" name="vault" value={v.path} checked={samePath(vaultPath, v.path)} onChange={() => setPicked(v.path)} />
+                        <input type="radio" name="vault" value={v.path} checked={samePath(vaultPath, v.path)} onChange={() => setVaultPath(v.path)} />
                         <span className="min-w-0 flex-1">
                           <span className="block text-[13px] text-text">{v.name}</span>
                           {v.path && <span className="block text-[12px] text-text-2" style={{ overflowWrap: 'anywhere' }}>{v.path}</span>}
@@ -211,7 +225,7 @@ function SetupForm({ cfg, det, onDone }: { cfg: SetupConfig; det: Detect; onDone
               {others.map((m, i) => (
                 <div key={i} className="su-machine">
                   <Field label="Label">{(id) => <input id={id} className="st-input" value={m.label} onChange={(e) => setOther(i, { label: e.target.value })} />}</Field>
-                  <Field label="Computer name">{(id) => <input id={id} className="st-input" value={m.name} placeholder="STREAM-PC" onChange={(e) => setOther(i, { name: e.target.value })} />}</Field>
+                  <Field label="Computer name">{(id) => <input id={id} className="st-input" value={m.name} placeholder="LAPTOP" onChange={(e) => setOther(i, { name: e.target.value })} />}</Field>
                   <Field label="SSH (optional)">{(id) => <input id={id} className="st-input" value={m.ssh ?? ''} placeholder="user@host" onChange={(e) => setOther(i, { ssh: e.target.value })} />}</Field>
                   <IconButton icon={X} label={`Remove ${m.label || m.name || 'machine'}`} onClick={() => setOthers((list) => list.filter((_, j) => j !== i))} />
                 </div>
@@ -242,16 +256,19 @@ export function HealthPage() {
   const { data, at, error, retry } = useLoad(getHealth, 15_000);
   const [adding, setAdding] = useState<string | null>(null);
   const [addErr, setAddErr] = useState('');
+  const saving = useRef(false);
   const now = data ? Date.parse(data.now) || Date.now() : Date.now();
 
+  // One save at a time, each built from the server's latest config, so two adds cannot overwrite each other.
   const addMachine = async (name: string) => {
-    setAdding(name); setAddErr('');
+    if (saving.current) return;
+    saving.current = true; setAdding(name); setAddErr('');
     try {
       const cfg = await getSetup();
-      await putSetup({ machines: [...cfg.machines, { name, label: name, local: false }] });
+      if (!cfg.machines.some((m) => m.name === name)) setMachines(await putSetup({ machines: [...cfg.machines, { name, label: name, local: false }] }));
       retry();
     } catch (e) { setAddErr(message(e)); }
-    setAdding(null);
+    saving.current = false; setAdding(null);
   };
 
   const checked = data ? `Updated ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}. Refreshes every 15 s.` : 'Checking the server';
@@ -314,7 +331,7 @@ function HealthBody({ h, now, stale, adding, addErr, onAdd }: { h: Health; now: 
                 <li key={u.name} className="hl-row">
                   <span className="hl-dot is-recent" aria-hidden="true" />
                   <span className="min-w-0"><span className="hl-name">{u.name}</span><span className="block hl-meta">Sent events {rel(u.lastEvent, now)}, not in your machines yet</span></span>
-                  <Button icon={Plus} disabled={adding === u.name} onClick={() => onAdd(u.name)}>{adding === u.name ? 'Adding...' : 'Add machine'}</Button>
+                  <Button icon={Plus} disabled={adding !== null} onClick={() => onAdd(u.name)}>{adding === u.name ? 'Adding...' : 'Add machine'}</Button>
                 </li>
               ))}
             </ul>

@@ -22,16 +22,20 @@ export function defaultConfig() {
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const optStr = (v) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+// user@host or host, no leading dash anywhere ssh could read as an option.
+const SSH_TARGET = /^(?:[A-Za-z0-9._][A-Za-z0-9._-]*@)?[A-Za-z0-9._][A-Za-z0-9._-]*$/;
 
 function cleanMachines(list) {
   if (!Array.isArray(list) || !list.length) throw bad("machines must be a non-empty list.");
   const seen = new Set();
   const out = list.map((m) => {
-    const name = optStr(m?.name)?.toUpperCase();
+    // The local machine is always this server's own computer name; hooks send it as X-Agent-Host.
+    const name = m?.local === true ? localName() : optStr(m?.name)?.toUpperCase();
     if (!name) throw bad("Every machine needs a name.");
     if (seen.has(name)) throw bad(`Machine ${name} is listed twice.`);
     seen.add(name);
     const ip = optStr(m.ip), ssh = optStr(m.ssh);
+    if (ssh && !SSH_TARGET.test(ssh)) throw bad(`ssh for ${name} must be user@host or host, using letters, digits, dot, dash and underscore.`);
     return { name, label: optStr(m.label) ?? name, local: m.local === true, ...(ip ? { ip } : {}), ...(ssh ? { ssh } : {}) };
   });
   if (out.filter((m) => m.local).length !== 1) throw bad("Exactly one machine must be the local machine.");
@@ -59,10 +63,13 @@ export function applySetup(config, patch) {
 
 export function createSetup({ file }) {
   let config = defaultConfig();
+  // A file that exists but does not load is kept as is; PUT refuses to write over it.
+  let unreadable = null;
   try {
-    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-    config = applySetup(config, saved);
-  } catch {}
+    config = applySetup(config, JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")));
+  } catch (err) {
+    if (err.code !== "ENOENT") unreadable = err.message;
+  }
 
   const view = () => ({
     user: config.user, setupDone: config.setupDone, localMachine: config.machines.find((m) => m.local).name,
@@ -70,9 +77,11 @@ export function createSetup({ file }) {
   });
 
   function put(patch) {
-    config = applySetup(config, patch);
+    if (unreadable) throw Object.assign(new Error(`${file} could not be read (${unreadable}). Fix or remove it, then restart Canopy.`), { status: 409 });
+    const next = applySetup(config, patch);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    writeAtomic(file, JSON.stringify(config, null, 2) + "\n");
+    writeAtomic(file, JSON.stringify(next, null, 2) + "\n");
+    config = next;
     return view();
   }
 
@@ -117,6 +126,7 @@ export function detect({ engines, local = localName(), claudeSettings, obsidian 
   return {
     hostname: os.hostname(),
     user: os.userInfo().username,
+    probing: !!engines?.busy?.(),
     engines: ENGINE_IDS.map((id) => ({ id, installed: !!found[id], version: found[id]?.version || null, path: found[id]?.path ?? null })),
     hooks: detectHooks(claudeSettings),
     vaults,

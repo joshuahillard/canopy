@@ -18,6 +18,8 @@ export interface Detect {
   engines: { id: EngineId; installed: boolean; version: string | null; path: string | null }[];
   hooks: { installed: boolean; url: string | null; settingsPath: string };
   vaults: { name: string; path: string }[];
+  /** True while the local engine probe has not finished; engines may still show as not installed. */
+  probing?: boolean;
 }
 
 export interface Health {

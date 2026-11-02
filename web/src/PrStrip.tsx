@@ -5,14 +5,17 @@ type Pull = {
   repo: string; number: number; title: string; url: string; branch: string;
   checks: { passed: number; total: number }; additions: number; deletions: number;
 };
-function ownedPull(pull: Pull) {
+/** The pull belongs to `owner`, the gh login the server lists pulls for. */
+function ownedPull(pull: Pull, owner: string) {
+  if (!owner) return false;
   try {
     const url = new URL(pull.url);
-    return url.protocol === 'https:' && url.hostname === 'github.com' && url.pathname.startsWith('/joshuahillard/') && (!pull.repo.includes('/') || pull.repo.startsWith('joshuahillard/'));
+    return url.protocol === 'https:' && url.hostname === 'github.com' && url.pathname.startsWith(`/${owner}/`) && (!pull.repo.includes('/') || pull.repo.startsWith(`${owner}/`));
   } catch { return false; }
 }
 export function PrStrip({ branch }: { branch?: string | null }) {
   const [pull, setPull] = useState<Pull | null>(null);
+  const [owner, setOwner] = useState('');
   useEffect(() => {
     setPull(null);
     if (!branch) return;
@@ -21,8 +24,10 @@ export function PrStrip({ branch }: { branch?: string | null }) {
       try {
         const response = await fetch(`/api/pulls?branch=${encodeURIComponent(branch)}`, { signal: controller.signal });
         if (!response.ok) throw new Error('Pull requests unavailable');
-        const data = await response.json() as { pulls: Pull[] };
-        if (!controller.signal.aborted) setPull(data.pulls.find(p => ownedPull(p) && p.branch === branch) ?? null);
+        const data = await response.json() as { pulls: Pull[]; owner?: string };
+        if (controller.signal.aborted) return;
+        setOwner(data.owner ?? '');
+        setPull(data.pulls.find(p => ownedPull(p, data.owner ?? '') && p.branch === branch) ?? null);
       } catch { if (!controller.signal.aborted) setPull(null); }
     };
     void refresh();
@@ -34,7 +39,7 @@ export function PrStrip({ branch }: { branch?: string | null }) {
     <div className="flex items-start gap-3">
       <div className="min-w-0 flex-1">
         <div className="mb-1 text-text-2">Pull request</div>
-        <div className="text-text"><span className="text-accent-text">{pull.repo.replace('joshuahillard/', '')} #{pull.number}</span> {pull.title}</div>
+        <div className="text-text"><span className="text-accent-text">{pull.repo.replace(`${owner}/`, '')} #{pull.number}</span> {pull.title}</div>
       </div>
       <a href={pull.url} target="_blank" rel="noopener noreferrer" className="rounded-md bg-accent px-3 py-2 text-text hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">Review</a>
     </div>
