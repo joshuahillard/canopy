@@ -189,7 +189,7 @@ export function keepIds(local: BoardJson, next: BoardJson): BoardJson {
   const shared = (a: BoardList, b: BoardList) => texts(a).length - minus(texts(a), texts(b)).length;
   const listIds = claim(local.lists, next.lists, [
     (n, free) => { const l = localLists.get(n.id); return l && free.has(l) && l.title === n.title ? l : undefined; },
-    (n, free) => [...free].find((l) => l.title === n.title),
+    (n, free) => [...free].filter((l) => l.title === n.title).sort((x, y) => shared(y, n) - shared(x, n))[0],
     (n, free) => [...free].map((l) => [shared(l, n), l] as const).filter(([k]) => k > 0).sort((x, y) => y[0] - x[0])[0]?.[1],
   ]);
   const localCards = local.lists.flatMap((l) => l.cards);

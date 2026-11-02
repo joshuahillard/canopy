@@ -12,6 +12,7 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
   const [active, setActive] = useState(0);
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
   const btn = useRef<HTMLButtonElement>(null);
+  const at = useRef<DOMRect | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const id = useId();
@@ -20,6 +21,7 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
   useLayoutEffect(() => {
     if (!open || !btn.current) return;
     const r = btn.current.getBoundingClientRect();
+    at.current = r;
     const left = Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8));
     const below = window.innerHeight - r.bottom - 12;
     if (below < 200) setPos({ left, bottom: window.innerHeight - r.top + 6 });
@@ -33,8 +35,17 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
       const t = e.target as Node;
       if (!list.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
     };
+    // The menu is placed once at open, so it closes when a scroll or resize moves its button.
+    const scroll = () => {
+      const r = btn.current?.getBoundingClientRect(), o = at.current;
+      if (r && o && Math.abs(r.left - o.left) <= 1 && Math.abs(r.top - o.top) <= 1) return;
+      if (list.current?.contains(document.activeElement)) btn.current?.focus({ preventScroll: true });
+      setOpen(false);
+    };
     document.addEventListener('mousedown', down);
-    return () => document.removeEventListener('mousedown', down);
+    document.addEventListener('scroll', scroll, true);
+    window.addEventListener('resize', scroll);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', scroll); };
   }, [open]);
 
   const choose = (i: number) => { setOpen(false); btn.current?.focus(); entries[i]?.onSelect(); };
