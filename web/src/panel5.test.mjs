@@ -20,6 +20,7 @@ test('a working chat with no prompt stays out of the list unless it is open', ()
   assert.equal(isListed(empty, 'b'), false);
   assert.equal(isListed(empty, 'a'), true);
   assert.equal(isListed({ key: 'c', status: 'idle' }), true);
+  assert.equal(isListed({ key: 'hook-key', empty: true, live: { id: 'x1' } }, 'live:x1'), true, 'open Canopy chat matched by its live key');
 });
 
 test('working chat counts skip chats with no prompt', () => {
@@ -33,5 +34,6 @@ test('unpriced models read No price; priced zero stays $0.00', () => {
   assert.equal(fmtModelCost('gpt-5.5', 0), 'No price');
   assert.equal(fmtModelCost('grok-4.7-high', 0), 'No price');
   assert.equal(fmtModelCost('claude-opus-5-5', 0), '$0.00');
+  assert.equal(fmtModelCost('claude-opus-5-5[1m]', 0), '$0.00');
   assert.equal(fmtModelCost('claude-sonnet-5-5-20261101', 1.5), '$1.50');
 });

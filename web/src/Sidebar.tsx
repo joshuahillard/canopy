@@ -37,8 +37,9 @@ const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop(
 const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 const DAY = 86400000;
 
-/** A chat the sidebar lists: it has a prompt from Josh, or it is the chat open now. */
-export const isListed = (r: { key: string; empty?: boolean }, openKey?: string | null) => !r.empty || r.key === openKey;
+/** A chat the sidebar lists: it has a prompt or any activity, or it is the chat open now (by hook key or Canopy live key). */
+export const isListed = (r: { key: string; empty?: boolean; live?: { id: string } }, openKey?: string | null) =>
+  !r.empty || (!!openKey && (r.key === openKey || (!!r.live && liveKey(r.live.id) === openKey)));
 
 type ActivityChat = ReturnType<typeof dashboardActivity>['chats'][number];
 /** Activity for the visible listed chats that have a working agent (parent or subagent) in the last 30 minutes, with its count.
@@ -60,7 +61,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       key: s.key, title: titles[s.key] ?? cleanTitle(s.ask), host: s.host, project: s.project ?? 'Unknown project', cwd: s.cwd ?? '',
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
-      empty: !s.ask?.trim(),
+      empty: !s.ask?.trim() && !s.trail.some((t) => t.kind !== 'start' && t.kind !== 'end'),
     });
     if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
   }

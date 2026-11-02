@@ -157,12 +157,17 @@ export function Palette({
   };
 
   const onKey = (ev: React.KeyboardEvent) => {
+    // Status rows are not options, so arrows step over them.
+    const step = (dir: 1 | -1) => setIdx((i) => {
+      for (let j = i + dir; j >= 0 && j < rows.length; j += dir) if (!rows[j].cmd?.status) return j;
+      return i;
+    });
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
-      setIdx((i) => Math.max(0, Math.min(rows.length - 1, i + 1)));
+      step(1);
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
-      setIdx((i) => Math.max(0, i - 1));
+      step(-1);
     } else if (ev.key === 'Enter') {
       ev.preventDefault();
       const it = rows[idx];
