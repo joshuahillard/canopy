@@ -95,3 +95,22 @@ details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1)
 .aw-attention { border-radius: var(--radius-m); border: 1px solid color-mix(in srgb, var(--accent-text) 40%, var(--glass-edge)); background: color-mix(in srgb, var(--accent-fill) 14%, var(--raised)); box-shadow: var(--glass-highlight), var(--shadow-2); padding: 0 4px 4px; }
 .aw-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .aw-frame > .aw-app { flex: 1 1 auto; min-height: 0; }
+
+/* Desktop window bar: only mounted inside the Tauri app. Same color as the app chrome (sidebar), controls at the top right. */
+:root { --aw-titlebar-h: 0px; }
+html.has-titlebar { --aw-titlebar-h: 36px; }
+.aw-desktop { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.aw-desktop > .aw-frame { flex: 1 1 auto; height: auto; min-height: 0; }
+.aw-titlebar { position: relative; z-index: 100; flex: 0 0 var(--aw-titlebar-h); height: var(--aw-titlebar-h); display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; padding-left: 12px; background: var(--bg); border-bottom: 1px solid var(--border); user-select: none; -webkit-user-select: none; }
+.aw-titlebar.is-mac { padding-left: 80px; }
+.aw-tb-title { font-size: 12px; color: var(--text-3); letter-spacing: 0.02em; }
+.aw-tb-controls { display: flex; align-items: stretch; height: 100%; }
+.aw-tb-btn { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-2); cursor: pointer; transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out); }
+.aw-tb-btn:hover { background: var(--hover); color: var(--text); }
+.aw-tb-btn:active { background: var(--raised); }
+.aw-tb-btn.is-close:hover, .aw-tb-btn.is-close:focus-visible { background: #c42b1c; color: #fff; }
+.aw-tb-btn:focus-visible { outline-offset: -2px; }
+.aw-list-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.has-titlebar .aw-app.is-panel-overlay .aw-panel,
+html.has-titlebar .aw-list-drawer { top: var(--aw-titlebar-h); }
+html.has-titlebar .aw-drawer-scrim { top: var(--aw-titlebar-h); }

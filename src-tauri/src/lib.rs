@@ -253,7 +253,13 @@ pub fn run() {
         .setup(|app| {
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Canopy")
-                .inner_size(1280.0, 820.0);
+                .inner_size(1280.0, 820.0)
+                .min_inner_size(800.0, 560.0);
+            // The page draws its own title bar and window controls; macOS keeps its traffic lights over the page.
+            #[cfg(target_os = "macos")]
+            let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+            #[cfg(not(target_os = "macos"))]
+            let builder = builder.decorations(false);
             let window = builder.build()?;
             #[cfg(windows)]
             let _ = window.with_webview(|wv| unsafe {
