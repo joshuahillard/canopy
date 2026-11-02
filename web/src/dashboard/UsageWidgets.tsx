@@ -321,7 +321,7 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
   const slot = useRangeSlot();
   return (
     <div className="hm-tile" role="group" aria-label={`Agent working time, ${RANGE_LABEL[range]}: ${fmtMinutes(t.activeMinutes)}`}>
-      <div className="dg-tile-head"><p className="hm-label">Agent working time</p>{slot}</div>
+      <div className="dg-tile-head"><p className="hm-label">Agent working time, {RANGE_LABEL[range].toLowerCase()}</p>{slot}</div>
       <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
       <p className="hm-context">{(range !== 'today' && usage ? changeText(t.activeMinutes, totals(previousRange(usage.days, range, now)).activeMinutes, range) : null) ?? RANGE_LABEL[range]}{days.length > 1 ? `, about ${fmtMinutes(perDay)} per active day` : ''}</p>
       {range === 'year' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} format={fmtMinutes} label="Agent minutes per day" compact />}

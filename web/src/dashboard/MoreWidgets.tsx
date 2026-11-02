@@ -62,7 +62,7 @@ export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | nul
         <>
           <MonthForecast spent={m.spent} projected={m.projected} daysElapsed={m.daysElapsed} daysInMonth={m.daysInMonth} series={m.series} budget={budget ? budget * m.daysInMonth : null} />
           <div className="hm-stats dm-month-stats">
-            <span><b>{fmtCost(m.dailyAverage)}</b> a day, last 30 days</span>
+            <span><b>{fmtCost(m.dailyAverage)}</b> a day over the 30 days before today</span>
             <span><b>{fmtCost(m.lastMonth)}</b> last month</span>
             {budget != null && <span style={{ color: overDays ? 'var(--waiting)' : undefined }}><b style={{ color: 'inherit' }}>{overDays}</b> day{overDays === 1 ? '' : 's'} over the daily budget</span>}
           </div>

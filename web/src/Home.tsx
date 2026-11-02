@@ -244,14 +244,14 @@ export function Home(props: HomeProps) {
         const spark = usage ? dailySeries(usage.days, 'days30', now, 'cost').slice(-14).map((d) => d.value) : [];
         if (spark.length && todayCost != null) spark[spark.length - 1] = Math.max(spark[spark.length - 1], todayCost);
         return wrap(
-          <Tile value={n == null ? DASH : fmtCost(n)} label="Estimated cost" title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
+          <Tile value={n == null ? DASH : fmtCost(n)} label={`Estimated cost, ${RANGE_LABEL[r].toLowerCase()}`} title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
             tone={warn ? 'waiting' : undefined}
             extra={spark.length > 0 && <Sparkline values={spark} budget={budget} label={`Estimated cost, last ${spark.length} days`} />}
             context={statusText && r === 'today' ? statusText
               : n == null ? 'Reading usage history...'
               : warn ? `Over the ${fmtCost(budget!)} daily budget`
               : r === 'today' && share != null ? `${share}% of ${fmtCost(budget!)} budget`
-              : change(r, 'cost', n) ?? RANGE_LABEL[r]} />,
+              : change(r, 'cost', n) ?? (r === 'today' ? 'Since midnight' : RANGE_LABEL[r])} />,
         );
       }
       case 'tokensToday': {
