@@ -1,0 +1,129 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+import { createVault } from "./vault.mjs";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "vault-test-"));
+const vaultDir = path.join(root, "Vault");
+const write = (rel, text) => { const f = path.join(vaultDir, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+
+write(".obsidian/app.json", "{}");
+write(".obsidian/secret.md", "deploy secret");
+write("Notes/Deploy Guide.md", "---\ntitle: Deploy Guide\naliases: [Ship It]\n---\nHow to ship.");
+write("Notes/Random.md", "Talks about the deploy guide in the body only.");
+write("Notes/Chat Log.md", "See [chat](http://x/?chat=" + encodeURIComponent("proj/abc") + ") and sess-123.");
+write("Boards/Old.md", "---\nkanban-plugin: basic\n---\n\n## A\n\n- [ ] one\n\n");
+
+const vault = createVault({ configFile: path.join(root, "cfg", "vault.json"), obsidianConfig: path.join(root, "obsidian.json") });
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  if (!(await vault.route(req, res, url))) { res.writeHead(404); res.end(); }
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const call = async (method, p, body, headers = {}) => {
+  const r = await fetch(base + p, { method, headers: { "content-type": "application/json", ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: r.status, body: await r.json().catch(() => null) };
+};
+
+test.after(() => { server.close(); fs.rmSync(root, { recursive: true, force: true }); });
+
+test("no vault gives 409 except config routes", async () => {
+  assert.equal((await call("GET", "/api/vault")).body.path, null);
+  assert.deepEqual((await call("GET", "/api/vault/known")).body, { vaults: [] });
+  const r = await call("GET", "/api/boards");
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, "No vault linked. Pick one in Settings.");
+  assert.equal((await call("GET", "/api/vault/search?q=x")).status, 409);
+});
+
+test("unrelated paths fall through", async () => {
+  const r = await fetch(base + "/api/other");
+  assert.equal(r.status, 404);
+});
+
+test("cross-site POST is 403", async () => {
+  const r = await call("POST", "/api/vault/note", { path: "a.md", content: "x" }, { origin: "http://evil.example" });
+  assert.equal(r.status, 403);
+});
+
+test("link vault, bad path 400, bad folder 400", async () => {
+  assert.equal((await call("PUT", "/api/vault", { path: path.join(root, "nope") })).status, 400);
+  assert.equal((await call("PUT", "/api/vault", { notesFolder: "../x" })).status, 400);
+  const r = await call("PUT", "/api/vault", { path: vaultDir, boardsFolder: "Boards" });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.name, "Vault");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "cfg", "vault.json"), "utf8")).path, vaultDir);
+});
+
+test("known vaults read obsidian.json", async () => {
+  fs.writeFileSync(path.join(root, "obsidian.json"), JSON.stringify({ vaults: { a: { path: vaultDir, ts: 1, open: true } } }));
+  assert.deepEqual((await call("GET", "/api/vault/known")).body.vaults, [{ path: vaultDir, name: "Vault", open: true }]);
+});
+
+test("search ranks title over body and skips .obsidian", async () => {
+  const r = await call("GET", "/api/vault/search?q=deploy%20guide");
+  assert.deepEqual(r.body.results.map((x) => x.path), ["Notes/Deploy Guide.md", "Notes/Random.md"]);
+  assert.equal(r.body.results[0].title, "Deploy Guide");
+  assert.match(r.body.results[1].snippet, /deploy guide/);
+  assert.equal((await call("GET", "/api/vault/search?q=ship%20it")).body.results[0].path, "Notes/Deploy Guide.md");
+  assert.equal((await call("GET", "/api/vault/search?q=secret")).body.results.length, 0);
+  assert.ok((await call("GET", "/api/vault/search?q=")).body.results.length >= 4);
+});
+
+test("mentions match key link and session id", async () => {
+  assert.deepEqual((await call("GET", "/api/vault/mentions?key=proj%2Fabc")).body.notes.map((n) => n.path), ["Notes/Chat Log.md"]);
+  assert.deepEqual((await call("GET", "/api/vault/mentions?key=zzz&id=sess-123")).body.notes.map((n) => n.path), ["Notes/Chat Log.md"]);
+  assert.deepEqual((await call("GET", "/api/vault/mentions?key=zzz")).body.notes, []);
+});
+
+test("note write 201, 409, then overwrite 200", async () => {
+  const body = { path: "Canopy/Chats/New.md", content: "hello" };
+  assert.deepEqual((await call("POST", "/api/vault/note", body)).body, { path: body.path, created: true });
+  assert.equal((await call("POST", "/api/vault/note", body)).status, 409);
+  const r = await call("POST", "/api/vault/note", { ...body, content: "again", overwrite: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.created, false);
+  assert.equal(fs.readFileSync(path.join(vaultDir, body.path), "utf8"), "again");
+});
+
+test("path traversal is rejected", async () => {
+  for (const p of ["../escape.md", "Notes/../../escape.md", path.join(root, "abs.md"), "/etc/x.md", ".obsidian/x.md", "a/.obsidian/x.md", "Notes/x.txt"]) {
+    const r = await call("POST", "/api/vault/note", { path: p, content: "x" });
+    assert.equal(r.status, 400, p);
+  }
+  assert.equal(fs.existsSync(path.join(root, "escape.md")), false);
+  assert.equal((await call("GET", "/api/boards/file?path=" + encodeURIComponent("../x.md"))).status, 400);
+});
+
+test("boards: list, create, get, stale put 409, put", async () => {
+  const c = await call("POST", "/api/boards", { title: "Lane" });
+  assert.equal(c.status, 201);
+  assert.equal(c.body.path, "Boards/Lane.md");
+  assert.deepEqual(c.body.board.lists.map((l) => [l.title, l.complete]), [["Backlog", false], ["Doing", false], ["Review", false], ["Done", true]]);
+  assert.equal((await call("POST", "/api/boards", { title: "Lane" })).status, 409);
+
+  const list = (await call("GET", "/api/boards")).body.boards;
+  assert.deepEqual(list.map((b) => b.path).sort(), ["Boards/Lane.md", "Boards/Old.md"]);
+  assert.equal(list.find((b) => b.path === "Boards/Old.md").cards, 1);
+
+  assert.equal((await call("GET", "/api/boards/file?path=Notes/Random.md")).status, 400);
+  assert.equal((await call("GET", "/api/boards/file?path=Boards/Missing.md")).status, 404);
+
+  const g = await call("GET", "/api/boards/file?path=Boards/Lane.md");
+  const board = g.body.board;
+  board.lists[0].cards.push({ id: "x", text: "new card", checked: false });
+  const ok = await call("PUT", "/api/boards/file?path=Boards/Lane.md", { version: g.body.version, board });
+  assert.equal(ok.status, 200);
+  assert.notEqual(ok.body.version, g.body.version);
+  assert.equal(ok.body.board.lists[0].cards[0].text, "new card");
+
+  const stale = await call("PUT", "/api/boards/file?path=Boards/Lane.md", { version: g.body.version, board });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.current.version, ok.body.version);
+});
