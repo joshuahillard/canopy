@@ -13,7 +13,7 @@ import { useDashboardLayout } from './dashboard/useDashboardLayout';
 import { WIDGET_RANGES, type HomeRangeMetrics, type WidgetId } from './dashboard/types';
 import { dashCss } from './dashboard/dashCss';
 import { useBudget, useRepos, useUsage } from './dashboard/useUsage';
-import { dailySeries, inRange, modelRows, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
+import { changeText, dailySeries, inRange, modelRows, previousRange, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
 import { Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
@@ -197,6 +197,9 @@ export function Home(props: HomeProps) {
   };
   const todayCost = usageFor('today')?.cost ?? cost;
   const overBudget = budget != null && todayCost != null && todayCost > budget;
+  /** "Up 12% from the previous 30 days" for a range, against the same-length period before it. */
+  const change = (r: UsageRange, metric: 'cost' | 'tokens', current: number | null) =>
+    r !== 'today' && usage && current != null ? changeText(current, totals(previousRange(usage.days, r, now))[metric], r) : null;
 
   const renderWidget = (id: WidgetId, index: number) => {
     const item = dash.items.find((i) => i.id === id)!;
@@ -248,7 +251,7 @@ export function Home(props: HomeProps) {
               : n == null ? 'Reading usage history...'
               : warn ? `Over the ${fmtCost(budget!)} daily budget`
               : r === 'today' && share != null ? `${share}% of ${fmtCost(budget!)} budget`
-              : RANGE_LABEL[r]} />,
+              : change(r, 'cost', n) ?? RANGE_LABEL[r]} />,
         );
       }
       case 'tokensToday': {
@@ -259,7 +262,7 @@ export function Home(props: HomeProps) {
         const count = byModel ? Object.keys(byModel).length : 0;
         return wrap(
           <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${RANGE_LABEL[r].toLowerCase()}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} title={HOME_USAGE_BASIS}
-            context={statusText && r === 'today' ? statusText : u ? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
+            context={statusText && r === 'today' ? statusText : u ? change(r, 'tokens', val) ?? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
             extra={byModel && count > 0 && <div style={{ maxHeight: 64, overflowY: 'auto' }}><TokenBar byModel={byModel} /></div>} />,
         );
       }
