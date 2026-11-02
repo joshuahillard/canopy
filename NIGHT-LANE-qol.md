@@ -193,3 +193,14 @@ READY fc716ef Old chat re-review fixes (picks survive live events and repeat pic
 3. Fix faint, dimmed or cramped text found on screen (opacity on labels, text-3 on primary info, tight line height).
 4. Grok on deb7e81..fc716ef (left open by session 2) plus this slice's diff; fix confirmed findings.
 5. Full checks, e2e qol, commit, push, READY line.
+
+### Fresh session 3 result, 11:50
+- Merged canopy-night 971cfa3 as 0104fcf, no conflicts. The lead's sweep already took every QoL file to 12 px or more; grep finds no text under 12 px in the lane.
+- Screenshots of 13 QoL surfaces at 1712 x 1000 dark, read on screen. Fixed in 1d79b1a: the palette was 560 px, so every hit was cut with "..." and nothing showed why a row matched. It is now 720 px, titles wrap to two lines, and a row whose title lacks the word shows the words around it in its prompt or task, with the word marked. Agent rows no longer match on their parent chat's first prompt. The shortcut sheet (meant to be 760 px) and the saved prompts dialog (640 px) were 560 px since they were built, because the unlayered `.nk-overlay` rule beat Tailwind width classes; widths now come from qol.css, and every sheet label fits on one line. Notification rows are no longer dimmed to 50% when desktop alerts are off. The find count has space from the box. The Files changed total no longer reads "+0 -0" when only Writes are listed.
+- e2e: the shortcut sheet test now checks the sheet is over 760 px and the palette over 700 px (d701e48).
+- Reviews: Codex 2 findings, Grok 4 (2 overlap with Codex). Fixed in f496251: snippet offsets stay on the original text (İ lowercases to two characters), the snippet starts at most 40 characters before the match, and a failed old-chat catch-up retries on the next live update. Not fixed: Grok's Back during an older-chat pick. Back moves navGen (main.tsx:220), so the newest action wins and the pick is dropped, as intended. Grok's first try hit the 600 s limit; the retry took 40 minutes in total. This round also covers the deb7e81..fc716ef review that session 2 left open.
+- Checks at f496251: root npm test 197 pass 0 fail; web unit 182 pass 0 fail; tsc clean; build OK; e2e, all specs, 87 passed. Palette and sheet at 1712 dark, 1024 light, 768 dark: no overflow, 0 page errors.
+- Shared files: none changed. Scratch %TEMP%/canopy-night/qol-s3 deleted; 8793 stopped by PID.
+- Next session: bug fixes only. Run another legibility pass at 1712 x 1000 on the chat header icon buttons and the bulk bar, which have icons and no text labels.
+
+READY f496251 Legibility at Josh's window: wider palette that shows why a row matched, shortcut sheet and saved prompts at their real widths, undimmed notification rows, review fixes (also closes Grok on deb7e81..fc716ef)
