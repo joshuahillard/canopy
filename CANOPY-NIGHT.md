@@ -253,3 +253,10 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - Pass list re-check in NIGHT-SENTIMENT.md: 8 of 15 PASS (1, 2, 3, 5, 8, 9, 10, 12). Item 4 waits on board B13.
 - Not done: fresh install re-run; Sentiment panel; chat skeleton time at 1024; Ran label fix only checked by unit test, not on screen. The compact rail now shows two sprout icons (Home slot and All chats).
 - Next lead session: merge board B13 when READY and re-check item 4; re-run the fresh install from the README in %TEMP%/canopy-night/fresh; then items 6, 7, 11, 13, 14, 15 one at a time; run Sentiment panel 6 on the result. Delete %TEMP%/canopy-night/lead9 at the end of the night.
+
+### Lead session 10, 06:15: merge board B13, pass list items 4, 7, 11 (freeze on)
+1. Merge board READY bd2ad5e (log a5219cf); full checks; restart 8790 (server/board.mjs changed).
+2. Re-check item 4 with screenshots at 1600, 1024, 768, dark and light.
+3. Item 7: a Codex card with no Model line shows a GPT model from the Codex config, never a bare "Codex" (treeModel.ts).
+4. Item 11: each chat row shows a one-line synopsis.
+5. Grok and Codex review; fix; commit, push, log. Fresh install re-run if time allows.
