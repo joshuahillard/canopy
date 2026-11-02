@@ -116,29 +116,29 @@ function rebucket(data: HomeBucket[], size: number): HomeBucket[] {
   return out;
 }
 
-/** Two-host area chart for Home. 2-minute buckets, 2px lines, soft gradient fills, glass tooltip, no animation on updates. */
-export function HostActivityChart({ data, height = 300 }: { data: HomeBucket[]; height?: number }) {
-  const d = rebucket(data, 2);
+/** Two-host area chart for Home. 5-minute buckets, soft monotone curves, quiet axes, no animation on updates. */
+export function HostActivityChart({ data, height = 160 }: { data: HomeBucket[]; height?: number }) {
+  const d = rebucket(data, 5);
   const sum = (h: 'MAIN-PC' | 'STREAM-PC') => data.reduce((a, x) => a + x[h], 0);
   const label = `Activity, last 2 hours: MAIN-PC ${sum('MAIN-PC')} events, STREAM-PC ${sum('STREAM-PC')}`;
-  const step = 20 * 60_000;
+  const step = 30 * 60_000;
   const ticks: number[] = [];
   if (d.length) for (let t = Math.ceil(d[0].t / step) * step; t <= d[d.length - 1].t; t += step) ticks.push(t);
   return (
     <div role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={height}>
-        <AreaChart data={d} accessibilityLayer={false} tabIndex={-1} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
+        <AreaChart data={d} accessibilityLayer={false} tabIndex={-1} margin={{ top: 6, right: 4, bottom: 0, left: -4 }}>
           <defs>
-            <linearGradient id="hmMain" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--main)" stopOpacity={0.35} /><stop offset="100%" stopColor="var(--main)" stopOpacity={0} /></linearGradient>
-            <linearGradient id="hmStream" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--stream)" stopOpacity={0.35} /><stop offset="100%" stopColor="var(--stream)" stopOpacity={0} /></linearGradient>
+            <linearGradient id="hmMain" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--main)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--main)" stopOpacity={0} /></linearGradient>
+            <linearGradient id="hmStream" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--stream)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--stream)" stopOpacity={0} /></linearGradient>
           </defs>
-          <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.6} />
+          <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
           <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={hhmm} tick={TICK} axisLine={false} tickLine={false} />
-          <YAxis allowDecimals={false} tickCount={3} tick={TICK} axisLine={false} tickLine={false} width={40} />
+          <YAxis allowDecimals={false} tickCount={3} tick={TICK} axisLine={false} tickLine={false} width={32} />
           <Tooltip labelFormatter={(v) => hhmm(Number(v))} contentStyle={TOOLTIP} labelStyle={{ color: 'var(--text-2)', fontSize: 11 }}
             itemStyle={{ color: 'var(--text)', padding: 0 }} cursor={{ stroke: 'var(--border)' }} />
-          <Area type="monotone" dataKey="MAIN-PC" stroke="var(--main)" strokeWidth={2} fill="url(#hmMain)" isAnimationActive={false} />
-          <Area type="monotone" dataKey="STREAM-PC" stroke="var(--stream)" strokeWidth={2} fill="url(#hmStream)" isAnimationActive={false} />
+          <Area type="monotone" dataKey="MAIN-PC" stroke="var(--main)" strokeWidth={1.5} fill="url(#hmMain)" isAnimationActive={false} />
+          <Area type="monotone" dataKey="STREAM-PC" stroke="var(--stream)" strokeWidth={1.5} fill="url(#hmStream)" isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
     </div>

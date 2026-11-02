@@ -1,20 +1,20 @@
 export const WIDGET_IDS = [
   'agentsWorking',
   'waitingOnYou',
-  'tokensToday',
   'costToday',
-  'chatsFinished',
-  'medianFirstReply',
+  'tokensToday',
+  'stats',
   'activity',
-  'pulls',
-  'changes',
+  'recent',
+  'today',
 ] as const;
 
 export type WidgetId = (typeof WIDGET_IDS)[number];
+/** 1 = quarter row, 2 = half row, 3 = full row. */
 export type WidgetSize = 1 | 2 | 3;
 export type TileTimeRange = 'today' | 'days7';
 
-export type IndicatorTileId = Exclude<WidgetId, 'activity' | 'pulls' | 'changes'>;
+export type IndicatorTileId = Extract<WidgetId, 'agentsWorking' | 'waitingOnYou' | 'costToday' | 'tokensToday'>;
 
 export type DashboardItem = {
   id: WidgetId;
@@ -24,27 +24,25 @@ export type DashboardItem = {
 };
 
 export const WIDGET_LABELS: Record<WidgetId, string> = {
-  agentsWorking: 'Agents working now',
+  agentsWorking: 'Working now',
   waitingOnYou: 'Waiting on you',
-  tokensToday: 'Tokens today',
   costToday: 'Cost today',
-  chatsFinished: 'Chats finished',
-  medianFirstReply: 'Median first reply',
+  tokensToday: 'Tokens today',
+  stats: 'Chats finished and first reply',
   activity: 'Activity, last 2 hours',
-  pulls: 'Pull requests',
-  changes: 'What changed today',
+  recent: 'Recent chats',
+  today: 'Today',
 };
 
 export const DEFAULT_SIZE: Record<WidgetId, WidgetSize> = {
   agentsWorking: 1,
   waitingOnYou: 1,
-  tokensToday: 1,
   costToday: 1,
-  chatsFinished: 1,
-  medianFirstReply: 1,
+  tokensToday: 1,
+  stats: 3,
   activity: 3,
-  pulls: 2,
-  changes: 1,
+  recent: 2,
+  today: 2,
 };
 
 export type Days7Metric = number | { total: number; byModel?: Record<string, number> };

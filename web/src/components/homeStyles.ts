@@ -1,2 +1,71 @@
 // Scoped Home styles, rendered as a <style> tag: a CSS import would make esbuild overwrite dist/app.css.
-export const homeCss = ".hm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }\n.hm-tile { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); padding: var(--space-4); display: flex; justify-content: space-between; gap: var(--space-3); min-height: 132px; }\n.hm-tile-main { display: flex; flex-direction: column; min-width: 0; }\n.hm-num { font-size: 34px; font-weight: 600; line-height: 1.1; color: var(--text); font-variant-numeric: tabular-nums; }\n.hm-label { margin: 10px 0 0; font-size: 14px; color: var(--text); font-weight: 500; }\n.hm-trend { margin: 6px 0 0; font-size: 12px; color: var(--text-2); }\n.hm-spark { align-self: center; flex: none; }\n.hm-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--text-2); justify-content: flex-end; }\n.hm-legend span { display: inline-flex; align-items: center; gap: 5px; }\n.hm-dot { width: 6px; height: 6px; border-radius: 999px; flex: none; display: inline-block; }\n.hm-lower { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-4); margin-top: var(--space-4); align-items: start; }\n.hm-card { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); padding: var(--space-4); }\n.hm-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-3); }\n.hm-card h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--text); }\n.hm-col { display: flex; flex-direction: column; gap: var(--space-4); }\n.hm-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 4px 10px; padding: 8px 0; border-top: 1px solid var(--border); color: inherit; text-decoration: none; border-radius: var(--radius-s); }\n.hm-row:first-child { border-top: 0; }\n.hm-row:hover { background: var(--hover); }\n.hm-row:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }\n.hm-row .hm-dot { margin-top: 6px; }\n.hm-row b { font-size: 13px; color: var(--text); font-weight: 600; }\n.hm-row small { display: block; font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.hm-row-r { text-align: right; font-size: 12px; color: var(--text-2); white-space: nowrap; }\n.hm-empty { margin: 0; font-size: 13px; color: var(--text-3); }\n.hm-change { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; color: var(--text); }\n.hm-change:first-child { border-top: 0; }\n@media (max-width: 1100px) { .hm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-lower { grid-template-columns: 1fr; } }\n.hm-dash-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-4); align-items: start; }\n.hm-dash-widget { min-width: 0; }\n.hm-dash-widget-editing { outline: 1px dashed var(--border); outline-offset: 4px; border-radius: var(--radius-m); }\n.hm-dash-range-row { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }\n.hm-dash-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px dashed var(--border); }\n.hm-dash-handle { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-2); cursor: grab; }\n.hm-dash-handle:active { cursor: grabbing; }\n.hm-dash-handle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }\n.hm-dash-toolbar-mid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }\n.hm-dash-pill { min-width: 28px; height: 28px; padding: 0 8px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }\n.hm-dash-pill.is-on { background: var(--accent); color: var(--text); border-color: transparent; }\n.hm-dash-range { height: 28px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); padding: 0 8px; }\n.hm-dash-remove { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }\n.hm-dash-tray { margin-top: var(--space-4); padding: var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius-m); background: var(--surface); }\n.hm-dash-tray-title { margin: 0 0 var(--space-2); font-size: 13px; font-weight: 600; color: var(--text); }\n.hm-dash-tray-list { display: flex; flex-wrap: wrap; gap: 8px; }\n.hm-dash-tray-btn { font-size: 12px; padding: 6px 10px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--raised); color: var(--text); }\n.hm-dash-tray-btn:hover { background: var(--hover); }\n.hm-dash-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }\n.hm-dash-actions button { font-size: 13px; padding: 8px 12px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--raised); color: var(--text); }\n.hm-dash-actions button:hover { background: var(--hover); }\n.hm-dash-actions .hm-dash-primary { background: var(--accent); border-color: transparent; }\n@media (max-width: 1100px) { .hm-dash-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .hm-dash-widget { grid-column: span 3 !important; } .hm-dash-widget[data-widget^=\"agents\"], .hm-dash-widget[data-widget=\"waitingOnYou\"], .hm-dash-widget[data-widget=\"tokensToday\"], .hm-dash-widget[data-widget=\"costToday\"], .hm-dash-widget[data-widget=\"chatsFinished\"], .hm-dash-widget[data-widget=\"medianFirstReply\"] { grid-column: span 1 !important; } }\n";
+export const homeCss = `
+.hm-page { container-type: inline-size; }
+.hm-dash-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); align-items: stretch; }
+.hm-dash-widget { min-width: 0; display: flex; flex-direction: column; }
+.hm-dash-widget[data-size="1"] { grid-column: span 1; }
+.hm-dash-widget[data-size="2"] { grid-column: span 2; }
+.hm-dash-widget[data-size="3"] { grid-column: span 4; }
+.hm-dash-widget > :last-child { flex: 1; }
+@container (max-width: 900px) {
+  .hm-dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hm-dash-widget[data-size="2"], .hm-dash-widget[data-size="3"] { grid-column: span 2; }
+}
+@container (max-width: 480px) {
+  .hm-dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .hm-dash-widget { grid-column: span 1 !important; }
+}
+
+.hm-tile { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; min-height: 112px; height: 100%; min-width: 0; }
+.hm-label { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-num { font-size: 28px; font-weight: 500; line-height: 32px; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-context { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-tokenbar { display: flex; gap: 2px; height: 4px; margin-top: 4px; border-radius: 2px; overflow: hidden; }
+.hm-tokenbar > div { min-width: 3px; }
+.hm-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; line-height: 14px; color: var(--text-3); margin: 0; }
+.hm-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.hm-dot { width: 6px; height: 6px; border-radius: 999px; flex: none; display: inline-block; }
+
+.hm-stats { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 2px 2px 0; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.hm-stats span { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.hm-stats b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+
+.hm-section { display: flex; flex-direction: column; min-width: 0; padding-top: 2px; border-top: 1px solid var(--border); }
+.hm-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0 6px; }
+.hm-section h2 { margin: 0; font-size: 13px; font-weight: 500; line-height: 18px; color: var(--text); }
+.hm-section-meta { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.hm-empty { margin: 0; padding: 10px 0; font-size: 13px; color: var(--text-3); }
+
+.hm-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.hm-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; width: 100%; padding: 7px 6px; margin: 0 -6px; border: 0; border-radius: var(--radius-s); background: transparent; color: inherit; text-align: left; text-decoration: none; font: inherit; cursor: pointer; }
+.hm-row:hover { background: var(--hover); }
+.hm-row:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }
+.hm-row-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hm-row-title { font-size: 13px; line-height: 18px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-row-sub { font-size: 12px; line-height: 16px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-row-r { font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hm-row-icon { color: var(--text-3); display: inline-flex; }
+.hm-row-static { cursor: default; }
+.hm-row-static:hover { background: transparent; }
+
+.hm-dash-widget-editing { outline: 1px dashed var(--border); outline-offset: 4px; border-radius: var(--radius-m); }
+.hm-dash-range-row { display: flex; justify-content: flex-end; margin-bottom: var(--space-2); }
+.hm-dash-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px dashed var(--border); }
+.hm-dash-handle { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-2); cursor: grab; }
+.hm-dash-handle:active { cursor: grabbing; }
+.hm-dash-handle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
+.hm-dash-toolbar-mid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.hm-dash-pill { min-width: 28px; height: 28px; padding: 0 8px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
+.hm-dash-pill.is-on { background: var(--accent-fill); color: #fff; border-color: transparent; }
+.hm-dash-range { height: 28px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); padding: 0 8px; }
+.hm-dash-remove { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
+.hm-dash-tray { margin-top: var(--space-4); padding: var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius-m); background: var(--surface); }
+.hm-dash-tray-title { margin: 0 0 var(--space-2); font-size: 13px; font-weight: 600; color: var(--text); }
+.hm-dash-tray-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.hm-dash-tray-btn { font-size: 12px; padding: 6px 10px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--raised); color: var(--text); }
+.hm-dash-tray-btn:hover { background: var(--hover); }
+.hm-dash-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hm-dash-actions button { font-size: 13px; padding: 8px 12px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--raised); color: var(--text); white-space: nowrap; }
+.hm-dash-actions button:hover { background: var(--hover); }
+.hm-dash-actions .hm-dash-primary { background: var(--accent-fill); color: #fff; border-color: transparent; }
+`;

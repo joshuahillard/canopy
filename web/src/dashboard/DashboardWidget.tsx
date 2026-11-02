@@ -35,8 +35,8 @@ export function DashboardWidget({
       layout={!reduce}
       transition={reduce ? { duration: 0 } : leafSpring}
       className={`hm-dash-widget ${editing ? 'hm-dash-widget-editing' : ''} ${className}`.trim()}
-      style={{ gridColumn: `span ${item.size}` }}
       data-widget={item.id}
+      data-size={item.size}
       onDragOver={(e) => { if (editing) e.preventDefault(); }}
       onDrop={(e) => {
         if (!editing) return;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
-import { ThinBars } from '../Charts';
+import { Activity, GitPullRequest } from 'lucide-react';
+import type { SessionStatus } from '../../../shared/types';
 
 export interface Metrics {
   agentsWorking: number; waitingOnYou: number;
@@ -35,16 +36,6 @@ export function usePoll<T>(url: string, everyMs: number, expect?: string[]): T |
   return data;
 }
 
-/** Rolling in-memory history: one sample per new poll object, last `max` kept. */
-export function useHistory(src: object | null, value: number | null, max = 60): number[] {
-  const [h, setH] = useState<number[]>([]);
-  useEffect(() => {
-    if (src == null || value == null) return;
-    setH((p) => [...p, value].slice(-max));
-  }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
-  return h;
-}
-
 /** Eases between values over ~600 ms with an ease-out curve; jumps when reduced motion is on. */
 export function useAnimatedNumber(target: number | null): number | null {
   const reduce = useReducedMotion();
@@ -73,6 +64,17 @@ export const fmtTokens = (n: number) =>
 export const fmtCost = (n: number) => `$${n.toFixed(2)}`;
 export const fmtSecs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
+const DAY = 86400000;
+const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+export function ago(last: number, now: number): string {
+  const s = Math.max(0, now - last) / 1000;
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (dayStart(last) === dayStart(now) || s < DAY / 1000) return `${Math.floor(s / 3600)}h`;
+  if (dayStart(last) === dayStart(now) - DAY) return 'Yesterday';
+  return new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 const MODELS = [
   { key: 'opus', name: 'Opus', color: 'var(--model-opus, var(--working))' },
   { key: 'sonnet', name: 'Sonnet', color: 'var(--model-sonnet, var(--working))' },
@@ -81,63 +83,84 @@ const MODELS = [
 ];
 const modelOf = (id: string) => MODELS.find((m) => id.toLowerCase().includes(m.key));
 
+/** One slim stacked bar by model with a legend under it; only models with tokens appear. */
 export function TokenBar({ byModel }: { byModel: Record<string, number> }) {
   const sums = MODELS.map((m) => ({
     ...m,
     n: Object.entries(byModel).filter(([id]) => modelOf(id) === m).reduce((a, [, v]) => a + v, 0),
-  }));
+  })).filter((s) => s.n > 0);
   const total = sums.reduce((a, s) => a + s.n, 0);
   return (
-    <div className="hm-spark" style={{ width: 150 }} aria-hidden>
-      <div style={{ display: 'flex', gap: 2, height: 8 }}>
+    <div aria-hidden>
+      <div className="hm-tokenbar">
         {total === 0
-          ? <div style={{ flex: 1, background: 'var(--border)', borderRadius: 4 }} />
-          : sums.filter((s) => s.n > 0).map((s) => (
-              <div key={s.key} style={{ flex: s.n, background: s.color, borderRadius: 4, minWidth: 4 }} />
-            ))}
+          ? <div style={{ flex: 1, background: 'var(--border)' }} />
+          : sums.map((s) => <div key={s.key} style={{ flex: s.n, background: s.color }} />)}
       </div>
-      <div className="hm-legend" style={{ marginTop: 8 }}>
-        {sums.map((s) => <span key={s.key}><i className="hm-dot" style={{ background: s.color }} />{s.name}</span>)}
-      </div>
+      {sums.length > 0 && (
+        <p className="hm-legend" style={{ marginTop: 6 }}>
+          {sums.map((s) => <span key={s.key}><i className="hm-dot" style={{ background: s.color }} />{s.name} {Math.round((s.n / total) * 100)}%</span>)}
+        </p>
+      )}
     </div>
   );
 }
 
-/** Thin bars with rounded tops. */
-export function MiniBars({ values, color, width = 96, height = 44 }: { values: number[]; color: string; width?: number; height?: number }) {
-  return <ThinBars values={values} color={color} width={width} height={height} />;
+const STATUS_COLOR: Record<SessionStatus, string> = {
+  working: 'var(--working)', waiting: 'var(--waiting)', idle: 'var(--idle)', ended: 'var(--ended)', stale: 'var(--stale)',
+};
+
+export interface RecentChat { key: string; title: string; host: string; project: string; status: SessionStatus; last: number }
+
+export function RecentChats({ chats, now, onOpen }: { chats: RecentChat[]; now: number; onOpen: (key: string) => void }) {
+  if (chats.length === 0) return <p className="hm-empty">No chats yet</p>;
+  return (
+    <ul className="hm-list">
+      {chats.map((c) => (
+        <li key={c.key}>
+          <button type="button" className="hm-row" onClick={() => onOpen(c.key)} aria-label={`${c.title}, ${c.status}, ${c.host}`}>
+            <i className="hm-dot" style={{ background: STATUS_COLOR[c.status] ?? 'var(--idle)' }} aria-hidden />
+            <span className="hm-row-main">
+              <span className="hm-row-title">{c.title}</span>
+              <span className="hm-row-sub">{c.host} · {c.project}</span>
+            </span>
+            <span className="hm-row-r">{ago(c.last, now)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-const stateColor = (p: Pull) =>
-  p.isDraft ? 'var(--idle)' : p.state === 'merged' ? 'var(--done)' : p.reviewRequested ? 'var(--waiting)' : 'var(--working)';
-const stateText = (p: Pull) =>
+const pullText = (p: Pull) =>
   p.isDraft ? 'draft' : p.state === 'merged' ? 'merged' : p.reviewRequested ? 'review requested' : p.state;
 
-export function PullList({ pulls }: { pulls: Pull[] }) {
-  if (pulls.length === 0) return <p className="hm-empty">No pull requests</p>;
+/** What changed today plus open pull requests, one list, small type icons. */
+export function TodayList({ changes, pulls }: { changes: { text: string; value?: number }[]; pulls: Pull[] }) {
+  if (changes.length === 0 && pulls.length === 0) return <p className="hm-empty">Nothing new yet</p>;
   return (
-    <div>
-      {pulls.slice(0, 6).map((p) => (
-        <a key={`${p.repo}#${p.number}`} className="hm-row" href={p.url} target="_blank" rel="noopener noreferrer">
-          <i className="hm-dot" style={{ background: stateColor(p) }} aria-hidden />
-          <span style={{ minWidth: 0 }}><b>{p.repo.split('/').pop()} #{p.number}</b><small>{p.title}</small></span>
-          <span className="hm-row-r">{stateText(p)}{p.checks.total > 0 && <small style={{ textAlign: 'right' }}>checks {p.checks.passed} of {p.checks.total}</small>}</span>
-        </a>
+    <ul className="hm-list">
+      {pulls.slice(0, 4).map((p) => (
+        <li key={`${p.repo}#${p.number}`}>
+          <a className="hm-row" href={p.url} target="_blank" rel="noopener noreferrer">
+            <span className="hm-row-icon"><GitPullRequest size={13} aria-hidden /></span>
+            <span className="hm-row-main">
+              <span className="hm-row-title">{p.title}</span>
+              <span className="hm-row-sub">{p.repo.split('/').pop()} #{p.number}{p.checks.total > 0 ? ` · checks ${p.checks.passed} of ${p.checks.total}` : ''}</span>
+            </span>
+            <span className="hm-row-r">{pullText(p)}</span>
+          </a>
+        </li>
       ))}
-    </div>
-  );
-}
-
-export function Changes({ changes }: { changes: { text: string; value?: number }[] }) {
-  if (changes.length === 0) return <p className="hm-empty">Nothing new yet</p>;
-  return (
-    <div>
       {changes.slice(0, 6).map((c, i) => (
-        <div key={i} className="hm-change">
-          <i className="hm-dot" style={{ background: c.value === 0 ? 'var(--done)' : /fail/i.test(c.text) ? 'var(--waiting)' : /down|less|fewer/i.test(c.text) ? 'var(--working)' : 'var(--done)' }} aria-hidden />
-          <span>{c.text}</span>
-        </div>
+        <li key={i}>
+          <div className="hm-row hm-row-static">
+            <span className="hm-row-icon"><Activity size={13} aria-hidden /></span>
+            <span className="hm-row-main"><span className="hm-row-title">{c.text}</span></span>
+            <span />
+          </div>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }

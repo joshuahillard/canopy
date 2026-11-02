@@ -1,6 +1,7 @@
 import { DEFAULT_SIZE, WIDGET_IDS, type DashboardItem, type WidgetId } from './types';
 
-export const STORAGE_KEY = 'canopy.dashboard';
+// v2: widget set changed with the Home redesign; old layouts are dropped.
+export const STORAGE_KEY = 'canopy.dashboard.v2';
 
 export function defaultLayout(): DashboardItem[] {
   return WIDGET_IDS.map((id) => ({
