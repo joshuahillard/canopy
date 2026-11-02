@@ -129,7 +129,7 @@ function WorkerNode({ node, sessionKey, highlighted, playing, reduced, now, live
       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-hover ${done ? 'opacity-70' : ''}`}><BrandLogo kind={model.logo} size={14} /></span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className={`truncate text-[13px] font-medium leading-[18px] ${done ? 'text-text-2' : 'text-text'}`} title={plainText(name)}>{clampWords(plainText(name), Math.floor((node.w - 62) / 6.6))}</span>
-        <span className="flex items-baseline justify-between gap-2 text-[11.5px] leading-4 text-text-3">
+        <span className="flex items-baseline justify-between gap-2 text-[12px] leading-4 text-text-3">
           <span className="truncate" title={model.title}>{type} · {plainText(model.label)}</span>
           {tokens > 0 && <span className="shrink-0 tabular-nums">{tokensLabel(tokens)}</span>}
         </span>
@@ -142,7 +142,7 @@ function WorkerNode({ node, sessionKey, highlighted, playing, reduced, now, live
             </AnimatePresence>
           </span>
         </span>
-        <span className={`h-4 truncate pl-3 text-[11.5px] leading-4 tabular-nums ${quiet ? 'text-[var(--waiting)]' : 'text-text-3'}`}>
+        <span className={`h-4 truncate pl-3 text-[12px] leading-4 tabular-nums ${quiet ? 'text-[var(--waiting)]' : 'text-text-3'}`}>
           {activity ? (quiet ? `Quiet ${shortAge(now - lastActivity(worker))}` : activity.text) : ''}
         </span>
       </span>
@@ -189,7 +189,7 @@ function Caption({ session, events, reduced, now, onPick }: { session: Session; 
         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 hover:bg-hover hover:text-text disabled:opacity-30 disabled:hover:bg-transparent"><ChevronLeft size={14} /></button>
       <button type="button" aria-label="Later event" disabled={!newer} onClick={() => go(newer)}
         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 hover:bg-hover hover:text-text disabled:opacity-30 disabled:hover:bg-transparent"><ChevronRight size={14} /></button>
-      {event && <span className="ml-1 truncate text-[11.5px] tabular-nums text-text-3">{index + 1} of {events.length} · {shortAge(age)} ago</span>}
+      {event && <span className="ml-1 truncate text-[12px] tabular-nums text-text-3">{index + 1} of {events.length} · {shortAge(age)} ago</span>}
       <button type="button" onClick={() => { setLive(true); setHeld(null); }} aria-pressed={live}
         className={`ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] ${live ? 'text-text' : 'text-text-3 hover:bg-hover hover:text-text'}`}>
         <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: live ? 'var(--done)' : 'var(--text-3)' }} />Live

@@ -45,7 +45,7 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
 
   const optionId = (i: number) => `${listId}-opt-${i}`;
   const menu = open ? <div className="glass absolute bottom-full left-0 right-0 z-30 mb-2 rounded-[10px] p-1" onMouseDown={(e) => e.preventDefault()}>
-    <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-text-3">Saved prompts</div>
+    <div className="px-2.5 pb-1 pt-1.5 text-[12px] font-medium uppercase tracking-wide text-text-3">Saved prompts</div>
     <ul id={listId} role="listbox" aria-label="Saved prompts" className="max-h-64 overflow-y-auto">
       {matches.map((p, i) => <li key={p.id} id={optionId(i)} role="option" aria-selected={i === idx} onMouseMove={() => setIdx(i)} onClick={() => choose(i)}
         className={`flex cursor-pointer items-baseline gap-3 rounded-[6px] px-2.5 py-1.5 ${i === idx ? 'bg-hover' : ''}`}>
@@ -58,7 +58,7 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
         <Settings2 size={13} aria-hidden />Manage saved prompts
       </li>
     </ul>
-    <div className="flex gap-3 px-2.5 pb-1 pt-1.5 text-[11.5px] text-text-3"><span><kbd className="nk-kbd">Enter</kbd> insert</span><span><kbd className="nk-kbd">Esc</kbd> close</span></div>
+    <div className="flex gap-3 px-2.5 pb-1 pt-1.5 text-[12px] text-text-3"><span><kbd className="nk-kbd">Enter</kbd> insert</span><span><kbd className="nk-kbd">Esc</kbd> close</span></div>
   </div> : null;
 
   return {

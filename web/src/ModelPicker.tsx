@@ -152,7 +152,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
           <span className="block truncate text-[13.5px] font-medium text-text">{m.label}</span>
           {m.blurb && <span className="block truncate text-[12px] text-text-3">{m.blurb}</span>}
         </span>
-        {m.hosts.length > 0 && m.hosts.length < 2 && <span className="mt-0.5 shrink-0 rounded-full border border-border px-1.5 text-[11px] text-text-3">{hostLabel(m.hosts[0])} only</span>}
+        {m.hosts.length > 0 && m.hosts.length < 2 && <span className="mt-0.5 shrink-0 rounded-full border border-border px-1.5 text-[12px] text-text-3">{hostLabel(m.hosts[0])} only</span>}
         {selected && <Check size={16} className="mt-0.5 shrink-0 text-[var(--accent-text)]" aria-label="Selected" />}
       </button>
     );
@@ -202,7 +202,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
                   >
                     <BrandLogo kind={e.id === 'codex' ? 'codex' : logoFor(null, e.id)} size={12} />
                     {e.label}
-                    <span className="text-[11px] text-text-3 tabular-nums">{e.models.length}</span>
+                    <span className="text-[12px] text-text-3 tabular-nums">{e.models.length}</span>
                   </button>
                 ))}
               </div>
@@ -221,14 +221,14 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
                 <p className="mx-3 mt-2 text-[12px] text-text-3">Canopy can list Grok Build models but cannot run chats on them yet.</p>
               )}
               <div role="listbox" aria-label={`${engine?.label ?? ''} models`} className="min-h-0 flex-1 overflow-y-auto p-2">
-                {rec.length > 0 && <div className="px-3 pb-1 pt-1 text-[11px] font-medium uppercase tracking-wide text-text-3">Recommended</div>}
+                {rec.length > 0 && <div className="px-3 pb-1 pt-1 text-[12px] font-medium uppercase tracking-wide text-text-3">Recommended</div>}
                 {rec.map(row)}
-                {rest.length > 0 && <div className="px-3 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-text-3">All models</div>}
+                {rest.length > 0 && <div className="px-3 pb-1 pt-3 text-[12px] font-medium uppercase tracking-wide text-text-3">All models</div>}
                 {rest.map(row)}
                 {!flat.length && <p className="px-3 py-4 text-[13px] text-text-3">No models match.</p>}
               </div>
               {engine && Object.keys(engine.versions).length > 0 && (
-                <div className="border-t border-border px-3 py-2 text-[11px] text-text-3">
+                <div className="border-t border-border px-3 py-2 text-[12px] text-text-3">
                   {Object.entries(engine.versions).map(([h, v]) => `${hostLabel(h)}: ${v}`).join('   ')}
                 </div>
               )}
