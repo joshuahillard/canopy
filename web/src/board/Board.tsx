@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Archive, ChevronLeft, ChevronRight, ExternalLink, KanbanSquare, Plus, Search, X } from 'lucide-react';
 import type { State } from '../shared';
@@ -519,7 +519,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const allBoards = boards ?? [];
   const switcherEntries: MenuEntry[] = allBoards.map((b) => {
     const where = allBoards.some((o) => o.path !== b.path && o.title === b.title && boardFolder(o.path) === boardFolder(b.path)) ? b.path.replace(/\.md$/i, '') : boardFolder(b.path);
-    return { value: b.path, label: b.title, secondary: [`${b.cards} card${b.cards === 1 ? '' : 's'}`, where].filter(Boolean).join(' · ') };
+    // A deep path wraps after a slash, never mid-word.
+    const text = [`${b.cards} card${b.cards === 1 ? '' : 's'}`, where].filter(Boolean).join(' · ');
+    return { value: b.path, label: b.title, secondary: text.split(/(?<=\/)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>) };
   });
 
   const actions = vaultReady && boards && boards.length > 0 && <>

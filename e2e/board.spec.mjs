@@ -685,11 +685,52 @@ test('the board switcher tells two same-titled boards apart by folder, with no c
       const row = page.getByRole('menuitemradio', { name: /Twin Board/ }).filter({ hasText: new RegExp(`· ${where}$`) });
       await expect(row).toHaveCount(1);
       await expect(row).toContainText('1 card · ');
-      expect(await row.locator('span.truncate').last().evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+      expect(await row.locator('span.block').last().evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
     }
   } finally {
     fs.rmSync(path.join(dir, 'vault', 'Projects'), { recursive: true });
     fs.rmSync(path.join(dir, 'vault', '10 Hub'), { recursive: true });
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+});
+
+test('a deep folder path in the board switcher wraps after a slash and never cuts a word', async ({ page }) => {
+  const deep = '30 Archive/2026 Planning Notes/Household Projects Long Folder/Kitchen Renovation Schedule/Deep Board.md';
+  fs.mkdirSync(path.join(dir, 'vault', path.dirname(deep)), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'vault', deep), ['---', 'title: Deep Board with a much longer title than the switcher width allows', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', ''].join('\n'));
+  try {
+    for (const width of [1600, 768]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
+      await page.getByRole('button', { name: 'Switch board' }).click();
+      const row = page.getByRole('menuitemradio', { name: /Deep Board/ });
+      await expect(row).toContainText(path.posix.dirname(deep));
+      const r = await row.evaluate((el) => {
+        const spans = [...el.querySelectorAll('span.block')];
+        const rowBox = el.getBoundingClientRect();
+        let split = 0, outside = 0, lines = 0;
+        for (const span of spans) {
+          const walker = document.createTreeWalker(span, NodeFilter.SHOW_TEXT);
+          const tops = new Set();
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            for (const m of n.data.matchAll(/[^\s/]+/g)) {
+              const range = document.createRange();
+              range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
+              const rects = [...range.getClientRects()].filter((x) => x.width > 0);
+              if (rects.length !== 1) split++;
+              for (const x of rects) { tops.add(Math.round(x.top)); if (x.right > rowBox.right + 0.5 || x.left < rowBox.left - 0.5) outside++; }
+            }
+          }
+          lines += tops.size;
+        }
+        return { split, outside, lines, overflow: spans.some((s) => s.scrollWidth > s.clientWidth) };
+      });
+      expect(r).toMatchObject({ split: 0, outside: 0, overflow: false });
+      expect(r.lines).toBeGreaterThan(2);
+      await page.keyboard.press('Escape');
+    }
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', '30 Archive'), { recursive: true });
     await page.setViewportSize({ width: 1280, height: 720 });
   }
 });

@@ -7,7 +7,7 @@ import { leafIn } from './motion';
 
 export type MenuEntry =
   | { heading: string }
-  | { value: string; label: string; secondary?: string; icon?: ReactNode; disabled?: boolean };
+  | { value: string; label: string; secondary?: ReactNode; icon?: ReactNode; disabled?: boolean };
 
 export interface MenuProps {
   label: string;
@@ -170,8 +170,8 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
               >
                 {en.icon && <span className="flex shrink-0 items-center" aria-hidden>{en.icon}</span>}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate">{en.label}</span>
-                  {en.secondary && <span className="block truncate text-[12px] text-text-3">{en.secondary}</span>}
+                  <span className="block break-words">{en.label}</span>
+                  {en.secondary && <span className="block break-words text-[12px] text-text-3">{en.secondary}</span>}
                 </span>
                 {sel && <Check size={14} className="shrink-0 text-text-2" aria-hidden />}
               </div>;
