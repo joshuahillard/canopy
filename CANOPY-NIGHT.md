@@ -351,3 +351,12 @@ Josh compared Canopy with MonoCode and said he cannot make out anything in the a
 - Checks: root 197 pass, web unit 181 pass, tsc clean, build OK, e2e 84 pass (canopy 13, board, dashboard, qol 71).
 - Reviews must judge legibility at Josh's real window: 1712 x 1000 at 100 percent scale on a 2560 x 1440 monitor, dark theme, read from a screenshot at that size.
 - Open: the chat still shows tool rows with vine marks and "Continued automatically" dividers; one chat repeats its last assistant message twice.
+
+## Josh 11:14: accent boxes, drastic dark mode, shading, dashboard, right-click, chat room
+Main session plus three foreman-builder workers (dashboard, context menu, chat and sidebar), one commit each:
+- `3a3415a`, `525083c` right-click menu everywhere except text fields.
+- `ed42c39` chat room: panel becomes a sheet under 1800 px, 760 px messages, cleaner chat rows, visible Show sidebar and Show chat list buttons.
+- `8cff743` theme: lighter dark mode, shadow-1 and shadow-2, center and panel as shaded sheets, focus ring moved into the base layer (the unlayered rule had beaten every focus-visible:outline-none, which drew the boxes in the composer and around panes).
+- Dashboard commit and the neutral segmented pill follow.
+- Checks: root 197, web unit 184, tsc, build, e2e 87 (2 failing tests fixed and rerun: 16 of 16).
+- Checked by eye at 1712 dark and light and 2560 dark. Open: the chat's tool rows still draw vine marks and "Continued automatically"; the Canopy wordmark icon reads as a dot at 1712 in dark.
