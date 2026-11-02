@@ -3,9 +3,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Check, ChevronDown, Search } from 'lucide-react';
-import { leafIn } from './ui/motion';
+import { leafIn, useReducedMotionLive } from './ui/motion';
 import { MODELS, engineColor, engineOf, modelInfo } from './models';
 import type { Engine } from './models';
 import { BrandLogo, logoFor } from './logos';
@@ -70,7 +70,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
   value: string; onSelect: (id: string) => void; disabled?: boolean; lockEngine?: boolean;
 }) {
   const { engines } = useEngines();
-  const reduce = useReducedMotion();
+  const reduce = useReducedMotionLive();
   const [open, setOpen] = useState(false);
   const current = engineOf(value);
   const shown = lockEngine && value ? engines.filter((e) => e.id === current) : engines;
@@ -142,6 +142,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
         role="option"
         aria-selected={selected}
         aria-disabled={!engine?.runnable}
+        title={m.label}
         onMouseEnter={() => setActive(i)}
         onClick={() => pick(m)}
         className={`flex w-full items-start gap-3 rounded-[var(--radius-s)] px-3 py-2 text-left ${i === active ? 'bg-hover' : ''} ${engine?.runnable ? '' : 'cursor-default opacity-60'}`}
@@ -166,7 +167,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Model: ${label}`}
-        title="Model for the next turn"
+        title={label}
         onClick={() => { setTab(current); setOpen((o) => !o); }}
         className="flex min-h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[13px] text-text hover:bg-hover disabled:opacity-50"
       >

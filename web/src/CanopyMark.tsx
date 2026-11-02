@@ -1,4 +1,6 @@
-import { motion, useReducedMotion } from 'motion/react';
+import { motion } from 'motion/react';
+import { useReducedMotionLive } from './ui/motion';
+import { usePageVisible } from './LeafDrift';
 
 // Sprout: the stem grows up, a leaf opens on each side, then the bud rises.
 // `blooming` loops it while a chat works; `sprout` plays it once (the wordmark on load).
@@ -11,7 +13,9 @@ const LEAF_ORIGIN = { originX: '12px', originY: '16.5px', transformBox: 'view-bo
 export function CanopyMark({ size = 20, className, blooming = false, sprout = false }: {
   size?: number; className?: string; blooming?: boolean; sprout?: boolean;
 }) {
-  const reduce = useReducedMotion();
+  const reduced = useReducedMotionLive();
+  const visible = usePageVisible();
+  const reduce = reduced || !visible;
   const loop = blooming && !reduce;
   const once = sprout && !blooming && !reduce;
   const timing = loop
@@ -20,13 +24,13 @@ export function CanopyMark({ size = 20, className, blooming = false, sprout = fa
   // Each keyframe list lines up with T: seed, stem up, leaves open, bud up, hold, fold back.
   const frames = (full: number[]) => (loop ? full : full.slice(0, 4));
   const animate = loop || once;
-  const stem = animate ? { animate: { scaleY: frames([0.15, 1, 1, 1, 1, 0.15]) }, transition: timing } : { animate: { scaleY: 1 } };
+  const stem = animate ? { animate: { scaleY: frames([0.15, 1, 1, 1, 1, 0.15]) }, transition: timing } : { animate: { scaleY: 1 }, transition: { duration: 0 } };
   const leaf = (side: 1 | -1) => animate
     ? { animate: { scale: frames([0, 0, 1, 1, 1, 0]), rotate: frames([side * 55, side * 55, 0, 0, 0, side * 55]) }, transition: timing }
-    : { animate: { scale: 1, rotate: 0 } };
+    : { animate: { scale: 1, rotate: 0 }, transition: { duration: 0 } };
   const bud = animate
     ? { animate: { scale: frames([0, 0, 0.4, 1, 1, 0]), y: frames([3, 3, 2, 0, 0, 3]) }, transition: timing }
-    : { animate: { scale: 1, y: 0 } };
+    : { animate: { scale: 1, y: 0 }, transition: { duration: 0 } };
   return (
     <motion.svg
       width={size}
@@ -35,8 +39,9 @@ export function CanopyMark({ size = 20, className, blooming = false, sprout = fa
       className={className}
       aria-hidden="true"
       focusable="false"
-      animate={blooming && reduce ? { opacity: [0.6, 1, 0.6] } : { opacity: 1 }}
-      transition={blooming && reduce ? { duration: CYCLE, repeat: Infinity } : undefined}
+      initial={false}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0 }}
     >
       <motion.path d="M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z" fill="var(--accent-fill)" style={LEAF_ORIGIN} {...leaf(1)} />
       <motion.path d="M21.5 7.5C15.5 7 12 10.5 12 16.5C18 17 21.5 13.5 21.5 7.5Z" fill="var(--accent-fill)" style={LEAF_ORIGIN} {...leaf(-1)} />

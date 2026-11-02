@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef } from 'react';
 import { animate, motion, useMotionValue } from 'motion/react';
 import { leafEase, leafSpring, useReducedMotionLive } from '../ui/motion';
+import { usePageVisible } from '../LeafDrift';
 
 // The vine beside a tool run: a tapered stem with a seeded wobble, a leaf on a short petiole at each
 // step, curling tendrils between some steps and a bud at the growing tip. SVG only; growth is a
@@ -76,12 +77,13 @@ function tendrilPath(x: number, y: number, side: 1 | -1, size: number): string {
 
 export function Vine({ layout, seed, busy }: { layout: VineLayout; seed: number; busy: boolean }) {
   const reduced = useReducedMotionLive();
+  const visible = usePageVisible();
   const drawn = useMotionValue(reduced ? layout.height + 30 : 0);
   const pending = useRef(layout.height + 30);
   const growth = useRef<ReturnType<typeof animate> | null>(null);
   useLayoutEffect(() => {
     pending.current = layout.height + 30;
-    if (reduced) {
+    if (reduced || !visible) {
       growth.current?.stop();
       growth.current = null;
       drawn.set(pending.current);
@@ -99,7 +101,7 @@ export function Vine({ layout, seed, busy }: { layout: VineLayout; seed: number;
       });
     };
     if (!growth.current && drawn.get() !== pending.current) grow();
-  }, [layout.height, reduced, drawn]);
+  }, [layout.height, reduced, visible, drawn]);
   useLayoutEffect(() => () => {
     growth.current?.stop();
     growth.current = null;
@@ -132,7 +134,7 @@ export function Vine({ layout, seed, busy }: { layout: VineLayout; seed: number;
       {tendrils.map(tendril => <motion.path key={tendril.key} d={tendril.d} fill="none" stroke={FRESH} strokeWidth={0.75} strokeLinecap="round" opacity={0.6}
         initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={reduced ? { duration: 0 } : { duration: 0.8, ease: leafEase }} />)}
       {busy && <motion.path d={`M${STEM_X} ${tip - 4} C${STEM_X + 2.6} ${tip - 1.5} ${STEM_X + 1.6} ${tip + 3.5} ${STEM_X} ${tip + 5} C${STEM_X - 1.6} ${tip + 3.5} ${STEM_X - 2.6} ${tip - 1.5} ${STEM_X} ${tip - 4}Z`}
-        fill={NEW} animate={reduced ? { opacity: 0.85 } : { opacity: [0.6, 0.95, 0.6] }} transition={reduced ? { duration: 0 } : { duration: 2.8, ease: 'easeInOut', repeat: Infinity }} />}
+        fill={NEW} animate={reduced || !visible ? { opacity: 0.85 } : { opacity: [0.6, 0.95, 0.6] }} transition={reduced || !visible ? { duration: 0 } : { duration: 2.8, ease: 'easeInOut', repeat: Infinity }} />}
     </g>
   </svg>;
 }
@@ -144,6 +146,7 @@ const VEINS = 'M6.5 10.6Q9.5 6.6 13 4.4M11.5 9.9Q15 6.4 18.5 5.6M8 12.8Q11 15.6 
 
 export function VineLeaf({ index, running = false, failed = false }: { index: number; running?: boolean; failed?: boolean }) {
   const reduced = useReducedMotionLive();
+  const visible = usePageVisible();
   const id = useId();
   const left = index % 2 === 0;
   const size = 8 + (index * 7) % 5;
@@ -152,10 +155,10 @@ export function VineLeaf({ index, running = false, failed = false }: { index: nu
   const fold = -100;
   const base = failed ? 'var(--stale)' : running ? NEW : DEEP;
   const tipColor = failed ? 'color-mix(in srgb, var(--stale) 70%, #fff)' : running ? 'color-mix(in srgb, var(--done) 45%, #e4f3c8)' : FRESH;
-  const sway = running && !reduced;
+  const sway = running && !reduced && visible;
   // The leaf box sits with its base at the stem; it is mirrored on the left side.
   return <motion.span aria-hidden data-vine-node className="pointer-events-none absolute -left-[12px] top-1/2 h-0 w-0"
-    animate={{ rotate: sway ? [0, 3, 0, -3, 0] : 0 }} transition={reduced ? { duration: 0 } : sway ? { duration: 6, ease: 'easeInOut', repeat: Infinity } : leafSpring}>
+    animate={{ rotate: sway ? [0, 3, 0, -3, 0] : 0 }} transition={reduced || !visible ? { duration: 0 } : sway ? { duration: 6, ease: 'easeInOut', repeat: Infinity } : leafSpring}>
     <motion.svg data-vine-leaf width={size + 3} height={size} viewBox="-3 0 27 24" focusable="false" className="absolute"
       style={{ left: left ? -(size + 3) : 0, top: -size / 2, originX: left ? 1 : 0, originY: 0.5, scaleX: left ? -1 : 1 }}
       initial={reduced || !running ? false : { scale: 0.15, rotate: fold, opacity: 0 }}

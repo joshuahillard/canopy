@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, FileText, Network, Quote, RotateCcw } from 'lucide-react';
-import { useReducedMotion } from 'motion/react';
+import { useReducedMotionLive } from './ui/motion';
 import { markdownToPlainText } from './markdown';
+
+export const isAutomaticContinuation = (text: string) => /^Continuing[.!…]*$/i.test(text.trim());
 
 export function ChatActions({ text, onQuote, onRetry, onOpenTree }: {
   text: string; onQuote?: (text: string) => void; onRetry?: () => void; onOpenTree?: () => void;
 }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionLive();
   const [copied, setCopied] = useState<'markdown' | 'plain' | null>(null);
   const [error, setError] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

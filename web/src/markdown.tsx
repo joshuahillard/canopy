@@ -1,8 +1,8 @@
 import { Fragment, memo, useState, type ReactNode } from 'react';
 import { marked, type Token } from 'marked';
 import { Check, Copy } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
-import { leafFade } from './ui/motion';
+import { motion } from 'motion/react';
+import { leafFade, useReducedMotionLive } from './ui/motion';
 
 export function markdownToPlainText(text: string): string {
   const plain = (tokens: Token[]): string => tokens.map(token => {
@@ -34,7 +34,7 @@ function safeHref(href: string): string | undefined {
 }
 
 function StreamingText({ text, streaming }: { text: string; streaming: boolean }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionLive();
   const [previous, setPrevious] = useState(text);
   const [chunks, setChunks] = useState([text]);
   if (text !== previous) {

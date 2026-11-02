@@ -1,17 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { leafEase, useReducedMotionLive } from './ui/motion';
 
 const colors = ['var(--accent-fill)', 'var(--accent-text)', 'var(--done)'];
+const subscribeVisibility = (update: () => void) => {
+  document.addEventListener('visibilitychange', update);
+  return () => document.removeEventListener('visibilitychange', update);
+};
+export function usePageVisible() {
+  return useSyncExternalStore(subscribeVisibility, () => !document.hidden, () => true);
+}
 const leaves = [
   { path: 'M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z', viewBox: '2 7 10 10' },
   { path: 'M21.5 7.5C15.5 7 12 10.5 12 16.5C18 17 21.5 13.5 21.5 7.5Z', viewBox: '12 7 10 10' },
 ];
 
 // Ambient: five small, faint leaves. It should read as weather, not as a scene.
-export function LeafDrift({ busy }: { busy: boolean }) {
+export function LeafDrift({ busy, active = true, turnKey }: { busy: boolean; active?: boolean; turnKey?: string }) {
   const reduced = useReducedMotionLive();
-  const [visible, setVisible] = useState(() => !document.hidden);
+  const visible = usePageVisible();
+  const [expired, setExpired] = useState(false);
   const [drifters] = useState(() => Array.from({ length: 5 }, (_, i) => ({
     ...leaves[i % leaves.length],
     color: colors[i % colors.length],
@@ -24,16 +32,15 @@ export function LeafDrift({ busy }: { busy: boolean }) {
     rotation: -55 + Math.random() * 110,
   })));
   useEffect(() => {
-    const update = () => setVisible(!document.hidden);
-    document.addEventListener('visibilitychange', update);
-    return () => {
-      document.removeEventListener('visibilitychange', update);
-    };
-  }, []);
-  if (reduced) return null;
+    setExpired(false);
+    if (!busy) return;
+    const timer = setTimeout(() => setExpired(true), 20_000);
+    return () => clearTimeout(timer);
+  }, [busy, turnKey]);
+  if (reduced || !visible || !active) return null;
   return <div aria-hidden="true" data-leaf-drift className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
     <AnimatePresence>
-      {busy && visible && <motion.div key="drift" className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 1, ease: leafEase }}>
+      {busy && !expired && <motion.div key="drift" className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 1, ease: leafEase }}>
         {drifters.map((leaf, i) => <motion.div key={i} data-drifting-leaf className="absolute left-0 w-full" style={{ top: `${leaf.top}%` }}
           initial={{ x: '-6%', opacity: 0 }} animate={{ x: ['-6%', '106%'], opacity: [0, leaf.opacity, leaf.opacity, 0] }}
           transition={{ duration: leaf.duration, delay: leaf.delay, repeat: Infinity, ease: 'easeInOut', opacity: { duration: leaf.duration, delay: leaf.delay, repeat: Infinity, times: [0, 1 / leaf.duration, 1 - 1 / leaf.duration, 1], ease: ['easeInOut', 'linear', 'easeInOut'] } }}>
