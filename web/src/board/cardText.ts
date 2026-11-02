@@ -75,6 +75,14 @@ export function parseCardMeta(text: string, today: string): CardMeta {
   return { tags, due: dueState ? due : null, dueState };
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "Nov 4", or "Nov 4, 2027" when the due date is in another year than today. */
+export function dueDateLabel(due: string, today: string): string {
+  const [y, m, d] = due.split('-');
+  return `${MONTHS[Number(m) - 1]} ${Number(d)}${y === today.slice(0, 4) ? '' : `, ${y}`}`;
+}
+
 /** Card text without links, tags or date tokens, for display. */
 export function stripCardMeta(text: string): string {
   return stripCardLinks(text.replace(DATE, '').replace(TIME, '').replace(TAG, '$1').replace(/[ \t]+$/gm, ''));

@@ -99,10 +99,12 @@ test('Escape cancels a card edit without saving', async ({ page }) => {
 });
 
 test('tags and due dates show as chips and a tag chip filters the board', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
   await page.goto(`${base}/?view=board`);
   const card = page.getByRole('listitem').filter({ hasText: 'Tagged card' });
   await expect(card.locator('.bd-card-title')).toHaveText('Tagged card');
-  await expect(card.getByLabel(/^Due Jan 15/)).toBeVisible();
+  await expect(card.getByLabel('Due Jan 15, 2030', { exact: true })).toBeVisible();
+  await expect(card.locator('.bd-due')).toHaveText('Jan 15, 2030');
   await card.getByRole('button', { name: 'Tag docs, filter by tag' }).click();
   await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(1);
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
@@ -181,8 +183,7 @@ test('archive done cards writes the Obsidian archive section and restore brings 
 
 test('undo puts archived cards back in their list', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
-  const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
-  await card.click();
+  await page.getByRole('listitem').filter({ hasText: 'Second card' }).locator('.bd-card-title').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
   await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
   await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
@@ -226,7 +227,7 @@ test('arrow keys move focus between cards and lists, and C adds a card to the fo
 
 test('the undo toast stays while focused and Ctrl+Z undoes the archive', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
-  await page.getByRole('listitem').filter({ hasText: 'Second card' }).click();
+  await page.getByRole('listitem').filter({ hasText: 'Second card' }).locator('.bd-card-title').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
   await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
   const undo = page.locator('.bd-notice').getByRole('button', { name: 'Undo' });
@@ -256,7 +257,7 @@ test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ p
 
 test('Delete in the card drawer is announced from a live region outside the inert app root', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
-  await page.getByRole('listitem').filter({ hasText: 'Second card' }).click();
+  await page.getByRole('listitem').filter({ hasText: 'Second card' }).locator('.bd-card-title').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(() => fileText().includes('Second card')).toBe(false);
   await expect(page.locator('.bd-live')).toHaveText(/^Deleted /);
@@ -899,5 +900,24 @@ test('an open card menu closes when the lists scroll under it, so it never float
     await expect(page.getByRole('button', { name: 'Card actions for Card One' })).toBeFocused();
   } finally {
     fs.rmSync(abs, { force: true });
+  }
+});
+
+test('the board title, header actions, search field and first list share one left and right edge', async ({ page }) => {
+  for (const width of [1600, 1024, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`${base}/?view=board`);
+    await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
+    await expect(page.locator('.bd-search')).toBeVisible();
+    const m = await page.evaluate(() => {
+      const left = (sel) => document.querySelector(sel).getBoundingClientRect().left;
+      const right = (sel) => document.querySelector(sel).getBoundingClientRect().right;
+      const range = document.createRange();
+      range.selectNodeContents(document.querySelector('.bd-page h1'));
+      return { title: range.getBoundingClientRect().left, search: left('.bd-search'), list: left('.bd-col'), head: right('.bd-page .nk-page-header-row'), filters: right('.bd-filters') };
+    });
+    expect(Math.abs(m.title - m.search), `${width}: title ${m.title} vs search ${m.search}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.search - m.list), `${width}: search vs first list`).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.head - m.filters), `${width}: header right vs filter row right`).toBeLessThanOrEqual(1);
   }
 });

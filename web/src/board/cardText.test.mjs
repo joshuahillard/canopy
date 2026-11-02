@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentCardText, chatCardText, parseCardLinks, parseCardMeta, stripCardLinks, stripCardMeta, tagHue } from './cardText.ts';
+import { agentCardText, chatCardText, dueDateLabel, parseCardLinks, parseCardMeta, stripCardLinks, stripCardMeta, tagHue } from './cardText.ts';
 
 const origin = 'http://localhost:8790';
 
@@ -119,4 +119,10 @@ test('a link-only card is named and renamed through its link', () => {
   assert.equal(cardLabel(chat), 'Fix it');
   assert.equal(setCardTitle(chat, 'Fix [the] board'), chatCardText('Fix the board', 'H:a', origin));
   assert.equal(cardLabel('Plain title [[Note|Alias]]'), 'Plain title');
+});
+
+test('dueDateLabel shows the year only for a due date outside this year', () => {
+  assert.equal(dueDateLabel('2026-11-04', '2026-11-02'), 'Nov 4');
+  assert.equal(dueDateLabel('2027-01-09', '2026-11-02'), 'Jan 9, 2027');
+  assert.equal(dueDateLabel('2025-12-31', '2026-11-02'), 'Dec 31, 2025');
 });
