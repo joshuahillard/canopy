@@ -17,12 +17,10 @@ function preset(specs: Spec[]): DashboardItem[] {
 }
 
 export const PRESETS: Record<string, () => DashboardItem[]> = {
-  // A glance view for a side monitor: the headline says who works and what waits; then cost, tokens and the year.
+  // A glance view that fits one 1600 by 900 screen: the headline says who works and what waits; then cost, tokens and the year.
   Overview: () => preset([
     ['costToday', 2], ['tokensToday', 2],
     ['liveStrip'], ['usageGraph'],
-    ['costByDay'], ['models'],
-    ['recent'], ['today'],
   ]),
   Everything: () => preset([
     ['costToday', 2], ['tokensToday', 2],

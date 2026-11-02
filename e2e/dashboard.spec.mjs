@@ -223,6 +223,7 @@ test('a machine with no agent history says so', async ({ page }) => {
   process.env.CODEX_SESSIONS = empty;
   process.env.AGENT_WATCH_USAGE_CACHE = path.join(empty, 'cache.json');
   await page.goto(base);
+  await page.getByRole('combobox', { name: 'Layout' }).selectOption('Everything');
   await expect(page.locator('[data-widget="usageGraph"]')).toContainText('No agent history on this computer yet', { timeout: 15_000 });
   await expect(page.locator('[data-widget="models"]')).toContainText('No agent history on this computer yet');
 });
