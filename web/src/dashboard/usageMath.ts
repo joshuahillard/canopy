@@ -186,6 +186,8 @@ export function cacheTotals(days: UsageDay[]) {
 /** Daily usage as CSV: one row per day and model. */
 export function usageCsv(days: UsageDay[]): string {
   const rows = ['day,model,tokens,cost_usd,messages'];
-  for (const d of days) for (const [m, x] of Object.entries(d.byModel)) rows.push(`${d.day},${m},${x.tokens},${x.cost.toFixed(4)},${x.msgs}`);
+  // Quote every text field and neutralize a leading = + - @ so a spreadsheet never runs it as a formula.
+  const text = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
+  for (const d of days) for (const [m, x] of Object.entries(d.byModel)) rows.push(`${d.day},${text(m)},${x.tokens},${x.cost.toFixed(4)},${x.msgs}`);
   return rows.join('\n') + '\n';
 }

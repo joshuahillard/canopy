@@ -21,7 +21,8 @@ export function ToolTable({ rows }: { rows: ToolRow[] }) {
       {rows.map((r) => {
         const label = toolDisplayName(r.name);
         const sep = label.indexOf(': ');
-        const rate = r.calls > 0 ? (r.errors / r.calls) * 100 : 0;
+        // An error can land on the day after its call, so cap the share at 100%.
+        const rate = r.calls > 0 ? Math.min(100, (r.errors / r.calls) * 100) : 0;
         const aria = `${label}: ${r.calls.toLocaleString()} calls, ${fmtPct((r.calls / total) * 100)} of all calls${r.errors > 0 ? `, ${r.errors.toLocaleString()} errors (${fmtPct(rate)})` : ', no errors'}`;
         return (
           <li key={r.name} className="dt-tool" aria-label={aria}>
@@ -69,11 +70,11 @@ function SavedSpark({ series, label }: { series: number[]; label: string }) {
 
 export function CacheSavings({ saved, reads, cost, series }: CacheSavingsProps) {
   const without = cost + saved;
-  const aria = `${fmtCost(saved)} saved by prompt caching. You paid ${fmtCost(cost)}; without caching it would be about ${fmtCost(without)}. ${fmtTokens(reads)} tokens read from cache.`;
+  const aria = `${fmtCost(saved)} saved on cache reads. You paid ${fmtCost(cost)}; without caching it would be about ${fmtCost(without)}. ${fmtTokens(reads)} tokens read from cache.`;
   return (
     <div className="dt-cache" role="group" aria-label={aria}>
       <div className="hm-num">{fmtCost(saved)}</div>
-      <p className="hm-context">saved by prompt caching</p>
+      <p className="hm-context">saved on cache reads</p>
       <p className="dt-cache-line">You paid <b>{fmtCost(cost)}</b>; without caching it would be about <b>{fmtCost(without)}</b></p>
       <p className="dt-cache-line">{fmtTokens(reads)} tokens read from cache</p>
       <SavedSpark series={series} label={`Daily savings over ${series.length} days`} />

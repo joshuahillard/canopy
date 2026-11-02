@@ -31,7 +31,7 @@ export function CacheWidget({ usage, now, range }: { usage: UsageResponse | null
   return (
     <Panel id="dt-cache" title={`Prompt cache savings, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning) && t.reads > 0}>
       {t.reads > 0 ? <CacheSavings {...t} /> : <Waiting usage={usage} empty="No cache reads in this range" />}
-      <p className="hm-context dg-basis">Cache reads are billed far below the input price. Claude models only, at list prices.</p>
+      <p className="hm-context dg-basis">Each cache read costs far less than the same tokens as plain input. Claude models only, at list prices. Cache writes cost more than plain input and are not subtracted here. Token counts include Codex cached input.</p>
     </Panel>
   );
 }

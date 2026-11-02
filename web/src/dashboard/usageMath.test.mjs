@@ -76,5 +76,6 @@ test('tool rows, cache totals and CSV', async () => {
   ];
   assert.deepEqual(toolRows(ds), [{ name: 'Read', calls: 9, errors: 0 }, { name: 'Bash', calls: 4, errors: 1 }]);
   assert.deepEqual(cacheTotals(ds), { reads: 100, saved: 0.5, cost: 3, series: [0.5, 0] });
-  assert.equal(usageCsv(ds), 'day,model,tokens,cost_usd,messages\n2026-11-01,m,1,2.0000,1\n2026-11-02,m,1,1.0000,1\n');
+  assert.equal(usageCsv(ds), 'day,model,tokens,cost_usd,messages\n2026-11-01,"m",1,2.0000,1\n2026-11-02,"m",1,1.0000,1\n');
+  assert.ok(usageCsv([day('2026-11-01', { '=cmd,"x"': { tokens: 1, cost: 0, msgs: 1 } })]).includes('2026-11-01,"\'=cmd,""x""",1,'));
 });
