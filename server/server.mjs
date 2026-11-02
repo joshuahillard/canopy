@@ -9,6 +9,7 @@ import { acceptWebSocket } from "./ws.mjs";
 import { createTitler } from "./titles.mjs";
 import { createEngines } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
+import { searchEvents } from "./search.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createVault } from "./vault.mjs"; // board lane
 
@@ -102,12 +103,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     res.end(JSON.stringify(obj));
   };
 
-  function listEvents({ since, limit, host, sessionId, agentId, offset }) {
-    eventIndex ??= fs.readdirSync(dataDir).filter(f => f.endsWith(".jsonl")).sort()
+  function allEvents() {
+    return eventIndex ??= fs.readdirSync(dataDir).filter(f => f.endsWith(".jsonl")).sort()
       .flatMap(file => readLines(path.join(dataDir, file))).sort((a, b) => a.ts.localeCompare(b.ts));
+  }
+
+  function listEvents({ since, limit, host, sessionId, agentId, offset }) {
     let skipped = 0;
     const out = [];
-    for (const event of eventIndex) {
+    for (const event of allEvents()) {
       if (host && event.host !== host || sessionId && event.session_id !== sessionId) continue;
       if (agentId !== null && (event.agent_id ?? "") !== agentId) continue;
       if (since && (event.ts < since || event.ts === since && (offset === null || skipped++ < offset))) continue;
@@ -283,8 +287,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
-    if (pathname === "/api/metrics" || pathname === "/api/pulls") {
+    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/repos") {
       try {
+        // night-dash: usage and repo block graphs
+        if (pathname === "/api/usage" || pathname === "/api/repos") {
+          const usage = await (await loadModule("./usage.mjs")).getUsage();
+          if (pathname === "/api/usage") return json(res, 200, usage);
+          const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+          return json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
+        }
         if (pathname === "/api/metrics") {
           if (!metricsMemo || Date.now() - metricsMemo.at >= 10_000) {
             metricsPending ??= (async () => {
@@ -328,6 +339,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       const mtime = (f) => { try { return fs.statSync(path.join(distDir, f)).mtimeMs; } catch { return 0; } };
       const version = Math.max(mtime("app.js"), mtime("app.css"), mtime("live.js"));
       return json(res, 200, { version, builtAt: version ? new Date(version).toISOString() : null }, { "cache-control": "no-store" });
+    }
+    if (pathname === "/api/search") {
+      if (!eventIndex) await writeChain;
+      try { return json(res, 200, searchEvents(allEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: titler?.titles() ?? {} })); }
+      catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/lessons") {
       let text = "";

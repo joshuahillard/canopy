@@ -1,0 +1,38 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { getRepos } from "./repos.mjs";
+
+const SCRATCH = path.join(os.tmpdir(), "canopy-night", `repos-${process.pid}`);
+after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
+
+function commit(dir, date, msg) {
+  const env = { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+  execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+    "commit", "--allow-empty", "-q", "-m", msg], { env });
+}
+
+test("getRepos counts commits per local author day and dedupes folders", async () => {
+  const repo = path.join(SCRATCH, "demo-repo");
+  const sub = path.join(repo, "src");
+  fs.mkdirSync(sub, { recursive: true });
+  execFileSync("git", ["init", "-q", repo]);
+  const d1 = new Date(2026, 9, 30, 10);
+  const d2 = new Date(2026, 9, 31, 15);
+  commit(repo, d1.toISOString(), "one");
+  commit(repo, d2.toISOString(), "two");
+  commit(repo, new Date(2026, 9, 31, 16).toISOString(), "three");
+
+  const now = new Date(2026, 10, 1, 12).getTime();
+  const res = await getRepos({ folders: [repo, sub, repo.toUpperCase(), path.join(SCRATCH, "missing"), SCRATCH], now });
+  const demo = res.repos.filter((r) => r.name === "demo-repo");
+  assert.equal(demo.length, 1);
+  assert.deepEqual(demo[0].days, { "2026-10-30": 1, "2026-10-31": 2 });
+  assert.equal(demo[0].total, 3);
+  assert.ok(res.repos.length >= 2, "includes the repo holding the server");
+  assert.deepEqual(res.repos.map((r) => r.total), res.repos.map((r) => r.total).sort((a, b) => b - a));
+  assert.equal(await getRepos({ folders: [repo, sub, repo.toUpperCase(), path.join(SCRATCH, "missing"), SCRATCH], now }), res);
+});

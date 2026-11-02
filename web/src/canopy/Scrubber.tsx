@@ -54,7 +54,7 @@ export function Scrubber({ start, end, moments, at, onChange }: {
         onChange={e => { setPlaying(false); const v = Number(e.target.value); onChange(v >= end ? undefined : v); }}
         className="relative h-5 w-full cursor-pointer accent-[var(--accent-text)]" />
     </div>
-    <span className="w-16 shrink-0 text-right text-[12px] tabular-nums text-text-3" aria-hidden="true">{label}</span>
+    <span className="w-16 shrink-0 text-right text-[12px] tabular-nums text-text-3" aria-hidden="true">{live ? '' : label}</span>
     <button type="button" className={`${smallButton} px-2 text-[12px] ${live ? 'text-text-3' : ''}`} aria-label="Jump to live" disabled={live}
       onClick={() => { setPlaying(false); onChange(undefined); }}>Live</button>
   </div>;
