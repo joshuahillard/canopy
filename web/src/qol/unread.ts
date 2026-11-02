@@ -1,0 +1,50 @@
+import { useSyncExternalStore } from 'react';
+
+/**
+ * When Josh last looked at each chat. A chat is unread when it finished or started waiting after that.
+ * The first visit sets a baseline so an existing history does not all show as unread.
+ */
+const KEY = 'canopy.seen';
+type Seen = { since: number; at: Record<string, number> };
+const listeners = new Set<() => void>();
+
+function read(): Seen {
+  try {
+    const p = JSON.parse(localStorage.getItem(KEY) ?? 'null');
+    if (p && typeof p.since === 'number' && p.at && typeof p.at === 'object') return p;
+  } catch { /* fall through to a fresh baseline */ }
+  const fresh = { since: Date.now(), at: {} };
+  try { localStorage.setItem(KEY, JSON.stringify(fresh)); } catch { /* storage full or blocked */ }
+  return fresh;
+}
+
+let seen: Seen = typeof localStorage === 'undefined' ? { since: 0, at: {} } : read();
+
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
+  if (e.key !== KEY) return;
+  seen = read();
+  for (const l of listeners) l();
+});
+
+function publish(next: Seen) {
+  seen = next;
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* keep it in memory */ }
+  for (const l of listeners) l();
+}
+
+export const useSeen = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => seen);
+
+export function markSeen(key: string, at = Date.now()) {
+  if ((seen.at[key] ?? 0) >= at) return;
+  publish({ ...seen, at: { ...seen.at, [key]: at } });
+}
+
+export function markAllSeen(keys: string[], at = Date.now()) {
+  publish({ ...seen, at: { ...seen.at, ...Object.fromEntries(keys.map((k) => [k, at])) } });
+}
+
+/** Unread: the chat stopped (idle, waiting or ended) after Josh last opened it. A running chat is not unread yet. */
+export function isUnread(s: Seen, key: string, last: number, status: string): boolean {
+  if (status === 'working' || !Number.isFinite(last)) return false;
+  return last > Math.max(s.since, s.at[key] ?? 0);
+}

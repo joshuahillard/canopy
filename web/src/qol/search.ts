@@ -18,6 +18,18 @@ export function requestJump(target: JumpTarget) {
   window.dispatchEvent(new CustomEvent(JUMP_EVENT, { detail: target }));
 }
 
+/** A link that opens this chat and scrolls to the message at that time. */
+export const messageLink = (sessionKey: string, ts: string) =>
+  `${location.origin}${location.pathname}?chat=${encodeURIComponent(sessionKey)}&at=${encodeURIComponent(ts)}`;
+
+// The app rewrites the URL on start, so read a message link's target once, as the module loads.
+if (typeof location !== 'undefined') {
+  const p = new URLSearchParams(location.search);
+  const chat = p.get('chat');
+  const at = p.get('at');
+  if (chat && at && !Number.isNaN(Date.parse(at))) pending = { sessionKey: chat, ts: at, q: '' };
+}
+
 export function takeJump(sessionKey: string | undefined): JumpTarget | null {
   if (!pending || !sessionKey || pending.sessionKey !== sessionKey) return null;
   const target = pending;

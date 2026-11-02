@@ -18,7 +18,9 @@ import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { useMessageJump } from './qol/useJump';
+import { messageLink } from './qol/search';
 import { setMark, useChatMarks } from './qol/chatMarks';
+import { markSeen } from './qol/unread';
 import { MarkBadges } from './qol/MarkUI';
 import { ExportMenu } from './qol/ExportMenu';
 import { useSlashPrompts } from './qol/SlashPrompts';
@@ -282,8 +284,8 @@ const ToolRun = memo(function ToolRun({ rows, busy, enter }: { rows: ToolRow[]; 
   </Settle>;
 }, (a, b) => a.busy === b.busy && JSON.stringify(a.rows) === JSON.stringify(b.rows));
 
-const MessageRow = memo(function MessageRow({ id, text, mine, streaming, captureLimited, first, enter, retryText, onQuote, onSend, onOpenTree }: {
-  id: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean; first: boolean; enter: boolean; retryText?: string;
+const MessageRow = memo(function MessageRow({ id, text, mine, streaming, captureLimited, first, enter, retryText, onQuote, onSend, onOpenTree, link }: {
+  id: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean; first: boolean; enter: boolean; retryText?: string; link?: string;
   onQuote?: (text: string) => void; onSend?: (text: string) => void; onOpenTree?: () => void;
 }) {
   return <Settle enter={enter} className={`group/reply relative ${mine && !first ? 'mt-10 mb-6' : 'my-6'}`}>
@@ -292,11 +294,11 @@ const MessageRow = memo(function MessageRow({ id, text, mine, streaming, capture
       {mine ? text : streaming ? <Grow><Markdown text={text} streaming /></Grow> : <Markdown text={text} />}
       {captureLimited && <p className="mt-2 text-[13px] text-text-2">Saved excerpt. Capture was limited to 2,000 characters.</p>}
     </div>
-    {!mine && !streaming && <ChatActions text={text} onQuote={onQuote}
+    {!mine && !streaming && <ChatActions text={text} onQuote={onQuote} link={link}
       onRetry={onSend && retryText !== undefined ? () => onSend(retryText) : undefined} onOpenTree={onOpenTree} />}
   </Settle>;
 }, (a, b) => a.id === b.id && a.text === b.text && a.mine === b.mine && a.streaming === b.streaming && a.captureLimited === b.captureLimited
-  && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote
+  && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote && a.link === b.link
   && a.onSend === b.onSend && a.onOpenTree === b.onOpenTree);
 
 function PermissionCard({ pending, onAnswer }: { pending: PendingPermission; onAnswer: SessionHandle['answer'] }) {
@@ -512,8 +514,11 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
     row.focus({ preventScroll: true });
   }, [dispatchTarget, visibleCount, rows, reduced]);
-  useMessageJump({ sessionKey: session?.key, rows, loading: loading || handle.loadingEarlier, scroller, reduced, hasEarlier: !!liveId && handle.hasEarlier, loadEarlier: handle.loadEarlier, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
+  useMessageJump({ sessionKey: session?.key ?? (liveId ? liveKey(liveId) : undefined), rows, loading: loading || handle.loadingEarlier, scroller, reduced, hasEarlier: !!liveId && handle.hasEarlier, loadEarlier: handle.loadEarlier, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
   const visible = usePageVisible();
+  const seenKey = session?.key ?? (liveId ? liveKey(liveId) : undefined);
+  // Looking at a chat marks it read, again whenever it changes while open.
+  useEffect(() => { if (active && visible && seenKey) markSeen(seenKey); }, [active, visible, seenKey, session?.last_seen, info?.updated]);
   useEffect(() => {
     if (!visible) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -585,7 +590,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.kind === 'continuation') return <div key={row.key} className="my-3 flex items-center gap-3 text-[11.5px] text-text-3"><span className="h-px flex-1 bg-border" />Continued automatically<span className="h-px flex-1 bg-border" /></div>;
           return <MessageRow key={row.key} id={row.key} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
-            enter={enteringMessages.has(row.key)} retryText={row.retryText} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
+            enter={enteringMessages.has(row.key)} retryText={row.retryText} link={seenKey && row.ts ? messageLink(seenKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
         {busy && <div role="status" className="my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
           {!handle.pending && <WorkingIndicator />}{handle.pending ? 'Waiting on you' : 'Working'}

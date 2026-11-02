@@ -51,3 +51,4 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 .aw-tour { position: fixed; right: 20px; bottom: 20px; z-index: 65; width: min(360px, calc(100vw - 32px)); padding: 16px 16px 14px; border-radius: 12px;
   border: 1px solid var(--border); background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); backdrop-filter: blur(18px) saturate(1.4); animation: aw-enter 200ms ease-out 1; }
 .aw-tour-ring { position: fixed; z-index: 64; pointer-events: none; border-radius: 12px; box-shadow: 0 0 0 2px var(--accent-text), 0 0 0 6px color-mix(in srgb, var(--accent-fill) 25%, transparent); transition: all 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+.aw-unread-dot { display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 999px; background: var(--accent-text); vertical-align: middle; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fill) 22%, transparent); }
