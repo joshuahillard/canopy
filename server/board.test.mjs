@@ -219,3 +219,10 @@ test("a prose **Complete** line moved above the first card stays prose and the l
   assert.deepEqual(again.lists[0].extra, ["**Complete**"]);
   assert.deepEqual(again.lists[0].cards.map((c) => c.text), ["one", "two"]);
 });
+
+test("a fenced **Complete** line above the first card stays inside its fence", () => {
+  const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "```", "**Complete**", "```", "", "- [ ] one", "", ""].join("\n");
+  const b = parseBoard(src);
+  assert.equal(b.lists[0].complete, false);
+  assert.equal(serializeBoard(b), src);
+});

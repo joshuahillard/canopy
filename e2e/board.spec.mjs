@@ -244,6 +244,17 @@ test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ p
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText())).toBe(true);
 });
 
+test('Delete in the card drawer is announced from a live region outside the inert app root', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('listitem').filter({ hasText: 'Second card' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(() => fileText().includes('Second card')).toBe(false);
+  await expect(page.locator('.bd-live')).toHaveText(/^Deleted /);
+  await expect(page.locator('#root .bd-live')).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => fileText().includes('Second card')).toBe(true);
+});
+
 test('a card made of one note link shows and renames through the link label', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
   await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
@@ -575,7 +586,7 @@ test('live text names a link card by its label, toast Undo puts focus on the res
   fs.writeFileSync(path.join(dir, 'vault', notes), src);
   try {
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
-    const live = page.locator('.bd-page [aria-live="polite"]');
+    const live = page.locator('.bd-live');
     const first = page.getByRole('list', { name: 'Next' }).getByRole('listitem').first();
     await first.focus();
     await page.keyboard.press('Space');

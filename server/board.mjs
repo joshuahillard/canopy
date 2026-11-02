@@ -21,6 +21,23 @@ export function isKanban(text) {
   return !!parts && parts.fm.some((l) => /^kanban-plugin\s*:/.test(l));
 }
 
+/** Marks the lines of each fenced code block, fences included. */
+function fencedLines(lines) {
+  const fenced = [];
+  for (let i = 0, fence = null; i < lines.length; i++) {
+    if (fence) {
+      fenced[i] = true;
+      const c = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
+      if (c && c[1][0] === fence[0] && c[1].length >= fence.length) fence = null;
+    } else {
+      const f = /^(`{3,})[^`]*$|^(~{3,})/.exec(lines[i]);
+      fence = f ? f[1] ?? f[2] : null;
+      fenced[i] = !!f;
+    }
+  }
+  return fenced;
+}
+
 export function parseBoard(text) {
   const bom = text.startsWith("﻿");
   if (bom) text = text.slice(1);
@@ -30,18 +47,7 @@ export function parseBoard(text) {
   const body = parts ? parts.rest : text.split(/\r?\n/);
 
   // Lines in a fenced code block, fences included, are prose: a `## `, `- [ ]`, `***` or settings line there means nothing, as in Obsidian.
-  const fenced = [];
-  for (let i = 0, fence = null; i < body.length; i++) {
-    if (fence) {
-      fenced[i] = true;
-      const c = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(body[i]);
-      if (c && c[1][0] === fence[0] && c[1].length >= fence.length) fence = null;
-    } else {
-      const f = /^(`{3,})[^`]*$|^(~{3,})/.exec(body[i]);
-      fence = f ? f[1] ?? f[2] : null;
-      fenced[i] = !!f;
-    }
-  }
+  const fenced = fencedLines(body);
 
   let settings = null;
   let end = body.length;
@@ -129,11 +135,12 @@ export function serializeBoard(board) {
     if (list.complete) out.push("**Complete**");
     // A prose line goes back to its slot (cards above it); no slot, or a slot past the last card, means the end of the list.
     const extra = list.extra ?? [];
+    const fence = fencedLines(extra);
     const slot = (i) => {
       const at = list.extraAt?.[i];
-      // Obsidian reads **Complete** above the first card as the list's marker, so that prose line goes below the first card.
-      if (at === 0 && !list.complete && extra[i] === "**Complete**" && list.cards.length) return 1;
-      return Number.isInteger(at) && at >= 0 ? Math.min(at, list.cards.length) : list.cards.length;
+      const n = Number.isInteger(at) && at >= 0 ? Math.min(at, list.cards.length) : list.cards.length;
+      // Obsidian reads **Complete** above a list's first card as its marker, so that prose line goes below the first card.
+      return n === 0 && list.cards.length && !list.complete && !fence[i] && extra[i] === "**Complete**" ? 1 : n;
     };
     const prose = (n) => {
       const lines = extra.filter((_, i) => slot(i) === n);

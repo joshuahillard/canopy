@@ -90,13 +90,14 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   }, [undo]);
   const [addReq, setAddReq] = useState<{ listId: string; n: number } | null>(null);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
-  const [announce, setAnnounce] = useState('');
-  // Clear the live text after a while so a stale line such as "Move cancelled." is not read again later.
+  // Each message gets a fresh node, so the same words twice are read twice; it clears after 7 s so a stale line is not read again later.
+  const [said, setSaid] = useState({ text: '', n: 0 });
+  const setAnnounce = useCallback((text: string) => setSaid((s) => ({ text, n: s.n + 1 })), []);
   useEffect(() => {
-    if (!announce) return;
-    const t = window.setTimeout(() => setAnnounce(''), 7000);
+    if (!said.text) return;
+    const t = window.setTimeout(() => setSaid((s) => ({ ...s, text: '' })), 7000);
     return () => window.clearTimeout(t);
-  }, [announce]);
+  }, [said]);
   const focusHeading = useRef(false);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -610,12 +611,14 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         </form>
       )}
       {content}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
-      {/* On body, so a dialog that makes #root inert never leaves a dead Undo button. */}
-      {createPortal(notice ? <div className="bd-notice glass" role="status">{notice}</div>
-        : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass">{undo.text}
-          <button type="button" className="bd-notice-btn" aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
-          {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>, document.body)}
+      {/* On body, so a dialog that makes #root inert never silences the live text or leaves a dead Undo button. */}
+      {createPortal(<>
+        <div className="sr-only bd-live" aria-live="polite" aria-atomic="true"><span key={said.n}>{said.text}</span></div>
+        {notice ? <div className="bd-notice glass" role="status">{notice}</div>
+          : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass">{undo.text}
+            <button type="button" className="bd-notice-btn" aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
+            {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>}
+      </>, document.body)}
     </div>
   );
 }

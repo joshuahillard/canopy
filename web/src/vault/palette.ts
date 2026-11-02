@@ -36,12 +36,12 @@ export function useVaultSearch(query: string, open: boolean): VaultHit[] {
           return r.ok ? ((await r.json()) as { results?: T[] }).results ?? [] : [];
         };
         const [notes, cards] = await Promise.all([get<{ path: string; title: string; snippet: string; kanban?: boolean }>('vault'), get<CardResult>('boards')]);
-        const cardHits = tagSameNames(cards.slice(0, 4), (x) => x.board, (x, where) => ({ ...x, board: where })).map((x): VaultHit => ({
+        const cardHits = tagSameNames(cards, (x) => x.board, (x, where) => ({ ...x, board: where })).slice(0, 4).map((x): VaultHit => ({
           path: x.path, title: x.title, snippet: `${x.board} · ${x.list}`, href: '', group: 'Cards',
           run: () => openBoard(x.path, { list: x.listIndex, card: x.cardIndex, text: x.text }),
         }));
         // A Kanban board note opens the board in Canopy; other notes open in Obsidian.
-        const noteHits = tagSameNames(notes.slice(0, 8 - cardHits.length), (x) => x.title, (x, where) => ({ ...x, snippet: x.snippet ? `${where} · ${x.snippet}` : where })).map((x): VaultHit => ({
+        const noteHits = tagSameNames(notes, (x) => x.title, (x, where) => ({ ...x, snippet: x.snippet ? `${where} · ${x.snippet}` : where })).slice(0, 8 - cardHits.length).map((x): VaultHit => ({
           path: x.path, title: x.title, snippet: x.snippet, href: obsidianUrl(vault, x.path) ?? '',
           ...(x.kanban && { kanban: true, run: () => openBoard(x.path) }),
         }));
