@@ -19,6 +19,7 @@ import { dailySeries, inRange, modelRows, periodChange, RANGE_LABEL, totals, typ
 import { Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
+import { ChartBoundary } from './dashboard/ChartBoundary';
 import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidgets';
 import { moreCss } from './dashboard/moreCss';
 import { CacheWidget, ToolsWidget } from './dashboard/ToolWidgets';
@@ -308,7 +309,7 @@ export function Home(props: HomeProps) {
               {hosts.map((host, i) => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${i ? 'dashed' : 'solid'} ${hostColor(host)}` }} />{host} ({i ? 'dashed' : 'solid'}){statusText || data.some(b => b[host] > 0) ? '' : ': No activity'}</span>)}
             </span>
           }>
-            {data.length ? <Suspense fallback={<div style={{ height: 160 }} />}><ActivityChart data={data} hosts={hosts} /></Suspense> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
+            {data.length ? <ChartBoundary height={160}><Suspense fallback={<div style={{ height: 160 }} />}><ActivityChart data={data} hosts={hosts} /></Suspense></ChartBoundary> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
           </Section>,
         );
       case 'recent':

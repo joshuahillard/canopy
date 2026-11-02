@@ -11,6 +11,7 @@ import { useRangeSlot } from './rangeSlot';
 import { BarsSkeleton, BlockGraphSkeleton, HeatmapSkeleton, RowsSkeleton, TileSkeleton } from './Skeletons';
 import type { ChatResolver } from './MoreWidgets';
 import { ExportCsv } from './ToolWidgets';
+import { ChartBoundary } from './ChartBoundary';
 
 const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const prettyDay = (day: string) => {
@@ -288,7 +289,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
         <Seg label="Scale" value={fit} onChange={setFit} options={[['all', 'All days'], ['typical', 'Typical days']]} />
       </span>
     }>
-      {any ? <Suspense fallback={<BarsSkeleton />}><CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} fit={fit} /></Suspense> : <Pending usage={usage} kind="bars" />}
+      {any ? <ChartBoundary height={220}><Suspense fallback={<BarsSkeleton />}><CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} fit={fit} /></Suspense></ChartBoundary> : <Pending usage={usage} kind="bars" />}
       {metric === 'cost' && <p className="hm-context dg-basis">Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on plans and count as $0 here.</p>}
     </Panel>
   );
