@@ -7,7 +7,8 @@ import { PageHeader } from '../ui/PageHeader';
 import { useReducedMotionLive } from '../ui/motion';
 import { obsidianUrl, useVault } from '../vault/store';
 import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
-import { parseCardLinks } from './cardText';
+import { parseCardLinks, parseCardMeta } from './cardText';
+import { mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { Column, type DropTarget } from './Column';
 import { openBoard, useBoardRoute } from './route';
@@ -76,6 +77,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [filter, setFilter] = useState({ machine: '', model: '', folder: '', q: '' });
   const drag = useRef<Drag | null>(null);
   const dirty = useRef<BoardJson | null>(null);
+  /** Last board content the server is known to hold, the base for merging an Obsidian change. */
+  const base = useRef<BoardJson | null>(null);
   const inflight = useRef(false);
   const retries = useRef(0);
   const retryTimer = useRef<number | undefined>(undefined);
@@ -108,7 +111,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     let live = true;
     setFile(null); setFileError(null); setGrab(null); setEditingId(null); dirty.current = null;
     const ac = new AbortController();
-    getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) setFile(f); }, (e: Error) => { if (live) setFileError(e.message); });
+    getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) { base.current = f.board; setFile(f); } }, (e: Error) => { if (live) setFileError(e.message); });
     return () => { live = false; ac.abort(); };
   }, [path]);
 
@@ -132,6 +135,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       retries.current = 0;
       const cur = fileRef.current;
       if (cur && cur.path === res.path && pathRef.current === res.path) {
+        base.current = res.board;
         const keepLocal = dirty.current || grabRef.current || drag.current || contentKey(cur.board) === contentKey(res.board);
         const next = { ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) };
         fileRef.current = next;
@@ -141,13 +145,15 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     } catch (e) {
       if (pathRef.current !== f.path) { dirty.current = null; setSaving('idle'); }
       else if (e instanceof BoardConflict) {
-        // Keep the newest local edit and write it over the server version.
-        dirty.current = dirty.current ?? board;
-        const cur = fileRef.current;
-        const next = { ...e.current, board: cur?.board ?? board };
+        // Rebase the newest local edits onto the Obsidian copy.
+        const local = fileRef.current?.board ?? board;
+        const { board: merged, dropped } = mergeBoards(base.current ?? e.current.board, local, e.current.board);
+        base.current = e.current.board;
+        dirty.current = contentKey(merged) === contentKey(e.current.board) ? null : merged;
+        const next = { ...e.current, board: merged };
         fileRef.current = next;
         setFile(next);
-        setNotice('Board changed in Obsidian, kept your edit');
+        setNotice(dropped ? `Board changed in Obsidian. ${dropped} of your edits clashed and were skipped.` : 'Board changed in Obsidian. Merged your edits.');
       } else {
         dirty.current = dirty.current ?? board;
         const wait = RETRY_MS[Math.min(retries.current, RETRY_MS.length - 1)];
@@ -183,6 +189,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         if (pathRef.current !== path || res.path !== path || !cur || cur.path !== path) return;
         if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {
           const next = { ...res, board: keepIds(cur.board, res.board) };
+          base.current = res.board;
           fileRef.current = next;
           setFile(next);
         }

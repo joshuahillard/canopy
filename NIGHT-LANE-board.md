@@ -41,3 +41,10 @@ Verified: root npm test 133 pass; web node --test 48 pass; tsc clean; build ok; 
 Reviews: Codex Astra 11 findings, Grok 4.7 8 findings; all fixed except the open items below.
 Open items for the next session: (1) on a 409 with a pending local edit the board keeps the local edit and overwrites a simultaneous Obsidian change; rebase edits onto the server copy instead. (2) Escape is swallowed by the app shortcut hook (web/src/useShortcuts.ts); the board works around it in web/src/board/useEscape.ts, the lead may want to fix the hook. (3) Light theme: board and vault CSS use tokens only, not checked in a light theme because the app has none yet. (4) Persona complainers not run on the board and vault screens yet.
 READY 51b2f96 Kanban board in Obsidian Kanban markdown, Obsidian vault link, save chat to note, palette vault search, e2e/board.spec.mjs
+
+### Slice B2 plan (00:25)
+1. Conflict merge: web/src/board/merge.ts three-way merges local edits onto the Obsidian copy on a 409 (fixes B1 open item 1); unit tests.
+2. Obsidian Kanban card metadata: #tags and @{date} due dates parsed in cardText.ts, shown as chips (overdue, today), tag filter on the board.
+3. Persona complainers (4 Haiku personas) on the board and vault screens at port 8791, fix the high ones.
+4. Verify: tests, tsc, build, e2e/board.spec.mjs extended, screenshots at 1600, 1024, 768.
+5. Grok and Codex Astra review the slice diff; fix confirmed findings; READY line.
