@@ -289,7 +289,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
         <Seg label="Scale" value={fit} onChange={setFit} options={[['all', 'All days'], ['typical', 'Typical days']]} />
       </span>
     }>
-      {any ? <ChartBoundary height={220}><Suspense fallback={<BarsSkeleton />}><CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} fit={fit} /></Suspense></ChartBoundary> : <Pending usage={usage} kind="bars" />}
+      {any ? <ChartBoundary height={220}><Suspense fallback={<div style={{ minHeight: 248 }}><BarsSkeleton /></div>}><CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} fit={fit} /></Suspense></ChartBoundary> : <Pending usage={usage} kind="bars" />}
       {metric === 'cost' && <p className="hm-context dg-basis">Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on plans and count as $0 here.</p>}
     </Panel>
   );
