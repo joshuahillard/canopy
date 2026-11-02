@@ -47,7 +47,7 @@ export function TopChatsWidget({ usage, now, range, resolve, onOpen, tall = fals
   return (
     <Panel id="dm-chats" title={`Most expensive chats, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning && rows.length)}>
       {rows.length ? <TopChats rows={rows} onOpen={(id) => { const k = keys.get(id); if (k) onOpen(k); }} />
-        : <Pending usage={usage} empty="No chats in this range" />}
+        : <Pending usage={usage} rows={tall ? 16 : 8} empty="No chats in this range" />}
     </Panel>
   );
 }

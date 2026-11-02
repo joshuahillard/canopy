@@ -11,7 +11,7 @@ export function ToolsWidget({ usage, now, range, tall = false }: { usage: UsageR
   return (
     <Panel id="dt-tools" title={`Tools agents use, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning) && rows.length > 0}
       meta={rows.length ? `Top ${rows.length}, ${calls.toLocaleString()} calls` : undefined}>
-      {rows.length ? <ToolTable rows={rows} /> : <Pending usage={usage} empty="No tool calls in this range" />}
+      {rows.length ? <ToolTable rows={rows} /> : <Pending usage={usage} rows={tall ? 20 : 10} empty="No tool calls in this range" />}
       <p className="hm-context dg-basis">The last column is the share of calls that returned an error. Codex logs do not mark failed calls, so Codex tools show none.</p>
     </Panel>
   );

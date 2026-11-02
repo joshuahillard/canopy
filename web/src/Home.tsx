@@ -168,7 +168,7 @@ export function Home(props: HomeProps) {
     const statuses = new Map(activity.chats.map(chat => [chat.key, chat.status]));
     return mergeLive(state, lives, titles).map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));
   }, [state, lives, titles, activity]);
-  const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, 5);
+  const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, dash.items.find((i) => i.id === 'recent')?.tall ? 10 : 5);
   // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
   const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
   const resolveChat = useCallback((id: string) => {

@@ -29,11 +29,11 @@ export function Panel({ id, title, meta, children, scanning }: { id: string; tit
   );
 }
 
-const SKELETONS = { graph: () => <BlockGraphSkeleton />, bars: () => <BarsSkeleton />, rows: () => <RowsSkeleton />, heat: () => <HeatmapSkeleton />, tile: () => <TileSkeleton /> };
+const SKELETONS = { graph: () => <BlockGraphSkeleton />, bars: () => <BarsSkeleton />, rows: (n: number) => <RowsSkeleton rows={n} />, heat: () => <HeatmapSkeleton />, tile: () => <TileSkeleton /> };
 
 /** A skeleton while history loads or the first scan runs, then a plain message when the widget has nothing to show. */
-export function Pending({ usage, empty = 'No usage in this range', kind = 'rows' }: { usage: UsageResponse | null; empty?: string; kind?: keyof typeof SKELETONS }) {
-  if (!usage || usage.scanning) return SKELETONS[kind]();
+export function Pending({ usage, empty = 'No usage in this range', kind = 'rows', rows = 6 }: { usage: UsageResponse | null; empty?: string; kind?: keyof typeof SKELETONS; rows?: number }) {
+  if (!usage || usage.scanning) return SKELETONS[kind](rows);
   const none = usage.sources.every(x => x.files === 0);
   return <p className="hm-empty dg-pending">{none ? 'No agent history on this computer yet' : empty}</p>;
 }
@@ -293,7 +293,7 @@ export function ModelsWidget({ usage, now, range }: { usage: UsageResponse | nul
   const rows = useMemo(() => modelRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
   return (
     <Panel id="dg-models" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={<>{rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : null}<ExportCsv usage={usage} /></>}>
-      {rows.length ? <ModelTable rows={rows} /> : <Pending usage={usage} />}
+      {rows.length ? <ModelTable rows={rows} /> : <Pending usage={usage} rows={8} />}
     </Panel>
   );
 }
@@ -313,7 +313,7 @@ export function FoldersWidget({ usage, now, range, tall = false }: { usage: Usag
   const rows = useMemo(() => folderRows(inRange(usage?.days ?? [], range, now), tall ? 16 : 8), [usage, range, now, tall]);
   return (
     <Panel id="dg-folders" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`Busiest folders, ${RANGE_LABEL[range].toLowerCase()}`}>
-      {rows.length ? <FolderList rows={rows} /> : <Pending usage={usage} />}
+      {rows.length ? <FolderList rows={rows} /> : <Pending usage={usage} rows={tall ? 16 : 8} />}
     </Panel>
   );
 }
