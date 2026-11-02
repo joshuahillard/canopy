@@ -194,7 +194,9 @@ export function Tabs(p: {
         </button>
       )}
       <div className="aw-tabbar-inner">
-        <div className="aw-tab-scroll" ref={scrollRef}>
+        {/* The mouse wheel scrolls the tab row sideways; the row hides its scrollbar. */}
+        <div className="aw-tab-scroll" ref={scrollRef}
+          onWheel={(e) => { const el = scrollRef.current; if (el && e.deltaY && !e.deltaX) el.scrollLeft += e.deltaY; }}>
           <Reorder.Group
             axis="x"
             values={p.tabKeys}

@@ -1,7 +1,8 @@
 /* app shell: nav | chat tiles | center (home or chat) | canopy panel */
 :root { --aw-shell-head: 44px; }
 .aw-app { position: relative; display: grid; grid-template-columns: 216px 300px minmax(480px, 1fr) auto; transition: grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1); grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
-.aw-center { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); box-shadow: var(--shadow-2); overflow: hidden; }
+/* The center fills its column edge to edge; a soft shadow on its left edge sets it above the lists. */
+.aw-center { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); box-shadow: -1px 0 0 var(--border), -10px 0 24px -14px rgba(0,0,0,0.45); z-index: 1; }
 .aw-reopen-rail { position: absolute; left: 8px; top: calc(var(--aw-shell-head) + 4px); z-index: 10; display: flex; flex-direction: column; gap: 4px; }
 .aw-nav-head { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; height: var(--aw-shell-head); padding: 0 8px 0 12px; box-sizing: border-box; }
 .aw-nav-head .nk-icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
@@ -55,8 +56,7 @@
   background: transparent; color: var(--text-3); cursor: pointer;
 }
 .aw-tab-add:hover { background: var(--hover); color: var(--text); }
-.aw-panel { min-height: 0; overflow: hidden; margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); box-shadow: var(--shadow-1); }
-.aw-app.is-panel-overlay .aw-panel { margin: 0; border-radius: 0; border-width: 0 0 0 1px; }
+.aw-panel { min-height: 0; overflow: hidden; background: var(--surface); border-left: 1px solid var(--border); }
 .aw-panel-inner { width: var(--panel-w, 400px); height: 100%; }
 .aw-app.is-panel-overlay .aw-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; box-shadow: var(--overlay-shadow); }
 .aw-app.is-panel-overlay:not(.is-panel-overlay-open) .aw-panel { pointer-events: none; }
@@ -90,3 +90,6 @@ details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1)
 
 .aw-sheet-title { display: none; }
 [data-sheet] .aw-sheet-title { display: block; }
+
+/* The Needs you note on the left: a Canopy green glass card that stays until its chat is opened. */
+.aw-attention { border-radius: var(--radius-m); border: 1px solid color-mix(in srgb, var(--accent-text) 40%, var(--glass-edge)); background: color-mix(in srgb, var(--accent-fill) 14%, var(--raised)); box-shadow: var(--glass-highlight), var(--shadow-2); padding: 0 4px 4px; }

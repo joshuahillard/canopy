@@ -181,7 +181,6 @@ export function Home(props: HomeProps) {
   const pr = usePoll<{ pulls: Pull[] }>('/api/pulls', 300_000, P_KEYS);
   const { sessions: lives } = useLiveSessions();
   const titles = useTitles();
-  const [allAttention, setAllAttention] = useState(false);
 
   const activity = useMemo(() => dashboardActivity(state, lives, now), [state, lives, now]);
   const waiting = m?.waitingOnYou ?? null;
@@ -345,15 +344,6 @@ export function Home(props: HomeProps) {
       case 'recent':
         return wrap(
           <div>
-            <Section id="hm-attention" title="Needs attention">
-              {attention.length > 0
-                ? <>
-                  <RecentChats chats={allAttention ? attention : attention.slice(0, 5)} now={now} onOpen={onOpen} showHost={hosts.length > 1} />
-                  {attention.length > 5 && <button type="button" className="hm-more dg-link" onClick={() => setAllAttention((v) => !v)}>{allAttention ? 'Show fewer' : `Show all ${attention.length}`}</button>}
-                </>
-                : <p className="hm-empty">{statusText ?? 'No chats need attention'}</p>}
-            </Section>
-            <div style={{ height: 'var(--space-5)' }} aria-hidden />
             <Section id="hm-recent" title="Recent chats">
               {recent.length
                 ? <RecentChats chats={recent} now={now} onOpen={onOpen} showHost={hosts.length > 1} />

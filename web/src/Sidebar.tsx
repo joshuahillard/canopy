@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'rea
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
-import { IconButton, Segmented } from './ui';
+import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
 import type { State } from './shared';
@@ -22,6 +22,7 @@ import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { AGE_OPTIONS, asAge, filterByAge } from './listFilter';
+import { AttentionBubble } from './AttentionBubble';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
@@ -855,6 +856,7 @@ export function Sidebar(p: {
           </div>
         )}
 
+        {!navCompact && <AttentionBubble chats={rows.filter((r) => r.status === 'waiting' || r.status === 'stale')} onOpen={p.onOpen} now={p.now} />}
         <AnimatePresence initial={false}>
           {working.length > 0 && !navCompact && (
             <motion.section
@@ -917,7 +919,7 @@ export function Sidebar(p: {
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
           <span className="aw-list-head-actions">
             {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
-            <ChatFilterMenu value={chatFilter} onChange={setChatFilter} />
+            <ChatFilterMenu value={chatFilter} onChange={setChatFilter} age={age} onAge={setAge} />
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
             {p.onCollapseList && !p.listDrawer && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
@@ -950,11 +952,6 @@ export function Sidebar(p: {
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
-          {ageActive && (
-            <div data-testid="age-filter" className="mb-2 flex justify-center px-2">
-              <Segmented label="Show chats from" value={age} onChange={setAge} options={AGE_OPTIONS.map((o) => ({ value: o.id, label: o.id === 'today' || o.id === 'all' ? o.label : o.id }))} />
-            </div>
-          )}
           {ready && shown.length === 0 && (
             <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
