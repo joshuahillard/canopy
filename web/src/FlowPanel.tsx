@@ -8,13 +8,15 @@ import { IconButton } from './ui';
 import { useLiveSessions, useSavedSessionHistory, useSessionTranscript, useTitles } from './useSession';
 import { cleanTitle } from './sessions';
 import { completeTrail } from './trailText';
-import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
+import { ESTIMATED_COST_BASIS, chatTotals, isWorking, sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
 
-/** Agents still working in a chat: the main session plus every worker with status working and no end, the same source the tree draws. */
+/** Agents still working in a chat: the main session plus every worker with status working and no end, counted the way the tree counts them. */
 export function workingAgents(session: Session | null): number {
   if (!session) return 0;
-  return (session.status === 'working' ? 1 : 0) + Object.values(session.subagents).filter(w => w.status === 'working' && !w.ended).length;
+  // Like the tree: in an idle chat a worker with no end is one that never reported back, not one still working.
+  const chatActive = session.status === 'working' || session.status === 'waiting';
+  return (session.status === 'working' ? 1 : 0) + Object.values(session.subagents).filter(w => w.status === 'working' && !w.ended && (chatActive || isWorking(w))).length;
 }
 
 export function FlowPanel({ session, onClose }: { session: Session; onClose: () => void }) {
