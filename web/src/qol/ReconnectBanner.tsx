@@ -18,6 +18,8 @@ async function serverUp(): Promise<boolean> {
  */
 export function ReconnectBanner({ connected }: { connected: boolean }) {
   const status = useServerStatus();
+  const statusRef = useRef(status);
+  statusRef.current = status;
   const down = !connected && status !== 'paused';
   const [shown, setShown] = useState(false);
   const [back, setBack] = useState(false);
@@ -51,7 +53,8 @@ export function ReconnectBanner({ connected }: { connected: boolean }) {
       const up = await serverUp();
       if (dead) return;
       setServer(up ? 'up' : 'down');
-      if (up) reconnectNow();
+      // While useLive is already opening a stream it shows Loading; poking it then would only stall that.
+      if (up && statusRef.current !== 'loading') reconnectNow();
       const wait = PROBE_MS[Math.min(attempt.current++, PROBE_MS.length - 1)];
       const at = Date.now() + wait;
       setNextIn(Math.ceil(wait / 1000));

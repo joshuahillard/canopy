@@ -36,10 +36,12 @@ export function useShortcuts(handlers: Handlers, overrides: Overrides): void {
       }
       if (!id) return;
 
-      if (document.querySelector('[role="dialog"],[aria-modal="true"]') && id !== 'app.palette') return;
+      // With a dialog open, the palette key only closes the palette itself; it never stacks over another dialog.
+      const dialog = document.querySelector('[role="dialog"],[aria-modal="true"]');
+      if (dialog && (id !== 'app.palette' || dialog.getAttribute('aria-label') !== 'Command palette')) return;
+      // An open menu or list owns Enter, Escape and single keys; Send and j/k wait until it closes.
+      if (document.querySelector('[role="menu"],[role="listbox"]') && (/Enter$/.test(keys) || !keys.includes('+'))) return;
       if (isEditable(document.activeElement) && keys !== 'Escape' && !/^(Mod|Alt)[+]/.test(keys)) return;
-      // An open menu or list owns Escape; it closes before anything stops.
-      if (keys === 'Escape' && document.querySelector('[role="menu"],[role="listbox"]')) return;
 
       // Escape also closes menus, popovers and pages, so it runs the action and keeps travelling.
       if (keys !== 'Escape') {
