@@ -12,12 +12,15 @@ export function asksOf(session) {
 }
 
 const RETRY_MS = 10 * 60_000;
+// The chat list fits about 36 characters of title on one line at its narrowest width.
+const MAX_TITLE = 36;
 
-/** Title again while a chat is young (asks 1 to 3), then every 5 asks. A chat with no title yet retries after a failed call. */
+/** Title again while a chat is young (asks 1 to 3), then every 5 asks. A chat with no title, or a title too long for one
+ *  list line (stored before the cap), titles again; after a failed call it waits for retryAt. */
 export function needsTitle(cached, n, now = Date.now()) {
   if (!n) return false;
   if (!cached) return true;
-  if (!cached.title) return !(now < cached.retryAt);
+  if (!cached.title || cached.title.length > MAX_TITLE) return !(now < cached.retryAt);
   return (cached.n < 3 && n > cached.n) || n >= cached.n + 5;
 }
 
@@ -40,15 +43,12 @@ export function runClaude(prompt, { command = process.env.AGENT_WATCH_CLAUDE || 
   });
 }
 
-// The chat list fits about 36 characters of title on one line at its narrowest width.
-const MAX_TITLE = 36;
-
 /** Keeps whole words up to MAX_TITLE characters, so every synopsis is one line in the chat list. */
 export const fitTitle = (title) => {
   if (title.length <= MAX_TITLE) return title;
   const head = title.slice(0, MAX_TITLE + 1);
   const at = head.lastIndexOf(" ");
-  return (at > 0 ? head.slice(0, at) : title.slice(0, MAX_TITLE)).replace(/[\s,;:-]+$/, "");
+  return (at > 0 ? head.slice(0, at) : title.slice(0, MAX_TITLE)).replace(/[\s,;:.-]+$/, "") || title.slice(0, MAX_TITLE);
 };
 
 export const cleanTitle = (raw) =>
@@ -97,7 +97,7 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
       void drain();
     },
     titles() {
-      return Object.fromEntries(Object.entries(cache).filter(([, v]) => v.title).map(([k, v]) => [k, fitTitle(v.title)]));
+      return Object.fromEntries(Object.entries(cache).filter(([, v]) => v.title).map(([k, v]) => [k, v.title]));
     },
     idle: () => !busy && !queue.size,
   };

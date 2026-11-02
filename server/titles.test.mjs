@@ -33,6 +33,11 @@ test("titles keep whole words within 36 characters so each fits one list line", 
   assert.equal(cleanTitle("Run Canopy Night Session 9 Iteration"), "Run Canopy Night Session 9 Iteration");
   assert.equal(fitTitle("Review the board, then the dashboard"), "Review the board, then the dashboard");
   assert.equal(fitTitle("Review the board and dashboards, then ship"), "Review the board and dashboards");
+  assert.equal(fitTitle("Review nightly deploy logs now. Extra words"), "Review nightly deploy logs now");
+  assert.equal(fitTitle("A".repeat(40)), "A".repeat(36));
+  assert.equal(fitTitle("-".repeat(40)), "-".repeat(36), "a cut that strips to nothing keeps the raw cut");
+  assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1 }, 1), true, "a long stored title is written again");
+  assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1, retryAt: 2000 }, 1, 1000), false);
 });
 
 test("cleanTitle keeps the first line without quotes or period", () => {
