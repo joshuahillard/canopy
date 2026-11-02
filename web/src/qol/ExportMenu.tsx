@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ClipboardCopy, Download, FileText, Share } from 'lucide-react';
 import { IconButton } from '../ui';
+import { COMMAND_EVENT } from '../useShortcuts';
 import { chatMarkdown, chatSummary, fileName, type ExportMeta, type ExportRow } from './exportChat';
 
 const itemCls = 'flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text';
@@ -42,6 +43,15 @@ export function ExportMenu({ data }: { data: () => { meta: ExportMeta; rows: Exp
     const ok = await copy(what === 'summary' ? chatSummary(meta, rows) : chatMarkdown(meta, rows));
     setNote(ok ? (what === 'summary' ? 'Summary copied' : 'Markdown copied') : 'Could not copy. The browser blocked the clipboard.');
   };
+  // The palette runs the same three actions through commands; only the open chat's header is mounted.
+  const runRef = useRef(run);
+  runRef.current = run;
+  useEffect(() => {
+    const ids: Record<string, 'markdown' | 'download' | 'summary'> = { 'chat.summary': 'summary', 'chat.markdown': 'markdown', 'chat.download': 'download' };
+    const onCommand = (e: Event) => { const what = ids[(e as CustomEvent<{ id?: string }>).detail?.id ?? '']; if (what) void runRef.current(what); };
+    window.addEventListener(COMMAND_EVENT, onCommand);
+    return () => window.removeEventListener(COMMAND_EVENT, onCommand);
+  }, []);
   const onKey = (e: KeyboardEvent) => {
     const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])];
     const i = items.indexOf(document.activeElement as HTMLElement);

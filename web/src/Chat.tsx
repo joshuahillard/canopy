@@ -389,7 +389,13 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
       <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
         {slash.menu}{mentions.menu}
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. Type / for saved prompts, @ for files" {...slash.aria}
-          onKeyDown={(e) => { if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
+            // Up in an empty box brings back your last message to edit and send again, like a terminal.
+            if (e.key === 'ArrowUp' && !text && !e.altKey && !e.ctrlKey && !e.metaKey) {
+              const last = [...handle.items].reverse().find((i) => i.kind === 'user');
+              if (last?.kind === 'user' && last.text) { e.preventDefault(); setText(last.text); return; }
+            } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <SessionPickers lockEngine model={model} mode={mode} disabled={saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />
@@ -573,6 +579,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
       const d = (event as CustomEvent<{ id?: string; action?: string }>).detail;
       if (['session.jumpLatest', 'jumpLatest', 'jumpToLatest'].includes(d?.id ?? d?.action ?? '')) jump();
       // Find needs every turn on the page, so it shows the whole conversation while open.
+      if (d?.id === 'chat.files') setFilesOpen(true);
       if (d?.id === 'session.find') { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); setFindOpen(true); }
       if (d?.id === 'session.prevTurn' || d?.id === 'session.nextTurn') { pinned.current = false; stepTurn(scroller.current, d.id === 'session.nextTurn' ? 1 : -1, reduced); }
     };
