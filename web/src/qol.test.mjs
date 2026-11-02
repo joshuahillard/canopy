@@ -199,4 +199,8 @@ test('runaway: spend inside a ten-minute window, old samples dropped', async () 
   assert.deepEqual(runaway(s, { a: 4 }, 5 * m, 5), []);
   assert.deepEqual(runaway(s, { a: 7 }, 9 * m, 5), [{ key: 'a', spent: 6 }]);
   assert.deepEqual(runaway(s, { a: 8 }, 16 * m, 5), [], 'the first sample left the window');
+  assert.deepEqual(runaway(s, { a: 0 }, 17 * m, 5), [], 'a reset starts a new baseline');
+  assert.deepEqual(runaway(s, { a: 6 }, 18 * m, 5), [{ key: 'a', spent: 6 }]);
+  runaway(s, {}, 40 * m, 5);
+  assert.equal(s.size, 0, 'stopped chats age out of the map');
 });

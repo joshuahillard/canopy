@@ -25,6 +25,7 @@ export function BudgetWatch({ state }: { state: State }) {
       const now = Date.now();
       const working = Object.values(stateRef.current.sessions).filter((s) => s.status === 'working');
       const hits = runaway(samples.current, Object.fromEntries(working.map((s) => [s.key, sessionCost(s)])), now, getNotify().runawayUsd);
+      for (const [k, at] of warned.current) if (now - at > 10 * 60_000) warned.current.delete(k);
       for (const h of hits) {
         if (now - (warned.current.get(h.key) ?? 0) < 10 * 60_000) continue;
         warned.current.set(h.key, now);
@@ -32,7 +33,8 @@ export function BudgetWatch({ state }: { state: State }) {
         const text = `${cleanTitle(s?.ask ?? '') || 'A chat'} spent about ${money(h.spent)} in the last 10 minutes.`;
         setWarning({ text, day: today() });
         const p = getNotify();
-        if (p.desktop && permission() === 'granted' && !inQuietHours(p)) showNotification('Chat spending fast', text, h.key);
+        const away = !p.onlyHidden || document.hidden || !document.hasFocus();
+        if (p.desktop && permission() === 'granted' && !inQuietHours(p) && away) showNotification('Chat spending fast', text, h.key);
       }
     };
     tick();
