@@ -1,10 +1,25 @@
 // Canopy motion: soft, leaf-like. Things settle the way a leaf lands: a slow ease-out
 // with a slight drift and no bounce. Use these presets; do not invent new curves.
+import { useEffect, useState } from 'react';
 import type { Transition, Variants } from "motion/react";
+
+export function useReducedMotionLive() {
+  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduced(query.matches);
+    query.addEventListener('change', update);
+    update();
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return reduced;
+}
 
 export const leafEase = [0.22, 1, 0.36, 1] as const;
 
-export const leafSpring: Transition = { type: "spring", stiffness: 110, damping: 22, mass: 0.9 };
+export const leafSpring: Transition = { type: "spring", stiffness: 80, damping: 22, mass: 0.9 };
 export const leafFade: Transition = { duration: 0.52, ease: leafEase };
 
 // Cards, rows and tiles entering: drift down a few px with a hint of rotation, then settle.
@@ -30,5 +45,5 @@ export const breathe = {
 // Tree edges draw in along their path.
 export const edgeDraw: Transition = { duration: 0.7, ease: leafEase };
 
-// Callers check this with useReducedMotion() from motion/react and skip y, rotate,
+// Callers check this with useReducedMotionLive() and skip y, rotate,
 // scale and repeat when it is true; opacity changes stay.

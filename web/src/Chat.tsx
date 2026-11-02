@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowDown, Bot, ChevronRight, FileText, Leaf, Network, Pencil, Search, Send, Square, Terminal, Wrench, X } from 'lucide-react';
-import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, type Variants } from 'motion/react';
+import { AnimatePresence, motion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
-import { edgeDraw, leafEase, leafSpring } from './ui/motion';
+import { leafEase, useReducedMotionLive } from './ui/motion';
 import { liveIdFromKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
 import { COMMAND_EVENT } from './useShortcuts';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
@@ -130,61 +130,63 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
   return rows;
 }
 
-// Turns rise into place: a short lift and fade, settling on the leaf spring.
+// Turns rise into place with a small lift and a calm fade.
 const rise: Variants = {
-  hidden: { opacity: 0, y: 10, scale: 0.992 },
-  shown: { opacity: 1, y: 0, scale: 1, transition: { ...leafSpring, opacity: { duration: 0.4, ease: leafEase } } },
+  hidden: { opacity: 0, y: 6 },
+  shown: { opacity: 1, y: 0, transition: { duration: 0.45, ease: leafEase } },
 };
 
-function Settle({ children, className }: { children: ReactNode; className?: string }) {
-  const reduced = useReducedMotion();
-  return <motion.div variants={rise} initial={reduced ? false : 'hidden'} animate={reduced ? { opacity: 1, y: 0, scale: 1, transition: { duration: 0 } } : 'shown'} className={className}>{children}</motion.div>;
+function Settle({ children, className, enter = true }: { children: ReactNode; className?: string; enter?: boolean }) {
+  const reduced = useReducedMotionLive();
+  return <motion.div variants={rise} initial={reduced || !enter ? false : 'hidden'} animate={reduced ? { opacity: 1, y: 0, transition: { duration: 0 } } : 'shown'} className={className}>{children}</motion.div>;
 }
 
-// While a reply streams, its box follows the text height smoothly instead of jumping per chunk.
-function Grow({ streaming, children }: { streaming: boolean; children: ReactNode }) {
-  const reduced = useReducedMotion();
+// Keep measuring after streaming ends so the final code block can finish settling.
+function Grow({ children }: { children: ReactNode }) {
+  const reduced = useReducedMotionLive();
   const inner = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState<number | null>(null);
   useLayoutEffect(() => {
     const element = inner.current;
-    if (!streaming || reduced || !element) { setHeight(null); return; }
-    const observer = new ResizeObserver(() => setHeight(element.offsetHeight));
+    if (reduced || !element) { setHeight(null); return; }
+    const measure = () => setHeight(element.getBoundingClientRect().height);
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
-    setHeight(element.offsetHeight);
+    measure();
     return () => observer.disconnect();
-  }, [streaming, reduced]);
-  return <motion.div animate={{ height: height ?? 'auto' }} transition={{ duration: 0.3, ease: leafEase }} className={height === null ? undefined : 'overflow-hidden'}>
-    <div ref={inner}>{children}</div>
+  }, [reduced]);
+  return <motion.div initial={false} animate={{ height: reduced ? 'auto' : height ?? 'auto' }} transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 240, damping: 32, mass: 0.8 }} className={reduced || height === null ? undefined : 'overflow-hidden'}>
+    <div ref={inner} className="flow-root">{children}</div>
   </motion.div>;
 }
 
 // Three small leaves blow across the Working line, one after another.
 function WorkingIndicator() {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionLive();
   if (reduced) return <span aria-hidden className="inline-flex text-accent-text"><Leaf size={11} /></span>;
   return <span aria-hidden className="relative inline-block h-4 w-28 overflow-hidden">
     {[0, 1, 2].map(i => <motion.span key={i} className="absolute top-0.5 inline-flex"
       style={{ color: ['var(--accent-text)', 'var(--done)', 'var(--accent-fill)'][i] }}
       initial={{ x: -14, y: 0, rotate: -30, opacity: 0 }}
-      animate={{ x: [-14, 40, 120], y: [0, -3, 2], rotate: [-30, 40, 160], opacity: [0, 0.9, 0] }}
-      transition={{ duration: 2.6, ease: 'easeInOut', repeat: Infinity, delay: i * 0.85, times: [0, 0.5, 1] }}><Leaf size={11} /></motion.span>)}
+      animate={{ x: [-14, 120], y: [0, -3, 0, 3, 0], rotate: [-30, 10, -30, -70, -30], opacity: [0, 0.9, 0.9, 0] }}
+      transition={{ duration: 3.4, ease: 'easeInOut', repeat: Infinity, delay: i * 1.13,
+        opacity: { duration: 3.4, ease: 'easeInOut', repeat: Infinity, delay: i * 1.13, times: [0, 0.2, 0.8, 1] } }}><Leaf size={11} /></motion.span>)}
   </span>;
 }
 
 function Disclosure({ label, children, className, anchor = false }: { label: ReactNode; children: ReactNode; className?: string; anchor?: boolean }) {
   const [open, setOpen] = useState(false);
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionLive();
   const id = useId();
   return <div className={className}>
     <button type="button" aria-expanded={open} aria-controls={id} data-rail-anchor={anchor || undefined} onClick={() => setOpen(!open)}
       className="relative flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
       {label}
-      <motion.span className="ml-auto inline-flex shrink-0" animate={{ rotate: open ? 90 : 0 }} transition={{ duration: reduced ? 0 : 0.2, ease: leafEase }}><ChevronRight size={13} aria-hidden /></motion.span>
+      <motion.span className="ml-auto inline-flex shrink-0" animate={{ rotate: open ? 90 : 0 }} transition={{ duration: reduced ? 0 : 0.28, ease: leafEase }}><ChevronRight size={13} aria-hidden /></motion.span>
     </button>
     <AnimatePresence initial={false}>
       {open && <motion.div id={id} initial={reduced ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
-        exit={{ height: 0, opacity: 0 }} transition={{ duration: reduced ? 0 : 0.24, ease: leafEase }} className={anchor ? '-ml-[20px] overflow-hidden pl-[20px]' : 'overflow-hidden'}>
+        exit={{ height: 0, opacity: 0 }} transition={{ duration: reduced ? 0 : 0.28, ease: leafEase }} className={anchor ? '-ml-[20px] overflow-hidden pl-[20px]' : 'overflow-hidden'}>
         {children}
       </motion.div>}
     </AnimatePresence>
@@ -225,12 +227,9 @@ function DispatchLine({ row, index }: { row: Extract<Row, { kind: 'dispatch' }>;
 
 type ToolRow = Extract<Row, { kind: 'tools' | 'dispatch' }>;
 
-function ToolRun({ rows, busy }: { rows: ToolRow[]; busy: boolean }) {
-  const reduced = useReducedMotion();
+function ToolRun({ rows, busy, enter }: { rows: ToolRow[]; busy: boolean; enter: boolean }) {
   const container = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<VineLayout | null>(null);
-  const drawn = useRef(0);
-  const progress = useMotionValue(reduced ? 1 : 0);
   const seed = useMemo(() => seedOf(rows[0]?.key ?? ''), [rows]);
   useLayoutEffect(() => {
     const element = container.current!;
@@ -254,18 +253,9 @@ function ToolRun({ rows, busy }: { rows: ToolRow[]; busy: boolean }) {
     element.querySelectorAll<HTMLElement>('[data-rail-anchor]').forEach(anchor => observer.observe(anchor));
     return () => observer.disconnect();
   }, [rows]);
-  // Draw only the new growth: continue from where the stem already reached.
-  useLayoutEffect(() => {
-    if (!layout) return;
-    const { height } = layout;
-    if (reduced) progress.set(1);
-    else if (height > drawn.current + 2) animate(progress, [Math.min(drawn.current / height, 1), 1], { ...edgeDraw, duration: drawn.current ? 0.55 : 0.8 });
-    else progress.set(1);
-    drawn.current = height;
-  }, [layout, reduced, progress]);
-  return <Settle className="my-4">
+  return <Settle enter={enter} className="my-4">
     <div ref={container} className="relative ml-[20px] text-[var(--text-tool)] leading-[1.5] text-text-2">
-      {layout && <Vine layout={layout} seed={seed} busy={busy} progress={progress} />}
+      {layout && <Vine layout={layout} seed={seed} busy={busy} />}
       {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} />)}
     </div>
   </Settle>;
@@ -412,6 +402,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     }
     return result;
   }, [rows]);
+  const enteringMessages = new Set(rows.filter(row => row.kind === 'message').slice(-6).map(row => row.key));
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [away, setAway] = useState(false);
@@ -424,7 +415,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     textarea.current?.focus();
   };
   const busy = liveId ? handle.busy : live && session?.status === 'working';
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionLive();
   useEffect(() => {
     if (!busy) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -432,8 +423,13 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   }, [busy]);
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [rows, handle.pending]);
+    if (!el) return;
+    const follow = () => { if (pinned.current) el.scrollTop = el.scrollHeight; };
+    follow();
+    const observer = new ResizeObserver(follow);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, []);
   const jump = () => { pinned.current = true; scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: reduced ? 'auto' : 'smooth' }); };
   useEffect(() => {
     if (!active) return;
@@ -473,18 +469,18 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     </div>
     <div className="relative isolate min-h-0 flex-1">
       <LeafDrift busy={!!busy && active} />
-    <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto px-6 pb-5">
+    <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto px-6 pb-5">
       <div className="mx-auto max-w-[68ch] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
         {!rows.length && <p className="py-8 text-[13px] text-text-2">{handle.connected || !liveId ? 'No messages yet.' : 'Connecting to this chat…'}</p>}
-        {blocks.map((row) => {
-          if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy} />;
+        {blocks.map((row, index) => {
+          if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy} enter={index >= blocks.length - 6} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.mine) previousUser = row.text;
           const retryText = previousUser;
-          return <Settle key={row.key} className={`group/reply relative ${row.mine && row !== rows[0] ? 'mt-10 mb-6' : 'my-6'}`}>
+          return <Settle key={row.key} enter={enteringMessages.has(row.key)} className={`group/reply relative ${row.mine && row !== rows[0] ? 'mt-10 mb-6' : 'my-6'}`}>
             <div aria-live={row.mine ? undefined : 'off'} className={row.mine ? '-ml-[14px] w-fit max-w-[calc(100%+14px)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
               <span className="sr-only">{row.mine ? 'You: ' : 'Assistant: '}</span>
-              {row.mine ? row.text : <Grow streaming={!!row.streaming}><Markdown text={row.text} streaming={row.streaming} /></Grow>}
+              {row.mine ? row.text : <Grow><Markdown text={row.text} streaming={row.streaming} /></Grow>}
             </div>
             {!row.mine && !row.streaming && <ChatActions text={row.text} onQuote={liveId ? quote : undefined}
               onRetry={liveId && retryText !== undefined ? () => handle.send(retryText) : undefined} onOpenTree={onOpenTree} />}

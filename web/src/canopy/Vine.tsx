@@ -1,6 +1,6 @@
-import { useId, useMemo } from 'react';
-import { motion, useReducedMotion, type MotionValue } from 'motion/react';
-import { leafSpring } from '../ui/motion';
+import { useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { animate, motion, useMotionValue } from 'motion/react';
+import { leafEase, leafSpring, useReducedMotionLive } from '../ui/motion';
 
 // The vine beside a tool run: a tapered stem with a seeded wobble, a leaf on a short petiole at each
 // step, curling tendrils between some steps and a bud at the growing tip. SVG only; growth is a
@@ -74,8 +74,36 @@ function tendrilPath(x: number, y: number, side: 1 | -1, size: number): string {
   return parts.join(' ');
 }
 
-export function Vine({ layout, seed, busy, progress }: { layout: VineLayout; seed: number; busy: boolean; progress: MotionValue<number> }) {
-  const reduced = useReducedMotion();
+export function Vine({ layout, seed, busy }: { layout: VineLayout; seed: number; busy: boolean }) {
+  const reduced = useReducedMotionLive();
+  const drawn = useMotionValue(reduced ? layout.height + 30 : 0);
+  const pending = useRef(layout.height + 30);
+  const growth = useRef<ReturnType<typeof animate> | null>(null);
+  useLayoutEffect(() => {
+    pending.current = layout.height + 30;
+    if (reduced) {
+      growth.current?.stop();
+      growth.current = null;
+      drawn.set(pending.current);
+      return;
+    }
+    // Coalesce arriving steps into the next segment without restarting the current one.
+    const grow = () => {
+      const target = pending.current;
+      growth.current = animate(drawn, target, {
+        ...leafSpring,
+        onComplete: () => {
+          growth.current = null;
+          if (pending.current !== target) grow();
+        },
+      });
+    };
+    if (!growth.current && drawn.get() !== pending.current) grow();
+  }, [layout.height, reduced, drawn]);
+  useLayoutEffect(() => () => {
+    growth.current?.stop();
+    growth.current = null;
+  }, []);
   const id = useId();
   const points = useMemo(() => stemPoints(layout, seed), [layout, seed]);
   const outline = useMemo(() => taperedOutline(points, layout.height), [points, layout.height]);
@@ -95,14 +123,14 @@ export function Vine({ layout, seed, busy, progress }: { layout: VineLayout; see
         <stop offset="1" stopColor={FRESH} stopOpacity={0.56} />
       </linearGradient>
       <mask id={`${id}-grow`} maskUnits="userSpaceOnUse" x={-10} y={-10} width={40} height={layout.height + 30}>
-        <motion.rect x={-10} y={-10} width={40} height={layout.height + 30} fill="#fff" style={{ scaleY: progress, originX: 0, originY: 0, transformBox: 'fill-box' }} />
+        <motion.rect x={-10} y={-10} width={40} height={1} fill="#fff" style={{ scaleY: drawn, originX: 0, originY: 0, transformBox: 'fill-box' }} />
       </mask>
     </defs>
     <g mask={`url(#${id}-grow)`}>
       <path d={outline} fill={`url(#${id}-stem)`} />
       <path d={centre} fill="none" stroke={SHADE} strokeWidth={0.5} strokeLinecap="round" opacity={0.32} />
       {tendrils.map(tendril => <motion.path key={tendril.key} d={tendril.d} fill="none" stroke={FRESH} strokeWidth={0.75} strokeLinecap="round" opacity={0.6}
-        initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={reduced ? { duration: 0 } : { duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: 0.5 }} />)}
+        initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={reduced ? { duration: 0 } : { duration: 0.8, ease: leafEase }} />)}
       {busy && <motion.path d={`M${STEM_X} ${tip - 4} C${STEM_X + 2.6} ${tip - 1.5} ${STEM_X + 1.6} ${tip + 3.5} ${STEM_X} ${tip + 5} C${STEM_X - 1.6} ${tip + 3.5} ${STEM_X - 2.6} ${tip - 1.5} ${STEM_X} ${tip - 4}Z`}
         fill={NEW} animate={reduced ? { opacity: 0.85 } : { opacity: [0.6, 0.95, 0.6] }} transition={reduced ? { duration: 0 } : { duration: 2.8, ease: 'easeInOut', repeat: Infinity }} />}
     </g>
@@ -115,7 +143,7 @@ const MIDRIB = 'M1 12Q12 10.2 22.4 10.3';
 const VEINS = 'M6.5 10.6Q9.5 6.6 13 4.4M11.5 9.9Q15 6.4 18.5 5.6M8 12.8Q11 15.6 14.5 16.2';
 
 export function VineLeaf({ index, running = false, failed = false }: { index: number; running?: boolean; failed?: boolean }) {
-  const reduced = useReducedMotion();
+  const reduced = useReducedMotionLive();
   const id = useId();
   const left = index % 2 === 0;
   const size = 8 + (index * 7) % 5;
@@ -126,14 +154,13 @@ export function VineLeaf({ index, running = false, failed = false }: { index: nu
   const tipColor = failed ? 'color-mix(in srgb, var(--stale) 70%, #fff)' : running ? 'color-mix(in srgb, var(--done) 45%, #e4f3c8)' : FRESH;
   const sway = running && !reduced;
   // The leaf box sits with its base at the stem; it is mirrored on the left side.
-  return <span aria-hidden data-vine-node className="pointer-events-none absolute -left-[12px] top-1/2 h-0 w-0">
+  return <motion.span aria-hidden data-vine-node className="pointer-events-none absolute -left-[12px] top-1/2 h-0 w-0"
+    animate={{ rotate: sway ? [0, 3, 0, -3, 0] : 0 }} transition={reduced ? { duration: 0 } : sway ? { duration: 6, ease: 'easeInOut', repeat: Infinity } : leafSpring}>
     <motion.svg data-vine-leaf width={size + 3} height={size} viewBox="-3 0 27 24" focusable="false" className="absolute"
       style={{ left: left ? -(size + 3) : 0, top: -size / 2, originX: left ? 1 : 0, originY: 0.5, scaleX: left ? -1 : 1 }}
-      initial={reduced ? false : { scale: 0.15, rotate: fold, opacity: 0 }}
-      animate={{ opacity: failed ? 0.95 : running ? 0.92 : 0.8, scale: 1, rotate: sway ? [rest - 4, rest + 4, rest - 4] : rest }}
-      transition={reduced ? { duration: 0 } : sway
-        ? { scale: { ...leafSpring, delay: 0.45 }, opacity: { duration: 0.3, delay: 0.45 }, rotate: { duration: 3.4, ease: 'easeInOut', repeat: Infinity } }
-        : { ...leafSpring, delay: 0.3 + Math.min(index, 6) * 0.08, opacity: { duration: 0.3, delay: 0.3 + Math.min(index, 6) * 0.08 } }}>
+      initial={reduced || !running ? false : { scale: 0.15, rotate: fold, opacity: 0 }}
+      animate={{ opacity: failed ? 0.95 : running ? 0.92 : 0.8, scale: 1, rotate: rest }}
+      transition={reduced ? { duration: 0 } : { ...leafSpring, delay: 0.3 + Math.min(index, 6) * 0.08, opacity: { duration: 0.45, ease: leafEase, delay: 0.3 + Math.min(index, 6) * 0.08 } }}>
       <defs>
         <linearGradient id={`${id}-blade`} gradientUnits="userSpaceOnUse" x1={0} y1={12} x2={24} y2={10}>
           <stop offset="0" stopColor={base} />
@@ -146,5 +173,5 @@ export function VineLeaf({ index, running = false, failed = false }: { index: nu
       <path d={VEINS} fill="none" stroke={SHADE} strokeWidth={0.5} strokeLinecap="round" opacity={0.28} />
     </motion.svg>
     <span className="absolute -left-[1.5px] -top-[1.5px] h-[3px] w-[3px] rounded-full" style={{ background: base, opacity: 0.8 }} />
-  </span>;
+  </motion.span>;
 }

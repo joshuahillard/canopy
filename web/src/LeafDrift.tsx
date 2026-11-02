@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { leafEase } from './ui/motion';
+import { AnimatePresence, motion } from 'motion/react';
+import { leafEase, useReducedMotionLive } from './ui/motion';
 
 const colors = ['var(--accent-fill)', 'var(--accent-text)', 'var(--done)'];
 const leaves = [
@@ -10,8 +10,7 @@ const leaves = [
 
 // Ambient: five small, faint leaves. It should read as weather, not as a scene.
 export function LeafDrift({ busy }: { busy: boolean }) {
-  const reduced = useReducedMotion();
-  const [motionReduced, setMotionReduced] = useState(reduced);
+  const reduced = useReducedMotionLive();
   const [visible, setVisible] = useState(() => !document.hidden);
   const [drifters] = useState(() => Array.from({ length: 5 }, (_, i) => ({
     ...leaves[i % leaves.length],
@@ -26,26 +25,21 @@ export function LeafDrift({ busy }: { busy: boolean }) {
   })));
   useEffect(() => {
     const update = () => setVisible(!document.hidden);
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const updateMotion = () => setMotionReduced(preference.matches);
-    updateMotion();
     document.addEventListener('visibilitychange', update);
-    preference.addEventListener('change', updateMotion);
     return () => {
       document.removeEventListener('visibilitychange', update);
-      preference.removeEventListener('change', updateMotion);
     };
   }, []);
-  if (motionReduced) return null;
+  if (reduced) return null;
   return <div aria-hidden="true" data-leaf-drift className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
     <AnimatePresence>
-      {busy && visible && <motion.div key="drift" className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 1.2, ease: leafEase }}>
+      {busy && visible && <motion.div key="drift" className="absolute inset-0" exit={{ opacity: 0 }} transition={{ duration: 1, ease: leafEase }}>
         {drifters.map((leaf, i) => <motion.div key={i} data-drifting-leaf className="absolute left-0 w-full" style={{ top: `${leaf.top}%` }}
           initial={{ x: '-6%', opacity: 0 }} animate={{ x: ['-6%', '106%'], opacity: [0, leaf.opacity, leaf.opacity, 0] }}
-          transition={{ duration: leaf.duration, delay: leaf.delay, repeat: Infinity, ease: 'linear', opacity: { duration: leaf.duration, delay: leaf.delay, repeat: Infinity, times: [0, 0.12, 0.86, 1], ease: leafEase } }}>
+          transition={{ duration: leaf.duration, delay: leaf.delay, repeat: Infinity, ease: 'easeInOut', opacity: { duration: leaf.duration, delay: leaf.delay, repeat: Infinity, times: [0, 1 / leaf.duration, 1 - 1 / leaf.duration, 1], ease: ['easeInOut', 'linear', 'easeInOut'] } }}>
           <motion.div style={{ width: leaf.size, height: leaf.size }}
-            animate={{ y: [0, leaf.bob * 0.7, leaf.bob, leaf.bob * 0.7, 0, -leaf.bob * 0.7, -leaf.bob, -leaf.bob * 0.7, 0], rotate: [leaf.rotation, leaf.rotation + 90, leaf.rotation + 180] }}
-            transition={{ duration: leaf.duration, delay: leaf.delay, repeat: Infinity, ease: 'linear' }}>
+            animate={{ y: [0, leaf.bob, 0, -leaf.bob, 0], rotate: [leaf.rotation, leaf.rotation + 35, leaf.rotation, leaf.rotation - 35, leaf.rotation] }}
+            transition={{ duration: leaf.duration, delay: leaf.delay, repeat: Infinity, ease: 'easeInOut' }}>
             <svg width={leaf.size} height={leaf.size} viewBox={leaf.viewBox} focusable="false"><path d={leaf.path} fill={leaf.color} /></svg>
           </motion.div>
         </motion.div>)}
