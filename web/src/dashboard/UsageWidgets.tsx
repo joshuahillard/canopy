@@ -181,7 +181,7 @@ function RepoDay({ day, repos, onClose }: { day: string; repos: RepoGraph[]; onC
         <button type="button" className="dg-link" onClick={onClose}>Close</button>
       </div>
       {commits && commits.length > 0 && (
-        <ol className="dg-commits">
+        <ol className="dg-commits" tabIndex={0} aria-label={`Commits on ${prettyDay(day)}`}>
           {commits.map(c => (
             <li key={`${c.repo}-${c.hash}`} className="dg-commit">
               <span className="dg-commit-time">{c.time}</span>
@@ -200,6 +200,11 @@ export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; 
   const [all, setAll] = useState(false);
   const [picked, setPicked] = useState<{ day: string; path: string | null } | null>(null);
   const pick = (path: string | null) => (day: string) => setPicked(p => (p?.day === day && p.path === path ? null : { day, path }));
+  // Closing returns focus to the graph that opened the list.
+  const close = (path: string | null) => {
+    setPicked(null);
+    requestAnimationFrame(() => document.querySelector<SVGElement>(`[data-repo-row="${CSS.escape(path ?? 'all')}"] .dg-bg-svg`)?.focus());
+  };
   const list = repos?.repos.filter(r => r.total > 0) ?? [];
   const combined = useMemo(() => {
     const out: Record<string, number> = {};
@@ -213,16 +218,16 @@ export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; 
     <Panel id="dg-repos" title="Commits per repo" meta={repos ? `${commits(total)} across ${list.length} repo${list.length === 1 ? '' : 's'}, past year` : undefined}>
       {!repos ? <p className="hm-empty">Reading git history...</p> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
         <div className="dg-repo-list">
-          <div className="dg-repo-row">
+          <div className="dg-repo-row" data-repo-row="all">
             <div className="dg-repo-name"><b>All repos</b><span>{commits(total)}</span></div>
             <BlockGraph values={combined} end={dayKey(now)} format={commits} label="Commits per day across all repos. Press Enter or click a day for its commits." compact onSelect={pick(null)} />
           </div>
-          {picked?.path === null && <RepoDay day={picked.day} repos={list} onClose={() => setPicked(null)} />}
+          {picked?.path === null && <RepoDay day={picked.day} repos={list} onClose={() => close(null)} />}
           {shown.map(r => (
-            <div key={r.path} className="dg-repo-row">
+            <div key={r.path} className="dg-repo-row" data-repo-row={r.path}>
               <div className="dg-repo-name" title={r.path}><b>{r.name}</b><span>{commits(r.total)}</span></div>
               <BlockGraph values={r.days} end={dayKey(now)} format={commits} label={`Commits per day in ${r.name}. Press Enter or click a day for its commits.`} compact onSelect={pick(r.path)} />
-              {picked?.path === r.path && <div className="dg-repo-day"><RepoDay day={picked.day} repos={[r]} onClose={() => setPicked(null)} /></div>}
+              {picked?.path === r.path && <div className="dg-repo-day"><RepoDay day={picked.day} repos={[r]} onClose={() => close(r.path)} /></div>}
             </div>
           ))}
           {list.length > 4 && (
