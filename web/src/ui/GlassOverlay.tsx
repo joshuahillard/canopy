@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { ReactNode } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
@@ -13,6 +13,18 @@ export interface GlassOverlayProps {
 }
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+/** Keeps Tab and Shift+Tab inside a modal: from either end, or from outside it, focus wraps to the other end. */
+export function trapTab(e: KeyboardEvent | ReactKeyboardEvent, box: HTMLElement) {
+  if (e.key !== 'Tab') return;
+  const els = Array.from(box.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.getClientRects().length > 0);
+  if (els.length === 0) { e.preventDefault(); return; }
+  const first = els[0];
+  const last = els[els.length - 1];
+  const active = document.activeElement;
+  if (e.shiftKey && (active === first || active === box || !box.contains(active))) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && (active === last || !box.contains(active))) { e.preventDefault(); first.focus(); }
+}
 
 export function GlassOverlay({ open, onClose, className = '', children, labelledBy, label }: GlassOverlayProps) {
   const still = useReducedMotion();
@@ -29,14 +41,7 @@ export function GlassOverlay({ open, onClose, className = '', children, labelled
     const raf = requestAnimationFrame(() => { const d = dialog.current; if (d && !d.contains(document.activeElement)) d.querySelector<HTMLElement>(FOCUSABLE)?.focus(); });
     const h = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { close.current(); return; }
-      if (e.key !== 'Tab' || !dialog.current) return;
-      const els = Array.from(dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-      if (els.length === 0) { e.preventDefault(); return; }
-      const first = els[0];
-      const last = els[els.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || !dialog.current.contains(active))) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && (active === last || !dialog.current.contains(active))) { e.preventDefault(); first.focus(); }
+      if (dialog.current) trapTab(e, dialog.current);
     };
     window.addEventListener('keydown', h);
     return () => {

@@ -58,7 +58,7 @@ export function useFileMentions(text: string, setText: (t: string) => void, text
           className={`flex cursor-pointer items-center gap-2 rounded-[6px] px-2.5 py-1.5 ${i === idx ? 'bg-hover' : ''}`}>
           <FileText size={13} aria-hidden className="shrink-0 text-text-3" />
           <span className="shrink-0 text-[13px] text-text">{f.slice(slash + 1)}</span>
-          <span className="aw-path-start min-w-0 text-[12px] text-text-3"><bdi>{slash > 0 ? f.slice(0, slash) : ''}</bdi></span>
+          <span className="aw-path-start min-w-0 text-[12px] text-text-2"><bdi>{slash > 0 ? f.slice(0, slash) : ''}</bdi></span>
         </li>;
       })}
     </ul>

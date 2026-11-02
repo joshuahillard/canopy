@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { motion, useReducedMotion } from 'motion/react';
 import { Chat } from './Chat';
@@ -418,14 +418,15 @@ function App() {
     if (!geom.listDrawer) setListDrawerOpen(false);
   }, [geom.listDrawer]);
 
-  useEffect(() => {
-    if (!showPanel || !panelOverlay) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[role="dialog"],[aria-modal="true"]')) setPanelOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [showPanel, panelOverlay]);
+  // The overlay sheet is modal: the rest of the shell goes inert while it is open. Regions already inert stay as React set them.
+  const shellRef = useRef<HTMLDivElement>(null);
+  const sheetOpen = showPanel && panelOverlay;
+  useLayoutEffect(() => {
+    if (!sheetOpen || !shellRef.current) return;
+    const rest = Array.from(shellRef.current.children).filter((el) => !el.matches('.aw-panel, .aw-panel-scrim') && !el.hasAttribute('inert'));
+    rest.forEach((el) => el.setAttribute('inert', ''));
+    return () => rest.forEach((el) => el.removeAttribute('inert'));
+  }, [sheetOpen]);
 
   useEffect(() => {
     if (!listDrawerOpen) return;
@@ -464,7 +465,7 @@ function App() {
     geom.listDrawer ? 'is-list-drawer' : '',
     listDrawerOpen ? 'is-list-drawer-open' : '',
     panelOverlay ? 'is-panel-overlay' : '',
-    showPanel && panelOverlay ? 'is-panel-overlay-open' : '',
+    sheetOpen ? 'is-panel-overlay-open' : '',
   ].filter(Boolean).join(' ');
 
   if (forceSetup || (machines.loaded && !machines.setupDone && !navigator.webdriver)) {
@@ -473,6 +474,7 @@ function App() {
 
   return (
     <div
+      ref={shellRef}
       className={shellCls}
       style={{
         gridTemplateColumns: `${navW}px ${listW}px minmax(${centerMin}px, 1fr) ${panelGrid}`,
@@ -499,8 +501,8 @@ function App() {
       {listDrawerOpen && (
         <button type="button" className="aw-drawer-scrim" aria-label="Close chat list" onClick={() => setListDrawerOpen(false)} />
       )}
-      {showPanel && panelOverlay && (
-        <button type="button" className="aw-drawer-scrim aw-panel-scrim" aria-label="Close Canopy panel" onClick={() => setPanelOpen(false)} />
+      {sheetOpen && (
+        <button type="button" tabIndex={-1} className="aw-drawer-scrim aw-panel-scrim" aria-label="Close Canopy panel" onClick={() => setPanelOpen(false)} />
       )}
       <div className="aw-center">
         <ReopenRail layout={layout} onChange={setLayout} geom={geom} />
@@ -543,13 +545,13 @@ function App() {
         animate={{ width: showPanel ? geom.panelW : 0 }}
         transition={reduce || dragging ? { duration: 0 } : leafSpring}>
         <div className="aw-panel-inner">
-          <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />
+          <RightPanel session={session} open={showPanel} modal={panelOverlay} onClose={() => setPanelOpen(false)} />
         </div>
       </motion.div>
       <KeyboardHelp bindings={settings.bindings} />
       {!MOCK && <ReconnectBanner connected={connected} />}
       {!MOCK && <Tour />}
-      {!MOCK && <BudgetWatch />}
+      {!MOCK && <BudgetWatch state={state} />}
       {!MOCK && <AwayDigest state={state} live={live} />}
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />

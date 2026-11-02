@@ -1,7 +1,9 @@
-import { memo, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
-import { HostActivityChart, type HomeBucket } from './Charts';
+import type { HomeBucket } from './Charts';
+// recharts loads in its own chunk so the dashboard paints before the charts arrive.
+const HostActivityChart = lazy(() => import('./Charts').then((m) => ({ default: m.HostActivityChart })));
 import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
 import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS, isWorking } from './numbers';
 import { homeCss } from './components/homeStyles';
@@ -17,10 +19,12 @@ import { dailySeries, inRange, modelRows, periodChange, RANGE_LABEL, totals, typ
 import { Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
+import { ChartBoundary } from './dashboard/ChartBoundary';
 import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidgets';
 import { moreCss } from './dashboard/moreCss';
 import { CacheWidget, ToolsWidget } from './dashboard/ToolWidgets';
 import { toolCss } from './dashboard/toolCss';
+import { skeletonCss } from './dashboard/skeletonCss';
 import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
@@ -139,6 +143,8 @@ function Section({ id, title, meta, children }: { id: string; title: string; met
 
 export function Home(props: HomeProps) {
   const { state, now, onOpen } = props;
+  // Widgets work in whole minutes, so the one-second clock does not recompute every chart.
+  const minute = Math.floor(now / 60_000) * 60_000;
   const dash = useDashboardLayout();
   const usage = useUsage();
   const repos = useRepos();
@@ -162,7 +168,10 @@ export function Home(props: HomeProps) {
 
   const act = m?.activity;
   useMachines();
-  const hosts = hostNames();
+  const configured = hostNames();
+  // Before the machine config loads, or when /api/setup is missing, draw the hosts the activity data names.
+  const seen = useMemo(() => [...new Set((act ?? []).flatMap((b) => Object.keys(b.byHost ?? {})))].sort(), [act]);
+  const hosts = configured.length ? configured : seen;
   const data: HomeBucket[] = useMemo(
     () => (act ?? []).map((b) => Object.assign({ t: b.t }, ...hosts.map(h => ({ [h]: b.byHost?.[h] ?? 0 })))), [act, hosts]);
   const online = hosts.filter((h) => data.slice(-15).some((b) => b[h] > 0));
@@ -181,7 +190,7 @@ export function Home(props: HomeProps) {
     return merged.filter(r => !r.archived && !archived.has(r.key) && !deleted.has(r.key)
       && isWorking({ status: r.status, last_seen: new Date(r.last).toISOString(), updated: r.live?.updated, started: r.live?.updated }, now)).length;
   }, [merged, now]);
-  const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, 5);
+  const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, dash.items.find((i) => i.id === 'recent')?.tall ? 10 : 5);
   // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
   const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
   const resolveChat = useCallback((id: string) => {
@@ -216,10 +225,11 @@ export function Home(props: HomeProps) {
   const overBudget = budget != null && todayCost != null && todayCost > budget;
   /** "Up 12% from the previous 30 days" for a range, against the same-length period before it. */
   const change = (r: UsageRange, metric: 'cost' | 'tokens', current: number | null) =>
-    usage && current != null ? periodChange(usage.days, r, now, metric) : null;
+    usage && !usage.scanning && current != null ? periodChange(usage.days, r, now, metric) : null;
 
   const renderWidget = (id: WidgetId, index: number) => {
     const item = dash.items.find((i) => i.id === id)!;
+    const tall = Boolean(item.tall);
     const wrap = (body: ReactNode) => (
       <DashboardWidget
         key={id}
@@ -230,6 +240,7 @@ export function Home(props: HomeProps) {
         canRange={Boolean(WIDGET_RANGES[id])}
         onSize={(s) => dash.setSize(id, s)}
         onHide={() => dash.hide(id)}
+        onTall={(tall) => dash.setTall(id, tall)}
         onRange={(r) => dash.setRange(id, r)}
         onDrop={dash.dropOn}
         onMoveKey={(wid, d) => dash.moveByKey(wid as WidgetId, d)}
@@ -280,7 +291,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${RANGE_LABEL[r].toLowerCase()}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} title={HOME_USAGE_BASIS}
             context={statusText && r === 'today' ? statusText : u ? change(r, 'tokens', val) ?? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
-            extra={byModel && count > 0 && <div style={{ maxHeight: 64, overflowY: 'auto' }}><TokenBar byModel={byModel} /></div>} />,
+            extra={byModel && count > 0 && <TokenBar byModel={byModel} />} />,
         );
       }
       case 'stats':
@@ -299,7 +310,7 @@ export function Home(props: HomeProps) {
               {hosts.map((host, i) => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${i ? 'dashed' : 'solid'} ${hostColor(host)}` }} />{host} ({i ? 'dashed' : 'solid'}){statusText || data.some(b => b[host] > 0) ? '' : ': No activity'}</span>)}
             </span>
           }>
-            {data.length ? <ActivityChart data={data} hosts={hosts} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
+            {data.length ? <ChartBoundary height={160}><Suspense fallback={<div style={{ height: 160 }} />}><ActivityChart data={data} hosts={hosts} /></Suspense></ChartBoundary> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
           </Section>,
         );
       case 'recent':
@@ -311,7 +322,7 @@ export function Home(props: HomeProps) {
                 : <p className="hm-empty">{statusText ?? 'No chats need attention'}</p>}</div>
             </Section>
             <Section id="hm-recent" title="Recent chats">
-              <div style={{ height: 260, overflowY: 'auto' }}>{recent.length
+              <div style={{ height: tall ? 520 : 260, overflowY: 'auto' }}>{recent.length
                 ? <RecentChats chats={recent} now={now} onOpen={onOpen} />
                 : <p className="hm-empty">{statusText ?? 'No chats yet'}</p>}</div>
             </Section>
@@ -324,31 +335,31 @@ export function Home(props: HomeProps) {
           </Section>,
         );
       case 'liveStrip':
-        return wrap(<LiveStripWidget activity={act} now={now} />);
+        return wrap(<LiveStripWidget activity={act} now={minute} />);
       case 'usageGraph':
-        return wrap(<UsageGraphWidget usage={usage} now={now} resolve={resolveChat} onOpen={onOpen} />);
+        return wrap(<UsageGraphWidget usage={usage} now={minute} resolve={resolveChat} onOpen={onOpen} />);
       case 'repoGraphs':
-        return wrap(<RepoGraphsWidget repos={repos} now={now} />);
+        return wrap(<RepoGraphsWidget repos={repos} now={minute} tall={tall} />);
       case 'costByDay':
-        return wrap(<CostByDayWidget usage={usage} now={now} range={rangeOf(id)} budget={budget} onBudget={setBudget} />);
+        return wrap(<CostByDayWidget usage={usage} now={minute} range={rangeOf(id)} budget={budget} onBudget={setBudget} />);
       case 'models':
-        return wrap(<ModelsWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<ModelsWidget usage={usage} now={minute} range={rangeOf(id)} />);
       case 'agentOutcomes':
-        return wrap(<AgentsWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<AgentsWidget usage={usage} now={minute} range={rangeOf(id)} />);
       case 'folders':
-        return wrap(<FoldersWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<FoldersWidget usage={usage} now={minute} range={rangeOf(id)} tall={tall} />);
       case 'month':
-        return wrap(<MonthWidget usage={usage} now={now} budget={budget} />);
+        return wrap(<MonthWidget usage={usage} now={minute} budget={budget} />);
       case 'topChats':
-        return wrap(<TopChatsWidget usage={usage} now={now} range={rangeOf(id)} resolve={resolveChat} onOpen={onOpen} />);
+        return wrap(<TopChatsWidget usage={usage} now={minute} range={rangeOf(id)} resolve={resolveChat} onOpen={onOpen} tall={tall} />);
       case 'hours':
-        return wrap(<HoursWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<HoursWidget usage={usage} now={minute} range={rangeOf(id)} />);
       case 'tools':
-        return wrap(<ToolsWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<ToolsWidget usage={usage} now={minute} range={rangeOf(id)} tall={tall} />);
       case 'cache':
-        return wrap(<CacheWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<CacheWidget usage={usage} now={minute} range={rangeOf(id)} />);
       case 'agentTime':
-        return wrap(<AgentTimeWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<AgentTimeWidget usage={usage} now={minute} range={rangeOf(id)} />);
       default:
         return null;
     }
@@ -382,7 +393,7 @@ export function Home(props: HomeProps) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <style>{homeCss + dashCss + moreCss + toolCss}</style>
+      <style>{homeCss + dashCss + moreCss + toolCss + skeletonCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{dash.announce}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0, workingChats)} subtitle={date} actions={headerActions} />

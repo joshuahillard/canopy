@@ -26,13 +26,11 @@ const petals = [0, 72, 144, 216, 288];
  * shell remembers the choice. Reads in one pass: what the shapes are, then what the colours mean.
  */
 export function Legend({ open, onToggle }: { open: boolean; onToggle: () => void }) {
-  return <div className="shrink-0 border-t border-border px-2 py-1">
-    <ul id="canopy-key" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-4 text-text-3">
-      <li>
-        <button type="button" aria-expanded={open} aria-controls="canopy-key" className={`${smallButton} h-6 gap-0.5 pl-1 pr-1.5 text-[12px] font-medium`} onClick={onToggle}>
-          <ChevronRight size={14} aria-hidden="true" className={`transition-transform duration-[var(--dur-fast)] motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />Key
-        </button>
-      </li>
+  return <div className="flex shrink-0 items-start gap-x-3 border-t border-border px-2 py-1 text-[12px] leading-4 text-text-3">
+    <button type="button" aria-expanded={open} aria-controls="canopy-key" className={`${smallButton} h-6 shrink-0 gap-0.5 pl-1 pr-1.5 text-[12px] font-medium`} onClick={onToggle}>
+      <ChevronRight size={14} aria-hidden="true" className={`transition-transform duration-[var(--dur-fast)] motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />Key
+    </button>
+    <ul id="canopy-key" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 py-1">
       {open ? <>
         <Item swatch={<path d="M2 10C6 8 10 5 14 2" stroke="var(--text-2)" strokeWidth="2.5" fill="none" strokeLinecap="round" />}>Branch: a worker</Item>
         <Item swatch={<><path d="M1 9H7" stroke="var(--text-3)" strokeWidth="2" strokeLinecap="round" /><path d="M1 4H15" stroke="var(--text-2)" strokeWidth="2" strokeLinecap="round" /></>}>Length: time</Item>

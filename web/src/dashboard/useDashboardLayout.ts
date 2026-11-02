@@ -100,6 +100,10 @@ export function useDashboardLayout() {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, size } : i)));
   }, []);
 
+  const setTall = useCallback((id: WidgetId, tall: boolean) => {
+    setItems((p) => p.map((i) => (i.id === id ? { ...i, tall } : i)));
+  }, []);
+
   const hide = useCallback((id: WidgetId) => {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, hidden: true } : i)));
   }, []);
@@ -170,6 +174,7 @@ export function useDashboardLayout() {
     show,
     setRange,
     setAllRanges,
+    setTall,
     commonRange,
     reorder,
     dropOn,

@@ -33,6 +33,7 @@ export function LayoutPicker({ names, active, custom, editing, onPick, onSaveAs,
       setCopied('Copied');
       timer.current = setTimeout(() => setCopied(null), 2000);
     } catch {
+      setCopied(null);
       setShown(text);
     }
   };

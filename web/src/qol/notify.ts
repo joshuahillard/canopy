@@ -8,6 +8,8 @@ export interface NotifyPrefs {
   onFinished: boolean;
   onAgent: boolean;
   onBudget: boolean;
+  /** Warn when one chat spends more than this many dollars in ten minutes; 0 turns it off. */
+  runawayUsd: number;
   onlyHidden: boolean;
   quiet: boolean;
   quietFrom: string;
@@ -15,7 +17,7 @@ export interface NotifyPrefs {
 }
 
 export const DEFAULT_NOTIFY: NotifyPrefs = {
-  desktop: false, onWaiting: true, onFinished: true, onAgent: false, onBudget: true, onlyHidden: true, quiet: false, quietFrom: '22:00', quietTo: '07:00',
+  desktop: false, onWaiting: true, onFinished: true, onAgent: false, onBudget: true, runawayUsd: 5, onlyHidden: true, quiet: false, quietFrom: '22:00', quietTo: '07:00',
 };
 
 const KEY = 'canopy.notify';

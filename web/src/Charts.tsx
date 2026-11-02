@@ -14,11 +14,11 @@ function Empty({ height }: { height?: number }) {
 
 const TICK = { fill: 'var(--color-text-3)', fontSize: 11 };
 const TOOLTIP = {
-  background: 'rgba(24,24,27,0.72)',
-  backdropFilter: 'blur(12px) saturate(140%)',
+  background: 'var(--overlay)',
+  backdropFilter: 'var(--overlay-filter)',
   border: '1px solid var(--color-border)',
   borderRadius: 8,
-  boxShadow: '0 8px 24px rgba(0,0,0,0.24)',
+  boxShadow: 'var(--overlay-shadow)',
   fontSize: 11,
   padding: '4px 8px',
 };
