@@ -44,3 +44,8 @@ READY 7053617 Dashboard slice 1: usage and repo block graphs, cost and budget, p
 3. Drill-down: clicking a day in the usage graph shows that day's models, folders and chats.
 4. Verify on 8792 at three widths; Grok and Codex review; persona complainers after this slice.
 5. READY line and push.
+
+### Slice 3 plan (00:50)
+1. Server: per-day tool calls and errors by tool name, and cache reads with dollars saved per model.
+2. UI: tools-used tile, cache savings tile, an Add widget gallery grouped by kind with one-line descriptions, CSV export of daily usage.
+3. Verify at three widths, review with Grok and Codex, READY and push.
