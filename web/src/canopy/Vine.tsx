@@ -10,10 +10,11 @@ import { usePageVisible } from '../LeafDrift';
 export const STEM_X = 8;
 export type VineLayout = { top: number; height: number; nodes: number[] };
 
-const DEEP = 'color-mix(in srgb, var(--done) 72%, #1d3a2a)';
+// Shades mix toward the page or the text colour, so the vine keeps its contrast in both themes.
+const DEEP = 'color-mix(in srgb, var(--done) 72%, var(--bg))';
 const FRESH = 'color-mix(in srgb, var(--done) 70%, var(--stream))';
-const NEW = 'color-mix(in srgb, var(--done) 60%, #cde9b0)';
-const SHADE = 'color-mix(in srgb, var(--done) 60%, #000)';
+const NEW = 'color-mix(in srgb, var(--done) 60%, var(--text))';
+const SHADE = 'color-mix(in srgb, var(--done) 60%, var(--bg))';
 
 // Small deterministic hash so wobble and tendril placement stay put across renders.
 export function seedOf(text: string): number {
@@ -154,7 +155,7 @@ export function VineLeaf({ index, running = false, failed = false }: { index: nu
   const rest = -38;
   const fold = -100;
   const base = failed ? 'var(--stale)' : running ? NEW : DEEP;
-  const tipColor = failed ? 'color-mix(in srgb, var(--stale) 70%, #fff)' : running ? 'color-mix(in srgb, var(--done) 45%, #e4f3c8)' : FRESH;
+  const tipColor = failed ? 'color-mix(in srgb, var(--stale) 70%, var(--text))' : running ? 'color-mix(in srgb, var(--done) 50%, var(--text))' : FRESH;
   const sway = running && !reduced && visible;
   // The leaf box sits with its base at the stem; it is mirrored on the left side.
   return <motion.span aria-hidden data-vine-node className="pointer-events-none absolute -left-[12px] top-1/2 h-0 w-0"

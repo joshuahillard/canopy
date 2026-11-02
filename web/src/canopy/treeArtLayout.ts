@@ -13,8 +13,6 @@ export interface LayoutOptions {
   width: number;
   viewHeight: number;
   measure: Measure;
-  /** Screen areas (world coordinates at the initial view) nothing may sit under: zoom controls, minimap. */
-  reserved?: Rect[];
 }
 
 export interface LabelLayout {
@@ -72,6 +70,8 @@ const LABEL_GAP = 10;
 const LEAF_CAP = 600;
 const MIN_LEN = 36;
 const MIN_LEN_KID = 22;
+/** Two labels on opposite sides of the trunk may share a row only when this much space separates them. */
+export const CROSS_GAP = 72;
 
 /** Greedy word wrap that never drops text: a word wider than the column breaks by character. */
 export function wrapText(text: string, maxW: number, px: number, measure: Measure): string[] {
@@ -92,10 +92,15 @@ export function wrapText(text: string, maxW: number, px: number, measure: Measur
   return lines.length ? lines : [''];
 }
 
+/** One phrasing wherever a worker's usage is missing, with the reason for a tooltip. */
+export const USAGE_MISSING = 'Usage not reported';
+export const USAGE_MISSING_WHY = "The engine's hooks did not send a model or token count.";
+
+/** Model and tokens when known; the missing part says so once. */
 export function metaText(b: Branch) {
   const model = b.modelLabel === 'Model unknown' ? null : b.modelLabel;
-  if (!model && b.tokens <= 0) return 'No usage recorded';
-  return `${model ?? 'Model not recorded'} · ${b.tokens > 0 ? tokensLabel(b.tokens) : 'no token data'}`;
+  if (b.tokens > 0) return model ? `${model} · ${tokensLabel(b.tokens)}` : tokensLabel(b.tokens);
+  return model ? `${model} · ${USAGE_MISSING}` : USAGE_MISSING;
 }
 
 function labelFor(b: Branch, maxW: number, measure: Measure) {
@@ -165,18 +170,29 @@ interface Ctx {
   tree: CanopyTree;
   width: number;
   measure: Measure;
-  reserved: Rect[];
+  /** Placed labels: side, distance of the trunk-facing edge from the trunk, and vertical extent. */
+  labels: { side: 1 | -1; near: number; y: number; h: number }[];
   timeY: (t: number) => number;
   refDur: number;
   out: BranchLayout[];
   lastOrigin: number;
 }
 
-function clearReserved(ctx: Ctx, box: Rect): number {
+const nearOf = (side: 1 | -1, x: number, w: number) => side === 1 ? x : -(x + w);
+
+/**
+ * How far a label must move down so it does not share a row with a label hugging the trunk from the other side;
+ * two names a few pixels apart across the trunk read as one line.
+ */
+function clearAcross(ctx: Ctx, side: 1 | -1, x: number, y: number, w: number, h: number): number {
+  const near = nearOf(side, x, w);
   let shift = 0;
-  for (const r of ctx.reserved) {
-    const moved = { ...box, y: box.y + shift };
-    if (intersects(moved, r)) shift += r.y + r.h + 4 - moved.y;
+  for (let moved = true; moved;) {
+    moved = false;
+    for (const o of ctx.labels) {
+      if (o.side === side || near + o.near >= CROSS_GAP) continue;
+      if (y + shift < o.y + o.h + 4 && y + shift + h + 4 > o.y) { shift = o.y + o.h + 4 - y; moved = true; }
+    }
   }
   return shift;
 }
@@ -218,14 +234,16 @@ function place(ctx: Ctx, b: Branch, side: 1 | -1, inner: number, cursor: number)
       x: Math.min(lx, side === 1 ? inner : -(inner + length)) - 2, y: yo - h,
       w: Math.max(lx + label.w, side === 1 ? inner + length : -inner) - Math.min(lx, side === 1 ? inner : -(inner + length)) + 4, h: h + thick / 2 + 8,
     });
-    y0 += clearReserved(ctx, boxOf(y0));
+    const labelY = (yo: number) => yo - rise - LABEL_GAP - label.h;
+    y0 += clearAcross(ctx, side, lx, labelY(y0), label.w, label.h);
+    ctx.labels.push({ side, near: nearOf(side, lx, label.w), y: labelY(y0), h: label.h });
     const origin = { x: side * inner, y: y0 };
     const tip = { x: side * (inner + length), y: y0 - rise };
     const points = cubic(origin, { x: side * (inner + length * 0.42), y: y0 + 0.5 }, { x: side * (inner + length * 0.72), y: y0 - rise * 0.75 }, tip, 14);
     ctx.lastOrigin = y0;
     ctx.out.push({
       id: b.id, side, depth, origin, tip, points, centre: centreLine(points), outline: taperedOutline(points, thick), length, thick,
-      label: { ...label, x: lx, y: y0 - rise - LABEL_GAP - label.h, anchor }, leaves: [], box: boxOf(y0),
+      label: { ...label, x: lx, y: labelY(y0), anchor }, leaves: [], box: boxOf(y0),
     });
     return y0 + thick / 2 + 8;
   }
@@ -235,13 +253,13 @@ function place(ctx: Ctx, b: Branch, side: 1 | -1, inner: number, cursor: number)
   const parentLabel = labelFor(b, Math.max(40, outer - attach - EDGE), measure);
   const plx = side === 1 ? attach + 8 : -(attach + 8 + parentLabel.w);
   let labelTop = Math.max(cursor, ctx.timeY(b.end ?? tree.at) - parentLabel.h - LABEL_GAP);
-  labelTop += clearReserved(ctx, { x: plx - 2, y: labelTop, w: parentLabel.w + 4, h: parentLabel.h + LABEL_GAP });
+  labelTop += clearAcross(ctx, side, plx, labelTop, parentLabel.w, parentLabel.h);
+  ctx.labels.push({ side, near: nearOf(side, plx, parentLabel.w), y: labelTop, h: parentLabel.h });
   const tipY = labelTop + parentLabel.h + LABEL_GAP;
   let next = tipY + 8;
   for (const kid of kids) next = place(ctx, kid, side, attach, next);
   const bend = 14;
   let y0 = Math.max(ctx.timeY(b.start), next + bend + 6, ctx.lastOrigin + 2);
-  y0 += clearReserved(ctx, { x: side === 1 ? inner - 2 : -(attach + 2), y: y0 - bend - 4, w: attach - inner + 4, h: bend + thick / 2 + 12 });
   ctx.lastOrigin = y0;
   const origin = { x: side * inner, y: y0 };
   const elbow = { x: side * attach, y: y0 - bend };
@@ -289,7 +307,7 @@ export function layoutTree(tree: CanopyTree, opts: LayoutOptions): TreeLayout {
   const span = Math.max(1000, head - start);
   const base = Math.max(200, opts.viewHeight - 80);
   const ctx: Ctx = {
-    tree, width, measure: opts.measure, reserved: opts.reserved ?? [],
+    tree, width, measure: opts.measure, labels: [],
     timeY: t => PAD_TOP + 40 + ((head - Math.min(t, head)) / span) * base,
     refDur: Math.max(1000, ...tree.branches.map(b => (b.end ?? tree.at) - b.start)),
     out: [], lastOrigin: 0,
