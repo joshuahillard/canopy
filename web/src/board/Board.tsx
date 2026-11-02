@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ExternalLink, KanbanSquare, Plus, Search, X } from 'lucide-react';
+import { Archive, ChevronLeft, ChevronRight, ExternalLink, KanbanSquare, Plus, Search, X } from 'lucide-react';
 import type { State } from '../shared';
 import { Button } from '../ui/buttons';
 import { Menu, type MenuEntry } from '../ui/Menu';
@@ -8,6 +8,9 @@ import { useReducedMotionLive } from '../ui/motion';
 import { obsidianUrl, useVault } from '../vault/store';
 import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
 import { parseCardLinks, parseCardMeta } from './cardText';
+import { archiveCards, archivedCards, restoreArchived } from './archive';
+import { ArchivePanel } from './ArchivePanel';
+import { CardDetail } from './CardDetail';
 import { adoptIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { Column, type DropTarget } from './Column';
@@ -70,6 +73,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [grab, setGrab] = useState<{ cardId: string; origin: BoardJson } | null>(null);
   const [dropAt, setDropAt] = useState<DropTarget | null>(null);
   const [colDrop, setColDrop] = useState<ColDrop | null>(null);
@@ -109,7 +114,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   useEffect(() => {
     if (!path) { setFile(null); return; }
     let live = true;
-    setFile(null); setFileError(null); setGrab(null); setEditingId(null); dirty.current = null;
+    setFile(null); setFileError(null); setGrab(null); setEditingId(null); setDetailId(null); setArchiveOpen(false); dirty.current = null;
     const ac = new AbortController();
     getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) { base.current = f.board; setFile(f); } }, (e: Error) => { if (live) setFileError(e.message); });
     return () => { live = false; ac.abort(); };
@@ -177,7 +182,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     void flush();
   }, [flush]);
 
-  const busy = Boolean(editingId || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
+  const busy = Boolean(editingId || detailId || archiveOpen || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
   useEffect(() => {
     if (!path || !file) return;
     const ac = new AbortController();
@@ -260,6 +265,14 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   };
   const toggleCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
   const deleteCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) }));
+  const setCardText = (listId: string, cardId: string, text: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
+  const archive = (ids: string[], what: string) => { if (!board || !ids.length) return; commit(archiveCards(board, ids)); setAnnounce(`Archived ${what}.`); };
+  const archived = useMemo(() => (board ? archivedCards(board) : []), [board]);
+  const detail = useMemo(() => {
+    if (!board || !detailId) return null;
+    for (const l of board.lists) { const c = l.cards.find((x) => x.id === detailId); if (c) return { card: c, listId: l.id }; }
+    return null;
+  }, [board, detailId]);
   const addList = () => {
     if (!board) return;
     const n = board.lists.length + 1;
@@ -284,7 +297,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
       return;
     }
-    if (e.key === 'Enter' && !grab) { e.preventDefault(); setEditingId(cardId); return; }
+    if (e.key === 'Enter' && !grab) { e.preventDefault(); setDetailId(cardId); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !grab) { e.preventDefault(); deleteCard(listId, cardId); setAnnounce(`Deleted ${title}.`); return; }
     if (!grab || !e.key.startsWith('Arrow')) return;
     e.preventDefault();
@@ -393,6 +406,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const actions = vaultReady && boards && boards.length > 0 && <>
     <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden /><span className="max-w-[200px] truncate">{title}</span></span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
     {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
+    {archived.length > 0 && <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-haspopup="dialog" aria-expanded={archiveOpen}>Archived ({archived.length})</Button>}
     <Button icon={Plus} onClick={() => setCreating(true)}>New board</Button>
     {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
   </>;
@@ -426,7 +440,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         {options.tags.length > 0 && <FilterMenu label="Tag" value={filter.tag} options={options.tags} none="No tag" show={(t) => `#${t}`} onChange={(v) => setFilter({ ...filter, tag: v })} />}
         {(filter.machine || filter.model || filter.folder || filter.tag || filter.q) && <Button variant="ghost" onClick={() => setFilter({ machine: '', model: '', folder: '', tag: '', q: '' })}>Clear</Button>}
       </div>
-      <div className={`bd-columns ${reduced ? 'is-still' : ''}`} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } }}>
+      <ColumnScroll reduced={reduced} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } }}>
         {board.lists.map((l, i) => (
           <Column key={l.id} list={l} listIndex={i} listCount={board.lists.length} visible={visible} state={state} vault={vault}
             grabbedId={grab?.cardId ?? null} editingId={editingId} dropAt={dropAt}
@@ -441,6 +455,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
             onAddCard={(t) => addCard(l.id, t)}
             onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(l.id, id, t)}
             onToggleCard={(id) => toggleCard(l.id, id)} onDeleteCard={(id) => deleteCard(l.id, id)}
+            onOpenCard={(id) => setDetailId(id)} onArchiveCard={(id) => archive([id], l.cards.find((c) => c.id === id)?.text.split('\n')[0] ?? 'card')}
+            onArchiveDone={() => archive(l.cards.filter((c) => c.checked).map((c) => c.id), `done cards from ${l.title}`)}
             onCardKeyDown={(id, e) => cardKey(l.id, id, e)}
             onCardDragStart={(id, e) => cardDragStart(l.id, id, e)} onDragEnd={clearDrag}
             onDragOverCards={dragOverCards} onDrop={drop}
@@ -448,7 +464,19 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
             onBusy={(b) => setColBusy((cur) => (cur[l.id] === b ? cur : { ...cur, [l.id]: b }))} />
         ))}
         <button type="button" className="bd-col-new" onClick={addList}><Plus size={14} aria-hidden />Add list</button>
-      </div>
+      </ColumnScroll>
+      {detail && (
+        <CardDetail key={detail.card.id} card={detail.card} listId={detail.listId} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} state={state} vault={vault}
+          onText={(t) => setCardText(detail.listId, detail.card.id, t)} onToggle={() => toggleCard(detail.listId, detail.card.id)}
+          onMove={(to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, detail.card.id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
+          onArchive={() => { setDetailId(null); archive([detail.card.id], detail.card.text.split('\n')[0]); }}
+          onDelete={() => { setDetailId(null); deleteCard(detail.listId, detail.card.id); setAnnounce('Deleted card.'); }}
+          onOpenChat={onOpenChat} onClose={() => setDetailId(null)} />
+      )}
+      {archiveOpen && (
+        <ArchivePanel cards={archived} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} onClose={() => setArchiveOpen(false)}
+          onRestore={(i, to) => { commit(restoreArchived(board, i, to)); setAnnounce(`Restored to ${board.lists.find((l) => l.id === to)?.title ?? 'list'}.`); if (archived.length <= 1) setArchiveOpen(false); }} />
+      )}
     </>;
   }
 
@@ -466,6 +494,37 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       {content}
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
       {notice && <div className="bd-notice glass" role="status">{notice}</div>}
+    </div>
+  );
+}
+
+/** Columns row with a fade and a scroll button on each clipped edge. */
+function ColumnScroll({ reduced, children, onDragLeave }: { reduced: boolean; children: React.ReactNode; onDragLeave: (e: DragEvent<HTMLDivElement>) => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ left: false, right: false });
+  useEffect(() => {
+    const n = el.current;
+    if (!n) return;
+    const measure = () => {
+      const left = n.scrollLeft > 2;
+      const right = n.scrollLeft + n.clientWidth < n.scrollWidth - 2;
+      setEdge((cur) => (cur.left === left && cur.right === right ? cur : { left, right }));
+    };
+    measure();
+    n.addEventListener('scroll', measure, { passive: true });
+    const ro = new ResizeObserver(measure);
+    ro.observe(n);
+    for (const c of n.children) ro.observe(c);
+    const mo = new MutationObserver(() => { measure(); for (const c of n.children) ro.observe(c); });
+    mo.observe(n, { childList: true });
+    return () => { n.removeEventListener('scroll', measure); ro.disconnect(); mo.disconnect(); };
+  }, []);
+  const by = (dir: -1 | 1) => el.current?.scrollBy({ left: dir * Math.max(240, el.current.clientWidth * 0.6), behavior: reduced ? 'auto' : 'smooth' });
+  return (
+    <div className={`bd-scroll ${edge.left ? 'at-left' : ''} ${edge.right ? 'at-right' : ''}`}>
+      <div ref={el} className={`bd-columns ${reduced ? 'is-still' : ''}`} onDragLeave={onDragLeave}>{children}</div>
+      <button type="button" className="bd-scroll-btn is-left nk-icon-btn glass" aria-label="Scroll lists left" tabIndex={edge.left ? 0 : -1} aria-hidden={!edge.left} onClick={() => by(-1)}><ChevronLeft size={16} aria-hidden /></button>
+      <button type="button" className="bd-scroll-btn is-right nk-icon-btn glass" aria-label="Scroll lists right" tabIndex={edge.right ? 0 : -1} aria-hidden={!edge.right} onClick={() => by(1)}><ChevronRight size={16} aria-hidden /></button>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEscape } from './useEscape';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ArrowRightLeft, Bot, CalendarDays, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Archive, ArrowRightLeft, Bot, CalendarDays, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { statusColor, type Status } from '../StatusBadge';
@@ -21,6 +21,8 @@ export interface CardProps {
   editing: boolean;
   onOpenChat: (key: string) => void;
   onEditStart: () => void;
+  onOpen: () => void;
+  onArchive: () => void;
   onEditEnd: (text: string | null) => void;
   onToggle: () => void;
   onDelete: () => void;
@@ -81,6 +83,8 @@ export function Card(p: CardProps) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(card.text);
   const ended = useRef(false);
+  const clickTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(clickTimer.current), []);
 
   useEffect(() => {
     if (!editing) return;
@@ -123,12 +127,17 @@ export function Card(p: CardProps) {
       data-card-id={card.id}
       role="listitem"
       tabIndex={0}
-      aria-label={`${label}${card.checked ? ', done' : ''}. ${p.position}${grabbed ? '. Grabbed, use arrow keys to move, Space to drop, Escape to cancel' : '. Press Space to pick up, Enter to edit'}`}
+      aria-label={`${label}${card.checked ? ', done' : ''}. ${p.position}${grabbed ? '. Grabbed, use arrow keys to move, Space to drop, Escape to cancel' : '. Press Space to pick up, Enter for details'}`}
       draggable={!editing}
       onDragStart={p.onDragStart}
       onDragEnd={p.onDragEnd}
       onKeyDown={(e) => { if (e.target === e.currentTarget) p.onKeyDown(e); }}
-      onDoubleClick={p.onEditStart}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button, a, textarea')) return;
+        window.clearTimeout(clickTimer.current);
+        clickTimer.current = window.setTimeout(p.onOpen, 220);
+      }}
+      onDoubleClick={() => { window.clearTimeout(clickTimer.current); p.onEditStart(); }}
     >
       <div className="bd-card-row">
         <button type="button" className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-label={card.checked ? `Mark ${label} not done` : `Mark ${label} done`} aria-pressed={card.checked}
@@ -163,8 +172,8 @@ export function Card(p: CardProps) {
           ) : null}
           {body && <div className="bd-card-body" title={body}>{body}</div>}
         </div>
-        {p.moves.length > 0 && <ActionMenu label={`Card actions for ${label}`} className="bd-card-more" trigger={<MoreHorizontal size={13} aria-hidden />}
-          entries={p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove }))} />}
+        <ActionMenu label={`Card actions for ${label}`} className="bd-card-more" trigger={<MoreHorizontal size={13} aria-hidden />}
+          entries={[...p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove })), { label: 'Archive', icon: Archive, onSelect: p.onArchive }]} />
         <button type="button" className="bd-card-x nk-icon-btn" aria-label={`Delete ${label}`} title="Delete card"
           onClick={(e) => { e.stopPropagation(); p.onDelete(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
           <Trash2 size={13} aria-hidden />

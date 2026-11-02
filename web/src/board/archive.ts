@@ -1,0 +1,62 @@
+import { newId, type BoardJson } from './api.ts';
+
+export interface ArchivedCard { index: number; text: string; checked: boolean }
+
+const CARD = /^- \[([ xX])\] ?(.*)$/;
+
+/** Archive items with the archive line range each one covers, parsed like server parseBoard. */
+function items(archive: string) {
+  const lines = archive.split('\n');
+  const out: (ArchivedCard & { start: number; end: number })[] = [];
+  let cur: (typeof out)[number] | null = null;
+  lines.forEach((line, i) => {
+    const m = CARD.exec(line);
+    if (m) {
+      cur = { index: out.length, text: m[2], checked: m[1] !== ' ', start: i, end: i + 1 };
+      out.push(cur);
+    } else if (line.trim() === '') {
+      const next = lines.slice(i + 1).find((x) => x.trim() !== '');
+      if (cur && next && /^\s/.test(next)) cur.text += '\n';
+      else cur = null;
+    } else if (cur && /^\s/.test(line)) {
+      cur.text += '\n' + line.replace(/^( {1,4}|\t)/, '');
+      cur.end = i + 1;
+    } else cur = null;
+  });
+  return { lines, out };
+}
+
+export const archivedCards = (board: BoardJson): ArchivedCard[] =>
+  board.archive == null ? [] : items(board.archive).out.map(({ index, text, checked }) => ({ index, text, checked }));
+
+const itemText = (text: string) => text.split('\n').map((l, i) => (i === 0 ? `- [x] ${l}` : l ? `    ${l}` : '')).join('\n');
+
+export function appendArchive(archive: string | null, texts: string[]): string | null {
+  if (!texts.length) return archive;
+  const add = texts.map(itemText).join('\n');
+  if (archive == null) return `***\n\n## Archive\n\n${add}`;
+  return archive + (archive.trimEnd().endsWith('## Archive') ? '\n\n' : '\n') + add;
+}
+
+export function archiveCards(board: BoardJson, cardIds: string[]): BoardJson {
+  const ids = new Set(cardIds);
+  const moved = board.lists.flatMap((l) => l.cards.filter((c) => ids.has(c.id)).map((c) => c.text));
+  return {
+    ...board,
+    lists: board.lists.map((l) => ({ ...l, cards: l.cards.filter((c) => !ids.has(c.id)) })),
+    archive: appendArchive(board.archive, moved),
+  };
+}
+
+export function restoreArchived(board: BoardJson, index: number, listId: string): BoardJson {
+  if (board.archive == null || !board.lists.some((l) => l.id === listId)) return board;
+  const { lines, out } = items(board.archive);
+  const item = out[index];
+  if (!item) return board;
+  lines.splice(item.start, item.end - item.start);
+  return {
+    ...board,
+    archive: lines.join('\n').replace(/\n+$/, ''),
+    lists: board.lists.map((l) => (l.id === listId ? { ...l, cards: [...l.cards, { id: newId(), text: item.text, checked: false }] } : l)),
+  };
+}

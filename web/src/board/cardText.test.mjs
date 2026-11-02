@@ -67,3 +67,36 @@ test('tags need whitespace before them and a time before the date is stripped', 
   assert.deepEqual(parseCardMeta('Fix (#docs) café#x #ok', '2026-11-02').tags, ['ok']);
   assert.equal(stripCardMeta('Call @@{09:30} @{2026-11-05}'), 'Call');
 });
+
+import { cardTitle, setCardBody, setCardDue, setCardTags, setCardTitle } from './cardText.ts';
+
+const rich = `${chatCardText('Fix it', 'k', origin)} Ship board #ui @{2026-11-05} @@{09:30}\nline two #ui\n\nline four`;
+
+test('cardTitle reads the first line prose', () => {
+  assert.equal(cardTitle(rich), 'Ship board');
+});
+
+test('setCardTitle keeps links, tags and date tokens and the body', () => {
+  assert.equal(setCardTitle(rich, 'Ship\nit'), `${chatCardText('Fix it', 'k', origin)} Ship it #ui @{2026-11-05} @@{09:30}\nline two #ui\n\nline four`);
+  assert.equal(setCardTitle(rich, ' Ship board '), rich);
+  assert.equal(setCardTitle('see [[Note|N]] old #a', 'new'), '[[Note|N]] new #a');
+});
+
+test('setCardBody replaces everything after the first line', () => {
+  assert.equal(setCardBody(rich, 'new body\nmore  \n\n'), rich.split('\n')[0] + '\nnew body\nmore');
+  assert.equal(setCardBody(rich, '  '), rich.split('\n')[0]);
+  assert.equal(setCardBody('one', 'two'), 'one\ntwo');
+});
+
+test('setCardTags removes, adds before the date and skips links', () => {
+  const t = 'Do [[Note#ui]] see https://x.com/#ui #ui #old @{2026-11-05}\n#old body #ui';
+  assert.equal(setCardTags(t, ['ui', 'new tag!', 'ui', '123']), 'Do [[Note#ui]] see https://x.com/#ui #ui #newtag @{2026-11-05}\nbody #ui');
+  assert.equal(setCardTags('Plain', ['a']), 'Plain #a');
+  assert.equal(setCardTags(rich, []), `${chatCardText('Fix it', 'k', origin)} Ship board @{2026-11-05} @@{09:30}\nline two\n\nline four`);
+});
+
+test('setCardDue replaces, appends and removes date and time', () => {
+  assert.equal(setCardDue(rich, '2026-12-01'), rich.replace('2026-11-05', '2026-12-01'));
+  assert.equal(setCardDue('Plain #a\nbody', '2026-12-01'), 'Plain #a @{2026-12-01}\nbody');
+  assert.equal(setCardDue(rich, null), `${chatCardText('Fix it', 'k', origin)} Ship board #ui\nline two #ui\n\nline four`);
+});

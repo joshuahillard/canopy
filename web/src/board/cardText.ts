@@ -86,3 +86,50 @@ export function tagHue(tag: string): number {
   for (const ch of tag.toLowerCase()) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
   return (h >>> 0) % 360;
 }
+
+// Setters. Each edits one part of the card text and keeps every other token in place.
+const splitFirst = (text: string) => { const i = text.indexOf('\n'); return i < 0 ? [text, ''] : [text.slice(0, i), text.slice(i)]; };
+const tidy = (line: string) => line.replace(/[ \t]{2,}/g, ' ').trim();
+// A link or URL (kept), a tag at line start (dropped with one following space), or a tag after a space or tab (dropped with it).
+const LINK_OR_TAG = /(\[\[[^\]]*\]\]|\[[^\]]*\]\([^)\s]+\)|\bhttps?:\/\/\S+)|^#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)[ \t]?|[ \t]#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gmu;
+
+export const cardTitle = (text: string) => stripCardMeta(splitFirst(text)[0]);
+
+export function setCardTitle(text: string, title: string): string {
+  title = title.replace(/[\r\n]+/g, ' ').trim();
+  if (title === cardTitle(text)) return text;
+  const [first, rest] = splitFirst(text);
+  const links = [...first.matchAll(MD_LINK)].filter((m) => /[?&]chat=/.test(m[2])).map((m) => m[0]);
+  links.push(...[...first.matchAll(WIKI_LINK)].map((m) => m[0]));
+  const tags = parseCardMeta(first, '1970-01-01').tags.map((t) => `#${t}`);
+  const dates = [...first.matchAll(DATE), ...first.matchAll(TIME)].map((m) => m[0]);
+  return tidy([...links, title, ...tags, ...dates].join(' ')) + rest;
+}
+
+export function setCardBody(text: string, body: string): string {
+  body = body.replace(/\s+$/, '');
+  return splitFirst(text)[0] + (body ? `\n${body}` : '');
+}
+
+export function setCardTags(text: string, tags: string[]): string {
+  const want = [...new Set(tags.map((t) => t.replace(/[^\p{L}\p{N}_/-]/gu, '')).filter((t) => /[\p{L}_/-]/u.test(t)))];
+  const out = text.replace(LINK_OR_TAG, (all, link, startTag, tag) => (link || want.includes(startTag ?? tag) ? all : ''));
+  const have = parseCardMeta(out, '1970-01-01').tags;
+  const add = want.filter((t) => !have.includes(t)).map((t) => `#${t}`).join(' ');
+  let [first, rest] = splitFirst(out);
+  if (add) {
+    const d = first.search(/@\{\d{4}-\d{2}-\d{2}\}|@@\{\d{1,2}:\d{2}\}/);
+    first = d < 0 ? `${first} ${add}` : `${first.slice(0, d)} ${add} ${first.slice(d)}`;
+  }
+  return tidy(first) + rest;
+}
+
+export function setCardDue(text: string, due: string | null): string {
+  if (due === null) {
+    const [first, rest] = splitFirst(text.replace(/[ \t]*(@\{\d{4}-\d{2}-\d{2}\}|@@\{\d{1,2}:\d{2}\})/g, ''));
+    return tidy(first) + rest;
+  }
+  if (/@\{\d{4}-\d{2}-\d{2}\}/.test(text)) return text.replace(/@\{\d{4}-\d{2}-\d{2}\}/, `@{${due}}`);
+  const [first, rest] = splitFirst(text);
+  return tidy(`${first} @{${due}}`) + rest;
+}
