@@ -118,3 +118,41 @@ READY da28805 Runaway warning review fixes
 READY a5f70c3 Grok fixes for slices 19 and 20
 - Merged canopy-night acaa711; one conflict in Settings.tsx (the lead fixed the same tablist heading), took the lead's version. npm test 174 pass, web 56 pass, all e2e specs 24 passed, axe clean on the 12 QoL surfaces.
 - 02:59 integration check: merged canopy-night b9ad4c3 (lead merged qol up to the Grok fixes), no conflicts. npm test 174 pass, web 56 pass, all e2e specs 36 passed, axe clean on the 12 QoL surfaces.
+- 03:31 integration check: merged canopy-night 1ca6b64, no conflicts. npm test 179 pass, web 57 pass, all e2e 38 of 39 in one full run; the one failure (dashboard.spec 'chart chunk that fails to load') passed 12 of 12 twice when the dashboard spec ran alone, so it is order or load dependent in the dash lane's spec, not a QoL regression. axe clean on the 12 QoL surfaces.
+- 04:04 integration check: merged canopy-night b119fa7, no conflicts. npm test 179 pass, web 57 pass, all e2e specs 44 passed, axe clean on the 12 QoL surfaces.
+- 04:36 integration check: merged canopy-night b879265, no conflicts. npm test 181 pass, web 57 pass, all e2e specs 47 passed, axe clean on the 12 QoL surfaces.
+- 05:08 integration check: merged canopy-night f9786e7, no conflicts. npm test 185 pass, web 57 pass, all e2e specs 52 passed, axe clean on the 12 QoL surfaces.
+- 05:41 integration check: merged canopy-night ad07965, no conflicts. npm test 188 pass, web 60 pass, all e2e specs 67 passed, axe clean on the 12 QoL surfaces.
+- 06:14 final integration check: merged canopy-night 5e6de8e, no conflicts. npm test 190 pass, web 61 pass, all e2e specs 72 passed, axe clean on the 12 QoL surfaces.
+
+## Lane summary, 06:30
+
+All nine backlog items in this lane shipped, plus eleven more from the QoL backlog and the review panels. Everything below is merged into canopy-night by the lead up to b9ad4c3 and later merges; the last code commit is 5fdc634.
+
+| Feature | Where | How to try it |
+|---|---|---|
+| Search inside every saved message, jump to the reply with the words highlighted | Ctrl+K, type 3 or more letters | "obsidian link" lands on the reply |
+| Pin, star, rename and tag chats; Starred and tag filters; pinned first | chat ⋯ menu, chat header, left menu | Star a chat, open Starred |
+| Select several chats, then star, pin, tag, mark read or archive them | Ctrl or Shift click, or x and Shift+x | bar at the bottom of the list |
+| Desktop notifications (waiting, finished, agent returned), sound, quiet hours | Settings > Notifications | Send a test notification |
+| Daily budget warning at 80% and 100%; fast-spending chat warning ($5 in 10 min) | Settings > Notifications | set a budget |
+| Export: copy summary for a teammate, copy or download markdown | chat header share button, palette | Ctrl+K "copy summary" |
+| Files changed in a chat, subagents included, as line diffs; Open in VS Code | chat header file button | open any chat that edited files |
+| Saved prompts on /, @ file mentions from the chat's folder, drafts kept per chat, Up recalls your last message | composer and New chat box | type / or @ |
+| Find in this chat | Ctrl+F in a chat | Enter steps through matches |
+| Keyboard: j and k through chats, Ctrl or Alt+1 to 9 for tabs, Alt+Up and Down between your messages, ? sheet | anywhere | press ? |
+| Unread dots, mark all read, copy a link to one reply | chat list, reply actions | |
+| Reconnect banner that probes and reconnects; While you were away card after 5 minutes hidden | automatic | |
+| First-run tour of three steps | ? sheet > Take the tour | |
+| Header shows known usage only ("No usage saved" once) | chat header | |
+
+Quality: every slice had Codex and Grok reviews (roughly 90 findings over the night, all fixed except the two noted above: budget day on a different machine, and links to chats older than the two-day state window). Four Haiku persona passes; lane items fixed, Home items handed to the lead. e2e/qol.spec.mjs has 9 checks including an axe WCAG 2.1 AA scan; axe is clean on 12 QoL surfaces. Shared-file fixes outside the lane: Escape handling in useShortcuts.ts, GlassOverlay keeps focus across re-renders, list drawer background.
+
+Open for the lead and the morning:
+1. A message link or search hit for a chat older than the two days the live state replays shows Chat not found (chatKnown in main.tsx).
+2. Budget warning uses the browser's date and the server's costToday; they agree when a teammate runs their own Canopy.
+3. The e2e scratch server shows real usage on Home because the dash lane's usage reader reads ~/.claude even when AGENT_WATCH_DATA points at scratch.
+4. Incident at 01:43: a persona agent deleted %TEMP%/canopy-night; real state untouched; lesson added to lessons.md.
+5. Not tested live: desktop notifications in a real (non-headless) browser and the fast-spending warning on a real spending chat. Both are covered by unit tests and stubbed headless checks only.
+
+READY 1bdf754 Final: lane work through 5fdc634 plus merges of canopy-night up to 5e6de8e, all checks green
