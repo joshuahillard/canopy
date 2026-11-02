@@ -100,3 +100,6 @@ READY 7de36ee Multi-select review fixes
 - Persona pass 4: 13 complaints; fixed the ones in this lane in 7c23408 (bulk bar one row, tag box Add button and hint, shortcut labels, @ menu hint). For the lead: Home at 1024 px still truncates the waiting card (Hand..., MAIN...) and wraps the headline to five lines.
 
 READY 7c23408 Persona pass 4 fixes
+- Grok on 16 to 18: 5 findings, all fixed in a621026.
+
+READY a621026 Grok fixes for slices 16 to 18
