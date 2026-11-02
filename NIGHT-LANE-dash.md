@@ -49,3 +49,9 @@ READY 7053617 Dashboard slice 1: usage and repo block graphs, cost and budget, p
 1. Server: per-day tool calls and errors by tool name, and cache reads with dollars saved per model.
 2. UI: tools-used tile, cache savings tile, an Add widget gallery grouped by kind with one-line descriptions, CSV export of daily usage.
 3. Verify at three widths, review with Grok and Codex, READY and push.
+
+### Slices 2 and 3 result (00:50)
+Slice 2: per-chat and per-hour rollups, month to date with a 30-day projection, most expensive chats (open the chat), weekday by hour heatmap, click a day for models, folders and chats. Slice 3: tool calls with error rates, prompt cache savings, Add widget gallery with descriptions, CSV export. Today's cost and tokens now fall back to transcript usage when hooks are missing.
+Tests: server 121/121, web 53/53, tsc and build clean. Screens checked on 8792 at 1600 or 1440, 1024 and 768.
+Reviews: Codex slice 2 (4 found, 4 fixed), Grok slice 2 (4 found, 2 fixed and 1 in part, old-cache gap and subagent folder left), personas (2 high, 9 medium; fixed in my files; sidebar Tab load is another lane), Codex slice 3 (6 found, 4 fixed; new widgets appear in saved layouts on purpose; 256-id window kept), Grok slice 3 (3 found, 2 fixed; error day attribution left, capped at 100%).
+READY a1fa4b4 Dashboard slices 2 and 3: per-chat, hours, month forecast, top chats, day drill-down, tools, cache savings, gallery, CSV
