@@ -1,8 +1,8 @@
 // Styles for ./MoreCharts.tsx. Inject next to dashCss; the heatmap tooltip reuses .dg-tip from there.
 export const moreCss = `
 /* Hour heatmap */
-.dm-heat { position: relative; min-width: 0; font-size: 11px; line-height: 14px; color: var(--text-3); }
-.dm-heat-svg { display: block; max-width: 100%; outline: none; }
+.dm-heat { position: relative; min-width: 0; overflow-x: auto; font-size: 11px; line-height: 14px; color: var(--text-3); }
+.dm-heat-svg { display: block; outline: none; }
 .dm-heat-svg:focus-visible .dm-heat-cursor { stroke: var(--focus-ring); stroke-width: 2px; }
 .dm-heat-cell { shape-rendering: geometricPrecision; }
 .dm-heat-cell:hover { stroke: var(--text-2); stroke-width: 1px; }

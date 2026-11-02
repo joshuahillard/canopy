@@ -28,7 +28,7 @@ export function HoursWidget({ usage, now, range }: { usage: UsageResponse | null
   const hourName = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
   const dayName = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][peak.d];
   return (
-    <Panel id="dm-hours" title={`When agents work, ${RANGE_LABEL[range].toLowerCase()}`}>
+    <Panel id="dm-hours" title={`When agents work, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning && any)}>
       {any ? <HourHeatmap cells={cells} format={fmtMinutes} summary={<span className="dg-summary"><span>Busiest hour: <b>{dayName}, {hourName(peak.h)}</b></span></span>} />
         : <Waiting usage={usage} empty="No agent activity in this range" />}
     </Panel>
@@ -48,7 +48,7 @@ export function TopChatsWidget({ usage, now, range, resolve, onOpen }: {
   }), [usage, range, now, resolve]);
   const keys = useMemo(() => new Map(rows.map(r => [r.id, resolve(r.id)?.key])), [rows, resolve]);
   return (
-    <Panel id="dm-chats" title={`Most expensive chats, ${RANGE_LABEL[range].toLowerCase()}`}>
+    <Panel id="dm-chats" title={`Most expensive chats, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning && rows.length)}>
       {rows.length ? <TopChats rows={rows} onOpen={(id) => { const k = keys.get(id); if (k) onOpen(k); }} />
         : <Waiting usage={usage} empty="No chats in this range" />}
     </Panel>
@@ -59,7 +59,7 @@ export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | nul
   const m = useMemo(() => monthToDate(usage?.days ?? [], now), [usage, now]);
   const month = new Date(now).toLocaleDateString([], { month: 'long' });
   return (
-    <Panel id="dm-month" title={`${month} so far`} meta={budget ? `Budget ${fmtCost(budget * m.daysInMonth)} (${fmtCost(budget)} a day)` : 'Set a daily budget on the cost chart'}>
+    <Panel id="dm-month" title={`${month} so far`} scanning={Boolean(usage?.scanning && usage.days.length)} meta={budget ? `Budget ${fmtCost(budget * m.daysInMonth)} (${fmtCost(budget)} a day)` : 'Set a daily budget on the cost chart'}>
       {usage && !(usage.scanning && !usage.days.length) ? (
         <>
           <MonthForecast spent={m.spent} projected={m.projected} daysElapsed={m.daysElapsed} daysInMonth={m.daysInMonth} series={m.series} budget={budget ? budget * m.daysInMonth : null} />

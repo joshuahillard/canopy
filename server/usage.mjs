@@ -190,8 +190,10 @@ async function headOf(file) {
 function loadCache(cachePath) {
   try {
     const raw = JSON.parse(fs.readFileSync(cachePath, "utf8"));
-    if (raw.version !== CACHE_VERSION) return new Map();
-    return new Map(Object.entries(raw.files).map(([p, f]) => [p, { ...f, minutes: new Set(f.minutes) }]));
+    // An older version keeps its rollups: files still on disk are read again from the start
+    // (size -1 and no head never match), and deleted transcripts keep the history they had.
+    const stale = raw.version !== CACHE_VERSION;
+    return new Map(Object.entries(raw.files ?? {}).map(([p, f]) => [p, { ...f, minutes: new Set(f.minutes), ...(stale ? { size: -1, head: null } : {}) }]));
   } catch {
     return new Map();
   }
@@ -292,19 +294,19 @@ function respond(st, now) {
         const t = (out.byModel[m] ??= { tokens: 0, cost: 0, msgs: 0 });
         t.tokens += v.tokens; t.cost += v.cost; t.msgs += v.msgs;
       }
-      for (const [k, v] of Object.entries(d.byFolder)) {
+      for (const [k, v] of Object.entries(d.byFolder ?? {})) {
         const t = (out.byFolder[k] ??= { tokens: 0, cost: 0 });
         t.tokens += v.tokens; t.cost += v.cost;
       }
-      for (const [k, v] of Object.entries(d.agents)) {
+      for (const [k, v] of Object.entries(d.agents ?? {})) {
         const t = (out.agents[k] ??= { ok: 0, failed: 0 });
         t.ok += v.ok; t.failed += v.failed;
       }
-      for (const [k, v] of Object.entries(d.bySession)) {
+      for (const [k, v] of Object.entries(d.bySession ?? {})) {
         const t = (out.bySession[k] ??= { tokens: 0, cost: 0, engine: v.engine, folder: v.folder });
         t.tokens += v.tokens; t.cost += v.cost;
       }
-      d.hours.forEach((n, h) => { out.hours[h] += n; });
+      (d.hours ?? []).forEach((n, h) => { out.hours[h] += n; });
       out.activeMinutes += d.activeMinutes;
     }
   }

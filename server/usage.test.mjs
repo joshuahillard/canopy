@@ -156,3 +156,18 @@ test("resume after append keeps bySession and hours correct", async () => {
   assert.equal(after_[D2].hours[h], before[D2].hours[h] + 1);
   assert.equal(sumHours(after_[D2]), sumHours(before[D2]) + 1);
 });
+
+test("an older cache version keeps the history of deleted transcripts and re-reads live files", async () => {
+  _resetUsage();
+  const opts = scratch("migrate");
+  const first = byDay(await scanUsage(opts));
+  const cache = JSON.parse(fs.readFileSync(opts.cachePath, "utf8"));
+  const gonePath = path.join(path.dirname(opts.claudeRoot), "claude", "deleted-session.jsonl");
+  cache.files[gonePath] = { engine: "claude", size: 10, mtimeMs: 1, offset: 10, ids: [], pending: {}, codex: {}, minutes: [], gone: true,
+    days: { [D1]: { byModel: { "claude-opus-4-8": { tokens: 1000, cost: 1, msgs: 1 } }, byFolder: {}, agents: {}, activeMinutes: 0 } } };
+  cache.version = CACHE_VERSION - 1;
+  fs.writeFileSync(opts.cachePath, JSON.stringify(cache));
+  _resetUsage();
+  const after_ = byDay(await scanUsage(opts));
+  assert.equal(after_[D1].byModel["claude-opus-4-8"].tokens, first[D1].byModel["claude-opus-4-8"].tokens + 1000, "live files counted once, deleted file kept");
+});

@@ -13,15 +13,16 @@ const prettyDay = (day: string) => {
   return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 };
 
-export function Panel({ id, title, meta, children }: { id: string; title: string; meta?: ReactNode; children: ReactNode }) {
+export function Panel({ id, title, meta, children, scanning }: { id: string; title: string; meta?: ReactNode; children: ReactNode; scanning?: boolean }) {
   const range = useRangeSlot();
   return (
-    <section className="hm-section dg-panel" aria-labelledby={id}>
+    <section className="hm-section dg-panel" id={`${id}-panel`} aria-labelledby={id}>
       <div className="hm-section-head dg-panel-head">
         <h2 id={id}>{title}</h2>
         {(meta || range) && <span className="hm-section-meta dg-panel-meta">{meta}{range}</span>}
       </div>
       {children}
+      {scanning && <p className="hm-context dg-scanning" role="status">Still reading usage history. These numbers will grow.</p>}
     </section>
   );
 }
@@ -71,6 +72,10 @@ function DayDetail({ day, onClose, resolve, onOpen }: { day: UsageDay; onClose: 
 export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: UsageResponse | null; now: number; resolve: ChatResolver; onOpen: (key: string) => void }) {
   const [metric, setMetric] = useState<'tokens' | 'cost'>('tokens');
   const [picked, setPicked] = useState<string | null>(null);
+  const closeDay = () => {
+    setPicked(null);
+    requestAnimationFrame(() => document.querySelector<SVGElement>('#dg-usage-panel .dg-bg-svg')?.focus());
+  };
   const [model, setModel] = useState<string>('');
   const days = useMemo(() => inRange(usage?.days ?? [], 'year', now), [usage, now]);
   const models = useMemo(() => modelRows(days), [days]);
@@ -95,7 +100,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
   };
 
   return (
-    <Panel id="dg-usage" title="Usage, past year" meta={
+    <Panel id="dg-usage" title="Usage, past year" scanning={Boolean(usage?.scanning && days.length)} meta={
       <span className="dg-controls">
         <select className="hm-dash-range" aria-label="Model filter" value={model} onChange={e => setModel(e.target.value)}>
           <option value="">All models</option>
@@ -113,11 +118,10 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
               <span><b>{active}</b> active day{active === 1 ? '' : 's'}</span>
               {busiest && <span>Busiest <b>{prettyDay(busiest[0])}</b>, {fmt(busiest[1])}</span>}
               <span>Streak <b>{run.current}</b> day{run.current === 1 ? '' : 's'}, longest <b>{run.longest}</b></span>
-              {usage?.scanning && <span className="dg-scanning">Still reading history</span>}
             </span>
           } />
       )}
-      {picked && byDay.get(picked) && <DayDetail day={byDay.get(picked)!} onClose={() => setPicked(null)} resolve={resolve} onOpen={onOpen} />}
+      {picked && byDay.get(picked) && <DayDetail day={byDay.get(picked)!} onClose={closeDay} resolve={resolve} onOpen={onOpen} />}
     </Panel>
   );
 }
@@ -175,7 +179,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
     setDraft(null);
   };
   return (
-    <Panel id="dg-cost" title={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, ${RANGE_LABEL[range].toLowerCase()}`} meta={
+    <Panel id="dg-cost" scanning={Boolean(usage?.scanning) && any} title={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, ${RANGE_LABEL[range].toLowerCase()}`} meta={
       <span className="dg-controls">
         {draft == null ? (
           <button type="button" className="dg-link" onClick={() => setDraft(budget ? String(budget) : '')}>
@@ -203,7 +207,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
 export function ModelsWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
   const rows = useMemo(() => modelRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
   return (
-    <Panel id="dg-models" title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : undefined}>
+    <Panel id="dg-models" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : undefined}>
       {rows.length ? <ModelTable rows={rows} /> : <Pending usage={usage} />}
     </Panel>
   );
@@ -214,7 +218,7 @@ export function AgentsWidget({ usage, now, range }: { usage: UsageResponse | nul
   const ok = rows.reduce((s, r) => s + r.ok, 0), failed = rows.reduce((s, r) => s + r.failed, 0);
   const rate = ok + failed ? Math.round((ok / (ok + failed)) * 100) : null;
   return (
-    <Panel id="dg-agents" title={`Agent results, ${RANGE_LABEL[range].toLowerCase()}`} meta={rate != null ? `${rate}% returned without error, ${ok + failed} dispatches` : undefined}>
+    <Panel id="dg-agents" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`Agent results, ${RANGE_LABEL[range].toLowerCase()}`} meta={rate != null ? `${rate}% returned without error, ${ok + failed} dispatches` : undefined}>
       {rows.length ? <AgentOutcomes rows={rows} /> : <Pending usage={usage} empty="No agent dispatches in this range" />}
     </Panel>
   );
@@ -223,7 +227,7 @@ export function AgentsWidget({ usage, now, range }: { usage: UsageResponse | nul
 export function FoldersWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
   const rows = useMemo(() => folderRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
   return (
-    <Panel id="dg-folders" title={`Busiest folders, ${RANGE_LABEL[range].toLowerCase()}`}>
+    <Panel id="dg-folders" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`Busiest folders, ${RANGE_LABEL[range].toLowerCase()}`}>
       {rows.length ? <FolderList rows={rows} /> : <Pending usage={usage} />}
     </Panel>
   );
