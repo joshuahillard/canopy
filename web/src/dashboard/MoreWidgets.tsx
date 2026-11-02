@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { HourHeatmap, MonthForecast, TopChats } from './MoreCharts';
-import { Panel } from './UsageWidgets';
+import { Panel, Pending } from './UsageWidgets';
 import { fmtCost } from '../components/homeParts';
 import { hourCells, inRange, monthToDate, RANGE_LABEL, sessionRows, type UsageRange } from './usageMath';
 import type { UsageResponse } from './usageTypes';
@@ -12,9 +12,6 @@ export type ChatResolver = (id: string) => ChatRef | null;
 const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const lastTwo = (p: string) => p.split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
 
-function Waiting({ usage, empty }: { usage: UsageResponse | null; empty: string }) {
-  return <p className="hm-empty dg-pending">{!usage ? 'Reading usage history...' : usage.scanning ? 'Reading usage history. Numbers fill in as the scan runs.' : empty}</p>;
-}
 
 export function HoursWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
   const days = useMemo(() => inRange(usage?.days ?? [], range, now), [usage, range, now]);
@@ -30,7 +27,7 @@ export function HoursWidget({ usage, now, range }: { usage: UsageResponse | null
   return (
     <Panel id="dm-hours" title={`When agents work, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning && any)}>
       {any ? <HourHeatmap cells={cells} format={fmtMinutes} summary={<span className="dg-summary"><span>Busiest hour: <b>{dayName}, {hourName(peak.h)}</b></span></span>} />
-        : <Waiting usage={usage} empty="No agent activity in this range" />}
+        : <Pending usage={usage} empty="No agent activity in this range" />}
     </Panel>
   );
 }
@@ -50,7 +47,7 @@ export function TopChatsWidget({ usage, now, range, resolve, onOpen }: {
   return (
     <Panel id="dm-chats" title={`Most expensive chats, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning && rows.length)}>
       {rows.length ? <TopChats rows={rows} onOpen={(id) => { const k = keys.get(id); if (k) onOpen(k); }} />
-        : <Waiting usage={usage} empty="No chats in this range" />}
+        : <Pending usage={usage} empty="No chats in this range" />}
     </Panel>
   );
 }
@@ -71,7 +68,7 @@ export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | nul
           </div>
           <p className="hm-context dg-basis">The projection adds the rest of the month at your 30-day daily average.</p>
         </>
-      ) : <Waiting usage={usage} empty="" />}
+      ) : <Pending usage={usage} empty="" />}
     </Panel>
   );
 }

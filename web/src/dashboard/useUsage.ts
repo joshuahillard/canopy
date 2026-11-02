@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { setBudget, useBudget as useQolBudget } from '../qol/budget';
 import { sharedPollStore } from '../api';
 import type { ReposResponse, UsageResponse } from './usageTypes';
@@ -8,7 +8,14 @@ const usageStore = sharedPollStore<UsageResponse>('api/usage', 30_000);
 const reposStore = sharedPollStore<ReposResponse>('api/repos', 120_000);
 
 export function useUsage(): UsageResponse | null {
-  return useSyncExternalStore(usageStore.subscribe, usageStore.getSnapshot);
+  const usage = useSyncExternalStore(usageStore.subscribe, usageStore.getSnapshot);
+  const scanning = usage?.scanning ?? false;
+  useEffect(() => {
+    if (!scanning) return;
+    const t = setInterval(() => void usageStore.refresh(), 3000);
+    return () => clearInterval(t);
+  }, [scanning]);
+  return usage;
 }
 
 export function useRepos(): ReposResponse | null {

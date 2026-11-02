@@ -28,8 +28,9 @@ export function Panel({ id, title, meta, children, scanning }: { id: string; tit
   );
 }
 
-function Pending({ usage, empty = 'No usage in this range' }: { usage: UsageResponse | null; empty?: string }) {
-  return <p className="hm-empty dg-pending">{!usage ? 'Reading usage history...' : usage.scanning ? 'Reading usage history. Numbers fill in as the scan runs.' : empty}</p>;
+export function Pending({ usage, empty = 'No usage in this range' }: { usage: UsageResponse | null; empty?: string }) {
+  const none = usage && !usage.scanning && usage.sources.every(x => x.files === 0);
+  return <p className="hm-empty dg-pending">{!usage ? 'Reading usage history...' : usage.scanning ? 'Reading usage history. Numbers fill in as the scan runs.' : none ? 'No agent history on this computer yet' : empty}</p>;
 }
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
