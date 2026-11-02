@@ -1,0 +1,53 @@
+// Every OS-specific choice lives here. Other modules call `platform` (or makePlatform in tests) instead of reading process.platform.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+
+export function makePlatform({ platform = process.platform, env = process.env, home = os.homedir(), hostname = os.hostname(), exists = fs.existsSync } = {}) {
+  const win = platform === "win32";
+  const mac = platform === "darwin";
+  const p = win ? path.win32 : path.posix;
+
+  // Where per-user app data goes on each OS. LOCALAPPDATA is only trusted on Windows.
+  const appDataBase = win ? (env.LOCALAPPDATA || p.join(home, "AppData", "Local"))
+    : mac ? p.join(home, "Library", "Application Support")
+    : (env.XDG_DATA_HOME || p.join(home, ".local", "share"));
+
+  // Installs from before the rename keep their data in AgentWatch; keep using it when it is there.
+  const legacyDir = p.join(appDataBase, "AgentWatch");
+  const dataRoot = env.CANOPY_DATA_ROOT || (exists(legacyDir) ? legacyDir : p.join(appDataBase, "Canopy"));
+
+  // Windows COMPUTERNAME is upper case and existing installs key events on it; match that everywhere.
+  const machineName = (win && env.COMPUTERNAME ? env.COMPUTERNAME : hostname).replace(/\.local$/i, "").toUpperCase();
+
+  return {
+    os: win ? "windows" : mac ? "mac" : "linux",
+    win, mac,
+    path: p,
+    home,
+    appDataBase,
+    dataRoot,
+    dataPath: (...parts) => p.join(dataRoot, ...parts),
+    machineName,
+    curl: win ? "curl.exe" : "curl",
+    // Interactive terminal shell.
+    shell: () => win ? { file: "powershell.exe", args: ["-NoLogo"] } : { file: env.SHELL || (mac ? "/bin/zsh" : "/bin/bash"), args: ["-l"] },
+    // Command that kills a process and its children.
+    killTreeCommand: (pid) => win ? ["taskkill", ["/PID", String(pid), "/T", "/F"]] : ["kill", ["-TERM", `-${pid}`]],
+    // Command that prints the full path of a CLI, or exits non-zero.
+    whichCommand: (name) => win ? ["where.exe", [name]] : ["/bin/sh", ["-lc", `command -v ${name}`]],
+    // Cursor ships agent.ps1 on Windows and a cursor-agent binary elsewhere.
+    cursorCommand: () => win ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", p.join(appDataBase, "cursor-agent", "agent.ps1")] : ["cursor-agent"],
+  };
+}
+
+export const platform = makePlatform();
+
+export function killTree(child) {
+  if (!child?.pid) return;
+  const [cmd, args] = platform.killTreeCommand(child.pid);
+  if (!platform.win) { try { process.kill(-child.pid, "SIGTERM"); return; } catch { return void child.kill(); } }
+  const k = spawn(cmd, args, { windowsHide: true, stdio: "ignore" });
+  k.on("error", () => child.kill());
+}
