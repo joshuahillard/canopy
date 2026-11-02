@@ -511,13 +511,36 @@ test('prose between cards stays between the same cards after a card moves', asyn
   }
 });
 
-test('after the card below some prose is deleted, a new card goes above that prose, as a reload shows it', async ({ page }) => {
+test('prose stays above the card below it when a card moves above that card', async ({ page }) => {
+  const notes = 'Canopy/Boards/Anchor Board.md';
+  const src = ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Alpha', '', 'Waiting on Sam below', '', '- [ ] Beta', '', ''].join('\n');
+  const read = () => fs.readFileSync(path.join(dir, 'vault', notes), 'utf8');
+  fs.writeFileSync(path.join(dir, 'vault', notes), src);
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    const next = page.getByRole('list', { name: 'Next' }).getByRole('listitem');
+    await next.last().focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Space');
+    await expect(next.first()).toContainText('Beta');
+    await expect.poll(read).toContain('## Next\n\nWaiting on Sam below\n\n- [ ] Beta\n- [ ] Alpha\n');
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', notes));
+  }
+});
+
+test('deleting the card below some prose can be undone, and after the delete a new card goes above that prose', async ({ page }) => {
   const notes = 'Canopy/Boards/Tail Board.md';
   const src = ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', 'Keep me', '', '- [ ] Two', '', ''].join('\n');
   const read = () => fs.readFileSync(path.join(dir, 'vault', notes), 'utf8');
   fs.writeFileSync(path.join(dir, 'vault', notes), src);
   try {
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    await page.getByRole('button', { name: 'Delete Two' }).click();
+    await expect.poll(read).not.toContain('Two');
+    await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(read).toContain('- [ ] One\n\nKeep me\n\n- [ ] Two\n');
     await page.getByRole('button', { name: 'Delete Two' }).click();
     await expect.poll(read).toContain('- [ ] One\n\nKeep me\n');
     await expect.poll(read).not.toContain('Two');

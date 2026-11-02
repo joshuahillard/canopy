@@ -16,7 +16,7 @@ import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
 import { LinkVault } from './LinkVault';
-import { adoptIds, mergeBoards, settleProse } from './merge';
+import { adoptIds, anchorProse, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
@@ -206,12 +206,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   useEffect(() => () => window.clearTimeout(retryTimer.current), []);
   const retryNow = () => { retries.current = 0; void flush(); };
 
-  /** Optimistic local update plus queued save. */
-  const commit = useCallback((edit: BoardJson) => {
-    const next = settleProse(edit);
+  /** Optimistic local update plus queued save. Prose keeps its card from `from` (default the shown board); null keeps the edit's own slots. */
+  const commit = useCallback((edit: BoardJson, from: BoardJson | null = fileRef.current?.board ?? null) => {
+    const next = from ? anchorProse(from, edit) : edit;
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
     dirty.current = next;
     void flush();
+    return next;
   }, [flush]);
 
   const busy = Boolean(editingId || detailId || archiveOpen || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
@@ -298,10 +299,10 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const toggleCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
   /** Commits a change the toast and the board.undo key can take back. */
   const undoable = (toast: string, said: string, before: BoardJson, next: BoardJson) => {
-    commit(next);
+    const after = commit(next);
     const keys = resolveBindings(readSettings().bindings)['board.undo'];
     setAnnounce(keys ? `${said} ${formatKeys(keys)} undoes it.` : said);
-    setUndo({ text: toast, keys, path, before, after: next });
+    setUndo({ text: toast, keys, path, before, after });
   };
   /** When one card leaves and focus would fall to the page, focus the next card, else the previous, else the list's Add card. */
   const keepFocus = (cardId: string) => {
@@ -329,7 +330,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   };
   const undoLast = () => {
     if (!undo || undo.path !== path || undo.after !== board) return;
-    commit(undo.before); setUndo(null); setAnnounce('Undone.');
+    commit(undo.before, null); setUndo(null); setAnnounce('Undone.');
   };
   // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive or delete.
   // An open menu keeps its own keys.
@@ -375,7 +376,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (e.key === ' ') {
       e.preventDefault();
       if (!grab) { setGrab({ cardId, origin: board }); setAnnounce(`Picked up ${title}. Arrow keys move it, Space drops, Escape cancels.`); }
-      else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
+      else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board, grab.origin); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
       return;
     }
     if (e.key === 'Enter' && !grab) { e.preventDefault(); setDetailId(cardId); return; }

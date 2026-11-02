@@ -43,6 +43,8 @@ export function mergeBoards(base: BoardJson, local: BoardJson, server: BoardJson
   if (JSON.stringify(base) === JSON.stringify(local)) return { board: server, dropped: 0 };
   let dropped = 0;
   const lists: BoardList[] = server.lists.map((l) => ({ ...l, cards: l.cards.map((c) => ({ ...c })) }));
+  // Each server prose line remembers the cards below it, so local adds and moves above it keep it with the same card.
+  const below = new Map(lists.map((l) => [l, (l.extraAt ?? []).map((n) => (n == null ? [] : l.cards.slice(n)))]));
   const listMatch = matchLists(base.lists, server.lists);
   const listById = new Map<string, BoardList>();
   for (const [id, j] of listMatch) listById.set(id, lists[j]);
@@ -120,7 +122,11 @@ export function mergeBoards(base: BoardJson, local: BoardJson, server: BoardJson
     slots.forEach((s, k) => { lists[s] = tracked[k]; });
   }
 
-  return { board: settleProse({ ...server, lists, archive: mergeArchive(base, local, server) }), dropped };
+  for (const l of lists) {
+    const cs = below.get(l);
+    if (cs?.length) l.extraAt = cs.map((b) => b.map((c) => l.cards.indexOf(c)).find((i) => i >= 0) ?? null);
+  }
+  return { board: { ...server, lists, archive: mergeArchive(base, local, server) }, dropped };
 }
 
 /** Target board with ids taken from source wherever a list title or card text matches by occurrence, so a later merge sees shared ids. */
@@ -139,9 +145,18 @@ export function adoptIds(target: BoardJson, source: BoardJson): BoardJson {
   }) };
 }
 
-/** A prose slot at or past the last card means the end of the list, as the server reads it back, so a later added card goes above that prose. */
-export function settleProse(board: BoardJson): BoardJson {
-  const stale = (l: BoardList) => l.extraAt?.some((n) => n != null && n >= l.cards.length);
-  if (!board.lists.some(stale)) return board;
-  return { ...board, lists: board.lists.map((l) => (stale(l) ? { ...l, extraAt: l.extraAt!.map((n) => (n != null && n >= l.cards.length ? null : n)) } : l)) };
+/** Prose slots follow the card below them: each slot becomes that card's new index, or the next surviving card's, else the end of the list. */
+export function anchorProse(prev: BoardJson, next: BoardJson): BoardJson {
+  const before = new Map(prev.lists.map((l) => [l.id, l]));
+  let changed = false;
+  const lists = next.lists.map((l) => {
+    const p = before.get(l.id);
+    if (!p || !l.extraAt?.some((n) => n != null)) return l;
+    const at = new Map(l.cards.map((c, i) => [c.id, i]));
+    const extraAt = l.extraAt.map((n) => (n == null ? null : p.cards.slice(n).map((c) => at.get(c.id)).find((i) => i != null) ?? null));
+    if (extraAt.every((n, i) => n === l.extraAt![i])) return l;
+    changed = true;
+    return { ...l, extraAt };
+  });
+  return changed ? { ...next, lists } : next;
 }
