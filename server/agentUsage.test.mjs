@@ -133,6 +133,9 @@ test("a cursor wrapper takes the model from its own first cursor-agent call", ()
   addLine(t, call('task="$(cat x)"\nMSYSTEM= SHELL= powershell -File "$LOCALAPPDATA/cursor-agent/agent.ps1" -p --trust --model "composer-2.5-fast" --output-format text "$task"'));
   addLine(t, call('powershell -File "$LOCALAPPDATA/cursor-agent/agent.ps1" --model "grok-4.7-high"'));
   assert.equal(t.cursorModel, "composer-2.5-fast", "a retry with another model cannot relabel the worker");
+  const same = newTranscript();
+  addLine(same, call('task="$(cat x)"; MSYSTEM= SHELL= powershell -NoProfile -File "$LOCALAPPDATA/cursor-agent/agent.ps1" -p --model "grok-4.7-high" --mode=ask'));
+  assert.equal(same.cursorModel, "grok-4.7-high", "a call after a semicolon on the same line counts");
   const sub = { agent_id: "a1", agent_type: "cursor", model: null };
   assert.equal(withTranscript(sub, t).engine_model, "composer-2.5-fast");
   assert.equal(withTranscript({ ...sub, agent_type: "codex" }, t).engine_model, undefined, "a codex wrapper never takes a cursor model");
