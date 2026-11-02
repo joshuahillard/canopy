@@ -139,7 +139,6 @@ export function HourHeatmap({ cells, format, label = 'Activity by weekday and ho
                   stroke={isActive ? 'var(--focus-ring)' : undefined}
                   strokeWidth={isActive ? 1.5 : undefined}
                   onMouseEnter={(e) => showTip(p, e.currentTarget)}
-                  onClick={() => setActive(p)}
                 />
               );
             })}

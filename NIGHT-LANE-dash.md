@@ -37,3 +37,10 @@ Feature freeze at 04:15: after that only bug fixes and tests for your features, 
 ### Slice 1 result (00:20)
 Usage block graph, repo block graphs, cost per day with budget, model table, agent results, folders, agent time, live strip, range pickers, presets and saved layouts. Tests: server 116/116, web 51/51, tsc and build clean. Screens checked on 8792 at 1600, 1024, 768 (dark; the app has no light theme yet). Codex review (header said gpt-6.1-sol): 8 findings, 6 fixed, Codex cost stays $0 by design with a note. Grok review: 9 findings, 7 fixed; ArrowUp and alias.log were not defects. Open: the busiest folders list shows a Work Vault folder from transcripts on this PC.
 READY 7053617 Dashboard slice 1: usage and repo block graphs, cost and budget, per-model, agent results, folders, ranges, saved layouts
+
+### Slice 2 plan (00:22)
+1. Server: per-chat and per-hour rollups in usage.mjs (bySession, hours) with tests.
+2. UI: weekday by hour heatmap, most expensive chats (click opens the chat), month to date with a projected total and monthly budget.
+3. Drill-down: clicking a day in the usage graph shows that day's models, folders and chats.
+4. Verify on 8792 at three widths; Grok and Codex review; persona complainers after this slice.
+5. READY line and push.
