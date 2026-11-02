@@ -6,7 +6,7 @@ import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
 import { MODELS, PERMISSION_MODES } from './models';
 import { Field, Hint, Row } from './settings/ui';
-import { ModelsSection } from './settings/Models';
+import { ProvidersSection } from './settings/Providers';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
 import { ShortcutsSection } from './settings/Shortcuts';
@@ -20,6 +20,7 @@ export interface AppSettings {
   textSize: TextSize; sound: boolean; bindings: Overrides;
   sessions: { model: string; permissionMode: string; cwd: string };
   accent?: string; density?: 'comfortable' | 'compact'; motion?: 'full' | 'reduced'; titleLines?: 1 | 2; theme?: Theme;
+  providers?: { hidden?: string[]; model?: Record<string, string>; maskEmails?: boolean };
 }
 
 export const SETTINGS_KEY = 'agentwatch.settings';
@@ -121,11 +122,11 @@ export function applyAppearance(s: AppSettings): void {
   root.classList.toggle('nk-title-1', s.titleLines === 1);
 }
 
-type Section = 'appearance' | 'notifications' | 'models' | 'mcp' | 'plugins' | 'shortcuts' | 'vault';
+type Section = 'appearance' | 'notifications' | 'providers' | 'mcp' | 'plugins' | 'shortcuts' | 'vault';
 const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'models', label: 'Models', icon: Bot },
+  { id: 'providers', label: 'Providers', icon: Bot },
   { id: 'mcp', label: 'MCP servers', icon: Plug },
   { id: 'plugins', label: 'Plugins', icon: Puzzle },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
@@ -156,7 +157,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
 
 export function Settings({ open, onClose, settings, onChange, section: requested, onSection }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void; section: string | null; onSection: (id: Section) => void }) {
   const still = useReducedMotion();
-  const section: Section = SECTIONS.find((s) => s.id === requested)?.id ?? 'appearance';
+  const section: Section = SECTIONS.find((s) => s.id === (requested === 'models' ? 'providers' : requested))?.id ?? 'appearance';
   const setSection = onSection;
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const idx = SECTIONS.findIndex((s) => s.id === section);
@@ -187,7 +188,7 @@ export function Settings({ open, onClose, settings, onChange, section: requested
             <IconButton icon={X} label="Close settings" onClick={onClose} />
           </div>
           {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}
-          {section === 'models' && <ModelsSection settings={settings} onChange={onChange} />}
+          {section === 'providers' && <ProvidersSection settings={settings} onChange={onChange} />}
           {section === 'mcp' && <McpSection />}
           {section === 'plugins' && <PluginsSection />}
           {section === 'vault' && <VaultSection />}
