@@ -67,3 +67,8 @@ READY 1b32d3f Export and copy summary, saved prompts and slash menu, keyboard j/
 - Open for the lead: a message link or palette hit for a chat older than the two days the live state replays shows "Chat not found" (chatKnown in main.tsx needs the state or a live session).
 - Slice 13: composer drafts kept per chat (canopy.drafts, newest 50), message time on hover, Alt+Up and Alt+Down move between your own messages. Verified headless; e2e 8 passed.
 - Next: fix Grok's findings on 9 to 11 when they land, READY line, persona pass 3 on unread, find, budget, tour, palette commands and drafts, then Codex and Grok on 12 and 13.
+- Merged canopy-night e174ca6 (lead's merge of 1b32d3f plus board and dash lanes); one import conflict in Sidebar.tsx, resolved. Both e2e suites together: 15 passed. npm test 147 pass, web tests 48 pass.
+- Grok on 9 to 11: 5 findings; 3 were already fixed by the Codex round, the other 2 fixed in 13fbd95.
+- For the lead, layout bug at 1280 px: menu 216 + list 300 + chat minimum 480 + panel 400 = 1396 px, so the grid is wider than the window, the panel ends about 116 px off screen and its resize handle (left = 100% minus 400 px) sits on the chat header buttons. Measured: center column ends at 996 px, splitter at 877 px, Files changed button at 865 to 897 px. Switching the panel to overlay mode when it does not fit fixes the overflow but covers the chat, so I left web/src/layout.tsx alone; shrinking the panel or the chat minimum is a layout call for the lead.
+
+READY 13fbd95 Unread markers, message links, find in chat, palette commands, budget warning, drafts, turn keys, e2e/qol.spec.mjs
