@@ -63,6 +63,7 @@ function newSession(key, host, sessionId, ts) {
     permission_mode: null, source: null, started: ts, last_seen: ts, status: "idle",
     ask: null, ask_at: null, current_tool: null, tool_count: 0, last_message: null,
     subagents: {}, pending_dispatches: [], trail: [], iterations: 0, waiting_reason: null,
+    entrypoint: null, transcript_path: null, headless: false, empty: true,
   };
 }
 
@@ -122,6 +123,8 @@ function applyEvent(s, ev) {
     ses.project = lastSegment(ev.cwd);
   }
   if (ev.permission_mode) ses.permission_mode = ev.permission_mode;
+  if (typeof ev.entrypoint === "string" && ev.entrypoint) ses.entrypoint = ev.entrypoint;
+  if (typeof ev.transcript_path === "string" && ev.transcript_path && !ev.agent_id) ses.transcript_path ??= ev.transcript_path;
 
   const put = (arr, item) => push(arr, { ...item, iteration: ses.iterations });
 
@@ -291,6 +294,9 @@ function applyEvent(s, ev) {
       put(ses.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160) });
       break;
   }
+  ses.headless = ses.entrypoint === "sdk-cli";
+  ses.empty = !ses.ask && !ses.last_message && !ses.tool_count && !Object.keys(ses.subagents).length
+    && !ses.trail.some((t) => t.kind === "say" || t.kind === "ask");
   return s;
 }
 

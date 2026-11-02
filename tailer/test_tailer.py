@@ -183,5 +183,19 @@ class TailerTest(unittest.TestCase):
         self.run_once(url="http://127.0.0.1:1")
 
 
+class EntrypointTest(unittest.TestCase):
+    def events(self, extra):
+        obj = {"type": "assistant", "sessionId": "s1", "message": {"id": "m", "content": [{"type": "text", "text": "hi"}]}}
+        obj.update(extra)
+        return tailer.build_events(json.dumps(obj), "/r/p/s1.jsonl", "/r")
+
+    def test_entrypoint_carried(self):
+        self.assertEqual(self.events({"entrypoint": "sdk-cli"})[0]["entrypoint"], "sdk-cli")
+        self.assertEqual(self.events({"entrypoint": "cli"})[0]["entrypoint"], "cli")
+
+    def test_entrypoint_missing(self):
+        self.assertNotIn("entrypoint", self.events({})[0])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -100,6 +100,8 @@ def build_events(line, path, root):
         ev["cwd"] = obj["cwd"]
     if agent_id:
         ev["agent_id"] = agent_id
+    if isinstance(obj.get("entrypoint"), str):
+        ev["entrypoint"] = obj["entrypoint"]
     if obj.get("timestamp"):
         ev["ts_source"] = obj["timestamp"]
     if obj.get("gitBranch"):

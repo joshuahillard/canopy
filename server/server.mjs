@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
 import { emptyState, reduce, reduceAll, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
+import { createHeadless } from "./headless.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createTitler } from "./titles.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
@@ -101,9 +102,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   let metricsPending = null;
 
   const pack = (value) => ({ text: JSON.stringify(value), gzip: null });
+  const headless = createHeadless();
   const stateBody = () => {
-    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version) {
-      stateMemo = { state, usage: agentUsage.version, body: pack(agentUsage.apply(state)), version: ++queryVersion };
+    const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
+    const ownKey = own.join(",");
+    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey) {
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, body: pack(headless.apply(agentUsage.apply(state), own)), version: ++queryVersion };
     }
     return stateMemo;
   };

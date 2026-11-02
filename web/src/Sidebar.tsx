@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'rea
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
-import { IconButton } from './ui';
+import { IconButton, Segmented } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
 import type { State } from './shared';
@@ -945,11 +945,8 @@ export function Sidebar(p: {
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
           {ageActive && (
-            <div className="mb-1 flex items-center justify-between gap-2 px-3 py-1 text-[12px] text-text-3">
-              <label htmlFor="canopy-age">Show</label>
-              <select id="canopy-age" data-testid="age-filter" value={age} onChange={(e) => setAge(asAge(e.target.value))} className="h-7 rounded-[4px] border border-border bg-transparent px-2 text-[12px] text-text-2">
-                {AGE_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-              </select>
+            <div data-testid="age-filter" className="mb-2 flex justify-center px-2">
+              <Segmented label="Show chats from" value={age} onChange={setAge} options={AGE_OPTIONS.map((o) => ({ value: o.id, label: o.id === 'today' || o.id === 'all' ? o.label : o.id }))} />
             </div>
           )}
           {ready && shown.length === 0 && (
