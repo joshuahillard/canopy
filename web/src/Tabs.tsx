@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { AnimatePresence, Reorder, motion, useReducedMotion } from 'motion/react';
-import { Plus, X } from 'lucide-react';
+import { MessagesSquare, Plus, X } from 'lucide-react';
 import { CanopyMark } from './CanopyMark';
 import { mergeLive } from './Sidebar';
 import type { State } from './shared';
@@ -11,7 +11,7 @@ import { BrandLogo, logoFor } from './logos';
 import { engineOf } from './models';
 import { cleanTitle } from './sessions';
 import { useTitles } from './useSession';
-import { leafIn, leafSpring } from './ui/motion';
+import { leafIn } from './ui/motion';
 
 function tabTitle(key: string, titles: Record<string, string>, row: ReturnType<typeof mergeLive>[number] | undefined, ask: string | undefined): string {
   if (titles[key]) return titles[key];
@@ -38,6 +38,8 @@ export function Tabs(p: {
   onClose: (key: string) => void;
   onReorder: (keys: string[]) => void;
   onNewChat: () => void;
+  listDrawer?: boolean;
+  onOpenListDrawer?: () => void;
 }) {
   const titles = useTitles();
   const reduce = useReducedMotion();
@@ -86,7 +88,14 @@ export function Tabs(p: {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       p.onActivate(key);
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+    } else if (e.key === 'Delete') {
+      e.preventDefault();
+      p.onClose(key);
+    }
+  };
+
+  const onCloseKey = (key: string, e: KeyboardEvent) => {
+    if (e.key === 'Delete') {
       e.preventDefault();
       p.onClose(key);
     }
@@ -114,45 +123,49 @@ export function Tabs(p: {
         key={key}
         value={key}
         as="div"
+        role="presentation"
         className="aw-tab-item"
         initial={false}
         dragListener={!reduce}
       >
-        <motion.div
-          layout={!reduce}
-          transition={leafSpring}
-          variants={variants}
-          initial="hidden"
-          animate="shown"
-          exit="exit"
+        <button
+          type="button"
           role="tab"
           id={id}
           aria-selected={selected}
           tabIndex={selected ? 0 : -1}
           data-tab-active={selected ? '1' : undefined}
           className={`aw-tab ${selected ? 'is-active' : ''}`}
+          title={title}
           onClick={() => p.onActivate(key)}
           onKeyDown={(e) => onTabKey(key, e)}
           onAuxClick={(e) => onAuxClick(key, e)}
         >
-          <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 opacity-60" />
+          <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 shrink-0" />
           <span className="aw-tab-title">{title}</span>
-          {working && <CanopyMark size={12} blooming className="shrink-0 opacity-70" />}
-          <button
-            type="button"
-            className="aw-tab-close"
-            aria-label={`Close ${title}`}
-            onClick={(e) => { e.stopPropagation(); p.onClose(key); }}
-          >
-            <X size={12} aria-hidden />
-          </button>
-        </motion.div>
+          {working && <CanopyMark size={12} blooming className="shrink-0" />}
+        </button>
+        <button
+          type="button"
+          className="aw-tab-close"
+          tabIndex={-1}
+          aria-label={`Close ${title}`}
+          onClick={(e) => { e.stopPropagation(); p.onClose(key); }}
+          onKeyDown={(e) => onCloseKey(key, e)}
+        >
+          <X size={12} aria-hidden />
+        </button>
       </Reorder.Item>
     );
   };
 
   return (
     <div className="aw-tabbar">
+      {p.listDrawer && (
+        <button type="button" className="aw-tabbar-list-btn" aria-label="Open chat list" title="Open chat list" onClick={p.onOpenListDrawer}>
+          <MessagesSquare size={16} aria-hidden />
+        </button>
+      )}
       <div
         role="tablist"
         aria-label="Open chats"
@@ -166,6 +179,7 @@ export function Tabs(p: {
             onReorder={p.onReorder}
             className="aw-tab-reorder"
             as="div"
+            role="presentation"
           >
             <AnimatePresence initial={false} mode="popLayout">
               {p.tabKeys.map((key) => renderChatTab(key))}

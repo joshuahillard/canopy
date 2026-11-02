@@ -5,15 +5,26 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { MessagesSquare, PanelLeftOpen } from 'lucide-react';
 import { IconButton } from './ui';
 
-export interface Layout { nav: number; list: number; panel: number; navOpen: boolean; listOpen: boolean }
+export interface Layout {
+  nav: number; list: number; panel: number;
+  navOpen: boolean; listOpen: boolean; navPinned: boolean;
+}
 export const LIMITS = { nav: [180, 340], list: [240, 520], panel: [320, 720] } as const;
-const DEFAULT: Layout = { nav: 216, list: 300, panel: 400, navOpen: true, listOpen: true };
+export const BP_NAV = 1280;
+export const BP_PANEL = 1100;
+export const BP_LIST = 900;
+export const NAV_RAIL = 56;
+export const CHAT_MIN = 480;
+const DEFAULT: Layout = { nav: 216, list: 300, panel: 400, navOpen: true, listOpen: true, navPinned: false };
 const KEY = 'canopy.layout';
 const clamp = (k: keyof typeof LIMITS, v: number) => Math.round(Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)));
 
 export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   const [layout, setLayout] = useState<Layout>(() => {
-    try { return { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return DEFAULT; }
+    try {
+      const parsed = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Layout>;
+      return { ...DEFAULT, ...parsed, navPinned: !!parsed.navPinned };
+    } catch { return DEFAULT; }
   });
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(layout)); }, [layout]);
   const update = useCallback((patch: Partial<Layout>) => setLayout((l) => {
@@ -22,6 +33,47 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
     return next;
   }), []);
   return [layout, update];
+}
+
+export function useViewportWidth(): number {
+  const [w, setW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : BP_NAV));
+  useEffect(() => {
+    const on = () => setW(window.innerWidth);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return w;
+}
+
+export interface ShellGeometry {
+  vw: number;
+  navRail: boolean;
+  navW: number;
+  listDrawer: boolean;
+  listW: number;
+  panelOverlay: boolean;
+  showNavSplitter: boolean;
+  showListSplitter: boolean;
+  showPanelSplitter: boolean;
+}
+
+export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, listDrawerOpen: boolean): ShellGeometry {
+  const navRail = vw < BP_NAV && layout.navOpen && !layout.navPinned;
+  const navW = layout.navOpen ? (navRail ? NAV_RAIL : layout.nav) : 0;
+  const listDrawer = vw < BP_LIST;
+  const listW = listDrawer ? 0 : (layout.listOpen ? layout.list : 0);
+  const panelOverlay = vw < BP_PANEL;
+  return {
+    vw,
+    navRail,
+    navW,
+    listDrawer,
+    listW,
+    panelOverlay,
+    showNavSplitter: layout.navOpen && !navRail && vw >= BP_NAV,
+    showListSplitter: !listDrawer && layout.listOpen,
+    showPanelSplitter: panelOpen && !panelOverlay,
+  };
 }
 
 /** A vertical drag handle. `side` says which way a positive drag grows the column. */
@@ -47,7 +99,7 @@ export function Splitter({ left, label, value, min, max, grow = 1, onChange, onD
       aria-valuenow={value}
       aria-valuemin={min}
       aria-valuemax={max}
-      tabIndex={0}
+      tabIndex={-1}
       className="aw-splitter"
       style={{ left }}
       onPointerDown={down}
@@ -65,13 +117,21 @@ export function Splitter({ left, label, value, min, max, grow = 1, onChange, onD
   );
 }
 
-/** Buttons that bring back collapsed columns, shown at the top left of the center. */
-export function ReopenRail({ layout, onChange }: { layout: Layout; onChange: (p: Partial<Layout>) => void }) {
-  if (layout.navOpen && layout.listOpen) return null;
+/** Bring back fully collapsed columns (not used for rail or drawer modes). */
+export function ReopenRail({ layout, onChange, geom }: {
+  layout: Layout;
+  onChange: (p: Partial<Layout>) => void;
+  geom: ShellGeometry;
+}) {
+  const showNav = !layout.navOpen;
+  const showList = !geom.listDrawer && !layout.listOpen;
+  if (!showNav && !showList) return null;
   return (
-    <div className="absolute left-2 top-2 z-10 flex flex-col gap-1">
-      {!layout.navOpen && <IconButton icon={PanelLeftOpen} label="Show menu" onClick={() => onChange({ navOpen: true })} />}
-      {!layout.listOpen && <IconButton icon={MessagesSquare} label="Show chats" onClick={() => onChange({ listOpen: true })} />}
+    <div className="aw-reopen-rail">
+      {showNav && <IconButton icon={PanelLeftOpen} label="Show menu" onClick={() => onChange({ navOpen: true })} />}
+      {!geom.listDrawer && !layout.listOpen && (
+        <IconButton icon={MessagesSquare} label="Show chat list" onClick={() => onChange({ listOpen: true })} />
+      )}
     </div>
   );
 }

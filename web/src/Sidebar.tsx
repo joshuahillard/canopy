@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Archive, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Plus, Search, Settings } from 'lucide-react';
+import { Archive, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -118,6 +118,12 @@ const inProject = (r: Row, p: Project) =>
 const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
 const hostColor = (h: string) => (h === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)');
+
+function statusLabel(status: SessionStatus): string {
+  if (status === 'working') return 'Working';
+  if (status === 'waiting') return 'Waiting on you';
+  return 'Idle';
+}
 
 function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
@@ -252,6 +258,11 @@ export function Sidebar(p: {
   onSearch: () => void;
   navOpen?: boolean;
   listOpen?: boolean;
+  navRail?: boolean;
+  navPinned?: boolean;
+  onPinNav?: () => void;
+  listDrawer?: boolean;
+  listDrawerOpen?: boolean;
   onCollapseNav?: () => void;
   onCollapseList?: () => void;
   onSettings: () => void;
@@ -311,7 +322,12 @@ export function Sidebar(p: {
   }, [scoped, query]);
   const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : project?.name ?? 'All chats';
 
+  const machineProjects = projects.filter((x) => x.host);
+  const customProjects = projects.filter((x) => !x.host);
+  const machinesLegend = 'Main-PC (violet) and Stream-PC (teal) host dots on chat tiles.';
+
   const rowVariants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
+  const navCompact = !!p.navRail;
 
   const closeMenu = (refocus = true) => {
     const key = menuKey;
@@ -444,18 +460,18 @@ export function Sidebar(p: {
             onClick={() => p.onOpen(r.key)}
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
           >
-            <span className="flex items-center gap-1.5 text-[11px] text-text-3 opacity-70">
+            <span className="flex items-center gap-1.5 text-[12px] text-text-3">
               <ModelLogo model={r.model} />
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className={`ml-auto flex shrink-0 items-center gap-1 tabular-nums ${r.live ? 'group-hover:invisible group-focus-within:invisible' : ''}`}>
                 {isWorking ? (
-                  <span className="flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--accent-text)' }}>
+                  <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
                     <CanopyMark size={12} blooming />
                     Working
                     <span className="text-text-3">{ago(r.since, p.now)}</span>
                   </span>
                 ) : r.status === 'waiting' ? (
-                  <span className="flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--waiting)' }}>
+                  <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--waiting)' }}>
                     <Hand size={12} aria-hidden />
                     Waiting
                     <span className="text-text-3">{ago(r.last, p.now)}</span>
@@ -466,10 +482,23 @@ export function Sidebar(p: {
               </span>
             </span>
             <span className={`line-clamp-2 text-[13.5px] font-medium leading-snug ${active || isWorking ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
-            <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-text-3 opacity-70">
+            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
               <span className="truncate">{r.branch ? `${r.project}/${r.branch}` : r.project}</span>
-              <span className="ml-auto size-1.5 shrink-0 rounded-full" style={{ background: hostColor(r.host) }} title={r.host} aria-label={r.host} role="img" />
+              {(() => {
+                const st = statusLabel(r.status);
+                const hostName = r.host === 'STREAM-PC' ? 'Stream-PC' : r.host === 'MAIN-PC' ? 'Main-PC' : r.host;
+                const tip = `${st}, ${hostName}`;
+                return (
+                  <span
+                    className="ml-auto size-1.5 shrink-0 rounded-full"
+                    style={{ background: hostColor(r.host) }}
+                    title={tip}
+                    aria-label={tip}
+                    role="img"
+                  />
+                );
+              })()}
             </span>
           </button>
         )}
@@ -512,72 +541,146 @@ export function Sidebar(p: {
 
   return (
     <>
-      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className="aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
+      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${navCompact ? ' is-compact' : ''}`}>
         <div className="aw-nav-head">
-          <CanopyWordmark blooming={working.length > 0} />
+          {!navCompact && <CanopyWordmark blooming={working.length > 0} />}
+          {navCompact && p.onPinNav && (
+            <IconButton
+              icon={Pin}
+              label={p.navPinned ? 'Unpin menu open' : 'Pin menu open'}
+              active={!!p.navPinned}
+              onClick={p.onPinNav}
+            />
+          )}
           {p.onCollapseNav && <IconButton icon={PanelLeftClose} label="Hide menu" onClick={p.onCollapseNav} />}
         </div>
-        <div className="flex flex-col gap-0.5 px-3">
-          <button type="button" data-nav onClick={p.onSearch} className={`${navCls} text-text-2`}>
+        <div className={`flex flex-col gap-0.5 ${navCompact ? 'px-1' : 'px-3'}`}>
+          <button type="button" data-nav onClick={p.onSearch} title="Search" className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>
             <Search size={16} />
-            Search
-            {p.searchKeys && <span className="ml-auto text-[11px] text-text-3">{p.searchKeys}</span>}
+            {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
           </button>
-          <button type="button" data-nav aria-current={p.home ? 'page' : undefined} onClick={p.onHome} className={`${navCls} ${p.home ? 'bg-[var(--raised)] text-text' : 'text-text-2'}`}>
+          <button type="button" data-nav aria-current={p.home ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Home size={16} />
-            Home
+            {!navCompact && 'Home'}
           </button>
-          <button type="button" data-nav aria-pressed={filter === 'inbox'} onClick={() => setFilter('inbox')} className={`${navCls} ${filter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}`}>
+          <button type="button" data-nav aria-pressed={filter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${filter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
-            Inbox
-            <Count n={waiting.length} tone="var(--waiting)" />
+            {!navCompact && <>Inbox<Count n={waiting.length} tone="var(--waiting)" /></>}
           </button>
-          <button type="button" data-nav aria-pressed={filter === 'archived'} onClick={() => setFilter('archived')} className={`${navCls} ${filter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}`}>
+          <button type="button" data-nav aria-pressed={filter === 'archived'} title="Archived" onClick={() => setFilter('archived')} className={`${navCls} ${filter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Archive size={16} />
-            Archived
-            <Count n={archived.length} />
+            {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
         </div>
 
-        <div className="mt-4 flex items-center justify-between px-5 pb-1">
-          <span className="text-[11px] text-text-3">Projects</span>
-          <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3">
-          <button type="button" data-nav aria-pressed={filter === 'all'} onClick={() => setFilter('all')} className={`${navCls} ${filter === 'all' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}`}>
-            <CanopyMark size={16} />
-            All chats
-            <Count n={rows.length} />
-          </button>
-          {projects.map((x) => {
-            const mine = rows.filter((r) => inProject(r, x));
-            const busy = mine.filter((r) => r.status === 'working').length;
-            const sel = filter === x.id;
-            return (
-              <div key={x.id} className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
-                {renamingProject === x.id ? (
-                  <div className={navCls}>{projectInput}</div>
-                ) : (
-                  <button type="button" data-nav aria-pressed={sel} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}`}>
-                    {x.host ? <Monitor size={16} style={{ color: hostColor(x.host) }} /> : <CanopyMark size={16} blooming={busy > 0} />}
-                    <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                    {busy > 0 && <span className="text-[12px] tabular-nums" style={{ color: 'var(--working)' }}>{busy} working</span>}
-                    {!busy && <Count n={mine.length} />}
-                  </button>
-                )}
-                {projectMenu === x.id && (
-                  <ProjectMenu
-                    project={x}
-                    onClose={() => setProjectMenu(null)}
-                    onRename={() => { setDraft(x.name); setRenamingProject(x.id); }}
-                    onRemove={x.host ? undefined : () => { setProjects((ps) => ps.filter((y) => y.id !== x.id)); if (sel) setFilter('all'); }}
-                  />
-                )}
-              </div>
-            );
-          })}
-          {adding && <div className={navCls}>{projectInput}</div>}
-        </div>
+        {machineProjects.length > 0 && (
+          <>
+            <div className={`mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
+              <span className="text-[12px] text-text-3" title={machinesLegend}>Machines</span>
+            </div>
+            <div className={`min-h-0 flex-1 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
+              <button type="button" data-nav aria-pressed={filter === 'all'} title="All chats" onClick={() => setFilter('all')} className={`${navCls} ${filter === 'all' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+                <CanopyMark size={16} />
+                {!navCompact && <>All chats<Count n={rows.length} /></>}
+              </button>
+              {machineProjects.map((x) => {
+                const mine = rows.filter((r) => inProject(r, x));
+                const busy = mine.filter((r) => r.status === 'working').length;
+                const sel = filter === x.id;
+                return (
+                  <div key={x.id} className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
+                    {renamingProject === x.id ? (
+                      <div className={navCls}>{projectInput}</div>
+                    ) : (
+                      <button type="button" data-nav aria-pressed={sel} title={x.name} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+                        <Monitor size={16} style={{ color: hostColor(x.host!) }} />
+                        {!navCompact && (
+                          <>
+                            <span className="min-w-0 flex-1 truncate">{x.name}</span>
+                            {busy > 0 && <span className="text-[12px] tabular-nums" style={{ color: 'var(--working)' }}>{busy} working</span>}
+                            {!busy && <Count n={mine.length} />}
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {projectMenu === x.id && (
+                      <ProjectMenu
+                        project={x}
+                        onClose={() => setProjectMenu(null)}
+                        onRename={() => { setDraft(x.name); setRenamingProject(x.id); }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {customProjects.length > 0 && (
+          <>
+            <div className={`mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
+              <span className="text-[12px] text-text-3">Projects</span>
+              {!navCompact && <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />}
+            </div>
+            <div className={`min-h-0 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
+              {customProjects.map((x) => {
+                const mine = rows.filter((r) => inProject(r, x));
+                const busy = mine.filter((r) => r.status === 'working').length;
+                const sel = filter === x.id;
+                return (
+                  <div key={x.id} className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
+                    {renamingProject === x.id ? (
+                      <div className={navCls}>{projectInput}</div>
+                    ) : (
+                      <button type="button" data-nav aria-pressed={sel} title={x.name} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+                        <CanopyMark size={16} blooming={busy > 0} />
+                        {!navCompact && (
+                          <>
+                            <span className="min-w-0 flex-1 truncate">{x.name}</span>
+                            {busy > 0 && <span className="text-[12px] tabular-nums" style={{ color: 'var(--working)' }}>{busy} working</span>}
+                            {!busy && <Count n={mine.length} />}
+                          </>
+                        )}
+                      </button>
+                    )}
+                    {projectMenu === x.id && (
+                      <ProjectMenu
+                        project={x}
+                        onClose={() => setProjectMenu(null)}
+                        onRename={() => { setDraft(x.name); setRenamingProject(x.id); }}
+                        onRemove={() => { setProjects((ps) => ps.filter((y) => y.id !== x.id)); if (sel) setFilter('all'); }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+              {adding && !navCompact && <div className={navCls}>{projectInput}</div>}
+            </div>
+          </>
+        )}
+
+        {!machineProjects.length && !customProjects.length && (
+          <>
+            <div className={`mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
+              <span className="text-[12px] text-text-3">Projects</span>
+              {!navCompact && <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />}
+            </div>
+            <div className={`min-h-0 flex-1 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
+              <button type="button" data-nav aria-pressed={filter === 'all'} title="All chats" onClick={() => setFilter('all')} className={`${navCls} ${filter === 'all' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+                <CanopyMark size={16} />
+                {!navCompact && <>All chats<Count n={rows.length} /></>}
+              </button>
+              {adding && !navCompact && <div className={navCls}>{projectInput}</div>}
+            </div>
+          </>
+        )}
+
+        {!navCompact && customProjects.length === 0 && machineProjects.length > 0 && (
+          <div className="px-5 pb-2">
+            <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />
+          </div>
+        )}
 
         <AnimatePresence initial={false}>
           {working.length > 0 && (
@@ -604,8 +707,8 @@ export function Sidebar(p: {
                     <CanopyMark size={12} blooming />
                     <span className="min-w-0 flex-1 truncate">{r.title}</span>
                   </span>
-                  {r.tool && <span className="truncate pl-5 font-mono text-[11px] text-text-3">{r.tool.summary || r.tool.name}</span>}
-                  <span className="flex items-center gap-1.5 pl-5 text-[11px] text-text-3">
+                  {r.tool && <span className="truncate pl-5 font-mono text-[12px] text-text-3">{r.tool.summary || r.tool.name}</span>}
+                  <span className="flex items-center gap-1.5 pl-5 text-[12px] text-text-3">
                     <span className="size-1.5 rounded-full" style={{ background: hostColor(r.host) }} aria-hidden />
                     {r.host === 'STREAM-PC' ? 'Stream-PC' : 'Main-PC'}
                     <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
@@ -616,22 +719,29 @@ export function Sidebar(p: {
           )}
         </AnimatePresence>
 
-        <div className="flex items-center justify-between border-t border-border px-3 py-2">
-          <button type="button" onClick={p.onSettings} className="flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text">
+        <div className={`flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'px-3'}`}>
+          <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text${navCompact ? ' w-full justify-center' : ''}`}>
             <Settings size={16} />
-            Settings
+            {!navCompact && 'Settings'}
           </button>
-          {p.footer}
+          {!navCompact && p.footer}
         </div>
       </nav>
 
-      <section ref={listRef} aria-label="Chats" inert={p.listOpen === false} onKeyDown={arrowNav(listRef)} className="aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
+      <section
+        ref={listRef}
+        aria-label="Chats"
+        inert={p.listDrawer ? !p.listDrawerOpen : p.listOpen === false}
+        onKeyDown={arrowNav(listRef)}
+        className={`aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${p.listDrawer ? ' aw-list-drawer' : ''}${p.listDrawerOpen ? ' is-open' : ''}`}
+      >
         <div className="aw-list-head">
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
           <span className="aw-list-head-actions">
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
-            {p.onCollapseList && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
+            {p.onCollapseList && !p.listDrawer && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
+            {p.onCollapseList && p.listDrawer && p.listDrawerOpen && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
           </span>
         </div>
         <div className="px-3 pb-2">

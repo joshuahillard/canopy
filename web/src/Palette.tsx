@@ -47,7 +47,7 @@ function buildItems(sessions: Record<string, Session>): Item[] {
   return items;
 }
 
-export interface PaletteCommand { id: string; label: string; keys?: string; run: () => void }
+export interface PaletteCommand { id: string; label: string; keys?: string; run: () => void; status?: boolean }
 
 export function Palette({
   open,
@@ -94,6 +94,7 @@ export function Palette({
   }, [idx]);
 
   const pick = (r: Row) => {
+    if (r.cmd?.status) return;
     if (r.cmd) {
       onClose();
       r.cmd.run();
@@ -113,7 +114,7 @@ export function Palette({
     } else if (ev.key === 'Enter') {
       ev.preventDefault();
       const it = shown[idx];
-      if (it) pick(it);
+      if (it && !it.cmd?.status) pick(it);
     }
   };
 
@@ -142,27 +143,29 @@ export function Palette({
         {shown.map((r, i) => {
           const it = r.item;
           const key = r.cmd ? `cmd/${r.cmd.id}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
-          const group = r.cmd ? 'Actions' : 'Chats';
-          const heading = i === 0 || (shown[i - 1].cmd ? 'Actions' : 'Chats') !== group;
+          const group = r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : 'Chats';
+          const heading = i === 0 || (shown[i - 1].cmd ? (shown[i - 1].cmd!.status ? 'Status' : 'Actions') : 'Chats') !== group;
+          const statusRow = !!r.cmd?.status;
           return (
             <Fragment key={key}>
               {heading && <li role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-text-3">{group}</li>}
               <motion.li
                 id={`palette-opt-${i}`}
-                role="option"
-                aria-selected={i === idx}
+                role={statusRow ? 'presentation' : 'option'}
+                aria-selected={statusRow ? undefined : i === idx}
+                aria-disabled={statusRow || undefined}
                 variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 } } : leafIn}
                 initial="hidden"
                 animate="shown"
-                onMouseMove={() => setIdx(i)}
-                onClick={() => pick(r)}
-                className={`min-h-[34px] cursor-pointer rounded-[var(--radius-s)] px-3 py-1.5 ${i === idx ? 'bg-hover' : ''}`}
+                onMouseMove={() => { if (!statusRow) setIdx(i); }}
+                {...(!statusRow ? { onClick: () => pick(r) } : {})}
+                className={`min-h-[34px] rounded-[var(--radius-s)] px-3 py-1.5 ${statusRow ? 'text-text-3 cursor-default' : `cursor-pointer ${i === idx ? 'bg-hover' : ''}`}`}
               >
                 {r.cmd ? (
                   <div className="flex items-center gap-2.5 text-[14px] text-text">
-                    <Zap size={14} className="shrink-0 text-text-3" aria-hidden />
+                    {!statusRow && <Zap size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <span className="min-w-0 flex-1 truncate">{r.cmd.label}</span>
-                    {r.cmd.keys && <kbd className="nk-kbd ml-auto shrink-0">{formatKeys(r.cmd.keys)}</kbd>}
+                    {r.cmd.keys && !statusRow && <kbd className="nk-kbd ml-auto shrink-0">{formatKeys(r.cmd.keys)}</kbd>}
                   </div>
                 ) : (
                   <div className="flex items-center gap-2.5">

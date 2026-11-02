@@ -17,7 +17,7 @@ import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
 import { MODELS } from './models';
-import { LIMITS, ReopenRail, Splitter, useLayout } from './layout';
+import { LIMITS, ReopenRail, Splitter, BP_NAV, shellGeometry, useLayout, useViewportWidth } from './layout';
 import { Tabs } from './Tabs';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
@@ -61,6 +61,8 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [wall, setWall] = useState(Date.now());
   const [layout, setLayout] = useLayout();
+  const vw = useViewportWidth();
+  const [listDrawerOpen, setListDrawerOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   useAgentSounds(state, live && settings.sound);
 
@@ -95,6 +97,14 @@ function App() {
     setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
     setActive(key);
   }, []);
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail;
+      if (typeof key === 'string' && key) openChat(key);
+    };
+    window.addEventListener('canopy:open-chat', onOpen);
+    return () => window.removeEventListener('canopy:open-chat', onOpen);
+  }, [openChat]);
   const goHome = useCallback(() => setActive('home'), []);
   const closeTab = useCallback((key: string) => {
     if (key === 'home') return;
@@ -144,6 +154,7 @@ function App() {
       if (document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
       const tabs = tabKeysRef.current;
       const cur = activeRef.current;
+      if (e.key === 'Tab' && tabs.length === 0) return;
       if ((e.key === 'w' || e.key === 'W') && cur !== 'home') {
         e.preventDefault();
         e.stopPropagation();
@@ -166,16 +177,20 @@ function App() {
 
   const keys = resolveBindings(settings.bindings);
   const panelLabel = panelOpen ? 'Hide Canopy panel' : 'Show Canopy panel';
+  const navLabel = layout.navOpen ? 'Hide menu' : 'Show menu';
+  const listLabel = layout.listOpen ? 'Hide chat list' : 'Show chat list';
+  const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
   const commands = [
     { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: newChat },
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
-    { id: 'nav', label: layout.navOpen ? 'Hide menu' : 'Show menu', run: () => setLayout({ navOpen: !layout.navOpen }) },
-    { id: 'list', label: layout.listOpen ? 'Hide chat list' : 'Show chat list', run: () => setLayout({ listOpen: !layout.listOpen }) },
-    ...MODELS.map((m) => ({
+    { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
+    { id: 'list', label: listLabel, run: () => setLayout({ listOpen: !layout.listOpen }) },
+    ...(defaultModel ? [{ id: 'model-current', label: `Default model: ${defaultModel.label}`, status: true as const, run: () => {} }] : []),
+    ...MODELS.filter((m) => m.id !== settings.sessions.model).map((m) => ({
       id: `model-${m.id}`,
-      label: `${settings.sessions.model === m.id ? 'Default model is' : 'Set default model to'} ${m.label}`,
+      label: `Set default model to ${m.label}`,
       run: () => updateSettings({ sessions: { ...settings.sessions, model: m.id } }),
     })),
   ];
@@ -188,25 +203,79 @@ function App() {
     : undefined;
   const session = home ? null : state.sessions[hookKey ?? active] ?? null;
   const showPanel = !home && panelOpen;
-  const navW = layout.navOpen ? layout.nav : 0;
-  const listW = layout.listOpen ? layout.list : 0;
+  const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen);
+  const { navW, listW, panelOverlay } = geom;
+  const panelGrid = panelOverlay || !showPanel ? '0px' : `${layout.panel}px`;
+
+  useEffect(() => {
+    if (!geom.listDrawer) setListDrawerOpen(false);
+  }, [geom.listDrawer]);
+
+  useEffect(() => {
+    if (!showPanel || !panelOverlay) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"],[aria-modal="true"]')) setPanelOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showPanel, panelOverlay]);
+
+  useEffect(() => {
+    if (!listDrawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"],[aria-modal="true"]')) setListDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [listDrawerOpen]);
+
+  const shellCls = [
+    'aw-app',
+    dragging ? 'is-dragging' : '',
+    geom.navRail ? 'is-nav-rail' : '',
+    geom.listDrawer ? 'is-list-drawer' : '',
+    listDrawerOpen ? 'is-list-drawer-open' : '',
+    panelOverlay ? 'is-panel-overlay' : '',
+    showPanel && panelOverlay ? 'is-panel-overlay-open' : '',
+  ].filter(Boolean).join(' ');
 
   return (
-    <div className={`aw-app ${dragging ? 'is-dragging' : ''}`} style={{ gridTemplateColumns: `${navW}px ${listW}px minmax(0, 1fr) auto`, '--panel-w': `${layout.panel}px` } as React.CSSProperties}>
+    <div
+      className={shellCls}
+      style={{
+        gridTemplateColumns: `${navW}px ${listW}px minmax(480px, 1fr) ${panelGrid}`,
+        '--panel-w': `${layout.panel}px`,
+        '--list-drawer-w': `${layout.list}px`,
+        '--aw-list-drawer-left': `${navW}px`,
+      } as React.CSSProperties}
+    >
       <Sidebar state={state} now={clock} activeKey={home ? null : active} home={home} onHome={goHome}
-        onOpen={openChat} onNewChat={newChat} onSettings={openSettings}
+        onOpen={(key) => { openChat(key); if (geom.listDrawer) setListDrawerOpen(false); }}
+        onNewChat={newChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
-        navOpen={layout.navOpen} listOpen={layout.listOpen}
-        onCollapseNav={() => setLayout({ navOpen: false })} onCollapseList={() => setLayout({ listOpen: false })}
+        navOpen={layout.navOpen} listOpen={!geom.listDrawer && layout.listOpen} navRail={geom.navRail}
+        navPinned={layout.navPinned}
+        onPinNav={() => setLayout({ navPinned: !layout.navPinned })}
+        listDrawer={geom.listDrawer} listDrawerOpen={listDrawerOpen}
+        onCollapseNav={() => setLayout({ navOpen: false })}
+        onCollapseList={() => (geom.listDrawer ? setListDrawerOpen(false) : setLayout({ listOpen: false }))}
         footer={<StatusStrip connected={connected} clock={clock} />} />
-      {layout.navOpen && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
-      {layout.listOpen && <Splitter left={navW + listW} label="Resize chat list" value={layout.list} min={LIMITS.list[0]} max={LIMITS.list[1]} onChange={(v) => setLayout({ list: v })} onDragging={setDragging} />}
-      {showPanel && <Splitter left={`calc(100% - ${layout.panel}px)`} label="Resize Canopy panel" value={layout.panel} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
+      {geom.showNavSplitter && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
+      {geom.showListSplitter && <Splitter left={navW + listW} label="Resize chat list" value={layout.list} min={LIMITS.list[0]} max={LIMITS.list[1]} onChange={(v) => setLayout({ list: v })} onDragging={setDragging} />}
+      {geom.showPanelSplitter && <Splitter left={`calc(100% - ${layout.panel}px)`} label="Resize Canopy panel" value={layout.panel} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
+      {listDrawerOpen && (
+        <button type="button" className="aw-drawer-scrim" aria-label="Close chat list" onClick={() => setListDrawerOpen(false)} />
+      )}
+      {showPanel && panelOverlay && (
+        <button type="button" className="aw-drawer-scrim aw-panel-scrim" aria-label="Close Canopy panel" onClick={() => setPanelOpen(false)} />
+      )}
       <div className="aw-center">
-        <ReopenRail layout={layout} onChange={setLayout} />
+        <ReopenRail layout={layout} onChange={setLayout} geom={geom} />
         <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
           onActivate={openChat}
-          onClose={closeTab} onReorder={setTabKeys} onNewChat={newChat} />
+          onClose={closeTab} onReorder={setTabKeys} onNewChat={newChat}
+          listDrawer={geom.listDrawer}
+          onOpenListDrawer={() => setListDrawerOpen(true)} />
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
           {home ? (
             <Home state={state} events={events} range={range} t={t} live={live} now={clock}
@@ -218,7 +287,8 @@ function App() {
         </main>
       </div>
       <motion.aside aria-label="Canopy panel" className="aw-panel" initial={false} inert={!showPanel}
-        animate={{ width: showPanel ? layout.panel : 0 }} transition={reduce || dragging ? { duration: 0 } : leafSpring}>
+        animate={{ width: panelOverlay ? (showPanel ? layout.panel : 0) : (showPanel ? layout.panel : 0) }}
+        transition={reduce || dragging ? { duration: 0 } : leafSpring}>
         <div className="aw-panel-inner">
           <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />
         </div>
