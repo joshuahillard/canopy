@@ -47,8 +47,8 @@ export function searchEvents(events, q, { limit = 40, perChat = 5, titles = {} }
     chat.seen.add(trimmed);
     const preview = snippetOf(t.text, terms[0]);
     // A Stop often repeats a longer or shorter copy of the reply; the same preview means the same message.
-    if (chat.seen.has(preview.snippet)) continue;
-    chat.seen.add(preview.snippet);
+    if (chat.seen.has(`preview:${preview.snippet}`)) continue;
+    chat.seen.add(`preview:${preview.snippet}`);
     const hit = { ts: e.ts, kind: t.kind };
     if (e.agent_id) hit.agent_id = e.agent_id;
     if (e.agent_type) hit.agent_type = e.agent_type;
