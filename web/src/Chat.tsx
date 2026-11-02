@@ -15,10 +15,11 @@ import { SessionPickers } from './NewSession';
 import { Markdown, markdownStyles } from './markdown';
 import { cleanTitle } from './sessions';
 import { completeTrail, dispatchTask } from './trailText';
+import { toolOutputText } from './toolOutput';
 import { formatTokens } from './Flow';
 import { lastActivity, shortAge } from './canopy/live';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
-import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
+import { Vine, VineLeaf, seedOf, useVineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { useMessageJump } from './qol/useJump';
@@ -97,7 +98,7 @@ type Row =
   | { kind: 'message'; key: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
   | { kind: 'continuation'; key: string }
   | { kind: 'tools'; key: string; steps: Step[] }
-  | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string }
+  | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string; steps: Step[]; result?: string }
   | { kind: 'error'; key: string; text: string };
 
 function appendTool(rows: Row[], key: string, step: Step) {
@@ -110,6 +111,18 @@ function appendTool(rows: Row[], key: string, step: Step) {
 function matchAgent(agents: Subagent[], prompt: string): Subagent | undefined {
   const found = agents.findIndex((a) => !!prompt && (a.prompt?.startsWith(prompt) || (reasonOf(prompt) && a.reason === reasonOf(prompt))));
   return found < 0 ? undefined : agents.splice(found, 1)[0];
+}
+
+// A worker's own tool calls and closing reply, read from its trail, so a dispatch can open onto its work.
+function agentWork(agent?: Subagent): { steps: Step[]; result?: string } {
+  const trail = agent?.trail ?? [];
+  const done = new Map(trail.filter(t => t.kind === 'tool_done' && t.tool_use_id).map(t => [t.tool_use_id, t.text]));
+  const steps = trail.filter(t => t.kind === 'tool' && t.tool_name !== 'ToolSearch').map(t => {
+    const output = t.tool_use_id ? done.get(t.tool_use_id) : undefined;
+    return { name: t.tool_name || 'Tool', input: t.text, output: output === undefined ? (agent?.ended ? '' : null) : toolOutputText(output) };
+  });
+  const result = trail.filter(t => (t.kind === 'end' || t.kind === 'message') && t.text.trim()).at(-1)?.text;
+  return { steps, result };
 }
 
 function conversationRows(items: ChatItem[] | null, session: Session | null, history: SessionHistory): Row[] {
@@ -133,8 +146,8 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
           const input = record(item.input);
           const prompt = typeof input.prompt === 'string' ? input.prompt : '';
           const agent = matchAgent(agents, prompt);
-          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name], prompt), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided' });
-        } else appendTool(rows, item.key, { name: item.name, input: item.input, output: item.result?.content ?? null, isError: item.result?.isError });
+          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name], prompt), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided', ...agentWork(agent) });
+        } else appendTool(rows, item.key, { name: item.name, input: item.input, output: item.result ? toolOutputText(item.result.content) : null, isError: item.result?.isError });
       } else if (item.kind === 'error' || (item.kind === 'result' && item.isError)) rows.push({ kind: 'error', key: item.key, text: item.kind === 'error' ? item.message : item.text || 'The turn failed.' });
     }
     return rows;
@@ -151,13 +164,14 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
       dispatches.add(dispatchId);
       const input = record(item.tool_use_id ? history.tools.get(item.tool_use_id)?.tool_input : undefined);
       const agent = matchAgent(agents, item.text);
-      rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type || input.agent_type || 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name, toolTexts.get(item.tool_use_id)], item.text), reason: agent?.reason || reasonOf(item.text) || 'No Reason provided' });
+      rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type || input.agent_type || 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name, toolTexts.get(item.tool_use_id)], item.text), reason: agent?.reason || reasonOf(item.text) || 'No Reason provided', ...agentWork(agent) });
     } else if (item.kind === 'tool' && item.tool_name !== 'Agent' && item.tool_name !== 'Task') {
       const event = item.tool_use_id ? history.tools.get(item.tool_use_id) : undefined;
       const response = record(event?.tool_response);
       const output = event?.tool_response;
+      const saved = item.tool_use_id ? results.get(item.tool_use_id) : undefined;
       const isError = event?.event === 'PostToolUseFailure' || response.is_error === true || response.isError === true || response.success === false || (typeof response.exit_code === 'number' && response.exit_code !== 0);
-      appendTool(rows, key, { name: item.tool_name || 'Tool', input: event?.tool_input ?? item.text, output: output === undefined ? results.get(item.tool_use_id) ?? (isError ? 'Tool failed.' : session?.status === 'working' ? null : '') : typeof output === 'string' ? output : JSON.stringify(output), isError });
+      appendTool(rows, key, { name: item.tool_name || 'Tool', input: event?.tool_input ?? item.text, output: output !== undefined ? toolOutputText(output) : saved !== undefined ? toolOutputText(saved) : isError ? 'Tool failed.' : session?.status === 'working' ? null : '', isError });
     }
   });
   return rows;
@@ -208,12 +222,13 @@ function WorkingIndicator() {
   </span>;
 }
 
-function Disclosure({ label, children, className, anchor = false }: { label: ReactNode; children: ReactNode; className?: string; anchor?: boolean }) {
+function Disclosure({ label, children, className, anchor, onHover }: { label: ReactNode; children: ReactNode; className?: string; anchor?: 'rail' | 'step'; onHover?: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const reduced = useReducedMotionLive();
   const id = useId();
   return <div className={className}>
-    <button type="button" aria-expanded={open} aria-controls={id} data-rail-anchor={anchor || undefined} onClick={() => setOpen(!open)}
+    <button type="button" aria-expanded={open} aria-controls={id} data-rail-anchor={anchor === 'rail' || undefined} data-step-anchor={anchor === 'step' || undefined} onClick={() => setOpen(!open)}
+      onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} onFocus={onHover && (() => onHover(true))} onBlur={onHover && (() => onHover(false))}
       className="relative flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
       {label}
       {reduced ? <span className="ml-auto inline-flex shrink-0" style={{ transform: `rotate(${open ? 90 : 0}deg)` }}><ChevronRight size={13} aria-hidden /></span>
@@ -228,70 +243,73 @@ function Disclosure({ label, children, className, anchor = false }: { label: Rea
   </div>;
 }
 
+// Steps under an opened group or dispatch: a branch of the vine bends off the parent stem and runs down
+// beside them, with a leaf at each step.
+const BRANCH = 22;
+function VineBranch({ steps, result, busy }: { steps: Step[]; result?: string; busy: boolean }) {
+  const container = useRef<HTMLDivElement>(null);
+  const layout = useVineLayout(container, '[data-step-anchor]', [steps, result], true);
+  const seed = useMemo(() => seedOf(JSON.stringify(steps[0]?.input ?? result ?? '')), [steps, result]);
+  const running = busy && steps.some(s => s.output === null);
+  return <div ref={container} className="relative pb-2 text-[var(--text-meta)] text-text-2" style={{ marginLeft: BRANCH }}>
+    {layout && <Vine layout={layout} seed={seed} busy={running} branch={BRANCH} />}
+    {steps.map((step, i) => <Disclosure key={i} anchor="step" className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
+      label={<><VineLeaf index={i + 1} running={busy && step.output === null} failed={step.isError} /><span className="min-w-0 break-words">{stepLabel(step).label}{step.isError ? ' · Failed' : ''}</span></>}>
+      <pre className={`max-h-80 overflow-auto whitespace-pre-wrap break-words pb-3 text-[var(--text-meta)] leading-[1.55] [font-family:ui-monospace,monospace] ${step.isError ? 'text-stale' : ''}`}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
+    </Disclosure>)}
+    {result && <div data-step-anchor className="relative py-1.5 text-text">
+      <VineLeaf index={steps.length + 1} />
+      <span className="mb-1 block text-text-3">Result</span>
+      <div className="max-h-80 overflow-auto"><Markdown text={result} /></div>
+    </div>}
+  </div>;
+}
+
 function ToolSteps({ steps, busy, index }: { steps: Step[]; busy: boolean; index: number }) {
   const label = groupLabel(steps);
   const failed = steps.filter((s) => s.isError).length;
   const running = busy && steps.some(s => s.output === null);
   const noun = stepLabel(steps[0]).noun;
   const Icon = noun === 'command' ? Terminal : noun === 'file' ? FileText : noun === 'search' ? Search : noun === 'message' ? Bot : Wrench;
-  return <Disclosure anchor label={<>
+  return <Disclosure anchor="rail" label={<>
     <VineLeaf index={index} running={running} failed={failed > 0} />
     <Icon size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" />
     <span className="min-w-0 flex-1 whitespace-normal break-words">{label}</span>
     {failed > 0 && <span className="shrink-0 text-stale">{failed} failed</span>}
-    {running && <span className="inline-flex shrink-0 items-center gap-1.5"><WorkingIndicator /><span className="sr-only sm:not-sr-only">Working</span></span>}
+    {running && <span className="inline-flex shrink-0 items-center gap-1.5"><span className="sr-only sm:not-sr-only">Working</span><WorkingIndicator /></span>}
   </>}>
-    <div className="-ml-[20px] max-h-80 overflow-auto pb-2 pl-[20px] text-[var(--text-meta)] text-text-2">
-      {steps.map((step, i) => <div key={i} className="relative pl-[18px]">
-        <Disclosure className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
-          label={<span className="min-w-0 break-words">{stepLabel(step).label}{step.isError ? ' · Failed' : ''}</span>}>
-          <pre className={`whitespace-pre-wrap break-words pb-3 text-[var(--text-meta)] leading-[1.55] [font-family:ui-monospace,monospace] ${step.isError ? 'text-stale' : ''}`}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
-        </Disclosure>
-      </div>)}
-    </div>
+    <VineBranch steps={steps} busy={busy} />
   </Disclosure>;
 }
 
-function DispatchLine({ row, index }: { row: Extract<Row, { kind: 'dispatch' }>; index: number }) {
-  const highlight = (agentId: string | null) => window.dispatchEvent(new CustomEvent('canopy:highlight', { detail: { agentId } }));
-  return <button type="button" data-rail-anchor data-dispatch-agent={row.agentId} className="focus:bg-hover focus:outline-2 focus:outline-offset-2 focus:outline-accent-text relative flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text" title={`Sent ${row.agentType}: ${row.task}. ${row.reason}`}
-      onMouseEnter={() => highlight(row.agentId ?? null)} onMouseLeave={() => highlight(null)} onFocus={() => highlight(row.agentId ?? null)} onBlur={() => highlight(null)} onClick={() => highlight(row.agentId ?? null)}>
-      <VineLeaf index={index} /><Bot size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" /><span className="min-w-0 break-words">Sent {row.agentType}: {row.task}</span>
-    </button>;
+function DispatchLine({ row, index, busy }: { row: Extract<Row, { kind: 'dispatch' }>; index: number; busy: boolean }) {
+  const highlight = (on: boolean) => window.dispatchEvent(new CustomEvent('canopy:highlight', { detail: { agentId: on ? row.agentId ?? null : null } }));
+  const working = busy && !row.result && row.steps.some(s => s.output === null);
+  const label = <>
+    <VineLeaf index={index} running={working} failed={row.steps.some(s => s.isError)} />
+    <Bot size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" />
+    <span className="min-w-0 flex-1 break-words" title={`Sent ${row.agentType}: ${row.task}. ${row.reason}`}>Sent {row.agentType}: {row.task}</span>
+    {row.steps.length > 0 && <span className="shrink-0 text-text-3">{row.steps.length} step{row.steps.length === 1 ? '' : 's'}</span>}
+  </>;
+  if (!row.steps.length && !row.result) return <div data-rail-anchor data-dispatch-agent={row.agentId} className="relative flex min-h-9 w-full items-center gap-2 py-1.5"
+    onMouseEnter={() => highlight(true)} onMouseLeave={() => highlight(false)}>{label}</div>;
+  return <div data-dispatch-agent={row.agentId}>
+    <Disclosure anchor="rail" onHover={highlight} label={label}>
+      <VineBranch steps={row.steps} result={row.result} busy={busy} />
+    </Disclosure>
+  </div>;
 }
 
 type ToolRow = Extract<Row, { kind: 'tools' | 'dispatch' }>;
 
 const ToolRun = memo(function ToolRun({ rows, busy, enter }: { rows: ToolRow[]; busy: boolean; enter: boolean }) {
   const container = useRef<HTMLDivElement>(null);
-  const [layout, setLayout] = useState<VineLayout | null>(null);
+  const layout = useVineLayout(container, '[data-rail-anchor]', [rows]);
   const seed = useMemo(() => seedOf(rows[0]?.key ?? ''), [rows]);
-  useLayoutEffect(() => {
-    const element = container.current!;
-    const measure = () => {
-      const anchors = element.querySelectorAll<HTMLElement>('[data-rail-anchor]');
-      if (!anchors.length) return;
-      const bounds = element.getBoundingClientRect();
-      const scale = bounds.height / element.offsetHeight;
-      const centers = [...anchors].map(anchor => {
-        const box = anchor.getBoundingClientRect();
-        return (box.top - bounds.top + box.height / 2) / scale;
-      });
-      const top = centers[0] - 10;
-      const height = Math.max(20, element.offsetHeight - 6 - top);
-      const next = { top, height, nodes: centers.map(center => center - top) };
-      setLayout(previous => previous && previous.top === next.top && previous.height === next.height && previous.nodes.join() === next.nodes.join() ? previous : next);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    element.querySelectorAll<HTMLElement>('[data-rail-anchor]').forEach(anchor => observer.observe(anchor));
-    return () => observer.disconnect();
-  }, [rows]);
   return <Settle enter={enter} className="my-4">
     <div ref={container} className="relative ml-[20px] text-[var(--text-tool)] leading-[1.5] text-text-2">
       {layout && <Vine layout={layout} seed={seed} busy={busy} />}
-      {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} />)}
+      {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} busy={busy} />)}
     </div>
   </Settle>;
 }, (a, b) => a.busy === b.busy && JSON.stringify(a.rows) === JSON.stringify(b.rows));
@@ -665,8 +683,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           return <MessageRow key={row.key} id={row.key} ts={row.ts} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
             enter={enteringMessages.has(row.key)} retryText={row.retryText} link={seenKey && row.ts ? messageLink(seenKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
-        {busy && <div role="status" className="my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
-          {!handle.pending && <WorkingIndicator />}{handle.pending ? 'Waiting on you' : 'Working'}
+        {busy && <div role="status" className="relative my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
+          <VineLeaf index={0} running={!handle.pending} />{handle.pending ? 'Waiting on you' : 'Working'}{!handle.pending && <WorkingIndicator />}
         </div>}
       </div>
     </div>

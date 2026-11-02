@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { animate, motion, useMotionValue } from 'motion/react';
 import { leafEase, leafSpring, useReducedMotionLive } from '../ui/motion';
 import { usePageVisible } from '../LeafDrift';
@@ -25,7 +25,9 @@ export function seedOf(text: string): number {
 
 type Point = { x: number; y: number };
 
-function stemPoints(layout: VineLayout, seed: number): Point[] {
+// A branch starts on the parent stem, `branch` px to the left, and bends over into its own column.
+const BEND = 18;
+function stemPoints(layout: VineLayout, seed: number, branch = 0): Point[] {
   const { height, nodes } = layout;
   const phase = seed * Math.PI * 2;
   const period = 24 + seed * 14;
@@ -34,7 +36,9 @@ function stemPoints(layout: VineLayout, seed: number): Point[] {
     const near = Math.min(...nodes.map(node => Math.abs(node - y)), 99);
     const settle = Math.min(1, near / 9);
     const wobble = 1.5 * Math.sin(y / period + phase) + 0.7 * Math.sin(y / (period * 2.7) + phase * 1.7);
-    points.push({ x: STEM_X + wobble * settle, y });
+    const t = Math.min(1, y / BEND);
+    const bend = branch * (1 - t * t * (3 - 2 * t));
+    points.push({ x: STEM_X - bend + wobble * settle * (1 - bend / Math.max(1, branch)), y });
   }
   if (points.at(-1)!.y !== height) points.push({ x: STEM_X, y: height });
   return points;
@@ -76,7 +80,7 @@ function tendrilPath(x: number, y: number, side: 1 | -1, size: number): string {
   return parts.join(' ');
 }
 
-export function Vine({ layout, seed, busy }: { layout: VineLayout; seed: number; busy: boolean }) {
+export function Vine({ layout, seed, busy, branch = 0 }: { layout: VineLayout; seed: number; busy: boolean; branch?: number }) {
   const reduced = useReducedMotionLive();
   const visible = usePageVisible();
   const drawn = useMotionValue(reduced ? layout.height + 30 : 0);
@@ -108,7 +112,7 @@ export function Vine({ layout, seed, busy }: { layout: VineLayout; seed: number;
     growth.current = null;
   }, []);
   const id = useId();
-  const points = useMemo(() => stemPoints(layout, seed), [layout, seed]);
+  const points = useMemo(() => stemPoints(layout, seed, branch), [layout, seed, branch]);
   const outline = useMemo(() => taperedOutline(points, layout.height), [points, layout.height]);
   const centre = useMemo(() => centreLine(points), [points]);
   const tendrils = layout.nodes.slice(0, -1).flatMap((node, i) => {
@@ -125,8 +129,8 @@ export function Vine({ layout, seed, busy }: { layout: VineLayout; seed: number;
         <stop offset="0" stopColor={DEEP} stopOpacity={0.7} />
         <stop offset="1" stopColor={FRESH} stopOpacity={0.56} />
       </linearGradient>
-      <mask id={`${id}-grow`} maskUnits="userSpaceOnUse" x={-10} y={-10} width={40} height={layout.height + 30}>
-        <motion.rect x={-10} y={-10} width={40} height={1} fill="#fff" style={{ scaleY: drawn, originX: 0, originY: 0, transformBox: 'fill-box' }} />
+      <mask id={`${id}-grow`} maskUnits="userSpaceOnUse" x={-10 - branch} y={-10} width={40 + branch} height={layout.height + 30}>
+        <motion.rect x={-10 - branch} y={-10} width={40 + branch} height={1} fill="#fff" style={{ scaleY: drawn, originX: 0, originY: 0, transformBox: 'fill-box' }} />
       </mask>
     </defs>
     <g mask={`url(#${id}-grow)`}>
@@ -178,4 +182,35 @@ export function VineLeaf({ index, running = false, failed = false }: { index: nu
     </motion.svg>
     <span className="absolute -left-[1.5px] -top-[1.5px] h-[3px] w-[3px] rounded-full" style={{ background: base, opacity: 0.8 }} />
   </motion.span>;
+}
+
+// Measures the anchor rows inside a container so a vine can put a node beside each. A branch starts at the
+// container's top edge; a run starts just above its first anchor.
+export function useVineLayout(container: RefObject<HTMLElement | null>, selector: string, deps: unknown[], branch = false): VineLayout | null {
+  const [layout, setLayout] = useState<VineLayout | null>(null);
+  useLayoutEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    const measure = () => {
+      const anchors = element.querySelectorAll<HTMLElement>(selector);
+      if (!anchors.length) return;
+      const bounds = element.getBoundingClientRect();
+      const scale = bounds.height / (element.offsetHeight || 1);
+      const centers = [...anchors].map(anchor => {
+        const box = anchor.getBoundingClientRect();
+        return (box.top - bounds.top + box.height / 2) / (scale || 1);
+      });
+      const top = branch ? 0 : centers[0] - 10;
+      const height = Math.max(20, element.offsetHeight - 6 - top);
+      const next = { top, height, nodes: centers.map(center => center - top) };
+      setLayout(previous => previous && previous.top === next.top && previous.height === next.height && previous.nodes.join() === next.nodes.join() ? previous : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    element.querySelectorAll<HTMLElement>(selector).forEach(anchor => observer.observe(anchor));
+    return () => observer.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return layout;
 }
