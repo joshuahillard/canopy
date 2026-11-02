@@ -382,5 +382,17 @@ export function layoutTree(tree: CanopyTree, opts: LayoutOptions): TreeLayout {
   };
 }
 
+/** A branch's ancestors, nearest first, ending at the trunk. */
+export function ancestorsOf(tree: CanopyTree, id: string): string[] {
+  const out: string[] = [];
+  for (let b = tree.byId.get(id); b?.parentId; b = tree.byId.get(b.parentId)) out.push(b.parentId);
+  return out;
+}
+
+/** Where focus goes when the focused branch leaves the layout: its nearest ancestor still drawn, else the trunk. */
+export function focusFallback(ancestors: string[], drawn: ReadonlyMap<string, unknown>, trunkId: string): string {
+  return ancestors.find(id => drawn.has(id)) ?? trunkId;
+}
+
 /** Axis-aligned overlap test for layout checks and tests. */
 export const overlaps = intersects;

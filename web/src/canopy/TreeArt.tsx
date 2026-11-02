@@ -1,11 +1,11 @@
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import { animate, motion, type AnimationPlaybackControls } from 'motion/react';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { leafEase } from '../ui/motion';
 import { ENGINE_COLOR } from './Legend';
 import { shortAge } from './live.ts';
 import { LEAF_LABEL, type Branch, type BranchStatus, type CanopyTree, type LeafKind } from './treeModel.ts';
-import { layoutTree, LABEL_PAD, META_LH, META_PX, metaText, NAME_LH, NAME_PX, PAD_TOP, USAGE_MISSING, USAGE_MISSING_WHY, type BranchLayout, type LeafLayout, type TreeLayout } from './treeArtLayout.ts';
+import { ancestorsOf, focusFallback, layoutTree, LABEL_PAD, META_LH, META_PX, metaText, NAME_LH, NAME_PX, PAD_TOP, USAGE_MISSING, USAGE_MISSING_WHY, type BranchLayout, type LeafLayout, type TreeLayout } from './treeArtLayout.ts';
 import type { TreeArtProps } from './treeArtProps';
 import { smallButton } from './Scrubber';
 
@@ -116,7 +116,7 @@ const BranchView = memo(function BranchView({ branch, layout, selected, focused,
   const textX = label.anchor === 'start' ? LABEL_PAD : label.w - LABEL_PAD;
   const smallY = LABEL_PAD + label.name.length * NAME_LH + META_LH - 3;
   return <g data-branch-id={branch.id} tabIndex={tabStop ? 0 : -1} role="treeitem" aria-label={treeItemLabel(branch, duration)} aria-describedby={describedBy}
-    aria-level={branch.depth + 1} aria-posinset={pos} aria-setsize={size} aria-selected={selected} aria-expanded={branch.children.length ? true : undefined}
+    aria-level={branch.depth + 1} aria-posinset={pos} aria-setsize={size} aria-selected={selected}
     className="cursor-pointer" style={{ outline: 'none' }}
     onPointerEnter={() => onHover(branch.id)} onPointerLeave={() => onHover(null)} onFocus={() => onFocus(branch.id)} onBlur={() => onFocus(null)}
     onClick={e => { e.stopPropagation(); onSelect(branch.id); onOpen(branch.id); }}>
@@ -155,30 +155,40 @@ function HoverCard({ id, branch, duration, x, y, width, side, onHover }: HoverCa
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const cw = Math.min(240, width - 16);
+  // Placed again whenever the card or the canvas changes size, so new text never leaves a stale height behind.
   useLayoutEffect(() => {
-    const h = ref.current?.offsetHeight ?? 120;
-    const parentH = ref.current?.parentElement?.clientHeight ?? 400;
-    // Sit on the trunk side of the tip and just below it, so the card covers the branch, never its label.
-    const left = Math.max(8, Math.min(width - cw - 8, side === 1 ? x - 14 - cw : x + 14));
-    const top = Math.max(8, Math.min(parentH - h - 8, y + 12));
-    setPos({ left, top });
-  }, [x, y, width, cw, side, branch.id]);
+    const el = ref.current;
+    if (!el) return;
+    const place = () => {
+      const parentH = el.parentElement?.clientHeight ?? 400;
+      // Sit on the trunk side of the tip and just below it, so the card covers the branch, never its label.
+      const left = Math.max(8, Math.min(width - cw - 8, side === 1 ? x - 14 - cw : x + 14));
+      const top = Math.max(8, Math.min(parentH - el.offsetHeight - 8, y + 12));
+      setPos(p => (p?.left === left && p.top === top ? p : { left, top }));
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    if (el.parentElement) ro.observe(el.parentElement);
+    return () => ro.disconnect();
+  }, [x, y, width, cw, side]);
   const meta = metaText(branch);
   const detail = branch.status === 'done' || branch.status === 'failed' ? branch.result?.slice(0, 140) : branch.step;
   // Hoverable so the pointer can travel onto the card and read it (WCAG 1.4.13); Escape dismisses it from the canvas.
   return <motion.div ref={ref} id={id} role="tooltip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}
     onPointerEnter={() => onHover(branch.id)} onPointerLeave={() => onHover(null)}
-    className="absolute z-10 rounded-[8px] border border-border bg-raised px-3 py-2 text-[12px] leading-4 text-text-2 shadow-[var(--shadow)]"
+    className="absolute z-10 flex max-h-[calc(100%_-_16px)] flex-col rounded-[8px] border border-border bg-raised px-3 py-2 text-[12px] leading-4 text-text-2 shadow-[var(--shadow)] [overflow-wrap:anywhere]"
     style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden', width: cw, borderLeft: `2px solid ${ENGINE_COLOR[branch.engine]}` }}>
-    <div className="flex items-baseline justify-between gap-2">
-      <span className="font-medium text-[13px] leading-[18px] text-text">{branch.name}</span>
+    <div className="flex shrink-0 items-baseline justify-between gap-2">
+      <span className="min-w-0 font-medium text-[13px] leading-[18px] text-text">{branch.name}</span>
       <span className="shrink-0 tabular-nums text-text-3">{shortAge(duration)}</span>
     </div>
-    {branch.task && <div className="text-text">{branch.task}</div>}
-    <div style={{ color: ENGINE_COLOR[branch.engine] }}>{meta} <span className="text-text-3">· {branch.agentType}</span></div>
-    <div className="mt-1" title={meta.includes(USAGE_MISSING) ? USAGE_MISSING_WHY : undefined}>{STATUS_WORD[branch.status]}</div>
-    {branch.leaves.length > 0 && <div className="text-text-3">{leafCount(branch)}</div>}
-    {detail && <div className="mt-1 text-text-3">{branch.status === 'running' || branch.status === 'quiet' ? `Now ${detail}` : detail}</div>}
+    {/* A long task scrolls inside the card, so the card never outgrows the canvas. */}
+    {branch.task && <div data-card-scroll className="min-h-0 overflow-y-auto text-text">{branch.task}</div>}
+    <div className="shrink-0" style={{ color: ENGINE_COLOR[branch.engine] }}>{meta} <span className="text-text-3">· {branch.agentType}</span></div>
+    <div className="mt-1 shrink-0" title={meta.includes(USAGE_MISSING) ? USAGE_MISSING_WHY : undefined}>{STATUS_WORD[branch.status]}</div>
+    {branch.leaves.length > 0 && <div className="shrink-0 text-text-3">{leafCount(branch)}</div>}
+    {detail && <div className="mt-1 shrink-0 text-text-3">{branch.status === 'running' || branch.status === 'quiet' ? `Now ${detail}` : detail}</div>}
   </motion.div>;
 }
 
@@ -291,6 +301,7 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     const el = host.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      if ((e.target as Element).closest('[data-card-scroll]')) return; // the card's task scrolls instead of zooming
       e.preventDefault();
       const r = el.getBoundingClientRect();
       zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
@@ -391,10 +402,33 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   // Keyboard focus pans the view so focus never lands offscreen.
   const [active, setActive] = useState(tree.trunk.id);
   const tabStop = layout.byId.has(active) ? active : tree.trunk.id;
+  // The active branch's ancestors from the last tree that still held it, and the treeitem that holds focus (cleared
+  // when focus moves away, kept when its element is removed from under it).
+  const activeAncestors = useRef<string[]>([]);
+  if (tree.byId.has(active)) activeAncestors.current = ancestorsOf(tree, active);
+  const lastFocus = useRef<string | null>(null);
+  const focusItem = useCallback((id: string | null | undefined) => {
+    if (id) svgRef.current?.querySelector<SVGGElement>(`[data-branch-id="${CSS.escape(id)}"]`)?.focus();
+  }, []);
+  // When the active branch leaves the layout in a live update, the Tab stop, and focus if the tree held it, move to
+  // its nearest remaining ancestor or the trunk instead of dropping to the page.
+  useLayoutEffect(() => {
+    if (active === tree.trunk.id || layout.byId.has(active)) return;
+    const to = focusFallback(activeAncestors.current, layout.byId, tree.trunk.id);
+    setActive(to);
+    const now = document.activeElement;
+    if (lastFocus.current === active && (!now || now === document.body)) focusItem(to);
+  }, [layout, active, tree.trunk.id, focusItem]);
+  const onTreeBlur = (e: ReactFocusEvent<SVGSVGElement>) => {
+    const el = e.target, id = el.getAttribute('data-branch-id');
+    // A blur from an element still in place is the user moving on; one from a removed element is the case above.
+    queueMicrotask(() => { if (el.isConnected && lastFocus.current === id) lastFocus.current = null; });
+  };
   const onBranchFocus = useCallback((id: string | null) => {
     setFocused(id);
     setDismissed(null);
     if (!id) return;
+    lastFocus.current = id;
     setActive(id);
     lastUser.current = Date.now(); // moving focus is navigation; follow must not pull the view away
     const l = layout.byId.get(id);
@@ -412,7 +446,6 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   const onCanvasKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const branchId = (e.target as Element).closest('[data-branch-id]')?.getAttribute('data-branch-id') ?? null;
     if (!branchId && e.target !== e.currentTarget) return; // the zoom buttons keep their own keys
-    const focusItem = (id: string | null | undefined) => { if (id) svgRef.current?.querySelector<SVGGElement>(`[data-branch-id="${CSS.escape(id)}"]`)?.focus(); };
     const at = branchId ? layout.order.indexOf(branchId) : -1;
     const branch = branchId ? tree.byId.get(branchId) : undefined;
     if (e.key === 'Escape') {
@@ -461,7 +494,7 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     onKeyDown={onCanvasKey}>
     <div ref={canvas} className="relative min-w-0 flex-1 overflow-hidden">
       <svg ref={svgRef} role="tree" aria-label="Workers" width={size.w} height={size.h} className="block touch-none" style={{ cursor: drag.current ? 'grabbing' : 'default' }}
-        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onBlur={onTreeBlur}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" style={{ stopColor: 'color-mix(in srgb, var(--text-3) 85%, var(--bg))' }} />
@@ -470,7 +503,7 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
         </defs>
         <g role="none" transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
           <g data-branch-id={trunk.id} tabIndex={tabStop === trunk.id ? 0 : -1} role="treeitem" aria-label={treeItemLabel(trunk, duration(trunk))} aria-describedby={shown === trunk.id ? cardId : undefined}
-            aria-level={1} aria-posinset={1} aria-setsize={1} aria-selected={selected === trunk.id} aria-expanded={trunk.children.length ? true : undefined}
+            aria-level={1} aria-posinset={1} aria-setsize={1} aria-selected={selected === trunk.id}
             className="cursor-pointer" style={{ outline: 'none' }}
             onPointerEnter={() => setHover(trunk.id)} onPointerLeave={() => setHover(null)} onFocus={() => onBranchFocus(trunk.id)} onBlur={() => onBranchFocus(null)}
             onClick={e => { e.stopPropagation(); onSelect(trunk.id); onOpen(trunk.id); }}>
@@ -485,8 +518,11 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
             </g>}
             {trunkFocused && <rect x="-8" y={trunkTop - 6} width="16" height={trunkBottom - trunkTop + 12} rx="6" fill="none" stroke="var(--focus-ring)" strokeWidth="1.5" />}
           </g>
-          {layout.branches.map(l => {
-            const b = tree.byId.get(l.id)!;
+          {/* Treeitems sit in the DOM in the preorder the arrow keys walk: trunk first, then depth first. */}
+          {layout.order.map(id => {
+            const l = layout.byId.get(id);
+            if (!l) return null;
+            const b = tree.byId.get(id)!;
             const fresh = animated && mounted.current && !settled.current.has(l.id);
             const sib = layout.siblings.get(l.id);
             return <BranchView tabStop={tabStop === l.id} pos={sib?.pos ?? 1} size={sib?.size ?? 1} key={l.id} branch={b} layout={l} selected={selected === l.id} focused={focused === l.id} pulse={animated}

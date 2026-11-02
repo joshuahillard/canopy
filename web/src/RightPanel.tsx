@@ -1,20 +1,59 @@
 import { PanelRightClose } from 'lucide-react';
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { FlowPanel, WorkersLoading, useWorkersLoading } from './FlowPanel';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { FlowPanel, WORKERS_FAILED, WorkersLoading } from './FlowPanel';
 import { PrStrip } from './PrStrip';
-import { emptyState, reduce, type Session } from './shared';
-import { liveIdFromKey } from './api';
+import { emptyState, reduce, type HookEvent, type Session } from './shared';
+import { listEvents, liveIdFromKey } from './api';
 import { useLiveSessions } from './useSession';
+import { useServerStatus } from './useLive';
 import { IconButton } from './ui';
 import { trapTab } from './ui/GlassOverlay';
+
+const MOCK = new URLSearchParams(location.search).get('mock') === '1';
+
+/** Loads one chat's hook events while the live state does not carry it yet; null until that load settles. Kept per
+ * chat key, so another chat's load never counts as this one's. */
+function useChatHistory(key: string | null): { key: string; session: Session | null; failed: boolean } | null {
+  const [load, setLoad] = useState<{ key: string; session: Session | null; failed: boolean } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    const cut = key.lastIndexOf(':');
+    const host = key.slice(0, cut), id = key.slice(cut + 1);
+    const controller = new AbortController();
+    (async () => {
+      const events: HookEvent[] = [];
+      let cursor = { since: new Date(0).toISOString(), offset: '0' };
+      for (;;) {
+        const page = await listEvents(cursor, { session_id: id, host }, controller.signal);
+        events.push(...page.events);
+        cursor = page.cursor;
+        if (page.events.length < 2000) return events;
+      }
+    })().then(
+      events => setLoad({ key, failed: false, session: events.filter(e => e.host === host && e.session_id === id).reduce((s, e) => reduce(s, e), emptyState()).sessions[key] ?? null }),
+      () => { if (!controller.signal.aborted) setLoad({ key, failed: true, session: null }); },
+    );
+    return () => controller.abort();
+  }, [key]);
+  return load?.key === key ? load : null;
+}
 
 export function RightPanel({ session, open, modal, onClose }: { session: Session | null; open: boolean; modal: boolean; onClose: () => void }) {
   const rootRef = useRef<HTMLElement>(null);
   const { sessions } = useLiveSessions();
-  const loading = useWorkersLoading();
+  const status = useServerStatus();
   const chatKey = new URLSearchParams(location.search).get('chat');
-  const managed = sessions.find(s => s.id === liveIdFromKey(chatKey));
-  const current = session ?? (managed ? {
+  const liveKey = liveIdFromKey(chatKey);
+  const managed = sessions.find(s => s.id === liveKey);
+  // The chat's hook session: the URL key itself, or the managed chat's Claude session once it has one.
+  const hookKey = liveKey ? (managed?.claudeSessionId ? `${managed.host}:${managed.claudeSessionId}` : null) : chatKey;
+  // Workers load until this chat's own data arrives: the live state carries it, or its event history has loaded.
+  const history = useChatHistory(open && !session && !MOCK ? hookKey : null);
+  const load = session || MOCK ? undefined
+    : history ? (history.failed ? 'failed' : undefined)
+    : hookKey ? 'loading'
+    : liveKey && !managed && status === 'loading' ? 'loading' : undefined;
+  const current = session ?? history?.session ?? (managed ? {
     ...reduce(emptyState(), { event: 'SessionStart', session_id: managed.claudeSessionId ?? managed.id, host: managed.host, ts: managed.created, model: managed.model ?? undefined, cwd: managed.cwd }).sessions[`${managed.host}:${managed.claudeSessionId ?? managed.id}`],
     key: `live:${managed.id}`, last_seen: managed.updated,
     status: managed.status === 'working' || managed.status === 'starting' ? 'working' : managed.status === 'waiting' ? 'waiting' : 'idle',
@@ -55,13 +94,14 @@ export function RightPanel({ session, open, modal, onClose }: { session: Session
     },
   } : {};
   return <aside ref={rootRef} tabIndex={-1} aria-label="Canopy panel" {...sheet} className="outline-none flex h-full min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface" style={{ width: 'min(var(--panel-w, 400px), 100vw)' }}>
-    {current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} /></>
+    {current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} load={load} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} /></>
       : <>
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pl-3 pr-1">
           <span className="text-[13px] font-medium text-text">Canopy</span>
           <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
         </div>
-        {chatKey && loading ? <WorkersLoading /> : <p className="p-4 text-[13px] text-text-2">{chatKey ? 'No workers in this chat' : 'Open a chat to see its workers.'}</p>}
+        {chatKey && load === 'loading' ? <WorkersLoading />
+          : <p role={chatKey && load === 'failed' ? 'alert' : undefined} className="p-4 text-[13px] text-text-2">{!chatKey ? 'Open a chat to see its workers.' : load === 'failed' ? `${WORKERS_FAILED}.` : 'No workers in this chat'}</p>}
       </>}
   </aside>;
 }
