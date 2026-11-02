@@ -44,3 +44,13 @@ Feature freeze at 04:15: after that only bug fixes and tests for your features, 
 - Review: Codex 3 findings, all fixed (own stream while hidden, baseline reset after scrubbing, permission refresh).
 
 READY 1579789 Transcript search with jump, pin/star/rename/tag chats, desktop notifications with quiet hours (Codex reviewed all three, Grok reviewed search)
+
+### Slices 4 to 8 (02:10 to 03:40, clock on this PC read 00:00 to 00:30; see note)
+- Slice 4, export: chat header Share menu with Copy summary for a teammate (ask, latest reply, agents, files changed, usage), Copy as markdown, Download markdown file. Verified: summary copied and a 54 KB markdown file downloaded from a real chat.
+- Slice 5, saved prompts: "/" at the start of the chat composer or the New chat box lists saved prompts (seeded /review, /tests, /handoff, /explain); Enter or Tab inserts; manager dialog to add, edit, delete; bookmark button saves the current text. Verified at 1600 and 768.
+- Slice 6, keyboard: j and k move through chats, Ctrl or Alt+1 to 8 pick a tab and 9 the last, ? opens a shortcut sheet with every binding. Escape fix in web/src/useShortcuts.ts: Stop no longer swallows Escape, so menus, popovers and the board close on Escape (board lane open item 2).
+- Slice 7, reconnect banner: shows after 2.5 s without the live stream, probes the server with backoff, reconnects the moment it answers, says whether the server or only the stream is down, confirms Back online. Verified by stopping and restarting the 8793 server.
+- Slice 8, files changed: header button opens every Edit, Write and MultiEdit in the chat, subagents included, as folded line diffs with a filter, temp files last, Open in VS Code and Copy path. Verified: 49 files on a real chat at 1600 and 768.
+- Extra, first-run tour: three steps in a corner card with a ring, shown once, Take the tour in the shortcut sheet, skipped when navigator.webdriver is set so e2e runs are not covered by it.
+- Reviews: Codex on 4 and 5 (6 findings), Codex on 6 to 8 (5 findings), Grok on 2 and 3 (4 findings), all fixed. Persona pass 2: 23 complaints; fixed the ones in this lane (? on other layouts, files filter, partial labels, path truncation, wrapping). Home page complaints for the lead: Tokens today 0 and Estimated cost $0.00 while a chat header shows 2.1m tokens; Working now 5 while the Working list shows 3; Waiting card truncates to "Hand...".
+- Tests at 16bb8a3: npm test 120 pass, web node tests 46 pass, tsc and build clean.
