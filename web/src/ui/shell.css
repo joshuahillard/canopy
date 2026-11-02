@@ -24,30 +24,32 @@
 }
 .aw-tabbar-list-btn:hover { background: var(--hover); color: var(--text); }
 .aw-tabbar-inner { display: flex; align-items: stretch; flex: 1; height: 100%; min-width: 0; }
-.aw-tab-scroll { display: flex; align-items: stretch; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.aw-tab-scroll { display: flex; align-items: stretch; padding: 0 4px; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .aw-tab-scroll::-webkit-scrollbar { display: none; }
 .aw-tab-reorder { display: flex; align-items: stretch; min-width: 0; }
 .aw-tab-item { flex: 0 0 auto; display: flex; min-width: 0; list-style: none; position: relative; align-items: stretch; }
 .aw-tab {
   display: flex; align-items: center; gap: 6px; height: 100%; min-width: 120px; max-width: 320px; flex: 0 0 auto;
-  width: auto; padding: 0 28px 0 8px; border: none; background: transparent;
+  width: auto; padding: 0 30px 0 14px; border: none; background: transparent;
   color: var(--text-2); font-size: 13px; font-weight: 400; cursor: pointer; text-align: left; position: relative; box-sizing: border-box;
 }
 .aw-tab.is-active { color: var(--text); }
-/* The open tab is a glass pill on the bar: lit top edge, soft shadow, no underline. */
-.aw-tab::before { content: ""; position: absolute; inset: 6px 2px; z-index: -1; border-radius: var(--radius-s); border: 1px solid transparent; transition: background-color 150ms var(--ease-out); }
-.aw-tab { isolation: isolate; }
-.aw-tab.is-active::before { background: var(--glass-fill-hover); border-color: var(--glass-edge); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.aw-tab:not(.is-active):hover::before { background: var(--glass-fill); }
+/* Every tab is a glass bubble on the bar; the open one is lit and lifted. */
+.aw-tab { isolation: isolate; margin: 0 2px; }
+.aw-tab::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border-radius: 999px; border: 1px solid var(--glass-edge); background: var(--glass-fill); box-shadow: var(--glass-highlight); transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
+.aw-tab:not(.is-active):hover::before { background: var(--glass-fill-hover); }
+.aw-tab.is-active { font-weight: 500; }
+.aw-tab.is-active::before { background: var(--pill); border-color: color-mix(in srgb, var(--accent-text) 35%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .aw-tab:not(.is-active):hover { color: var(--text-2); }
 .aw-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aw-tab-close {
-  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
   flex: 0 0 auto; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; margin: 0;
   border: none; border-radius: var(--radius-s); background: transparent; color: var(--text-3); cursor: pointer; opacity: 0;
 }
 .aw-tab-item:hover .aw-tab-close, .aw-tab-item:focus-within .aw-tab-close, .aw-tab-close:focus-visible { opacity: 1; }
-.aw-tab-close:hover { background: var(--hover); color: var(--text); }
+.aw-tab-close { border-radius: 999px; }
+.aw-tab-close:hover { background: var(--glass-fill-hover); color: var(--text); }
 .aw-tab-add {
   flex: 0 0 auto; display: grid; place-items: center; width: 28px; height: 28px; margin: auto 4px; padding: 0; border: none; border-radius: var(--radius-s);
   background: transparent; color: var(--text-3); cursor: pointer;

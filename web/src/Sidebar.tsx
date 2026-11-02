@@ -22,6 +22,7 @@ import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { AGE_OPTIONS, asAge, filterByAge } from './listFilter';
+import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
 export { NewSession as NewSessionDialog } from './NewSession';
@@ -145,7 +146,7 @@ const readJson = <T,>(key: string, fallback: T): T => {
 };
 const FILTER_KEY = 'canopy.filter';
 const AGE_KEY = 'canopy.listAge';
-const RUNS_KEY = 'canopy.runsOpen';
+const CHAT_FILTER_KEY = 'canopy.chatFilter';
 const loadProjects = (): Project[] => {
   try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
 };
@@ -361,9 +362,9 @@ export function Sidebar(p: {
   const reduce = useReducedMotion();
   const [query, setQuery] = useState('');
   const [age, setAge] = useState(() => asAge(localStorage.getItem(AGE_KEY)));
-  const [runsOpen, setRunsOpen] = useState(() => localStorage.getItem(RUNS_KEY) === '1');
+  const [chatFilter, setChatFilter] = useState<ChatFilter>(() => { try { return { ...NO_FILTER, ...JSON.parse(localStorage.getItem(CHAT_FILTER_KEY) ?? '{}') }; } catch { return NO_FILTER; } });
   useEffect(() => { localStorage.setItem(AGE_KEY, age); }, [age]);
-  useEffect(() => { localStorage.setItem(RUNS_KEY, runsOpen ? '1' : '0'); }, [runsOpen]);
+  useEffect(() => { localStorage.setItem(CHAT_FILTER_KEY, JSON.stringify(chatFilter)); }, [chatFilter]);
   const [filter, setFilterState] = useState(() => p.listFilter ?? localStorage.getItem(FILTER_KEY) ?? 'all');
   useEffect(() => { setFilterState(p.listFilter); }, [p.listFilter]);
   const setFilter = (id: string) => {
@@ -419,7 +420,6 @@ export function Sidebar(p: {
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [ready, p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey, marks]);
   // Headless runs are not chats: they never reach the list, the working tray or the counts.
   const rows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
-  const runs = useMemo(() => all.filter((r) => !r.archived && r.headless), [all]);
   useEffect(() => {
     const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));
     window.addEventListener(MARK_ALL_EVENT, markAll);
@@ -442,7 +442,10 @@ export function Sidebar(p: {
   const machineProjects = ready ? hostNames().map((h) => projects.find((x) => x.host === h) ?? { id: h, name: hostLabel(h), host: h }) : [];
   const customProjects = ready ? projects.filter((x) => !x.host) : [];
   const project = [...machineProjects, ...customProjects].find((x) => x.id === filter);
-  const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : markFilter(filter, rows, marks) ?? rows;
+  // The filter button picks archived or not and which stages show; Inbox and the Archived page keep their own meaning.
+  const base = chatFilter.show === 'archived' ? archived : chatFilter.show === 'both' ? [...rows, ...archived] : rows;
+  const picked = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? base.filter((r) => inProject(r, project)) : markFilter(filter, base, marks) ?? base;
+  const scoped = chatFilter.stages.length && filter !== 'inbox' ? picked.filter((r) => chatFilter.stages.includes(r.status)) : picked;
   const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hit = q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`.toLowerCase().includes(q)) : scoped;
@@ -452,7 +455,6 @@ export function Sidebar(p: {
   const ageActive = !query.trim() && filter !== 'inbox' && filter !== 'archived';
   const aged = ageActive ? filterByAge(matched, age, p.now, (r) => !!marks[r.key]?.pinned || r.key === p.activeKey) : { shown: matched, hidden: 0 };
   const shown = aged.shown;
-  const shownRuns = ageActive ? filterByAge(project ? runs.filter((r) => inProject(r, project)) : runs, age, p.now, () => false).shown : [];
   const bulk = useChatSelection(useMemo(() => shown.map((r) => r.key), [shown]));
   const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
 
@@ -705,7 +707,10 @@ export function Sidebar(p: {
               onClick={p.onPinNav}
             />
           )}
-          {p.onCollapseNav && <IconButton icon={PanelLeftClose} label="Hide sidebar" onClick={p.onCollapseNav} />}
+          <span className="flex items-center gap-0.5">
+            {!navCompact && <IconButton icon={Settings} label="Settings" onClick={p.onSettings} />}
+            {p.onCollapseNav && <IconButton icon={PanelLeftClose} label="Hide sidebar" onClick={p.onCollapseNav} />}
+          </span>
         </div>
         <div className={`flex flex-col gap-0.5 ${navCompact ? 'px-1' : 'px-3'}`}>
           <button type="button" data-nav onClick={p.onSearch} title="Search" className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>
@@ -912,6 +917,7 @@ export function Sidebar(p: {
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
           <span className="aw-list-head-actions">
             {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
+            <ChatFilterMenu value={chatFilter} onChange={setChatFilter} />
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
             {p.onCollapseList && !p.listDrawer && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
@@ -1013,16 +1019,6 @@ export function Sidebar(p: {
             <button type="button" onClick={() => setAge('all')} className="px-3 py-2 text-left text-[12px] text-text-3 underline-offset-2 hover:text-text-2 hover:underline">
               {aged.hidden} older chat{aged.hidden === 1 ? '' : 's'} hidden
             </button>
-          )}
-          {shownRuns.length > 0 && (
-            <div className="mt-2 border-t border-border pt-1">
-              <button type="button" data-nav aria-expanded={runsOpen} onClick={() => setRunsOpen((o) => !o)} className={`${navCls} text-text-2`}>
-                <motion.span animate={{ rotate: runsOpen ? 90 : 0 }} transition={reduce ? { duration: 0 } : leafSpring} className="flex"><ChevronRight size={14} aria-hidden /></motion.span>
-                <span className="min-w-0 flex-1 truncate">Runs</span>
-                <Count n={shownRuns.length} />
-              </button>
-              {runsOpen && <div className="flex flex-col gap-0.5">{shownRuns.map(tile)}</div>}
-            </div>
           )}
         </div>
         <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
