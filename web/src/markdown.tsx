@@ -2,6 +2,28 @@ import { Fragment, memo, useState, type ReactNode } from 'react';
 import { marked, type Token } from 'marked';
 import { Check, Copy } from 'lucide-react';
 
+export function markdownToPlainText(text: string): string {
+  const plain = (tokens: Token[]): string => tokens.map(token => {
+    const children = 'tokens' in token && token.tokens ? plain(token.tokens) : 'text' in token ? token.text : '';
+    switch (token.type) {
+      case 'space': return '';
+      case 'br': return '\n';
+      case 'hr': return '\n';
+      case 'heading': case 'paragraph': case 'blockquote': return `${children}\n\n`;
+      case 'code': return `${token.text}\n\n`;
+      case 'list': return '\n' + token.items.map((item: { task?: boolean; checked?: boolean; tokens: Token[] }, i: number) => {
+        const prefix = item.task ? (item.checked ? '[x] ' : '[ ] ') : token.ordered ? `${Number(token.start) + i}. ` : '• ';
+        return prefix + plain(item.tokens).trim().replace(/\n/g, '\n  ');
+      }).join('\n') + '\n\n';
+      case 'table': return [token.header, ...token.rows].map(row => row.map((cell: { tokens: Token[] }) => plain(cell.tokens)).join('\t')).join('\n') + '\n\n';
+      default: return children;
+    }
+  }).join('');
+  const decoder = document.createElement('textarea');
+  decoder.innerHTML = plain(marked.lexer(text));
+  return decoder.value.trim();
+}
+
 function safeHref(href: string): string | undefined {
   try {
     const url = new URL(href, window.location.href);
@@ -59,7 +81,7 @@ function renderTokens(tokens: Token[]): ReactNode[] {
           <li key={i}>{item.task && <input type="checkbox" checked={!!item.checked} disabled aria-label={item.checked ? 'Completed task' : 'Incomplete task'} />}{renderTokens(item.tokens)}</li>);
         return token.ordered ? <ol key={key} start={Number(token.start) || 1}>{items}</ol> : <ul key={key}>{items}</ul>;
       }
-      case 'table': return <div key={key} className="overflow-x-auto"><table>
+      case 'table': return <div key={key} className="my-[0.75em] overflow-x-auto"><table>
         <thead><tr>{token.header.map((cell: { tokens: Token[] }, i: number) => <th key={i} scope="col">{renderTokens(cell.tokens)}</th>)}</tr></thead>
         <tbody>{token.rows.map((row: { tokens: Token[] }[], i: number) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens)}</td>)}</tr>)}</tbody>
       </table></div>;
@@ -69,21 +91,27 @@ function renderTokens(tokens: Token[]): ReactNode[] {
 }
 
 export const markdownStyles = `
-      .canopy-markdown { line-height: 1.65; overflow-wrap: anywhere; }
-      .canopy-markdown p { margin: var(--space-3) 0; }
+      .canopy-markdown { line-height: 1.6; overflow-wrap: anywhere; }
+      .canopy-markdown p { margin: .75em 0; }
       .canopy-markdown > :first-child { margin-top: 0; }
       .canopy-markdown > :last-child { margin-bottom: 0; }
-      .canopy-markdown h1,.canopy-markdown h2,.canopy-markdown h3,.canopy-markdown h4,.canopy-markdown h5,.canopy-markdown h6 { font-weight: 600; line-height: 1.3; margin: var(--space-5) 0 var(--space-2); }
+      .canopy-markdown h1,.canopy-markdown h2,.canopy-markdown h3,.canopy-markdown h4,.canopy-markdown h5,.canopy-markdown h6 { font-weight: 600; line-height: 1.3; margin: 1.5em 0 .5em; }
       .canopy-markdown h1 { font-size: 1.5em; } .canopy-markdown h2 { font-size: 1.3em; } .canopy-markdown h3 { font-size: 1.15em; }
-      .canopy-markdown ul,.canopy-markdown ol { padding-left: var(--space-5); margin: var(--space-3) 0; }
+      .canopy-markdown ul,.canopy-markdown ol { list-style-position: outside; padding-left: 1.25em; margin: .75em 0; }
       .canopy-markdown ul { list-style: disc; } .canopy-markdown ol { list-style: decimal; }
-      .canopy-markdown li { margin: var(--space-1) 0; } .canopy-markdown li p { margin: 0; }
+      .canopy-markdown li { padding-left: .125em; margin: .25em 0; }
+      .canopy-markdown li p { margin: .75em 0; }
+      .canopy-markdown li > :first-child { margin-top: 0; }
+      .canopy-markdown li > :last-child { margin-bottom: 0; }
+      .canopy-markdown li > ul,.canopy-markdown li > ol { padding-left: 1.25em; margin: .25em 0; }
       .canopy-markdown li input { margin-right: var(--space-2); }
       .canopy-markdown a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
       .canopy-markdown code,.canopy-markdown pre { font-family: ui-monospace, monospace; font-size: .9em; }
       .canopy-markdown :not(pre) > code { background: var(--raised); border-radius: var(--radius-s); padding: 2px var(--space-1); }
-      .canopy-markdown pre { margin: 0; white-space: pre; overflow-wrap: normal; } .canopy-markdown pre code { font-size: inherit; }
-      .canopy-markdown blockquote { border-left: 1px solid var(--border); padding-left: var(--space-4); color: var(--text-2); }
+      .canopy-markdown pre { margin: 0; white-space: pre; overflow-wrap: normal; }
+      .canopy-markdown pre code { font-size: inherit; background: none; border: 0; border-radius: 0; padding: 0; }
+      .canopy-markdown blockquote { margin: .75em 0; border-left: 1px solid var(--border); padding-left: var(--space-4); color: var(--text-2); }
+      .canopy-markdown table { width: 100%; border-collapse: collapse; }
       .canopy-markdown th,.canopy-markdown td { border-bottom: 1px solid var(--border); padding: var(--space-2) var(--space-3); text-align: left; }
       .canopy-markdown hr { border: 0; border-top: 1px solid var(--border); margin: var(--space-5) 0; }
     `;

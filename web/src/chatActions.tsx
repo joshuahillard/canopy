@@ -1,0 +1,37 @@
+import { useEffect, useRef, useState } from 'react';
+import { Check, Copy, FileText, Network, Quote, RotateCcw } from 'lucide-react';
+import { markdownToPlainText } from './markdown';
+
+export function ChatActions({ text, onQuote, onRetry, onOpenTree }: {
+  text: string; onQuote?: (text: string) => void; onRetry?: () => void; onOpenTree?: () => void;
+}) {
+  const [copied, setCopied] = useState<'markdown' | 'plain' | null>(null);
+  const [error, setError] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async (format: 'markdown' | 'plain') => {
+    try {
+      await navigator.clipboard.writeText(format === 'plain' ? markdownToPlainText(text) : text);
+      clearTimeout(timer.current);
+      setCopied(format); setError(false);
+      timer.current = setTimeout(() => setCopied(null), 1500);
+    } catch { setError(true); }
+  };
+  const actions = [
+    { label: copied === 'markdown' ? 'Copied' : 'Copy', icon: copied === 'markdown' ? Check : Copy, run: () => void copy('markdown') },
+    { label: copied === 'plain' ? 'Copied' : 'Copy as plain text', icon: copied === 'plain' ? Check : FileText, run: () => void copy('plain') },
+    ...(onQuote ? [{ label: 'Quote in reply', icon: Quote, run: () => onQuote(text) }] : []),
+    ...(onRetry ? [{ label: 'Retry', icon: RotateCcw, run: onRetry }] : []),
+    ...(onOpenTree ? [{ label: 'Show in tree', icon: Network, run: onOpenTree }] : []),
+  ];
+  return <div className="mt-2">
+    <div role="group" aria-label="Reply actions" className="flex items-center gap-1 opacity-50 group-hover/reply:opacity-100 group-focus-within/reply:opacity-100 [@media(hover:none)]:opacity-100">
+      {actions.map(({ label, icon: Icon, run }, i) => <button key={i} type="button" title={label} aria-label={label} onClick={run}
+        className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
+        <Icon size={14} aria-hidden />
+      </button>)}
+    </div>
+    <span role="status" className="sr-only">{copied ? 'Copied' : ''}</span>
+    {error && <p role="status" className="mt-1 text-xs text-stale">Copy failed. Select the reply text to copy it.</p>}
+  </div>;
+}
