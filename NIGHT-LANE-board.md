@@ -129,3 +129,10 @@ Personas (Haiku, this build): keyboard and screen reader 6 mixed (high: focus to
 Reviews: Grok 4.7 FAIL 1 medium (color-mix border may drop under 3:1 in a light theme). Codex (header said gpt-6.1-sol) FAIL 3 (vault st-input borders still faint; Linking label stuck after a failed link; contrast test measured against body, not the overlay). All fixed in 80355bf. Not re-reviewed after fixes.
 Open items for the next session: (1) For the lead's light theme: set --control-border per theme at 3:1; board and vault controls read it. The shared .st-input in settings.css still uses --border (1.2:1) for every other Settings field. (2) Undo toast is far in Tab order; consider moving focus to it only on request (F6 or a shortcut). (3) Palette searches note text but not individual board cards. (4) Lead items still open: 1024 chat list clips the third board list; useShortcuts picks the first binding by keys before scope. (5) Feature freeze 04:15: after that, bug fixes and tests only.
 READY 80355bf Settings vault rows show Link or Linked, 3:1 control borders on board and vault, drawer named by card title, focus stays on the board after delete or archive, e2e/board.spec.mjs 23 tests
+
+### Slice B8 plan (03:20)
+1. Merge canopy-night (lead 6b light theme) into night-board; board.css conflict took the theme's --border-strong, vault.css override dropped (690bbe0).
+2. Light theme on the board, card drawer, archive panel, undo toast, no-vault link screen and Settings vault: screenshots light and dark at 1600, 1024, 768; fix any color that fails in light (Fable worker, board.css and vault.css only).
+3. Palette finds board cards (B7 open item 3): a Cards group from every Kanban board in the vault; Enter opens the board with that card's drawer (Opus worker: server/board.mjs search route, vault/palette.ts, board route deep link).
+4. Verify tests, tsc, build, e2e/board.spec.mjs extended (light theme contrast, palette card hit opens the drawer), screenshots.
+5. Grok and Codex review; fix confirmed findings; READY before the 04:15 freeze.

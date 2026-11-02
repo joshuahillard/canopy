@@ -17,13 +17,14 @@ export function cleanType(type: string | null | undefined): string {
   return words[0].toUpperCase() + words.slice(1);
 }
 const sentence = (text: string) => plainText(text).replace(/^Reason:\s*/i, '').replace(/[.\s]+$/, '');
-/** The task names the node: the dispatch description, else its Reason line, else the cleaned agent type. */
-export function workerName(worker: Worker): string {
+/** The task names the node: the dispatch description, else its Reason line, else the cleaned agent type. Never cut. */
+export function fullWorkerName(worker: Worker): string {
   if (!('agent_type' in worker)) return 'Main session';
   const reason = worker.reason || worker.prompt?.match(/^Reason:\s*(.+)/m)?.[1] || '';
-  const text = sentence(worker.description || reason);
-  return text ? clampWords(text, 72) : cleanType(worker.agent_type);
+  return sentence(worker.description || reason) || cleanType(worker.agent_type);
 }
+/** fullWorkerName cut to fit a fixed-size node. */
+export const workerName = (worker: Worker) => clampWords(fullWorkerName(worker), 72);
 /** Cut on a word boundary, never mid-word; the caller shows the full text in a title. */
 export function clampWords(text: string, max: number): string {
   if (text.length <= max) return text;

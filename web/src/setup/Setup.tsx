@@ -321,7 +321,7 @@ function HealthBody({ h, now, stale, adding, addErr, onAdd }: { h: Health; now: 
                       <span className="hl-name">{m.label}{m.local && <span className="hl-meta"> · this machine</span>}{m.label !== m.name && <span className="hl-meta"> · {m.name}</span>}</span>
                       <span className="block hl-meta"><span className="sr-only">{TONE_TEXT[t]}. </span>{m.lastEvent ? `${m.lastEventName ?? 'Event'} · ${rel(m.lastEvent, now)}` : 'No events yet'}</span>
                     </span>
-                    <span className="hl-count">{m.events24h} {m.events24h === 1 ? 'event' : 'events'} in 24 h</span>
+                    <span className="hl-count">{m.events24h.toLocaleString('en-US')} {m.events24h === 1 ? 'event' : 'events'} in 24 h</span>
                   </li>
                 );
               })}

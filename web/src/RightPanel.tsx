@@ -1,6 +1,6 @@
 import { PanelRightClose } from 'lucide-react';
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { FlowPanel } from './FlowPanel';
+import { FlowPanel, WorkersLoading, useWorkersLoading } from './FlowPanel';
 import { PrStrip } from './PrStrip';
 import { emptyState, reduce, type Session } from './shared';
 import { liveIdFromKey } from './api';
@@ -11,6 +11,7 @@ import { trapTab } from './ui/GlassOverlay';
 export function RightPanel({ session, open, modal, onClose }: { session: Session | null; open: boolean; modal: boolean; onClose: () => void }) {
   const rootRef = useRef<HTMLElement>(null);
   const { sessions } = useLiveSessions();
+  const loading = useWorkersLoading();
   const chatKey = new URLSearchParams(location.search).get('chat');
   const managed = sessions.find(s => s.id === liveIdFromKey(chatKey));
   const current = session ?? (managed ? {
@@ -60,7 +61,7 @@ export function RightPanel({ session, open, modal, onClose }: { session: Session
           <span className="text-[13px] font-medium text-text">Canopy</span>
           <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
         </div>
-        <p className="p-4 text-[13px] text-text-2">{chatKey ? 'No workers in this chat' : 'Open a chat to see its workers.'}</p>
+        {chatKey && loading ? <WorkersLoading /> : <p className="p-4 text-[13px] text-text-2">{chatKey ? 'No workers in this chat' : 'Open a chat to see its workers.'}</p>}
       </>}
   </aside>;
 }

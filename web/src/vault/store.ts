@@ -41,6 +41,53 @@ export function useVault(): VaultConfig {
   return useSyncExternalStore(subscribe, () => current);
 }
 
+/** A vault Obsidian knows on this PC, from GET /api/vault/known. */
+export interface KnownVault { path: string; name: string; open: boolean }
+/** null while looking, 'error' when the lookup failed. */
+export type Known = KnownVault[] | null | 'error';
+
+let known: Known = null;
+let knownRequested = false;
+const knownSubs = new Set<() => void>();
+const setKnown = (k: Known) => { known = k; knownSubs.forEach((f) => f()); };
+
+export async function loadKnown(): Promise<void> {
+  setKnown(null);
+  try {
+    const r = await fetch('/api/vault/known');
+    if (!r.ok) throw new Error(String(r.status));
+    setKnown(((await r.json()) as { vaults?: KnownVault[] }).vaults ?? []);
+  } catch { setKnown('error'); }
+}
+
+const subscribeKnown = (f: () => void) => {
+  knownSubs.add(f);
+  if (!knownRequested) { knownRequested = true; void loadKnown(); }
+  return () => knownSubs.delete(f);
+};
+
+export function useKnownVaults(): Known {
+  return useSyncExternalStore(subscribeKnown, () => known);
+}
+
+export const samePath = (a: string | null, b: string) => (a ?? '').replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase();
+
+export type VaultState =
+  | { kind: 'linked'; label: string }
+  | { kind: 'unreachable'; label: string }
+  | { kind: 'detected'; label: string; detected: KnownVault }
+  | { kind: 'none'; label: string };
+
+/** One status line for Settings, the Board and the palette. A detected vault is only a suggestion until it is linked;
+ * the one open in Obsidian is suggested first. */
+export function vaultState(vault: Pick<VaultConfig, 'path' | 'name' | 'ok'>, list: Known): VaultState {
+  if (vault.path && vault.ok) return { kind: 'linked', label: `Linked to ${vault.name}` };
+  if (vault.path) return { kind: 'unreachable', label: `${vault.name ?? 'The vault'} is not reachable` };
+  const detected = Array.isArray(list) ? list.find((k) => k.open) ?? list[0] : undefined;
+  if (detected) return { kind: 'detected', label: `${detected.name} detected, not linked`, detected };
+  return { kind: 'none', label: 'No vault linked' };
+}
+
 /** obsidian://open link for a vault-relative file path, or null when no vault is linked. */
 export function obsidianUrl(vault: Pick<VaultConfig, 'name'>, file: string): string | null {
   if (!vault.name) return null;

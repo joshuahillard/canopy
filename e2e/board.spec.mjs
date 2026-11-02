@@ -266,6 +266,33 @@ test('palette finds a vault note', async ({ page }) => {
   await expect(page.getByRole('option', { name: /Team Notes/ })).toBeVisible();
 });
 
+test('palette finds a board card and choosing it opens the card drawer', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
+  const hit = page.getByRole('option', { name: /^Tagged card/ });
+  await expect(hit).toBeVisible();
+  await expect(page.getByRole('listbox').getByText('Cards', { exact: true })).toBeVisible();
+  await hit.click();
+  await expect(page).toHaveURL(/view=board/);
+  await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
+});
+
+test('a card hit still opens the right card after Obsidian adds a card above it', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
+  const hit = page.getByRole('option', { name: /^Tagged card/ });
+  await expect(hit).toBeVisible();
+  const before = fileText();
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Added in Obsidian\r\n'));
+  expect(fileText()).toContain('- [ ] Added in Obsidian\r\n- [ ] ');
+  await hit.click();
+  await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Added in Obsidian\r\n', ''));
+});
+
 test('chat header shows mentions and saves the chat to a note', async ({ page }) => {
   // Below about 1366 px the Canopy panel overlays the chat header (lead's layout), so test at the desktop width.
   await page.setViewportSize({ width: 1600, height: 1000 });
@@ -314,23 +341,52 @@ test('board, drawer and vault settings fields have a border at 3:1 or more', asy
   expect(await borderRatio(page, '.bd-detail-select')).toBeGreaterThanOrEqual(3);
   await page.goto(`${base}/?view=settings&section=vault`);
   await expect(page.getByRole('textbox', { name: 'Vault folder path' })).toBeVisible();
-  expect(await borderRatio(page, '.vt-input')).toBeGreaterThanOrEqual(3);
+  expect(await borderRatio(page, 'input[aria-label="Vault folder path"]')).toBeGreaterThanOrEqual(3);
+});
+
+// Text contrast for any computed color (oklch included): paint it on a canvas and read the pixel.
+const textRatio = (page, sel) => page.evaluate((s) => {
+  const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgba = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const over = (base, [r, g, b, a]) => [r * a + base[0] * (1 - a), g * a + base[1] * (1 - a), b * a + base[2] * (1 - a)];
+  return [...document.querySelectorAll(s)].map((el) => {
+    const chain = [];
+    for (let n = el; n; n = n.parentElement) chain.unshift(rgba(getComputedStyle(n).backgroundColor));
+    const bg = chain.reduce(over, [255, 255, 255]);
+    const fg = over(bg, rgba(getComputedStyle(el).color));
+    const a = lum(fg), b = lum(bg);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
+}, sel);
+
+test('in the light theme, tag and due chips read at 4.5:1 and fields keep a 3:1 border', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(`${base}/?view=board`);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('.bd-tag').first()).toBeVisible();
+  for (const r of await textRatio(page, '.bd-tag, .bd-due')) expect(r).toBeGreaterThanOrEqual(4.5);
+  expect(await borderRatio(page, '.bd-search')).toBeGreaterThanOrEqual(3);
+  await page.goto(`${base}/?view=settings&section=vault`);
+  await expect(page.getByRole('textbox', { name: 'Vault folder path' })).toBeVisible();
+  expect(await borderRatio(page, 'input[aria-label="Vault folder path"]')).toBeGreaterThanOrEqual(3);
 });
 
 // Runs last: it unlinks the vault.
-test('with no vault linked, the palette offers to link one and the board links a detected vault in one click', async ({ page }) => {
+test('with no vault linked, palette, settings and board name the detected vault and the board links it in one click', async ({ page }) => {
   const r = await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
   expect(r.ok).toBe(true);
+  await page.goto(`${base}/?view=settings&section=vault`);
+  await expect(page.getByRole('status').filter({ hasText: 'vault detected, not linked.' })).toBeVisible();
+  await expect(page.getByText('Open in Obsidian')).toHaveCount(0);
   await page.goto(base);
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('vault');
-  await page.getByRole('option', { name: /Link an Obsidian vault to search notes/ }).click();
-  await expect(page).toHaveURL(/view=settings/);
-  await expect(page.getByText('No vault linked.')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+  await expect(page.getByRole('option', { name: /Link vault to search notes/ })).toContainText('vault detected, not linked');
 
   await page.goto(`${base}/?view=board`);
-  await expect(page.getByRole('heading', { name: 'Link an Obsidian vault' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'vault detected, not linked' })).toBeVisible();
+  await expect(page.getByText('Open in Obsidian')).toHaveCount(0);
   const vaults = page.getByRole('list', { name: 'Vaults Obsidian knows on this PC' });
   await vaults.getByRole('button', { name: /vault/ }).click();
   await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeFocused();
@@ -351,7 +407,7 @@ test('a failed vault lookup says so and offers to look again', async ({ page }) 
 test('settings Detected vaults links a vault with a visible Link action', async ({ page }) => {
   await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
   await page.goto(`${base}/?view=settings&section=vault`);
-  await expect(page.getByText('No vault linked.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'vault detected, not linked.' })).toBeVisible();
   const row = page.getByRole('list', { name: 'Detected vaults' }).getByRole('button', { name: /vault/ });
   await expect(row).toContainText('Link');
   await row.click();
