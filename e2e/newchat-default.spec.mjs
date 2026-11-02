@@ -71,3 +71,29 @@ test('the last folder, model and mode come back, and recent folders fill the pic
   const options = await page.locator('datalist option').evaluateAll((o) => o.map((x) => x.value));
   expect(options.slice(0, 2)).toEqual(['C:/work/last', 'C:/work/older']);
 });
+
+test('the new-chat text box shows no inner ring and the leaf breeze is present and inert', async ({ page }) => {
+  await page.goto(base);
+  const box = page.getByLabel('First prompt');
+  await expect(box).toBeFocused();
+  expect(await box.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none');
+  const layer = page.locator('[data-leaf-breeze]');
+  await expect(layer).toHaveCount(1);
+  expect(await layer.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+  expect(await page.locator('[data-breeze-leaf]').count()).toBeGreaterThan(3);
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle)).not.toBe('none');
+});
+
+test('screenshots for review', async ({ page }) => {
+  const out = path.join(os.tmpdir(), 'batch3-newsession');
+  fs.mkdirSync(out, { recursive: true });
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(base);
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: path.join(out, `${scheme}-a.png`) });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, `${scheme}-b.png`) });
+  }
+});

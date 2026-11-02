@@ -1,6 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Folder, GitBranch, Leaf, Monitor, Shield } from 'lucide-react';
+import { ArrowUp, Folder, GitBranch, Monitor, Shield } from 'lucide-react';
 import { Button, Menu, Segmented } from './ui';
+import { CanopyMark } from './CanopyMark';
+import { LeafBreeze } from './LeafBreeze';
 import type { MenuEntry } from './ui';
 import { MODELS, PERMISSION_MODES } from './models';
 import { ModelPicker } from './ModelPicker';
@@ -105,10 +107,9 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
 
   return <section aria-label="New chat" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } }}
     className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-surface px-4 sm:px-8">
-    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 flex h-40 items-center justify-around overflow-hidden text-done opacity-[0.06]">
-      {[28, 40, 32, 44, 30, 36, 26].map((size, i) => <Leaf key={i} size={size} strokeWidth={1} style={{ transform: `rotate(${i % 2 ? 35 : -25}deg)` }} />)}
-    </div>
-    <div className="mx-auto w-full max-w-[880px] pb-16 pt-[34vh]">
+    <LeafBreeze />
+    <div className="mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">
+      <CanopyMark size={44} sprout className="mb-3 ml-1" />
       <h1 className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel(host)}?</h1>
       <form onSubmit={e => { e.preventDefault(); void start(); }} className="relative rounded-[12px] border border-border bg-raised px-3 pb-2.5 pt-2 shadow-[var(--shadow-1)] transition-[border-color,box-shadow] focus-within:border-border-strong focus-within:shadow-[var(--shadow-2)]">
         {slash.menu}{mentions.menu}

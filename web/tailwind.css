@@ -32,8 +32,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   input, textarea { font: inherit; color: inherit; }
   code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-s); padding: 1px 6px; }
   h1, h2, h3 { margin: 0; }
+  /* In the base layer so outline-none on a text field inside a focus-within frame wins. */
+  :focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 }
-:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
