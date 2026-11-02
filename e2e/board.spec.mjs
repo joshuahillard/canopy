@@ -177,15 +177,15 @@ test('archive done cards writes the Obsidian archive section and restore brings 
   const panel = page.getByRole('dialog');
   await panel.getByLabel('Restore to list').selectOption({ label: 'Backlog' });
   await panel.getByRole('button', { name: 'Restore Shipped' }).click();
-  await expect.poll(() => /## Backlog[\s\S]*- \[ \] Shipped[\s\S]*## Done/.test(fileText())).toBe(true);
-  expect(fileText()).not.toMatch(/## Archive[\s\S]*- \[x\] Shipped/);
+  await expect.poll(() => /## Backlog[\s\S]*- \[x\] Shipped[\s\S]*## Done/.test(fileText())).toBe(true);
+  expect(fileText()).not.toMatch(/## Archive[\s\S]*Shipped/);
 });
 
-test('undo puts archived cards back in their list', async ({ page }) => {
+test('undo puts archived cards back in their list, and an open card stays unchecked in the archive', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
   await page.getByRole('listitem').filter({ hasText: 'Second card' }).locator('.bd-card-title').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
-  await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
+  await expect.poll(() => /## Archive[\s\S]*- \[ \] .*Second card/.test(fileText())).toBe(true);
   await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) &&!/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
 });
@@ -922,22 +922,27 @@ test('the board title, header actions, search field and first list share one lef
   }
 });
 
-test('a date token that is not a real day shows as title text with no due chip, and a picked date replaces it', async ({ page }) => {
+test('a date token that is not a real day shows a Not a date chip and drawer warning, a picked date replaces it, and card names carry the due date', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
   const before = fileText();
-  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('- [ ] First card', '- [ ] Renew passport @{2026-13-01}\r\n- [ ] First card'));
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Renew passport @{2026-13-01}\r\n'));
   await page.goto(`${base}/?view=board`);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Tagged card' })).toHaveAttribute('aria-label', /^Tagged card, (done, )?due Jan 15, 2030\. /);
   const card = page.getByRole('listitem').filter({ hasText: 'Renew passport' });
-  await expect(card.locator('.bd-card-title')).toHaveText('Renew passport @{2026-13-01}');
-  await expect(card.locator('.bd-due')).toHaveCount(0);
+  await expect(card.locator('.bd-card-title')).toHaveText('Renew passport');
+  await expect(card.locator('.bd-due')).toHaveText('Not a date');
+  await expect(card).toHaveAttribute('aria-label', /^Renew passport, due date 2026-13-01 is not a real day\. /);
   await expect(card).not.toContainText('undefined');
   await card.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: /Card details/ });
-  await expect(dialog.getByLabel('Due date')).toHaveValue('');
-  await dialog.getByLabel('Due date').fill('2026-12-01');
+  const due = dialog.getByLabel('Due date');
+  await expect(due).toHaveValue('');
+  await expect(due).toHaveAccessibleDescription('The card says @{2026-13-01}, which is not a real day. Pick a date to replace it.');
+  await due.fill('2026-12-01');
   await expect.poll(() => fileText().includes('- [ ] Renew passport @{2026-12-01}\r\n')).toBe(true);
   expect(fileText()).not.toContain('2026-13-01');
+  await expect(dialog.locator('.bd-detail-warn')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(card.locator('.bd-due')).toHaveText('Dec 1');
   fs.writeFileSync(path.join(dir, 'vault', BOARD), before);

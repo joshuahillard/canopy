@@ -12,11 +12,11 @@ test('archive created from null, round trip through restore', () => {
   const b1 = archiveCards(b0, ['b', 'a']);
   assert.equal(b0.lists[0].cards.length, 2);
   assert.deepEqual(b1.lists[0].cards, []);
-  assert.equal(b1.archive, '***\n\n## Archive\n\n- [x] Alpha #x\n- [x] Beta\n    more\n\n    end');
-  assert.deepEqual(archivedCards(b1), [{ index: 0, text: 'Alpha #x', checked: true }, { index: 1, text: 'Beta\nmore\n\nend', checked: true }]);
+  assert.equal(b1.archive, '***\n\n## Archive\n\n- [ ] Alpha #x\n- [x] Beta\n    more\n\n    end');
+  assert.deepEqual(archivedCards(b1), [{ index: 0, text: 'Alpha #x', checked: false }, { index: 1, text: 'Beta\nmore\n\nend', checked: true }]);
   const b2 = restoreArchived(b1, 1, 'l2');
-  assert.equal(b2.archive, '***\n\n## Archive\n\n- [x] Alpha #x');
-  assert.deepEqual(b2.lists[1].cards.map((c) => [c.text, c.checked]), [['Beta\nmore\n\nend', false]]);
+  assert.equal(b2.archive, '***\n\n## Archive\n\n- [ ] Alpha #x');
+  assert.deepEqual(b2.lists[1].cards.map((c) => [c.text, c.checked]), [['Beta\nmore\n\nend', true]]);
   assert.ok(b2.lists[1].cards[0].id);
   const b3 = restoreArchived(b2, 0, 'l1');
   assert.equal(b3.archive, '***\n\n## Archive');
@@ -27,7 +27,7 @@ test('existing archive lines stay byte-identical', () => {
   const old = '***\n\n## Archive\n\n- [X] Old  one  \n\t\ttabbed\n- [x] Two';
   const b = archiveCards(board(old), ['a']);
   assert.ok(b.archive.startsWith(old + '\n'));
-  assert.equal(b.archive.slice(old.length), '\n- [x] Alpha #x');
+  assert.equal(b.archive.slice(old.length), '\n- [ ] Alpha #x');
   assert.deepEqual(archivedCards(b).map((c) => c.text), ['Old  one  \n\ttabbed', 'Two', 'Alpha #x']);
   assert.equal(restoreArchived(b, 2, 'l1').archive, old);
 });

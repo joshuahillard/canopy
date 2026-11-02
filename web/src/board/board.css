@@ -117,6 +117,8 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 .bd-due.is-overdue { color: var(--stale); background: color-mix(in srgb, var(--stale) 12%, var(--raised)); border-color: color-mix(in srgb, var(--stale) 40%, var(--border)); }
 .bd-due.is-soon:hover, .bd-due.is-today:hover { color: var(--amber); }
 .bd-due.is-overdue:hover { color: var(--stale); background: color-mix(in srgb, var(--stale) 12%, var(--raised)); }
+.bd-due.is-invalid, .bd-due.is-invalid:hover { color: var(--stale); border-style: dashed; border-color: color-mix(in srgb, var(--stale) 50%, var(--border)); }
+.bd-detail-warn { margin: 0; font-size: 12px; line-height: 16px; color: var(--stale); }
 
 /* Drop indicator */
 .bd-drop-line { height: 2px; margin: -5px 2px; border-radius: 1px; background: var(--accent-fill); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-fill) 35%, transparent); animation: bd-line-in var(--dur-fast) var(--ease-out); }

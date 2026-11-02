@@ -36,7 +36,9 @@ function mergeArchive(base: BoardJson, local: BoardJson, server: BoardJson) {
   if (local.archive === base.archive) return server.archive;
   if (server.archive === base.archive) return local.archive;
   const [b, l, s] = [base, local, server].map((x) => archivedCards(x).map((c) => c.text));
-  return appendArchive(removeArchived(server.archive, minus(minus(b, l), minus(b, s))), minus(minus(l, b), minus(s, b)));
+  const mine = archivedCards(local);
+  const added = minus(minus(l, b), minus(s, b)).map((t) => mine.splice(mine.findIndex((c) => c.text === t), 1)[0]);
+  return appendArchive(removeArchived(server.archive, minus(minus(b, l), minus(b, s))), added);
 }
 
 export function mergeBoards(base: BoardJson, local: BoardJson, server: BoardJson): { board: BoardJson; dropped: number } {

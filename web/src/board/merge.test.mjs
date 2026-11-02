@@ -395,3 +395,10 @@ test('keepIds: a renamed list that ties two local lists on shared cards keeps th
   assert.equal(out.lists[1].id, local.lists[1].id);
   assert.notEqual(out.lists[0].id, local.lists[0].id);
 });
+
+test('archive: a merge keeps the checkbox of each card local archived, as Obsidian Kanban does', () => {
+  const base = withArchive(board([list('Todo', ['a', 'b'])]), '***\n\n## Archive\n\n- [x] z');
+  const local = clone(base); local.lists[0].cards = []; local.archive += '\n- [ ] a\n- [x] b';
+  const server = withArchive(reparse(base), base.archive + '\n- [x] y');
+  assert.equal(mergeBoards(base, local, server).board.archive, '***\n\n## Archive\n\n- [x] z\n- [x] y\n- [ ] a\n- [x] b');
+});

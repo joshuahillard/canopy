@@ -60,7 +60,7 @@ const DATE = /@\{(\d{4}-\d{2}-\d{2})\}/g;
 const TIME = /@@\{\d{1,2}:\d{2}\}/g;
 
 const dayNumber = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
-// A real calendar day. A token like @{2026-13-01} is plain text: no chip, and it stays visible in the title.
+// A real calendar day. A token like @{2026-13-01} sets no due date; the card flags it with badDueDate.
 const realDay = (ymd: string) => new Date(dayNumber(ymd) * 86400000).toISOString().slice(0, 10) === ymd;
 const realDates = (text: string) => [...text.matchAll(DATE)].filter((m) => realDay(m[1]));
 
@@ -77,6 +77,10 @@ export function parseCardMeta(text: string, today: string): CardMeta {
   return { tags, due: dueState ? due : null, dueState };
 }
 
+/** The day in a date token that is not a real day ("2026-13-01"), when the card has no real due date. */
+export const badDueDate = (text: string): string | null =>
+  realDates(text).length ? null : ([...text.matchAll(DATE)][0]?.[1] ?? null);
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "Nov 4", or "Nov 4, 2027" when the due date is in another year than today. */
@@ -87,7 +91,7 @@ export function dueDateLabel(due: string, today: string): string {
 
 /** Card text without links, tags or date tokens, for display. */
 export function stripCardMeta(text: string): string {
-  return stripCardLinks(text.replace(DATE, (all, ymd) => (realDay(ymd) ? '' : all)).replace(TIME, '').replace(TAG, '$1').replace(/[ \t]+$/gm, ''));
+  return stripCardLinks(text.replace(DATE, '').replace(TIME, '').replace(TAG, '$1').replace(/[ \t]+$/gm, ''));
 }
 
 /** Stable hue (0-359) for a tag so the same tag always gets the same color. */
@@ -139,7 +143,7 @@ export function setCardTitle(text: string, title: string): string {
     else links.push(token);
   }
   const tags = parseCardMeta(first, '1970-01-01').tags.map((t) => `#${t}`);
-  const dates = [...realDates(first), ...first.matchAll(TIME)].map((m) => m[0]);
+  const dates = [...first.matchAll(DATE), ...first.matchAll(TIME)].map((m) => m[0]);
   return tidy([...links, title, ...tags, ...dates].join(' ')) + rest;
 }
 
