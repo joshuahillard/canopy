@@ -12,6 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tailer
 
 
+hook_headers = []
+
+
 def make_server():
     posts = []
 
@@ -19,6 +22,7 @@ def make_server():
         def do_POST(self):
             body = self.rfile.read(int(self.headers["Content-Length"]))
             posts.append((self.path, json.loads(body), self.headers.get("X-Agent-Host")))
+            hook_headers.append(self.headers.get("X-Canopy-Hook-Token"))
             self.send_response(200)
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -81,6 +85,20 @@ class TailerTest(unittest.TestCase):
         self.assertEqual(ev["cwd"], "C:/x")
         self.assertEqual(ev["ts_source"], "2026-11-01T00:00:00Z")
         self.assertEqual(ev["hook_event_name"], "AssistantText")
+
+    def test_hook_header_file_is_sent_and_missing_file_is_not(self):
+        self.run_once()
+        hdr = os.path.join(self.tmp, "hook-header")
+        with open(hdr, "w", encoding="utf-8") as f:
+            f.write("X-Canopy-Hook-Token: abc123\n")
+        hook_headers.clear()
+        self.append("proj/s1.jsonl", line([text("a")]))
+        tailer.main(["--once", "--root", self.root, "--state", self.state, "--url", self.url, "--hook-header", hdr])
+        self.assertEqual(hook_headers, ["abc123"])
+        hook_headers.clear()
+        self.append("proj/s1.jsonl", line([text("b")]))
+        tailer.main(["--once", "--root", self.root, "--state", self.state, "--url", self.url, "--hook-header", os.path.join(self.tmp, "none")])
+        self.assertEqual(hook_headers, [None])
 
     def test_new_file_after_first_run_posted_from_start(self):
         self.run_once()

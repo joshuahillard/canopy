@@ -16,7 +16,7 @@ def target(url, event):
 
 def child(url, event):
     cmd = ('curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
-           f'-H "X-Agent-Host: $COMPUTERNAME" --data-binary @- {target(url, event)}')
+           f'-H "X-Agent-Host: $COMPUTERNAME" -H @"$LOCALAPPDATA/AgentWatch/hook-header" --data-binary @- {target(url, event)}')
     return {"type": "command", "command": cmd, "async": True, "timeout": 5}
 
 

@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { createServer } from "./server.mjs";
+import { createAuth } from "./auth.mjs";
 
 const listen = (s) => new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.address().port)));
 const close = (s) => { s.closeClients(); s.closeAllConnections(); return new Promise((r) => s.close(r)); };
@@ -318,5 +320,64 @@ test("security: rebinding hosts, browser hooks, cross-site calls, bad paths and 
     assert.ok(csp.includes(`'sha256-${createHash('sha256').update('var a=1\n').digest('base64')}'`));
   } finally {
     await close(server);
+  }
+});
+
+test("remote clients must prove a secret; loopback is unchanged", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const secretsDir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-secrets-"));
+  createAuth(secretsDir).accessToken();
+  const mk = (isLocal) => createServer({ dataDir: dir, secretsDir, isLocal });
+  const remote = mk(() => false);
+  const local = mk(() => true);
+  const rp = await listen(remote);
+  const lp = await listen(local);
+  const access = fs.readFileSync(path.join(secretsDir, "access-token"), "utf8").trim();
+  const hook = fs.readFileSync(path.join(secretsDir, "hook-header"), "utf8").trim().split(": ")[1];
+  const hookPost = (port, headers = {}) => fetch(`http://127.0.0.1:${port}/hooks/Stop`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ session_id: "s1", cwd: "C:/x" }) });
+  const api = (headers = {}) => fetch(`http://127.0.0.1:${rp}/api/state`, { headers });
+  try {
+    assert.equal((await hookPost(rp)).status, 401);
+    assert.equal((await hookPost(rp, { "x-canopy-hook-token": "wrong" })).status, 401);
+    assert.equal((await hookPost(rp, { "x-canopy-hook-token": hook })).status, 200);
+    assert.equal((await hookPost(rp, { "x-canopy-token": access })).status, 200);
+    assert.equal((await hookPost(rp, { "x-canopy-hook-token": hook, origin: "http://evil" })).status, 403);
+
+    const noCookie = await api();
+    assert.equal(noCookie.status, 401);
+    assert.match(await noCookie.text(), /node server\/auth\.mjs link/);
+    assert.equal((await api({ cookie: `canopy_access=${access}` })).status, 200);
+    assert.equal((await api({ "x-canopy-token": access })).status, 200);
+    assert.equal((await api({ "x-canopy-hook-token": hook })).status, 401);
+
+    const linked = await fetch(`http://127.0.0.1:${rp}/some/page?a=1&token=${access}`, { redirect: "manual" });
+    assert.equal(linked.status, 303);
+    assert.equal(linked.headers.get("location"), "/some/page?a=1");
+    const cookie = linked.headers.get("set-cookie");
+    assert.ok(cookie.startsWith(`canopy_access=${access};`) && cookie.includes("HttpOnly") && cookie.includes("SameSite=Strict") && cookie.includes("Max-Age=31536000"));
+    assert.equal((await fetch(`http://127.0.0.1:${rp}/?token=wrong`, { redirect: "manual" })).status, 401);
+
+    const health = await fetch(`http://127.0.0.1:${rp}/healthz`);
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { ok: true });
+    const full = await (await fetch(`http://127.0.0.1:${rp}/healthz`, { headers: { cookie: `canopy_access=${access}` } })).json();
+    assert.ok("uptime" in full);
+
+    assert.equal((await fetch(`http://127.0.0.1:${lp}/api/state`)).status, 200);
+    assert.equal((await hookPost(lp)).status, 200);
+    assert.ok("uptime" in await (await fetch(`http://127.0.0.1:${lp}/healthz`)).json());
+
+    const upgrade = (port, extra = "") => new Promise((resolve) => {
+      const s = net.connect(port, "127.0.0.1", () => s.write(`GET /ws/state HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n${extra}\r\n`));
+      let buf = "";
+      s.on("data", (d) => { buf += d; });
+      s.on("close", () => resolve(buf));
+    });
+    assert.match(await upgrade(rp), /^HTTP\/1\.1 401/);
+  } finally {
+    await close(remote);
+    await close(local);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(secretsDir, { recursive: true, force: true });
   }
 });

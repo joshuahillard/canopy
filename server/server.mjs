@@ -19,6 +19,7 @@ import { searchEvents } from "./search.mjs";
 import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
+import { createAuth, isLoopback } from "./auth.mjs";
 import { createVault } from "./vault.mjs"; // board lane
 import { configPathFor, createSetup, detect, detectHooks, localName } from "./setup.mjs"; // slice 5
 
@@ -86,7 +87,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate() } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate(), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // slice 5: loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -330,6 +331,25 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (!allow(remote) || !knownHost(req)) { res.writeHead(403); return res.end(); }
     const url = new URL(req.url, "http://x");
     const { pathname } = url;
+    if (!isLocal(remote)) {
+      const hook = req.method === "POST" && pathname.startsWith("/hooks/");
+      const tokenParam = url.searchParams.get("token");
+      if (!hook && req.method === "GET" && tokenParam !== null && !req.headers.origin) {
+        if (!auth.isAccess(tokenParam)) { res.writeHead(401); return res.end(); }
+        url.searchParams.delete("token");
+        res.writeHead(303, { location: url.pathname + url.search, "set-cookie": `canopy_access=${tokenParam}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
+        return res.end();
+      }
+      if (pathname === "/healthz" && req.method === "GET" && !auth.hasAccess(req)) {
+        res.writeHead(200, { "content-type": "application/json" });
+        return res.end('{"ok":true}');
+      }
+      if (!(hook ? auth.hasHook(req) : auth.hasAccess(req))) {
+        if (hook) { res.writeHead(401); return res.end(); }
+        res.writeHead(401, { "content-type": "text/html; charset=utf-8" });
+        return res.end("<!doctype html><title>Canopy</title><p>Canopy needs its access link. On MAIN-PC run: <code>node server/auth.mjs link</code>");
+      }
+    }
     // Another site may link to the app, but may not call the API, hooks or sockets from its pages.
     if (fromBrowserElsewhere(req) && (req.headers["sec-fetch-mode"] !== "navigate" || /^\/(api|hooks|ws)\//.test(pathname))) { res.writeHead(403); return res.end(); }
 
@@ -541,6 +561,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   server.on("upgrade", (req, socket) => {
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
     if (!knownHost(req) || fromBrowserElsewhere(req)) return deny("403 Forbidden");
+    if (!isLocal(req.socket.remoteAddress ?? "") && !auth.hasAccess(req)) return deny("401 Unauthorized");
     if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty });
     if (!allow(req.socket.remoteAddress ?? "") || crossSite(req)) return deny("403 Forbidden");
     const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
