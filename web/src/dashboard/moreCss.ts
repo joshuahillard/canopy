@@ -47,4 +47,5 @@ export const moreCss = `
 .dm-fc-line.is-over { color: var(--waiting); }
 .dm-fc-spark { display: block; margin-top: 2px; }
 @media (prefers-reduced-motion: reduce) { .dm-fc-proj, .dm-fc-spent { transition: none; } }
+@container (max-width: 380px) { .dm-chat-row { grid-template-columns: 18px minmax(0, 1fr) 56px; } .dm-chat-tokens { display: none; } }
 `;
