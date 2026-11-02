@@ -145,16 +145,16 @@ export function adoptIds(target: BoardJson, source: BoardJson): BoardJson {
   }) };
 }
 
-/** Prose slots follow the card below them: each slot becomes that card's new index, or the next surviving card's, else the end of the list. */
+/** Prose slots as they were in prev follow the card below them into next: that card's new index, or the next surviving card's, else the end of the list. */
 export function anchorProse(prev: BoardJson, next: BoardJson): BoardJson {
   const before = new Map(prev.lists.map((l) => [l.id, l]));
   let changed = false;
   const lists = next.lists.map((l) => {
     const p = before.get(l.id);
-    if (!p || !l.extraAt?.some((n) => n != null)) return l;
+    if (!p?.extraAt?.some((n) => n != null) || JSON.stringify(p.extra ?? []) !== JSON.stringify(l.extra ?? [])) return l;
     const at = new Map(l.cards.map((c, i) => [c.id, i]));
-    const extraAt = l.extraAt.map((n) => (n == null ? null : p.cards.slice(n).map((c) => at.get(c.id)).find((i) => i != null) ?? null));
-    if (extraAt.every((n, i) => n === l.extraAt![i])) return l;
+    const extraAt = p.extraAt.map((n) => (n == null ? null : p.cards.slice(n).map((c) => at.get(c.id)).find((i) => i != null) ?? null));
+    if (extraAt.every((n, i) => n === l.extraAt?.[i])) return l;
     changed = true;
     return { ...l, extraAt };
   });

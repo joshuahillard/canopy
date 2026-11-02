@@ -332,9 +332,14 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   };
   const undoLast = () => {
     if (!undo || undo.path !== path || undo.after !== board) return;
-    const back = undo.before.lists.flatMap((l) => l.cards).find((c) => !board.lists.some((l) => l.cards.some((x) => x.id === c.id)));
+    const back = undo.before.lists.flatMap((l) => l.cards).filter((c) => !board.lists.some((l) => l.cards.some((x) => x.id === c.id)));
     commit(undo.before, null); setUndo(null); setAnnounce('Undone.');
-    if (back) refocusCard(back.id, true);
+    // Focus the first restored card the filters show, else the board heading, so focus never falls to the page.
+    setTimeout(() => {
+      const el = back.map((c) => document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(c.id)}"]`)).find(Boolean) ?? document.querySelector<HTMLElement>('.bd-page h1');
+      if (el?.tagName === 'H1') el.tabIndex = -1;
+      el?.focus();
+    });
   };
   // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive or delete.
   // An open menu keeps its own keys.
@@ -380,7 +385,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (e.key === ' ') {
       e.preventDefault();
       if (!grab) { setGrab({ cardId, origin: board }); setAnnounce(`Picked up ${title}. Arrow keys move it, Space drops, Escape cancels.`); }
-      else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board, grab.origin); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
+      else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
       return;
     }
     if (e.key === 'Enter' && !grab) { e.preventDefault(); setDetailId(cardId); return; }
@@ -404,7 +409,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (e.key === 'ArrowLeft' && li > 0) to = { listId: board.lists[li - 1].id, index: at(board.lists[li - 1], vi) };
     if (e.key === 'ArrowRight' && li < board.lists.length - 1) to = { listId: board.lists[li + 1].id, index: at(board.lists[li + 1], vi) };
     if (!to) return;
-    const next = moveCard(board, cardId, to);
+    // Each preview step re-anchors prose from the grab origin, so the shown board is always consistent for any commit.
+    const next = anchorProse(grab.origin, moveCard(board, cardId, to));
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
     const tl = next.lists.find((l) => l.id === to!.listId)!;
     setAnnounce(`${title} moved to ${tl.title}, position ${tl.cards.findIndex((c) => c.id === cardId) + 1} of ${tl.cards.length}.`);

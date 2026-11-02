@@ -257,6 +257,18 @@ test('prose stays above the same card when cards are added, moved or deleted abo
   assert.deepEqual(anchorProse(prev, last).lists[0].extraAt, [null, null], 'no card left below means the end');
 });
 
+test('a keyboard move anchors every preview from the grab origin, so a card that leaves and comes back keeps its prose', () => {
+  const origin = board([{ ...list('A', ['a', 'b', 'c']), extra: ['note'], extraAt: [1] }, list('B', [])]);
+  const away = clone(origin);
+  away.lists[1].cards.push(away.lists[0].cards.splice(1, 1)[0]);
+  const p1 = anchorProse(origin, away);
+  assert.deepEqual(p1.lists[0].extraAt, [1], 'prose waits above c while b is away');
+  const back = clone(p1);
+  back.lists[0].cards.splice(1, 0, back.lists[1].cards.pop());
+  assert.deepEqual(anchorProse(origin, back).lists[0].extraAt, [1]);
+  assert.equal(anchorProse(origin, { ...back, lists: [{ ...back.lists[0], extra: ['other'] }, back.lists[1]] }).lists[0].extra[0], 'other', 'changed prose is left alone');
+});
+
 test('a merge keeps Obsidian prose above the same card when a local card goes above it', () => {
   const base = board([list('A', ['one', 'two'])]);
   const local = clone(base); local.lists[0].cards.unshift(card('mine'));
