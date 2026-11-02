@@ -400,8 +400,23 @@ function App() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [closeTab, pushRoute]);
 
+  const clock = MOCK || !live ? t : wall;
+  const liveId = liveIdFromKey(active);
+  const managed = liveId ? lives.find((s) => s.id === liveId) : undefined;
+  const hookKey = managed?.claudeSessionId
+    ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
+    : undefined;
+  const session = home ? null : state.sessions[hookKey ?? active] ?? null;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !healthOpen && !settingsOpen;
+  const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
+  narrowRef.current = narrow;
+  const showPanel = chatRoute && (narrow ? sheetWanted : panelOpen);
+  const closePanel = () => (narrow ? setSheetWanted(false) : setPanelOpen(false));
+  useEffect(() => {
+    if (!chatRoute || !narrow) setSheetWanted(false);
+  }, [chatRoute, narrow]);
   const keys = resolveBindings(settings.bindings);
-  const panelLabel = panelOpen ? 'Hide Canopy panel' : 'Show Canopy panel';
+  const panelLabel = showPanel ? 'Hide Canopy panel' : 'Show Canopy panel';
   const navLabel = layout.navOpen ? 'Hide menu' : 'Show menu';
   const listLabel = layout.listOpen ? 'Hide chat list' : 'Show chat list';
   const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
@@ -422,18 +437,6 @@ function App() {
     })),
   ];
 
-  const clock = MOCK || !live ? t : wall;
-  const liveId = liveIdFromKey(active);
-  const managed = liveId ? lives.find((s) => s.id === liveId) : undefined;
-  const hookKey = managed?.claudeSessionId
-    ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
-    : undefined;
-  const session = home ? null : state.sessions[hookKey ?? active] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !healthOpen && !settingsOpen;
-  const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
-  narrowRef.current = narrow;
-  const showPanel = chatRoute && (narrow ? sheetWanted : panelOpen);
-  const closePanel = () => (narrow ? setSheetWanted(false) : setPanelOpen(false));
   const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen);
   const { navW, listW, panelOverlay } = geom;
   const panelGrid = panelOverlay || !showPanel ? '0px' : `${geom.panelW}px`;

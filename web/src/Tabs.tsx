@@ -16,8 +16,9 @@ import { leafIn } from './ui/motion';
 /** Shortens a title at the last word boundary that fits, so a tab never cuts a word in half. */
 export function clipWords(text: string, max = 38): string {
   if (text.length <= max) return text;
-  const cut = text.slice(0, max).replace(/\s+\S*$/, '').replace(/[\s,.;:-]+$/, '');
-  return `${cut || text.slice(0, max)}…`;
+  // Cut whole words only; a lone over-long first word stays whole and the tab's CSS ellipsis shortens it.
+  const cut = text.slice(0, max + 1).replace(/\s+\S*$/, '').replace(/[\s,.;:-]+$/, '');
+  return cut && cut.length <= max ? `${cut}…` : text;
 }
 
 function tabTitle(key: string, titles: Record<string, string>, row: ReturnType<typeof mergeLive>[number] | undefined, ask: string | undefined): string {
