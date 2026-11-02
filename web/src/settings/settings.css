@@ -68,3 +68,5 @@
 .pv-dot.is-ok { background: #3fb950; }
 .pv-blur { filter: blur(5px); }
 @media (max-width: 900px) { .pv-row { flex-wrap: wrap; } .pv-controls { flex-wrap: wrap; } .pv-account { padding-left: 16px; } }
+.cn-form { gap: 8px; }
+.cn-form .st-input { flex: 1; min-width: 0; }
