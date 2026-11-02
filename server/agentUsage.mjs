@@ -11,6 +11,10 @@ const USAGE = Buffer.from('"usage"');
 // The raw JSONL line holds the newline as the two characters backslash and n, so the cheap check runs on the raw bytes.
 const CODEX_HEADER = Buffer.from("\\nprovider: ");
 const CODEX_MODEL = /^workdir: [^\n]*\nmodel: ([\w.\-]+)\nprovider: /m;
+// The cursor wrapper runs cursor-agent's agent.ps1 with --model "<id>" in a Bash call. Only a line that starts the call
+// or a statement after ; or && (after optional VAR= assignments) counts, so an echo or a comment that quotes one is ignored.
+const CURSOR_CALL = Buffer.from("cursor-agent");
+const CURSOR_MODEL = /(?:^|[;&]\s*)(?:[A-Za-z_]\w*=\S*\s+)*(?:powershell|pwsh)(?:\.exe)?\s[^\n]*?-File\s+"?[^"\s]*cursor-agent[\\/]agent\.ps1"?\s[^\n]*?--model[ =]"?([\w.\-]+)/m;
 const AGENT_ID = /^[A-Za-z0-9_-]+$/;
 // Engine wrappers dispatch to Codex or Cursor; their transcript holds the wrapper's Claude usage, not the engine's.
 const WRAPPERS = new Set(["codex", "cursor", "grok"]);
@@ -19,7 +23,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const emptyTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
-export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, engineModel: null, tokens: emptyTokens(), byModel: {} });
+export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, engineModel: null, cursorModel: null, tokens: emptyTokens(), byModel: {} });
 
 /** The model from a codex exec header in a tool result; prompts and assistant text never count. */
 function codexHeaderModel(buf) {
@@ -37,10 +41,24 @@ function codexHeaderModel(buf) {
   return null;
 }
 
+/** The model from the wrapper's own cursor-agent call; prompts, results and quoted text never count. */
+function cursorCallModel(buf) {
+  let line;
+  try { line = JSON.parse(buf.toString("utf8")); } catch { return null; }
+  if (line?.type !== "assistant" || !Array.isArray(line.message?.content)) return null;
+  for (const block of line.message.content) {
+    const cmd = block?.type === "tool_use" ? block.input?.command : null;
+    const m = typeof cmd === "string" ? CURSOR_MODEL.exec(cmd) : null;
+    if (m) return m[1];
+  }
+  return null;
+}
+
 /** Adds one transcript line. Claude Code repeats a message once per content block; each message id counts once.
  *  The first codex exec header wins, so a later tool result that quotes one cannot relabel the worker. */
 export function addLine(t, buf) {
   if (!t.engineModel && buf.includes(CODEX_HEADER)) t.engineModel = codexHeaderModel(buf);
+  if (!t.cursorModel && buf.includes(CURSOR_CALL)) t.cursorModel = cursorCallModel(buf);
   if (!buf.includes(USAGE)) return;
   let line;
   try { line = JSON.parse(buf.toString("utf8")); } catch { return; }
@@ -92,7 +110,10 @@ export async function readTranscript(file, t) {
 
 /** Copies a subagent with the transcript's model and usage; keeps the hook fields when the transcript has none. */
 export function withTranscript(sub, t) {
-  if (WRAPPERS.has(sub.agent_type)) return sub.agent_type === "codex" && t?.engineModel && sub.engine_model !== t.engineModel ? { ...sub, engine_model: t.engineModel } : sub;
+  if (WRAPPERS.has(sub.agent_type)) {
+    const engine = sub.agent_type === "codex" ? t?.engineModel : sub.agent_type === "cursor" ? t?.cursorModel : null;
+    return engine && sub.engine_model !== engine ? { ...sub, engine_model: engine } : sub;
+  }
   if (!t?.model) return sub;
   const ids = sub.usageMessageIds ?? [];
   return {

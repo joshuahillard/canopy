@@ -79,7 +79,8 @@ export function workerModel(worker: Session | Subagent): { id: string | null; la
   const type = 'agent_type' in worker ? worker.agent_type : null;
   const wrapper = type ? WRAPPERS[type] : undefined;
   const named = 'prompt' in worker ? worker.prompt?.match(/^Model:\s*([\w.\-\[\]]+)/m)?.[1]?.replace(/\.+$/, '') : undefined;
-  const id = wrapper ? named ?? ('engine_model' in worker ? worker.engine_model : undefined) ?? null : worker.model;
+  // What the engine reported running beats the prompt's Model line, which can quote another model.
+  const id = wrapper ? ('engine_model' in worker ? worker.engine_model : undefined) ?? named ?? null : worker.model;
   const label = id ? modelInfo(id)?.label ?? prettyModel(id) : wrapper ? WRAPPER_LABEL[wrapper] : 'Model unknown';
   let engine: TreeEngine = wrapper ?? engineOf(id);
   if (/grok/i.test(id ?? '')) engine = 'grok';
@@ -88,7 +89,7 @@ export function workerModel(worker: Session | Subagent): { id: string | null; la
 
 function prettyModel(id: string) {
   return id.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/\[.*\]$/, '').replace(/(\d)-(\d)/, '$1.$2').replace(/-/g, ' ')
-    .replace(/\b(opus|sonnet|haiku|fable|gpt|astra|sol|luna)\b/gi, s => s.toLowerCase() === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1));
+    .replace(/\b(opus|sonnet|haiku|fable|gpt|astra|sol|luna|composer|grok|fast|high)\b/gi, s => s.toLowerCase() === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1));
 }
 
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);

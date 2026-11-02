@@ -11,13 +11,8 @@ export interface SessionRow {
 export interface ProjectGroup { project: string; cwd: string | null; host: string; lastSeen: string; sessions: SessionRow[] }
 export interface MachineGroup { host: string; projects: ProjectGroup[]; sessionCount: number }
 
-export function cleanTitle(ask: string | null | undefined): string {
-  const t = (ask ?? '').trimStart();
-  if (!t.trim()) return 'New session';
-  if (t.startsWith('<')) return 'Continuing';
-  const s = t.replace(/\s+/g, ' ').trim();
-  return s.length > 80 ? `${s.slice(0, 79)}…` : s;
-}
+export { cleanTitle, sessionTitle } from './synopsis';
+import { sessionTitle } from './synopsis';
 
 export function fmtElapsed(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -34,7 +29,7 @@ function toRow(s: Session, now: number): SessionRow {
   const elapsedMs = Math.max(0, end - startedMs);
   const subs = Object.values(s.subagents ?? {});
   return {
-    key: s.key, session: s, title: cleanTitle(s.ask), host: s.host,
+    key: s.key, session: s, title: sessionTitle(s), host: s.host,
     project: s.project ?? 'Unknown project', status: s.status, startedMs, elapsedMs,
     elapsed: fmtElapsed(elapsedMs), agents: subs.length,
     activeAgents: subs.filter((a) => a.status === 'working').length,
