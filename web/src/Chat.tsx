@@ -21,11 +21,13 @@ import { useMessageJump } from './qol/useJump';
 import { messageLink } from './qol/search';
 import { setMark, useChatMarks } from './qol/chatMarks';
 import { markSeen } from './qol/unread';
+import { loadDraft, saveDraft } from './qol/drafts';
 import { MarkBadges } from './qol/MarkUI';
 import { ExportMenu } from './qol/ExportMenu';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { FilesPanel } from './qol/FilesPanel';
 import { FindBar } from './qol/FindBar';
+import { stepTurn } from './qol/turns';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -285,12 +287,12 @@ const ToolRun = memo(function ToolRun({ rows, busy, enter }: { rows: ToolRow[]; 
   </Settle>;
 }, (a, b) => a.busy === b.busy && JSON.stringify(a.rows) === JSON.stringify(b.rows));
 
-const MessageRow = memo(function MessageRow({ id, text, mine, streaming, captureLimited, first, enter, retryText, onQuote, onSend, onOpenTree, link }: {
-  id: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean; first: boolean; enter: boolean; retryText?: string; link?: string;
+const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, captureLimited, first, enter, retryText, onQuote, onSend, onOpenTree, link }: {
+  id: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean; first: boolean; enter: boolean; retryText?: string; link?: string;
   onQuote?: (text: string) => void; onSend?: (text: string) => void; onOpenTree?: () => void;
 }) {
   return <Settle enter={enter} className={`group/reply relative ${mine && !first ? 'mt-10 mb-6' : 'my-6'}`}>
-    <div data-message-id={id} aria-live={mine ? undefined : 'off'} className={mine ? '-ml-[14px] w-fit max-w-[calc(100%+14px)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
+    <div data-message-id={id} data-mine={mine || undefined} title={ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : undefined} aria-live={mine ? undefined : 'off'} className={mine ? '-ml-[14px] w-fit max-w-[calc(100%+14px)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
       <span className="sr-only">{mine ? 'You: ' : 'Assistant: '}</span>
       {mine ? text : streaming ? <Grow><Markdown text={text} streaming /></Grow> : <Markdown text={text} />}
       {captureLimited && <p className="mt-2 text-[13px] text-text-2">Saved excerpt. Capture was limited to 2,000 characters.</p>}
@@ -299,7 +301,7 @@ const MessageRow = memo(function MessageRow({ id, text, mine, streaming, capture
       onRetry={onSend && retryText !== undefined ? () => onSend(retryText) : undefined} onOpenTree={onOpenTree} />}
   </Settle>;
 }, (a, b) => a.id === b.id && a.text === b.text && a.mine === b.mine && a.streaming === b.streaming && a.captureLimited === b.captureLimited
-  && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote && a.link === b.link
+  && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote && a.link === b.link && a.ts === b.ts
   && a.onSend === b.onSend && a.onOpenTree === b.onOpenTree);
 
 function PermissionCard({ pending, onAnswer }: { pending: PendingPermission; onAnswer: SessionHandle['answer'] }) {
@@ -485,7 +487,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const pinned = useRef(true);
   const [away, setAway] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const [draft, setDraft] = useState('');
+  const draftKey = liveId ? liveKey(liveId) : undefined;
+  const [draft, setDraft] = useState(() => loadDraft(draftKey));
+  useEffect(() => { const t = setTimeout(() => saveDraft(draftKey, draft), 300); return () => clearTimeout(t); }, [draft, draftKey]);
   const [filesOpen, setFilesOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
@@ -560,6 +564,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
       if (['session.jumpLatest', 'jumpLatest', 'jumpToLatest'].includes(d?.id ?? d?.action ?? '')) jump();
       // Find needs every turn on the page, so it shows the whole conversation while open.
       if (d?.id === 'session.find') { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); setFindOpen(true); }
+      if (d?.id === 'session.prevTurn' || d?.id === 'session.nextTurn') { pinned.current = false; stepTurn(scroller.current, d.id === 'session.nextTurn' ? 1 : -1, reduced); }
     };
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);
@@ -605,7 +610,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
           if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy && row.rows.some(r => r.kind === 'tools' && r.steps.some(step => step.output === null))} enter={index >= visibleBlocks.length - 6} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.kind === 'continuation') return <div key={row.key} className="my-3 flex items-center gap-3 text-[11.5px] text-text-3"><span className="h-px flex-1 bg-border" />Continued automatically<span className="h-px flex-1 bg-border" /></div>;
-          return <MessageRow key={row.key} id={row.key} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
+          return <MessageRow key={row.key} id={row.key} ts={row.ts} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
             enter={enteringMessages.has(row.key)} retryText={row.retryText} link={seenKey && row.ts ? messageLink(seenKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
         {busy && <div role="status" className="my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">

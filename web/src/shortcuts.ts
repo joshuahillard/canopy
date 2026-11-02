@@ -1,7 +1,7 @@
 export type ActionId =
   | 'app.settings' | 'app.palette' | 'app.home' | 'app.toggleCanopy' | 'app.help'
   | 'nav.next' | 'nav.prev'
-  | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest' | 'session.find';
+  | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest' | 'session.find' | 'session.prevTurn' | 'session.nextTurn';
 
 export interface Binding {
   id: ActionId;
@@ -29,6 +29,8 @@ export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'session.focusComposer', label: 'Focus composer', group: 'Session', keys: '/' },
   { id: 'session.jumpLatest', label: 'Jump to latest', group: 'Session', keys: 'Mod+End' },
   { id: 'session.find', label: 'Find in this chat', group: 'Session', keys: 'Mod+F', scope: 'section[aria-label="Chat"]' },
+  { id: 'session.prevTurn', label: 'Previous message of yours', group: 'Session', keys: 'Alt+ArrowUp', scope: 'section[aria-label="Chat"]' },
+  { id: 'session.nextTurn', label: 'Next message of yours', group: 'Session', keys: 'Alt+ArrowDown', scope: 'section[aria-label="Chat"]' },
 ];
 
 export function resolveBindings(o: Overrides): Record<ActionId, string> {
