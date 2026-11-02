@@ -1,3 +1,4 @@
+import { workingAgents } from './FlowPanel';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowDown, Bot, ChevronRight, FileDiff, FileText, Leaf, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
@@ -417,9 +418,9 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
-function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, canopyOpen, onToggleCanopy, onUpdated, exportData, onFiles, extra }: {
+function Header({ title, working, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, canopyOpen, onToggleCanopy, onUpdated, exportData, onFiles, extra }: {
   extra?: ReactNode;
-  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; canopyOpen?: boolean; onToggleCanopy?: () => void; onUpdated: () => void;
+  title: string; working: number; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; canopyOpen?: boolean; onToggleCanopy?: () => void; onUpdated: () => void;
   exportData: () => { meta: ExportMeta; rows: ExportRow[] }; onFiles?: () => void;
 }) {
   const mark = useChatMarks()[chatKey ?? ''] ?? {};
@@ -458,6 +459,7 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: hostColor(host) }} />{host}</span>
       {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
+      <span>{working ? `${working} ${working === 1 ? 'agent' : 'agents'} working` : 'Nothing running'}</span>
       {loading ? <span role="status">Loading history…</span> : <><span>ran {shortAge(elapsed)}</span><span>last active {shortAge(lastActive)} ago</span>{/* Show what is known; a chat with no saved usage says so once instead of two "unavailable" labels. */}
       {tokens !== undefined && <span>{formatTokens(tokens)} tokens</span>}
       {cost !== null && <span title={estimated ? ESTIMATED_COST_BASIS : undefined}>{`${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>}
@@ -623,7 +625,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? localHost()} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
+    <Header title={title} working={session ? workingAgents(session, now) : busy ? 1 : 0} host={info?.host ?? session?.host ?? localHost()} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
       onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}

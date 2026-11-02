@@ -19,24 +19,31 @@ export function RightPanel({ session, open, modal, onClose }: { session: Session
     status: managed.status === 'working' || managed.status === 'starting' ? 'working' : managed.status === 'waiting' ? 'waiting' : 'idle',
   } as Session : null);
   const opened = useRef(open);
+  const opener = useRef<HTMLElement | null>(null);
+  const openNow = useRef(open);
+  openNow.current = open;
+  // Runs again when the panel switches between docked and modal sheet while open, so a new sheet takes focus like any dialog.
   useLayoutEffect(() => {
     if (!open) return;
-    const prev = document.activeElement as HTMLElement | null;
     const root = rootRef.current;
+    const active = document.activeElement as HTMLElement | null;
+    if (!root?.contains(active)) opener.current = active;
     // Focus follows a panel the user opens, not one restored on page load; a modal sheet always takes it.
     if (!opened.current || modal) root?.focus();
     opened.current = true;
     return () => {
+      if (openNow.current) return; // only the mode changed; focus stays in the panel
       opened.current = false;
       const active = document.activeElement;
       if (active !== document.body && !root?.contains(active)) return;
+      const prev = opener.current;
       // The chat's open button remounts after the panel closes, so look for it on the next frame.
       requestAnimationFrame(() => {
         if (prev && prev !== document.body && prev.isConnected && !root?.contains(prev)) prev.focus();
         else document.querySelector<HTMLElement>('.aw-canopy-opener')?.focus();
       });
     };
-  }, [open]);
+  }, [open, modal]);
   if (!open) return null;
   // As a sheet over the chat it is modal: Tab stays inside, and Escape closes it once an inner card or menu has had its turn.
   const sheet = modal ? {

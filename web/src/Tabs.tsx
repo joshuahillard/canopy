@@ -13,6 +13,14 @@ import { cleanTitle } from './sessions';
 import { useTitles } from './useSession';
 import { leafIn } from './ui/motion';
 
+/** Shortens a title at the last word boundary that fits, so a tab never cuts a word in half. */
+export function clipWords(text: string, max = 38): string {
+  if (text.length <= max) return text;
+  // Cut whole words only; a lone over-long first word stays whole and the tab's CSS ellipsis shortens it.
+  const cut = text.slice(0, max + 1).replace(/\s+\S*$/, '').replace(/[\s,.;:-]+$/, '');
+  return cut && cut.length <= max ? `${cut}…` : text;
+}
+
 function tabTitle(key: string, titles: Record<string, string>, row: ReturnType<typeof mergeLive>[number] | undefined, ask: string | undefined): string {
   if (titles[key]) return titles[key];
   if (ask?.trim()) return cleanTitle(ask);
@@ -151,12 +159,13 @@ export function Tabs(p: {
           data-tab-active={selected ? '1' : undefined}
           className={`aw-tab ${selected ? 'is-active' : ''}`}
           title={title}
+          aria-label={working ? `${title}, working` : title}
           onClick={() => p.onActivate(key)}
           onKeyDown={(e) => onTabKey(key, e)}
           onAuxClick={(e) => onAuxClick(key, e)}
         >
           <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 shrink-0" />
-          <span className="aw-tab-title">{title}</span>
+          <span className="aw-tab-title">{clipWords(title)}</span>
           {working && <CanopyMark size={12} blooming className="shrink-0" />}
         </button>
         <button

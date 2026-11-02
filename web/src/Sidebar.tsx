@@ -37,6 +37,19 @@ const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop(
 const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 const DAY = 86400000;
 
+/** A chat the sidebar lists: it has content, or its own status is working or waiting. */
+export const isListed = (r: { empty?: boolean; status: string }) => !r.empty || r.status === 'working' || r.status === 'waiting';
+
+type ActivityChat = ReturnType<typeof dashboardActivity>['chats'][number];
+/** Activity for the visible listed chats that have a working agent (parent or subagent) in the last 30 minutes, with its count.
+ *  The sidebar's Working list and Home's headline both use this, so their chat counts match. */
+export function workingChats(visible: { key: string; empty?: boolean; status: string }[], chats: ActivityChat[], now: number) {
+  const listed = new Set(visible.filter(isListed).map((r) => r.key));
+  return chats.filter((c) => listed.has(c.key))
+    .map((c) => ({ key: c.key, agents: [{ status: c.status, last_seen: new Date(c.last).toISOString() }, ...c.subagents].filter((w) => isWorking(w, now)).length }))
+    .filter((c) => c.agents > 0);
+}
+
 export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record<string, string> = {}): Row[] {
   const statuses = new Map(dashboardActivity(state, lives).chats.map(chat => [chat.key, chat.status as SessionStatus]));
   const rows = new Map<string, Row>();
@@ -371,7 +384,7 @@ export function Sidebar(p: {
   const [archivedKeys, setArchivedKeys] = useState<Record<string, true>>(() => readJson(ARCHIVED_KEY, {}));
   useEffect(() => { localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedKeys)); }, [archivedKeys]);
   const all = useMemo(() => mergeLive(p.state, lives, titles)
-    .filter((r) => !deletedKeys[r.key] && (!r.empty || r.status === 'working' || r.status === 'waiting'))
+    .filter((r) => !deletedKeys[r.key] && isListed(r))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys]);
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
   useEffect(() => {
@@ -388,7 +401,9 @@ export function Sidebar(p: {
     });
     if (r.live && r.live.archived !== on) (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id)).catch((e) => console.error(e)).finally(refresh);
   };
-  const working = rows.filter((r) => isWorking(rowWorker(r)));
+  // Chats with any working agent, parent or subagent, in the last 30 minutes: the same rule Home uses for "N agents in M chats".
+  const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
+  const working = rows.filter((r) => workingKeys.has(r.key));
   const waiting = rows.filter((r) => r.status === 'waiting');
   useMachines();
   // Machine entries come from the config; a stored entry for the same host keeps its custom name.
@@ -513,7 +528,7 @@ export function Sidebar(p: {
 
   const tile = (r: Row) => {
     const active = r.key === p.activeKey && !p.home;
-    const isWorkingRow = isWorking(rowWorker(r));
+    const isWorkingRow = workingKeys.has(r.key);
     const unread = !active && isUnread(seen, r.key, r.last, r.status);
     const showHost = filter === 'all';
     const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
@@ -587,7 +602,11 @@ export function Sidebar(p: {
             <MarkBadges chatKey={r.key} />
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
-              <span className="truncate">{pathLabel}</span>
+              {/* The branch wraps out of the one visible line when it does not fit, so no name is cut mid-word. */}
+              <span className="flex h-[1lh] min-w-0 flex-wrap items-center overflow-hidden" title={pathLabel}>
+                <span className="min-w-0 max-w-full truncate">{r.project}</span>
+                {r.branch && <span className="shrink-0 whitespace-nowrap">/{r.branch}</span>}
+              </span>
               {showHost && <span className="shrink-0 text-text-3">{hostLabel(r.host)}</span>}
               <span className="ml-auto flex shrink-0 items-center gap-1.5">
                 <span
@@ -703,7 +722,7 @@ export function Sidebar(p: {
               </button>
               {machineProjects.map((x) => {
                 const mine = rows.filter((r) => inProject(r, x));
-                const busy = mine.filter((r) => isWorking(rowWorker(r))).length;
+                const busy = mine.filter((r) => workingKeys.has(r.key)).length;
                 const sel = filter === x.id;
                 const reach = x.host ? machineReachLabel(x.host, enginesData, rows) : '';
                 const dot = x.host ? machineReachDot(x.host, enginesData, rows) : 'var(--border)';
@@ -719,7 +738,7 @@ export function Sidebar(p: {
                             <span className="aw-nav-machine-dot" style={{ background: dot }} aria-hidden />
                             <span className="min-w-0 flex-1 truncate">{x.name}</span>
                             {busy === 0 && <span className="aw-nav-machine-status">{reach}</span>}
-                            {busy > 0 && <span className="text-[12px] tabular-nums" style={{ color: 'var(--working)' }}>{busy} working</span>}
+                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}>Working <span className="sr-only">chats: </span>{busy}</span>}
                             {!busy && <Count n={mine.length} />}
                           </>
                         )}
@@ -748,7 +767,7 @@ export function Sidebar(p: {
             <div className={`min-h-0 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
               {customProjects.map((x) => {
                 const mine = rows.filter((r) => inProject(r, x));
-                const busy = mine.filter((r) => r.status === 'working').length;
+                const busy = mine.filter((r) => workingKeys.has(r.key)).length;
                 const sel = filter === x.id;
                 return (
                   <div key={x.id} className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
@@ -760,7 +779,7 @@ export function Sidebar(p: {
                         {!navCompact && (
                           <>
                             <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                            {busy > 0 && <span className="text-[12px] tabular-nums" style={{ color: 'var(--working)' }}>{busy} working</span>}
+                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}>Working <span className="sr-only">chats: </span>{busy}</span>}
                             {!busy && <Count n={mine.length} />}
                           </>
                         )}
@@ -807,7 +826,7 @@ export function Sidebar(p: {
         <AnimatePresence initial={false}>
           {working.length > 0 && !navCompact && (
             <motion.section
-              aria-label="Working"
+              aria-label="Chats working"
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
@@ -815,8 +834,7 @@ export function Sidebar(p: {
             >
               <div className="flex items-center gap-2 px-2 py-1 text-[11.5px] text-text-2">
                 <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
-                Working
-                <span className="ml-auto tabular-nums text-text-3">{working.length}</span>
+                <span className="tabular-nums">{working.length} chat{working.length === 1 ? '' : 's'} working</span>
               </div>
               {working.slice(0, 4).map((r) => (
                 <button
