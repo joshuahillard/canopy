@@ -70,3 +70,9 @@ Reviews: Codex s6 (2 found, 2 fixed; header said gpt-6.1-sol), Codex s7 (2 found
 READY 489070e Dashboard slices 6 and 7: full-day period comparisons, period labels, layout sharing
 
 Note for the lead (01:46): everything under %TEMP%/canopy-night except lead/, qol-data and qol-scratch was deleted by something outside this lane, including dash-data and my scripts; this lane now keeps its scratch in %TEMP%/canopy-night/dash-lane and copied the events again. A worker earlier also deleted dash-lane once while "cleaning its scratch".
+
+### Slice 8 and e2e result (02:02)
+Slice 8: Tall option for list widgets (top chats, folders, tools, repos, recent chats double their rows); loading skeletons (block graphs, bars, rows, two-line chat rows, tile, heatmap) while history loads or the first scan runs; fixes from Grok on slices 6 and 7 (no period comparison while scanning, agent time average on its own line, activity hosts fall back to the data before the machine config loads, Copy note cleared on fallback). New committed e2e/dashboard.spec.mjs: 8 tests, 8 passed in about 10 s (block graph and day detail, widgets from transcripts, header range and Mixed, edit mode size, Tall, remove and re-add, saved layout across reload, copy and paste layout, budget, repo commit list, first run with no history).
+Tests: server 169/169, web 81/81, e2e dashboard 8/8, tsc and build clean.
+Reviews: Grok s6-7 (4 found, 4 fixed), Codex s8 (2 found, 2 fixed), Grok s8 (4 found, 3 fixed; gray hosts before the machine config loads left as the lead's tested default in machines.ts).
+READY 398b56e Dashboard slice 8: Tall widgets, loading skeletons, review fixes, e2e/dashboard.spec.mjs
