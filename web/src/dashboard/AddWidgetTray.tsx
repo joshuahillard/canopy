@@ -1,18 +1,104 @@
+import type { LucideIcon } from 'lucide-react';
+import {
+  Activity, Calendar, CalendarDays, ChartColumn, CircleCheck, Cpu, Database, DollarSign, Folder, GitCommit, Grid3x3,
+  Hash, Hourglass, ListChecks, MessageSquare, Radio, Star, Sun, Timer, TrendingUp, Wrench,
+} from 'lucide-react';
 import type { DashboardItem } from './types';
 import { WIDGET_LABELS } from './types';
 
+// Keyed by string so this compiles while 'tools' and 'cache' land in types.ts.
+const GROUPS: { title: string; ids: string[] }[] = [
+  { title: 'Live', ids: ['agentsWorking', 'waitingOnYou', 'liveStrip', 'activity', 'recent', 'today', 'stats'] },
+  { title: 'Usage and cost', ids: ['costToday', 'tokensToday', 'usageGraph', 'costByDay', 'models', 'month', 'cache'] },
+  { title: 'Agents', ids: ['agentOutcomes', 'agentTime', 'hours', 'topChats', 'tools', 'folders'] },
+  { title: 'Code', ids: ['repoGraphs'] },
+];
+
+const DESCRIPTIONS: Record<string, string> = {
+  agentsWorking: 'How many agents are running right now',
+  waitingOnYou: 'Chats stopped on a question or permission prompt',
+  liveStrip: 'Activity pulse for the past few minutes',
+  activity: 'Timeline of agent runs over the last two hours',
+  recent: 'The chats you touched most recently',
+  today: 'Cost, tokens and chats so far today',
+  stats: 'Chats finished and how fast the first reply came',
+  costToday: 'Estimated spend for the chosen range',
+  tokensToday: 'Tokens used for the chosen range',
+  usageGraph: 'One square per day for the past year, shaded by tokens or cost',
+  costByDay: 'Bars for cost and tokens, one per day',
+  models: 'Spend and tokens split by model',
+  month: 'Month to date with a projection to month end',
+  cache: 'Dollars saved by prompt caching and how much was read from cache',
+  agentOutcomes: 'Finished, failed and stopped runs per agent',
+  agentTime: 'Hours agents spent working for you',
+  hours: 'Heatmap of weekday and hour when agents are busiest',
+  topChats: 'The chats that cost the most',
+  tools: 'Which tools agents call most and how often they fail',
+  folders: 'Folders with the most agent activity',
+  repoGraphs: 'Commits per day for each repo',
+};
+
+const ICONS: Record<string, LucideIcon> = {
+  agentsWorking: Activity,
+  waitingOnYou: Hourglass,
+  liveStrip: Radio,
+  activity: ChartColumn,
+  recent: MessageSquare,
+  today: Sun,
+  stats: ListChecks,
+  costToday: DollarSign,
+  tokensToday: Hash,
+  usageGraph: CalendarDays,
+  costByDay: TrendingUp,
+  models: Cpu,
+  month: Calendar,
+  cache: Database,
+  agentOutcomes: CircleCheck,
+  agentTime: Timer,
+  hours: Grid3x3,
+  topChats: Star,
+  tools: Wrench,
+  folders: Folder,
+  repoGraphs: GitCommit,
+};
+
+const labels = WIDGET_LABELS as Record<string, string>;
+
 export function AddWidgetTray({ hidden, onAdd }: { hidden: DashboardItem[]; onAdd: (id: DashboardItem['id']) => void }) {
-  if (hidden.length === 0) return null;
+  const byId = new Map(hidden.map((i) => [i.id as string, i]));
+  const groups = GROUPS
+    .map((g) => ({ title: g.title, items: g.ids.map((id) => byId.get(id)).filter((i): i is DashboardItem => !!i) }))
+    .filter((g) => g.items.length > 0);
   return (
     <section className="hm-dash-tray" aria-labelledby="hm-dash-tray-title">
       <h2 id="hm-dash-tray-title" className="hm-dash-tray-title">Add widget</h2>
-      <div className="hm-dash-tray-list">
-        {hidden.map((i) => (
-          <button key={i.id} type="button" className="hm-dash-tray-btn" onClick={() => onAdd(i.id)}>
-            Add {WIDGET_LABELS[i.id]}
-          </button>
-        ))}
-      </div>
+      {groups.length === 0
+        ? <p className="dt-gallery-empty">Every widget is on the dashboard</p>
+        : (
+          <div className="dt-gallery">
+            {groups.map((g) => (
+              <div key={g.title} role="group" aria-label={g.title}>
+                <h3 className="dt-group-title">{g.title}</h3>
+                <div className="dt-cards">
+                  {g.items.map((i) => {
+                    const label = labels[i.id] ?? i.id;
+                    const Icon = ICONS[i.id] ?? Activity;
+                    return (
+                      <div key={i.id} className="dt-card">
+                        <Icon className="dt-card-icon" size={16} strokeWidth={1.75} aria-hidden />
+                        <div className="dt-card-text">
+                          <div className="dt-card-name" title={label}>{label}</div>
+                          <div className="dt-card-desc">{DESCRIPTIONS[i.id] ?? ''}</div>
+                        </div>
+                        <button type="button" className="dt-card-add" onClick={() => onAdd(i.id)} aria-label={`Add ${label}`}>Add</button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
     </section>
   );
 }
