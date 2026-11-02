@@ -229,3 +229,10 @@ Verified: root npm test 190 pass 0 fail; web unit tests 170 pass 0 fail; tsc cle
 Reviews: Grok 4.7 FAIL 2, Codex Astra FAIL 3. Fixed in 9ff6877: same-titled boards in one folder or at the vault root looked identical in the switcher (both, medium); the scroller clipped the first card's hit area top (both, low). Not fixed: deep folders can still cut in the 320 px switcher (Codex low, pre-existing). Not re-reviewed after fixes.
 Open items for the next session: (1) Prose lines are kept in the file but not shown in Canopy (feature, after the freeze). (2) Deep folder paths can still cut in the switcher. (3) Lead items still open: palette group order puts message hits above Notes; 1024 chat list clips the third board list; Tab path to the board; useShortcuts picks the first binding by keys before scope.
 READY 9ff6877 Card title clear of hover buttons so any title word opens the card, scroller no longer clips first card hit areas, board switcher shows folders for same-titled boards, e2e/board.spec.mjs 40 tests
+
+### Slice B15 plan (06:45, freeze in effect: bug fixes and tests only)
+1. Merge canopy-night (lead sessions 9 and 10: pass list 2, 3, 7, 11) into night-board; clean.
+2. B14 open item 2: deep folder paths in the board switcher wrap at separators instead of cutting.
+3. Persona complainers (due by the every-second-slice rule; Haiku: Obsidian user, keyboard and screen reader, principal designer, each with its own scratch vault copy) on board, drawer, palette cards, Settings vault, light and dark; fix high ones as bug fixes.
+4. Verify tests, tsc, build, e2e/board.spec.mjs extended, screenshots 1600, 1024, 768 light and dark.
+5. Grok and Codex review; fix confirmed findings; READY.
