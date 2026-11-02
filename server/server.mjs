@@ -9,6 +9,7 @@ import { acceptWebSocket } from "./ws.mjs";
 import { createTitler } from "./titles.mjs";
 import { createEngines } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
+import { searchEvents } from "./search.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -101,12 +102,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     res.end(JSON.stringify(obj));
   };
 
-  function listEvents({ since, limit, host, sessionId, agentId, offset }) {
-    eventIndex ??= fs.readdirSync(dataDir).filter(f => f.endsWith(".jsonl")).sort()
+  function allEvents() {
+    return eventIndex ??= fs.readdirSync(dataDir).filter(f => f.endsWith(".jsonl")).sort()
       .flatMap(file => readLines(path.join(dataDir, file))).sort((a, b) => a.ts.localeCompare(b.ts));
+  }
+
+  function listEvents({ since, limit, host, sessionId, agentId, offset }) {
     let skipped = 0;
     const out = [];
-    for (const event of eventIndex) {
+    for (const event of allEvents()) {
       if (host && event.host !== host || sessionId && event.session_id !== sessionId) continue;
       if (agentId !== null && (event.agent_id ?? "") !== agentId) continue;
       if (since && (event.ts < since || event.ts === since && (offset === null || skipped++ < offset))) continue;
@@ -326,6 +330,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       const mtime = (f) => { try { return fs.statSync(path.join(distDir, f)).mtimeMs; } catch { return 0; } };
       const version = Math.max(mtime("app.js"), mtime("app.css"), mtime("live.js"));
       return json(res, 200, { version, builtAt: version ? new Date(version).toISOString() : null }, { "cache-control": "no-store" });
+    }
+    if (pathname === "/api/search") {
+      if (!eventIndex) await writeChain;
+      return json(res, 200, searchEvents(allEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: titler?.titles() ?? {} }));
     }
     if (pathname === "/api/lessons") {
       let text = "";
