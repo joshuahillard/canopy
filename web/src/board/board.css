@@ -77,14 +77,11 @@
 .bd-check:hover { border-color: var(--text); }
 .bd-check.is-on { background: var(--done); border-color: var(--done); color: var(--on-done); }
 .bd-check:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
-.bd-card-x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; opacity: 0; }
-.bd-card:hover .bd-card-x, .bd-card:focus-within .bd-card-x { opacity: 1; }
-.bd-card-x:focus-visible { opacity: 1; }
-.bd-card-more { position: absolute; top: 4px; right: 36px; width: 24px; height: 24px; opacity: 0; }
-/* 24 px icons, 32 px hit targets that do not overlap; they reach up into the gap above the card, not down onto the second title line. */
-.bd-card-x::after, .bd-card-more::after { content: ''; position: absolute; inset: -8px -4px 0; }
-/* Keeps the first title line clear of the Delete and card menu hit areas, so a click on any title word opens the card. */
-.bd-card-gap { float: right; width: 58px; height: 14px; }
+.bd-card-more { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; opacity: 0; }
+/* A 24 px icon with a 32 px hit target; it reaches up into the gap above the card, not down onto the second title line. */
+.bd-card-more::after { content: ''; position: absolute; inset: -8px -4px 0; }
+/* Keeps the first title line clear of the card menu hit area, so a click on any title word opens the card. */
+.bd-card-gap { float: right; width: 24px; height: 14px; }
 .bd-card:hover .bd-card-more, .bd-card:focus-within .bd-card-more, .bd-card-more.is-active { opacity: 1; }
 
 /* Chips */

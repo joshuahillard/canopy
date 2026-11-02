@@ -52,6 +52,13 @@ test.afterAll(async () => {
 
 const fileText = () => fs.readFileSync(path.join(dir, 'vault', BOARD), 'utf8');
 
+
+/** Delete lives in the card menu with Move to and Archive. */
+async function deleteByMenu(page, label) {
+  await page.getByRole('button', { name: `Card actions for ${label}` }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+}
+
 test('board page opens from the sidebar and shows the vault board', async ({ page }) => {
   await page.goto(base);
   await page.getByRole('button', { name: 'Board' }).first().click();
@@ -483,13 +490,13 @@ test('settings Detected vaults links a vault with a visible Link action', async 
   await expect(row).toHaveAttribute('aria-current', 'true');
 });
 
-test('the card menu moves a card by keyboard and focus follows the card; End reaches Archive', async ({ page }) => {
+test('the card menu moves a card by keyboard and focus follows the card; End reaches Delete', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
   const card = () => page.getByRole('listitem').filter({ hasText: 'Tagged card' });
   await page.getByRole('button', { name: 'Card actions for Tagged card' }).focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('End');
-  await expect(page.getByRole('menu').getByRole('menuitem').last()).toHaveText('Archive');
+  await expect(page.getByRole('menu').getByRole('menuitem').last()).toHaveText('Delete');
   const last = await page.getByRole('menu').getByRole('menuitem').last().getAttribute('id');
   await expect(page.getByRole('menu')).toHaveAttribute('aria-activedescendant', last);
   await page.keyboard.press('Home');
@@ -595,7 +602,7 @@ test('live text names a link card by its label, toast Undo puts focus on the res
     await page.keyboard.press('Space');
     await expect(live).toHaveText(/^Picked up Setup\./);
     await page.keyboard.press('Escape');
-    for (const name of ['Card actions for Setup', 'Delete Setup']) {
+    for (const name of ['Card actions for Setup']) {
       const hit = await page.getByRole('button', { name }).evaluate((b) => { const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after'); return [r.width - parseFloat(a.left) - parseFloat(a.right), r.height - parseFloat(a.top) - parseFloat(a.bottom)]; });
       expect(hit[0]).toBeGreaterThanOrEqual(32);
       expect(hit[1]).toBeGreaterThanOrEqual(32);
@@ -605,7 +612,7 @@ test('live text names a link card by its label, toast Undo puts focus on the res
         return [r.top + parseFloat(a.top) + 1, r.bottom - parseFloat(a.bottom) - 1].every((y) => document.elementFromPoint(x, y)?.closest('button') === b);
       })).toBe(true);
     }
-    await page.getByRole('button', { name: 'Delete Second' }).click();
+    await deleteByMenu(page, 'Second');
     await expect(live).toHaveText('Deleted Second. Ctrl+Z undoes it.');
     await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
     await expect(page.locator('[data-card-id]').filter({ hasText: 'Second' })).toBeFocused();
@@ -621,11 +628,11 @@ test('deleting the card below some prose can be undone, and after the delete a n
   fs.writeFileSync(path.join(dir, 'vault', notes), src);
   try {
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
-    await page.getByRole('button', { name: 'Delete Two' }).click();
+    await deleteByMenu(page, 'Two');
     await expect.poll(read).not.toContain('Two');
     await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
     await expect.poll(read).toContain('- [ ] One\n\nKeep me\n\n- [ ] Two\n');
-    await page.getByRole('button', { name: 'Delete Two' }).click();
+    await deleteByMenu(page, 'Two');
     await expect.poll(read).toContain('- [ ] One\n\nKeep me\n');
     await expect.poll(read).not.toContain('Two');
     await page.getByRole('region', { name: /^Next/ }).getByRole('button', { name: 'Add card' }).first().click();
@@ -655,7 +662,7 @@ test('a click on the last word of a long card title opens the card, never a hove
           const r = document.createRange(); r.setStart(text, m.index); r.setEnd(text, m.index + m[0].length);
           const b = r.getBoundingClientRect(); if (b.width && b.bottom <= t.getBoundingClientRect().bottom) words.push({ x: b.left + b.width / 2, y: b.top + b.height / 2, top: b.top, right: b.right });
         }
-        const hits = [...c.querySelectorAll('.bd-card-x, .bd-card-more')].map((b) => {
+        const hits = [...c.querySelectorAll('.bd-card-more')].map((b) => {
           const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after');
           return { left: r.left + parseFloat(a.left), right: r.right - parseFloat(a.right), top: r.top + parseFloat(a.top), bottom: r.bottom - parseFloat(a.bottom) };
         });
@@ -761,6 +768,52 @@ test('toast Undo waits while a card is grabbed, then Ctrl+Z restores and focuses
     await page.keyboard.press('Control+z');
     await expect(page.getByRole('listitem').filter({ hasText: 'Bravo' })).toBeFocused();
     await expect.poll(() => /Alpha[\s\S]*Bravo[\s\S]*Charlie/.test(fs.readFileSync(abs, 'utf8'))).toBe(true);
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});
+
+test('a focused card stays itself when Obsidian inserts a card above it, and focus moves to its neighbor when Obsidian deletes it', async ({ page }) => {
+  const notes = 'Canopy/Boards/Reload Board.md';
+  const abs = path.join(dir, 'vault', notes);
+  const write = (cards) => fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', ...cards.map((c) => `- [ ] ${c}`), '', ''].join('\n'));
+  write(['One', 'Two', 'Three']);
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    const card = (t) => page.locator('[data-card-id]').filter({ hasText: new RegExp(`^${t}$`) });
+    await card('Two').focus();
+    write(['Zero', 'One', 'Two', 'Three']);
+    await expect(card('Zero')).toBeVisible({ timeout: 12000 });
+    // The node that holds focus still shows Two; a positional id would hand it to One.
+    await expect(card('Two')).toBeFocused();
+    write(['Zero', 'One', 'Three']);
+    await expect(card('Two')).toHaveCount(0, { timeout: 12000 });
+    await expect(card('Three')).toBeFocused();
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});
+
+test('Delete sits in the card menu, so one hover button keeps a short title on one line', async ({ page }) => {
+  const notes = 'Canopy/Boards/Menu Delete Board.md';
+  const abs = path.join(dir, 'vault', notes);
+  fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Alpha', '- [ ] Bravo', '', ''].join('\n'));
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    const alpha = page.locator('[data-card-id]').filter({ hasText: 'Alpha' });
+    await alpha.hover();
+    await expect(alpha.getByRole('button')).toHaveCount(2); // Mark done and Card actions
+    // The title gives up no more than the menu's 32 px hit area takes from its first line.
+    const reserve = await alpha.evaluate((c) => {
+      const t = c.querySelector('.bd-card-title').getBoundingClientRect();
+      const m = c.querySelector('.bd-card-more'); const r = m.getBoundingClientRect(); const a = getComputedStyle(m, '::after');
+      return { gap: c.querySelector('.bd-card-gap').getBoundingClientRect().width, need: t.right - (r.left + parseFloat(a.left)) };
+    });
+    expect(reserve.gap).toBeGreaterThanOrEqual(reserve.need);
+    expect(reserve.gap).toBeLessThanOrEqual(reserve.need + 2);
+    await deleteByMenu(page, 'Alpha');
+    await expect.poll(() => fs.readFileSync(abs, 'utf8')).not.toContain('Alpha');
+    await expect(page.locator('[data-card-id]').filter({ hasText: 'Bravo' })).toBeFocused();
   } finally {
     fs.rmSync(abs, { force: true });
   }

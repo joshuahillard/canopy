@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adoptIds, anchorProse, mergeBoards } from './merge.ts';
+import { adoptIds, anchorProse, keepIds, mergeBoards } from './merge.ts';
 
 let n = 0;
 const card = (text, checked = false) => ({ id: `c${n++}`, text, checked });
@@ -290,4 +290,63 @@ test('a local list delete keeps the list when Obsidian added prose to it', () =>
   assert.deepEqual(merged.lists.map((l) => l.title), ['Keep', 'Gone']);
   assert.deepEqual(merged.lists[1].extra, ['Important note']);
   assert.equal(dropped, 1);
+});
+
+const ids = (b) => b.lists.map((l) => [l.id, ...l.cards.map((c) => c.id)]);
+const allIds = (b) => b.lists.flatMap((l) => [l.id, ...l.cards.map((c) => c.id)]);
+
+test('keepIds: a card Obsidian inserted above keeps its own id; the others keep theirs by text', () => {
+  const local = board([list('Todo', ['a', 'b']), list('Done', ['c'])]);
+  const server = reparse(local);
+  server.lists[0].cards.unshift(card('new'));
+  const out = keepIds(local, server);
+  assert.equal(find(out, 'a').id, find(local, 'a').id);
+  assert.equal(find(out, 'b').id, find(local, 'b').id);
+  assert.equal(find(out, 'new').id, find(server, 'new').id);
+  assert.equal(out.lists[1].id, local.lists[1].id);
+  assert.equal(new Set(allIds(out)).size, allIds(out).length);
+});
+
+test('keepIds: a card Obsidian edited keeps its id by position; one it deleted frees no other card', () => {
+  const local = board([list('Todo', ['a', 'b', 'c'])]);
+  const server = reparse(local);
+  server.lists[0].cards[1].text = 'b edited';
+  server.lists[0].cards.splice(2, 1);
+  const out = keepIds(local, server);
+  assert.deepEqual(ids(out), [[local.lists[0].id, local.lists[0].cards[0].id, local.lists[0].cards[1].id]]);
+});
+
+test('keepIds: a card moved to another list keeps its id; a renamed list keeps its id by position', () => {
+  const local = board([list('Todo', ['a', 'b']), list('Done', ['c'])]);
+  const server = reparse(local);
+  server.lists[0].title = 'Next';
+  server.lists[1].cards.push(server.lists[0].cards.shift());
+  const out = keepIds(local, server);
+  assert.equal(out.lists[0].id, local.lists[0].id);
+  assert.equal(out.lists[1].cards[1].id, find(local, 'a').id);
+  assert.equal(new Set(allIds(out)).size, allIds(out).length);
+});
+
+test('keepIds: duplicate texts pair by occurrence; ids already local stay and are never handed out twice', () => {
+  const local = board([list('Todo', ['x', 'x', 'y'])]);
+  const merged = reparse(local);
+  merged.lists[0].id = local.lists[0].id;
+  merged.lists[0].cards[2].id = local.lists[0].cards[0].id; // a merge kept this id for 'y' already
+  const out = keepIds(local, merged);
+  assert.equal(out.lists[0].cards[2].id, local.lists[0].cards[0].id);
+  assert.equal(out.lists[0].cards[0].id, local.lists[0].cards[1].id);
+  assert.equal(new Set(allIds(out)).size, allIds(out).length);
+});
+
+test('keepIds: a 409 merge result keeps the id of a card Obsidian edited while it was focused', () => {
+  const base = board([list('Todo', ['a', 'b'])]);
+  const local = clone(base);
+  local.lists[0].cards.push(card('mine'));
+  const server = reparse(base);
+  server.lists[0].cards[0].text = 'a from obsidian';
+  const { board: merged } = mergeBoards(base, local, server);
+  const out = keepIds(local, merged);
+  assert.equal(find(out, 'a from obsidian').id, local.lists[0].cards[0].id);
+  assert.equal(find(out, 'mine').id, find(local, 'mine').id);
+  assert.equal(new Set(allIds(out)).size, allIds(out).length);
 });

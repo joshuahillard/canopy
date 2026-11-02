@@ -16,7 +16,7 @@ import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
 import { LinkVault } from './LinkVault';
-import { adoptIds, anchorProse, mergeBoards } from './merge';
+import { adoptIds, anchorProse, keepIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
@@ -45,14 +45,6 @@ function moveCard(board: BoardJson, cardId: string, to: DropTarget): BoardJson {
     return { ...l, cards };
   });
   return { ...board, lists };
-}
-
-/** Server board with local ids kept by position, so React keys and focus stay stable. */
-function keepIds(local: BoardJson, server: BoardJson): BoardJson {
-  return { ...server, lists: server.lists.map((l, i) => {
-    const ll = local.lists[i];
-    return ll ? { ...l, id: ll.id, cards: l.cards.map((c, j) => (ll.cards[j] ? { ...c, id: ll.cards[j].id } : c)) } : l;
-  }) };
 }
 
 function moveList(board: BoardJson, listId: string, drop: ColDrop): BoardJson {
@@ -166,6 +158,33 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     return () => window.clearTimeout(t);
   }, [notice]);
 
+  // Runs once the given board has rendered; an earlier render or a board that replaced it never consumes it.
+  const afterRender = useRef<{ board: BoardJson; run: () => void } | null>(null);
+  useEffect(() => {
+    const req = afterRender.current;
+    if (!req || file?.board !== req.board) return;
+    afterRender.current = null; req.run();
+  }, [file]);
+  /** Puts a server copy on screen. If it no longer holds the focused card, focus moves to that card's neighbor once it renders. */
+  const replaceFile = useCallback((next: BoardFile) => {
+    const prev = fileRef.current?.board;
+    fileRef.current = next;
+    setFile(next);
+    const id = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-card-id]')?.dataset.cardId;
+    const kept = new Set(next.board.lists.flatMap((l) => l.cards.map((c) => c.id)));
+    if (!prev || !id || kept.has(id)) return;
+    const listId = prev.lists.find((l) => l.cards.some((c) => c.id === id))?.id;
+    const to = focusAfterRemove(prev.lists.map((l) => l.cards.map((c) => c.id).filter((c) => c === id || kept.has(c))), id);
+    afterRender.current = { board: next.board, run: () => {
+      const a = document.activeElement;
+      if (a && a !== document.body && a.isConnected) return;
+      const card = to && document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(to)}"]`);
+      const el = card || document.querySelector<HTMLElement>(`.bd-col[data-list-id="${CSS.escape(listId ?? '')}"] .bd-col-add`) || document.querySelector<HTMLElement>('.bd-page h1');
+      if (el?.tagName === 'H1') el.tabIndex = -1;
+      el?.focus();
+    } };
+  }, []);
+
   const flush = useCallback(async () => {
     const f = fileRef.current;
     if (inflight.current || !dirty.current || !f) return;
@@ -182,9 +201,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       if (cur && cur.path === res.path && pathRef.current === res.path) {
         base.current = board;
         const keepLocal = dirty.current || grabRef.current || drag.current || contentKey(cur.board) === contentKey(res.board);
-        const next = { ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) };
-        fileRef.current = next;
-        setFile(next);
+        replaceFile({ ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) });
       }
       setSaving('saved');
     } catch (e) {
@@ -192,12 +209,11 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       else if (e instanceof BoardConflict) {
         // Rebase the newest local edits onto the Obsidian copy.
         const local = fileRef.current?.board ?? board;
-        const { board: merged, dropped } = mergeBoards(base.current ?? e.current.board, local, e.current.board);
+        const { board: m, dropped } = mergeBoards(base.current ?? e.current.board, local, e.current.board);
+        const merged = keepIds(local, m);
         base.current = adoptIds(e.current.board, merged);
         dirty.current = contentKey(merged) === contentKey(e.current.board) ? null : merged;
-        const next = { ...e.current, board: merged };
-        fileRef.current = next;
-        setFile(next);
+        replaceFile({ ...e.current, board: merged });
         setNotice(dropped ? `Board changed in Obsidian. ${dropped} of your edits clashed and were skipped.` : 'Board changed in Obsidian. Merged your edits.');
       } else {
         dirty.current = dirty.current ?? board;
@@ -216,13 +232,6 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const retryNow = () => { retries.current = 0; void flush(); };
 
   /** Optimistic local update plus queued save. Prose keeps its card from `from` (default the shown board); null keeps the edit's own slots. */
-  // Runs once the given board has rendered; an earlier render or a board that replaced it never consumes it.
-  const afterRender = useRef<{ board: BoardJson; run: () => void } | null>(null);
-  useEffect(() => {
-    const req = afterRender.current;
-    if (!req || file?.board !== req.board) return;
-    afterRender.current = null; req.run();
-  }, [file]);
   const commit = useCallback((edit: BoardJson, from: BoardJson | null = fileRef.current?.board ?? null) => {
     const next = from ? anchorProse(from, edit) : edit;
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
@@ -244,8 +253,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {
           const next = { ...res, board: keepIds(cur.board, res.board) };
           base.current = next.board;
-          fileRef.current = next;
-          setFile(next);
+          replaceFile(next);
         }
         void refreshBoards();
       } catch { /* aborted, or next tick retries */ }
