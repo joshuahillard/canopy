@@ -88,4 +88,6 @@ test('period change compares full days only', async () => {
   assert.equal(periodChange(days, 'days7', now, 'tokens'), null, 'no baseline in Oct 19 to 25');
   // 30 full days: Oct 3 to Nov 1 = 80 + 10 = 90; the 30 before: Sep 3 to Oct 2 includes Oct 1 = 100.
   assert.equal(periodChange(days, 'days30', now, 'tokens'), 'Last 30 full days down 10% on the 30 before');
+  const big = [day('2026-10-31', { m: { tokens: 1500, cost: 0, msgs: 1 } }), day('2026-10-30', { m: { tokens: 100, cost: 0, msgs: 1 } })];
+  assert.equal(periodChange(big, 'days7', now, 'tokens'), null, 'Oct 30 is inside the current 7 full days');
 });

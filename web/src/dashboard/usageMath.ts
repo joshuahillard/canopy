@@ -210,5 +210,6 @@ export function periodChange(days: UsageDay[], range: UsageRange, now: number, m
   const previous = totals(daysBack(days, now, 2 * n, n + 1))[metric];
   if (!(previous > 0)) return null;
   const pct = Math.round(((current - previous) / previous) * 100);
-  return `Last ${n} full days ${pct === 0 ? 'same as' : `${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on`} the ${n} before`;
+  const how = pct === 0 ? 'same as' : pct >= 200 ? `${Math.round(current / previous)} times` : `${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on`;
+  return `Last ${n} full days ${how} the ${n} before`;
 }
