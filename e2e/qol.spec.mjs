@@ -38,6 +38,13 @@ test.beforeAll(async () => {
     { ...old, event: 'Stop', ts: '2026-01-05T10:00:06.000Z', last_assistant_message: 'The quarterly archive holds three boxes of receipts.' },
     { ...old, session_id: 'qol-old2', event: 'UserPromptSubmit', ts: '2026-01-05T11:00:00.000Z', prompt: 'Count the spare office keys' },
     { ...old, session_id: 'qol-old2', event: 'Stop', ts: '2026-01-05T11:00:04.000Z', last_assistant_message: 'There are four spare keys.' },
+    // 70 turns, more than the 60 a chat shows at first; only the first turn says zebra.
+    ...Array.from({ length: 70 }, (_, i) => {
+      const ts = (s) => new Date(Date.UTC(2026, 0, 5, 12, i, s)).toISOString();
+      const long = { ...old, session_id: 'qol-long' };
+      return [{ ...long, event: 'UserPromptSubmit', ts: ts(0), prompt: i === 0 ? 'Feed the zebra' : `Step ${i}` },
+        { ...long, event: 'Stop', ts: ts(1), last_assistant_message: `Done ${i}` }];
+    }).flat(),
   ].map((e) => `${JSON.stringify(e)}\n`).join(''));
   server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -231,6 +238,15 @@ test('Ctrl+F finds words across the chat', async ({ page }) => {
   await page.keyboard.press('Control+f');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('search', { name: 'Find in this chat' })).toHaveCount(0);
+});
+
+test('find right after Ctrl+F also searches the turns a long chat shows only once find opens', async ({ page }) => {
+  await openChat(page, `${HOST}:qol-long`);
+  await expect(page.getByText('Done 69', { exact: true })).toBeVisible();
+  await page.locator('main').click({ position: { x: 40, y: 200 } });
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('zebra');
+  await expect(page.getByRole('search', { name: 'Find in this chat' }).getByRole('status')).toHaveText('1 of 1');
 });
 
 test('copy summary for a teammate puts the ask and the latest reply on the clipboard', async ({ page, context }) => {

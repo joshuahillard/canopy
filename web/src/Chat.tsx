@@ -505,6 +505,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   }, [rows]);
   const turnStarts = blocks.flatMap((row, index) => row.kind === 'continuation' || (row.kind === 'message' && row.mine) ? [index] : []);
   const firstVisible = turnStarts.length > visibleCount ? turnStarts[turnStarts.length - visibleCount] : 0;
+  // Find searches again when more turns mount, not only when rows change (opening find renders every turn in a transition).
+  const findVersion = useMemo(() => [rows, firstVisible], [rows, firstVisible]);
   const visibleBlocks = blocks.slice(firstVisible);
   const enteringMessages = new Set(rows.filter(row => row.kind === 'message').slice(-6).map(row => row.key));
   const scroller = useRef<HTMLDivElement>(null);
@@ -640,7 +642,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     </div>
     <div className="relative isolate min-h-0 flex-1">
       {findOpen && liveId && handle.hasEarlier && !handle.loadingEarlier && <LoadAll load={handle.loadEarlier} />}
-      {findOpen && <FindBar scroller={scroller} version={rows} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
+      {findOpen && <FindBar scroller={scroller} version={findVersion} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
       <LeafDrift busy={!!busy} active={active} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
       <div className="mx-auto max-w-[760px] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
