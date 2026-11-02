@@ -87,3 +87,6 @@ READY b2178a4 @ file mentions (supersedes 5aef590), e2e timeout
 
 READY f3d730e Palette chat commands, Up to recall, Grok fixes for slices 12 to 15
 - Merged canopy-night fb34f2d. npm test 163 pass, web tests 53 pass, e2e qol 8 of 8. For the lead: e2e/board.spec.mjs 'chat header shows mentions and saves the chat to a note' now fails at Playwright's default 1280 px, because the new panel rule (room under 320 px makes the panel an overlay) puts the open panel over the chat header, and the overlay intercepts the click on Save to vault. Running the board spec at 1600 px or closing the panel first would pass it; the layout choice is yours.
+- Slice 17: While you were away card. After 5 minutes or more in the background it lists chats whose activity moved and that now wait, finished or ended, plus agents that returned; each opens its chat. Codex: 2 findings, both fixed in c9d747a.
+
+READY c9d747a While you were away card
