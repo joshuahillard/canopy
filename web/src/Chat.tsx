@@ -3,7 +3,7 @@ import { ArrowDown, Bot, ChevronRight, FileText, Leaf, Network, Pencil, Search, 
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
-import { breathe, edgeDraw, leafEase, leafSpring } from './ui/motion';
+import { edgeDraw, leafEase, leafSpring } from './ui/motion';
 import { liveIdFromKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
 import { COMMAND_EVENT } from './useShortcuts';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
@@ -14,7 +14,7 @@ import { cleanTitle } from './sessions';
 import { fullTrailText } from './trailText';
 import { formatTokens, tokenCount } from './Flow';
 import { ChatActions } from './chatActions';
-import { CanopyMark } from './CanopyMark';
+import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
 import { LeafDrift } from './LeafDrift';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -191,32 +191,6 @@ function Disclosure({ label, children, className, anchor = false }: { label: Rea
   </div>;
 }
 
-// The vine: a soft green-teal stem beside the run, a 10 px node per step, a leaf unfurling from each node.
-const STEM = 'color-mix(in srgb, var(--done) 62%, var(--stream))';
-const STEM_X = 8;
-const LEAF = { path: 'M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z', viewBox: '2 7 10 10' };
-
-function VineNode({ index, running = false, failed = false }: { index: number; running?: boolean; failed?: boolean }) {
-  const reduced = useReducedMotion();
-  const left = index % 2 === 0;
-  const sway = running && !reduced;
-  return <span aria-hidden data-vine-node className="pointer-events-none absolute -left-[17px] top-1/2 h-[10px] w-[10px] -translate-y-1/2">
-    {running
-      ? <CanopyMark size={14} blooming={!reduced} className="absolute -left-[2px] -top-[2px]" />
-      : <motion.span className="absolute inset-0 rounded-full" style={{ background: failed ? 'var(--stale)' : STEM, opacity: failed ? 0.9 : 0.8 }}
-          initial={reduced ? false : { scale: 0 }} animate={{ scale: 1 }} transition={reduced ? { duration: 0 } : { ...leafSpring, delay: 0.12 }} />}
-    <motion.svg data-vine-leaf width={9} height={9} viewBox={LEAF.viewBox} focusable="false" className="absolute bottom-[4px]"
-      style={{ [left ? 'right' : 'left']: 4, originX: left ? 1 : 0, originY: 1, scaleX: left ? 1 : -1, color: STEM }}
-      initial={reduced ? false : { scale: 0, rotate: left ? -40 : 40 }}
-      animate={{ scale: 1, rotate: sway ? (left ? [-7, 5, -7] : [7, -5, 7]) : 0 }}
-      transition={reduced ? { duration: 0 } : sway
-        ? { scale: { ...leafSpring, delay: 0.2 }, rotate: { duration: 3.2, ease: 'easeInOut', repeat: Infinity } }
-        : { ...leafSpring, delay: 0.2 + Math.min(index, 6) * 0.07 }}>
-      <path d={LEAF.path} fill="currentColor" opacity={0.75} />
-    </motion.svg>
-  </span>;
-}
-
 function ToolSteps({ steps, busy, index }: { steps: Step[]; busy: boolean; index: number }) {
   const label = groupLabel(steps);
   const failed = steps.filter((s) => s.isError).length;
@@ -224,7 +198,7 @@ function ToolSteps({ steps, busy, index }: { steps: Step[]; busy: boolean; index
   const noun = stepLabel(steps[0]).noun;
   const Icon = noun === 'command' ? Terminal : noun === 'file' ? FileText : noun === 'search' ? Search : noun === 'message' ? Bot : Wrench;
   return <Disclosure anchor label={<>
-    <VineNode index={index} running={running} failed={failed > 0} />
+    <VineLeaf index={index} running={running} failed={failed > 0} />
     <Icon size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" />
     <span className="min-w-0 flex-1 break-words">{label}</span>
     {failed > 0 && <span className="shrink-0 text-stale">{failed} failed</span>}
@@ -245,7 +219,7 @@ function DispatchLine({ row, index }: { row: Extract<Row, { kind: 'dispatch' }>;
   const highlight = (agentId: string | null) => window.dispatchEvent(new CustomEvent('canopy:highlight', { detail: { agentId } }));
   return <button type="button" data-rail-anchor className="relative flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text" title={`Sent ${row.agentType}: ${row.reason}`}
       onMouseEnter={() => highlight(row.agentId ?? null)} onMouseLeave={() => highlight(null)} onFocus={() => highlight(row.agentId ?? null)} onBlur={() => highlight(null)} onClick={() => highlight(row.agentId ?? null)}>
-      <VineNode index={index} /><Bot size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" /><span className="min-w-0 break-words">Sent {row.agentType}: {row.reason}</span>
+      <VineLeaf index={index} /><Bot size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" /><span className="min-w-0 break-words">Sent {row.agentType}: {row.reason}</span>
     </button>;
 }
 
@@ -254,15 +228,15 @@ type ToolRow = Extract<Row, { kind: 'tools' | 'dispatch' }>;
 function ToolRun({ rows, busy }: { rows: ToolRow[]; busy: boolean }) {
   const reduced = useReducedMotion();
   const container = useRef<HTMLDivElement>(null);
-  const rail = useRef<SVGSVGElement>(null);
-  const vine = useRef<SVGPathElement>(null);
+  const [layout, setLayout] = useState<VineLayout | null>(null);
   const drawn = useRef(0);
   const progress = useMotionValue(reduced ? 1 : 0);
+  const seed = useMemo(() => seedOf(rows[0]?.key ?? ''), [rows]);
   useLayoutEffect(() => {
     const element = container.current!;
     const measure = () => {
       const anchors = element.querySelectorAll<HTMLElement>('[data-rail-anchor]');
-      if (!anchors.length || !rail.current) return;
+      if (!anchors.length) return;
       const bounds = element.getBoundingClientRect();
       const scale = bounds.height / element.offsetHeight;
       const centers = [...anchors].map(anchor => {
@@ -271,31 +245,27 @@ function ToolRun({ rows, busy }: { rows: ToolRow[]; busy: boolean }) {
       });
       const top = centers[0] - 10;
       const height = Math.max(20, element.offsetHeight - 6 - top);
-      rail.current.style.top = `${top}px`;
-      rail.current.style.height = `${height}px`;
-      // A hand-drawn stem: it leans a little toward each leaf and straightens between nodes.
-      vine.current?.setAttribute('d', `M${STEM_X} 0 ${centers.map((center, i) => {
-        const y = center - top;
-        const lean = STEM_X + (i % 2 ? 1.6 : -1.6);
-        return `C${lean} ${y - 10} ${lean} ${y - 4} ${STEM_X} ${y} C${lean} ${y + 4} ${lean} ${y + 10} ${STEM_X} ${y + 14}`;
-      }).join(' ')} L${STEM_X} ${height}`);
-      // Draw only the new growth: continue from where the stem already reached.
-      if (reduced) progress.set(1);
-      else if (height > drawn.current + 2) animate(progress, [Math.min(drawn.current / height, 1), 1], { ...edgeDraw, duration: drawn.current ? 0.55 : 0.8 });
-      else progress.set(1);
-      drawn.current = height;
+      const next = { top, height, nodes: centers.map(center => center - top) };
+      setLayout(previous => previous && previous.top === next.top && previous.height === next.height && previous.nodes.join() === next.nodes.join() ? previous : next);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     element.querySelectorAll<HTMLElement>('[data-rail-anchor]').forEach(anchor => observer.observe(anchor));
     return () => observer.disconnect();
-  }, [rows, reduced, progress]);
+  }, [rows]);
+  // Draw only the new growth: continue from where the stem already reached.
+  useLayoutEffect(() => {
+    if (!layout) return;
+    const { height } = layout;
+    if (reduced) progress.set(1);
+    else if (height > drawn.current + 2) animate(progress, [Math.min(drawn.current / height, 1), 1], { ...edgeDraw, duration: drawn.current ? 0.55 : 0.8 });
+    else progress.set(1);
+    drawn.current = height;
+  }, [layout, reduced, progress]);
   return <Settle className="my-4">
     <div ref={container} className="relative ml-[20px] text-[var(--text-tool)] leading-[1.5] text-text-2">
-      <svg ref={rail} aria-hidden focusable="false" data-tool-rail width={20} className="pointer-events-none absolute -left-[20px] overflow-visible">
-        <motion.path ref={vine} fill="none" stroke={STEM} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" opacity={0.5} style={{ pathLength: progress }} />
-      </svg>
+      {layout && <Vine layout={layout} seed={seed} busy={busy} progress={progress} />}
       {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} />)}
     </div>
   </Settle>;

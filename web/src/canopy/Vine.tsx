@@ -1,0 +1,150 @@
+import { useId, useMemo } from 'react';
+import { motion, useReducedMotion, type MotionValue } from 'motion/react';
+import { leafSpring } from '../ui/motion';
+
+// The vine beside a tool run: a tapered stem with a seeded wobble, a leaf on a short petiole at each
+// step, curling tendrils between some steps and a bud at the growing tip. SVG only; growth is a
+// transform on a mask rect, leaves and tendrils animate with transform, opacity and pathLength.
+
+export const STEM_X = 8;
+export type VineLayout = { top: number; height: number; nodes: number[] };
+
+const DEEP = 'color-mix(in srgb, var(--done) 72%, #1d3a2a)';
+const FRESH = 'color-mix(in srgb, var(--done) 70%, var(--stream))';
+const NEW = 'color-mix(in srgb, var(--done) 60%, #cde9b0)';
+const SHADE = 'color-mix(in srgb, var(--done) 60%, #000)';
+
+// Small deterministic hash so wobble and tendril placement stay put across renders.
+export function seedOf(text: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return (hash >>> 0) / 4294967295;
+}
+
+type Point = { x: number; y: number };
+
+function stemPoints(layout: VineLayout, seed: number): Point[] {
+  const { height, nodes } = layout;
+  const phase = seed * Math.PI * 2;
+  const period = 24 + seed * 14;
+  const points: Point[] = [];
+  for (let y = 0; y <= height; y += 3) {
+    const near = Math.min(...nodes.map(node => Math.abs(node - y)), 99);
+    const settle = Math.min(1, near / 9);
+    const wobble = 1.5 * Math.sin(y / period + phase) + 0.7 * Math.sin(y / (period * 2.7) + phase * 1.7);
+    points.push({ x: STEM_X + wobble * settle, y });
+  }
+  if (points.at(-1)!.y !== height) points.push({ x: STEM_X, y: height });
+  return points;
+}
+
+// A closed outline around the centre line, 2.2 px wide near the top of the run and 1 px at the tip.
+function taperedOutline(points: Point[], height: number): string {
+  const left: string[] = [];
+  const right: string[] = [];
+  points.forEach((p, i) => {
+    const prev = points[Math.max(0, i - 1)];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const nx = -dy / length;
+    const ny = dx / length;
+    const half = (2.2 - 1.2 * Math.min(1, p.y / Math.max(1, height))) / 2;
+    left.push(`${(p.x + nx * half).toFixed(2)} ${(p.y + ny * half).toFixed(2)}`);
+    right.push(`${(p.x - nx * half).toFixed(2)} ${(p.y - ny * half).toFixed(2)}`);
+  });
+  return `M${left.join(' L')} L${right.reverse().join(' L')} Z`;
+}
+
+function centreLine(points: Point[]): string {
+  return points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ');
+}
+
+// A thin spiral that curls out from the stem.
+function tendrilPath(x: number, y: number, side: 1 | -1, size: number): string {
+  const parts: string[] = [];
+  for (let t = 0; t <= 1.001; t += 0.05) {
+    const angle = t * Math.PI * 3.1;
+    const radius = size * (0.15 + 0.85 * t);
+    const px = x + side * (radius * Math.cos(angle) + size * 0.9 * t + size * 0.2);
+    const py = y - radius * Math.sin(angle) * 0.9;
+    parts.push(`${t ? 'L' : 'M'}${px.toFixed(2)} ${py.toFixed(2)}`);
+  }
+  return parts.join(' ');
+}
+
+export function Vine({ layout, seed, busy, progress }: { layout: VineLayout; seed: number; busy: boolean; progress: MotionValue<number> }) {
+  const reduced = useReducedMotion();
+  const id = useId();
+  const points = useMemo(() => stemPoints(layout, seed), [layout, seed]);
+  const outline = useMemo(() => taperedOutline(points, layout.height), [points, layout.height]);
+  const centre = useMemo(() => centreLine(points), [points]);
+  const tendrils = layout.nodes.slice(0, -1).flatMap((node, i) => {
+    const next = layout.nodes[i + 1];
+    if (next - node < 26 || seedOf(`${seed}:${i}`) < 0.45) return [];
+    const y = node + (next - node) * (0.4 + seedOf(`${seed}:${i}:y`) * 0.25);
+    const side: 1 | -1 = i % 2 ? -1 : 1;
+    return [{ key: i, d: tendrilPath(STEM_X, y, side, 3.6 + seedOf(`${seed}:${i}:s`) * 1.4) }];
+  });
+  const tip = layout.height;
+  return <svg aria-hidden focusable="false" data-tool-rail width={20} height={layout.height + 12} className="pointer-events-none absolute -left-[20px] overflow-visible" style={{ top: layout.top }}>
+    <defs>
+      <linearGradient id={`${id}-stem`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={0} y2={layout.height}>
+        <stop offset="0" stopColor={DEEP} stopOpacity={0.7} />
+        <stop offset="1" stopColor={FRESH} stopOpacity={0.56} />
+      </linearGradient>
+      <mask id={`${id}-grow`} maskUnits="userSpaceOnUse" x={-10} y={-10} width={40} height={layout.height + 30}>
+        <motion.rect x={-10} y={-10} width={40} height={layout.height + 30} fill="#fff" style={{ scaleY: progress, originX: 0, originY: 0, transformBox: 'fill-box' }} />
+      </mask>
+    </defs>
+    <g mask={`url(#${id}-grow)`}>
+      <path d={outline} fill={`url(#${id}-stem)`} />
+      <path d={centre} fill="none" stroke={SHADE} strokeWidth={0.5} strokeLinecap="round" opacity={0.32} />
+      {tendrils.map(tendril => <motion.path key={tendril.key} d={tendril.d} fill="none" stroke={FRESH} strokeWidth={0.75} strokeLinecap="round" opacity={0.6}
+        initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={reduced ? { duration: 0 } : { duration: 0.9, ease: [0.22, 1, 0.36, 1], delay: 0.5 }} />)}
+      {busy && <motion.path d={`M${STEM_X} ${tip - 4} C${STEM_X + 2.6} ${tip - 1.5} ${STEM_X + 1.6} ${tip + 3.5} ${STEM_X} ${tip + 5} C${STEM_X - 1.6} ${tip + 3.5} ${STEM_X - 2.6} ${tip - 1.5} ${STEM_X} ${tip - 4}Z`}
+        fill={NEW} animate={reduced ? { opacity: 0.85 } : { opacity: [0.6, 0.95, 0.6] }} transition={reduced ? { duration: 0 } : { duration: 2.8, ease: 'easeInOut', repeat: Infinity }} />}
+    </g>
+  </svg>;
+}
+
+// Pointed ovate leaf, slightly fuller on its upper lobe, in a 0 to 24 box with the base at (0, 12).
+const BLADE = 'M0 12C3.5 4.5 11 0.8 23.2 9.4C24.2 10.1 24.2 10.9 23.2 11.4C13 19.6 4.5 18.4 0 12Z';
+const MIDRIB = 'M1 12Q12 10.2 22.4 10.3';
+const VEINS = 'M6.5 10.6Q9.5 6.6 13 4.4M11.5 9.9Q15 6.4 18.5 5.6M8 12.8Q11 15.6 14.5 16.2';
+
+export function VineLeaf({ index, running = false, failed = false }: { index: number; running?: boolean; failed?: boolean }) {
+  const reduced = useReducedMotion();
+  const id = useId();
+  const left = index % 2 === 0;
+  const size = 8 + (index * 7) % 5;
+  // Mirroring flips the sense of rotation, so one angle works for both sides.
+  const rest = -38;
+  const fold = -100;
+  const base = failed ? 'var(--stale)' : running ? NEW : DEEP;
+  const tipColor = failed ? 'color-mix(in srgb, var(--stale) 70%, #fff)' : running ? 'color-mix(in srgb, var(--done) 45%, #e4f3c8)' : FRESH;
+  const sway = running && !reduced;
+  // The leaf box sits with its base at the stem; it is mirrored on the left side.
+  return <span aria-hidden data-vine-node className="pointer-events-none absolute -left-[12px] top-1/2 h-0 w-0">
+    <motion.svg data-vine-leaf width={size + 3} height={size} viewBox="-3 0 27 24" focusable="false" className="absolute"
+      style={{ left: left ? -(size + 3) : 0, top: -size / 2, originX: left ? 1 : 0, originY: 0.5, scaleX: left ? -1 : 1 }}
+      initial={reduced ? false : { scale: 0.15, rotate: fold, opacity: 0 }}
+      animate={{ opacity: failed ? 0.95 : running ? 0.92 : 0.8, scale: 1, rotate: sway ? [rest - 4, rest + 4, rest - 4] : rest }}
+      transition={reduced ? { duration: 0 } : sway
+        ? { scale: { ...leafSpring, delay: 0.45 }, opacity: { duration: 0.3, delay: 0.45 }, rotate: { duration: 3.4, ease: 'easeInOut', repeat: Infinity } }
+        : { ...leafSpring, delay: 0.3 + Math.min(index, 6) * 0.08, opacity: { duration: 0.3, delay: 0.3 + Math.min(index, 6) * 0.08 } }}>
+      <defs>
+        <linearGradient id={`${id}-blade`} gradientUnits="userSpaceOnUse" x1={0} y1={12} x2={24} y2={10}>
+          <stop offset="0" stopColor={base} />
+          <stop offset="1" stopColor={tipColor} />
+        </linearGradient>
+      </defs>
+      <path d="M-3 12L0 12" stroke={base} strokeWidth={1.1} strokeLinecap="round" />
+      <path d={BLADE} fill={`url(#${id}-blade)`} />
+      <path d={MIDRIB} fill="none" stroke={SHADE} strokeWidth={0.7} strokeLinecap="round" opacity={0.45} />
+      <path d={VEINS} fill="none" stroke={SHADE} strokeWidth={0.5} strokeLinecap="round" opacity={0.28} />
+    </motion.svg>
+    <span className="absolute -left-[1.5px] -top-[1.5px] h-[3px] w-[3px] rounded-full" style={{ background: base, opacity: 0.8 }} />
+  </span>;
+}
