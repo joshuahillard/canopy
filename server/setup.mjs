@@ -1,4 +1,5 @@
 // Canopy's own config (canopy.json): who the user is and which machines send events.
+import { claudeHome } from "./homes.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -95,7 +96,7 @@ export function createSetup({ file }) {
 const HOOK_URL = /(https?:\/\/[^\s"']+?)\/hooks\//;
 
 /** Finds the Canopy hook entries in a Claude settings.json. */
-export function detectHooks(settingsPath = path.join(os.homedir(), ".claude", "settings.json")) {
+export function detectHooks(settingsPath = path.join(claudeHome(), "settings.json")) {
   let url = null;
   try {
     const hooks = JSON.parse(fs.readFileSync(settingsPath, "utf8").replace(/^﻿/, "")).hooks ?? {};

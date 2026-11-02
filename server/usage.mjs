@@ -1,3 +1,4 @@
+import { claudeProjects, codexSessions } from "./homes.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -23,8 +24,8 @@ const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 function resolveOpts(opts = {}) {
   const home = os.homedir();
   return {
-    claudeRoot: opts.claudeRoot ?? process.env.CLAUDE_PROJECTS ?? path.join(home, ".claude", "projects"),
-    codexRoot: opts.codexRoot ?? process.env.CODEX_SESSIONS ?? path.join(home, ".codex", "sessions"),
+    claudeRoot: opts.claudeRoot ?? claudeProjects(),
+    codexRoot: opts.codexRoot ?? codexSessions(),
     cachePath: opts.cachePath ?? process.env.AGENT_WATCH_USAGE_CACHE
       ?? path.join(process.env.LOCALAPPDATA ?? home, "AgentWatch", "usage-cache.json"),
   };
