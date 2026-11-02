@@ -144,7 +144,8 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
     const ended = ms(worker.ended);
     const finished = worker.status === 'done' && !Number.isNaN(ended) && ended <= at;
     const tools = toolCalls(worker.trail, at, worker.agent_id);
-    const quiet = !finished && live && worker.status === 'working' && now - lastActivity(worker) >= QUIET_AFTER_MS;
+    const chatIdle = session.status !== 'working' && session.status !== 'waiting';
+    const quiet = !finished && live && (chatIdle || (worker.status === 'working' && now - lastActivity(worker) >= QUIET_AFTER_MS));
     const status: BranchStatus = finished ? (failed(worker) ? 'failed' : 'done') : worker.status === 'waiting' && live ? 'waiting' : quiet ? 'quiet' : 'running';
     const end = finished ? ended : null;
     latest = Math.max(latest, end ?? begun, ...tools.map(t => t.ts));
@@ -194,11 +195,13 @@ const article = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** One plain sentence about what is happening at the tree's cutoff: "Codex Astra is reviewing Home.tsx, 2m in." */
 export function followSentence(tree: CanopyTree, now = tree.at): string {
-  const running = tree.branches.filter(b => b.status === 'running' || b.status === 'waiting' || b.status === 'quiet')
+  // In an idle chat, a worker that never reported back is history, not news.
+  const chatActive = tree.trunk.status !== 'done';
+  const running = tree.branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet'))
     .sort((a, b) => (b.tools.at(-1)?.ts ?? b.start) - (a.tools.at(-1)?.ts ?? a.start));
   const focus = running[0];
   if (focus) {
-    const who = `${focus.modelLabel} (${focus.name})`;
+    const who = focus.modelLabel === 'Model unknown' ? focus.name : `${focus.modelLabel} (${focus.name})`;
     const age = shortAge(Math.max(0, Math.min(now, tree.at) - focus.start));
     const what = focus.status === 'waiting' ? 'is waiting for you' : focus.status === 'quiet' ? 'has gone quiet' : focus.step ? `is ${focus.step}` : 'is working';
     const others = running.length > 1 ? ` ${article(running.length - 1, 'other worker')} running.` : '';
@@ -211,5 +214,6 @@ export function followSentence(tree: CanopyTree, now = tree.at): string {
   const done = tree.branches.filter(b => b.status === 'done').length;
   const failedCount = tree.branches.filter(b => b.status === 'failed').length;
   if (!tree.branches.length) return 'Nothing running. This chat sent no workers.';
-  return `Nothing running. ${article(done, 'worker')} returned${failedCount ? `, ${failedCount} failed` : ''}.`;
+  const silent = tree.branches.filter(b => b.status === 'quiet').length;
+  return `Nothing running. ${article(done, 'worker')} returned${failedCount ? `, ${failedCount} failed` : ''}${silent ? `, ${silent} never reported back` : ''}.`;
 }
