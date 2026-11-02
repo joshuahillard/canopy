@@ -129,3 +129,27 @@ Post-freeze check (04:46): merged canopy-night b879265 (lead slice 6d, which edi
 Post-freeze check (05:18): merged canopy-night f9786e7, no dashboard files changed. Server 181/181, web unit all pass, e2e all pass (see counts above in this run).
 
 Post-freeze check (05:50): merged canopy-night bc90811 (lead changed the model table cost column to No price for unpriced models, homeParts and UsageWidgets small edits). Server 188/188, web 165/165, all e2e 67/67, axe 0, model table read at 1600.
+
+## Lane summary (06:35, 2026-11-02)
+
+What shipped on the Home dashboard, all merged into canopy-night by the lead:
+- Usage block graph: one square per day for the past year, tokens or cost, model filter, streak and busiest day, hover detail, click or Enter for a day's models, folders and chats (chats open in Canopy).
+- Commits per repo: combined year calendar plus one weekly strip per repo, a repo name opens its daily calendar, click a day for its commit list (author dates, capped at 200 with a count).
+- Cost and tokens: per-day cost chart with model legend, daily budget line (shared with the qol budget warning), Typical days scale that lists spikes, per-model table, month to date with a 30-day projection, prompt cache savings, CSV export.
+- Agents: results per agent type, tools with error rates, busiest folders merged across PCs, agent working time, weekday by hour heatmap, most expensive chats.
+- Customizing: header Range for every widget (per-widget ranges in edit mode), sizes S M L, Tall for list widgets, remove and re-add from a gallery with descriptions, presets Overview (lean glance), Everything, Usage, Live, Repos and agents, named saved layouts, Copy layout and Paste layout to share with a teammate.
+- Team-ready: usage comes from ~/.claude/projects and ~/.codex/sessions (env overrides), no hard-coded PCs or user folder in the dashboard, first run with no history explains itself, skeletons while loading, gzip and ETag on /api/usage, charts in their own chunk (Home 492 KB to 107 KB; usage graph on Slow 4G 5.0 s to 3.6 s), a chart that fails to load offers a reload.
+- Quality: axe 0 violations in light and dark, normal and edit mode; committed e2e/dashboard.spec.mjs with 12 tests; Fable design review 6/10 then 7/10; Grok design read 5/10 with its high items fixed.
+
+Final checks at 06:32 on the merged branch (canopy-night c871948): tsc clean, build OK, server 193/193, web 172/172, all e2e 72/72, e2e dashboard 12/12.
+
+Reviews: Codex and Grok reviewed every slice; every confirmed finding was fixed except the ones logged above with reasons (old-cache rows without per-chat data, subagent folder labels, the cache tile's big number, gray hosts before the machine config loads).
+
+Open items:
+- Palette still reads as generic near-black with a blue accent (global tokens).
+- One ink for model dots and the share bar (brand rule on colored labels) is not done.
+- Codex reviews twice reported gpt-6.1-sol in their header instead of gpt-6-astra.
+- Idle main-thread time on Home is about 1.2 to 3.2 s per 30 s, mostly style, layout and paint outside the dashboard (not traced).
+- Scratch under %TEMP%/canopy-night was deleted twice by something outside this lane during the night.
+
+Last READY commit: dae0b5c (merged into canopy-night as c5e938b). Nothing newer from this lane needs merging; later commits on night-dash are merges of canopy-night and lane log lines.
