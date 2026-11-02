@@ -15,6 +15,7 @@ import { leafSpring } from './ui/motion';
 import { useAgentSounds } from './sound';
 import { useNotifications } from './qol/useNotifications';
 import { KeyboardHelp } from './qol/Keyboard';
+import { ReconnectBanner } from './qol/ReconnectBanner';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
@@ -510,6 +511,7 @@ function App() {
         </div>
       </motion.aside>
       <KeyboardHelp bindings={settings.bindings} />
+      {!MOCK && <ReconnectBanner connected={connected} />}
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <Suspense fallback={null}>

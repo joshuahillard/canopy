@@ -20,3 +20,11 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 .aw-list-drawer { background-color: var(--bg); }
 .aw-time { height: 30px; padding: 0 8px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--raised); color: var(--text); font-variant-numeric: tabular-nums; color-scheme: dark; }
 .aw-toast { position: absolute; right: 0; top: 40px; z-index: 31; white-space: nowrap; padding: 6px 10px; border-radius: var(--radius-s); background: var(--raised); border: 1px solid var(--border); box-shadow: var(--overlay-shadow); font-size: 12.5px; color: var(--text); animation: aw-enter 150ms ease-out 1; }
+.aw-reconnect { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 720px);
+  padding: 7px 8px 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow);
+  backdrop-filter: blur(16px) saturate(1.4); font-size: 13px; white-space: nowrap; color: var(--text); animation: aw-enter 180ms ease-out 1; }
+.aw-reconnect.is-back { padding-right: 14px; color: var(--text); }
+.aw-reconnect.is-back svg { color: var(--done); }
+.aw-reconnect-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--hover); color: var(--text); font-size: 12.5px; white-space: nowrap; }
+.aw-reconnect-btn:hover { background: color-mix(in srgb, var(--hover) 70%, var(--text) 10%); }
+@media (max-width: 640px) { .aw-reconnect { border-radius: 12px; flex-wrap: wrap; } }
