@@ -18,12 +18,13 @@ export function AwayDigest({ state, live }: { state: State; live: boolean }) {
   const left = useRef<{ at: number; snap: Seen } | null>(null);
   const due = useRef(false);
   const [items, setItems] = useState<Change[] | null>(null);
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  // Only a live state is a fair baseline; a replayed one would report history as news.
+  const liveState = useRef<State | null>(null);
+  if (live) liveState.current = state;
 
   useEffect(() => {
     const onVisibility = () => {
-      if (document.hidden) { left.current = { at: Date.now(), snap: look(stateRef.current) }; due.current = false; }
+      if (document.hidden) { left.current = liveState.current ? { at: Date.now(), snap: look(liveState.current) } : null; due.current = false; }
       else if (left.current && Date.now() - left.current.at >= AWAY_MS) due.current = true;
       else left.current = null;
     };

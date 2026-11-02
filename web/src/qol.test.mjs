@@ -184,4 +184,6 @@ test('away digest counts a turn that started and ended while away', async () => 
     c: { key: 'c', last_seen: '04', status: 'waiting', waiting_reason: 'Allow Bash?', subagents: {} },
   } };
   assert.deepEqual(awayChanges(before, after).map((c) => `${c.key}:${c.kind}`), ['a:finished', 'a:agent', 'c:waiting']);
+  const late = look({ sessions: { d: { key: 'd', last_seen: '09', status: 'idle', subagents: { y: { agent_id: 'y', status: 'running' } } } } });
+  assert.deepEqual(awayChanges(late, { sessions: { d: { key: 'd', last_seen: '09', status: 'idle', subagents: { y: { agent_id: 'y', status: 'done' } } } } }).map((c) => c.kind), ['agent']);
 });
