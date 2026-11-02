@@ -265,7 +265,7 @@ export function MonthForecast({ spent, projected, budget = null, daysElapsed, da
           ? `Projected ${fmtCost(projected)} by month end, ${fmtCost(projected - budget)} over budget`
           : `Projected ${fmtCost(projected)} by month end`}
       </p>
-      <CumulativeSpark series={series} daysInMonth={daysInMonth} label={`Cumulative cost over ${series.length} days`} />
+      {series.length >= 5 && <CumulativeSpark series={series} daysInMonth={daysInMonth} label={`Cumulative cost over ${series.length} days`} />}
     </div>
   );
 }

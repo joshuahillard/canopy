@@ -186,11 +186,11 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
 
   const lessons = (opts.lessonsText ?? readLessons()).split(/\r?\n/).filter((l) => l.startsWith(`- ${today}`)).length;
 
-  const yTotal = opts.yesterdayTokens !== undefined ? opts.yesterdayTokens : usageBetween(events, yStart, dayStart).total;
+  const yTotal = opts.yesterdayTokens !== undefined ? opts.yesterdayTokens : usageBetween(events, yStart, yStart + (now - dayStart)).total;
   let tokenChange = { text: "No token data from yesterday", value: null };
   if (yTotal) {
     const pct = Math.round(((tok.total - yTotal) / yTotal) * 100);
-    tokenChange = { text: `Token use ${pct >= 0 ? "up" : "down"} ${Math.abs(pct)}% vs yesterday`, value: pct };
+    tokenChange = { text: `Token use ${pct >= 0 ? "up" : "down"} ${Math.abs(pct)}% vs this time yesterday`, value: pct };
   }
 
   const byHost = {};

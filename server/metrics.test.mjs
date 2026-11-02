@@ -95,7 +95,8 @@ test("counts and tokens", () => {
 test("tokens ignore yesterday and dedupe by message_id; message.model works", () => {
   const dup = use(30, "claude-opus-5-5", 1000, 0);
   const ev = [
-    use(60 * 14, "claude-opus-5-5", 9999999, 0), // 22:00 yesterday
+    use(60 * 26, "claude-opus-5-5", 9999999, 0), // 10:00 yesterday, inside the same-hours window
+    use(60 * 14, "claude-opus-5-5", 5, 0), // 22:00 yesterday, after this time yesterday
     dup,
     { ...dup, ts: at(29) },
     use(28, undefined, 7, 0, {}, { session_id: "t", message: { model: "claude-haiku-5" } }),
@@ -106,9 +107,9 @@ test("tokens ignore yesterday and dedupe by message_id; message.model works", ()
 });
 
 test("yesterday comparison uses the same events", () => {
-  const ev = [use(60 * 14, "claude-opus-5-5", 500, 0), use(30, "claude-opus-5-5", 1000, 0)];
+  const ev = [use(60 * 26, "claude-opus-5-5", 500, 0), use(60 * 14, "claude-opus-5-5", 700, 0), use(30, "claude-opus-5-5", 1000, 0)];
   const m = computeMetrics({ sessions: {} }, [], now, { ...opts, events: ev, yesterdayTokens: undefined });
-  assert.deepEqual(m.changes[1], { text: "Token use up 100% vs yesterday", value: 100 });
+  assert.deepEqual(m.changes[1], { text: "Token use up 100% vs this time yesterday", value: 100 });
 });
 
 test("cost includes cache and rounds to cents; accepts Date", () => {
@@ -153,7 +154,7 @@ test("changes", () => {
   const m = computeMetrics(state, sessions, now, opts);
   assert.equal(m.changes.length, 4);
   assert.deepEqual(m.changes[0], { text: "2 rules added today", value: 2 });
-  assert.deepEqual(m.changes[1], { text: "Token use up 10% vs yesterday", value: 10 });
+  assert.deepEqual(m.changes[1], { text: "Token use up 10% vs this time yesterday", value: 10 });
   assert.deepEqual(m.changes[3], { text: "0 rules changed today", value: 0 });
   const none = computeMetrics(state, [], now, { lessonsText: "", yesterdayTokens: null, events: [], sessionLogs: [], correctionsText: "" });
   assert.deepEqual(none.changes[1], { text: "No token data from yesterday", value: null });

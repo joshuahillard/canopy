@@ -39,7 +39,7 @@ export function CacheWidget({ usage, now, range }: { usage: UsageResponse | null
 /** Downloads daily usage per model as a CSV file. */
 export function ExportCsv({ usage }: { usage: UsageResponse | null }) {
   return (
-    <button type="button" disabled={!usage?.days.length} title="Download tokens and estimated cost per day and model" onClick={() => {
+    <button type="button" className="dg-link" disabled={!usage?.days.length} title="Download tokens and estimated cost per day and model" onClick={() => {
       if (!usage) return;
       const url = URL.createObjectURL(new Blob([usageCsv(usage.days)], { type: 'text/csv' }));
       const a = Object.assign(document.createElement('a'), { href: url, download: `canopy-usage-${new Date().toISOString().slice(0, 10)}.csv` });

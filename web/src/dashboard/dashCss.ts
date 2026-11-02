@@ -60,7 +60,7 @@ export const dashCss = `
 .dg-agent-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dg-agent-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--text-3) 18%, transparent); gap: 1px; }
 .dg-agent-bar i { display: block; height: 100%; }
-.dg-agent-ok { background: var(--done); }
+.dg-agent-ok { background: color-mix(in srgb, var(--text-3) 70%, transparent); }
 .dg-agent-failed { background: var(--danger, var(--stale)); }
 .dg-agent-pct { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-agent-counts { text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -85,6 +85,13 @@ export const dashCss = `
 @keyframes dg-pulse { 0% { transform: scale(0.6); opacity: 0.5; } 100% { transform: scale(2.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dg-live-dot::before { animation: none; opacity: 0.25; transform: scale(1.8); } }
 .dg-live-labels { display: flex; justify-content: space-between; font-size: 10px; line-height: 12px; color: var(--text-3); margin-top: 3px; }
+
+/* night-dash: data type. Inter Tight for figures, JetBrains Mono for tabular data, scoped to the dashboard. */
+@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-tight.woff2) format("woff2-variations"); }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url(fonts/jetbrains-mono.woff2) format("woff2-variations"); }
+.hm-page h1, .hm-page .hm-num, .hm-page .dm-fc-big, .hm-page .dt-cache-big { font-family: "Inter Tight", var(--font-sans); letter-spacing: -0.015em; }
+.hm-page .dg-table td:not(:first-child), .hm-page .dg-agent-counts, .hm-page .dg-agent-pct, .hm-page .dm-chat-n, .hm-page .dt-tool-n, .hm-page .dt-tool-err,
+.hm-page .dg-folder-n, .hm-page .dg-day-row b, .hm-page .recharts-cartesian-axis-tick text { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; letter-spacing: -0.01em; }
 
 /* Widget chrome: panels, controls, layout picker, repo rows. */
 .dg-tile-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 8px; min-width: 0; }
@@ -120,6 +127,14 @@ export const dashCss = `
 @container (max-width: 640px) { .dg-day-cols { grid-template-columns: minmax(0, 1fr); } }
 .dm-month-stats { margin-top: 12px; padding: 0; }
 .hm-dash-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+.dg-repo-day { grid-column: 1 / -1; }
+.dg-commits { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+.dg-commit { display: grid; grid-template-columns: 44px auto minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 4px 0; font-size: 12px; line-height: 16px; color: var(--text-2); border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+.dg-commit:first-child { border-top: 0; }
+.dg-commit-time, .dg-commit-hash { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dg-commit-repo { color: var(--text-3); white-space: nowrap; }
+.dg-commit-subject { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-commit:not(:has(.dg-commit-repo)) { grid-template-columns: 44px minmax(0, 1fr) auto; }
 .dg-summary { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .dg-summary b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-scanning { color: var(--text-3); }

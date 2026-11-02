@@ -3,9 +3,10 @@ import { BlockGraph } from './BlockGraph';
 import { AgentOutcomes, CostByDayChart, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline } from './UsageCharts';
 import { fmtCost, fmtTokens } from '../components/homeParts';
 import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
-import type { ReposResponse, UsageDay, UsageResponse } from './usageTypes';
+import type { RepoGraph, ReposResponse, UsageDay, UsageResponse } from './usageTypes';
 import { useRangeSlot } from './rangeSlot';
 import type { ChatResolver } from './MoreWidgets';
+import { ExportCsv } from './ToolWidgets';
 
 const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const prettyDay = (day: string) => {
@@ -128,8 +129,53 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
   );
 }
 
+type Commit = { hash: string; author: string; time: string; subject: string; repo: string };
+
+/** Commits on one day: one repo, or every repo that has commits that day. */
+function RepoDay({ day, repos, onClose }: { day: string; repos: RepoGraph[]; onClose: () => void }) {
+  const [commits, setCommits] = useState<Commit[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const headRef = useRef<HTMLElement>(null);
+  const key = repos.map(r => r.path).join('|');
+  useEffect(() => {
+    let live = true;
+    setCommits(null); setFailed(false);
+    Promise.all(repos.filter(r => (r.days[day] ?? 0) > 0).map(r =>
+      fetch(`api/repos/day?path=${encodeURIComponent(r.path)}&day=${day}`).then(x => x.json()).then((x: { commits?: Omit<Commit, 'repo'>[] }) =>
+        (x.commits ?? []).map(c => ({ ...c, repo: r.name })))))
+      .then(lists => { if (live) setCommits(lists.flat().sort((a, b) => b.time.localeCompare(a.time))); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [day, key]);
+  useEffect(() => { headRef.current?.focus(); }, [day]);
+  const many = repos.length > 1;
+  return (
+    <div className="dg-day" role="region" aria-label={`Commits on ${prettyDay(day)}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div className="dg-day-head">
+        <b ref={headRef} tabIndex={-1}>{prettyDay(day)}</b>
+        <span>{commits ? `${commits.length} commit${commits.length === 1 ? '' : 's'}${many ? '' : ` in ${repos[0]?.name}`}` : failed ? 'Could not read git history' : 'Reading git history...'}</span>
+        <button type="button" className="dg-link" onClick={onClose}>Close</button>
+      </div>
+      {commits && commits.length > 0 && (
+        <ol className="dg-commits">
+          {commits.map(c => (
+            <li key={`${c.repo}-${c.hash}`} className="dg-commit">
+              <span className="dg-commit-time">{c.time}</span>
+              {many && <span className="dg-commit-repo">{c.repo}</span>}
+              <span className="dg-commit-subject" title={c.subject}>{c.subject}</span>
+              <span className="dg-commit-hash" title={c.author}>{c.hash}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; now: number }) {
   const [all, setAll] = useState(false);
+  const [picked, setPicked] = useState<{ day: string; path: string | null } | null>(null);
+  const pick = (path: string | null) => (day: string) => setPicked(p => (p?.day === day && p.path === path ? null : { day, path }));
   const list = repos?.repos.filter(r => r.total > 0) ?? [];
   const combined = useMemo(() => {
     const out: Record<string, number> = {};
@@ -145,12 +191,14 @@ export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; 
         <div className="dg-repo-list">
           <div className="dg-repo-row">
             <div className="dg-repo-name"><b>All repos</b><span>{commits(total)}</span></div>
-            <BlockGraph values={combined} end={dayKey(now)} format={commits} label="Commits per day across all repos" compact />
+            <BlockGraph values={combined} end={dayKey(now)} format={commits} label="Commits per day across all repos. Press Enter or click a day for its commits." compact onSelect={pick(null)} />
           </div>
+          {picked?.path === null && <RepoDay day={picked.day} repos={list} onClose={() => setPicked(null)} />}
           {shown.map(r => (
             <div key={r.path} className="dg-repo-row">
               <div className="dg-repo-name" title={r.path}><b>{r.name}</b><span>{commits(r.total)}</span></div>
-              <BlockGraph values={r.days} end={dayKey(now)} format={commits} label={`Commits per day in ${r.name}`} compact />
+              <BlockGraph values={r.days} end={dayKey(now)} format={commits} label={`Commits per day in ${r.name}. Press Enter or click a day for its commits.`} compact onSelect={pick(r.path)} />
+              {picked?.path === r.path && <div className="dg-repo-day"><RepoDay day={picked.day} repos={[r]} onClose={() => setPicked(null)} /></div>}
             </div>
           ))}
           {list.length > 4 && (
@@ -209,7 +257,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
 export function ModelsWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
   const rows = useMemo(() => modelRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
   return (
-    <Panel id="dg-models" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : undefined}>
+    <Panel id="dg-models" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={<>{rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : null}<ExportCsv usage={usage} /></>}>
       {rows.length ? <ModelTable rows={rows} /> : <Pending usage={usage} />}
     </Panel>
   );

@@ -59,3 +59,21 @@ export async function getRepos({ folders = [], now = Date.now() } = {}) {
   cache.set(key, { at: now, value });
   return value;
 }
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Commits on one local day in one repo. Only repos from the last getRepos answer are allowed. */
+export async function getRepoDay({ path: repo, day }) {
+  if (!DAY_RE.test(day ?? "")) return { error: "day must be YYYY-MM-DD", commits: [] };
+  const known = [...cache.values()].flatMap((c) => c.value.repos.map((r) => r.path));
+  if (!known.includes(repo)) return { error: "unknown repo", commits: [] };
+  const [y, m, d] = day.split("-").map(Number);
+  const iso = (t) => new Date(t).toISOString();
+  const out = await git(["-C", repo, "log", "--all", `--since=${iso(new Date(y, m - 1, d))}`, `--until=${iso(new Date(y, m - 1, d + 1))}`,
+    "--date=format-local:%H:%M", "--format=%h%x09%an%x09%ad%x09%s", "-n", "200"], 30_000);
+  const commits = (out ?? "").split(/\r?\n/).filter(Boolean).map((line) => {
+    const [hash, author, time, ...rest] = line.split("\t");
+    return { hash, author, time, subject: rest.join("\t") };
+  });
+  return { repo, day, commits };
+}

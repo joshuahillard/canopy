@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { WIDGET_LABELS, type DashboardItem, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
+import { WIDGET_LABELS, WIDGET_RANGES, type DashboardItem, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
 import { DEFAULT_PRESET, PRESETS, defaultLayout, loadLayout, loadSaved, saveLayout, storeSaved, type SavedLayouts } from './storage';
 
 function reorderVisible(all: DashboardItem[], from: number, to: number): DashboardItem[] {
@@ -85,6 +85,26 @@ export function useDashboardLayout() {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, range } : i)));
   }, []);
 
+  /** Sets every ranged widget to the range, or the nearest one it offers. */
+  const setAllRanges = useCallback((range: TileTimeRange) => {
+    const order: TileTimeRange[] = ['today', 'days7', 'days30', 'days90', 'year'];
+    setItems((p) => p.map((i) => {
+      const allowed = WIDGET_RANGES[i.id];
+      if (!allowed) return i;
+      const nearest = allowed.includes(range) ? range
+        : [...allowed].sort((a, b) => Math.abs(order.indexOf(a) - order.indexOf(range)) - Math.abs(order.indexOf(b) - order.indexOf(range)))[0];
+      return { ...i, range: nearest };
+    }));
+    setAnnounce(`All widgets set to ${range}`);
+  }, []);
+
+  /** The shared range when every visible ranged widget uses it, else null. */
+  const commonRange = useMemo(() => {
+    const ranged = items.filter((i) => !i.hidden && WIDGET_RANGES[i.id]?.includes(i.range ?? 'today'));
+    const set = new Set(ranged.filter((i) => WIDGET_RANGES[i.id]!.length === 5).map((i) => i.range));
+    return set.size === 1 ? [...set][0] ?? null : null;
+  }, [items]);
+
   const announceMove = useCallback((id: WidgetId, toIndex: number) => {
     const label = WIDGET_LABELS[id];
     setAnnounce(`Moved ${label} to position ${toIndex + 1} of ${visible.length}`);
@@ -129,6 +149,8 @@ export function useDashboardLayout() {
     hide,
     show,
     setRange,
+    setAllRanges,
+    commonRange,
     reorder,
     dropOn,
     moveByKey,

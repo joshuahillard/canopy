@@ -19,7 +19,7 @@ import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStri
 import { LayoutPicker } from './dashboard/LayoutPicker';
 import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidgets';
 import { moreCss } from './dashboard/moreCss';
-import { CacheWidget, ExportCsv, ToolsWidget } from './dashboard/ToolWidgets';
+import { CacheWidget, ToolsWidget } from './dashboard/ToolWidgets';
 import { toolCss } from './dashboard/toolCss';
 import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
@@ -226,7 +226,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Tile value={int(waiting)} label="Waiting on you" title="Chats where the agent stopped and needs your reply or approval." tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
             context={statusText ?? (wait > 0 ? 'Needs a reply' : m ? 'Nothing waiting' : 'No data yet')}
-            extra={<div style={{ height: 112, overflowY: 'auto' }}>{waitingChats.length > 0 && <RecentChats chats={waitingChats} now={now} onOpen={onOpen} />}</div>} />,
+            extra={waitingChats.length > 0 && <div style={{ maxHeight: 112, overflowY: 'auto' }}><RecentChats chats={waitingChats} now={now} onOpen={onOpen} /></div>} />,
         );
       }
       case 'costToday': {
@@ -254,9 +254,9 @@ export function Home(props: HomeProps) {
         const byModel = u?.byModel;
         const count = byModel ? Object.keys(byModel).length : 0;
         return wrap(
-          <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${RANGE_LABEL[r].toLowerCase()}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} basis={HOME_USAGE_BASIS}
+          <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${RANGE_LABEL[r].toLowerCase()}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} title={HOME_USAGE_BASIS}
             context={statusText && r === 'today' ? statusText : u ? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
-            extra={<div style={{ height: 64, overflowY: 'auto' }}>{byModel && <TokenBar byModel={byModel} />}</div>} />,
+            extra={byModel && count > 0 && <div style={{ maxHeight: 64, overflowY: 'auto' }}><TokenBar byModel={byModel} /></div>} />,
         );
       }
       case 'stats':
@@ -332,6 +332,16 @@ export function Home(props: HomeProps) {
 
   const picker = <LayoutPicker names={dash.layoutNames} active={dash.activeLayout} custom={dash.isCustom} editing={dash.editing}
     onPick={dash.applyLayout} onSaveAs={dash.saveAs} onDelete={dash.removeLayout} />;
+  const rangePicker = (
+    <label className="dg-layout">
+      <span className="dg-layout-label">Range</span>
+      <select className="hm-dash-range dg-layout-select" value={dash.commonRange ?? 'mixed'} onChange={(e) => dash.setAllRanges(e.target.value as UsageRange)}
+        title="Sets every widget's time range. Change one widget's range in Edit dashboard.">
+        {!dash.commonRange && <option value="mixed" disabled>Mixed</option>}
+        {(['today', 'days7', 'days30', 'days90', 'year'] as const).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
+      </select>
+    </label>
+  );
   const headerActions = dash.editing ? (
     <div className="hm-dash-actions">
       {picker}
@@ -340,8 +350,8 @@ export function Home(props: HomeProps) {
     </div>
   ) : (
     <div className="hm-dash-actions">
+      {rangePicker}
       {picker}
-      <ExportCsv usage={usage} />
       <button type="button" onClick={() => dash.setEditing(true)}>Edit dashboard</button>
     </div>
   );
