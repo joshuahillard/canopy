@@ -61,7 +61,12 @@ const TIME = /@@\{\d{1,2}:\d{2}\}/g;
 
 const dayNumber = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
 // A real calendar day. A token like @{2026-13-01} sets no due date; the card flags it with badDueDate.
-const realDay = (ymd: string) => new Date(dayNumber(ymd) * 86400000).toISOString().slice(0, 10) === ymd;
+const realDay = (ymd: string) => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  const t = new Date(0);
+  t.setUTCFullYear(y, m - 1, d); // unlike Date.UTC, keeps years 0 to 99
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+};
 const realDates = (text: string) => [...text.matchAll(DATE)].filter((m) => realDay(m[1]));
 
 export function parseCardMeta(text: string, today: string): CardMeta {
@@ -170,8 +175,15 @@ export function setCardDue(text: string, due: string | null): string {
     const [first, rest] = splitFirst(text.replace(/[ \t]*(@\{\d{4}-\d{2}-\d{2}\}|@@\{\d{1,2}:\d{2}\})/g, ''));
     return tidy(first) + rest;
   }
-  const old = realDates(text)[0]?.[0] ?? text.match(DATE)?.[0];
-  if (old) return text.replace(old, `@{${due}}`);
+  // The picked date takes the place of the due date, else of the first bad token; other bad tokens go.
+  const target = realDates(text)[0]?.[1] ?? badDueDate(text);
+  if (target) {
+    let used = false;
+    return text.replace(/([ \t]*)@\{(\d{4}-\d{2}-\d{2})\}/g, (all, space, ymd) => {
+      if (!used && ymd === target) { used = true; return `${space}@{${due}}`; }
+      return realDay(ymd) ? all : '';
+    });
+  }
   const [first, rest] = splitFirst(text);
   return tidy(`${first} @{${due}}`) + rest;
 }

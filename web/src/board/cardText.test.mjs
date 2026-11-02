@@ -139,8 +139,16 @@ test('a date token that is not a real day sets no due date, is flagged by badDue
   const both = 'x @{2026-13-01} @{2026-11-05}';
   assert.equal(parseCardMeta(both, '2026-11-02').due, '2026-11-05');
   assert.equal(badDueDate(both), null);
-  assert.equal(setCardDue(both, '2026-12-01'), 'x @{2026-13-01} @{2026-12-01}');
+  assert.equal(setCardDue(both, '2026-12-01'), 'x @{2026-12-01}');
   assert.equal(badDueDate('x @{2028-02-29}'), null);
   assert.equal(parseCardMeta('x @{2028-02-29}', '2026-11-02').due, '2028-02-29');
   assert.equal(badDueDate('no date'), null);
+});
+
+test('a picked date replaces the first bad token and drops the other bad ones; years 0 to 99 are real days', () => {
+  assert.equal(setCardDue('Call @{2026-13-01} @{2026-02-30}\nbody', '2026-12-01'), 'Call @{2026-12-01}\nbody');
+  assert.equal(setCardDue('Call @{2026-11-05} @{2026-02-30}', '2026-12-01'), 'Call @{2026-12-01}');
+  assert.equal(badDueDate('Old @{0099-01-01}'), null);
+  assert.equal(parseCardMeta('Old @{0099-01-01}', '2026-11-02').due, '0099-01-01');
+  assert.equal(badDueDate('Old @{0099-02-29}'), '0099-02-29');
 });
