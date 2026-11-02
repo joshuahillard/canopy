@@ -14,7 +14,7 @@ import { DashboardWidget } from './dashboard/DashboardWidget';
 import { useDashboardLayout } from './dashboard/useDashboardLayout';
 import { WIDGET_RANGES, type HomeRangeMetrics, type WidgetId } from './dashboard/types';
 import { dashCss } from './dashboard/dashCss';
-import { useBudget, useRepos, useUsage } from './dashboard/useUsage';
+import { useBudget, useRepos, useUsage, useUsageSettled } from './dashboard/useUsage';
 import { dailySeries, inRange, modelRows, periodChange, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
 import { modelLabel, Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
@@ -169,6 +169,8 @@ export function Home(props: HomeProps) {
   const minute = Math.floor(now / 60_000) * 60_000;
   const dash = useDashboardLayout();
   const usage = useUsage();
+  // Today's token split can come from metrics or the usage scan; it is drawn once both have answered, so the bar does not redraw a moment later.
+  const usageSettled = useUsageSettled();
   const repos = useRepos();
   const [budget, setBudget] = useBudget();
   const m = useSyncExternalStore(metricsStore.subscribe, metricsStore.getSnapshot);
@@ -298,7 +300,8 @@ export function Home(props: HomeProps) {
         return wrap(
           <Tile value={n == null ? DASH : fmtCost(n)} label={`Estimated cost, ${RANGE_LABEL[r].toLowerCase()}`} title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
             tone={warn ? 'waiting' : undefined}
-            extra={spark.length > 0 && <Sparkline values={spark} budget={budget} label={`Estimated cost, last ${spark.length} days`} />}
+            // Until usage loads, an empty block holds the sparkline's height so the context line below it does not move.
+            extra={spark.length > 0 ? <Sparkline values={spark} budget={budget} label={`Estimated cost, last ${spark.length} days`} /> : !usage && <span className="dg-spark" style={{ height: 36 }} aria-hidden />}
             context={statusText && r === 'today' ? statusText
               : n == null ? 'Reading usage history...'
               : warn ? `Over the ${fmtCost(budget!)} daily budget`
@@ -312,10 +315,11 @@ export function Home(props: HomeProps) {
         const val = u?.tokens ?? null;
         const byModel = u?.byModel;
         const count = byModel ? Object.keys(byModel).length : 0;
+        const hold = !u || (r === 'today' && (phase === 'loading' || !usageSettled));
         return wrap(
           <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${RANGE_LABEL[r].toLowerCase()}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} title={HOME_USAGE_BASIS}
             context={statusText && r === 'today' ? statusText : u ? change(r, 'tokens', val) ?? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
-            extra={byModel && count > 0 && <TokenBar byModel={byModel} />} />,
+            extra={hold ? <div style={{ height: 28 }} aria-hidden /> : byModel && count > 0 && <TokenBar byModel={byModel} />} />,
         );
       }
       case 'stats':

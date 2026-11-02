@@ -153,7 +153,7 @@ export function LiveStrip({ buckets }: { buckets: LiveBucket[] }) {
         })}
       </svg>
       {live && <span className="dg-live-dot" aria-hidden style={{ left: `${(lastX / W) * 100}%` }} />}
-      <div className="dg-live-labels" aria-hidden><span>{n} min ago</span><span>now</span></div>
+      <div className="dg-live-labels" aria-hidden><span>{`${n} min ago`}</span><span>now</span></div>
     </div>
   );
 }

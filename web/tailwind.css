@@ -132,3 +132,5 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   .hl-row { grid-template-columns: 12px minmax(0, 1fr); row-gap: 4px; }
   .hl-row > :nth-child(3) { grid-column: 2; justify-self: start; text-align: left; }
 }
+/* The model filter is as wide as its chosen option, so it does not widen when the model list loads. */
+.dg-controls select { field-sizing: content; }

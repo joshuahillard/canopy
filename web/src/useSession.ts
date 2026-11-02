@@ -466,3 +466,10 @@ export function useTitles(): Record<string, string> {
   const marks = useChatMarks();
   return useMemo(() => withMarkTitles(titles, marks), [titles, marks]);
 }
+
+const subscribeList = (listener: () => void) => {
+  const offSessions = liveSessionsStore.subscribe(listener), offTitles = titlesStore.subscribe(listener);
+  return () => { offSessions(); offTitles(); };
+};
+/** True once the first session list and titles requests have finished, so a chat list drawn from them does not reshuffle a moment later. */
+export const useListSettled = () => useSyncExternalStore(subscribeList, () => liveSessionsStore.settled() && titlesStore.settled());

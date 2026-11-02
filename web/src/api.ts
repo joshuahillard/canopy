@@ -162,6 +162,8 @@ interface PollStore<T> {
   getSnapshot: () => T | null;
   subscribe: (listener: () => void) => () => void;
   refresh: () => Promise<void>;
+  /** True once the first request has finished, with or without data. */
+  settled: () => boolean;
 }
 
 export interface EventCursor { since: string; offset: string }
@@ -199,9 +201,8 @@ export function sharedPollStore<T>(url: string, everyMs: number, load?: () => Pr
     if (pending) return pending;
     clearTimeout(timer);
     pending = (load ? load() : http('GET', key) as Promise<T>)
-      .then(next => { value = next; for (const listener of listeners) listener(); })
-      .catch(() => { /* Keep the last successful snapshot. */ })
-      .finally(() => { last = Date.now(); pending = null; schedule(); });
+      .then(next => { value = next; }, () => { /* Keep the last successful snapshot. */ })
+      .finally(() => { last = Date.now(); pending = null; for (const listener of listeners) listener(); schedule(); });
     return pending;
   };
   const visibility = () => {
@@ -214,6 +215,7 @@ export function sharedPollStore<T>(url: string, everyMs: number, load?: () => Pr
   const store: PollStore<T> = {
     getSnapshot: () => value,
     refresh,
+    settled: () => last > 0,
     subscribe(listener) {
       listeners.add(listener);
       if (listeners.size === 1) {
