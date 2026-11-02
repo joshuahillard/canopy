@@ -88,9 +88,17 @@ export function AddWidgetTray({ hidden, onAdd }: { hidden: DashboardItem[]; onAd
                         <Icon className="dt-card-icon" size={16} strokeWidth={1.75} aria-hidden />
                         <div className="dt-card-text">
                           <div className="dt-card-name" title={label}>{label}</div>
-                          <div className="dt-card-desc">{DESCRIPTIONS[i.id] ?? ''}</div>
+                          <div className="dt-card-desc" id={`dt-desc-${i.id}`}>{DESCRIPTIONS[i.id] ?? ''}</div>
                         </div>
-                        <button type="button" className="dt-card-add" onClick={() => onAdd(i.id)} aria-label={`Add ${label}`}>Add</button>
+                        <button type="button" className="dt-card-add" aria-label={`Add ${label}`} aria-describedby={`dt-desc-${i.id}`}
+                          onClick={(e) => {
+                            // The card disappears once added; keep focus in the gallery, or on Done when it empties.
+                            const all = Array.from(document.querySelectorAll<HTMLElement>('.dt-card-add'));
+                            const at = all.indexOf(e.currentTarget);
+                            const next = all[at + 1] ?? all[at - 1];
+                            onAdd(i.id);
+                            requestAnimationFrame(() => (next?.isConnected ? next : document.querySelector<HTMLElement>('.hm-dash-primary'))?.focus());
+                          }}>Add</button>
                       </div>
                     );
                   })}

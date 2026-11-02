@@ -56,13 +56,14 @@ function SavedSpark({ series, label }: { series: number[]; label: string }) {
   const H = 24, W = 100;
   if (!series.length) return null;
   const max = Math.max(...series, 0) || 1;
-  const gap = series.length > 40 ? 0.5 : 1;
-  const bw = W / series.length - gap;
+  // Bars stay inside their slot at any range, a year included.
+  const slot = W / series.length;
+  const bw = slot > 2 ? slot - 1 : slot * 0.7;
   return (
     <svg className="dt-cache-spark" role="img" aria-label={label} width="100%" height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
       {series.map((v, i) => {
         const h = v > 0 ? Math.max(1, (v / max) * H) : 1;
-        return <rect key={i} className={`dt-cache-bar${v > 0 ? '' : ' is-zero'}`} x={(i * W) / series.length} y={H - h} width={Math.max(0.5, bw)} height={h} />;
+        return <rect key={i} className={`dt-cache-bar${v > 0 ? '' : ' is-zero'}`} x={(i * W) / series.length} y={H - h} width={bw} height={h} />;
       })}
     </svg>
   );
