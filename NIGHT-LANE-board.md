@@ -56,3 +56,10 @@ Personas (Haiku, run on the B1 build): Obsidian user 5 mixed, keyboard and scree
 Reviews: Grok 4.7 4 findings, Codex Astra 4 findings (both found the merge base id mismatch, high). All fixed except Grok's duplicate list titles plus an Obsidian rename pairing the wrong list (medium, open).
 Open items for the next session: (1) 72 Tab stops before the board; the app needs a skip link in the shell (lead's file). (2) Columns past the right edge have no scroll cue at 1600 and 768. (3) Duplicate list title pairing in merge.ts. (4) Light theme not checked, app has none yet. (5) Persona complainers not yet rerun on the B2 build or on Settings vault and chat header in depth.
 READY d7b0257 Board merges Obsidian edits on save conflict, tags and due dates with tag filter, Escape cancels moves, per-card button names, e2e/board.spec.mjs 10 tests
+
+### Slice B3 plan (00:45)
+1. Card detail drawer (Linear style): click or Enter opens a side panel to edit title, description, tags, due date, list and done; linked chats, agents and notes listed with open actions; raw markdown toggle. Pure setters in cardText.ts keep Obsidian Kanban text round-trip safe.
+2. Archive in Obsidian Kanban format: Archive card and Archive done cards write to the `***` / `## Archive` section; an Archived panel restores cards. merge.ts carries archive edits through a save conflict.
+3. merge.ts: duplicate list titles pair correctly after an Obsidian rename (B2 open item 3). Columns get an edge scroll cue (B2 open item 2).
+4. Verify: tests, tsc, build, e2e/board.spec.mjs extended, screenshots at 1600, 1024, 768 on port 8791.
+5. Grok and Codex Astra review the slice diff; fix confirmed findings; READY line.
