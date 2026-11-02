@@ -117,7 +117,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
               <span><b>{fmt(sum)}</b> {metric === 'cost' ? 'estimated' : 'tokens'} in the past year</span>
               <span><b>{active}</b> active day{active === 1 ? '' : 's'}</span>
               {busiest && <span>Busiest <b>{prettyDay(busiest[0])}</b>, {fmt(busiest[1])}</span>}
-              <span>Streak <b>{run.current}</b> day{run.current === 1 ? '' : 's'}, longest <b>{run.longest}</b></span>
+              <span title="Consecutive days with any agent usage">Streak <b>{run.current}</b> day{run.current === 1 ? '' : 's'}, longest <b>{run.longest}</b></span>
             </span>
           } />
       )}
@@ -260,6 +260,7 @@ export function LiveStripWidget({ activity, now }: { activity: { t: number; byHo
   return (
     <Panel id="dg-live" title="Live activity, last 60 minutes" meta={events ? `${events} event${events === 1 ? '' : 's'}${quiet != null && quiet > 1 ? `, last ${quiet} min ago` : ', active now'}` : 'Quiet'}>
       <LiveStrip buckets={buckets} />
+      <p className="hm-context dg-basis">Each bar counts hook events in one minute: prompts, tool calls and replies, across your PCs.</p>
     </Panel>
   );
 }

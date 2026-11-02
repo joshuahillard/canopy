@@ -236,7 +236,7 @@ export function BlockGraph({
         </div>}
       </div>
       {tip && (
-        <div className="dg-tip" role="tooltip" style={{ left: tipLeft, top: tip.y }}>
+        <div className={`dg-tip${tip.y < 48 ? ' dg-tip-below' : ''}`} role="tooltip" style={{ left: tipLeft, top: tip.y < 48 ? tip.y + cell : tip.y }}>
           <b>{format(tipValue)}</b> <span className="dg-tip-date">{fmtDay(tip.day)}</span>
           {detail && <div className="dg-tip-detail">{detail(tip.day)}</div>}
         </div>

@@ -58,6 +58,7 @@ export function TopChatsWidget({ usage, now, range, resolve, onOpen }: {
 export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | null; now: number; budget: number | null }) {
   const m = useMemo(() => monthToDate(usage?.days ?? [], now), [usage, now]);
   const month = new Date(now).toLocaleDateString([], { month: 'long' });
+  const overDays = budget ? m.series.filter((v) => v > budget).length : 0;
   return (
     <Panel id="dm-month" title={`${month} so far`} scanning={Boolean(usage?.scanning && usage.days.length)} meta={budget ? `Budget ${fmtCost(budget * m.daysInMonth)} (${fmtCost(budget)} a day)` : 'Set a daily budget on the cost chart'}>
       {usage && !(usage.scanning && !usage.days.length) ? (
@@ -66,6 +67,7 @@ export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | nul
           <div className="hm-stats dm-month-stats">
             <span><b>{fmtCost(m.dailyAverage)}</b> a day, last 30 days</span>
             <span><b>{fmtCost(m.lastMonth)}</b> last month</span>
+            {budget != null && <span style={{ color: overDays ? 'var(--waiting)' : undefined }}><b style={{ color: 'inherit' }}>{overDays}</b> day{overDays === 1 ? '' : 's'} over the daily budget</span>}
           </div>
           <p className="hm-context dg-basis">The projection adds the rest of the month at your 30-day daily average.</p>
         </>

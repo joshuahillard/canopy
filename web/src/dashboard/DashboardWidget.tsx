@@ -89,16 +89,6 @@ export function DashboardWidget({
                 {SIZE_LABEL[s][0]}
               </button>
             ))}
-            {canRange && (
-              <select
-                className="hm-dash-range"
-                aria-label={`${label} time range`}
-                value={item.range ?? 'today'}
-                onChange={(e) => onRange(e.target.value as TileTimeRange)}
-              >
-                {(WIDGET_RANGES[item.id] ?? []).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
-              </select>
-            )}
           </div>
           <button type="button" className="hm-dash-remove" aria-label={`Remove ${label} from dashboard`} onClick={(e) => {
             const handles = Array.from(document.querySelectorAll<HTMLElement>('.hm-dash-handle'));
@@ -112,7 +102,7 @@ export function DashboardWidget({
           </button>
         </div>
       )}
-      <RangeSlot.Provider value={canRange && !editing ? (
+      <RangeSlot.Provider value={canRange ? (
         <select
           className="hm-dash-range dg-range"
           aria-label={`${label} time range`}

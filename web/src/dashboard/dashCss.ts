@@ -22,6 +22,8 @@ export const dashCss = `
   padding: 5px 8px; font-size: 11px; line-height: 15px; color: var(--text); white-space: nowrap; max-width: 260px;
 }
 .dg-tip b { font-weight: 500; }
+.dg-tip.dg-tip-below { transform: translate(-50%, 8px); }
+.dg-bg-svg:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 4px; }
 .dg-tip-date { color: var(--text-2); }
 .dg-tip-detail { color: var(--text-2); margin-top: 2px; white-space: normal; }
 @supports not (backdrop-filter: blur(1px)) { .dg-tip { background: var(--raised); } }
