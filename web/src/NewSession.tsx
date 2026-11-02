@@ -10,6 +10,7 @@ import type { PermissionMode } from './api';
 import { readSettings } from './Settings';
 import { useLiveSessions } from './useSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
+import { hostLabel, hostNames, localHost, useMachines } from './machines';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
@@ -27,13 +28,7 @@ export function SessionPickers({ model, mode, disabled, lockEngine, onModel, onM
   </div>;
 }
 
-const HOSTS = ['MAIN-PC', 'STREAM-PC'] as const;
-export type NewChatHost = (typeof HOSTS)[number];
-const STREAM_NOTE = "Stream-PC chats can't be started from Canopy yet.";
-const hostMenuEntries: MenuEntry[] = [
-  { value: 'MAIN-PC', label: 'Main-PC' },
-  { value: 'STREAM-PC', label: 'Stream-PC', disabled: true, secondary: STREAM_NOTE },
-];
+const remoteNote = (host: string) => `${hostLabel(host)} chats can't be started from Canopy yet.`;
 const load = (key: string): string => {
   try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
 };
@@ -44,7 +39,7 @@ const base = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() 
 
 export interface NewChatPageProps {
   initialCwd?: string;
-  initialHost?: NewChatHost;
+  initialHost?: string;
   onStarted: (key: string) => void;
   onCancel: () => void;
   /** Supply the shell snapshot to include observed projects and branch names. */
@@ -63,13 +58,14 @@ export function listenForNewChat(onNewChat: (detail: NewChatRequest) => void): (
   return () => window.removeEventListener('canopy:new-chat', listener);
 }
 
-export function NewChatPage({ initialCwd, initialHost = 'MAIN-PC', onStarted, onCancel, state }: NewChatPageProps) {
+export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, state }: NewChatPageProps) {
   const projectsId = useId();
   const { sessions } = useLiveSessions();
-  const streamFilter = initialHost === 'STREAM-PC';
-  const runHost: NewChatHost = 'MAIN-PC';
+  useMachines();
+  // Chats only start on the local machine; other machines are listed but disabled.
+  const host = localHost();
+  const hostMenuEntries: MenuEntry[] = hostNames().map(h => h === host ? { value: h, label: hostLabel(h) } : { value: h, label: hostLabel(h), disabled: true, secondary: remoteNote(h) });
   const [defaults] = useState(() => readSettings().sessions);
-  const [host, setHost] = useState<NewChatHost>(runHost);
   const [cwd, setCwd] = useState(() => initialCwd ?? (defaults.cwd || load('aw.newSession.cwd')));
   const [model, setModel] = useState(() => [defaults.model, load('aw.newSession.model')].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
   const [mode, setMode] = useState<PermissionMode>(() => ([defaults.permissionMode, load('aw.newSession.mode')].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
@@ -80,11 +76,10 @@ export function NewChatPage({ initialCwd, initialHost = 'MAIN-PC', onStarted, on
   const starting = useRef(false);
   const [error, setError] = useState('');
   useEffect(() => { if (initialCwd !== undefined) setCwd(initialCwd); }, [initialCwd]);
-  useEffect(() => { setHost(runHost); }, [initialHost]);
   const observed = useMemo(() => Object.values(state?.sessions ?? {}).sort((a, b) => b.last_seen.localeCompare(a.last_seen)), [state]);
   const cwds = useMemo(() => [...new Set([...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!))], [observed, sessions, host]);
   const branch = observed.find(s => s.host === host && s.cwd === cwd.trim())?.git_branch;
-  const canStart = host === 'MAIN-PC' && cwd.trim() !== '' && prompt.trim() !== '' && !busy;
+  const canStart = cwd.trim() !== '' && prompt.trim() !== '' && !busy;
   const start = async () => {
     if (!canStart || starting.current) return;
     starting.current = true;
@@ -100,14 +95,13 @@ export function NewChatPage({ initialCwd, initialHost = 'MAIN-PC', onStarted, on
     finally { starting.current = false; setBusy(false); }
   };
 
-  const hostLabel = 'Main-PC';
   return <section aria-label="New chat" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } }}
     className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-surface px-4 sm:px-8">
     <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 flex h-40 items-center justify-around overflow-hidden text-done opacity-[0.06]">
       {[28, 40, 32, 44, 30, 36, 26].map((size, i) => <Leaf key={i} size={size} strokeWidth={1} style={{ transform: `rotate(${i % 2 ? 35 : -25}deg)` }} />)}
     </div>
     <div className="mx-auto w-full max-w-[880px] pb-16 pt-[34vh]">
-      <h1 className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel}?</h1>
+      <h1 className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel(host)}?</h1>
       <form onSubmit={e => { e.preventDefault(); void start(); }} className="relative rounded-[12px] border border-border bg-raised px-3 pb-2.5 pt-2 transition-colors focus-within:border-[var(--accent-text)]">
         {slash.menu}
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
@@ -126,10 +120,10 @@ export function NewChatPage({ initialCwd, initialHost = 'MAIN-PC', onStarted, on
           className="my-2 block max-h-64 min-h-12 w-full resize-none border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
           <Menu label="Machine" title="Which PC runs this chat" disabled={busy} value={host} entries={hostMenuEntries}
-            onSelect={(v) => { if (v === 'MAIN-PC') setHost('MAIN-PC'); }}
+            onSelect={() => {}}
             trigger={(
               <span className="flex min-h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border px-2.5 text-[13px] text-text hover:bg-hover">
-                <Monitor size={13} aria-hidden className="text-text-3" />{hostLabel}
+                <Monitor size={13} aria-hidden className="text-text-3" />{hostLabel(host)}
               </span>
             )} />
           <SessionPickers model={model} mode={mode} disabled={busy} onModel={setModel} onMode={setMode} />
@@ -142,7 +136,7 @@ export function NewChatPage({ initialCwd, initialHost = 'MAIN-PC', onStarted, on
       </form>
       {slash.dialog}
       {mode === 'bypassPermissions' && <p className="mt-2 px-1 text-[12px] text-amber">Full access: the agent can run any command and edit any file in this folder without asking.</p>}
-      {streamFilter && <p className="mt-2 px-1 text-[12px] text-text-2">{STREAM_NOTE}</p>}
+      {initialHost && initialHost !== host && <p className="mt-2 px-1 text-[12px] text-text-2">{remoteNote(initialHost)}</p>}
       {error && <p role="alert" className="mt-2 px-1 text-[13px] text-stale">{error}</p>}
     </div>
   </section>;

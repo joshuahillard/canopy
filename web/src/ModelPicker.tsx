@@ -9,6 +9,7 @@ import { leafIn, useReducedMotionLive } from './ui/motion';
 import { MODELS, engineColor, engineOf, modelInfo } from './models';
 import type { Engine } from './models';
 import { BrandLogo, logoFor } from './logos';
+import { hostLabel } from './machines';
 
 type PickerEngine = Engine | 'grok';
 export interface FoundModel { id: string; label: string; blurb?: string; hosts: string[]; recommended: boolean }
@@ -22,7 +23,6 @@ const META: Record<PickerEngine, { label: string; color: string; runnable: boole
   grok: { label: 'Grok', color: '#8b8bf5', runnable: false },
 };
 const ORDER: PickerEngine[] = ['claude', 'codex', 'cursor', 'grok'];
-const shortHost = (h: string) => (h === 'STREAM-PC' ? 'Stream' : h === 'MAIN-PC' ? 'Main' : h);
 
 export function mergeEngines(data: EnginesResponse | null): FoundEngine[] {
   const byEngine = new Map<PickerEngine, FoundEngine>();
@@ -152,7 +152,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
           <span className="block truncate text-[13.5px] font-medium text-text">{m.label}</span>
           {m.blurb && <span className="block truncate text-[12px] text-text-3">{m.blurb}</span>}
         </span>
-        {m.hosts.length > 0 && m.hosts.length < 2 && <span className="mt-0.5 shrink-0 rounded-full border border-border px-1.5 text-[11px] text-text-3">{shortHost(m.hosts[0])} only</span>}
+        {m.hosts.length > 0 && m.hosts.length < 2 && <span className="mt-0.5 shrink-0 rounded-full border border-border px-1.5 text-[11px] text-text-3">{hostLabel(m.hosts[0])} only</span>}
         {selected && <Check size={16} className="mt-0.5 shrink-0 text-[var(--accent-text)]" aria-label="Selected" />}
       </button>
     );
@@ -229,7 +229,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
               </div>
               {engine && Object.keys(engine.versions).length > 0 && (
                 <div className="border-t border-border px-3 py-2 text-[11px] text-text-3">
-                  {Object.entries(engine.versions).map(([h, v]) => `${shortHost(h)}: ${v}`).join('   ')}
+                  {Object.entries(engine.versions).map(([h, v]) => `${hostLabel(h)}: ${v}`).join('   ')}
                 </div>
               )}
             </motion.div>

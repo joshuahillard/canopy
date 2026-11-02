@@ -24,15 +24,14 @@ import { toolCss } from './dashboard/toolCss';
 import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
+import { hostColor, hostNames, useMachines } from './machines';
 
 const P_KEYS = ['pulls'];
-const HOSTS = ['MAIN-PC', 'STREAM-PC'] as const;
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const total = (b: { byHost: Record<string, number> }) => sum(Object.values(b.byHost ?? {}));
 const DASH = '-';
-const ActivityChart = memo(HostActivityChart, (prev, next) => prev.data.length === next.data.length
-  && prev.data.every((bucket, i) => bucket.t === next.data[i].t
-    && bucket['MAIN-PC'] === next.data[i]['MAIN-PC'] && bucket['STREAM-PC'] === next.data[i]['STREAM-PC']));
+const ActivityChart = memo(HostActivityChart, (prev, next) => prev.hosts === next.hosts && prev.data.length === next.data.length
+  && prev.data.every((bucket, i) => bucket.t === next.data[i].t && prev.hosts.every(h => bucket[h] === next.data[i][h])));
 
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const numeric = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -82,11 +81,11 @@ export type HomeProps = {
   rangeMetrics?: HomeRangeMetrics;
 };
 
-/** "2 agents working on MAIN-PC. Nothing is waiting on you." */
+/** "2 agents working on one PC. Nothing is waiting on you." */
 function situation(m: Metrics | null, hosts: string[], working: number): string {
   if (!m) return 'Waiting for the first metrics.';
   const n = working;
-  const where = hosts.length === 2 ? 'both PCs' : hosts[0] ?? '';
+  const where = hosts.length > 2 ? `${hosts.length} PCs` : hosts.length === 2 ? 'both PCs' : hosts[0] ?? '';
   const first = n === 0 ? 'No agents working.' : `${n} agent${n === 1 ? '' : 's'} working${where ? ` on ${where}` : ''}.`;
   const w = m.waitingOnYou;
   const second = w === 0 ? 'Nothing is waiting on you.' : `${w} chat${w === 1 ? ' is' : 's are'} waiting on you.`;
@@ -149,9 +148,11 @@ export function Home(props: HomeProps) {
   const reply = m && m.medianFirstReplyMs > 0 ? m.medianFirstReplyMs : null;
 
   const act = m?.activity;
+  useMachines();
+  const hosts = hostNames();
   const data: HomeBucket[] = useMemo(
-    () => (act ?? []).map((b) => ({ t: b.t, 'MAIN-PC': b.byHost?.['MAIN-PC'] ?? 0, 'STREAM-PC': b.byHost?.['STREAM-PC'] ?? 0 })), [act]);
-  const online = HOSTS.filter((h) => data.slice(-15).some((b) => b[h] > 0));
+    () => (act ?? []).map((b) => Object.assign({ t: b.t }, ...hosts.map(h => ({ [h]: b.byHost?.[h] ?? 0 })))), [act, hosts]);
+  const online = hosts.filter((h) => data.slice(-15).some((b) => b[h] > 0));
   const last = sum((act ?? []).slice(-60).map(total)), prev = sum((act ?? []).slice(-120, -60).map(total));
   const agentTrend = !act || act.length === 0 ? 'No data yet' : last > prev * 1.2 ? 'Busier than last hour' : last < prev * 0.8 ? 'Quieter than last hour' : 'Steady this hour';
 
@@ -272,10 +273,10 @@ export function Home(props: HomeProps) {
         return wrap(
           <Section id="hm-act" title="Activity, last 2 hours" meta={
             <span className="hm-legend">
-              {HOSTS.map(host => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${host === 'MAIN-PC' ? 'solid var(--main)' : 'dashed var(--stream)'}` }} />{host} ({host === 'MAIN-PC' ? 'solid' : 'dashed'}){statusText || data.some(b => b[host] > 0) ? '' : ': No activity'}</span>)}
+              {hosts.map((host, i) => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${i ? 'dashed' : 'solid'} ${hostColor(host)}` }} />{host} ({i ? 'dashed' : 'solid'}){statusText || data.some(b => b[host] > 0) ? '' : ': No activity'}</span>)}
             </span>
           }>
-            {data.length ? <ActivityChart data={data} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
+            {data.length ? <ActivityChart data={data} hosts={hosts} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
           </Section>,
         );
       case 'recent':

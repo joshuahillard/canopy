@@ -1,26 +1,8 @@
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import type { HookEvent } from './shared';
+import { hostColor } from './machines';
 
-type Range = [number, number];
 type Ev = Pick<HookEvent, 'ts' | 'host' | 'event' | 'tool_name'>;
-
-export interface Bucket { t: number; 'MAIN-PC': number; 'STREAM-PC': number }
-
-/** Counts events per host over the last `minutes` minutes ending at range[1], in buckets of `bucketMinutes`. */
-export function bucketEvents(events: Ev[] | null, range: Range, minutes: number, bucketMinutes = 1): Bucket[] {
-  const size = bucketMinutes * 60_000;
-  const n = Math.max(1, Math.ceil(minutes / bucketMinutes));
-  const end = range[1];
-  const start = end - n * size;
-  const out: Bucket[] = Array.from({ length: n }, (_, i) => ({ t: start + i * size, 'MAIN-PC': 0, 'STREAM-PC': 0 }));
-  for (const e of events ?? []) {
-    const ms = Date.parse(e.ts);
-    if (!(ms >= start && ms < end)) continue;
-    const b = out[Math.floor((ms - start) / size)];
-    if (e.host === 'MAIN-PC' || e.host === 'STREAM-PC') b[e.host] += 1;
-  }
-  return out;
-}
 
 function Empty({ height }: { height?: number }) {
   return (
@@ -42,30 +24,6 @@ const TOOLTIP = {
 };
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-
-export function ActivityChart({ events, range, height = 120 }: { events: Ev[] | null; range: Range; height?: number }) {
-  if (!events || events.length === 0) return <Empty height={height} />;
-  const data = bucketEvents(events, range, 60);
-  return (
-    <ResponsiveContainer width="100%" height={height}>
-      <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -20 }}>
-        <CartesianGrid vertical={false} stroke="var(--color-border)" />
-        <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} tickFormatter={hhmm}
-          tick={TICK} axisLine={false} tickLine={false} minTickGap={40} />
-        <YAxis allowDecimals={false} tick={TICK} axisLine={false} tickLine={false} />
-        <Tooltip
-          labelFormatter={(v) => hhmm(Number(v))}
-          contentStyle={TOOLTIP}
-          labelStyle={{ color: 'var(--color-text-2)', fontSize: 11 }}
-          itemStyle={{ color: 'var(--color-text)', padding: 0 }}
-          cursor={{ stroke: 'rgba(255,255,255,0.04)', fill: 'rgba(255,255,255,0.04)' }}
-        />
-        <Area type="monotone" dataKey="MAIN-PC" stroke="var(--accent-text)" strokeWidth={1.5} fill="var(--accent-text)" fillOpacity={0.25} isAnimationActive={false} />
-        <Area type="monotone" dataKey="STREAM-PC" stroke="var(--text-3)" strokeDasharray="5 4" strokeWidth={1} fill="var(--text-3)" fillOpacity={0.05} isAnimationActive={false} />
-      </AreaChart>
-    </ResponsiveContainer>
-  );
-}
 
 export function Sparkline({ values, color, width = 80, height = 24 }: { values: number[]; color: string; width?: number; height?: number }) {
   if (values.length < 2) return <svg width={width} height={height} aria-hidden />;
@@ -104,19 +62,20 @@ export function ToolMix({ events, limit = 6 }: { events: Ev[] | null; limit?: nu
   );
 }
 
-export interface HomeBucket { t: number; 'MAIN-PC': number; 'STREAM-PC': number }
+/** One minute of Home activity: `t` plus an event count per configured host name. */
+export type HomeBucket = { t: number } & Record<string, number>;
 
 /** Sums one-minute buckets into `size`-minute buckets. */
-function rebucket(data: HomeBucket[], size: number): HomeBucket[] {
+function rebucket(data: HomeBucket[], hosts: string[], size: number): HomeBucket[] {
   const out: HomeBucket[] = [];
   for (let i = 0; i < data.length; i += size) {
     const g = data.slice(i, i + size);
-    out.push({ t: g[0].t, 'MAIN-PC': g.reduce((a, x) => a + x['MAIN-PC'], 0), 'STREAM-PC': g.reduce((a, x) => a + x['STREAM-PC'], 0) });
+    out.push(Object.assign({ t: g[0].t }, ...hosts.map(h => ({ [h]: g.reduce((a, x) => a + x[h], 0) }))));
   }
   return out;
 }
 
-/** Two-host area chart for Home. 5-minute buckets, soft monotone curves, quiet axes, no animation on updates. */
+/** Per-host area chart for Home, local machine solid and the rest dashed. 5-minute buckets, soft monotone curves, quiet axes, no animation on updates. */
 /** Tail for Home activity legend: distinguishes probe failure, idle host, and no probe data. */
 export function activityLegendSuffix(probe: { ok: boolean } | undefined, eventSum: number): string {
   if (!probe) return ': No data';
@@ -125,10 +84,10 @@ export function activityLegendSuffix(probe: { ok: boolean } | undefined, eventSu
   return ': Idle';
 }
 
-export function HostActivityChart({ data, height = 160 }: { data: HomeBucket[]; height?: number }) {
-  const d = rebucket(data, 5);
-  const sum = (h: 'MAIN-PC' | 'STREAM-PC') => data.reduce((a, x) => a + x[h], 0);
-  const label = `Activity, last 2 hours: MAIN-PC ${sum('MAIN-PC')} events, STREAM-PC ${sum('STREAM-PC')}`;
+export function HostActivityChart({ data, hosts, height = 160 }: { data: HomeBucket[]; hosts: string[]; height?: number }) {
+  const d = rebucket(data, hosts, 5);
+  const sum = (h: string) => data.reduce((a, x) => a + x[h], 0);
+  const label = `Activity, last 2 hours: ${hosts.map(h => `${h} ${sum(h)} events`).join(', ')}`;
   const step = 30 * 60_000;
   const ticks: number[] = [];
   if (d.length) for (let t = Math.ceil(d[0].t / step) * step; t <= d[d.length - 1].t; t += step) ticks.push(t);
@@ -137,8 +96,7 @@ export function HostActivityChart({ data, height = 160 }: { data: HomeBucket[]; 
       <ResponsiveContainer width="100%" height={height}>
         <AreaChart data={d} accessibilityLayer={false} tabIndex={-1} margin={{ top: 20, right: 4, bottom: 0, left: -4 }}>
           <defs>
-            <linearGradient id="hmMain" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--main)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--main)" stopOpacity={0} /></linearGradient>
-            <linearGradient id="hmStream" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="var(--stream)" stopOpacity={0.22} /><stop offset="100%" stopColor="var(--stream)" stopOpacity={0} /></linearGradient>
+            {hosts.map((h, i) => <linearGradient key={h} id={`hm${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={hostColor(h)} stopOpacity={0.22} /><stop offset="100%" stopColor={hostColor(h)} stopOpacity={0} /></linearGradient>)}
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
           <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={hhmm} tick={TICK} axisLine={false} tickLine={false} />
@@ -146,8 +104,7 @@ export function HostActivityChart({ data, height = 160 }: { data: HomeBucket[]; 
             label={{ value: 'events per 5 min', position: 'insideTopLeft', offset: -16, dx: 28, ...TICK }} />
           <Tooltip labelFormatter={(v) => hhmm(Number(v))} contentStyle={TOOLTIP} labelStyle={{ color: 'var(--text-2)', fontSize: 11 }}
             itemStyle={{ color: 'var(--text)', padding: 0 }} cursor={{ stroke: 'var(--border)' }} />
-          {sum('MAIN-PC') > 0 && <Area type="monotone" dataKey="MAIN-PC" stroke="var(--main)" strokeWidth={1.5} fill="url(#hmMain)" isAnimationActive={false} />}
-          {sum('STREAM-PC') > 0 && <Area type="monotone" dataKey="STREAM-PC" stroke="var(--stream)" strokeDasharray="5 4" strokeWidth={1.5} fill="url(#hmStream)" isAnimationActive={false} />}
+          {hosts.map((h, i) => sum(h) > 0 && <Area key={h} type="monotone" dataKey={h} stroke={hostColor(h)} strokeDasharray={i ? '5 4' : undefined} strokeWidth={1.5} fill={`url(#hm${i})`} isAnimationActive={false} />)}
         </AreaChart>
       </ResponsiveContainer>
     </div>

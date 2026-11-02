@@ -31,6 +31,7 @@ import { FilesPanel } from './qol/FilesPanel';
 import { FindBar } from './qol/FindBar';
 import { stepTurn } from './qol/turns';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
+import { hostColor, localHost } from './machines';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -442,7 +443,7 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
-      <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: host === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)' }} />{host}</span>
+      <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: hostColor(host) }} />{host}</span>
       {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
       {loading ? <span role="status">Loading history…</span> : <><span>ran {shortAge(elapsed)}</span><span>last active {shortAge(lastActive)} ago</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
       <span title={cost === null || !estimated ? undefined : ESTIMATED_COST_BASIS}>{cost === null ? 'Cost unavailable' : `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>
@@ -591,9 +592,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh}
+    <Header title={title} host={info?.host ?? session?.host ?? localHost()} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh}
       onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
-      exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? 'MAIN-PC', cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
+      exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}
       extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /><ChatBoardButton sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
@@ -629,7 +630,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     </div>
     </div>
     {away && <div className="flex shrink-0 justify-end border-t border-border px-6 py-2"><Button icon={ArrowDown} onClick={jump}>Jump to latest</Button></div>}
-    <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? 'MAIN-PC'} sessionId={session?.session_id} title={title} />
+    <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? localHost()} sessionId={session?.session_id} title={title} />
     <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} />
   </section>;
 }
