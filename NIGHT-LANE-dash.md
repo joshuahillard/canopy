@@ -76,3 +76,8 @@ Slice 8: Tall option for list widgets (top chats, folders, tools, repos, recent 
 Tests: server 169/169, web 81/81, e2e dashboard 8/8, tsc and build clean.
 Reviews: Grok s6-7 (4 found, 4 fixed), Codex s8 (2 found, 2 fixed), Grok s8 (4 found, 3 fixed; gray hosts before the machine config loads left as the lead's tested default in machines.ts).
 READY 398b56e Dashboard slice 8: Tall widgets, loading skeletons, review fixes, e2e/dashboard.spec.mjs
+
+### Release checks on the dashboard (02:10)
+- axe-core on Home and edit mode: 0 violations after fixes in 433000e; e2e/dashboard.spec.mjs now asserts zero serious or critical.
+- Cold load on Slow 4G (150 ms, 1.6 Mbps) against 8792: usage graph visible after 5.0 s; Home chunk 491 KB, 145 KB gzipped (mostly recharts), static files gzipped with immutable caching; no console errors.
+- Idle 30 s on Home: main thread TaskDuration about 3.2 s, JS self time about 0.4 s per 15 s, dashboard code a few tens of ms; the rest is style, layout and paint across the app (not traced further). JS heap about 40 MB.
