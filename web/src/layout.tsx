@@ -7,7 +7,7 @@ import { IconButton } from './ui';
 
 export interface Layout { nav: number; list: number; panel: number; navOpen: boolean; listOpen: boolean }
 export const LIMITS = { nav: [180, 340], list: [240, 520], panel: [320, 720] } as const;
-const DEFAULT: Layout = { nav: 232, list: 312, panel: 400, navOpen: true, listOpen: true };
+const DEFAULT: Layout = { nav: 216, list: 300, panel: 400, navOpen: true, listOpen: true };
 const KEY = 'canopy.layout';
 const clamp = (k: keyof typeof LIMITS, v: number) => Math.round(Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)));
 

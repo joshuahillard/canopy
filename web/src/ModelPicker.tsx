@@ -146,9 +146,9 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
         onClick={() => pick(m)}
         className={`flex w-full items-start gap-3 rounded-[var(--radius-s)] px-3 py-2 text-left ${i === active ? 'bg-hover' : ''} ${engine?.runnable ? '' : 'cursor-default opacity-60'}`}
       >
-        <BrandLogo kind={logoFor(m.id, engine?.id)} size={16} className="mt-0.5" />
+        <BrandLogo kind={logoFor(m.id, engine?.id)} size={14} className="mt-0.5" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[14px] font-medium text-text">{m.label}</span>
+          <span className="block truncate text-[13.5px] font-medium text-text">{m.label}</span>
           {m.blurb && <span className="block truncate text-[12px] text-text-3">{m.blurb}</span>}
         </span>
         {m.hosts.length > 0 && m.hosts.length < 2 && <span className="mt-0.5 shrink-0 rounded-full border border-border px-1.5 text-[11px] text-text-3">{shortHost(m.hosts[0])} only</span>}
@@ -170,7 +170,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
         onClick={() => { setTab(current); setOpen((o) => !o); }}
         className="flex min-h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[13px] text-text hover:bg-hover disabled:opacity-50"
       >
-        <BrandLogo kind={logoFor(value)} size={14} />
+        <BrandLogo kind={logoFor(value)} size={12} />
         <span>{label}</span>
         <ChevronDown size={14} className="text-text-3" aria-hidden />
       </button>
@@ -199,7 +199,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
                     onClick={() => setTab(e.id)}
                     className={`flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-s)] px-2 py-1.5 text-[13px] ${e.id === engine?.id ? 'bg-hover text-text' : 'text-text-2 hover:text-text'}`}
                   >
-                    <BrandLogo kind={e.id === 'codex' ? 'codex' : logoFor(null, e.id)} size={14} />
+                    <BrandLogo kind={e.id === 'codex' ? 'codex' : logoFor(null, e.id)} size={12} />
                     {e.label}
                     <span className="text-[11px] text-text-3 tabular-nums">{e.models.length}</span>
                   </button>

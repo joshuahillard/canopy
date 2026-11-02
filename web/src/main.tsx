@@ -205,7 +205,7 @@ function App() {
       <div className="aw-center">
         <ReopenRail layout={layout} onChange={setLayout} />
         <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
-          onActivate={(key) => (key === 'home' ? goHome() : openChat(key))}
+          onActivate={openChat}
           onClose={closeTab} onReorder={setTabKeys} onNewChat={newChat} />
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
           {home ? (

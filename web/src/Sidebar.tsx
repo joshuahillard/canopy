@@ -89,7 +89,7 @@ export function modelLabel(model: string | null): string {
 }
 
 function ModelLogo({ model }: { model: string | null }) {
-  return <BrandLogo kind={logoFor(model)} size={13} />;
+  return <BrandLogo kind={logoFor(model)} size={12} />;
 }
 
 interface Project { id: string; name: string; host?: string; match?: string }
@@ -113,7 +113,7 @@ const inProject = (r: Row, p: Project) =>
   p.host ? r.host === p.host : `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
 
 const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
-const navCls = 'flex h-8 w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
+const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
 const hostColor = (h: string) => (h === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)');
 
 function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
@@ -439,20 +439,20 @@ export function Sidebar(p: {
             onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
             aria-current={active ? 'true' : undefined}
             onClick={() => p.onOpen(r.key)}
-            className={`flex w-full flex-col gap-1.5 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
+            className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
           >
-            <span className="flex items-center gap-1.5 text-[12px] text-text-3">
+            <span className="flex items-center gap-1.5 text-[11.5px] text-text-3">
               <ModelLogo model={r.model} />
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className={`ml-auto flex shrink-0 items-center gap-1 tabular-nums ${r.live ? 'group-hover:invisible group-focus-within:invisible' : ''}`}>
                 {isWorking ? (
-                  <span className="flex items-center gap-1" style={{ color: 'var(--accent-text)' }}>
-                    <CanopyMark size={13} blooming />
+                  <span className="flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--accent-text)' }}>
+                    <CanopyMark size={12} blooming />
                     Working
                   </span>
                 ) : r.status === 'waiting' ? (
-                  <span className="flex items-center gap-1" style={{ color: 'var(--waiting)' }}>
-                    <Hand size={13} aria-hidden />
+                  <span className="flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--waiting)' }}>
+                    <Hand size={12} aria-hidden />
                     Waiting on you
                   </span>
                 ) : (
@@ -460,8 +460,8 @@ export function Sidebar(p: {
                 )}
               </span>
             </span>
-            <span className={`line-clamp-2 text-[14px] font-semibold leading-snug ${active || isWorking ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
-            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
+            <span className={`line-clamp-2 text-[13.5px] font-medium leading-snug ${active || isWorking ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
+            <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
               <span className="truncate">{r.branch ? `${r.project}/${r.branch}` : r.project}</span>
               <span className="ml-auto size-1.5 shrink-0 rounded-full" style={{ background: hostColor(r.host) }} title={r.host} aria-label={r.host} role="img" />
@@ -508,7 +508,7 @@ export function Sidebar(p: {
   return (
     <>
       <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className="aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
-        <div className="flex items-center justify-between p-4 pb-3 pr-2">
+        <div className="aw-nav-head">
           <CanopyWordmark blooming={working.length > 0} />
           {p.onCollapseNav && <IconButton icon={PanelLeftClose} label="Hide menu" onClick={p.onCollapseNav} />}
         </div>
@@ -535,7 +535,7 @@ export function Sidebar(p: {
         </div>
 
         <div className="mt-4 flex items-center justify-between px-5 pb-1">
-          <span className="text-[11px] font-medium text-text-3">Projects</span>
+          <span className="text-[11px] text-text-3">Projects</span>
           <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3">
@@ -583,7 +583,7 @@ export function Sidebar(p: {
               exit={{ opacity: 0, y: 8 }}
               className="mx-3 mb-2 rounded-[var(--radius-m)] border border-border bg-[var(--raised)] p-1.5"
             >
-              <div className="flex items-center gap-2 px-2 py-1 text-[12px] text-text-2">
+              <div className="flex items-center gap-2 px-2 py-1 text-[11.5px] text-text-2">
                 <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
                 Working
                 <span className="ml-auto tabular-nums text-text-3">{working.length}</span>
@@ -595,8 +595,8 @@ export function Sidebar(p: {
                   onClick={() => p.onOpen(r.key)}
                   className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
                 >
-                  <span className="flex items-center gap-1.5 text-[13px] font-medium text-text">
-                    <CanopyMark size={14} blooming />
+                  <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-text">
+                    <CanopyMark size={12} blooming />
                     <span className="min-w-0 flex-1 truncate">{r.title}</span>
                   </span>
                   {r.tool && <span className="truncate pl-5 font-mono text-[11px] text-text-3">{r.tool.summary || r.tool.name}</span>}
@@ -621,9 +621,9 @@ export function Sidebar(p: {
       </nav>
 
       <section ref={listRef} aria-label="Chats" inert={p.listOpen === false} onKeyDown={arrowNav(listRef)} className="aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
-        <div className="flex h-14 items-center justify-between px-4">
+        <div className="aw-list-head">
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
-          <span className="flex items-center">
+          <span className="aw-list-head-actions">
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
             {p.onCollapseList && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
@@ -707,7 +707,7 @@ export function Sidebar(p: {
             );
           })}
           {folderEdit === 'new' && <div className={navCls}>{folderInput()}</div>}
-          <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-1">
+          <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-0.5">
             <AnimatePresence initial={false}>
               {loose.map(tile)}
             </AnimatePresence>

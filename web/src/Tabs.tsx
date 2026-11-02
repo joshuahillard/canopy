@@ -49,32 +49,36 @@ export function Tabs(p: {
 
   const variants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
 
-  const allIds = useMemo(() => ['home', ...p.tabKeys], [p.tabKeys]);
+  const chatActive = p.active !== 'home';
 
   useEffect(() => {
+    if (!chatActive) return;
     const el = scrollRef.current?.querySelector<HTMLElement>('[data-tab-active="1"]');
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [p.active, p.tabKeys]);
+  }, [p.active, p.tabKeys, chatActive]);
 
   const focusTab = (id: string) => {
-    document.getElementById(`aw-tab-${id === 'home' ? 'home' : encodeURIComponent(id)}`)?.focus();
+    document.getElementById(`aw-tab-${encodeURIComponent(id)}`)?.focus();
   };
 
   const onListKey = (e: KeyboardEvent) => {
-    const i = allIds.indexOf(p.active);
-    if (i < 0) return;
+    const i = p.tabKeys.indexOf(chatActive ? p.active : '');
+    if (i < 0 && e.key !== 'Home' && e.key !== 'End') return;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      focusTab(allIds[(i + 1) % allIds.length]);
+      const next = i < 0 ? 0 : (i + 1) % p.tabKeys.length;
+      focusTab(p.tabKeys[next]);
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      focusTab(allIds[(i - 1 + allIds.length) % allIds.length]);
+      const next = i < 0 ? p.tabKeys.length - 1 : (i - 1 + p.tabKeys.length) % p.tabKeys.length;
+      focusTab(p.tabKeys[next]);
     } else if (e.key === 'Home') {
       e.preventDefault();
-      focusTab('home');
+      if (p.tabKeys[0]) focusTab(p.tabKeys[0]);
     } else if (e.key === 'End') {
       e.preventDefault();
-      focusTab(allIds[allIds.length - 1]);
+      const last = p.tabKeys[p.tabKeys.length - 1];
+      if (last) focusTab(last);
     }
   };
 
@@ -83,23 +87,24 @@ export function Tabs(p: {
       e.preventDefault();
       p.onActivate(key);
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
-      if (key === 'home') return;
       e.preventDefault();
       p.onClose(key);
     }
   };
 
   const onAuxClick = (key: string, e: MouseEvent) => {
-    if (e.button === 1 && key !== 'home') {
+    if (e.button === 1) {
       e.preventDefault();
       p.onClose(key);
     }
   };
 
+  if (p.tabKeys.length === 0) return null;
+
   const renderChatTab = (key: string) => {
     const row = rows.get(key);
     const session = sessionForKey(p.state, p.lives, key);
-    const selected = p.active === key;
+    const selected = chatActive && p.active === key;
     const working = row?.status === 'working';
     const model = row?.model ?? session?.model ?? null;
     const title = tabTitle(key, titles, row, session?.ask ?? undefined);
@@ -130,23 +135,21 @@ export function Tabs(p: {
           onKeyDown={(e) => onTabKey(key, e)}
           onAuxClick={(e) => onAuxClick(key, e)}
         >
-          <BrandLogo kind={logoFor(model, engineOf(model))} size={14} className="text-text-3" />
+          <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3" />
           <span className="aw-tab-title">{title}</span>
-          {working && <CanopyMark size={14} blooming className="shrink-0" />}
+          {working && <CanopyMark size={12} blooming className="shrink-0" />}
           <button
             type="button"
             className="aw-tab-close"
             aria-label={`Close ${title}`}
             onClick={(e) => { e.stopPropagation(); p.onClose(key); }}
           >
-            <X size={14} aria-hidden />
+            <X size={12} aria-hidden />
           </button>
         </motion.div>
       </Reorder.Item>
     );
   };
-
-  const homeSelected = p.active === 'home';
 
   return (
     <div className="aw-tabbar">
@@ -156,19 +159,6 @@ export function Tabs(p: {
         className="aw-tabbar-inner"
         onKeyDown={onListKey}
       >
-        <button
-          type="button"
-          role="tab"
-          id="aw-tab-home"
-          aria-selected={homeSelected}
-          tabIndex={homeSelected ? 0 : -1}
-          className={`aw-tab aw-tab-home ${homeSelected ? 'is-active' : ''}`}
-          onClick={() => p.onActivate('home')}
-          onKeyDown={(e) => onTabKey('home', e)}
-        >
-          <CanopyMark size={16} className="shrink-0" />
-          <span className="aw-tab-title">Home</span>
-        </button>
         <div className="aw-tab-scroll" ref={scrollRef}>
           <Reorder.Group
             axis="x"
@@ -182,7 +172,7 @@ export function Tabs(p: {
             </AnimatePresence>
           </Reorder.Group>
           <button type="button" className="aw-tab-add" aria-label="New chat" onClick={p.onNewChat}>
-            <Plus size={16} aria-hidden />
+            <Plus size={14} aria-hidden />
           </button>
         </div>
       </div>
