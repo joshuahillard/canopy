@@ -59,7 +59,8 @@ export function FindBar({ scroller, onClose, version, reduced }: { scroller: Ref
       scrollWanted.current = false;
       const box = ranges[current].getBoundingClientRect();
       const view = scroller.current?.getBoundingClientRect();
-      if (view && (box.top < view.top + 40 || box.bottom > view.bottom - 40)) {
+      // The bar covers the top 56 px of the conversation, so a match there counts as hidden.
+      if (view && (box.top < view.top + 64 || box.bottom > view.bottom - 40)) {
         scroller.current!.scrollBy({ top: box.top - view.top - view.height / 2, behavior: reduced ? 'auto' : 'smooth' });
       }
     } else reg.delete('canopy-find-current');
