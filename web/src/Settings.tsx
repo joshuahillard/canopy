@@ -122,9 +122,10 @@ function SoundBlock({ settings, onChange }: { settings: AppSettings; onChange: (
   );
 }
 
-export function Settings({ open, onClose, settings, onChange }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void }) {
+export function Settings({ open, onClose, settings, onChange, section: requested, onSection }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void; section: string | null; onSection: (id: Section) => void }) {
   const still = useReducedMotion();
-  const [section, setSection] = useState<Section>('appearance');
+  const section: Section = SECTIONS.find((s) => s.id === requested)?.id ?? 'appearance';
+  const setSection = onSection;
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const idx = SECTIONS.findIndex((s) => s.id === section);
   const onKey = (e: KeyboardEvent) => {

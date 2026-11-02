@@ -133,6 +133,7 @@ function App() {
   const [tabKeys, setTabKeys] = useState(readTabs);
   const [listFilter, setListFilter] = useState(initialRoute.listFilter);
   const [settingsOpen, setSettingsOpen] = useState(initialRoute.settingsOpen);
+  const [settingsSection, setSettingsSection] = useState(initialRoute.settingsSection);
   const [chatNotFound, setChatNotFound] = useState<string | null>(() => {
     const chat = new URLSearchParams(location.search).get('chat');
     return chat && chat !== 'home' ? chat : null;
@@ -168,6 +169,7 @@ function App() {
       routeRef.current = route;
       setListFilter(route.listFilter);
       setSettingsOpen(route.settingsOpen);
+      setSettingsSection(route.settingsSection);
       const key = route.active;
       if (key !== 'home' && !chatKnown(key, state, lives)) {
         setActive('home');
@@ -489,7 +491,8 @@ function App() {
       </motion.aside>
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
-      <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings} />
+      <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings}
+        section={settingsSection} onSection={(id) => { setSettingsSection(id); pushRoute({ settingsSection: id }); }} />
     </div>
   );
 }
