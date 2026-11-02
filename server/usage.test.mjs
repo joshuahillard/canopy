@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanUsage, getUsage, _resetUsage, CACHE_VERSION } from "./usage.mjs";
 import { estimatedCost } from "../web/src/numbers.ts";
+import { PRICES } from "../web/src/prices.ts";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "usage");
 const SCRATCH = path.join(os.tmpdir(), "canopy-night", `usage-${process.pid}`);
@@ -170,4 +171,32 @@ test("an older cache version keeps the history of deleted transcripts and re-rea
   _resetUsage();
   const after_ = byDay(await scanUsage(opts));
   assert.equal(after_[D1].byModel["claude-opus-4-8"].tokens, first[D1].byModel["claude-opus-4-8"].tokens + 1000, "live files counted once, deleted file kept");
+  // The old entry has no tools or cache; live files are re-read with them.
+  assert.equal(after_[D1].tools.Agent.calls, 1);
+  assert.equal(after_[D1].cache["claude-opus-4-8"].reads, 1000);
+});
+
+function toolsScratch(name) {
+  const dir = path.join(SCRATCH, name);
+  fs.cpSync(path.join(FIXTURES, "tools"), dir, { recursive: true });
+  return { claudeRoot: path.join(dir, "claude"), codexRoot: path.join(dir, "codex"), cachePath: path.join(dir, "usage-cache.json"), now: NOW };
+}
+
+test("tool calls count each tool_use id once and errors land on the result's day", async () => {
+  _resetUsage();
+  const days = byDay(await scanUsage(toolsScratch("tools")));
+  assert.deepEqual(days[D1].tools, {
+    Bash: { calls: 1, errors: 0 }, Read: { calls: 1, errors: 0 },
+    shell: { calls: 1, errors: 0 }, apply_patch: { calls: 1, errors: 0 },
+  });
+  assert.deepEqual(days[D2].tools, { Bash: { calls: 0, errors: 1 } });
+});
+
+test("cache reads and savings follow the price table, once per message", async () => {
+  _resetUsage();
+  const days = byDay(await scanUsage(toolsScratch("cache")));
+  const p = PRICES["claude-opus-5-5"];
+  assert.equal(days[D1].cache["claude-opus-5-5"].reads, 1000);
+  assert.ok(Math.abs(days[D1].cache["claude-opus-5-5"].saved - 1000 * (p.input - p.cacheRead) / 1e6) < 1e-12);
+  assert.deepEqual(days[D1].cache["gpt-5.5"], { reads: 400, saved: 0 });
 });
