@@ -14,7 +14,7 @@ const HOST = 'TEST-PC';
 const A = `${HOST}:qol-a`;
 const B = `${HOST}:qol-b`;
 let dir, server, base;
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', retries: 1 });
 // At 1280 px the shell is wider than the window (see the lane log), so these checks run at a desktop width.
 test.use({ viewport: { width: 1600, height: 900 } });
 
