@@ -258,3 +258,10 @@ Verified: root npm test 194 pass 0 fail; web unit tests 179 pass 0 fail (merge.t
 Reviews: Grok 4.7 FAIL 3 high, 1 medium; Codex Astra FAIL 1 high, 3 medium. Fixed in c87b35d: cross-list text match stole a same-list card's id (Grok high), leftover lists paired by index (Grok high), restarted server ids kept as local (both high), positional fallback handed a deleted card's node to a new card (Codex medium), card moved to another list lost focus (Codex medium), neighbor ignored filters (both medium). Not re-reviewed after fixes.
 Open items for the next session: (1) Prose lines are kept in the file but not shown in Canopy (feature, after the freeze). (2) A list renamed in Obsidian with no cards in common with any local list gets a new id, so focus on its header falls back to the h1. (3) Lead items still open: palette group order; 1024 chat list clips the third board list; Tab path to the board; useShortcuts picks the first binding by keys before scope.
 READY c87b35d Card ids and focus follow each card through Obsidian reloads and 409 merges (insert, move, edit, delete), server board ids unique per process, Delete in the card menu so short titles stay on one line, e2e/board.spec.mjs 44 tests
+
+### Slice B17 plan (07:35, freeze in effect: bug fixes and tests only)
+1. Merge canopy-night (lead sessions 10 and 11: Codex and Cursor models, synopsis) into night-board; clean (e991a78).
+2. B16 open item 2: focus on a list control (title, Add card icon, list menu, footer Add card, From chat) survives an Obsidian reload that gives the list a new id or deletes it: same control in the list at the same place, else that list's Add card, else the h1. A focused card whose list lost its id falls back to the list at the same place too.
+3. Persona complainers (due by the every-second-slice rule; Haiku: Obsidian user, keyboard and screen reader, principal designer, each with its own scratch vault copy); fix high ones as bug fixes.
+4. Verify root and web unit tests, tsc, build, e2e/board.spec.mjs extended, screenshots 1600, 1024, 768 light and dark.
+5. Grok and Codex review this slice plus the unreviewed B16 fixes (c87b35d); fix confirmed findings; READY.
