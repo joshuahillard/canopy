@@ -140,7 +140,7 @@ export function liveEvents(session: Session, modelLabel: (worker: Worker) => str
           text = `${name} sent a worker${reason ? `: ${sentence(reason)}` : ''}`;
           break;
         }
-        case 'ask': text = `You asked: ${detail}`; break;
+        case 'ask': text = /^continu/i.test(detail) ? 'Continued automatically' : `You asked: ${detail}`; break;
         case 'say': case 'message': text = `${name} said: ${detail}`; break;
         default: text = `${name}: ${detail}`;
       }

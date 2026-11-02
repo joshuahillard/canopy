@@ -5,7 +5,8 @@ import { Chat } from './Chat';
 import { Home } from './Home';
 import { Palette } from './Palette';
 import { RightPanel } from './RightPanel';
-import { NewSessionDialog, Sidebar } from './Sidebar';
+import { Sidebar } from './Sidebar';
+import { NewChatPage, listenForNewChat } from './NewSession';
 import { StatusStrip } from './StatusStrip';
 import { Settings, applyAppearance, useSettings } from './Settings';
 import { formatKeys, resolveBindings } from './shortcuts';
@@ -57,7 +58,8 @@ function App() {
   tabKeysRef.current = tabKeys;
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== '0');
   const [palette, setPalette] = useState(false);
-  const [newOpen, setNewOpen] = useState(false);
+  // The New chat page replaces the center view; undefined cwd means use the default folder.
+  const [newChat, setNewChatPage] = useState<{ cwd?: string } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [wall, setWall] = useState(Date.now());
   const [layout, setLayout] = useLayout();
@@ -96,6 +98,7 @@ function App() {
   const openChat = useCallback((key: string) => {
     setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
     setActive(key);
+    setNewChatPage(null);
   }, []);
   useEffect(() => {
     const onOpen = (e: Event) => {
@@ -105,7 +108,8 @@ function App() {
     window.addEventListener('canopy:open-chat', onOpen);
     return () => window.removeEventListener('canopy:open-chat', onOpen);
   }, [openChat]);
-  const goHome = useCallback(() => setActive('home'), []);
+  const goHome = useCallback(() => { setActive('home'); setNewChatPage(null); }, []);
+  useEffect(() => listenForNewChat((d) => setNewChatPage({ cwd: d.cwd })), []);
   const closeTab = useCallback((key: string) => {
     if (key === 'home') return;
     const tabs = tabKeysRef.current;
@@ -132,7 +136,7 @@ function App() {
   }, [closeTab]);
   const paletteSessions = useMemo(() => Object.fromEntries(Object.entries(state.sessions).filter(([k]) => !deleted.has(k))), [state.sessions, deleted]);
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
-  const newChat = useCallback(() => setNewOpen(true), []);
+  const openNewChat = useCallback(() => setNewChatPage({}), []);
   const openSettings = useCallback(() => { setPalette(false); setSettingsOpen(true); }, []);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const closePalette = useCallback(() => setPalette(false), []);
@@ -142,8 +146,8 @@ function App() {
     'app.palette': () => { if (!settingsOpen) setPalette((p) => !p); },
     'app.home': goHome,
     'app.toggleCanopy': togglePanel,
-    'session.new': newChat,
-  }), [openSettings, goHome, togglePanel, newChat, settingsOpen]);
+    'session.new': openNewChat,
+  }), [openSettings, goHome, togglePanel, openNewChat, settingsOpen]);
   useShortcuts(handlers, settings.bindings);
 
   useEffect(() => {
@@ -181,7 +185,7 @@ function App() {
   const listLabel = layout.listOpen ? 'Hide chat list' : 'Show chat list';
   const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
   const commands = [
-    { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: newChat },
+    { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
@@ -251,7 +255,7 @@ function App() {
     >
       <Sidebar state={state} now={clock} activeKey={home ? null : active} home={home} onHome={goHome}
         onOpen={(key) => { openChat(key); if (geom.listDrawer) setListDrawerOpen(false); }}
-        onNewChat={newChat} onSettings={openSettings}
+        onNewChat={openNewChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
         navOpen={layout.navOpen} listOpen={!geom.listDrawer && layout.listOpen} navRail={geom.navRail}
         navPinned={layout.navPinned}
@@ -273,11 +277,14 @@ function App() {
         <ReopenRail layout={layout} onChange={setLayout} geom={geom} />
         <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
           onActivate={openChat}
-          onClose={closeTab} onReorder={setTabKeys} onNewChat={newChat}
+          onClose={closeTab} onReorder={setTabKeys} onNewChat={openNewChat}
           listDrawer={geom.listDrawer}
           onOpenListDrawer={() => setListDrawerOpen(true)} />
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
-          {home ? (
+          {newChat ? (
+            <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} state={state}
+              onStarted={openChat} onCancel={() => setNewChatPage(null)} />
+          ) : home ? (
             <Home state={state} events={events} range={range} t={t} live={live} now={clock}
               onScrub={setT} onLive={goLive} onOpen={openChat} />
           ) : (
@@ -295,7 +302,6 @@ function App() {
       </motion.aside>
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
-      <NewSessionDialog open={newOpen} onClose={() => setNewOpen(false)} state={state} onStarted={openChat} />
       <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings} />
     </div>
   );

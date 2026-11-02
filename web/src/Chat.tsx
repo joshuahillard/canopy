@@ -16,6 +16,7 @@ import { formatTokens, tokenCount } from './Flow';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
 import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
+import { ESTIMATED_COST_BASIS, sessionCost } from './numbers';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -408,7 +409,7 @@ function Header({ title, host, elapsed, tokens, cost, estimated, liveId, onOpenT
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: host === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)' }} />{host}</span>
       <span>{duration(elapsed)}</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
-      <span title={cost === null ? undefined : estimated ? 'Estimated from token usage' : 'Reported cost'}>{cost === null ? 'Cost unavailable' : `${estimated ? '~' : ''}$${cost.toFixed(2)}`}</span>
+      <span title={cost === null ? undefined : ESTIMATED_COST_BASIS}>{cost === null ? 'Cost unavailable' : `Estimated cost $${cost.toFixed(2)}`}</span>
     </div>
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;
@@ -498,7 +499,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const tokens = session ? [session, ...Object.values(session.subagents)].reduce((total, worker) => total + tokenCount(worker), 0)
     : measured.length ? measured.reduce((total, r) => total + r.tokens!.input + r.tokens!.output, 0) : undefined;
   const costs = results.map((r) => typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : r.tokens && r.model ? costOf(r.model, r.tokens) : null);
-  const cost = costs.length && costs.every((value) => value !== null) ? costs.reduce<number>((total, value) => total + value!, 0)
+  // Watched chats use the same estimate as Home and the Canopy panel; Canopy chats without hook data fall back to reported results.
+  const cost = session ? sessionCost(session)
+    : costs.length && costs.every((value) => value !== null) ? costs.reduce<number>((total, value) => total + value!, 0)
     : fallback && session?.model ? costOf(session.model, fallback) : null;
   const elapsedResults = results.filter((r) => typeof r.durationMs === 'number' && Number.isFinite(r.durationMs));
   const started = Date.parse(info?.created ?? session?.started ?? new Date(now).toISOString());
