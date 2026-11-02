@@ -99,7 +99,7 @@ class InstallTest(unittest.TestCase):
         c = ih.child("http://localhost:8790", "Stop")
         self.assertEqual(c, {"type": "command", "async": True, "timeout": 5, "command":
             'curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
-            '-H "X-Agent-Host: $COMPUTERNAME" --data-binary @- http://localhost:8790/hooks/Stop'})
+            '-H "X-Agent-Host: $COMPUTERNAME" -H @"$LOCALAPPDATA/AgentWatch/hook-header" --data-binary @- http://localhost:8790/hooks/Stop'})
 
     SIBLING = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [
         {"type": "command", "command": "guard.sh"},
