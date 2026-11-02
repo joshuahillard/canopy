@@ -6,9 +6,10 @@ export interface SegmentedProps<T extends string> {
   options: { value: T; label: string; icon?: LucideIcon }[];
   onChange: (v: T) => void;
   className?: string;
+  label?: string;
 }
 
-export function Segmented<T extends string>({ value, options, onChange, className = '' }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ value, options, onChange, className = '', label }: SegmentedProps<T>) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const ready = useRef(false);
   const [pill, setPill] = useState({ x: 0, w: 0 });
@@ -30,7 +31,7 @@ export function Segmented<T extends string>({ value, options, onChange, classNam
   };
 
   return (
-    <div role="radiogroup" onKeyDown={onKey} className={`nk-seg ${ready.current ? '' : 'is-static'} ${className}`}>
+    <div role="radiogroup" aria-label={label} onKeyDown={onKey} className={`nk-seg ${ready.current ? '' : 'is-static'} ${className}`}>
       <span className="nk-seg-pill" style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} />
       {options.map(({ value: v, label, icon: Icon }, i) => (
         <button key={v} ref={(el) => { refs.current[i] = el; }} type="button" role="radio" aria-checked={v === value} tabIndex={v === value ? 0 : -1} className={`nk-seg-item ${v === value ? 'is-active' : ''}`} onClick={() => onChange(v)}>

@@ -134,7 +134,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
   const set = (p: Partial<AppSettings>) => { onChange(p); applyAppearance({ ...settings, ...p }); };
   return (
     <>
-      <Row label="Theme" hint="System follows your OS."><Segmented value={settings.theme ?? 'system'} options={THEMES} onChange={(theme) => set({ theme })} /></Row>
+      <Row label="Theme" hint="System follows your OS."><Segmented label="Theme" value={settings.theme ?? 'system'} options={THEMES} onChange={(theme) => set({ theme })} /></Row>
       <Field label="Accent color">
         <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
           {ACCENTS.map((a) => (
@@ -142,10 +142,10 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
           ))}
         </div>
       </Field>
-      <Row label="Text size"><Segmented value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
-      <Row label="Density"><Segmented value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
-      <Row label="Motion"><Segmented value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
-      <Row label="Chat tile titles"><Segmented value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
+      <Row label="Text size"><Segmented label="Text size" value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
+      <Row label="Density"><Segmented label="Density" value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
+      <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
+      <Row label="Chat tile titles"><Segmented label="Chat tile titles" value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
       <Hint>Changes apply right away.</Hint>
     </>
   );
