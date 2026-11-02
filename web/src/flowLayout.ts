@@ -1,5 +1,5 @@
 import type { Session, Subagent } from './shared';
-import { workerName } from './canopy/live.ts';
+import { liveEvents, workerName } from './canopy/live.ts';
 
 /** Compact node: logo, task name, agent type and model, a two-line step and a token count. */
 export const NODE_WIDTH = 220;
@@ -122,4 +122,27 @@ export function layoutSession(session: Session, { width = 400, expanded = new Se
     return { ...link, path, railX: direct ? undefined : rail };
   });
   return { nodes, edges, columns, bounds: { width, height: y - ROW_GAP + GAP } };
+}
+
+/** Collapse the hook's tool/dispatch pair and retain the task on each dispatch caption. */
+export function flowEvents(session: Session, modelLabel: (worker: Worker) => string) {
+  function withDispatchNames(worker: Worker): Worker {
+    const owner = 'agent_id' in worker ? worker.agent_id : session.key;
+    const children = Object.values(session.subagents).filter(child => child.parent === owner).sort((a, b) => a.started.localeCompare(b.started));
+    const dispatchIds = new Set(worker.trail.filter(entry => entry.kind === 'dispatch').map(entry => entry.tool_use_id || entry.ts));
+    const seen = new Set<string>();
+    return { ...worker, trail: worker.trail.flatMap(entry => {
+      const id = entry.tool_use_id || entry.ts;
+      if (entry.kind === 'tool' && (entry.tool_name === 'Agent' || entry.tool_name === 'Task') && dispatchIds.has(id)) return [];
+      if (entry.kind !== 'dispatch') return [entry];
+      if (seen.has(id)) return [];
+      seen.add(id);
+      const index = children.findIndex(child => !!entry.text && child.prompt?.startsWith(entry.text));
+      const child = index >= 0 ? children.splice(index, 1)[0] : undefined;
+      return [{ ...entry, text: child ? `Reason: ${child.description || child.reason || 'Worker task'} (${child.agent_id})` : entry.text }];
+    }) };
+  }
+  return liveEvents({ ...withDispatchNames(session) as Session,
+    subagents: Object.fromEntries(Object.entries(session.subagents).map(([id, worker]) => [id, withDispatchNames(worker) as Subagent])),
+  }, modelLabel);
 }

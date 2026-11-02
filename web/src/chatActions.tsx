@@ -29,7 +29,7 @@ export function ChatActions({ text, onQuote, onRetry, onOpenTree }: {
     ...(onOpenTree ? [{ label: 'Show in tree', icon: Network, run: onOpenTree }] : []),
   ];
   return <div className="mt-1.5 -ml-1.5">
-    <div role="group" aria-label="Reply actions" data-reduced-motion={reduced || undefined} className="canopy-reply-actions flex items-center gap-1 text-text-2">
+    <div role="group" aria-label="Reply actions" data-reduced-motion={reduced || undefined} className="canopy-reply-actions [@media(hover:none)]:opacity-100 flex items-center gap-1 text-text-2">
       {actions.map(({ label, icon: Icon, run }, i) => <button key={i} type="button" title={label} aria-label={label} onClick={run}
         className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
         <Icon size={14} aria-hidden />

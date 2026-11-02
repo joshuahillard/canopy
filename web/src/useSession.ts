@@ -95,6 +95,22 @@ interface Store {
   connected: boolean;
 }
 
+const transcriptStores = new Map<string, Store>();
+const transcriptListeners = new Set<() => void>();
+function publishTranscript(id: string, snapshot: Store) {
+  transcriptStores.set(id, snapshot);
+  for (const listener of transcriptListeners) listener();
+}
+const subscribeTranscript = (listener: () => void) => {
+  transcriptListeners.add(listener);
+  return () => { transcriptListeners.delete(listener); };
+};
+
+/** The panel observes the chat's replay without opening a second session socket. */
+export function useSessionTranscript(id: string | null) {
+  return useSyncExternalStore(subscribeTranscript, () => id ? transcriptStores.get(id) ?? EMPTY : EMPTY);
+}
+
 const EMPTY: Store = { items: [], pending: null, busy: false, ended: false, queue: [], error: null, connected: false };
 const INERT: SessionHandle = {
   ...EMPTY,
@@ -118,7 +134,11 @@ export function useSession(id: string | null): SessionHandle {
   const streamMid = useRef<string | undefined>(undefined);
   const [snap, setSnap] = useState<Store>(EMPTY);
 
-  const publish = useCallback(() => setSnap({ ...store.current }), []);
+  const publish = useCallback(() => {
+    const snapshot = { ...store.current };
+    setSnap(snapshot);
+    if (id) publishTranscript(id, snapshot);
+  }, [id]);
   const nextKey = () => `i${++counter.current}`;
 
   const stopStreaming = (items: ChatItem[]) => {
@@ -152,6 +172,7 @@ export function useSession(id: string | null): SessionHandle {
     setSnap(EMPTY);
     if (!id) return;
     const sid = id;
+    publishTranscript(sid, EMPTY);
     let closed = false;
     let ws: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -203,6 +224,7 @@ export function useSession(id: string | null): SessionHandle {
         case 'title':
           break;
         case 'tool_use':
+          if (ev.id && items.some(item => item.kind === 'tool' && item.id === ev.id)) break;
           stopStreaming(items);
           items.push({ kind: 'tool', key: nextKey(), ts: ev.ts, id: ev.id, name: ev.name, input: ev.input, result: null });
           break;
@@ -297,6 +319,8 @@ export function useSession(id: string | null): SessionHandle {
     return () => {
       generation.current++;
       closed = true;
+      transcriptStores.delete(sid);
+      for (const listener of transcriptListeners) listener();
       if (timer) clearTimeout(timer);
       if (ws) {
         ws.onclose = null;

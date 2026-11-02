@@ -3,20 +3,21 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal } from 'lucide-react';
 import type { Session } from './shared';
-import { layoutSession, type LayoutNode, type Worker } from './flowLayout';
+import { flowEvents, layoutSession, type LayoutNode, type Worker } from './flowLayout';
 import { leafSpring, leafFade, leafEase, breathe, edgeDraw, useReducedMotionLive } from './ui/motion';
 import { modelInfo } from './models';
 import { BrandLogo, logoFor, type LogoKind } from './logos';
+import { sessionDuration } from './numbers';
+import { usePageVisible } from './LeafDrift';
 import { stopSession } from './api';
 import { activityLabel, cleanType, clampWords, countTokens, currentStep, failed, lastActivity, liveEvents, plainText, shortAge, tokensLabel, type LiveEvent } from './canopy/live';
 
 export { formatTokens } from './canopy/live';
 export const tokenCount = countTokens;
 export function elapsed(worker: Worker, now: number) {
-  const end = 'ended' in worker ? worker.ended : worker.status === 'ended' || worker.status === 'idle' ? worker.last_seen : null;
-  return shortAge((end ? Date.parse(end) : now) - Date.parse(worker.started) || 0);
+  return shortAge(sessionDuration(worker, now));
 }
-const isDone = (worker: Worker) => worker.status === 'done' || worker.status === 'ended';
+const isDone = (worker: Worker) => worker.status === 'done' || worker.status === 'ended' || worker.status === 'idle';
 function shortModel(model: string | null, done = false) {
   if (!model) return done ? 'Model unknown' : 'Starting';
   return modelInfo(model)?.label ?? model.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/(\d)-(\d)/, '$1.$2').replace(/-/g, ' ').replace(/\b(opus|sonnet|haiku|gpt|astra)\b/gi, s => s.toLowerCase() === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1));
@@ -62,7 +63,7 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
   async function run(action: NodeAction) {
     if (action.confirm && confirming !== action) { setConfirming(action); return; }
     setBusy(true);
-    try { await action.run(); } finally { setBusy(false); close(true); }
+    try { await action.run(); } finally { setBusy(false); close(action.id !== 'steps'); }
   }
   function onKey(event: ReactKeyboardEvent) {
     const focusable = items.current.filter(Boolean) as HTMLButtonElement[];
@@ -78,10 +79,10 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
   return <div ref={root} className="absolute right-1.5 top-1.5 z-10" onKeyDown={onKey}>
     <button ref={trigger} type="button" aria-label={`Actions for ${name}`} aria-haspopup="menu" aria-expanded={open}
       onClick={() => (open ? close(false) : setOpen(true))}
-      className={`flex h-6 w-6 items-center justify-center rounded-md text-text-3 transition-opacity hover:bg-hover hover:text-text focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
+      className={`flex h-6 w-6 [@media(pointer:coarse)]:h-[44px] [@media(pointer:coarse)]:w-[44px] [@media(hover:none)]:opacity-100 items-center justify-center rounded-md text-text-3 transition-opacity hover:bg-hover hover:text-text focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
       <MoreHorizontal size={14} />
     </button>
-    {open && <div role="menu" aria-label={`Actions for ${name}`} className="absolute right-0 top-7 w-44 rounded-lg border border-border bg-raised p-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+    {open && <div role="menu" aria-label={`Actions for ${name}`} className="absolute right-0 top-7 [@media(pointer:coarse)]:top-[48px] w-44 rounded-lg border border-border bg-raised p-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
       {confirming
         ? <div className="px-1 py-0.5">
           <p className="m-0 px-1 pb-1.5 text-[12.5px] leading-4 text-text-2">{confirming.confirm}</p>
@@ -104,7 +105,7 @@ function WorkerNode({ node, sessionKey, highlighted, playing, reduced, now, live
   const activity = working ? activityLabel(worker, now) : null;
   const quiet = !!activity?.quiet;
   const failure = done && !isMain && failed(worker);
-  const stepText = done ? `${failure ? 'Failed after' : 'Finished in'} ${elapsed(worker, now)}` : currentStep(worker);
+  const stepText = done ? `${failure ? 'Failed after' : 'Done in'} ${elapsed(worker, now)}` : currentStep(worker);
   const step = clampWords(stepText, stepBudget(node.w));
   const type = isMain ? (worker as Session).host : cleanType((worker as Exclude<Worker, Session>).agent_type);
   const reason = 'reason' in worker ? worker.reason || worker.prompt?.match(/^Reason:\s*(.+)/m)?.[1] : worker.ask;
@@ -113,14 +114,14 @@ function WorkerNode({ node, sessionKey, highlighted, playing, reduced, now, live
   const borderColor = highlighted ? 'var(--accent-text)' : quiet ? 'color-mix(in srgb, var(--waiting) 45%, var(--border))' : 'var(--border)';
   const actions: NodeAction[] = [
     { id: 'chat', label: 'Open chat', run: () => { window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: { key: sessionKey } })); } },
-    ...(isMain ? [] : [{ id: 'steps', label: 'Show steps', run: () => { window.dispatchEvent(new CustomEvent('canopy:show-agent', { detail: { agentId: node.id } })); } }]),
+    ...(isMain ? [] : [{ id: 'steps', label: 'Show steps', run: () => { window.dispatchEvent(new CustomEvent('canopy:show-agent', { detail: { agentId: node.id, sessionKey } })); } }]),
     ...(isMain && liveId ? [{ id: 'stop', label: 'Stop', confirm: 'Stop this chat? The session ends now.', run: () => stopSession(liveId) }] : []),
   ];
   return <motion.div className="group relative h-full w-full" animate={{ opacity: 1 }} transition={reduced ? { duration: 0 } : { duration: 0.9, ease: leafEase }}>
     {working && playing && !quiet && !reduced && <motion.span aria-hidden="true" className="pointer-events-none absolute -inset-[3px] rounded-[13px] border border-working"
       animate={breathe.animate} transition={breathe.transition} />}
     <button type="button" onClick={onSelect}
-      className="flex h-full w-full min-w-0 items-center gap-2.5 rounded-[10px] border bg-raised py-2 pl-2.5 pr-8 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+      className="flex h-full w-full min-w-0 items-center gap-2.5 rounded-[10px] border bg-raised py-2 pl-2.5 pr-8 [@media(pointer:coarse)]:pr-14 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
       style={{ borderColor }}
       title={reason ? `Reason: ${plainText(reason)}` : undefined}
       aria-label={`${plainText(name)}, ${type}, ${model.label}, ${stepText}${activity ? `, ${activity.text}` : ''}`}>
@@ -210,6 +211,7 @@ const MAX_ANIMATED = 3;
 function Tree({ session, liveId }: { session: Session; liveId: string | null }) {
   const reduced = useReducedMotionLive();
   const [now, setNow] = useState(Date.now);
+  const visible = usePageVisible();
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(new Set<string>());
   const [target, setTarget] = useState<{ id: string; focus: boolean } | null>(null);
@@ -218,9 +220,11 @@ function Tree({ session, liveId }: { session: Session; liveId: string | null }) 
   const nodeRefs = useRef(new Map<string, HTMLElement>());
   const [completed, setCompleted] = useState(() => new Map(Object.values(session.subagents).filter(w => w.status === 'done').map(w => [w.agent_id, Date.parse(w.ended || '') || Date.now() - 4000])));
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    if (!visible) return;
+    setNow(Date.now());
+    const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [visible]);
   useEffect(() => {
     setCompleted(previous => {
       const next = new Map(previous);
@@ -242,7 +246,7 @@ function Tree({ session, liveId }: { session: Session; liveId: string | null }) 
   // A finished worker keeps its node for four seconds so the ring can settle before it folds away.
   const settling = new Set(Object.values(session.subagents).filter(w => w.status === 'done' && now - (completed.get(w.agent_id) ?? now) < 4000).map(w => w.agent_id));
   const layout = layoutSession(session, { width: width ?? 400, expanded, settling });
-  const events = useMemo(() => liveEvents(session, worker => runsOn(worker).label), [session]);
+  const events = useMemo(() => flowEvents(session, worker => runsOn(worker).label), [session]);
   // Only the three most recently active working workers loop; a quiet one never does.
   const animated = useMemo(() => new Set(Object.values(session.subagents)
     .filter(w => w.status === 'working' && !activityLabel(w, now).quiet)

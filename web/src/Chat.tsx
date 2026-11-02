@@ -9,25 +9,19 @@ import { COMMAND_EVENT } from './useShortcuts';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
 import { SessionPickers } from './NewSession';
 import { Markdown, markdownStyles } from './markdown';
-import { costOf } from './prices';
 import { cleanTitle } from './sessions';
 import { fullTrailText } from './trailText';
-import { formatTokens, tokenCount } from './Flow';
+import { formatTokens } from './Flow';
+import { shortAge } from './canopy/live';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
 import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
-import { ESTIMATED_COST_BASIS, sessionCost } from './numbers';
+import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const reasonOf = (prompt: string) => /^\s*Reason:\s*(.+)/i.exec(prompt)?.[1]?.trim();
-
-function duration(ms: number) {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
-  return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
-}
 
 function commandLabel(command: string): string {
   const parts = command.match(/"[^"]*"|'[^']*'|[;&|]|[^\s;&|]+/g) ?? [];
@@ -81,7 +75,7 @@ type Row =
   | { kind: 'message'; key: string; text: string; mine: boolean; streaming?: boolean }
   | { kind: 'continuation'; key: string }
   | { kind: 'tools'; key: string; steps: Step[] }
-  | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; reason: string }
+  | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string }
   | { kind: 'error'; key: string; text: string };
 
 function appendTool(rows: Row[], key: string, step: Step) {
@@ -103,29 +97,37 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
       if (rows.at(-1)?.kind !== 'continuation') rows.push({ kind: 'continuation', key });
     } else rows.push({ kind: 'message', key, text, mine, streaming });
   };
-  const agents = Object.values(session?.subagents ?? {}).filter((a) => a.parent === session?.key).sort((a, b) => a.started.localeCompare(b.started));
+  const agents = Object.values(session?.subagents ?? {}).sort((a, b) => a.started.localeCompare(b.started));
+  const dispatches = new Set<string>();
   if (items) {
     for (const item of items) {
       if (item.kind === 'user' || item.kind === 'assistant') message(item.key, item.text, item.kind === 'user', item.kind === 'assistant' && item.streaming);
       else if (item.kind === 'tool') {
         if (item.name === 'Agent' || item.name === 'Task') {
+          const dispatchId = item.id || `${item.ts}:${JSON.stringify(item.input)}`;
+          if (dispatches.has(dispatchId)) continue;
+          dispatches.add(dispatchId);
           const input = record(item.input);
           const prompt = typeof input.prompt === 'string' ? input.prompt : '';
           const agent = matchAgent(agents, prompt);
-          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided' });
+          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: agent?.description || String(input.description || input.task_name || agent?.agent_id || item.id || 'Worker task'), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided' });
         } else appendTool(rows, item.key, { name: item.name, input: item.input, output: item.result?.content ?? null, isError: item.result?.isError });
       } else if (item.kind === 'error' || (item.kind === 'result' && item.isError)) rows.push({ kind: 'error', key: item.key, text: item.kind === 'error' ? item.message : item.text || 'The turn failed.' });
     }
     return rows;
   }
-  const trail = fullTrailText(session?.trail.filter((t) => !t.agent_id) ?? [], history.texts);
+  const trail = fullTrailText(session?.trail.filter((t) => !t.agent_id || t.kind === 'dispatch') ?? [], history.texts);
   const results = new Map(trail.filter((t) => t.kind === 'tool_done' && t.tool_use_id).map((t) => [t.tool_use_id, t.text]));
   trail.forEach((item, index) => {
     const key = `${index}-${item.ts}`;
     if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask');
     else if (item.kind === 'dispatch') {
+      const dispatchId = item.tool_use_id || `${item.ts}:${item.text}`;
+      if (dispatches.has(dispatchId)) return;
+      dispatches.add(dispatchId);
+      const input = record(item.tool_use_id ? history.tools.get(item.tool_use_id)?.tool_input : undefined);
       const agent = matchAgent(agents, item.text);
-      rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || 'agent', reason: agent?.reason || reasonOf(item.text) || 'No Reason provided' });
+      rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type || input.agent_type || 'agent'), task: agent?.description || String(input.description || input.task_name || agent?.agent_id || item.tool_use_id || `Worker ${dispatches.size}`), reason: agent?.reason || reasonOf(item.text) || 'No Reason provided' });
     } else if (item.kind === 'tool' && item.tool_name !== 'Agent' && item.tool_name !== 'Task') {
       const event = item.tool_use_id ? history.tools.get(item.tool_use_id) : undefined;
       const response = record(event?.tool_response);
@@ -228,9 +230,9 @@ function ToolSteps({ steps, busy, index }: { steps: Step[]; busy: boolean; index
 
 function DispatchLine({ row, index }: { row: Extract<Row, { kind: 'dispatch' }>; index: number }) {
   const highlight = (agentId: string | null) => window.dispatchEvent(new CustomEvent('canopy:highlight', { detail: { agentId } }));
-  return <button type="button" data-rail-anchor className="relative flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text" title={`Sent ${row.agentType}: ${row.reason}`}
+  return <button type="button" data-rail-anchor data-dispatch-agent={row.agentId} className="focus:bg-hover focus:outline-2 focus:outline-offset-2 focus:outline-accent-text relative flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text" title={`Sent ${row.agentType}: ${row.task}. ${row.reason}`}
       onMouseEnter={() => highlight(row.agentId ?? null)} onMouseLeave={() => highlight(null)} onFocus={() => highlight(row.agentId ?? null)} onBlur={() => highlight(null)} onClick={() => highlight(row.agentId ?? null)}>
-      <VineLeaf index={index} /><Bot size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" /><span className="min-w-0 break-words">Sent {row.agentType}: {row.reason}</span>
+      <VineLeaf index={index} /><Bot size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" /><span className="min-w-0 break-words">Sent {row.agentType}: {row.task}</span>
     </button>;
 }
 
@@ -408,8 +410,8 @@ function Header({ title, host, elapsed, tokens, cost, estimated, liveId, onOpenT
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: host === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)' }} />{host}</span>
-      <span>{duration(elapsed)}</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
-      <span title={cost === null ? undefined : ESTIMATED_COST_BASIS}>{cost === null ? 'Cost unavailable' : `Estimated cost $${cost.toFixed(2)}`}</span>
+      <span>{shortAge(elapsed)}</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
+      <span title={cost === null || !estimated ? undefined : ESTIMATED_COST_BASIS}>{cost === null ? 'Cost unavailable' : `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>
     </div>
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;
@@ -460,6 +462,28 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const openTree = useCallback(() => actions.current.onOpenTree?.(), []);
   const busy = liveId ? handle.busy : live && session?.status === 'working';
   const reduced = useReducedMotionLive();
+  const [dispatchTarget, setDispatchTarget] = useState<string | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const showAgent = (event: Event) => {
+      const detail = (event as CustomEvent<{ agentId: string; sessionKey?: string }>).detail;
+      if (!detail?.agentId || (detail.sessionKey && detail.sessionKey !== session?.key)) return;
+      pinned.current = false;
+      setVisibleCount(Number.MAX_SAFE_INTEGER);
+      setDispatchTarget(detail.agentId);
+    };
+    window.addEventListener('canopy:show-agent', showAgent);
+    return () => window.removeEventListener('canopy:show-agent', showAgent);
+  }, [active, session?.key]);
+  useLayoutEffect(() => {
+    if (!dispatchTarget) return;
+    const row = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-dispatch-agent]') ?? [])]
+      .find(element => element.dataset.dispatchAgent === dispatchTarget);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
+    row.focus({ preventScroll: true });
+    setDispatchTarget(null);
+  }, [dispatchTarget, visibleCount, rows, reduced]);
   const visible = usePageVisible();
   useEffect(() => {
     if (!busy || !visible) return;
@@ -494,19 +518,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   }, [active, reduced]);
 
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
-  const measured = results.filter((r) => r.tokens);
-  const tokens = session ? [session, ...Object.values(session.subagents)].reduce((total, worker) => total + tokenCount(worker), 0)
-    : measured.length ? measured.reduce((total, r) => total + r.tokens!.input + r.tokens!.output, 0) : undefined;
-  const costs = results.map((r) => typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : r.tokens && r.model ? costOf(r.model, r.tokens) : null);
-  // Watched chats use the same estimate as Home and the Canopy panel; Canopy chats without hook data fall back to reported results.
-  const cost = session ? sessionCost(session)
-    : costs.length && costs.every((value) => value !== null) ? costs.reduce<number>((total, value) => total + value!, 0)
-    : null;
-  const elapsedResults = results.filter((r) => typeof r.durationMs === 'number' && Number.isFinite(r.durationMs));
-  const started = Date.parse(info?.created ?? session?.started ?? new Date(now).toISOString());
-  const lastTurn = [...handle.items].reverse().find((item) => item.kind === 'user');
-  const elapsed = elapsedResults.length ? elapsedResults.reduce((total, r) => total + r.durationMs!, 0) + (busy && lastTurn ? Math.max(0, now - Date.parse(lastTurn.ts)) : 0)
-    : Math.max(0, (busy ? now : Date.parse(info?.updated ?? session?.last_seen ?? new Date(now).toISOString())) - started);
+  const { tokens, cost, estimated } = chatTotals(session, results);
+  const lastTurn = [...handle.items].reverse().find(item => item.kind === 'user');
+  const elapsed = sessionDuration(session ?? { started: info?.created, updated: info?.updated, status: busy ? 'working' : info?.status ?? 'idle' }, now);
   const firstUser = handle.items.find(item => item.kind === 'user' && item.text.trim() && !item.text.trimStart().startsWith('<') && !isAutomaticContinuation(item.text));
   const firstAsk = (history.firstAsk && !isAutomaticContinuation(history.firstAsk) ? history.firstAsk : undefined) || (firstUser?.kind === 'user' ? firstUser.text : undefined)
     || session?.trail.find(t => t.kind === 'ask' && !t.agent_id && t.iteration === 1 && !isAutomaticContinuation(t.text))?.text;
@@ -515,7 +529,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} tokens={tokens} cost={cost} estimated={!costs.length || results.some((r) => r.costUsd === undefined)} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />
+    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
