@@ -563,7 +563,7 @@ function App() {
         '--aw-list-drawer-left': `${navW}px`,
       } as React.CSSProperties}
     >
-      <Sidebar state={state} ready={ready} now={clock} activeKey={home ? null : active} home={home} onHome={goHome}
+      <Sidebar state={state} ready={ready} now={clock} activeKey={home ? null : active} home={home} settingsOpen={settingsOpen} onHome={goHome}
         onOpen={(key) => { openChat(key); if (geom.listDrawer) setListDrawerOpen(false); }}
         onNewChat={openNewChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}

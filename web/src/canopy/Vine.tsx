@@ -4,8 +4,8 @@ import { leafEase, leafSpring, useReducedMotionLive } from '../ui/motion';
 import { usePageVisible } from '../LeafDrift';
 
 // The vine beside a tool run: a tapered stem with a seeded wobble, a leaf on a short petiole at each
-// step, curling tendrils between some steps and a bud at the growing tip. SVG only; growth is a
-// transform on a mask rect, leaves and tendrils animate with transform, opacity and pathLength.
+// step and a bud at the growing tip. SVG only; growth is a
+// transform on a mask rect, leaves animate with transform, opacity and pathLength.
 
 export const STEM_X = 8;
 export type VineLayout = { top: number; height: number; nodes: number[] };
@@ -16,7 +16,7 @@ const FRESH = 'color-mix(in srgb, var(--done) 70%, var(--stream))';
 const NEW = 'color-mix(in srgb, var(--done) 60%, var(--text))';
 const SHADE = 'color-mix(in srgb, var(--done) 60%, var(--bg))';
 
-// Small deterministic hash so wobble and tendril placement stay put across renders.
+// Small deterministic hash so the wobble stays put across renders.
 export function seedOf(text: string): number {
   let hash = 2166136261;
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
@@ -67,19 +67,6 @@ function centreLine(points: Point[]): string {
   return points.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join(' ');
 }
 
-// A thin spiral that curls out from the stem.
-function tendrilPath(x: number, y: number, side: 1 | -1, size: number): string {
-  const parts: string[] = [];
-  for (let t = 0; t <= 1.001; t += 0.05) {
-    const angle = t * Math.PI * 3.1;
-    const radius = size * (0.15 + 0.85 * t);
-    const px = x + side * (radius * Math.cos(angle) + size * 0.9 * t + size * 0.2);
-    const py = y - radius * Math.sin(angle) * 0.9;
-    parts.push(`${t ? 'L' : 'M'}${px.toFixed(2)} ${py.toFixed(2)}`);
-  }
-  return parts.join(' ');
-}
-
 export function Vine({ layout, seed, busy, branch = 0 }: { layout: VineLayout; seed: number; busy: boolean; branch?: number }) {
   const reduced = useReducedMotionLive();
   const visible = usePageVisible();
@@ -115,13 +102,6 @@ export function Vine({ layout, seed, busy, branch = 0 }: { layout: VineLayout; s
   const points = useMemo(() => stemPoints(layout, seed, branch), [layout, seed, branch]);
   const outline = useMemo(() => taperedOutline(points, layout.height), [points, layout.height]);
   const centre = useMemo(() => centreLine(points), [points]);
-  const tendrils = layout.nodes.slice(0, -1).flatMap((node, i) => {
-    const next = layout.nodes[i + 1];
-    if (next - node < 26 || seedOf(`${seed}:${i}`) < 0.45) return [];
-    const y = node + (next - node) * (0.4 + seedOf(`${seed}:${i}:y`) * 0.25);
-    const side: 1 | -1 = i % 2 ? -1 : 1;
-    return [{ key: i, d: tendrilPath(STEM_X, y, side, 3.6 + seedOf(`${seed}:${i}:s`) * 1.4) }];
-  });
   const tip = layout.height;
   return <svg aria-hidden focusable="false" data-tool-rail width={20} height={layout.height + 12} className="pointer-events-none absolute -left-[20px] overflow-visible" style={{ top: layout.top }}>
     <defs>
@@ -136,8 +116,6 @@ export function Vine({ layout, seed, busy, branch = 0 }: { layout: VineLayout; s
     <g mask={`url(#${id}-grow)`}>
       <path d={outline} fill={`url(#${id}-stem)`} />
       <path d={centre} fill="none" stroke={SHADE} strokeWidth={0.5} strokeLinecap="round" opacity={0.32} />
-      {tendrils.map(tendril => <motion.path key={tendril.key} d={tendril.d} fill="none" stroke={FRESH} strokeWidth={0.75} strokeLinecap="round" opacity={0.6}
-        initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={reduced ? { duration: 0 } : { duration: 0.8, ease: leafEase }} />)}
       {busy && <motion.path d={`M${STEM_X} ${tip - 4} C${STEM_X + 2.6} ${tip - 1.5} ${STEM_X + 1.6} ${tip + 3.5} ${STEM_X} ${tip + 5} C${STEM_X - 1.6} ${tip + 3.5} ${STEM_X - 2.6} ${tip - 1.5} ${STEM_X} ${tip - 4}Z`}
         fill={NEW} animate={reduced || !visible ? { opacity: 0.85 } : { opacity: [0.6, 0.95, 0.6] }} transition={reduced || !visible ? { duration: 0 } : { duration: 2.8, ease: 'easeInOut', repeat: Infinity }} />}
     </g>

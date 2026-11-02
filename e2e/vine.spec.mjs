@@ -259,7 +259,7 @@ for (const vp of [{ width: 1712, height: 1000 }, { width: 1180, height: 900 }]) 
 test.describe('working chat shimmer', () => {
   test.beforeEach(async ({ page }) => { await page.setViewportSize({ width: 1712, height: 1000 }); });
 
-  test('Working status line, running tool label and chat row shimmer with no leaf', async ({ page }) => {
+  test('Working status line, running tool label and chat row shimmer, with leaves blowing past Working', async ({ page }) => {
     await page.goto(`${base}/?chat=${encodeURIComponent(WKEY)}`);
     const log = page.getByRole('log', { name: 'Conversation' });
     await expect(log).toHaveAttribute('aria-busy', 'false', { timeout: 30_000 });
@@ -267,7 +267,7 @@ test.describe('working chat shimmer', () => {
     await expect(status).toBeVisible({ timeout: 20_000 });
     await expect(status.locator('[data-shimmer]')).toHaveCount(1);
     await expect(status.locator('[data-vine-node]')).toHaveCount(0);
-    await expect(status.locator('svg')).toHaveCount(0);
+    await expect(status.locator('[data-working-leaves] svg')).toHaveCount(3);
     const group = log.locator('button[aria-expanded]').filter({ hasText: /shimmer-beta/ }).first();
     await expect(group).toBeVisible();
     await expect(group.locator('[data-shimmer]')).toHaveCount(1);

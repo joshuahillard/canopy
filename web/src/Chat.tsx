@@ -213,6 +213,20 @@ function Grow({ children }: { children: ReactNode }) {
   </motion.div>;
 }
 
+// Three small leaves blow across beside the Working label, one after another.
+const LEAF = 'M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z';
+function WorkingLeaves() {
+  const reduced = useReducedMotionLive();
+  const visible = usePageVisible();
+  if (reduced || !visible) return null;
+  return <span aria-hidden data-working-leaves className="relative inline-block h-4 w-28 overflow-hidden">
+    {(['var(--accent-text)', 'var(--done)', 'var(--accent-fill)'] as const).map((color, i) => <motion.svg key={i} width={11} height={11} viewBox="2 7 10 10" focusable="false" className="absolute top-0.5"
+      initial={{ x: -14, y: 0, rotate: -30, opacity: 0 }}
+      animate={{ x: [-14, 40, 120], y: [0, -3, 2], rotate: [-30, 40, 160], opacity: [0, 0.9, 0] }}
+      transition={{ duration: 2.6, ease: 'easeInOut', repeat: Infinity, delay: i * 0.85, times: [0, 0.5, 1] }}><path d={LEAF} fill={color} /></motion.svg>)}
+  </span>;
+}
+
 function Disclosure({ label, children, className, anchor, onHover }: { label: ReactNode; children: ReactNode; className?: string; anchor?: 'rail' | 'step'; onHover?: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const reduced = useReducedMotionLive();
@@ -672,7 +686,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
             enter={enteringMessages.has(row.key)} retryText={row.retryText} link={seenKey && row.ts ? messageLink(seenKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
         {busy && <div role="status" className="relative my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
-          {handle.pending ? <><VineLeaf index={0} />Waiting on you</> : <Shimmer>Working</Shimmer>}
+          {handle.pending ? <><VineLeaf index={0} />Waiting on you</> : <><Shimmer>Working</Shimmer><WorkingLeaves /></>}
         </div>}
       </div>
     </div>

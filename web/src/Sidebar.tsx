@@ -346,6 +346,7 @@ export function Sidebar(p: {
   now: number;
   activeKey: string | null;
   home: boolean;
+  settingsOpen?: boolean;
   searchKeys?: string;
   onHome: () => void;
   onOpen: (key: string) => void;
@@ -483,6 +484,11 @@ export function Sidebar(p: {
   const navCompact = !!p.navRail;
   const boardOpen = useBoardRoute().open; // board lane
   const healthOpen = useHealthRoute() && !boardOpen;
+  // One menu item lights at a time: an open page (Settings, Board, Health) wins over the list filter, which wins over Home.
+  const boardOn = boardOpen && !p.settingsOpen;
+  const healthOn = healthOpen && !p.settingsOpen;
+  const navFilter = boardOpen || healthOpen || p.settingsOpen ? '' : filter;
+  const homeOn = p.home && navFilter !== '' && !['inbox', 'archived', STARRED_FILTER].includes(navFilter);
 
   const closeMenu = (refocus = true) => {
     const key = menuKey;
@@ -713,7 +719,7 @@ export function Sidebar(p: {
       <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${navCompact ? ' is-compact' : ''}`}>
         <div className="aw-nav-head">
           {!navCompact && (
-            <button type="button" aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
+            <button type="button" aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
               <CanopyWordmark blooming={working.length > 0} />
             </button>
           )}
@@ -736,28 +742,28 @@ export function Sidebar(p: {
             {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
           </button>
           {navCompact && (
-            <button type="button" data-nav aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen && !healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'} aw-nav-icon`}>
+            <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'} aw-nav-icon`}>
               <CanopyMark size={18} sprout />
             </button>
           )}
           {/* board lane */}
-          <button type="button" data-nav aria-current={boardOpen ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={boardOn ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <KanbanSquare size={16} />
             {!navCompact && 'Board'}
           </button>
-          <button type="button" data-nav aria-current={healthOpen ? 'page' : undefined} title="Health" onClick={openHealth} className={`${navCls} ${healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={healthOn ? 'page' : undefined} title="Health" onClick={openHealth} className={`${navCls} ${healthOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Activity size={16} />
             {!navCompact && 'Health'}
           </button>
-          <button type="button" data-nav aria-pressed={filter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${filter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-pressed={navFilter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${navFilter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
             {!navCompact && <>Inbox<Count n={waiting.length} tone="var(--waiting)" /></>}
           </button>
-          <button type="button" data-nav aria-pressed={filter === 'archived'} title="Archived" onClick={() => setFilter('archived')} className={`${navCls} ${filter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-pressed={navFilter === 'archived'} title="Archived" onClick={() => setFilter('archived')} className={`${navCls} ${navFilter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Archive size={16} />
             {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
-          <MarksNav filter={filter} setFilter={setFilter} compact={navCompact} navCls={navCls} starredCount={rows.filter((r) => marks[r.key]?.starred).length} />
+          <MarksNav filter={navFilter} setFilter={setFilter} compact={navCompact} navCls={navCls} starredCount={rows.filter((r) => marks[r.key]?.starred).length} />
         </div>
 
         {ready && (
