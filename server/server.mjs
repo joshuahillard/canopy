@@ -129,7 +129,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       const ext = path.extname(file);
       const hashed = /-[A-Z0-9]{8}\.js$/.test(file);
       const headers = { "content-type": MIME[ext] ?? "application/octet-stream", "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache", vary: "Accept-Encoding" };
-      if (/^\.(js|css|html|svg|json)$/.test(ext) && /gzip/.test(req.headers["accept-encoding"] ?? "")) {
+      if (/^\.(js|css|html|svg|json)$/.test(ext) && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "")) {
         const mtime = fs.statSync(file).mtimeMs;
         let hit = gzipCache.get(file);
         if (!hit || hit.mtime !== mtime) gzipCache.set(file, hit = { mtime, body: gzipSync(buf) });
