@@ -14,7 +14,7 @@ export type UsageDay = {
   /** Distinct (session, minute) pairs that had an assistant message. */
   activeMinutes: number;
   /** Per chat: Claude session id (transcript file name) or Codex rollout id. Optional for old caches. */
-  bySession?: Record<string, { tokens: number; cost: number; /** Minutes in which this chat wrote a message. Optional for old caches. */ minutes?: number; engine: 'claude' | 'codex'; folder: string }>;
+  bySession?: Record<string, { tokens: number; cost: number; /** Minutes in which this chat wrote a message. Optional for old caches. */ minutes?: number; engine: 'claude' | 'codex'; folder: string; /** Chat started before Start fresh: counted in totals, left out of chat lists. */ old?: boolean }>;
   /** Active minutes per local hour 0..23. Optional for old caches. */
   hours?: number[];
   /** Tool calls by tool name, with calls whose result was an error. Optional for old caches. */

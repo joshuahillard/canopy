@@ -136,6 +136,7 @@ export function hourCells(days: UsageDay[]): number[][] {
 export function sessionRows(days: UsageDay[], limit = 8) {
   const by = new Map<string, { id: string; engine: 'claude' | 'codex'; folder: string; tokens: number; cost: number; lastDay: string }>();
   for (const d of days) for (const [id, x] of Object.entries(d.bySession ?? {})) {
+    if (x.old) continue;
     const r = by.get(id) ?? { id, engine: x.engine, folder: x.folder, tokens: 0, cost: 0, lastDay: d.day };
     r.tokens += x.tokens; r.cost += x.cost;
     if (d.day >= r.lastDay) r.lastDay = d.day;

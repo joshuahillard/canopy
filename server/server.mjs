@@ -16,6 +16,7 @@ import { createEngines, hostsFrom } from "./engines.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { searchEvents } from "./search.mjs";
+import { createHistory } from "./history.mjs";
 import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
@@ -124,8 +125,18 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (recent.push([ev.host, ev.ts]) % 5000 === 0) prune();
   };
   // Day files are UTC, so an evening restart in Boston starts a new file; replay yesterday's too.
+  let eventIndex = null;
+  const history = createHistory({ since: () => setup.get().historySince });
+  let historyLoaded = false;
+  // First event time of every saved chat, so a chat from before the cutoff stays hidden when a late event arrives.
+  const loadHistory = () => {
+    if (historyLoaded || history.cutoff() === null) return;
+    historyLoaded = true;
+    for (const e of allEvents()) history.note(e);
+  };
+  loadHistory();
   const replay = [...readLines(dayFile(dataDir, new Date(Date.now() - 86_400_000))), ...readLines(dayFile(dataDir))];
-  state = reduceAll(state, replay);
+  state = reduceAll(state, replay.filter(history.visibleEvent));
   replay.forEach(note);
   titler?.scan(state);
   let todayKey = new Date().toDateString();
@@ -142,7 +153,6 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   });
   let writeChain = Promise.resolve();
   let stateMemo = null;
-  let eventIndex = null;
   let eventVersion = 0;
   let queryVersion = 0;
   const eventQueries = new Map();
@@ -186,15 +196,34 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     res.end(JSON.stringify(obj));
   };
 
+  const shownTitles = () => Object.fromEntries(Object.entries(titler?.titles() ?? {}).filter(([k]) => history.visibleKey(k)));
+  const shownSessions = () => sessions.list().filter((x) => history.visibleCreated(x.created));
+  const shownEvents = () => (history.cutoff() === null ? allEvents() : allEvents().filter(history.visibleEvent));
+
   function allEvents() {
     return eventIndex ??= fs.readdirSync(dataDir).filter(f => f.endsWith(".jsonl")).sort()
       .flatMap(file => readLines(path.join(dataDir, file))).sort((a, b) => a.ts.localeCompare(b.ts));
+  }
+
+  // The cutoff moved: rebuild the live state from saved events without the hidden chats and push it to open streams.
+  async function applyHistory() {
+    loadHistory();
+    await writeChain;
+    const rebuilt = [...readLines(dayFile(dataDir, new Date(Date.now() - 86_400_000))), ...readLines(dayFile(dataDir))];
+    state = reduceAll(emptyState(), rebuilt.filter(history.visibleEvent));
+    titler?.scan(state);
+    stateMemo = null;
+    metricsMemo = null;
+    eventQueries.clear();
+    eventVersion++;
+    for (const c of clients) send(c, "state", state);
   }
 
   function listEvents({ since, limit, host, sessionId, agentId, offset }) {
     let skipped = 0;
     const out = [];
     for (const event of allEvents()) {
+      if (!history.visibleEvent(event)) continue;
       if (host && event.host !== host || sessionId && event.session_id !== sessionId) continue;
       if (agentId !== null && (event.agent_id ?? "") !== agentId) continue;
       if (since && (event.ts < since || event.ts === since && (offset === null || skipped++ < offset))) continue;
@@ -311,7 +340,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     const { method } = req;
     if (id === undefined) {
       if (method === "POST") readBody(req, res, (b) => run(201, () => sessions.create(b)));
-      else if (method === "GET") run(200, () => ({ sessions: sessions.list() }));
+      else if (method === "GET") run(200, () => ({ sessions: shownSessions() }));
       else return false;
     } else if (!action) {
       if (method === "GET") run(200, () => sessions.get(id));
@@ -394,8 +423,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         if (eventIndex) eventIndex.push(ev);
         eventVersion++;
         eventQueries.clear();
-        state = reduce(state, ev);
+        history.note(ev);
         note(ev); // slice 5
+        if (!history.visibleEvent(ev)) return;
+        state = reduce(state, ev);
         if (event === "UserPromptSubmit") titler?.scan(state);
         for (const c of clients) send(c, "event", ev);
       });
@@ -407,7 +438,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     // slice 5: Canopy's own config; /api/config/ belongs to the Claude config routes
     if (pathname === "/api/setup" && req.method === "PUT") {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
-      return readBody(req, res, (b) => { try { json(res, 200, setup.put(b)); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
+      return readBody(req, res, (b) => { try {
+        const before = setup.get().historySince;
+        const view = setup.put(b);
+        if (view.historySince !== (before ?? null)) void applyHistory();
+        json(res, 200, view);
+      } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
 
     if (pathname.startsWith("/api/config/")) {
@@ -445,7 +481,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return cachedJson(req, res, memo.body, `"state-${memo.version}"`);
     }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
-    if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
+    if (pathname === "/api/titles") return json(res, 200, shownTitles());
     if (pathname === "/api/limits" && req.method === "GET") {
       const refresh = url.searchParams.get("refresh") === "1";
       if (refresh && crossSite(req)) { res.writeHead(403); return res.end(); }
@@ -457,7 +493,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         // night-dash: usage and repo block graphs
         if (pathname === "/api/repos/day") return json(res, 200, await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") }));
         if (pathname === "/api/usage" || pathname === "/api/repos") {
-          const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders });
+          const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
           if (pathname === "/api/usage") {
             const body = pack(usage);
             // Weak validator: only generatedAt can differ between two answers with the same tag.
@@ -470,7 +506,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
           if (!metricsMemo || Date.now() - metricsMemo.at >= 10_000) {
             metricsPending ??= (async () => {
               const { computeMetrics } = await loadModule("./metrics.mjs");
-              metricsMemo = { at: Date.now(), body: pack(computeMetrics(state, sessions.list(), Date.now(), { machines: setup.get().machines, correctionsQueue: setup.get().correctionsQueue })), version: ++queryVersion };
+              metricsMemo = { at: Date.now(), body: pack(computeMetrics(state, shownSessions(), Date.now(), { machines: setup.get().machines, correctionsQueue: setup.get().correctionsQueue })), version: ++queryVersion };
             })().finally(() => { metricsPending = null; });
             await metricsPending;
           }
@@ -523,7 +559,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (pathname === "/api/search") {
       if (!eventIndex) await writeChain;
-      try { return json(res, 200, searchEvents(allEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: titler?.titles() ?? {} })); }
+      try { return json(res, 200, searchEvents(shownEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: shownTitles() })); }
       catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/lessons") {

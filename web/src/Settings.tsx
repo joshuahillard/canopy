@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Bell, BookOpen, Bot, Globe, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
+import { Bell, BookOpen, Bot, Database, Globe, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
 import { GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
@@ -12,6 +12,7 @@ import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
 import { ShortcutsSection } from './settings/Shortcuts';
 import { VaultSection } from './vault/VaultSettings'; // board lane
+import { DataSection } from './settings/Data';
 import { NotifySettings } from './qol/NotifySettings';
 
 export type TextSize = 'small' | 'default' | 'large';
@@ -123,7 +124,7 @@ export function applyAppearance(s: AppSettings): void {
   root.classList.toggle('nk-title-1', s.titleLines === 1);
 }
 
-type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault';
+type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'data';
 const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -133,6 +134,7 @@ const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'plugins', label: 'Plugins', icon: Puzzle },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'vault', label: 'Obsidian vault', icon: BookOpen }, // board lane
+  { id: 'data', label: 'Data', icon: Database },
 ];
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
@@ -195,6 +197,7 @@ export function Settings({ open, onClose, settings, onChange, section: requested
           {section === 'mcp' && <McpSection />}
           {section === 'plugins' && <PluginsSection />}
           {section === 'vault' && <VaultSection />}
+          {section === 'data' && <DataSection />}
           {section === 'notifications' && <NotifySettings sound={settings.sound} onSound={(sound) => onChange({ sound })} />}
           {section === 'shortcuts' && <ShortcutsSection settings={settings} onChange={onChange} />}
         </div>

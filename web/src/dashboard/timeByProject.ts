@@ -98,6 +98,7 @@ function gather(input: Input, from: number, to: number, now: number): Contributi
     if (d.day < fromKey || d.day > toKey) continue;
     for (const a of Object.values(d.agents ?? {})) agents += a.ok + a.failed;
     for (const [id, v] of Object.entries(d.bySession ?? {})) {
+      if (v.old) continue;
       const c = byId.get(id) ?? { id, host: input.local, cwd: v.folder, ms: 0, tokens: 0, cost: 0, agents: 0 };
       c.ms += (v.minutes ?? 0) * MINUTE; c.tokens += v.tokens; c.cost += v.cost;
       byId.set(id, c);

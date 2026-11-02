@@ -3,6 +3,7 @@ import { claudeHome } from "./homes.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { writeAtomic } from "./vault.mjs";
 
 export const ENGINE_IDS = ["claude", "codex", "cursor", "grok"];
@@ -63,6 +64,13 @@ export function applySetup(config, patch) {
     if (!Array.isArray(patch.hiddenFolders) || !patch.hiddenFolders.every(optStr)) throw bad("hiddenFolders must be a list of non-empty folder names.");
     next.hiddenFolders = patch.hiddenFolders.map(optStr);
   }
+  if ("historySince" in patch) {
+    const v = patch.historySince;
+    if (v === null) delete next.historySince;
+    else if (v === "now") next.historySince = new Date().toISOString();
+    else if (typeof v === "string" && Number.isFinite(Date.parse(v))) next.historySince = new Date(v).toISOString();
+    else throw bad("historySince must be \"now\", a date, or null.");
+  }
   return next;
 }
 
@@ -78,7 +86,7 @@ export function createSetup({ file }) {
 
   const view = () => ({
     user: config.user, setupDone: config.setupDone, localMachine: config.machines.find((m) => m.local).name,
-    machines: config.machines, correctionsQueue: config.correctionsQueue, configPath: file,
+    machines: config.machines, correctionsQueue: config.correctionsQueue, historySince: config.historySince ?? null, configPath: file,
   });
 
   function put(patch) {
@@ -137,3 +145,29 @@ export function detect({ engines, local = localName(), claudeSettings, obsidian 
     vaults,
   };
 }
+
+/** CLI: node server/setup.mjs --history-since now|off|<date> [--url http://127.0.0.1:8790]
+ *  Asks the running server first so it applies the cutoff at once; with no server it writes canopy.json. */
+export async function cli(argv, { dataDir = process.env.AGENT_WATCH_DATA ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "events"), log = console.log } = {}) {
+  const at = argv.indexOf("--history-since");
+  if (at < 0 || !argv[at + 1]) { log("usage: node server/setup.mjs --history-since now|off|<date> [--url <server>]"); return 2; }
+  const arg = argv[at + 1];
+  const patch = { historySince: arg === "off" ? null : arg };
+  const u = argv.indexOf("--url");
+  const url = (u >= 0 ? argv[u + 1] : "http://127.0.0.1:8790").replace(/\/$/, "");
+  try {
+    const r = await fetch(`${url}/api/setup`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(patch), signal: AbortSignal.timeout(3000) });
+    const body = await r.json();
+    if (!r.ok) { log(body.error ?? `server answered ${r.status}`); return 1; }
+    log(`historySince is ${body.historySince ?? "off"} (set on the running server).`);
+    return 0;
+  } catch {
+    try {
+      const view = createSetup({ file: configPathFor(dataDir) }).put(patch);
+      log(`historySince is ${view.historySince ?? "off"} in ${view.configPath}. No server answered at ${url}; restart Canopy to apply it.`);
+      return 0;
+    } catch (err) { log(err.message); return 1; }
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await cli(process.argv.slice(2));

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
 
-export const CACHE_VERSION = 5;
+export const CACHE_VERSION = 6;
 const DAY_MS = 86_400_000;
 const RESCAN_MS = 60_000;
 const FIRST_SCAN_WRITE_MS = 30_000;
@@ -86,6 +86,7 @@ function addUsage(fileState, ms, model, folder, tokens, cost) {
   f.tokens += tokens; f.cost += cost;
   const s = (day.bySession[fileState.session] ??= { tokens: 0, cost: 0, minutes: 0, engine: fileState.engine, folder });
   s.tokens += tokens; s.cost += cost;
+  s.first = Math.min(s.first ?? ms, ms);
   const minute = Math.floor(ms / 60_000);
   if (!fileState.minutes.has(minute)) {
     fileState.minutes.add(minute);
@@ -314,7 +315,7 @@ function startScan(st) {
 
 const segments = (f) => String(f).replaceAll("\\", "/").toLowerCase().split("/").filter(Boolean);
 
-function respond(st, now, hiddenFolders = []) {
+function respond(st, now, hiddenFolders = [], historySince = null) {
   // Entries match whole path segments, so "C:/proj/a" never hides "C:/proj/agent-watch".
   const hidden = hiddenFolders.map(segments).filter((h) => h.length > 0);
   const shown = (folder) => {
@@ -323,6 +324,20 @@ function respond(st, now, hiddenFolders = []) {
   };
   const cutoff = dayKey(now - 365 * DAY_MS);
   const days = new Map();
+  // A chat that started before historySince stays in the totals but is flagged old, so chat lists skip it.
+  const since = Date.parse(historySince ?? "");
+  const started = new Map();
+  if (Number.isFinite(since)) {
+    for (const f of st.files.values()) {
+      for (const [key, d] of Object.entries(f.days)) {
+        const [y, mo, da] = key.split("-").map(Number);
+        for (const [id, v] of Object.entries(d.bySession ?? {})) {
+          const at = v.first ?? new Date(y, mo - 1, da).getTime();
+          if (!(started.get(id) <= at)) started.set(id, at);
+        }
+      }
+    }
+  }
   for (const f of st.files.values()) {
     for (const [key, d] of Object.entries(f.days)) {
       if (key < cutoff) continue;
@@ -345,7 +360,7 @@ function respond(st, now, hiddenFolders = []) {
       }
       for (const [k, v] of Object.entries(d.bySession ?? {})) {
         if (!shown(v.folder)) continue;
-        const t = (out.bySession[k] ??= { tokens: 0, cost: 0, minutes: 0, engine: v.engine, folder: v.folder });
+        const t = (out.bySession[k] ??= { tokens: 0, cost: 0, minutes: 0, engine: v.engine, folder: v.folder, ...(started.get(k) < since ? { old: true } : {}) });
         t.tokens += v.tokens; t.cost += v.cost; t.minutes += v.minutes ?? 0;
       }
       for (const [k, v] of Object.entries(d.tools ?? {})) {
@@ -368,14 +383,14 @@ function respond(st, now, hiddenFolders = []) {
 export async function scanUsage(opts = {}) {
   const st = stateFor(opts);
   await (st.scan ?? startScan(st));
-  return respond(st, opts.now ?? Date.now(), opts.hiddenFolders);
+  return respond(st, opts.now ?? Date.now(), opts.hiddenFolders, opts.historySince);
 }
 
 /** Returns cached data at once; starts a background rescan at most every 60 s. */
 export async function getUsage(opts = {}) {
   const st = stateFor(opts);
   if (!st.scan && Date.now() - st.lastScan >= RESCAN_MS) startScan(st).catch(() => {});
-  return respond(st, opts.now ?? Date.now(), opts.hiddenFolders);
+  return respond(st, opts.now ?? Date.now(), opts.hiddenFolders, opts.historySince);
 }
 
 /** Tests: forget in-memory state so the next call reloads the cache file. */

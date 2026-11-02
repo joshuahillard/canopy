@@ -136,3 +136,10 @@ test('durations read as minutes or hours and minutes', () => {
   assert.equal(fmtDuration(42 * 60_000), '42 min');
   assert.equal(fmtDuration(185 * 60_000), '3 h 05 min');
 });
+
+test('chats hidden by Start fresh (old: true) are not counted', () => {
+  const d = day(0, { a: sess('C:/Users/j/agent-watch', 30), b: { ...sess('C:/Users/j/agent-watch', 20), old: true } });
+  const r = productivity(base([d]), 'today', now);
+  assert.equal(r.cur.chats, 1);
+  assert.equal(r.byProject.reduce((n, s) => n + s.chats, 0), 1);
+});
