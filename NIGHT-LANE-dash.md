@@ -62,3 +62,9 @@ Tests: server 154/154, web 74/74 (58 in dash and root sets), tsc and build clean
 Reviews: Codex s4 (6 found, 6 fixed), Grok s4 (2 found, 2 fixed), Codex s5 (2 found, 2 fixed), Grok s5 (4 found, 4 fixed), personas (1 of 4 finished at the turn limit; arrow-key finding was false, 3 others fixed). Detector: Inter Tight flagged as overused font, kept because PRODUCT.md names it.
 Open for the lead: sidebar Machines list and NewSession.tsx still hard-code MAIN-PC and STREAM-PC; global --font-heading and --font-mono tokens still point at Inter.
 READY 88d7442 Dashboard slices 4 and 5: repo commits per day, header range, data type, team-ready hosts and first run, usage ETag
+
+### Slices 6 and 7 result (01:34)
+Slice 6: merged canopy-night (lead's machine config wins for hosts; kept the DST-safe yesterday window and real host names); cost, tokens and agent time compare the last n full days with the n before (none for today or the year, none until history covers the earlier window, large changes as N times); labels name their period; today's cost reads since midnight. Slice 7: Copy layout and Paste layout in edit mode to share a layout with a teammate (fallback text box without a clipboard, 20 KB cap, free names like "Overview (shared)").
+Tests: server 162/162, web 79/79, tsc and build clean. Browser scripts: copy, bad paste error, paste back; no-clipboard fallback; Range 7 days text.
+Reviews: Codex s6 (2 found, 2 fixed; header said gpt-6.1-sol), Codex s7 (2 found, 2 fixed), personas teammate/engineer/skeptic (4 wording fixes; one commit count gap not reproduced). Grok not run on 6 and 7 (each Grok run took 10 to 14 minutes); slice 7 is small.
+READY 489070e Dashboard slices 6 and 7: full-day period comparisons, period labels, layout sharing
