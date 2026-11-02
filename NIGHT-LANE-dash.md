@@ -95,3 +95,9 @@ READY 8b81bc6 Dashboard slice 9: axe clean, flat tiles, merged folders, cost leg
 - Grok s9 (5 found, 5 fixed), Codex s10 (2 found, 1 fixed). For the lead: Home.tsx workingChats counts only working parent chats while the agent count includes subagents, so the headline can read "2 agents working in 1 chat" when two chats are active; count distinct chats with any working agent.
 - Tests: server 174/174, web 85/85, e2e dashboard 9/9, axe 0, tsc and build clean.
 READY dff1237 Dashboard slice 10: chart code split, chart boundary, typical scale, review fixes
+
+### Slice 11 result (02:41): design re-review and polish
+- Fable re-review: 7/10, mixed leaning positive (was 6/10). Fixed: Overview starts with cost and tokens (the headline already says working and waiting; those tiles stay in Live and the gallery), Today hides empty lines, cost chart opens on Typical days, month says No budget set, plain tools error column, one-line cache footnote, quiet edit header with Done as the only primary. Open: Work Vault folder needs a hiddenFolders entry in canopy.json (lead's setting), palette still reads as generic near-black.
+- Grok s10: 3 found, 2 fixed (Typical days with a high budget, over-budget cap on cut bars). For the lead: Home situation() says "No agents working" when m.agentsWorking is 0 even if the working chat count is above 0.
+- e2e dashboard 11/11 (adds Typical days and a failed chart chunk). Tests: server 174/174, web 85/85, axe 0, tsc and build clean.
+READY 179c4c8 Dashboard slice 11: design re-review fixes, quiet edit header, Typical days default, e2e 11
