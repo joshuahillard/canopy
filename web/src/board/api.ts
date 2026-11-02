@@ -1,9 +1,10 @@
 // Board API client, per the night-lane contract (server/board.mjs).
 
 export interface BoardCard { id: string; text: string; checked: boolean }
-export interface BoardList { id: string; title: string; complete: boolean; cards: BoardCard[] }
+export interface BoardList { id: string; title: string; complete: boolean; cards: BoardCard[]; extra?: string[] }
 export interface BoardJson {
   frontmatter: string;
+  preamble?: string[];
   lists: BoardList[];
   archive: string | null;
   settings: string | null;
