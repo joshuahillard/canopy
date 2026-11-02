@@ -453,7 +453,7 @@ function Header({ title, working, host, elapsed, lastActive, loading, tokens, co
       {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
       {!editing && onFiles && <IconButton icon={FileDiff} label="Files changed" onClick={onFiles} />}
       {/* Kept mounted while loading or renaming so palette export commands always have a listener. */}
-      <ExportMenu data={exportData} hidden={editing || loading} />
+      <ExportMenu data={exportData} hidden={editing} waiting={loading} />
       {!editing && extra}
       {onToggleCanopy && <Button variant="ghost" icon={Network} className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
         title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy}>Canopy</Button>}
@@ -462,11 +462,11 @@ function Header({ title, working, host, elapsed, lastActive, loading, tokens, co
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: hostColor(host) }} />{host}</span>
       {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
       <span>{working ? `${working} ${working === 1 ? 'agent' : 'agents'} working` : 'Nothing running'}</span>
-      {loading ? <span role="status">Loading history…</span> : <><span>ran {shortAge(elapsed)}</span><span>last active {shortAge(lastActive)} ago</span>{/* Show what is known; a chat with no saved usage says so once instead of two "unavailable" labels. */}
+      {/* The totals show while history loads (the log below has the loading status), so the row does not rewrap and push the conversation down. */}
+      <span>ran {shortAge(elapsed)}</span><span>last active {shortAge(lastActive)} ago</span>{/* Show what is known; a chat with no saved usage says so once instead of two "unavailable" labels. */}
       {tokens !== undefined && <span>{formatTokens(tokens)} tokens</span>}
       {cost !== null && <span title={estimated ? ESTIMATED_COST_BASIS : undefined}>{`${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>}
-      {tokens === undefined && cost === null && <span className="text-text-3" title="Usage comes from the transcript tailer; chats it has not read have none.">No usage saved</span>}
-      </>}
+      {tokens === undefined && cost === null && !loading && <span className="text-text-3" title="Usage comes from the transcript tailer; chats it has not read have none.">No usage saved</span>}
     </div>
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;

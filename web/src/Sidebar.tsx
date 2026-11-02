@@ -10,7 +10,7 @@ import type { CurrentTool, SessionStatus } from '../../shared/types';
 import { fmtElapsed, sessionTitle } from './sessions';
 import { archiveSession, deleteSession, liveKey, renameSession, unarchiveSession } from './api';
 import type { LiveSessionInfo } from './api';
-import { useLiveSessions, useTitles } from './useSession';
+import { useListSettled, useLiveSessions, useTitles } from './useSession';
 import { dashboardActivity, isWorking } from './numbers';
 import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
@@ -325,6 +325,8 @@ function Count({ n, tone }: { n: number; tone?: string }) {
 
 export function Sidebar(p: {
   state: State;
+  /** The first server state has arrived. */
+  ready: boolean;
   now: number;
   activeKey: string | null;
   home: boolean;
@@ -397,9 +399,13 @@ export function Sidebar(p: {
   useEffect(() => { localStorage.setItem(DELETED_KEY, JSON.stringify(Object.keys(deletedKeys))); }, [deletedKeys]);
   const [archivedKeys, setArchivedKeys] = useState<Record<string, true>>(() => readJson(ARCHIVED_KEY, {}));
   useEffect(() => { localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedKeys)); }, [archivedKeys]);
-  const all = useMemo(() => mergeLive(p.state, lives, titles)
+  const listSettled = useListSettled();
+  const machinesLoaded = useMachines().loaded;
+  // Rows, counts, the machine list and the working tray wait for every input that decides them, so the first list drawn is the final one.
+  const ready = p.ready && listSettled && machinesLoaded;
+  const all = useMemo(() => !ready ? [] : mergeLive(p.state, lives, titles)
     .filter((r) => !deletedKeys[r.key] && isListed(r, p.activeKey))
-    .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey]);
+    .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [ready, p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey]);
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
   useEffect(() => {
     const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));
@@ -419,10 +425,9 @@ export function Sidebar(p: {
   const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
   const working = rows.filter((r) => workingKeys.has(r.key));
   const waiting = rows.filter((r) => r.status === 'waiting');
-  useMachines();
   // Machine entries come from the config; a stored entry for the same host keeps its custom name.
-  const machineProjects = hostNames().map((h) => projects.find((x) => x.host === h) ?? { id: h, name: hostLabel(h), host: h });
-  const customProjects = projects.filter((x) => !x.host);
+  const machineProjects = ready ? hostNames().map((h) => projects.find((x) => x.host === h) ?? { id: h, name: hostLabel(h), host: h }) : [];
+  const customProjects = ready ? projects.filter((x) => !x.host) : [];
   const project = [...machineProjects, ...customProjects].find((x) => x.id === filter);
   const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : markFilter(filter, rows, marks) ?? rows;
   const shown = useMemo(() => {
@@ -820,7 +825,7 @@ export function Sidebar(p: {
           </>
         )}
 
-        {!machineProjects.length && !customProjects.length && (
+        {ready && !machineProjects.length && !customProjects.length && (
           <>
             <div className={`aw-nav-section mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
               <span className="text-[12px] text-text-3">Projects</span>
@@ -883,7 +888,8 @@ export function Sidebar(p: {
           )}
         </AnimatePresence>
 
-        <div className={`flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'px-3'}`}>
+        {/* mt-auto pins the footer to the bottom before the machine list (the flex-1 block) is drawn. */}
+        <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
           <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text${navCompact ? ' w-full justify-center' : ''}`}>
             <Settings size={16} />
             {!navCompact && 'Settings'}
@@ -935,7 +941,7 @@ export function Sidebar(p: {
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
-          {shown.length === 0 && (
+          {ready && shown.length === 0 && (
             <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
           {grouped && loose.filter((r) => marks[r.key]?.pinned).map(tile)}

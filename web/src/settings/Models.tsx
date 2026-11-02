@@ -48,7 +48,7 @@ function FoundOnPcs() {
           {busy ? 'Checking...' : 'Check now'}
         </Button>
       </div>
-      {hosts.filter((h) => !data!.hosts[h].ok).map((h) => <Hint key={h}>{h} could not be reached: {data!.hosts[h].error}</Hint>)}
+      {hosts.filter((h) => !data!.hosts[h].ok).map((h) => <Hint key={h}>{h} could not be reached, so its column shows the last check that worked. ({data!.hosts[h].error})</Hint>)}
       <table className="w-full text-left text-[13px]">
         <thead className="text-[11px] uppercase tracking-wide text-text-3">
           <tr><th className="py-1 font-medium">Engine</th>{hosts.map((h) => <th key={h} className="py-1 font-medium">{h}</th>)}<th className="py-1 font-medium">Models</th></tr>

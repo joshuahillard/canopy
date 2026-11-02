@@ -506,10 +506,13 @@ export function main() {
   const titler = createTitler({ file: path.join(dataDir, "..", "titles.json") });
   const setup = createSetup({ file: configPathFor(dataDir) }); // slice 5
   const engines = createEngines({ file: path.join(dataDir, "..", "engines.json"), hosts: () => hostsFrom(setup.get()) });
-  void engines.refresh();
   setInterval(() => void engines.refresh(), 30 * 60_000).unref();
   const server = createServer({ dataDir, sessionsDir, setup, titler, engines, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
-  server.listen(port, "0.0.0.0", () => console.log(`agent-watch listening on ${port}, data ${dataDir}`));
+  // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
+  server.listen(port, "0.0.0.0", () => {
+    console.log(`agent-watch listening on ${port}, data ${dataDir}`);
+    void engines.refresh();
+  });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

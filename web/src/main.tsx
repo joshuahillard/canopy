@@ -164,7 +164,7 @@ const readNav = (): string => {
 };
 
 function App() {
-  const { state, connected, live, range, t, setT, goLive, events, fetchEvents } = useLive();
+  const { state, ready, connected, live, range, t, setT, goLive, events, fetchEvents } = useLive();
   const [settings, updateSettings] = useSettings();
   const reduce = useReducedMotion();
   const initialRoute = parseRoute();
@@ -194,6 +194,8 @@ function App() {
   const vw = useViewportWidth();
   const titles = useTitles();
   const { sessions: lives } = useLiveSessions();
+  // A hook event stamped after the last one-second tick would read as from the future, and its chat as not working, until the next tick.
+  const dataAt = useMemo(() => Date.now(), [state, lives]);
   // Below the docked width the panel is a sheet that starts closed on every load and every chat visit; the remembered choice is for docked widths only.
   const [sheetWanted, setSheetWanted] = useState(false);
   const narrowRef = useRef(false);
@@ -400,7 +402,7 @@ function App() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [closeTab, pushRoute]);
 
-  const clock = MOCK || !live ? t : wall;
+  const clock = MOCK || !live ? t : Math.max(wall, dataAt);
   const liveId = liveIdFromKey(active);
   const managed = liveId ? lives.find((s) => s.id === liveId) : undefined;
   const hookKey = managed?.claudeSessionId
@@ -510,7 +512,7 @@ function App() {
         '--aw-list-drawer-left': `${navW}px`,
       } as React.CSSProperties}
     >
-      <Sidebar state={state} now={clock} activeKey={home ? null : active} home={home} onHome={goHome}
+      <Sidebar state={state} ready={ready} now={clock} activeKey={home ? null : active} home={home} onHome={goHome}
         onOpen={(key) => { openChat(key); if (geom.listDrawer) setListDrawerOpen(false); }}
         onNewChat={openNewChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}

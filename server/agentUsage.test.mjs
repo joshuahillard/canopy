@@ -145,3 +145,27 @@ test("a cursor wrapper takes the model from its own first cursor-agent call", ()
   assert.equal(withTranscript(sub, t).engine_model, "composer-2.5-fast");
   assert.equal(withTranscript({ ...sub, agent_type: "codex" }, t).engine_model, undefined, "a codex wrapper never takes a cursor model");
 });
+
+test("codex and cursor wrappers carry the token total their engine printed, each result once", () => {
+  const result = (text, id) => Buffer.from(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } }));
+  const codex = newTranscript();
+  addLine(codex, Buffer.from(JSON.stringify({ type: "user", message: { content: "workdir: C:/z\nmodel: gpt-6-luna\nprovider: openai\ntokens used\n9,999" } })));
+  addLine(codex, result("tokens used\n5,000", "t0"));
+  assert.equal(codex.codexTokens, 0, "a prompt, or a total before any codex header, never counts");
+  addLine(codex, result("workdir: C:/x\nmodel: gpt-6-astra\nprovider: openai\n--------\nuser\nhi", "t1"));
+  addLine(codex, result("...\ntokens used\n102,499\nDone.", "t2"));
+  addLine(codex, result("...\ntokens used\n102,499\nDone.", "t3"));
+  addLine(codex, result("...\ntokens used\n102,499\nDone.", "t2"));
+  addLine(codex, result("grep 'tokens used' out.txt\n1813:tokens used\n1,000", "t4"));
+  assert.equal(codex.codexTokens, 102_499, "the end of one run read twice counts once; numbered grep lines never count");
+  addLine(codex, result("second run\ntokens used\n1,000", "t5"));
+  assert.equal(codex.codexTokens, 103_499, "a second run adds");
+  assert.equal(withTranscript({ agent_id: "a1", agent_type: "codex", model: null }, codex).engine_tokens, 103_499);
+  assert.equal(withTranscript({ agent_id: "a1", agent_type: "cursor", model: null }, codex).engine_tokens, undefined);
+
+  const cursor = newTranscript();
+  addLine(cursor, result('warn: x\n{"type":"result","subtype":"success","result":"ok","usage":{"inputTokens":8462,"outputTokens":42,"cacheReadTokens":4000,"cacheWriteTokens":10}}', "c1"));
+  addLine(cursor, result("plain text answer with inputTokens mentioned", "c2"));
+  assert.equal(cursor.cursorTokens, 8514, "cache reads are left out, as in every other token count");
+  assert.equal(withTranscript({ agent_id: "a2", agent_type: "cursor", model: null }, cursor).engine_tokens, 8514);
+});

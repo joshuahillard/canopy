@@ -31,7 +31,8 @@
 .aw-boot-chat-head { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 10px; height: 76px; padding: 12px 24px 12px; }
 .aw-boot-chat-title { height: 20px; width: min(320px, 60%); }
 .aw-boot-chat-meta { width: min(220px, 40%); }
-.aw-boot-chat-log { flex: 1; min-height: 0; overflow: hidden; width: 100%; max-width: calc(68ch + 48px); margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+/* 42.9em is the chat's 68ch in Inter; an em measure does not jump when the web font replaces the fallback. */
+.aw-boot-chat-log { flex: 1; min-height: 0; overflow: hidden; width: 100%; max-width: calc(42.9em + 48px); margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
 .aw-boot-bubble { height: 40px; width: 55%; border-radius: var(--radius-m); margin: 16px 0; }
 .aw-boot-composer { flex: none; height: 88px; margin: 0 24px 16px; border-radius: var(--radius-m); }
 .aw-boot .aw-boot-chat, html[data-boot="chat"] .aw-boot .aw-boot-home { display: none; }

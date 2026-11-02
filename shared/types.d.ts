@@ -27,8 +27,10 @@ export interface Subagent {
   usageMessageIds: string[];
   agent_id: string;
   agent_type: string | null;
-  /** Model a Codex wrapper ran, from the codex exec header in its transcript. */
+  /** Model a Codex or Cursor wrapper ran, from its transcript. */
   engine_model?: string;
+  /** Tokens the wrapper's engine reported in its output (codex "tokens used", cursor-agent JSON usage). */
+  engine_tokens?: number;
   /** agent_id of the dispatching subagent for crew, else the session key. */
   parent: string;
   prompt: string | null;

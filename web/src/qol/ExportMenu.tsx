@@ -17,8 +17,9 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Header menu: copy or download the chat as markdown, or copy a short summary for a teammate. */
-export function ExportMenu({ data, hidden = false }: { data: () => { meta: ExportMeta; rows: ExportRow[] }; hidden?: boolean }) {
+/** Header menu: copy or download the chat as markdown, or copy a short summary for a teammate.
+ *  `waiting` keeps the button's slot but hides it, so the header buttons do not move when history finishes loading. */
+export function ExportMenu({ data, hidden = false, waiting = false }: { data: () => { meta: ExportMeta; rows: ExportRow[] }; hidden?: boolean; waiting?: boolean }) {
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
   const ref = useRef<HTMLDivElement>(null);
@@ -58,7 +59,7 @@ export function ExportMenu({ data, hidden = false }: { data: () => { meta: Expor
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
   };
-  return <div className="relative" hidden={hidden}>
+  return <div className={waiting ? 'relative invisible' : 'relative'} hidden={hidden}>
     <div ref={button}><IconButton icon={Share} label="Share or export chat" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} /></div>
     {open && <div ref={ref} role="menu" aria-label="Share or export" onKeyDown={onKey} className="glass absolute right-0 top-9 z-30 w-max min-w-60 rounded-[8px] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => void run('summary')}><ClipboardCopy size={14} aria-hidden />Copy summary for a teammate</button>

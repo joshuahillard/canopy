@@ -38,6 +38,8 @@
   if (!q.get('chat') && !tabs.length && w >= 900) d.dataset.bootTabs = 'none';
 })();
 </script>
+<!-- The body font loads with the page, not after first paint, so text does not reflow when it swaps in. -->
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>

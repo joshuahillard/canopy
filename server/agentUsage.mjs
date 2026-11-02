@@ -11,6 +11,11 @@ const USAGE = Buffer.from('"usage"');
 // The raw JSONL line holds the newline as the two characters backslash and n, so the cheap check runs on the raw bytes.
 const CODEX_HEADER = Buffer.from("\\nprovider: ");
 const CODEX_MODEL = /^workdir: [^\n]*\nmodel: ([\w.\-]+)\nprovider: /m;
+// codex exec ends with "tokens used" and the total on the next line. cursor-agent --output-format json prints one
+// result object with a usage block; its text format reports no tokens, so those cards stay without a count.
+const CODEX_TOKENS = /^tokens used\n([\d,]+)$/gm;
+const CURSOR_RESULT = /^\{"type":"result".*$/gm;
+const ENGINE_HINTS = [CODEX_HEADER, Buffer.from("tokens used"), Buffer.from("inputTokens")];
 // The cursor wrapper runs cursor-agent's agent.ps1 with --model "<id>" in a Bash call. Only a line that starts the call
 // or a statement after ; or && (after optional VAR= assignments, quoted values allowed) counts. Single-quoted text is
 // dropped first, so an echo or a comment that quotes a call is ignored.
@@ -25,22 +30,33 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const emptyTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
-export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, engineModel: null, cursorModel: null, tokens: emptyTokens(), byModel: {} });
+export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, engineModel: null, cursorModel: null, codexTokens: 0, codexTotals: new Set(), cursorTokens: 0, results: new Set(), tokens: emptyTokens(), byModel: {} });
 
-/** The model from a codex exec header in a tool result; prompts and assistant text never count. */
-function codexHeaderModel(buf) {
+/** Reads engine output from tool results; prompts and assistant text never count. The first codex exec header names
+ *  the model. Each distinct codex "tokens used" total after it, and each cursor-agent JSON usage, adds up. */
+function addEngineResults(t, buf) {
   let line;
-  try { line = JSON.parse(buf.toString("utf8")); } catch { return null; }
-  if (line?.type !== "user" || !Array.isArray(line.message?.content)) return null;
+  try { line = JSON.parse(buf.toString("utf8")); } catch { return; }
+  if (line?.type !== "user" || !Array.isArray(line.message?.content)) return;
   for (const block of line.message.content) {
     if (block?.type !== "tool_result") continue;
+    if (block.tool_use_id) {
+      if (t.results.has(block.tool_use_id)) continue;
+      t.results.add(block.tool_use_id);
+    }
     const texts = typeof block.content === "string" ? [block.content] : Array.isArray(block.content) ? block.content.map((c) => c?.text ?? "") : [];
     for (const text of texts) {
-      const m = CODEX_MODEL.exec(text);
-      if (m) return m[1];
+      t.engineModel ??= CODEX_MODEL.exec(text)?.[1] ?? null;
+      // The wrapper often reads codex output in pieces after the header, and sometimes reads the end twice.
+      if (t.engineModel) for (const [, n] of text.matchAll(CODEX_TOKENS)) t.codexTotals.add(Number(n.replace(/,/g, "")));
+      t.codexTokens = [...t.codexTotals].reduce((a, b) => a + b, 0);
+      for (const [json] of text.matchAll(CURSOR_RESULT)) {
+        let u;
+        try { u = JSON.parse(json)?.usage; } catch { continue; }
+        if (u) t.cursorTokens += num(u.inputTokens) + num(u.outputTokens) + num(u.cacheWriteTokens);
+      }
     }
   }
-  return null;
 }
 
 /** The model from the wrapper's own cursor-agent call; prompts, results and quoted text never count. */
@@ -59,7 +75,7 @@ function cursorCallModel(buf) {
 /** Adds one transcript line. Claude Code repeats a message once per content block; each message id counts once.
  *  The first codex exec header wins, so a later tool result that quotes one cannot relabel the worker. */
 export function addLine(t, buf) {
-  if (!t.engineModel && buf.includes(CODEX_HEADER)) t.engineModel = codexHeaderModel(buf);
+  if (ENGINE_HINTS.some((h) => buf.includes(h))) addEngineResults(t, buf);
   if (!t.cursorModel && buf.includes(CURSOR_CALL)) t.cursorModel = cursorCallModel(buf);
   if (!buf.includes(USAGE)) return;
   let line;
@@ -113,8 +129,13 @@ export async function readTranscript(file, t) {
 /** Copies a subagent with the transcript's model and usage; keeps the hook fields when the transcript has none. */
 export function withTranscript(sub, t) {
   if (WRAPPERS.has(sub.agent_type)) {
-    const engine = sub.agent_type === "codex" ? t?.engineModel : sub.agent_type === "cursor" ? t?.cursorModel : null;
-    return engine && sub.engine_model !== engine ? { ...sub, engine_model: engine } : sub;
+    const codex = sub.agent_type === "codex";
+    const engine = codex ? t?.engineModel : sub.agent_type === "cursor" ? t?.cursorModel : null;
+    const tokens = codex ? t?.codexTokens : sub.agent_type === "cursor" ? t?.cursorTokens : 0;
+    const next = {};
+    if (engine && sub.engine_model !== engine) next.engine_model = engine;
+    if (tokens && sub.engine_tokens !== tokens) next.engine_tokens = tokens;
+    return Object.keys(next).length ? { ...sub, ...next } : sub;
   }
   if (!t?.model) return sub;
   const ids = sub.usageMessageIds ?? [];

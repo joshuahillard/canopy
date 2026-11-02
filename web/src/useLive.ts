@@ -97,6 +97,8 @@ export function useLive() {
   const [now, setNow] = useState(() => Date.now());
   const [scrubT, setScrubT] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(0);
+  // The first server state has arrived (stream or history), so lists built from it are final.
+  const [ready, setReady] = useState(MOCK);
   const replay = useRef<Replay | null>(null);
   const loading = useRef<Promise<void> | null>(null);
   const streamReady = useRef(false);
@@ -124,7 +126,7 @@ export function useLive() {
       replay.current = new Replay(mergeEvents(replay.current?.events ?? [], mergeEvents(events, arriving.current)));
       cursor.current = next;
       historyStatus.current = 'ready';
-      if (!streamReady.current) setLiveState(replay.current.at(Date.now()));
+      if (!streamReady.current) { setLiveState(replay.current.at(Date.now())); setReady(true); }
       if (!document.hidden) setServerStatus(streamReady.current ? 'live' : 'polling');
       setLoaded(n => n + 1);
     })()
@@ -168,6 +170,7 @@ export function useLive() {
       };
       es.addEventListener('state', (e) => {
         setLiveState(JSON.parse((e as MessageEvent).data));
+        setReady(true);
         void loadEvents();
       });
       es.addEventListener('event', (e) => {
@@ -237,5 +240,5 @@ export function useLive() {
     [scrubT, liveState, loaded],
   );
 
-  return { state, connected, live: scrubT === null, range, t: scrubT ?? range[1], setT, goLive, events, fetchEvents: loadEvents };
+  return { state, ready, connected, live: scrubT === null, range, t: scrubT ?? range[1], setT, goLive, events, fetchEvents: loadEvents };
 }

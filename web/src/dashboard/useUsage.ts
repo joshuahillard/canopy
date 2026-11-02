@@ -18,6 +18,9 @@ export function useUsage(): UsageResponse | null {
   return usage;
 }
 
+/** True once the first usage request has finished, with or without data. */
+export const useUsageSettled = () => useSyncExternalStore(usageStore.subscribe, usageStore.settled);
+
 export function useRepos(): ReposResponse | null {
   return useSyncExternalStore(reposStore.subscribe, reposStore.getSnapshot);
 }
