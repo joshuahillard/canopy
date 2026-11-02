@@ -103,3 +103,38 @@ High complaints, grouped (fix next):
 Medium, worth folding in: chat header says "Nothing running" while the API lists 9 workers working with no end (cost watcher); Home CLS 0.141 throttled; the Canopy leaf mark collapses to a dot in some captures (Fable); Theme hint "System follows your OS" shows while Light is selected; Home 768 stat tiles leave voids and cut the Streak line; Settings segmented controls about 24 px tall.
 
 Pass list: not checked item by item this panel. Item 5 evidence: the tree worker's bounding-box script found 0 label-label, label-minimap and outside-tile overlaps at 1600, 1024, 768 on the 94-worker session (labels under the Key strip at 768 are scroll clipping, not yet counted by that script). Item 6: 93 of 94 cards show model and tokens. Item 14: light and dark both on Library Nook tokens. All 15 stay FAIL until each is checked with evidence.
+
+## Panel 4, 2026-11-02 04:05, build after slice 6c review fixes (canopy-night b119fa7, live on 8790)
+
+Screens: home, chat (94-worker session 72ac59e7), board, health, settings at 1600, 1024, 768, dark and light. 30 lead screenshots in %TEMP%/canopy-night/lead5/shots (deleted at session end). Mechanical check on all 30: no horizontal overflow, exactly one main landmark, no page errors. Lead also captured the open Canopy sheet at 768 and 1024: it fits the viewport (768 sheet x57 to 769, 1024 sheet x625 to 1025) with Follow, zoom and close visible.
+
+| Reviewer | Model | Score | Verdict |
+|---|---|---|---|
+| First-time teammate | Haiku 5.5 | 6 | mixed |
+| Daily power user | Haiku 5.5 | 6 | mixed |
+| Team lead, dashboards | Haiku 5.5 | 6 | mixed |
+| Obsidian user | Haiku 5.5 | 5 | mixed |
+| Keyboard and screen reader | Haiku 5.5 | 6 | mixed |
+| Cost watcher | Haiku 5.5 | 6 | mixed |
+| Slow laptop | Haiku 5.5 | 5 | mixed |
+| Principal designer | Grok 4.7 High | 6 | mixed |
+| Material and HIG | Codex (gpt-6-astra) | 7 | mixed |
+| Anthropic product design | Fable 5.1 | 7 | mixed |
+
+Average 6.0 (panel 3: 6.2). Positive 0 of 10. Result: FAIL.
+Axe (keyboard persona, wcag2a, 2aa, 21aa, 22aa): 0 serious or critical on home, board, health, settings at 1280 and 1024 both themes and chat at 1280; chat at 1024 light reported 1 serious color-contrast (14 nodes), not confirmed. Keyboard: Canopy sheet at 1024 takes focus, Tab stays inside, Escape returns focus to the button.
+Slow laptop (4x CPU, 150 ms, 200 KB/s): FCP Home 2.61 s, chat 2.49 s; CLS Home 0.012 (panel 3: 0.141), chat 0.018; heap 48 and 43 MB; 0 console errors. Cost watcher: 13 of 14 visible cards show tokens.
+Not reproduced by the lead: power user's "tree sheet runs off the right edge at 768 and 1024" (see the sheet captures above).
+
+High complaints, grouped (fix next):
+1. The handoff command code block reads "Read C:\Users\josh" at the card edge with no visible scroll cue (Grok, Fable). It scrolls; it needs a visible cue or wrap.
+2. Vault state disagrees: Settings says "No vault linked" while Board lists Library Nook with an "Open in Obsidian" badge and still leads with "Link an Obsidian vault"; palette "vault" finds no notes and offers no link action (Obsidian user, Grok). Board lane B8 palette card search is not merged yet.
+3. Controls under 32 px (shared buttons 24, dashboard segments 22, Canopy opener 28) and the Home selected segment fill at 1.07:1 against its track (Codex; web/src/dashboard/dashCss.ts:108 to 109 is the dash lane's file).
+4. The tree exposes no role tree or treeitem to assistive tech (keyboard persona).
+5. Throttled chat: transcript still skeleton at 5 s, and the panel says "No workers in this chat" before data loads (slow laptop).
+6. Tree labels for long task names end in an ellipsis on two lines (Fable, Grok); pass list item 5 says a worker name is never truncated.
+7. Sidebar working tray preview "Commit fixes and recapt..." truncates (Fable).
+
+Medium, worth folding in: Home raw ids "days30" and "claude-haiku-4-5-20251001" in Range 30 days (team lead); headline agent count moves between loads while chats stay 2 (team lead); Settings has no skip link and its first Tab stop is an unnamed button (keyboard); 768 nav rail has no visible names (Fable); code chip splits "codex exec" across lines (Grok); Health event counts lack thousands separators (Fable).
+
+Pass list: not checked item by item this panel. All 15 stay FAIL until each is checked with evidence.
