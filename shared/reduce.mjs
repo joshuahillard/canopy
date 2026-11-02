@@ -82,7 +82,7 @@ function ensureSub(ses, ev, ts) {
   if (!sub) {
     sub = {
       agent_id: ev.agent_id, agent_type: ev.agent_type ?? null, parent: ses.key,
-      prompt: null, description: null, reason: null, started: ts, ended: null,
+      prompt: null, description: null, reason: null, started: ts, last_seen: ts, ended: null,
       status: "working", current_tool: null, tool_count: 0, last_message: null, trail: [], model: null, tokens: emptyTokens(),
       tokensByModel: {}, usageMessageIds: [],
     };
@@ -103,8 +103,8 @@ export function reduce(state, ev) {
   const type = ev.event ?? ev.hook_event_name;
   const ses = (s.sessions[key] ??= newSession(key, host, ev.session_id, ts));
 
-  s.updated = ts;
-  ses.last_seen = ts;
+  s.updated = Date.parse(ts) > Date.parse(s.updated) ? ts : s.updated;
+  ses.last_seen = Date.parse(ts) > Date.parse(ses.last_seen) ? ts : ses.last_seen;
   if (ses.status === "stale") ses.status = "idle";
   if (ev.cwd) {
     ses.cwd = ev.cwd;
@@ -116,6 +116,7 @@ export function reduce(state, ev) {
 
   const sub = ev.agent_id ? ensureSub(ses, ev, ts) : null;
   const target = sub ?? ses;
+  if (sub && Date.parse(ts) > Date.parse(sub.last_seen ?? sub.started)) sub.last_seen = ts;
   target.tokens ??= emptyTokens();
   target.tokens.cacheWrite1h ??= 0;
   target.tokensByModel ??= { [target.model ?? "unknown"]: { ...target.tokens } };
@@ -215,8 +216,7 @@ export function reduce(state, ev) {
         put(sub.trail, { ts, kind: "message", text: sub.last_message, agent_id: sub.agent_id });
         break;
       }
-      ses.status = "idle";
-      ses.waiting_reason = null;
+      if (ses.status !== "waiting") ses.status = "idle";
       ses.current_tool = null;
       ses.last_message = clip(ev.last_assistant_message, 500);
       put(ses.trail, { ts, kind: "message", text: ses.last_message });
@@ -269,6 +269,7 @@ export function reduce(state, ev) {
         break;
       }
       ses.status = "ended";
+      ses.waiting_reason = null;
       ses.current_tool = null;
       put(ses.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160) });
       break;
@@ -281,7 +282,10 @@ export function markStale(state, nowIso) {
   const now = Date.parse(nowIso);
   let next = null;
   for (const [k, ses] of Object.entries(state.sessions)) {
-    if (ses.status === "working" && now - Date.parse(ses.last_seen) > STALE_MS) {
+    const last = Math.max(...[ses, ...Object.values(ses.subagents ?? {})].flatMap(worker =>
+      [worker.last_seen, worker.started, ...(worker.trail ?? []).map(entry => entry.ts)]
+        .map(ts => Date.parse(ts)).filter(Number.isFinite)));
+    if (ses.status === "working" && now - last > STALE_MS) {
       next ??= structuredClone(state);
       next.sessions[k].status = "stale";
     }

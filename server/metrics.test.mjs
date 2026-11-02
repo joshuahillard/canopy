@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { computeMetrics, CORRECTIONS_QUEUE_PATH } from "./metrics.mjs";
-import { estimatedCost, isWorking, sessionCost, tokenCount, WORKING_WINDOW_MS } from "../web/src/numbers.ts";
+import { dashboardActivity, estimatedCost, isWorking, modelShares, sessionCost, tokenCount, WORKING_WINDOW_MS } from "../web/src/numbers.ts";
 import { getPulls, _resetCache } from "./pulls.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -136,9 +136,17 @@ test("median first reply is ask to the next assistant text only", () => {
 test("activity buckets", () => {
   const m = computeMetrics(state, sessions, now, opts);
   assert.equal(m.activity.length, 120);
-  assert.equal(m.activity[0].t, now - 120 * 60000);
+  assert.equal(m.activity[0].t, now - 119 * 60000);
   assert.equal(m.activity.reduce((n, b) => n + b.byHost["MAIN-PC"], 0), 5); // mirrored session entry skipped
   assert.equal(m.activity.reduce((n, b) => n + b.byHost["STREAM-PC"], 0), 0); // outside window
+});
+
+test("idle activity buckets stay stable within a minute and include current activity", () => {
+  const current = { sessions: { active: { host: 'MAIN-PC', status: 'idle', trail: [{ ts: at(0, 500), kind: 'say' }] } } };
+  const first = computeMetrics(current, [], now + 1000, opts).activity;
+  const next = computeMetrics(current, [], now + 11000, opts).activity;
+  assert.deepEqual(first, next);
+  assert.equal(first.at(-1).byHost['MAIN-PC'], 1);
 });
 
 test("changes", () => {
@@ -224,6 +232,56 @@ test("metrics apply the same freshness rule to each session and subagent", () =>
   const m = computeMetrics(workerState, [], now, opts);
   assert.equal(m.agentsWorking, 2);
   assert.equal(m.waitingOnYou, 1);
+});
+
+test("waiting includes hook notifications and engine input requests once per chat", () => {
+  const hooks = { sessions: {
+    'MAIN-PC:hook': { host: 'MAIN-PC', session_id: 'hook', status: 'waiting', last_seen: at(40), subagents: {
+      child: { status: 'waiting', started: at(1) },
+    } },
+    'MAIN-PC:crew': { host: 'MAIN-PC', session_id: 'crew', status: 'idle', last_seen: at(1), subagents: {
+      child: { status: 'waiting', started: at(1) },
+    } },
+  } };
+  const engines = [
+    { id: 'same', claudeSessionId: 'hook', status: 'idle', last: at(0) },
+    { id: 'input', status: 'waiting', last: at(1) },
+    { id: 'finished', status: 'stopped', last: at(1) },
+  ];
+  const m = computeMetrics(hooks, engines, now, opts);
+  assert.equal(m.waitingOnYou, 3);
+  assert.equal(dashboardActivity(hooks, engines, now).chats.find(chat => chat.key === 'MAIN-PC:hook').status, 'waiting');
+});
+
+test("metrics merge live workers with hooks and use the shared working window", () => {
+  const hooks = { sessions: {
+    'MAIN-PC:a': { host: 'MAIN-PC', session_id: 'a', status: 'working', last_seen: at(2), subagents: {
+      fresh: { status: 'working', started: at(50), last_seen: at(1) },
+      old: { status: 'working', last_seen: at(31) },
+    } },
+  } };
+  const engines = [
+    { id: 'same', claudeSessionId: 'a', status: 'running', last: at(1) },
+    { id: 'new', host: 'STREAM-PC', status: 'running', last: at(30) },
+    { id: 'old', status: 'running', last: at(31) },
+    { id: 'done', status: 'idle', last: at(1) },
+  ];
+  const m = computeMetrics(hooks, engines, now, opts);
+  assert.equal(m.agentsWorking, 3);
+  assert.equal(m.waitingOnYou, 0);
+  assert.deepEqual(dashboardActivity(hooks, engines, now).workingHosts, ['MAIN-PC', 'STREAM-PC']);
+});
+
+test("working uses the newest activity even with an older last_seen or unordered trail", () => {
+  assert.equal(isWorking({ status: 'working', last_seen: at(40), trail: [{ ts: at(1) }, { ts: at(45) }] }, now), true);
+});
+
+test("model shares include Fable and unknown models in the full denominator", () => {
+  const shares = modelShares({ 'claude-opus-5-5': 200, 'claude-sonnet-5-5': 100, 'claude-haiku-5-5': 443, 'claude-fable-5-1': 157, other: 100 });
+  assert.equal(shares.length, 5);
+  assert.equal(shares.find(share => share.model === 'claude-fable-5-1').percent, 15.7);
+  assert.equal(shares.reduce((sum, share) => sum + share.percent, 0), 100);
+  assert.deepEqual(modelShares({ zero: 0 }), [{ model: 'zero', tokens: 0, percent: 0 }]);
 });
 
 test("estimated costs include cache reads and both write TTLs at each model's prices", () => {

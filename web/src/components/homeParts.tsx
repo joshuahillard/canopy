@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useReducedMotion } from 'motion/react';
+import { memo, useSyncExternalStore } from 'react';
 import { Activity, GitPullRequest } from 'lucide-react';
 import type { SessionStatus, Tokens } from '../../../shared/types';
 import { sharedPollStore } from '../api';
+import { modelShares } from '../numbers';
+import { modelInfo } from '../models';
 
 export interface Metrics {
   agentsWorking: number; waitingOnYou: number;
@@ -27,29 +28,6 @@ export function useMetrics(): Metrics | null {
   return usePoll<Metrics>('api/metrics', 10_000);
 }
 
-/** Eases between values over ~600 ms with an ease-out curve; jumps when reduced motion is on. */
-export function useAnimatedNumber(target: number | null): number | null {
-  const reduce = useReducedMotion();
-  const [val, setVal] = useState<number | null>(target);
-  const from = useRef<number>(target ?? 0);
-  useEffect(() => {
-    if (target == null) { setVal(null); return; }
-    if (reduce) { from.current = target; setVal(target); return; }
-    const start = from.current, t0 = performance.now(), dur = 600;
-    let raf = 0;
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - t0) / dur);
-      const e = 1 - Math.pow(1 - p, 4);
-      const v = start + (target - start) * e;
-      from.current = v; setVal(v);
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, reduce]);
-  return val;
-}
-
 export const fmtTokens = (n: number) =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}K` : String(Math.round(n));
 export const fmtCost = (n: number) => `$${n.toFixed(2)}`;
@@ -70,32 +48,30 @@ const MODELS = [
   { key: 'opus', name: 'Opus', color: 'var(--model-opus, var(--working))' },
   { key: 'sonnet', name: 'Sonnet', color: 'var(--model-sonnet, var(--working))' },
   { key: 'haiku', name: 'Haiku', color: 'var(--model-haiku, var(--done))' },
+  { key: 'fable', name: 'Fable', color: 'var(--model-fable, var(--main))' },
   { key: 'codex', name: 'Codex', color: 'var(--model-codex, var(--waiting))' },
 ];
 const modelOf = (id: string) => MODELS.find((m) => id.toLowerCase().includes(m.key));
 
-/** One slim stacked bar by model with a legend under it; only models with tokens appear. */
-export function TokenBar({ byModel }: { byModel: Record<string, number> }) {
-  const sums = MODELS.map((m) => ({
-    ...m,
-    n: Object.entries(byModel).filter(([id]) => modelOf(id) === m).reduce((a, [, v]) => a + v, 0),
-  })).filter((s) => s.n > 0);
-  const total = sums.reduce((a, s) => a + s.n, 0);
+/** Every model uses the full token total as its denominator. */
+export const TokenBar = memo(function TokenBar({ byModel }: { byModel: Record<string, number> }) {
+  const shares = modelShares(byModel);
   return (
-    <div aria-hidden>
+    <div>
       <div className="hm-tokenbar">
-        {total === 0
+        {shares.every(s => s.tokens === 0)
           ? <div style={{ flex: 1, background: 'var(--border)' }} />
-          : sums.map((s) => <div key={s.key} style={{ flex: s.n, background: s.color }} />)}
+          : shares.filter(s => s.tokens > 0).map(s => <div key={s.model} style={{ flex: s.tokens, background: modelOf(s.model)?.color ?? 'var(--text-3)' }} />)}
       </div>
-      {sums.length > 0 && (
+      {shares.length > 0 && (
         <p className="hm-legend" style={{ marginTop: 6 }}>
-          {sums.map((s) => <span key={s.key}><i className="hm-dot" style={{ background: s.color }} />{s.name} {Math.round((s.n / total) * 100)}%</span>)}
+          {shares.map(s => <span key={s.model} title={s.model}><i className="hm-dot" aria-hidden style={{ background: modelOf(s.model)?.color ?? 'var(--text-3)' }} />{modelInfo(s.model)?.label ?? s.model} {s.percent.toFixed(1)}%</span>)}
         </p>
       )}
     </div>
   );
-}
+}, (prev, next) => Object.keys(prev.byModel).length === Object.keys(next.byModel).length
+  && Object.entries(prev.byModel).every(([model, tokens]) => next.byModel[model] === tokens));
 
 const STATUS_COLOR: Record<SessionStatus, string> = {
   working: 'var(--working)', waiting: 'var(--waiting)', idle: 'var(--idle)', ended: 'var(--ended)', stale: 'var(--stale)',
@@ -113,7 +89,7 @@ export function RecentChats({ chats, now, onOpen }: { chats: RecentChat[]; now: 
             <i className="hm-dot" style={{ background: STATUS_COLOR[c.status] ?? 'var(--idle)' }} aria-hidden />
             <span className="hm-row-main">
               <span className="hm-row-title">{c.title}</span>
-              <span className="hm-row-sub">{c.host} · {c.project}</span>
+              <span className="hm-row-sub">{c.host} · {c.project} · {c.status === 'waiting' ? 'Waiting on you' : c.status === 'stale' ? 'Stale' : c.status}</span>
             </span>
             <span className="hm-row-r">{ago(c.last, now)}</span>
           </button>

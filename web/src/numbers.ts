@@ -2,8 +2,9 @@ import type { Session, Tokens } from '../../shared/types';
 import { costOf } from './prices.ts';
 
 export const WORKING_WINDOW_MS = 30 * 60_000;
-export const ESTIMATED_COST_BASIS = 'Estimated from tokens at list prices, includes cache reads';
+export const ESTIMATED_COST_BASIS = 'Input, output, cache reads and 5m/1h cache writes; estimated from web/src/prices.ts';
 export const TOKEN_BASIS = 'excluding cache reads';
+export const HOME_USAGE_BASIS = 'Tokens: input, output and 5m/1h cache writes. Cost adds cache reads; estimate from web/src/prices.ts.';
 
 type Worker = {
   status: string;
@@ -14,9 +15,55 @@ type Worker = {
 };
 
 export function isWorking(worker: Worker, now = Date.now()): boolean {
-  const activity = worker.last_seen ?? worker.updated ?? worker.trail?.at(-1)?.ts ?? worker.started;
-  const age = now - Date.parse(activity ?? '');
+  const age = now - lastActivity(worker);
   return worker.status === 'working' && age >= 0 && age <= WORKING_WINDOW_MS;
+}
+
+export function lastActivity(worker: Omit<Worker, 'status'>): number {
+  return Math.max(...[worker.last_seen, worker.updated, worker.started, ...(worker.trail ?? []).map(e => e.ts)]
+    .map(ts => Date.parse(ts ?? '')).filter(Number.isFinite), 0);
+}
+
+type HookWorker = Worker & { key?: string; host?: string; session_id?: string; subagents?: Record<string, Worker> };
+type EngineWorker = { id: string; host?: string; claudeSessionId?: string | null; status?: string; last?: string; updated?: string; created?: string };
+
+/** A session appears once even when both hooks and an engine report it. */
+export function dashboardActivity(state: { sessions: Record<string, HookWorker> }, lives: EngineWorker[] = [], now = Date.now()) {
+  const chats = new Map(Object.entries(state.sessions).map(([key, worker]) => [key, {
+    key, host: worker.host ?? 'MAIN-PC', status: worker.status, last: lastActivity(worker),
+    subagents: Object.values(worker.subagents ?? {}),
+  }]));
+  for (const live of lives) {
+    if (!live.status) continue;
+    const host = live.host ?? 'MAIN-PC';
+    const hook = live.claudeSessionId ? [...chats.values()].find(chat => chat.host === host && state.sessions[chat.key]?.session_id === live.claudeSessionId) : undefined;
+    const key = hook?.key ?? `live:${live.id}`;
+    const last = lastActivity({ updated: live.last ?? live.updated, started: live.created });
+    const status = live.status === 'running' || live.status === 'starting' ? 'working'
+      : live.status === 'stopped' || live.status === 'error' ? 'ended' : live.status;
+    // An idle engine cannot dismiss a hook's request for input.
+    const keepHook = hook && (hook.last > last || hook.status === 'waiting' && status === 'idle');
+    chats.set(key, { key, host, status: keepHook ? hook.status : status, last: Math.max(last, hook?.last ?? 0), subagents: hook?.subagents ?? [] });
+  }
+  let agentsWorking = 0;
+  let waitingOnYou = 0;
+  const workingHosts = new Set<string>();
+  for (const chat of chats.values()) {
+    const workers = [{ status: chat.status, last_seen: new Date(chat.last).toISOString() }, ...chat.subagents];
+    const working = workers.filter(worker => isWorking(worker, now)).length;
+    agentsWorking += working;
+    if (working) workingHosts.add(chat.host);
+    if (workers.some(worker => worker.status === 'waiting')) {
+      waitingOnYou++;
+      chat.status = 'waiting';
+    }
+  }
+  return { agentsWorking, waitingOnYou, workingHosts: [...workingHosts], chats: [...chats.values()] };
+}
+
+export function modelShares(byModel: Record<string, number>) {
+  const total = Object.values(byModel).reduce((sum, n) => sum + n, 0);
+  return Object.entries(byModel).map(([model, tokens]) => ({ model, tokens, percent: total ? tokens / total * 100 : 0 }));
 }
 
 export function tokenCount(tokens?: Partial<Tokens> | null): number {

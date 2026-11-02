@@ -34,6 +34,7 @@ export interface Subagent {
   /** First line of the dispatch prompt when it starts with "Reason:", prefix removed. */
   reason: string | null;
   started: string;
+  last_seen?: string;
   ended: string | null;
   status: "working" | "waiting" | "done";
   current_tool: CurrentTool | null;

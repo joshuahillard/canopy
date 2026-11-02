@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { estimatedCost, isWorking, tokenCount } from "../web/src/numbers.ts";
+import { dashboardActivity, estimatedCost, tokenCount } from "../web/src/numbers.ts";
 
 const LESSONS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "lessons.md");
 export const CORRECTIONS_QUEUE_PATH = "C:/Users/joshb/Documents/Library Nook/Operations/Corrections/Corrections Queue.md";
@@ -164,13 +164,10 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
   const hostOf = new Map((sessions ?? []).map((s) => [s.id, s.host ?? s.meta?.host]));
   const results = (opts.sessionLogs ?? readSessionLogs()).filter((e) => e.type === "result" && dayKey(toMs(e.ts)) === today);
   const failed = results.filter(isErrorResult);
-  const all = [];
-  for (const s of Object.values(state?.sessions ?? {})) {
-    all.push(s, ...Object.values(s.subagents ?? {}));
-  }
+  const live = dashboardActivity(state ?? { sessions: {} }, sessions ?? [], now);
 
   const gaps = [];
-  const start = now - BUCKETS * MIN;
+  const start = Math.floor(now / MIN) * MIN - (BUCKETS - 1) * MIN;
   const activity = Array.from({ length: BUCKETS }, (_, i) => ({ t: start + i * MIN, byHost: { "MAIN-PC": 0, "STREAM-PC": 0 } }));
   for (const { host, trail } of trails(state)) {
     trail.forEach((e, i) => {
@@ -207,8 +204,8 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
     : "No failed runs today";
 
   return {
-    agentsWorking: all.filter((w) => isWorking(w, now)).length,
-    waitingOnYou: all.filter((w) => w.status === "waiting").length,
+    agentsWorking: live.agentsWorking,
+    waitingOnYou: live.waitingOnYou,
     tokensToday: { byModel: tok.byModel, total: tok.total, tokensByModel: tok.tokensByModel, excludesCacheReads: true },
     costToday: tok.cost,
     chatsFinished: results.length - failed.length,

@@ -5,6 +5,10 @@ import { leafSpring } from '../ui/motion';
 import { WIDGET_IDS, WIDGET_LABELS, type DashboardItem, type IndicatorTileId, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
 
 const SIZE_LABEL: Record<WidgetSize, string> = { 1: 'Small', 2: 'Medium', 3: 'Large' };
+const MIN_HEIGHT: Record<WidgetId, number> = {
+  agentsWorking: 240, waitingOnYou: 240, costToday: 240, tokensToday: 240,
+  stats: 20, activity: 205, recent: 490, today: 300,
+};
 
 const isWidgetId = (id: string): id is WidgetId => (WIDGET_IDS as readonly string[]).includes(id);
 
@@ -32,11 +36,12 @@ export function DashboardWidget({
 
   return (
     <motion.div
-      layout={!reduce}
+      layout={editing && !reduce}
       transition={reduce ? { duration: 0 } : leafSpring}
       className={`hm-dash-widget ${editing ? 'hm-dash-widget-editing' : ''} ${className}`.trim()}
       data-widget={item.id}
       data-size={item.size}
+      style={{ minHeight: MIN_HEIGHT[item.id] }}
       onDragOver={(e) => { if (editing) e.preventDefault(); }}
       onDrop={(e) => {
         if (!editing) return;

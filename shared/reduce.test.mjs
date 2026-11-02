@@ -99,6 +99,35 @@ test("markStale flips only working sessions older than 30 minutes", () => {
   assert.notEqual(woken.sessions["MAIN-PC:s-main-1"].status, "stale");
 });
 
+test("stale requires thirty quiet minutes across the parent and all subagents", () => {
+  const base = { host: 'H', session_id: 'crew' };
+  const st = run([
+    { ...base, ts: '2026-11-01T10:00:00.000Z', event: 'UserPromptSubmit', prompt: 'Build it' },
+    { ...base, ts: '2026-11-01T10:35:00.000Z', event: 'AssistantText', agent_id: 'nested', text: 'Still building' },
+    // Transcript replay arrives after the current activity.
+    { ...base, ts: '2026-11-01T10:01:00.000Z', event: 'AssistantText', text: 'Starting the build' },
+  ]);
+  assert.equal(st.sessions['H:crew'].last_seen, '2026-11-01T10:35:00.000Z');
+  assert.equal(st.sessions['H:crew'].subagents.nested.last_seen, '2026-11-01T10:35:00.000Z');
+  // Existing snapshots may carry the old parent-only timestamp.
+  st.sessions['H:crew'].last_seen = '2026-11-01T10:01:00.000Z';
+  assert.equal(markStale(st, '2026-11-01T11:05:00.000Z'), st);
+  assert.equal(markStale(st, '2026-11-01T11:05:00.001Z').sessions['H:crew'].status, 'stale');
+});
+
+test("a stop event cannot dismiss an idle-prompt notification", () => {
+  const base = { host: 'H', session_id: 'input' };
+  const st = run([
+    { ...base, ts: '2026-11-01T10:00:00.000Z', event: 'Notification', notification_type: 'idle_prompt', message: 'Claude is waiting for your input' },
+    { ...base, ts: '2026-11-01T10:00:01.000Z', event: 'Stop', last_assistant_message: 'What is your verdict?' },
+  ]);
+  assert.equal(st.sessions['H:input'].status, 'waiting');
+  assert.equal(st.sessions['H:input'].waiting_reason, 'Claude is waiting for your input');
+  const ended = reduce(st, { ...base, ts: '2026-11-01T10:00:02.000Z', event: 'SessionEnd' });
+  assert.equal(ended.sessions['H:input'].status, 'ended');
+  assert.equal(ended.sessions['H:input'].waiting_reason, null);
+});
+
 test("text fields are truncated and the trail is capped at 200", () => {
   const long = "x".repeat(2000);
   const base = { host: "H", session_id: "x" };
