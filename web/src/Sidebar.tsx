@@ -661,7 +661,7 @@ export function Sidebar(p: {
                           <>
                             <span className="aw-nav-machine-dot" style={{ background: dot }} aria-hidden />
                             <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                            <span className="aw-nav-machine-status">{reach}</span>
+                            {busy === 0 && <span className="aw-nav-machine-status">{reach}</span>}
                             {busy > 0 && <span className="text-[12px] tabular-nums" style={{ color: 'var(--working)' }}>{busy} working</span>}
                             {!busy && <Count n={mine.length} />}
                           </>

@@ -2,9 +2,9 @@ import type { Session, Tokens } from '../../shared/types';
 import { costOf } from './prices.ts';
 
 export const WORKING_WINDOW_MS = 30 * 60_000;
-export const ESTIMATED_COST_BASIS = 'Input, output, cache reads and 5m/1h cache writes; estimated from web/src/prices.ts';
+export const ESTIMATED_COST_BASIS = 'Estimated from list prices. Includes input, output, cache reads and cache writes.';
 export const TOKEN_BASIS = 'excluding cache reads';
-export const HOME_USAGE_BASIS = 'Tokens: input, output and 5m/1h cache writes. Cost adds cache reads; estimate from web/src/prices.ts.';
+export const HOME_USAGE_BASIS = 'Tokens count input, output and cache writes. Cost also counts cache reads, at list prices.';
 
 type Worker = {
   status: string;

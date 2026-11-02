@@ -222,7 +222,7 @@ export function Home(props: HomeProps) {
         const n = r === 'days7' ? numFromDays7(rangeMetrics?.costToday?.days7) : cost;
         return wrap(
           <Tile value={n == null ? DASH : fmtCost(n)} label="Estimated cost" title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
-            context={statusText ?? (r === 'days7' ? 'Last 7 days' : m ? 'Today' : 'No data yet')} basis={HOME_USAGE_BASIS} />,
+            context={statusText ?? (r === 'days7' ? 'Last 7 days' : m ? 'Today' : 'No data yet')} />,
         );
       }
       case 'tokensToday': {

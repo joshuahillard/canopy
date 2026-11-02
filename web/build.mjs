@@ -5,6 +5,8 @@ import { execFileSync, spawn } from 'node:child_process';
 
 const watch = process.argv.includes('--watch');
 await fs.mkdir('dist', { recursive: true });
+// Splitting writes hashed chunks; drop old ones so dist holds one build.
+for (const f of await fs.readdir('dist')) if (f.endsWith('.js')) await fs.rm(path.join('dist', f));
 const tailwind = ['node_modules/@tailwindcss/cli/dist/index.mjs', '-i', 'tailwind.css', '-o', 'dist/app.css'];
 // Windows is case-insensitive: './insights' (logic) collides with Insights.tsx (page). Resolve it to the .ts file.
 const insightsLogic = { name: 'insights-logic', setup(b) {
