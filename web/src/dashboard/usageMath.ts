@@ -206,6 +206,10 @@ function daysBack(days: UsageDay[], now: number, from: number, to: number): Usag
 export function periodChange(days: UsageDay[], range: UsageRange, now: number, metric: 'cost' | 'tokens' | 'activeMinutes'): string | null {
   if (range === 'today' || range === 'year') return null;
   const n = RANGE_DAYS[range];
+  // No comparison until history covers the whole earlier window.
+  const d = new Date(now);
+  const earliest = dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 2 * n).getTime());
+  if (!days.length || days[0].day > earliest) return null;
   const current = totals(daysBack(days, now, n, 1))[metric];
   const previous = totals(daysBack(days, now, 2 * n, n + 1))[metric];
   if (!(previous > 0)) return null;

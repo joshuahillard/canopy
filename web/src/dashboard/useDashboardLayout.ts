@@ -62,6 +62,7 @@ export function useDashboardLayout() {
   /** Saves a pasted layout under a free name and switches to it. Returns an error message or null. */
   const importLayout = useCallback((text: string): string | null => {
     let raw: { canopyLayout?: unknown; name?: unknown; items?: unknown };
+    if (text.length > 20000) return 'That layout is too long.';
     try { raw = JSON.parse(text); } catch { return 'That is not a Canopy layout.'; }
     if (raw?.canopyLayout !== 1 || !Array.isArray(raw.items)) return 'That is not a Canopy layout.';
     const next = normalize(raw.items);
