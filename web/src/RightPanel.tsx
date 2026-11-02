@@ -20,10 +20,13 @@ export function RightPanel({ session, open, onClose }: { session: Session | null
   }, [open]);
   if (!open) return null;
   return <aside ref={rootRef} aria-label="Canopy panel" className="flex h-full min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface" style={{ width: 'min(var(--panel-w, 400px), 100vw)' }}>
-    <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pl-3 pr-1">
-      <span className="text-[13px] font-normal text-text">Canopy</span>
-      <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
-    </div>
-    {session ? <><div className="min-h-0 flex-1"><FlowPanel key={session.key} session={session} /></div><PrStrip key={session.key} branch={session.git_branch} /></> : <p className="p-4 text-sm text-text-2">Open a chat to see its workers.</p>}
+    {session ? <><div className="min-h-0 flex-1"><FlowPanel key={session.key} session={session} onClose={onClose} /></div><PrStrip key={session.key} branch={session.git_branch} /></>
+      : <>
+        <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pl-3 pr-1">
+          <span className="text-[13px] font-medium text-text">Canopy</span>
+          <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
+        </div>
+        <p className="p-4 text-[13px] text-text-2">Open a chat to see its workers.</p>
+      </>}
   </aside>;
 }

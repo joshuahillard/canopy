@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ChevronDown, ChevronRight, Pause, Play } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { Session } from './shared';
 import { layoutSession, type LayoutNode, type Worker } from './flowLayout';
-import { leafIn, leafSpring, leafFade, leafEase, breathe, edgeDraw } from './ui/motion';
+import { leafSpring, leafFade, leafEase, breathe, edgeDraw } from './ui/motion';
 import { modelInfo } from './models';
 import { BrandLogo, logoFor, type LogoKind } from './logos';
-import { countTokens, currentStep, formatTokens, liveEvents, plainText } from './canopy/live';
+import { countTokens, currentStep, formatTokens, liveEvents, plainText, type LiveEvent } from './canopy/live';
 
 export { formatTokens } from './canopy/live';
 export const tokenCount = countTokens;
@@ -29,55 +29,107 @@ export function runsOn(worker: Worker): { label: string; title: string; logo: Lo
   return { label: model, title: `${cli} CLI${id ? ` on ${id}` : ''}, launched by a ${shortModel(worker.model)} wrapper`, logo: logoFor(id ?? null, type === 'grok' ? 'grok' : type === 'codex' ? 'codex' : 'cursor') };
 }
 
-function WorkerCard({ node, now, parent, active, playing, reduced }: { node: LayoutNode; now: number; parent?: string; active: boolean; playing: boolean; reduced: boolean }) {
+const isDone = (worker: Worker) => worker.status === 'done' || worker.status === 'ended';
+const edgeDomId = (id: string) => `canopy-edge-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
+function WorkerNode({ node, highlighted, playing, reduced, onSelect }: { node: LayoutNode; highlighted: boolean; playing: boolean; reduced: boolean; onSelect: () => void }) {
   const { worker, name } = node;
   const model = runsOn(worker);
-  const done = worker.status === 'done' || worker.status === 'ended';
-  const status = done ? 'Finished' : worker.status === 'working' ? 'Working' : worker.status === 'waiting' ? 'Waiting for you' : worker.status === 'stale' ? 'No recent update' : 'Ready';
+  const done = isDone(worker);
+  const active = worker.status === 'working';
   const step = currentStep(worker);
-  const reason = plainText(('reason' in worker ? worker.reason || worker.prompt?.match(/^Reason:\s*(.+)/m)?.[1] : worker.ask) || ('reason' in worker ? 'No reason supplied' : 'Your current request'));
-  return <motion.div className="relative flex h-full min-w-0 flex-col gap-2 rounded-xl border bg-raised p-3 text-[13px] font-normal leading-[18px] text-text"
-    style={{ borderColor: active ? 'var(--focus-ring)' : 'var(--border)' }}
-    initial={reduced ? false : 'hidden'} variants={leafIn} animate={done && !reduced && playing ? { opacity: 1, y: [0, 2, 0], rotate: 0, scale: 1, transition: { duration: 0.9, ease: leafEase } } : 'shown'}
-    transition={reduced ? { duration: 0 } : undefined}>
-    {active && <motion.div aria-hidden="true" className="pointer-events-none absolute -inset-1 rounded-xl border border-working"
-      animate={!reduced && playing ? breathe.animate : { opacity: 0.65 }} transition={!reduced && playing ? breathe.transition : { duration: 0 }} />}
-    <div className="flex min-w-0 items-center justify-between gap-2">
-      <span className="truncate" title={plainText(name)}>{plainText(name)}</span>
+  const reason = 'reason' in worker ? worker.reason || worker.prompt?.match(/^Reason:\s*(.+)/m)?.[1] : worker.ask;
+  const statusColor = done ? 'var(--ended)' : `var(--${worker.status})`;
+  return <motion.button type="button" onClick={onSelect}
+    className="relative flex h-full w-full min-w-0 items-center gap-2.5 rounded-[10px] border bg-raised px-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+    style={{ borderColor: highlighted ? 'var(--accent-text)' : 'var(--border)' }}
+    animate={{ opacity: done ? 0.55 : 1 }} transition={reduced ? { duration: 0 } : { duration: 0.9, ease: leafEase }}
+    title={reason ? `Reason: ${plainText(reason)}` : undefined} aria-label={`${plainText(name)}, ${model.label}, ${step}`}>
+    {active && <motion.span aria-hidden="true" className="pointer-events-none absolute -inset-[3px] rounded-[13px] border border-working"
+      animate={!reduced && playing ? breathe.animate : { opacity: 0.6 }} transition={!reduced && playing ? breathe.transition : { duration: 0 }} />}
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-hover"><BrandLogo kind={model.logo} size={14} /></span>
+    <span className="flex min-w-0 flex-1 flex-col leading-4">
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="truncate text-[13px] font-medium leading-[18px] text-text">{plainText(name)}</span>
+        <span className="shrink-0 text-[12px] tabular-nums text-text-3">{formatTokens(tokenCount(worker))}</span>
+      </span>
+      <span className="truncate text-[12px] text-text-3" title={model.title}>{plainText(model.label)}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-2">
+        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: statusColor }} />
+        <span className="relative min-w-0 flex-1 overflow-hidden" style={{ height: 16 }}>
+          <AnimatePresence initial={false}>
+            <motion.span key={step} className="absolute inset-0 truncate" title={step}
+              initial={{ opacity: reduced ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduced ? { duration: 0 } : leafFade}>{step}</motion.span>
+          </AnimatePresence>
+        </span>
+      </span>
+    </span>
+  </motion.button>;
+}
+
+function SummaryNode({ node, onToggle }: { node: LayoutNode; onToggle: () => void }) {
+  const summary = node.summary!;
+  return <button type="button" aria-expanded={summary.expanded} onClick={onToggle}
+    className="flex h-full w-full items-center gap-2.5 rounded-[10px] border border-dashed border-border bg-transparent px-2.5 text-left text-text-2 hover:bg-hover focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-hover text-[12px] tabular-nums text-text-2">{summary.count}</span>
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="truncate text-[13px] font-medium leading-[18px] text-text-2">{summary.count} finished</span>
+      <span className="truncate text-[12px] text-text-3">{formatTokens(summary.tokens)} tokens · {summary.expanded ? 'hide' : 'show'}</span>
+    </span>
+    {summary.expanded ? <ChevronDown size={14} className="shrink-0 text-text-3" /> : <ChevronRight size={14} className="shrink-0 text-text-3" />}
+  </button>;
+}
+
+function Caption({ session, events, reduced, onPick }: { session: Session; events: ReturnType<typeof liveEvents>; reduced: boolean; onPick: (agentId: string) => void }) {
+  const [live, setLive] = useState(true);
+  const [held, setHeld] = useState<string | null>(null);
+  const index = live ? 0 : Math.max(0, events.findIndex(e => e.id === held));
+  const event = events[index];
+  const logo = event ? (session.subagents[event.agentId] ? runsOn(session.subagents[event.agentId]).logo : logoFor(session.model)) : null;
+  const older = events[index + 1];
+  const newer = index > 0 ? events[index - 1] : null;
+  // Screen readers hear dispatches and finishes only, never every tool step.
+  const announcement = events.find(e => /^(.+ sent a worker|.+ finished, .+ tokens|.+ started on .+)$/.test(e.text))?.text;
+  function go(target: LiveEvent | null | undefined) {
+    if (!target) return;
+    setLive(false);
+    setHeld(target.id);
+  }
+  return <div className="shrink-0 border-t border-border px-2 py-2" aria-label="What is happening">
+    <div className="flex items-center gap-1">
+      <button type="button" aria-label="Earlier event" disabled={!older} onClick={() => go(older)}
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 hover:bg-hover hover:text-text disabled:opacity-30 disabled:hover:bg-transparent"><ChevronLeft size={14} /></button>
+      <button type="button" aria-label="Later event" disabled={!newer} onClick={() => go(newer)}
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-text-3 hover:bg-hover hover:text-text disabled:opacity-30 disabled:hover:bg-transparent"><ChevronRight size={14} /></button>
+      <button type="button" onClick={() => { setLive(true); setHeld(null); }} aria-pressed={live}
+        className={`ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] ${live ? 'text-text' : 'text-text-3 hover:bg-hover hover:text-text'}`}>
+        <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: live ? 'var(--done)' : 'var(--text-3)' }} />Live
+      </button>
     </div>
-    <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-2" title={model.title}>
-      <BrandLogo kind={model.logo} size={14} /><span className="truncate">{plainText(model.label)}</span>
-    </div>
-    <p className="m-0 truncate text-[12px] text-text-2" title={parent ? `From ${parent}` : undefined}>{parent ? `From ${plainText(parent)}` : 'host' in worker ? worker.host : 'Main session'}</p>
-    <p className="m-0 min-h-9 line-clamp-2 break-words" title={`Reason: ${reason}`}><span className="text-text-2">Reason: </span>{reason}</p>
-    <div className="relative min-h-9 flex-1" aria-label="Current step">
-      <AnimatePresence initial={false}>
-        <motion.p key={step} className="absolute inset-0 m-0 line-clamp-2 break-words" title={step}
-          initial={{ opacity: reduced ? 1 : 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduced ? { duration: 0 } : leafFade}>{step}</motion.p>
+    <div className="relative mt-1 min-h-[44px]">
+      <AnimatePresence initial={false} mode="popLayout">
+        {event ? <motion.button key={event.id} type="button" onClick={() => onPick(event.agentId)} title={event.text}
+          className="flex w-full items-start gap-2.5 rounded-md px-1.5 py-1.5 text-left text-[13px] leading-[18px] text-text hover:bg-hover focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }} transition={reduced ? { duration: 0 } : leafFade}>
+          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-hover">{logo && <BrandLogo kind={logo} size={12} />}</span>
+          <span className="line-clamp-2 break-words">{event.text}</span>
+        </motion.button> : <p key="empty" className="m-0 px-1.5 py-1.5 text-[13px] text-text-3">Nothing has happened yet.</p>}
       </AnimatePresence>
     </div>
-    <div className="flex items-center justify-between gap-2 text-[12px] text-text-2 tabular-nums">
-      <span className="flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: `var(--${done ? 'done' : worker.status})` }} /><span className="truncate">{status}</span></span>
-      <span className="shrink-0">{formatTokens(tokenCount(worker))} tokens</span><span className="shrink-0">{elapsed(worker, now)}</span>
-    </div>
-  </motion.div>;
+    <span className="sr-only" role="status" aria-live={live ? 'polite' : 'off'}>{announcement}</span>
+  </div>;
 }
 
 function Tree({ session }: { session: Session }) {
   const motionPreference = useReducedMotion();
   const [reduced, setReduced] = useState(Boolean(motionPreference));
   const [now, setNow] = useState(Date.now);
-  const [paused, setPaused] = useState<{ session: Session; now: number } | null>(null);
-  const [follow, setFollow] = useState(false);
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(new Set<string>());
   const [target, setTarget] = useState<{ id: string; focus: boolean } | null>(null);
-  const [width, setWidth] = useState(400);
+  const [width, setWidth] = useState<number | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
-  const cards = useRef(new Map<string, HTMLElement>());
-  const followedEvent = useRef<string | null>(null);
-  const view = paused?.session ?? session;
-  const viewNow = paused?.now ?? now;
+  const nodeRefs = useRef(new Map<string, HTMLElement>());
   const [completed, setCompleted] = useState(() => new Map(Object.values(session.subagents).filter(w => w.status === 'done').map(w => [w.agent_id, Date.parse(w.ended || '') || Date.now() - 4000])));
   useEffect(() => {
     // This motion version reads the preference only at mount.
@@ -87,57 +139,52 @@ function Tree({ session }: { session: Session }) {
     return () => query.removeEventListener('change', update);
   }, []);
   useEffect(() => {
-    const timer = setInterval(() => { if (!paused) setNow(Date.now()); }, 250);
+    const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [paused]);
+  }, []);
   useEffect(() => {
     setCompleted(previous => {
       const next = new Map(previous);
-      for (const worker of Object.values(view.subagents)) {
+      for (const worker of Object.values(session.subagents)) {
         if (worker.status !== 'done') next.delete(worker.agent_id);
         else if (!next.has(worker.agent_id)) next.set(worker.agent_id, Date.now());
       }
       return next.size === previous.size && [...next].every(([id, ts]) => previous.get(id) === ts) ? previous : next;
     });
-  }, [view]);
-  useEffect(() => {
+  }, [session]);
+  useLayoutEffect(() => {
+    // Measure before first paint so a saved panel width never overflows for a frame.
     if (!viewport.current) return;
+    setWidth(viewport.current.clientWidth || null);
     const observer = new ResizeObserver(([entry]) => { if (entry.contentRect.width > 0) setWidth(entry.contentRect.width); });
     observer.observe(viewport.current);
     return () => observer.disconnect();
   }, []);
-  const settling = new Set(Object.values(view.subagents).filter(w => w.status === 'done' && viewNow - (completed.get(w.agent_id) ?? viewNow) < 4000).map(w => w.agent_id));
-  const layout = layoutSession(view, { width, expanded, settling });
-  const events = useMemo(() => liveEvents(view, worker => runsOn(worker).label), [view]);
+  // A finished worker keeps its node for four seconds so the ring can settle before it folds away.
+  const settling = new Set(Object.values(session.subagents).filter(w => w.status === 'done' && now - (completed.get(w.agent_id) ?? now) < 4000).map(w => w.agent_id));
+  const layout = layoutSession(session, { width: width ?? 400, expanded, settling });
+  const events = useMemo(() => liveEvents(session, worker => runsOn(worker).label), [session]);
   const reveal = useCallback((id: string, focus = false) => {
     setExpanded(previous => {
       const next = new Set(previous);
-      let worker = view.subagents[id];
+      let worker = session.subagents[id];
       const seen = new Set<string>();
       while (worker && !seen.has(worker.agent_id)) {
         seen.add(worker.agent_id);
         if (worker.status === 'done' && Date.now() - (completed.get(worker.agent_id) ?? Date.now()) >= 4000) next.add(worker.parent);
-        worker = view.subagents[worker.parent];
+        worker = session.subagents[worker.parent];
       }
       return next;
     });
     setHighlighted(id);
     setTarget({ id, focus });
-  }, [view, completed]);
-  const newestId = events[0]?.id;
-  const newestAgent = events[0]?.agentId;
-  useEffect(() => {
-    if (follow && !paused && newestId && newestAgent && followedEvent.current !== newestId) {
-      followedEvent.current = newestId;
-      reveal(newestAgent);
-    }
-  }, [follow, paused, newestId, newestAgent, reveal]);
+  }, [session, completed]);
   useEffect(() => {
     if (!target) return;
     const node = layout.nodes.find(n => n.id === target.id);
     if (!node || !viewport.current) return;
     viewport.current.scrollTo({ top: Math.max(0, node.y - (viewport.current.clientHeight - node.h) / 2), behavior: reduced ? 'instant' : 'smooth' });
-    if (target.focus) cards.current.get(target.id)?.focus({ preventScroll: true });
+    if (target.focus) nodeRefs.current.get(target.id)?.focus({ preventScroll: true });
     setTarget(null);
   }, [target, layout, reduced]);
   useEffect(() => {
@@ -152,54 +199,41 @@ function Tree({ session }: { session: Session }) {
       return next;
     });
   }
+  const workerById = new Map(layout.nodes.map(n => [n.id, n.worker]));
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
-    <section aria-label="Now" className="shrink-0 border-b border-border px-3 pb-2">
-      <div className="flex h-9 items-center justify-between gap-2">
-        <span className="text-[13px] text-text">Now{paused ? ' · Paused' : ''}</span>
-        <div className="flex items-center gap-3 text-[12px] text-text-2">
-          <button type="button" className="flex min-h-8 items-center gap-1.5 rounded px-1 hover:bg-hover" aria-label={paused ? 'Play live walkthrough' : 'Pause live walkthrough'}
-            onClick={() => { setNow(Date.now()); setPaused(paused ? null : { session, now }); }}>
-            {paused ? <Play size={14} /> : <Pause size={14} />}{paused ? 'Play' : 'Pause'}
-          </button>
-          <label className="flex min-h-8 cursor-pointer items-center gap-1.5"><input type="checkbox" checked={follow} onChange={event => { followedEvent.current = null; setFollow(event.target.checked); }} className="accent-[var(--accent-fill)]" />Follow live</label>
-        </div>
-      </div>
-      <div className="h-[108px] overflow-y-auto" aria-label="Recent agent events">
-        <AnimatePresence initial={false}>
-          {events.map(event => <motion.button type="button" key={event.id} layout={!reduced} variants={leafIn} initial={reduced ? false : 'hidden'} animate="shown" exit={reduced ? undefined : 'exit'} transition={reduced ? { duration: 0 } : leafSpring}
-            onClick={() => reveal(event.agentId, true)} title={event.text}
-            className="block min-h-9 w-full rounded px-1 py-1.5 text-left text-[13px] font-normal leading-[18px] text-text-2 hover:bg-hover hover:text-text focus-visible:text-text">
-            <span className="line-clamp-2 break-words">{event.text}</span>
-          </motion.button>)}
-        </AnimatePresence>
-      </div>
-      <span className="sr-only" role="status" aria-live={paused ? 'off' : 'polite'}>{events[0]?.text}</span>
-    </section>
     <div ref={viewport} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto" style={{ overflowAnchor: 'none' }} aria-label="Canopy worker tree">
-      <div key={String(reduced)} className="relative" style={{ height: layout.bounds.height, width: '100%' }}>
+      {width !== null && <div key={String(reduced)} className="relative" style={{ height: layout.bounds.height, width: '100%' }}>
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" width={width} height={layout.bounds.height}>
           <AnimatePresence>
-            {layout.edges.map(edge => <motion.path key={edge.id} d={edge.path} fill="none" stroke="var(--text-3)" strokeWidth={1.2}
-              initial={reduced ? false : { pathLength: 0, opacity: 0.65 }} animate={{ pathLength: 1, opacity: 0.65 }} exit={{ opacity: 0 }}
-              transition={reduced ? { duration: 0 } : { pathLength: edgeDraw, opacity: leafFade }} />)}
+            {layout.edges.map(edge => {
+              const child = workerById.get(edge.to);
+              const flowing = !!child && child.status === 'working' && !reduced;
+              const id = edgeDomId(edge.id);
+              return <g key={edge.id}>
+                <motion.path id={id} fill="none" stroke="var(--text-3)" strokeWidth={1.2} strokeLinecap="round"
+                  initial={reduced ? { d: edge.path, pathLength: 1, opacity: 0.55 } : { d: edge.path, pathLength: 0, opacity: 0.55 }}
+                  animate={{ d: edge.path, pathLength: 1, opacity: child && isDone(child) ? 0.3 : 0.55 }} exit={{ opacity: 0 }}
+                  transition={reduced ? { duration: 0 } : { d: leafSpring, pathLength: edgeDraw, opacity: leafFade }} />
+                {flowing && [0, 1].map(k => <circle key={k} r={2.2} fill="var(--working)" opacity={0.9}>
+                  <animateMotion dur="3.2s" begin={`${k * 1.6}s`} repeatCount="indefinite" calcMode="linear"><mpath href={`#${id}`} /></animateMotion>
+                </circle>)}
+              </g>;
+            })}
           </AnimatePresence>
         </svg>
         <AnimatePresence initial={false}>
-          {layout.nodes.map(node => <motion.article key={node.id} layout={!reduced} data-agent-id={node.id}
-            ref={element => { if (element) cards.current.set(node.id, element); else cards.current.delete(node.id); }}
-            tabIndex={node.summary ? undefined : -1} aria-label={node.summary ? undefined : `${node.name}, ${runsOn(node.worker).label}`}
-            className="absolute rounded-xl outline-offset-2" style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
-            initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.985, transition: leafFade }}
-            transition={reduced ? { duration: 0 } : { layout: leafSpring, opacity: { ...leafFade, delay: node.id === view.key || node.summary ? 0 : 0.7 } }}>
-            {node.summary ? <button type="button" className="flex h-full w-full items-center justify-between gap-2 rounded-xl border border-border bg-raised px-3 text-left text-[13px] font-normal text-text hover:bg-hover"
-              aria-expanded={node.summary.expanded} onClick={() => toggleSummary(node.summary!.parentId)}>
-              <span className="min-w-0"><span className="block truncate">{node.summary.count} finished {node.summary.count === 1 ? 'worker' : 'workers'}</span><span className="block text-[12px] text-text-2">{formatTokens(node.summary.tokens)} tokens · {node.summary.expanded ? 'Collapse' : 'Show'}</span></span>
-              {node.summary.expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-            </button> : <WorkerCard node={node} now={viewNow} parent={node.parentId ? view.subagents[node.parentId]?.agent_type || 'Main session' : undefined} active={highlighted === node.id} playing={!paused} reduced={reduced} />}
-          </motion.article>)}
+          {layout.nodes.map(node => <motion.div key={node.id} layout={!reduced} data-agent-id={node.id}
+            ref={element => { if (element) nodeRefs.current.set(node.id, element); else nodeRefs.current.delete(node.id); }}
+            className="absolute" style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
+            initial={reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.985, transition: leafFade }}
+            transition={reduced ? { duration: 0 } : { layout: leafSpring, opacity: { ...leafFade, delay: node.id === session.key || node.summary ? 0 : 0.6 }, y: { ...leafFade, delay: node.id === session.key || node.summary ? 0 : 0.6 } }}>
+            {node.summary ? <SummaryNode node={node} onToggle={() => toggleSummary(node.summary!.parentId)} />
+              : <WorkerNode node={node} highlighted={highlighted === node.id} playing reduced={reduced} onSelect={() => setHighlighted(highlighted === node.id ? null : node.id)} />}
+          </motion.div>)}
         </AnimatePresence>
-      </div>
+      </div>}
     </div>
+    <Caption session={session} events={events} reduced={reduced} onPick={id => reveal(id, false)} />
   </div>;
 }
 

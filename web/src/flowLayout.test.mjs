@@ -1,52 +1,55 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutSession, CARD_HEIGHT, GAP } from './flowLayout.ts';
-import { liveEvents, currentStep } from './canopy/live.ts';
+import { layoutSession, NODE_HEIGHT, NODE_WIDTH, ROW_GAP, GAP, PAD } from './flowLayout.ts';
+import { liveEvents, currentStep, toolPhrase } from './canopy/live.ts';
 import { costOf } from './prices.ts';
 
 const session = (count = 24) => ({ key: 'H:s', model: 'claude-opus-5-5', status: 'working', started: '2026-11-01T00:00:00Z', trail: [], subagents: Object.fromEntries(Array.from({ length: count }, (_, i) => [`a${i}`, { agent_id: `a${i}`, parent: 'H:s', started: `2026-11-01T00:00:${String(i + 1).padStart(2, '0')}Z`, agent_type: `worker-${i}`, status: 'working', reason: 'A bounded implementation task', trail: [] }])) });
 function assertNoOverlap(layout) {
   for (const [i, a] of layout.nodes.entries()) {
-    assert.ok(a.x >= GAP && a.y >= GAP && a.x + a.w <= layout.bounds.width - GAP && a.y + a.h <= layout.bounds.height);
+    assert.ok(a.x >= PAD && a.y >= GAP && a.x + a.w <= layout.bounds.width - PAD && a.y + a.h <= layout.bounds.height, `${a.id} is outside the panel`);
     for (const b of layout.nodes.slice(i + 1)) assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h), `${a.id} overlaps ${b.id}`);
   }
   for (const edge of layout.edges) {
     const parent = layout.nodes.find(n => n.id === edge.from);
     const child = layout.nodes.find(n => n.id === edge.to);
-    assert.ok(child.y >= parent.y + parent.h + GAP);
-    assert.ok(edge.path.startsWith(`M ${parent.x + parent.w / 2} ${parent.y + parent.h} C `));
-    assert.ok(edge.path.endsWith(`, ${child.x + child.w / 2} ${child.y}`));
+    assert.ok(child.y >= parent.y + parent.h + ROW_GAP);
+    assert.ok(edge.path.startsWith(`M ${parent.x + parent.w / 2} ${parent.y + parent.h} `));
+    assert.ok(edge.path.endsWith(` ${child.x + child.w / 2} ${child.y}`));
+    // A rail runs down the side padding, so it never cuts through a node.
+    if (edge.railX !== undefined) assert.ok(edge.railX < PAD || edge.railX > layout.bounds.width - PAD);
   }
 }
 
 for (const width of [360, 640]) for (const count of [1, 3, 9]) {
-  test(`${count} workers at ${width}px have exact width, 12px gaps and no overlap`, () => {
+  test(`${count} workers at ${width}px use compact centered rows with no overlap`, () => {
     const s = session(count);
     const layout = layoutSession(s, { width });
-    const columns = width > 560 ? 2 : 1;
-    const cardWidth = (width - GAP * (columns + 1)) / columns;
+    const columns = width > 500 ? 2 : 1;
     assert.equal(layout.nodes.length, count + 1);
     assert.equal(layout.columns, columns);
     assert.equal(layout.bounds.width, width);
-    assert.deepEqual([layout.nodes[0].x, layout.nodes[0].y], [(width - cardWidth) / 2, GAP]);
+    assert.deepEqual([layout.nodes[0].x, layout.nodes[0].y, layout.nodes[0].w, layout.nodes[0].h], [(width - NODE_WIDTH) / 2, GAP, NODE_WIDTH, NODE_HEIGHT]);
     for (let i = 0; i < count; i++) {
       const n = layout.nodes[i + 1];
-      const lastSingle = columns === 2 && i === count - 1 && count % 2;
-      assert.equal(n.x, columns === 1 || lastSingle ? (width - cardWidth) / 2 : GAP + (i % 2) * (cardWidth + GAP));
-      assert.equal(n.y, GAP + (1 + Math.floor(i / columns)) * (CARD_HEIGHT + GAP));
-      assert.equal(n.w, cardWidth);
-      assert.equal(n.h, CARD_HEIGHT);
+      const rowSize = Math.min(columns, count - Math.floor(i / columns) * columns);
+      const rowWidth = rowSize * NODE_WIDTH + (rowSize - 1) * GAP;
+      assert.equal(n.x, (width - rowWidth) / 2 + (i % columns) * (NODE_WIDTH + GAP));
+      assert.equal(n.y, GAP + (1 + Math.floor(i / columns)) * (NODE_HEIGHT + ROW_GAP));
+      assert.equal(n.w, NODE_WIDTH);
+      assert.equal(n.h, NODE_HEIGHT);
     }
     assertNoOverlap(layout);
+    assert.equal(layout.bounds.height, GAP + (1 + Math.ceil(count / columns)) * (NODE_HEIGHT + ROW_GAP) - ROW_GAP + GAP);
   });
 }
 
-test('two columns begin strictly above 560px', () => {
-  assert.equal(layoutSession(session(3), { width: 560 }).columns, 1);
-  assert.equal(layoutSession(session(3), { width: 561 }).columns, 2);
+test('a second column needs room for two nodes plus padding', () => {
+  assert.equal(layoutSession(session(3), { width: 2 * PAD + 2 * NODE_WIDTH + GAP - 1 }).columns, 1);
+  assert.equal(layoutSession(session(3), { width: 2 * PAD + 2 * NODE_WIDTH + GAP }).columns, 2);
 });
 
-test('crew stays below its foreman and before the next branch at both widths', () => {
+test('crew sits directly under its foreman and before the next branch at both widths', () => {
   const s = session(9);
   s.subagents.a1.parent = 'a0';
   s.subagents.a2.parent = 'a0';
@@ -54,7 +57,9 @@ test('crew stays below its foreman and before the next branch at both widths', (
   for (const width of [360, 640]) {
     const layout = layoutSession(s, { width });
     assertNoOverlap(layout);
-    assert.ok(layout.nodes.find(n => n.id === 'a4').y > layout.nodes.find(n => n.id === 'a3').y);
+    const node = id => layout.nodes.find(n => n.id === id);
+    assert.equal(node('a0').y + NODE_HEIGHT + ROW_GAP, node('a1').y);
+    assert.ok(node('a4').y > node('a3').y);
     assert.equal(layout.edges.find(e => e.to === 'a3').from, 'a2');
     assert.equal(new Set(layout.nodes.map(n => n.w)).size, 1);
   }
@@ -75,6 +80,7 @@ test('finished workers collapse per parent without hiding active descendants', (
     const summary = collapsed.nodes.find(n => n.summary);
     assert.equal(collapsed.nodes.filter(n => n.summary).length, 1);
     assert.deepEqual(summary.summary, { parentId: 'a0', count: 12, tokens: 184000, expanded: false });
+    assert.equal(summary.h, NODE_HEIGHT);
     assertNoOverlap(collapsed);
     for (const w of Object.values(s.subagents).filter(w => w.status !== 'done')) assert.ok(collapsed.nodes.some(n => n.id === w.agent_id));
     assert.ok(collapsed.edges.some(e => e.from === summary.id && e.to === 'a17'));
@@ -85,7 +91,7 @@ test('finished workers collapse per parent without hiding active descendants', (
   }
 });
 
-test('settling workers remain cards until their four-second hold expires', () => {
+test('settling workers remain nodes until their four-second hold expires', () => {
   const s = session(3);
   s.subagents.a0.status = 'done';
   s.subagents.a1.status = 'done';
@@ -106,6 +112,7 @@ test('ordering and positions do not depend on object insertion order, step text 
   const after = layoutSession(s, { width: 640 });
   const positions = l => l.nodes.map(({ id, x, y, w, h }) => ({ id, x, y, w, h }));
   assert.deepEqual(positions(before), positions(after));
+  assert.deepEqual(before.nodes.map(n => n.id), ['H:s', ...Array.from({ length: 9 }, (_, i) => `a${i}`)]);
 });
 
 test('deep, empty, orphaned and cyclic trees fit without overlap', () => {
@@ -121,26 +128,45 @@ test('deep, empty, orphaned and cyclic trees fit without overlap', () => {
   assertNoOverlap(layout);
 });
 
-test('Now merges agent events newest first and deduplicates mirrored lifecycle events', () => {
+test('captions merge agent events newest first and deduplicate mirrored lifecycle events', () => {
   const s = session(1);
   const end = { kind: 'end', ts: '2026-11-01T00:00:05Z', agent_id: 'a0', text: '' };
-  s.subagents.a0.trail = [{ kind: 'tool', ts: '2026-11-01T00:00:04Z', text: 'npm test' }, end];
+  s.subagents.a0.trail = [{ kind: 'tool', ts: '2026-11-01T00:00:04Z', text: 'npm test', tool_name: 'Bash' }, end];
   s.subagents.a0.tokens = { input: 1000, output: 200 };
   s.trail = [end];
   const events = liveEvents(s, () => 'Grok 4.7 High');
   assert.equal(events[0].agentId, 'a0');
   assert.equal(events[0].text, 'worker-0 finished, 1.2k tokens');
   assert.equal(events.filter(e => e.text.includes('finished')).length, 1);
-  assert.equal(events[1].text, 'worker-0 ran npm test');
-  assert.ok(events.some(e => e.text === 'worker-0 started Grok 4.7 High'));
+  assert.equal(events[1].text, 'worker-0 on Grok 4.7 High ran npm test');
+  assert.ok(events.some(e => e.text === 'worker-0 started on Grok 4.7 High'));
 });
 
-test('current step uses tool summary, then latest say, with plain punctuation', () => {
+test('tool names become plain words', () => {
+  assert.equal(toolPhrase('mcp__playwright__browser_navigate', 'mcp__playwright__browser_navigate'), 'opened a page in the browser');
+  assert.equal(toolPhrase('mcp__playwright__browser_evaluate', ''), 'checked the page');
+  assert.equal(toolPhrase('mcp__playwright__browser_take_screenshot', ''), 'took a screenshot');
+  assert.equal(toolPhrase('Read', 'C:\\Users\\joshb\\web\\src\\Flow.tsx'), 'read Flow.tsx');
+  assert.equal(toolPhrase('Edit', '/home/x/Home.tsx'), 'edited Home.tsx');
+  assert.equal(toolPhrase('Write', 'notes.md'), 'edited notes.md');
+  assert.equal(toolPhrase('Agent', 'Codex Sol: smoother chat motion'), 'sent Codex Sol: smoother chat motion');
+  assert.equal(toolPhrase('Bash', 'Delete Home screenshot'), 'ran a command: Delete Home screenshot');
+  assert.equal(toolPhrase('Bash', 'npm run build'), 'ran npm run build');
+  assert.equal(toolPhrase('mcp__chrome-devtools__list_pages', ''), 'used chrome devtools to list pages');
+});
+
+test('current step reads as the present tense of the tool, then the latest say', () => {
   const worker = session(1).subagents.a0;
   worker.trail = [{ kind: 'say', text: 'Reading files' }, { kind: 'say', text: 'Checking\u2014the layout' }];
   assert.equal(currentStep(worker), 'Checking, the layout');
-  worker.current_tool = { summary: 'npm run build' };
-  assert.equal(currentStep(worker), 'npm run build');
+  worker.current_tool = { name: 'Bash', summary: 'npm run build' };
+  assert.equal(currentStep(worker), 'Running npm run build');
+  worker.current_tool = { name: 'Bash', summary: 'Delete Home screenshot' };
+  assert.equal(currentStep(worker), 'Delete Home screenshot');
+  worker.current_tool = { name: 'Edit', summary: 'C:/x/Flow.tsx' };
+  assert.equal(currentStep(worker), 'Editing Flow.tsx');
+  worker.current_tool = { name: 'mcp__playwright__browser_take_screenshot', summary: 'mcp__playwright__browser_take_screenshot' };
+  assert.equal(currentStep(worker), 'Taking a screenshot');
   worker.status = 'done';
   assert.equal(currentStep(worker), 'Finished');
 });
