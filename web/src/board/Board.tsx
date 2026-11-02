@@ -5,6 +5,8 @@ import { Button } from '../ui/buttons';
 import { Menu, type MenuEntry } from '../ui/Menu';
 import { PageHeader } from '../ui/PageHeader';
 import { useReducedMotionLive } from '../ui/motion';
+import { formatKeys } from '../shortcuts';
+import { COMMAND_EVENT } from '../useShortcuts';
 import { obsidianUrl, useVault } from '../vault/store';
 import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
 import { parseCardLinks, parseCardMeta } from './cardText';
@@ -13,6 +15,7 @@ import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
 import { adoptIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
+import { focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
 import { openBoard, useBoardRoute } from './route';
 
@@ -71,7 +74,16 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   // Undo for the last archive, offered only while the open board is the very object the archive produced.
   // Any later edit, Obsidian reload, conflict merge or board switch replaces that object and retires the undo.
   const [undo, setUndo] = useState<{ text: string; path: string | null; before: BoardJson; after: BoardJson } | null>(null);
-  useEffect(() => { if (!undo) return; const t = window.setTimeout(() => setUndo(null), 8000); return () => window.clearTimeout(t); }, [undo]);
+  const toastEl = useRef<HTMLDivElement>(null);
+  // The toast stays while the pointer or focus is on it, so a keyboard user can reach Undo.
+  useEffect(() => {
+    if (!undo) return;
+    let t = 0;
+    const tick = () => { const el = toastEl.current; if (el && (el.matches(':hover') || el.contains(document.activeElement))) t = window.setTimeout(tick, 1000); else setUndo(null); };
+    t = window.setTimeout(tick, 8000);
+    return () => window.clearTimeout(t);
+  }, [undo]);
+  const [addReq, setAddReq] = useState<{ listId: string; n: number } | null>(null);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [announce, setAnnounce] = useState('');
   const [creating, setCreating] = useState(false);
@@ -274,9 +286,29 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (!board || !ids.length) return;
     const next = archiveCards(board, ids);
     commit(next);
-    setAnnounce(`Archived ${what}.`);
+    setAnnounce(`Archived ${what}. ${formatKeys('Mod+Z')} undoes it.`);
     setUndo({ text: `Archived ${ids.length === 1 ? '1 card' : `${ids.length} cards`}.`, path, before: board, after: next });
   };
+  const undoArchive = () => {
+    if (!undo || undo.path !== path || undo.after !== board) return;
+    commit(undo.before); setUndo(null); setAnnounce('Archive undone.');
+  };
+  // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive.
+  const onCommand = useRef<(id: string) => void>(() => {});
+  onCommand.current = (id) => {
+    if (!board || grab) return;
+    if (id === 'board.undo') undoArchive();
+    if (id === 'board.addCard' && board.lists.length) {
+      const at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-list-id]')?.dataset.listId;
+      const listId = board.lists.some((l) => l.id === at) ? at! : board.lists[0].id;
+      setAddReq((r) => ({ listId, n: (r?.n ?? 0) + 1 }));
+    }
+  };
+  useEffect(() => {
+    const on = (e: Event) => onCommand.current((e as CustomEvent<{ id?: string }>).detail?.id ?? '');
+    window.addEventListener(COMMAND_EVENT, on);
+    return () => window.removeEventListener(COMMAND_EVENT, on);
+  }, []);
   const archived = useMemo(() => (board ? archivedCards(board) : []), [board]);
   const detail = useMemo(() => {
     if (!board || !detailId) return null;
@@ -309,6 +341,12 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     }
     if (e.key === 'Enter' && !grab) { e.preventDefault(); setDetailId(cardId); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !grab) { e.preventDefault(); deleteCard(listId, cardId); setAnnounce(`Deleted ${title}.`); return; }
+    if (!grab && NAV_KEYS.includes(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      const to = focusTarget(board.lists.map((l) => l.cards.filter((c) => visible.has(c.id)).map((c) => c.id)), cardId, e.key);
+      if (to) document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(to)}"]`)?.focus();
+      return;
+    }
     if (!grab || !e.key.startsWith('Arrow')) return;
     e.preventDefault();
     // Positions count only visible cards, then map back to full-list indexes.
@@ -462,7 +500,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
             onMoveList={(dir) => { const t = board.lists[i + dir]; if (t) commit(moveList(board, l.id, { listId: t.id, side: dir < 0 ? 'before' : 'after' })); }}
             moveTargets={board.lists.filter((x) => x.id !== l.id).map((x) => ({ id: x.id, title: x.title }))}
             onMoveCard={(id, to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
-            onAddCard={(t) => addCard(l.id, t)}
+            onAddCard={(t) => addCard(l.id, t)} addSignal={addReq?.listId === l.id ? addReq.n : 0}
             onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(l.id, id, t)}
             onToggleCard={(id) => toggleCard(l.id, id)} onDeleteCard={(id) => deleteCard(l.id, id)}
             onOpenCard={(id) => setDetailId(id)} onArchiveCard={(id) => archive([id], l.cards.find((c) => c.id === id)?.text.split('\n')[0] ?? 'card')}
@@ -504,8 +542,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       {content}
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
       {notice ? <div className="bd-notice glass" role="status">{notice}</div>
-        : undo && undo.path === path && undo.after === board && <div className="bd-notice glass" role="status">{undo.text}
-          <button type="button" className="bd-notice-btn" onClick={() => { commit(undo.before); setUndo(null); setAnnounce('Archive undone.'); }}>Undo</button></div>}
+        : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass" role="status">{undo.text}
+          <button type="button" className="bd-notice-btn" aria-keyshortcuts="Control+Z Meta+Z" onClick={undoArchive}>Undo<kbd className="bd-notice-key" aria-hidden>{formatKeys('Mod+Z')}</kbd></button></div>}
     </div>
   );
 }

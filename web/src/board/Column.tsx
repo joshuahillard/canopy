@@ -32,6 +32,8 @@ export interface ColumnProps {
   moveTargets: { id: string; title: string }[];
   onMoveCard: (cardId: string, listId: string) => void;
   onAddCard: (text: string) => void;
+  /** Bumped by the board's C key to open the add field in this list. */
+  addSignal: number;
   onEditStart: (cardId: string) => void;
   onEditEnd: (cardId: string, text: string | null) => void;
   onToggleCard: (cardId: string) => void;
@@ -65,6 +67,7 @@ export function Column(p: ColumnProps) {
   const busy = renaming || confirming || adding || picking;
   useEffect(() => { p.onBusy(busy); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => p.onBusy(false), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (p.addSignal) { setPicking(false); setAdding(true); addEl.current?.focus(); } }, [p.addSignal]);
   useEffect(() => { if (adding) { cancelled.current = false; addEl.current?.focus(); } }, [adding]);
   useEffect(() => { if (renaming) { cancelled.current = false; nameEl.current?.focus(); nameEl.current?.select(); } }, [renaming]);
 
