@@ -44,6 +44,7 @@ const readListFilter = (): string => {
   const view = p.get('view');
   if (view === 'inbox') return 'inbox';
   if (view === 'archived') return 'archived';
+  if (view === 'home') return 'all';
   if (view === 'chats') {
     const project = p.get('project');
     if (project) return project;
@@ -456,7 +457,7 @@ function App() {
         <button type="button" className="aw-drawer-scrim aw-panel-scrim" aria-label="Close Canopy panel" onClick={() => setPanelOpen(false)} />
       )}
       <div className="aw-center">
-        <ReopenRail layout={layout} onChange={setLayout} geom={geom} onOpenListDrawer={() => setListDrawerOpen(true)} />
+        <ReopenRail layout={layout} onChange={setLayout} geom={geom} />
         <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
           onActivate={openChat}
           onClose={closeTab} onReorder={setTabKeys} onNewChat={openNewChat}

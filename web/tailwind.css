@@ -60,3 +60,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     height: 44px;
   }
 }
+
+/* Fixed-position drawers leave the grid; pin each column so the center never slides into the empty list track. */
+.aw-app > .aw-nav { grid-column: 1; }
+.aw-app > .aw-list { grid-column: 2; }
+.aw-app > .aw-center { grid-column: 3; }
+.aw-app > .aw-panel { grid-column: 4; }
