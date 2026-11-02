@@ -14,6 +14,7 @@ import { useLiveSessions } from './useSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
 import { hostLabel, hostNames, localHost, useMachines } from './machines';
+import { useProjects } from './projects/projects';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
@@ -84,6 +85,9 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   const starting = useRef(false);
   const [error, setError] = useState('');
   useEffect(() => { if (initialCwd !== undefined) setCwd(initialCwd); }, [initialCwd]);
+  // With no remembered folder (first run or after Start fresh), use this PC's project folder.
+  const projectFolder = useProjects().projects.find(p => p.isLocal && p.folder)?.folder ?? '';
+  useEffect(() => { if (projectFolder) setCwd(c => c || projectFolder); }, [projectFolder]);
   const observed = useMemo(() => Object.values(state?.sessions ?? {}).sort((a, b) => b.last_seen.localeCompare(a.last_seen)), [state]);
   const [recent] = useState(readRecent);
   const cwds = useMemo(() => [...new Set([...recent, ...[...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!)])], [recent, observed, sessions, host]);
@@ -146,6 +150,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
       {slash.dialog}
       {mode === 'bypassPermissions' && <p className="mt-2 px-1 text-[12px] text-amber">Full access: the agent can run any command and edit any file in this folder without asking.</p>}
       {initialHost && initialHost !== host && <p className="mt-2 px-1 text-[12px] text-text-2">{remoteNote(initialHost)}</p>}
+      {!cwd.trim() && prompt.trim() && <p className="mt-2 px-1 text-[12px] text-amber">Choose a folder to start the chat.</p>}
       {error && <p role="alert" className="mt-2 px-1 text-[13px] text-stale">{error}</p>}
     </div>
   </section>;
