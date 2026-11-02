@@ -41,7 +41,7 @@ const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const reasonOf = (prompt: string) => /^\s*Reason:\s*(.+)/i.exec(prompt)?.[1]?.trim();
 
 type Step = { name: string; input: unknown; output: string | null; isError?: boolean };
-function stepLabel(step: Step): { label: string; verb: string; noun: string } {
+export function stepLabel(step: Step): { label: string; verb: string; noun: string } {
   const input = record(step.input);
   const fallback = typeof step.input === 'string' && step.input !== step.name ? step.input : '';
   const field = (...names: string[]) => {
@@ -57,8 +57,10 @@ function stepLabel(step: Step): { label: string; verb: string; noun: string } {
   };
   const name = step.name.replace(/^mcp__.*?__/, '');
   if (name === 'Bash') {
+    // Live steps carry the server's summary ("Ran npx tsc"); a raw command stays as typed.
     const description = field('description')?.replace(/^(?:run|ran)\s+/i, '');
-    return { label: `Ran ${description || field('command') || fallback || 'command'}`, verb: 'Ran', noun: 'command' };
+    const text = description || field('command') || fallback.replace(/^Ran /, '') || 'command';
+    return { label: `Ran ${text}`, verb: 'Ran', noun: 'command' };
   }
   if (['Read', 'Edit', 'Write'].includes(name)) {
     const verb = name === 'Read' ? 'Read' : name === 'Edit' ? 'Edited' : 'Wrote';

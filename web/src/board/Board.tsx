@@ -10,13 +10,13 @@ import { readSettings } from '../Settings';
 import { formatKeys, resolveBindings } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { obsidianUrl, useVault } from '../vault/store';
-import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
-import { parseCardLinks, parseCardMeta } from './cardText';
+import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardCard, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
+import { cardLabel, parseCardLinks, parseCardMeta } from './cardText';
 import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
 import { LinkVault } from './LinkVault';
-import { adoptIds, mergeBoards, settleProse } from './merge';
+import { adoptIds, anchorProse, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
@@ -29,6 +29,8 @@ const POLL_MS = 5000;
 const RETRY_MS = [2000, 5000, 10000];
 
 const contentKey = (b: BoardJson) => JSON.stringify([b.archive, b.lists.map((l) => [l.title, l.complete, l.cards.map((c) => [c.text, c.checked])])]);
+/** A card's name for announcements: its shown title or link label, never raw markdown. */
+const nameOf = (c?: BoardCard) => (c && cardLabel(c.text)) || 'card';
 const folderOf = (cwd: string | null) => cwd?.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null;
 
 function moveCard(board: BoardJson, cardId: string, to: DropTarget): BoardJson {
@@ -88,7 +90,14 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   }, [undo]);
   const [addReq, setAddReq] = useState<{ listId: string; n: number } | null>(null);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
-  const [announce, setAnnounce] = useState('');
+  // Each message gets a fresh node, so the same words twice are read twice; it clears after 7 s so a stale line is not read again later.
+  const [said, setSaid] = useState({ text: '', n: 0 });
+  const setAnnounce = useCallback((text: string) => setSaid((s) => ({ text, n: s.n + 1 })), []);
+  useEffect(() => {
+    if (!said.text) return;
+    const t = window.setTimeout(() => setSaid((s) => ({ ...s, text: '' })), 7000);
+    return () => window.clearTimeout(t);
+  }, [said]);
   const focusHeading = useRef(false);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -206,12 +215,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   useEffect(() => () => window.clearTimeout(retryTimer.current), []);
   const retryNow = () => { retries.current = 0; void flush(); };
 
-  /** Optimistic local update plus queued save. */
-  const commit = useCallback((edit: BoardJson) => {
-    const next = settleProse(edit);
+  /** Optimistic local update plus queued save. Prose keeps its card from `from` (default the shown board); null keeps the edit's own slots. */
+  const commit = useCallback((edit: BoardJson, from: BoardJson | null = fileRef.current?.board ?? null) => {
+    const next = from ? anchorProse(from, edit) : edit;
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
     dirty.current = next;
     void flush();
+    return next;
   }, [flush]);
 
   const busy = Boolean(editingId || detailId || archiveOpen || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
@@ -298,10 +308,10 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const toggleCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
   /** Commits a change the toast and the board.undo key can take back. */
   const undoable = (toast: string, said: string, before: BoardJson, next: BoardJson) => {
-    commit(next);
+    const after = commit(next);
     const keys = resolveBindings(readSettings().bindings)['board.undo'];
     setAnnounce(keys ? `${said} ${formatKeys(keys)} undoes it.` : said);
-    setUndo({ text: toast, keys, path, before, after: next });
+    setUndo({ text: toast, keys, path, before, after });
   };
   /** When one card leaves and focus would fall to the page, focus the next card, else the previous, else the list's Add card. */
   const keepFocus = (cardId: string) => {
@@ -318,7 +328,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const deleteCard = (listId: string, cardId: string) => {
     if (!board) return;
     keepFocus(cardId);
-    const title = board.lists.find((l) => l.id === listId)?.cards.find((c) => c.id === cardId)?.text.split('\n')[0] ?? 'card';
+    const title = nameOf(board.lists.find((l) => l.id === listId)?.cards.find((c) => c.id === cardId));
     undoable('Deleted 1 card.', `Deleted ${title}.`, board, { ...board, lists: board.lists.map((l) => (l.id === listId ? { ...l, cards: l.cards.filter((c) => c.id !== cardId) } : l)) });
   };
   const setCardText = (listId: string, cardId: string, text: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
@@ -329,7 +339,14 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   };
   const undoLast = () => {
     if (!undo || undo.path !== path || undo.after !== board) return;
-    commit(undo.before); setUndo(null); setAnnounce('Undone.');
+    const back = undo.before.lists.flatMap((l) => l.cards).filter((c) => !board.lists.some((l) => l.cards.some((x) => x.id === c.id)));
+    commit(undo.before, null); setUndo(null); setAnnounce('Undone.');
+    // Focus the first restored card the filters show, else the board heading, so focus never falls to the page.
+    setTimeout(() => {
+      const el = back.map((c) => document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(c.id)}"]`)).find(Boolean) ?? document.querySelector<HTMLElement>('.bd-page h1');
+      if (el?.tagName === 'H1') el.tabIndex = -1;
+      el?.focus();
+    });
   };
   // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive or delete.
   // An open menu keeps its own keys.
@@ -371,7 +388,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     const li = board.lists.findIndex((l) => l.id === listId);
     const list = board.lists[li];
     const ci = list.cards.findIndex((c) => c.id === cardId);
-    const title = list.cards[ci]?.text.split('\n')[0] ?? 'Card';
+    const title = nameOf(list.cards[ci]);
     if (e.key === ' ') {
       e.preventDefault();
       if (!grab) { setGrab({ cardId, origin: board }); setAnnounce(`Picked up ${title}. Arrow keys move it, Space drops, Escape cancels.`); }
@@ -399,7 +416,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (e.key === 'ArrowLeft' && li > 0) to = { listId: board.lists[li - 1].id, index: at(board.lists[li - 1], vi) };
     if (e.key === 'ArrowRight' && li < board.lists.length - 1) to = { listId: board.lists[li + 1].id, index: at(board.lists[li + 1], vi) };
     if (!to) return;
-    const next = moveCard(board, cardId, to);
+    // Each preview step re-anchors prose from the grab origin, so the shown board is always consistent for any commit.
+    const next = anchorProse(grab.origin, moveCard(board, cardId, to));
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
     const tl = next.lists.find((l) => l.id === to!.listId)!;
     setAnnounce(`${title} moved to ${tl.title}, position ${tl.cards.findIndex((c) => c.id === cardId) + 1} of ${tl.cards.length}.`);
@@ -556,7 +574,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
             onAddCard={(t) => addCard(l.id, t)} addSignal={addReq?.listId === l.id ? addReq.n : 0}
             onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(l.id, id, t)}
             onToggleCard={(id) => toggleCard(l.id, id)} onDeleteCard={(id) => deleteCard(l.id, id)}
-            onOpenCard={(id) => setDetailId(id)} onArchiveCard={(id) => archive([id], l.cards.find((c) => c.id === id)?.text.split('\n')[0] ?? 'card')}
+            onOpenCard={(id) => setDetailId(id)} onArchiveCard={(id) => archive([id], nameOf(l.cards.find((c) => c.id === id)))}
             onArchiveDone={() => archive(l.cards.filter((c) => c.checked).map((c) => c.id), `done cards from ${l.title}`)}
             onCardKeyDown={(id, e) => cardKey(l.id, id, e)}
             onCardDragStart={(id, e) => cardDragStart(l.id, id, e)} onDragEnd={clearDrag}
@@ -570,7 +588,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         <CardDetail key={detail.card.id} card={detail.card} listId={detail.listId} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} state={state} vault={vault}
           onText={(t) => setCardText(detail.listId, detail.card.id, t)} onToggle={() => toggleCard(detail.listId, detail.card.id)}
           onMove={(to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, detail.card.id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
-          onArchive={() => { setDetailId(null); archive([detail.card.id], detail.card.text.split('\n')[0]); }}
+          onArchive={() => { setDetailId(null); archive([detail.card.id], nameOf(detail.card)); }}
           onDelete={() => { setDetailId(null); deleteCard(detail.listId, detail.card.id); }}
           onOpenChat={onOpenChat} onClose={() => { setDetailId(null); refocusCard(detail.card.id, true); }} />
       )}
@@ -593,12 +611,14 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         </form>
       )}
       {content}
-      <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
-      {/* On body, so a dialog that makes #root inert never leaves a dead Undo button. */}
-      {createPortal(notice ? <div className="bd-notice glass" role="status">{notice}</div>
-        : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass" role="status">{undo.text}
-          <button type="button" className="bd-notice-btn" aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
-          {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>, document.body)}
+      {/* On body, so a dialog that makes #root inert never silences the live text or leaves a dead Undo button. */}
+      {createPortal(<>
+        <div className="sr-only bd-live" aria-live="polite" aria-atomic="true"><span key={said.n}>{said.text}</span></div>
+        {notice ? <div className="bd-notice glass" role="status">{notice}</div>
+          : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass">{undo.text}
+            <button type="button" className="bd-notice-btn" aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
+            {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>}
+      </>, document.body)}
     </div>
   );
 }

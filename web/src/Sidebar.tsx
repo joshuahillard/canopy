@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -37,8 +37,9 @@ const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop(
 const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 const DAY = 86400000;
 
-/** A chat the sidebar lists: it has a prompt from Josh, or it is the chat open now. */
-export const isListed = (r: { key: string; empty?: boolean }, openKey?: string | null) => !r.empty || r.key === openKey;
+/** A chat the sidebar lists: it has a prompt or any activity, or it is the chat open now (by hook key or Canopy live key). */
+export const isListed = (r: { key: string; empty?: boolean; live?: { id: string } }, openKey?: string | null) =>
+  !r.empty || (!!openKey && (r.key === openKey || (!!r.live && liveKey(r.live.id) === openKey)));
 
 type ActivityChat = ReturnType<typeof dashboardActivity>['chats'][number];
 /** Activity for the visible listed chats that have a working agent (parent or subagent) in the last 30 minutes, with its count.
@@ -60,7 +61,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       key: s.key, title: titles[s.key] ?? cleanTitle(s.ask), host: s.host, project: s.project ?? 'Unknown project', cwd: s.cwd ?? '',
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
-      empty: !s.ask?.trim(),
+      empty: !s.ask?.trim() && !s.trail.some((t) => t.kind !== 'start' && t.kind !== 'end'),
     });
     if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
   }
@@ -682,7 +683,11 @@ export function Sidebar(p: {
     <>
       <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${navCompact ? ' is-compact' : ''}`}>
         <div className="aw-nav-head">
-          {!navCompact && <CanopyWordmark blooming={working.length > 0} />}
+          {!navCompact && (
+            <button type="button" aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
+              <CanopyWordmark blooming={working.length > 0} />
+            </button>
+          )}
           {navCompact && p.onPinNav && (
             <IconButton
               icon={Pin}
@@ -698,10 +703,11 @@ export function Sidebar(p: {
             <Search size={16} />
             {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
           </button>
-          <button type="button" data-nav aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen && !healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-            <Home size={16} />
-            {!navCompact && 'Home'}
-          </button>
+          {navCompact && (
+            <button type="button" data-nav aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen && !healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'} aw-nav-icon`}>
+              <CanopyMark size={18} sprout />
+            </button>
+          )}
           {/* board lane */}
           <button type="button" data-nav aria-current={boardOpen ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <KanbanSquare size={16} />

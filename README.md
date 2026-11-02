@@ -95,6 +95,7 @@ The repo root has no npm dependencies, so there is no root install step. Build t
 | `CANOPY_CONFIG` | `%LOCALAPPDATA%\AgentWatch\canopy.json` | Canopy settings |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude transcripts (`projects/`), `settings.json` hooks and `.claude.json` |
 | `CODEX_HOME` | `~/.codex` | Codex sessions (`sessions/`) |
+| `AGENT_WATCH_USAGE_CACHE` | `%LOCALAPPDATA%\AgentWatch\usage-cache.json` | Usage totals cache |
 
 To try it with scratch data and leave your real Claude and Codex files alone, point all of them at a temp folder before `npm start`:
 
@@ -102,6 +103,7 @@ To try it with scratch data and leave your real Claude and Codex files alone, po
 $t = "$env:TEMP\canopy-try"
 $env:AGENT_WATCH_DATA = "$t\events"; $env:AGENT_WATCH_SESSIONS = "$t\sessions"
 $env:CANOPY_CONFIG = "$t\canopy.json"; $env:CLAUDE_CONFIG_DIR = "$t\claude"; $env:CODEX_HOME = "$t\codex"
+$env:AGENT_WATCH_USAGE_CACHE = "$t\usage-cache.json"
 npm start
 ```
 

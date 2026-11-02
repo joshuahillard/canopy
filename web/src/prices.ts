@@ -14,7 +14,7 @@ export const HAIKU_LONG_PROMPT: Tokens = { input: 0.5, output: 2.5, cacheRead: 0
 export const FALLBACK_PRICE: Tokens = PRICES['claude-sonnet-5-5'];
 
 /** True when the model has a quoted price; others report a cost of 0 from the server. */
-export const isPriced = (model: string) => Object.keys(PRICES).some(key => model === key || model.startsWith(key + '-'));
+export const isPriced = (model: string) => { const id = model.replace(/\[[^\]]*\]$/, ''); return Object.keys(PRICES).some(key => id === key || id.startsWith(key + '-')); };
 
 export function costOf(model: string | null | undefined, tokens?: Partial<Tokens> | null, tokensByModel?: Record<string, Tokens>): number {
   if (tokensByModel && Object.keys(tokensByModel).length) {

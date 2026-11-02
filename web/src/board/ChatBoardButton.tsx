@@ -6,13 +6,12 @@ import { appendCard, createBoard, listBoards } from './api';
 import { chatCardText } from './cardText';
 import { openBoard } from './route';
 
-/** Chat header button: adds this chat to the default board's first list. */
+/** Chat header button: adds this chat to the default board's first list. Hidden with no reachable vault, like Save to vault. */
 export function ChatBoardButton({ sessionKey, title }: { sessionKey: string; title: string }) {
   const vault = useVault();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ path: string; title: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const linked = Boolean(vault.path);
 
   useEffect(() => {
     if (!done && !error) return;
@@ -32,10 +31,10 @@ export function ChatBoardButton({ sessionKey, title }: { sessionKey: string; tit
     finally { setBusy(false); }
   };
 
-  const label = linked ? 'Add to board' : 'Link a vault in Settings to add chats to a board';
+  if (!vault.path || !vault.ok) return null;
   return (
-    <span className="bd-chatbtn" title={linked ? undefined : label}>
-      <IconButton icon={KanbanSquare} label={label} disabled={!linked || busy} onClick={() => void add()} />
+    <span className="bd-chatbtn">
+      <IconButton icon={KanbanSquare} label="Add to board" disabled={busy} onClick={() => void add()} />
       {(done || error) && (
         <span className="bd-chatbtn-note glass" role="status">
           {done ? <>Added to <button type="button" className="bd-chatbtn-link" onClick={() => openBoard(done.path)}>{done.title}</button></> : error}

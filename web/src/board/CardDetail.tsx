@@ -50,7 +50,8 @@ export function CardDetail(p: CardDetailProps) {
     if (a?.id !== `${id}-raw`) setRawDraft(card.text);
   }, [card.text, title, body, id]);
 
-  useEffect(() => { titleEl.current?.focus(); titleEl.current?.select(); }, []);
+  // Caret at the end, not the whole title selected, so a stray keystroke cannot replace the title.
+  useEffect(() => { const t = titleEl.current; t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }, []);
 
   // Latest text this sheet sent, so a blur commit followed by a close commit chains instead of overwriting.
   const textRef = useRef(card.text);
