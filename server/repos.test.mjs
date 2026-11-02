@@ -35,4 +35,16 @@ test("getRepos counts commits per local author day and dedupes folders", async (
   assert.ok(res.repos.length >= 2, "includes the repo holding the server");
   assert.deepEqual(res.repos.map((r) => r.total), res.repos.map((r) => r.total).sort((a, b) => b - a));
   assert.equal(await getRepos({ folders: [repo, sub, repo.toUpperCase(), path.join(SCRATCH, "missing"), SCRATCH], now }), res);
+
+  const { getRepoDay } = await import("./repos.mjs");
+  const day = await getRepoDay({ path: demo[0].path, day: "2026-10-31" });
+  assert.deepEqual(day.commits.map((c) => c.subject).sort(), ["three", "two"]);
+  assert.equal(day.commits.find((c) => c.subject === "two").time, "15:00");
+});
+
+test("getRepoDay lists one day's commits and refuses unknown repos and bad days", async () => {
+  const { getRepoDay } = await import("./repos.mjs");
+  assert.deepEqual((await getRepoDay({ path: "C:/nope", day: "2026-10-30" })).error, "unknown repo");
+  assert.equal((await getRepoDay({ path: "x", day: "../../etc" })).error, "day must be YYYY-MM-DD");
+  assert.equal((await getRepoDay({ path: "x", day: "2026-02-31" })).error, "no such day");
 });

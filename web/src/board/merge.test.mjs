@@ -141,3 +141,101 @@ test('an Obsidian list reorder survives a local card edit', () => {
   const { board: r } = mergeBoards(base, local, server);
   assert.deepEqual(shape(r), [['B', false, 'b'], ['A', false, 'a2']]);
 });
+
+const withArchive = (b, archive) => ({ ...b, archive });
+
+test('archive: local edit carried when server kept base', () => {
+  const base = board([list('Todo', ['a', 'b'])]);
+  const local = clone(base); local.lists[0].cards.splice(0, 1); local.archive = '***\n\n## Archive\n\n- [x] a';
+  const server = reparse(base); server.lists[0].cards.push(card('c'));
+  const { board: r, dropped } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['Todo', false, 'b', 'c']]);
+  assert.equal(r.archive, local.archive);
+  assert.equal(dropped, 0);
+});
+
+test('archive: server edit kept when local archive unchanged', () => {
+  const base = withArchive(board([list('Todo', ['a'])]), '***\n\n## Archive\n\n- [x] z');
+  const local = clone(base); local.lists[0].cards[0].text = 'a2';
+  const server = withArchive(reparse(base), '***\n\n## Archive');
+  assert.equal(mergeBoards(base, local, server).board.archive, '***\n\n## Archive');
+});
+
+test('archive: both changed, local additions appended to server archive', () => {
+  const base = withArchive(board([list('Todo', ['a', 'b'])]), '***\n\n## Archive\n\n- [x] z');
+  const local = clone(base); local.lists[0].cards.splice(0, 1); local.archive += '\n- [x] a';
+  const server = withArchive(reparse(base), base.archive + '\n- [x] y');
+  const { board: r } = mergeBoards(base, local, server);
+  assert.equal(r.archive, '***\n\n## Archive\n\n- [x] z\n- [x] y\n- [x] a');
+  assert.deepEqual(shape(r), [['Todo', false, 'b']]);
+  const nullServer = withArchive(reparse(base), null);
+  assert.equal(mergeBoards(base, local, nullServer).board.archive, '***\n\n## Archive\n\n- [x] a');
+});
+
+test('duplicate list titles pair by position after Obsidian renames one', () => {
+  const base = board([list('A', ['x']), list('A', ['y'])]);
+  const local = clone(base); local.lists[1].cards.push(card('mine'));
+  const server = reparse(base); server.lists[0].title = 'B';
+  const { board: r, dropped } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['B', false, 'x'], ['A', false, 'y', 'mine']]);
+  assert.equal(r.lists[1].id, local.lists[1].id);
+  assert.equal(dropped, 0);
+});
+
+test('duplicate list titles keep local edits in each list', () => {
+  const base = board([list('A', ['x']), list('A', ['y'])]);
+  const local = clone(base); local.lists[0].cards[0].text = 'x2'; local.lists[1].cards[0].text = 'y2';
+  const server = reparse(base); server.lists[0].title = 'B'; server.lists.push(list('C', []));
+  const { board: r, dropped } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['B', false, 'x2'], ['A', false, 'y2'], ['C', false]]);
+  assert.equal(dropped, 0);
+});
+
+test('archive: both sides archive the same card gives one line', () => {
+  const base = withArchive(board([list('Todo', ['a', 'b'])]), '***\n\n## Archive');
+  const local = clone(base); local.lists[0].cards.splice(0, 1); local.archive += '\n- [x] a\n- [x] b';
+  const server = withArchive(reparse(base), base.archive + '\n- [x] a');
+  server.lists[0].cards.splice(0, 1);
+  local.lists[0].cards.splice(0, 1);
+  assert.equal(mergeBoards(base, local, server).board.archive, '***\n\n## Archive\n- [x] a\n- [x] b');
+});
+
+test('archive: local restore of z while Obsidian archives y', () => {
+  const base = withArchive(board([list('Todo', ['y'])]), '***\n\n## Archive\n\n- [x] z');
+  const local = clone(base); local.lists[0].cards.push(card('z')); local.archive = '***\n\n## Archive';
+  const server = withArchive(reparse(base), base.archive + '\n- [x] y'); server.lists[0].cards = [];
+  const { board: r } = mergeBoards(base, local, server);
+  assert.equal(r.archive, '***\n\n## Archive\n\n- [x] y');
+  assert.deepEqual(shape(r), [['Todo', false, 'z']]);
+});
+
+test('archive: unrelated server additions survive a local restore', () => {
+  const base = withArchive(board([list('Todo', [])]), '***\n\n## Archive\n\n- [x] z\n- [x] q');
+  const local = clone(base); local.lists[0].cards.push(card('z')); local.archive = '***\n\n## Archive\n\n- [x] q';
+  const server = withArchive(reparse(base), base.archive + '\n- [x] s');
+  assert.equal(mergeBoards(base, local, server).board.archive, '***\n\n## Archive\n\n- [x] q\n- [x] s');
+});
+
+test('duplicate list titles: Obsidian renames the first A', () => {
+  const base = board([list('A', ['x']), list('A', ['y'])]);
+  const local = clone(base); local.lists[0].cards.push(card('m0')); local.lists[1].cards.push(card('m1'));
+  const server = reparse(base); server.lists[0].title = 'B';
+  const { board: r } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['B', false, 'x', 'm0'], ['A', false, 'y', 'm1']]);
+});
+
+test('duplicate list titles: Obsidian inserts C first', () => {
+  const base = board([list('A', ['x']), list('A', ['y'])]);
+  const local = clone(base); local.lists[0].cards.push(card('m0')); local.lists[1].cards.push(card('m1'));
+  const server = reparse(base); server.lists.unshift(list('C', ['c']));
+  const { board: r } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['C', false, 'c'], ['A', false, 'x', 'm0'], ['A', false, 'y', 'm1']]);
+});
+
+test('duplicate empty list titles pair in order of appearance', () => {
+  const base = board([list('A', []), list('A', [])]);
+  const local = clone(base); local.lists[0].cards.push(card('m0')); local.lists[1].cards.push(card('m1'));
+  const server = reparse(base); server.lists.unshift(list('C', []));
+  const { board: r } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['C', false], ['A', false, 'm0'], ['A', false, 'm1']]);
+});

@@ -2,10 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockGraph } from './BlockGraph';
 import { AgentOutcomes, CostByDayChart, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline } from './UsageCharts';
 import { fmtCost, fmtTokens } from '../components/homeParts';
-import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
-import type { ReposResponse, UsageDay, UsageResponse } from './usageTypes';
+import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
+import type { RepoGraph, ReposResponse, UsageDay, UsageResponse } from './usageTypes';
 import { useRangeSlot } from './rangeSlot';
 import type { ChatResolver } from './MoreWidgets';
+import { ExportCsv } from './ToolWidgets';
 
 const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const prettyDay = (day: string) => {
@@ -27,8 +28,9 @@ export function Panel({ id, title, meta, children, scanning }: { id: string; tit
   );
 }
 
-function Pending({ usage, empty = 'No usage in this range' }: { usage: UsageResponse | null; empty?: string }) {
-  return <p className="hm-empty dg-pending">{!usage ? 'Reading usage history...' : usage.scanning ? 'Reading usage history. Numbers fill in as the scan runs.' : empty}</p>;
+export function Pending({ usage, empty = 'No usage in this range' }: { usage: UsageResponse | null; empty?: string }) {
+  const none = usage && !usage.scanning && usage.sources.every(x => x.files === 0);
+  return <p className="hm-empty dg-pending">{!usage ? 'Reading usage history...' : usage.scanning ? 'Reading usage history. Numbers fill in as the scan runs.' : none ? 'No agent history on this computer yet' : empty}</p>;
 }
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
@@ -67,6 +69,22 @@ function DayDetail({ day, model, onClose, resolve, onOpen }: { day: UsageDay; mo
             : <div key={id} className="dg-day-row" title={label}><span>{label}</span><b>{fmtCost(x.cost)}</b></div>;
         }) : <p className="hm-empty">No chat detail for this day</p>}</div>
       </div>
+    </div>
+  );
+}
+
+const sourcesLine = (u: UsageResponse) => {
+  const parts = u.sources.filter(x => x.files > 0).map(x => `${x.files.toLocaleString()} ${x.engine === 'codex' ? 'Codex session' : 'Claude Code transcript'}${x.files === 1 ? '' : 's'}`);
+  return `Read from ${parts.join(' and ')} on this computer${u.scanning ? ', still scanning' : ''}. Nothing leaves this machine.`;
+};
+
+/** First run on a machine with no agent history yet. */
+function NoSources() {
+  return (
+    <div className="hm-empty dg-pending" style={{ flexDirection: 'column', gap: 6 }}>
+      <b style={{ color: 'var(--text)', fontWeight: 500 }}>No agent history on this computer yet</b>
+      <span>Canopy reads Claude Code transcripts from ~/.claude/projects and Codex sessions from ~/.codex/sessions.</span>
+      <span>Run a chat in either, or point Canopy elsewhere with the CLAUDE_PROJECTS or CODEX_SESSIONS environment variables.</span>
     </div>
   );
 }
@@ -111,7 +129,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
         <Seg label="Shade by" value={metric} onChange={setMetric} options={[['tokens', 'Tokens'], ['cost', 'Cost']]} />
       </span>
     }>
-      {days.length === 0 ? <Pending usage={usage} /> : (
+      {days.length === 0 ? (usage && !usage.scanning && usage.sources.every(x => x.files === 0) ? <NoSources /> : <Pending usage={usage} />) : (
         <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, past year. Press Enter or click a day for detail.`} detail={detail}
           onSelect={(day) => setPicked(day === picked ? null : day)}
           summary={
@@ -123,13 +141,70 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
             </span>
           } />
       )}
+      {usage && usage.sources.some(x => x.files > 0) && <p className="hm-context dg-basis">{sourcesLine(usage)}</p>}
       {picked && byDay.get(picked) && <DayDetail day={byDay.get(picked)!} model={model} onClose={closeDay} resolve={resolve} onOpen={onOpen} />}
     </Panel>
   );
 }
 
+type Commit = { hash: string; author: string; time: string; subject: string; repo: string };
+
+/** Commits on one day: one repo, or every repo that has commits that day. */
+function RepoDay({ day, repos, onClose }: { day: string; repos: RepoGraph[]; onClose: () => void }) {
+  const [commits, setCommits] = useState<Commit[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const headRef = useRef<HTMLElement>(null);
+  const key = repos.map(r => r.path).join('|');
+  // Refetch when the polled counts for this day change, so an open list stays current.
+  const expected = repos.reduce((n, r) => n + (r.days[day] ?? 0), 0);
+  useEffect(() => {
+    let live = true;
+    setCommits(null); setFailed(false);
+    Promise.all(repos.filter(r => (r.days[day] ?? 0) > 0).map(r =>
+      fetch(`api/repos/day?path=${encodeURIComponent(r.path)}&day=${day}`)
+        .then(x => { if (!x.ok) throw new Error(String(x.status)); return x.json(); })
+        .then((x: { commits?: Omit<Commit, 'repo'>[]; error?: string }) => {
+          if (x.error) throw new Error(x.error);
+          return (x.commits ?? []).map(c => ({ ...c, repo: r.name }));
+        })))
+      .then(lists => { if (live) setCommits(lists.flat().sort((a, b) => b.time.localeCompare(a.time))); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [day, key, expected]);
+  useEffect(() => { headRef.current?.focus(); }, [day]);
+  const many = repos.length > 1;
+  return (
+    <div className="dg-day" role="region" aria-label={`Commits on ${prettyDay(day)}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div className="dg-day-head">
+        <b ref={headRef} tabIndex={-1}>{prettyDay(day)}</b>
+        <span>{commits ? `${commits.length < expected ? `Latest ${commits.length} of ${expected}` : commits.length} commit${expected === 1 ? '' : 's'}${many ? '' : ` in ${repos[0]?.name}`}` : failed ? 'Could not read git history' : 'Reading git history...'}</span>
+        <button type="button" className="dg-link" onClick={onClose}>Close</button>
+      </div>
+      {commits && commits.length > 0 && (
+        <ol className="dg-commits" tabIndex={0} aria-label={`Commits on ${prettyDay(day)}`}>
+          {commits.map(c => (
+            <li key={`${c.repo}-${c.hash}`} className="dg-commit">
+              <span className="dg-commit-time">{c.time}</span>
+              {many && <span className="dg-commit-repo">{c.repo}</span>}
+              <span className="dg-commit-subject" title={c.subject}>{c.subject}</span>
+              <span className="dg-commit-hash" title={c.author}>{c.hash}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
 export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; now: number }) {
   const [all, setAll] = useState(false);
+  const [picked, setPicked] = useState<{ day: string; path: string | null } | null>(null);
+  const pick = (path: string | null) => (day: string) => setPicked(p => (p?.day === day && p.path === path ? null : { day, path }));
+  // Closing returns focus to the graph that opened the list.
+  const close = (path: string | null) => {
+    setPicked(null);
+    requestAnimationFrame(() => document.querySelector<SVGElement>(`[data-repo-row="${CSS.escape(path ?? 'all')}"] .dg-bg-svg`)?.focus());
+  };
   const list = repos?.repos.filter(r => r.total > 0) ?? [];
   const combined = useMemo(() => {
     const out: Record<string, number> = {};
@@ -143,14 +218,16 @@ export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; 
     <Panel id="dg-repos" title="Commits per repo" meta={repos ? `${commits(total)} across ${list.length} repo${list.length === 1 ? '' : 's'}, past year` : undefined}>
       {!repos ? <p className="hm-empty">Reading git history...</p> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
         <div className="dg-repo-list">
-          <div className="dg-repo-row">
+          <div className="dg-repo-row" data-repo-row="all">
             <div className="dg-repo-name"><b>All repos</b><span>{commits(total)}</span></div>
-            <BlockGraph values={combined} end={dayKey(now)} format={commits} label="Commits per day across all repos" compact />
+            <BlockGraph values={combined} end={dayKey(now)} format={commits} label="Commits per day across all repos. Press Enter or click a day for its commits." compact onSelect={pick(null)} />
           </div>
+          {picked?.path === null && <RepoDay day={picked.day} repos={list} onClose={() => close(null)} />}
           {shown.map(r => (
-            <div key={r.path} className="dg-repo-row">
+            <div key={r.path} className="dg-repo-row" data-repo-row={r.path}>
               <div className="dg-repo-name" title={r.path}><b>{r.name}</b><span>{commits(r.total)}</span></div>
-              <BlockGraph values={r.days} end={dayKey(now)} format={commits} label={`Commits per day in ${r.name}`} compact />
+              <BlockGraph values={r.days} end={dayKey(now)} format={commits} label={`Commits per day in ${r.name}. Press Enter or click a day for its commits.`} compact onSelect={pick(r.path)} />
+              {picked?.path === r.path && <div className="dg-repo-day"><RepoDay day={picked.day} repos={[r]} onClose={() => close(r.path)} /></div>}
             </div>
           ))}
           {list.length > 4 && (
@@ -209,7 +286,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
 export function ModelsWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
   const rows = useMemo(() => modelRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
   return (
-    <Panel id="dg-models" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : undefined}>
+    <Panel id="dg-models" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={<>{rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : null}<ExportCsv usage={usage} /></>}>
       {rows.length ? <ModelTable rows={rows} /> : <Pending usage={usage} />}
     </Panel>
   );
@@ -244,9 +321,9 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
   const slot = useRangeSlot();
   return (
     <div className="hm-tile" role="group" aria-label={`Agent working time, ${RANGE_LABEL[range]}: ${fmtMinutes(t.activeMinutes)}`}>
-      <div className="dg-tile-head"><p className="hm-label">Agent working time</p>{slot}</div>
+      <div className="dg-tile-head"><p className="hm-label">Agent working time, {RANGE_LABEL[range].toLowerCase()}</p>{slot}</div>
       <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
-      <p className="hm-context">{RANGE_LABEL[range]}{days.length > 1 ? `, about ${fmtMinutes(perDay)} per active day` : ''}</p>
+      <p className="hm-context">{(usage ? periodChange(usage.days, range, now, 'activeMinutes') : null) ?? RANGE_LABEL[range]}{days.length > 1 ? `, about ${fmtMinutes(perDay)} per active day` : ''}</p>
       {range === 'year' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} format={fmtMinutes} label="Agent minutes per day" compact />}
       {range !== 'today' && range !== 'year' && <Sparkline values={series} label={`Agent minutes per day, ${RANGE_LABEL[range]}`} height={44} />}
       <p className="hm-context dg-basis">Minutes in which an agent wrote a message, summed across chats. A rough measure of the time agents worked for you.</p>

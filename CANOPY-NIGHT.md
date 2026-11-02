@@ -144,3 +144,21 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 3. Setup and Health UI (Fable 5.1): `web/src/setup/` first-run screen and Health page, CSS in tailwind.css.
 4. Verify: tests, tsc, build, restart, screenshots 1600, 1024, 768; fresh-config run on a scratch port with a different user and one machine.
 5. Grok and Codex Astra review the slice diff; fix; commit, push, log.
+
+### Slice 5 result, 01:50 (lead session 2)
+- Shipped: server config and APIs `ad11b55`, setup screen and Health page `f8982d2`, web machines from config `fb34f2d`, review fixes server and web in the two commits after. `canopy.json` lives next to the events folder (`%LOCALAPPDATA%/AgentWatch/canopy.json`, or `CANOPY_CONFIG`); Josh's copy lists MAIN-PC (local) and STREAM-PC with their IPs and the Corrections Queue path, setupDone true. One teammate command: `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install.ps1` (build, server task, tailer, hooks on localhost).
+- Behavior change: the server now accepts requests only from loopback and the `ip` of each configured machine. A phone or any unlisted LAN device gets 403. Add its IP as a machine to allow it.
+- Checks at the final commit: root npm test 167 pass 0 fail; web node tests 110 pass 0 fail; tools 13 OK; tailer 11 OK; tsc clean; build OK. Server restarted on 8790; /api/setup, /api/setup/detect (probing false, all four engines found) and /api/health return the contract shapes. Fresh scratch server on 8795 with no config: defaults to this PC, accepted user Sam with one machine, attributed a hook event to it. No horizontal overflow at 1600, 1024, 768 on Home, Health, setup. grep for MAIN-PC, STREAM-PC, joshb, joshuahillard, 10.0.0. in server, web/src, tailer, tools, deploy prints only tests, fixtures and mock data.
+- Reviews: Grok 8 findings (1 high: LAN allow list plus ssh argument injection), Codex (header said gpt-6.1-sol) 8 findings; all fixed except none open. Not re-reviewed after fixes.
+- Sentiment panel 1: FAIL, average 5.1 over 9 scores, 0 positive, slow-laptop persona returned nothing. Details and the grouped high list in NIGHT-SENTIMENT.md.
+- Not done: install.ps1 not run end to end on a clean machine (release test 3); slice 1 re-review of 3dc7be7..HEAD not run; lead scratch in %TEMP%/canopy-night/lead was deleted by a qol persona at 01:44.
+- Lanes not merged this session (no new READY after the ones above): board B3 (4ab244e and earlier), dash 013626c..0c784d4, qol 6f0d482 and 5f5c949.
+- Next lead session: merge new READY lane commits, then fix the panel's high list: chat list row overlap during reorder, Home at 1024 and 768 (headline wrap, card grid, rail label), Canopy panel at 768 should stack or cover fully, skip link target and main landmarks, Work Vault folder exclude on Busiest folders. Then slice 6 with a light theme.
+
+### Lead session 3, 02:05: lane merges and slice 6a plan (Sentiment panel 1 high list)
+- Merged READY board 07a96bc (b9f8828), dash e118099 (489070e), qol 08bd342 (a621026), no conflicts, as f16a11a. Checks: root 172 pass 0 fail, web 134 pass 0 fail, tsc clean, build OK. Server restarted on 8790 (took about 2.5 minutes to listen). Pushed.
+1. Home (Opus): headline on its own row in at most two lines, toolbar below it under 1280 px, metric cards wrap to two columns at 1024 and 768 with no truncation, headline counts match the sidebar (agents and chats named), `hiddenFolders` in canopy.json hides folders such as Work Vault from usage on the server.
+2. Shell (Opus): skip link lands on a real `main` with id main on every screen, setup gets a main landmark, Canopy panel under the docked breakpoint covers the chat fully with a scrim and close button instead of clipping text, chat header buttons stay reachable, axe fixes on the tab bar, Settings rail and mono text.
+3. Canopy panel (Fable 5.1): empty state no longer drawn through by the trunk, a visible legend caption for first-time users, the panel header reads in one pass.
+4. Sidebar (Opus): chat rows never overlap while the list reorders (no layout shift), Working tray titles readable, rail Machines label not clipped.
+5. Verify tests, tsc, build, restart, screenshots 1600, 1024, 768; Grok and Codex review; Sentiment panel 2; commit, push, log. Light theme stays slice 6b, next session.

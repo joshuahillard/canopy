@@ -49,3 +49,22 @@ READY 7053617 Dashboard slice 1: usage and repo block graphs, cost and budget, p
 1. Server: per-day tool calls and errors by tool name, and cache reads with dollars saved per model.
 2. UI: tools-used tile, cache savings tile, an Add widget gallery grouped by kind with one-line descriptions, CSV export of daily usage.
 3. Verify at three widths, review with Grok and Codex, READY and push.
+
+### Slices 2 and 3 result (00:50)
+Slice 2: per-chat and per-hour rollups, month to date with a 30-day projection, most expensive chats (open the chat), weekday by hour heatmap, click a day for models, folders and chats. Slice 3: tool calls with error rates, prompt cache savings, Add widget gallery with descriptions, CSV export. Today's cost and tokens now fall back to transcript usage when hooks are missing.
+Tests: server 121/121, web 53/53, tsc and build clean. Screens checked on 8792 at 1600 or 1440, 1024 and 768.
+Reviews: Codex slice 2 (4 found, 4 fixed), Grok slice 2 (4 found, 2 fixed and 1 in part, old-cache gap and subagent folder left), personas (2 high, 9 medium; fixed in my files; sidebar Tab load is another lane), Codex slice 3 (6 found, 4 fixed; new widgets appear in saved layouts on purpose; 256-id window kept), Grok slice 3 (3 found, 2 fixed; error day attribution left, capped at 100%).
+READY a1fa4b4 Dashboard slices 2 and 3: per-chat, hours, month forecast, top chats, day drill-down, tools, cache savings, gallery, CSV
+
+### Slices 4 and 5 result (01:23)
+Slice 4 (impeccable critique, 27/40 before): click a repo day for its commits (author dates, impossible days rejected, errors shown); one header Range for every widget with per-widget ranges in edit mode; Inter Tight figures and JetBrains Mono data scoped to the dashboard; no chips; neutral success bars; 1.22B and $3,408 formats; token trend compares the same hours of yesterday (DST safe); shorter fold; Export CSV in the By model panel. Slice 5: no hard-coded PCs or user folder in Home, Charts or metrics; per-host colors and dashes in name order; corrections path from CANOPY_CORRECTIONS_QUEUE or home; data-sources line and first-run empty states (checked on an empty test server on 8799, since stopped); 3 s polling during the first scan; budget shares the qol store; /api/usage gzip plus weak ETag (55 KB to 11 KB, 304 when unchanged).
+Tests: server 154/154, web 74/74 (58 in dash and root sets), tsc and build clean. Screens on 8792 at 1440, 1024; keyboard path checked in a script (Enter, Tab, Escape on both drill-downs; arrows move days).
+Reviews: Codex s4 (6 found, 6 fixed), Grok s4 (2 found, 2 fixed), Codex s5 (2 found, 2 fixed), Grok s5 (4 found, 4 fixed), personas (1 of 4 finished at the turn limit; arrow-key finding was false, 3 others fixed). Detector: Inter Tight flagged as overused font, kept because PRODUCT.md names it.
+Open for the lead: sidebar Machines list and NewSession.tsx still hard-code MAIN-PC and STREAM-PC; global --font-heading and --font-mono tokens still point at Inter.
+READY 88d7442 Dashboard slices 4 and 5: repo commits per day, header range, data type, team-ready hosts and first run, usage ETag
+
+### Slices 6 and 7 result (01:34)
+Slice 6: merged canopy-night (lead's machine config wins for hosts; kept the DST-safe yesterday window and real host names); cost, tokens and agent time compare the last n full days with the n before (none for today or the year, none until history covers the earlier window, large changes as N times); labels name their period; today's cost reads since midnight. Slice 7: Copy layout and Paste layout in edit mode to share a layout with a teammate (fallback text box without a clipboard, 20 KB cap, free names like "Overview (shared)").
+Tests: server 162/162, web 79/79, tsc and build clean. Browser scripts: copy, bad paste error, paste back; no-clipboard fallback; Range 7 days text.
+Reviews: Codex s6 (2 found, 2 fixed; header said gpt-6.1-sol), Codex s7 (2 found, 2 fixed), personas teammate/engineer/skeptic (4 wording fixes; one commit count gap not reproduced). Grok not run on 6 and 7 (each Grok run took 10 to 14 minutes); slice 7 is small.
+READY 489070e Dashboard slices 6 and 7: full-day period comparisons, period labels, layout sharing

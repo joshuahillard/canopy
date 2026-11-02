@@ -82,8 +82,7 @@ test('add card writes to the file', async ({ page }) => {
 
 test('Escape cancels a card edit without saving', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
-  await page.getByRole('listitem').filter({ hasText: 'Added from e2e' }).focus();
-  await page.keyboard.press('Enter');
+  await page.getByRole('listitem').filter({ hasText: 'Added from e2e' }).locator('.bd-card-title').dblclick();
   await page.getByLabel('Card text', { exact: true }).fill('Should not save');
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('Card text', { exact: true })).toHaveCount(0);
@@ -127,6 +126,74 @@ test('a save after an Obsidian edit merges both changes', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'Merged your edits' })).toBeVisible();
 });
 
+test('card drawer edits title, tag and due date in the markdown file, Escape returns focus', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
+  await card.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Card details' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Card title').fill('Second card renamed');
+  await page.keyboard.press('Enter');
+  await dialog.getByLabel('Add tag, Enter adds').fill('release');
+  await page.keyboard.press('Enter');
+  await dialog.getByLabel('Due date').fill('2030-02-01');
+  const line = () => fileText().split('\r\n').find((l) => l.includes('Second card renamed')) ?? '';
+  await expect.poll(() => ['- [ ] ', '[[Team Notes]]', '#release', '@{2030-02-01}'].every((t) => line().includes(t))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Second card renamed' })).toBeFocused();
+});
+
+test('drawer description keeps card tokens and a backdrop click saves the draft', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).locator('.bd-card-title').click();
+  const dialog = page.getByRole('dialog', { name: 'Card details' });
+  await dialog.getByLabel('Card description').fill('See [[Team Notes]] first');
+  await page.mouse.click(5, 450);
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(fileText).toMatch(/- \[ \] Tagged card #docs @\{2030-01-15\}\r\n    See \[\[Team Notes\]\] first/);
+});
+
+test('archive done cards writes the Obsidian archive section and restore brings a card back', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('button', { name: 'List actions for Done' }).click();
+  await page.getByRole('menuitem', { name: 'Archive done cards' }).click();
+  await expect.poll(fileText).toMatch(/\*\*\*\r\n\r\n## Archive\r\n\r\n(- \[x\] .*\r\n)*- \[x\] Shipped/);
+  expect(fileText().indexOf('## Archive')).toBeLessThan(fileText().indexOf('%% kanban:settings'));
+  await page.getByRole('button', { name: /^Archived cards \(\d+\)/ }).click();
+  const panel = page.getByRole('dialog');
+  await panel.getByLabel('Restore to list').selectOption({ label: 'Backlog' });
+  await panel.getByRole('button', { name: 'Restore Shipped' }).click();
+  await expect.poll(() => /## Backlog[\s\S]*- \[ \] Shipped[\s\S]*## Done/.test(fileText())).toBe(true);
+  expect(fileText()).not.toMatch(/## Archive[\s\S]*- \[x\] Shipped/);
+});
+
+test('undo puts archived cards back in their list', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
+  await card.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
+  await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) &&!/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
+});
+
+test('a card made of one note link shows and renames through the link label', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
+  await page.getByLabel('New card text').fill('[[Team Notes|Release notes]]');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => fileText().includes('- [ ] [[Team Notes|Release notes]]')).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.getByRole('listitem').filter({ hasText: 'Release notes' }).click({ position: { x: 40, y: 12 } });
+  const title = page.getByRole('dialog').getByLabel('Card title');
+  await expect(title).toHaveValue('Release notes');
+  await title.fill('Team release notes');
+  await title.press('Enter');
+  await expect.poll(() => fileText().includes('- [ ] [[Team Notes|Team release notes]]')).toBe(true);
+});
+
 test('settings shows the linked vault', async ({ page }) => {
   await page.goto(`${base}/?view=settings&section=vault`);
   await expect(page.getByText('Linked to vault')).toBeVisible();
@@ -140,6 +207,8 @@ test('palette finds a vault note', async ({ page }) => {
 });
 
 test('chat header shows mentions and saves the chat to a note', async ({ page }) => {
+  // Below about 1366 px the Canopy panel overlays the chat header (lead's layout), so test at the desktop width.
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(`${base}/?chat=${encodeURIComponent(KEY)}`);
   await expect(page.getByRole('button', { name: /1 vault note mentions this chat/ })).toBeVisible();
   await page.getByRole('button', { name: 'Save to vault' }).click();

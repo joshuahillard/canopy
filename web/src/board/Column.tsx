@@ -1,6 +1,6 @@
 import { useEscape } from './useEscape';
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, CheckCircle2, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../ui/buttons';
 import type { State } from '../shared';
 import type { VaultConfig } from '../vault/store';
@@ -36,6 +36,9 @@ export interface ColumnProps {
   onEditEnd: (cardId: string, text: string | null) => void;
   onToggleCard: (cardId: string) => void;
   onDeleteCard: (cardId: string) => void;
+  onOpenCard: (cardId: string) => void;
+  onArchiveCard: (cardId: string) => void;
+  onArchiveDone: () => void;
   onCardKeyDown: (cardId: string, e: ReactKeyboardEvent<HTMLDivElement>) => void;
   onCardDragStart: (cardId: string, e: DragEvent) => void;
   onDragEnd: () => void;
@@ -114,6 +117,7 @@ export function Column(p: ColumnProps) {
           ...(p.listIndex > 0 ? [{ label: 'Move left', icon: ArrowLeft, onSelect: () => p.onMoveList(-1) }] : []),
           ...(p.listIndex < p.listCount - 1 ? [{ label: 'Move right', icon: ArrowRight, onSelect: () => p.onMoveList(1) }] : []),
           { label: list.complete ? 'Unmark complete list' : 'Mark as complete list', icon: CheckCircle2, onSelect: p.onToggleComplete },
+          ...(list.cards.some((c) => c.checked) ? [{ label: 'Archive done cards', icon: Archive, onSelect: p.onArchiveDone }] : []),
           { label: 'Delete list', icon: Trash2, danger: true, onSelect: () => (list.cards.length ? setConfirming(true) : p.onDelete()) },
         ]} />
       </div>
@@ -128,8 +132,9 @@ export function Column(p: ColumnProps) {
       onDragOver={(e) => { if (colEl.current) p.onColumnDragOver(e, colEl.current); }}
       onDrop={p.onDrop}>
       <header className="bd-col-head">{header}</header>
-      <div ref={cardsEl} className="bd-cards" role="list" aria-label={list.title}
+      <div ref={cardsEl} className="bd-cards"
         onDragOver={(e) => { if (cardsEl.current) p.onDragOverCards(list.id, e, cardsEl.current); }}>
+        <div className="bd-list" role="list" aria-label={list.title}>
         {shown.map((c, i) => <div key={c.id} className="bd-slot">
           {indicator(list.cards.indexOf(c))}
           <Card card={c} state={p.state} vault={p.vault} listTitle={list.title}
@@ -139,10 +144,12 @@ export function Column(p: ColumnProps) {
             onEditStart={() => p.onEditStart(c.id)} onEditEnd={(t) => p.onEditEnd(c.id, t)}
             moves={p.moveTargets.map((t) => ({ title: t.title, onMove: () => p.onMoveCard(c.id, t.id) }))}
             onToggle={() => p.onToggleCard(c.id)} onDelete={() => p.onDeleteCard(c.id)}
+            onOpen={() => p.onOpenCard(c.id)} onArchive={() => p.onArchiveCard(c.id)}
             onKeyDown={(e) => p.onCardKeyDown(c.id, e)}
             onDragStart={(e) => p.onCardDragStart(c.id, e)} onDragEnd={p.onDragEnd} />
         </div>)}
         {indicator(list.cards.length)}
+        </div>
         {shown.length === 0 && !adding && <div className="bd-col-empty">{hidden ? `${hidden} hidden by filters` : 'No cards'}</div>}
         {adding && (
           <div className="bd-card is-editing">

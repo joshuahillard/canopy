@@ -16,6 +16,7 @@ const EXAMPLE = "﻿" + [
   "",
   "- [ ] Vesktop minimize behavior · [[Home Setup#Notes to recover|Source needed]]",
   "",
+  "",
   "## In progress",
   "",
   "",
@@ -23,8 +24,8 @@ const EXAMPLE = "﻿" + [
   "## Documented",
   "",
   "**Complete**",
-  "",
   "- [x] [[Obsidian Knowledge Base Setup]]",
+  "",
   "",
   "%% kanban:settings",
   "```",
@@ -55,7 +56,7 @@ test("multi-line cards de-indent and re-indent", () => {
 
 test("archive block is kept verbatim", () => {
   const archive = "***\n\n## Archive\n\n- [x] old card\n- [x] older";
-  const src = `---\nkanban-plugin: basic\n---\n\n## A\n\n- [ ] x\n\n${archive}\n\n%% kanban:settings\n\`\`\`\n{"kanban-plugin":"basic"}\n\`\`\`\n%%\n`;
+  const src = `---\nkanban-plugin: basic\n---\n\n## A\n\n- [ ] x\n\n\n${archive}\n\n%% kanban:settings\n\`\`\`\n{"kanban-plugin":"basic"}\n\`\`\`\n%%\n`;
   const b = parseBoard(src);
   assert.equal(b.archive, archive);
   assert.equal(b.lists.length, 1);

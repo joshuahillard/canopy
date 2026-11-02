@@ -13,13 +13,13 @@ import { useDashboardLayout } from './dashboard/useDashboardLayout';
 import { WIDGET_RANGES, type HomeRangeMetrics, type WidgetId } from './dashboard/types';
 import { dashCss } from './dashboard/dashCss';
 import { useBudget, useRepos, useUsage } from './dashboard/useUsage';
-import { dailySeries, inRange, modelRows, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
+import { dailySeries, inRange, modelRows, periodChange, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
 import { Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
 import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidgets';
 import { moreCss } from './dashboard/moreCss';
-import { CacheWidget, ExportCsv, ToolsWidget } from './dashboard/ToolWidgets';
+import { CacheWidget, ToolsWidget } from './dashboard/ToolWidgets';
 import { toolCss } from './dashboard/toolCss';
 import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
@@ -81,11 +81,14 @@ export type HomeProps = {
   rangeMetrics?: HomeRangeMetrics;
 };
 
-/** "2 agents working on one PC. Nothing is waiting on you." */
+/** "MAIN-PC", "MAIN-PC and LAPTOP", "A, B and C". */
+const hostList = (hosts: string[]) => hosts.length < 2 ? hosts[0] ?? '' : `${hosts.slice(0, -1).join(', ')} and ${hosts[hosts.length - 1]}`;
+
+/** "2 agents working on MAIN-PC. Nothing is waiting on you." */
 function situation(m: Metrics | null, hosts: string[], working: number): string {
   if (!m) return 'Waiting for the first metrics.';
   const n = working;
-  const where = hosts.length > 2 ? `${hosts.length} PCs` : hosts.length === 2 ? 'both PCs' : hosts[0] ?? '';
+  const where = hostList(hosts);
   const first = n === 0 ? 'No agents working.' : `${n} agent${n === 1 ? '' : 's'} working${where ? ` on ${where}` : ''}.`;
   const w = m.waitingOnYou;
   const second = w === 0 ? 'Nothing is waiting on you.' : `${w} chat${w === 1 ? ' is' : 's are'} waiting on you.`;
@@ -194,6 +197,9 @@ export function Home(props: HomeProps) {
   };
   const todayCost = usageFor('today')?.cost ?? cost;
   const overBudget = budget != null && todayCost != null && todayCost > budget;
+  /** "Up 12% from the previous 30 days" for a range, against the same-length period before it. */
+  const change = (r: UsageRange, metric: 'cost' | 'tokens', current: number | null) =>
+    usage && current != null ? periodChange(usage.days, r, now, metric) : null;
 
   const renderWidget = (id: WidgetId, index: number) => {
     const item = dash.items.find((i) => i.id === id)!;
@@ -217,7 +223,7 @@ export function Home(props: HomeProps) {
 
     switch (id) {
       case 'agentsWorking': {
-        const where = workingHosts.length === 2 ? 'Both PCs' : workingHosts[0];
+        const where = hostList(workingHosts);
         return wrap(
           <Tile value={int(working)} label="Working now" title="Chats with an agent that did something in the last 30 minutes, on any PC." ariaValue={working != null ? String(Math.round(working)) : 'no data'}
             context={statusText ?? (working && where ? `${where}, ${agentTrend.toLowerCase()}` : agentTrend)} />,
@@ -227,7 +233,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Tile value={int(waiting)} label="Waiting on you" title="Chats where the agent stopped and needs your reply or approval." tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
             context={statusText ?? (wait > 0 ? 'Needs a reply' : m ? 'Nothing waiting' : 'No data yet')}
-            extra={<div style={{ height: 112, overflowY: 'auto' }}>{waitingChats.length > 0 && <RecentChats chats={waitingChats} now={now} onOpen={onOpen} />}</div>} />,
+            extra={waitingChats.length > 0 && <div style={{ maxHeight: 112, overflowY: 'auto' }}><RecentChats chats={waitingChats} now={now} onOpen={onOpen} /></div>} />,
         );
       }
       case 'costToday': {
@@ -238,14 +244,14 @@ export function Home(props: HomeProps) {
         const spark = usage ? dailySeries(usage.days, 'days30', now, 'cost').slice(-14).map((d) => d.value) : [];
         if (spark.length && todayCost != null) spark[spark.length - 1] = Math.max(spark[spark.length - 1], todayCost);
         return wrap(
-          <Tile value={n == null ? DASH : fmtCost(n)} label="Estimated cost" title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
+          <Tile value={n == null ? DASH : fmtCost(n)} label={`Estimated cost, ${RANGE_LABEL[r].toLowerCase()}`} title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
             tone={warn ? 'waiting' : undefined}
             extra={spark.length > 0 && <Sparkline values={spark} budget={budget} label={`Estimated cost, last ${spark.length} days`} />}
             context={statusText && r === 'today' ? statusText
               : n == null ? 'Reading usage history...'
               : warn ? `Over the ${fmtCost(budget!)} daily budget`
               : r === 'today' && share != null ? `${share}% of ${fmtCost(budget!)} budget`
-              : RANGE_LABEL[r]} />,
+              : change(r, 'cost', n) ?? (r === 'today' ? 'Since midnight' : RANGE_LABEL[r])} />,
         );
       }
       case 'tokensToday': {
@@ -255,9 +261,9 @@ export function Home(props: HomeProps) {
         const byModel = u?.byModel;
         const count = byModel ? Object.keys(byModel).length : 0;
         return wrap(
-          <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${RANGE_LABEL[r].toLowerCase()}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} basis={HOME_USAGE_BASIS}
-            context={statusText && r === 'today' ? statusText : u ? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
-            extra={<div style={{ height: 64, overflowY: 'auto' }}>{byModel && <TokenBar byModel={byModel} />}</div>} />,
+          <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${RANGE_LABEL[r].toLowerCase()}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} title={HOME_USAGE_BASIS}
+            context={statusText && r === 'today' ? statusText : u ? change(r, 'tokens', val) ?? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
+            extra={byModel && count > 0 && <div style={{ maxHeight: 64, overflowY: 'auto' }}><TokenBar byModel={byModel} /></div>} />,
         );
       }
       case 'stats':
@@ -332,7 +338,17 @@ export function Home(props: HomeProps) {
   };
 
   const picker = <LayoutPicker names={dash.layoutNames} active={dash.activeLayout} custom={dash.isCustom} editing={dash.editing}
-    onPick={dash.applyLayout} onSaveAs={dash.saveAs} onDelete={dash.removeLayout} />;
+    onPick={dash.applyLayout} onSaveAs={dash.saveAs} onDelete={dash.removeLayout} onExport={dash.exportLayout} onImport={dash.importLayout} />;
+  const rangePicker = (
+    <label className="dg-layout">
+      <span className="dg-layout-label">Range</span>
+      <select className="hm-dash-range dg-layout-select" value={dash.commonRange ?? 'mixed'} onChange={(e) => dash.setAllRanges(e.target.value as UsageRange)}
+        title="Sets the range of every widget that has one. The past-year graphs and the month card keep their own periods. Change one widget in Edit dashboard.">
+        {!dash.commonRange && <option value="mixed" disabled>Mixed</option>}
+        {(['today', 'days7', 'days30', 'days90', 'year'] as const).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
+      </select>
+    </label>
+  );
   const headerActions = dash.editing ? (
     <div className="hm-dash-actions">
       {picker}
@@ -341,8 +357,8 @@ export function Home(props: HomeProps) {
     </div>
   ) : (
     <div className="hm-dash-actions">
+      {rangePicker}
       {picker}
-      <ExportCsv usage={usage} />
       <button type="button" onClick={() => dash.setEditing(true)}>Edit dashboard</button>
     </div>
   );
