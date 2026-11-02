@@ -112,3 +112,5 @@ READY 865fd92 Dashboard: light theme verified, e2e light axe check
 Grok 4.7 as principal designer on 18 screenshots (dark and light, 1600, 1024, 768): 5/10, mixed (Fable gave 7/10 an hour earlier). Fixed: Overview is now a lean glance view and a new Everything layout holds every widget (high); Range shows Per widget instead of Mixed (high). Not taken: making amount paid the big number in the cache tile (the tile's point is the savings; the paid amount is its caption). Open, medium: one ink for model dots, chat list width at 1024 (shell, lead), one combined repo graph with named rows, tools note wrapping at 768.
 e2e dashboard 12/12 (tests open the Everything layout), web 138/138, tsc and build clean.
 READY eb3794b Dashboard: lean Overview, Everything layout, Per widget range label
+
+READY 7c29276 Commits per repo as weekly strips per repo under the combined calendar (Grok design read, medium); e2e 12/12
