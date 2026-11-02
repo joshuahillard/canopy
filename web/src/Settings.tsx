@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Bot, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
+import { BookOpen, Bot, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
 import { GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
@@ -10,6 +10,7 @@ import { ModelsSection } from './settings/Models';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
 import { ShortcutsSection } from './settings/Shortcuts';
+import { VaultSection } from './vault/VaultSettings'; // board lane
 
 export type TextSize = 'small' | 'default' | 'large';
 export interface AppSettings {
@@ -86,13 +87,14 @@ export function applyAppearance(s: AppSettings): void {
   root.classList.toggle('nk-title-1', s.titleLines === 1);
 }
 
-type Section = 'appearance' | 'models' | 'mcp' | 'plugins' | 'shortcuts';
+type Section = 'appearance' | 'models' | 'mcp' | 'plugins' | 'shortcuts' | 'vault';
 const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'models', label: 'Models', icon: Bot },
   { id: 'mcp', label: 'MCP servers', icon: Plug },
   { id: 'plugins', label: 'Plugins', icon: Puzzle },
   { id: 'shortcuts', label: 'Shortcuts and sound', icon: Keyboard },
+  { id: 'vault', label: 'Obsidian vault', icon: BookOpen }, // board lane
 ];
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
@@ -156,6 +158,7 @@ export function Settings({ open, onClose, settings, onChange, section: requested
           {section === 'models' && <ModelsSection settings={settings} onChange={onChange} />}
           {section === 'mcp' && <McpSection />}
           {section === 'plugins' && <PluginsSection />}
+          {section === 'vault' && <VaultSection />}
           {section === 'shortcuts' && (<><SoundBlock settings={settings} onChange={onChange} /><ShortcutsSection settings={settings} onChange={onChange} /></>)}
         </div>
       </motion.div>

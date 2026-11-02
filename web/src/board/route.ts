@@ -1,0 +1,40 @@
+import { useEffect, useSyncExternalStore } from 'react';
+
+/** Board page open state. The URL is ?view=board, plus &board=<vault path> when one board is picked. */
+interface BoardRoute { open: boolean; path: string | null }
+
+const read = (): BoardRoute => {
+  const p = new URLSearchParams(location.search);
+  return { open: p.get('view') === 'board', path: p.get('board') };
+};
+let route = read();
+const subs = new Set<() => void>();
+const emit = () => subs.forEach((f) => f());
+const url = () => `?view=board${route.path ? `&board=${encodeURIComponent(route.path)}` : ''}`;
+
+window.addEventListener('popstate', () => { route = read(); emit(); });
+
+export function openBoard(path?: string | null) {
+  route = { open: true, path: path === undefined ? route.path : path };
+  if (location.search !== url()) history.pushState(null, '', url());
+  emit();
+}
+
+/** Called by app navigation (open a chat, go home, change list filter). The caller owns the URL. */
+export function closeBoard() {
+  if (!route.open) return;
+  route = { ...route, open: false };
+  emit();
+}
+
+const subscribe = (f: () => void) => { subs.add(f); return () => subs.delete(f); };
+export function useBoardRoute(): BoardRoute {
+  return useSyncExternalStore(subscribe, () => route);
+}
+
+/** For App: keeps ?view=board in the URL after the app's first URL sync on load. */
+export function useBoardPage(): BoardRoute {
+  const r = useBoardRoute();
+  useEffect(() => { if (route.open) history.replaceState(null, '', url()); }, []);
+  return r;
+}

@@ -1,0 +1,51 @@
+// Pure helpers for Kanban card text. Links follow the board API contract:
+// chat  "[Title](<origin>/?chat=<key>)"
+// agent "[Agent label](<origin>/?chat=<key>&agent=<agent_id>)"
+// note  "[[Note path|Label]]"
+
+export interface ChatLink { key: string; label: string }
+export interface AgentLink { key: string; agentId: string; label: string }
+export interface NoteLink { target: string; label: string }
+export interface CardLinks { chats: ChatLink[]; agents: AgentLink[]; notes: NoteLink[] }
+
+const MD_LINK = /\[([^\]]*)\]\(([^)\s]+)\)/g;
+const WIKI_LINK = /\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g;
+
+export function parseCardLinks(text: string): CardLinks {
+  const out: CardLinks = { chats: [], agents: [], notes: [] };
+  for (const m of text.matchAll(MD_LINK)) {
+    const label = m[1].trim();
+    let url: URL;
+    try { url = new URL(m[2], 'http://localhost'); } catch { continue; }
+    const key = url.searchParams.get('chat');
+    if (!key) continue;
+    const agentId = url.searchParams.get('agent');
+    if (agentId) out.agents.push({ key, agentId, label });
+    else out.chats.push({ key, label });
+  }
+  for (const m of text.matchAll(WIKI_LINK)) {
+    const target = m[1].trim();
+    out.notes.push({ target, label: (m[2] ?? '').trim() || target });
+  }
+  return out;
+}
+
+/** Card text without its links, for display and search. */
+export function stripCardLinks(text: string): string {
+  return text
+    .replace(MD_LINK, (_, label: string, url: string) => (/[?&]chat=/.test(url) ? '' : label))
+    .replace(WIKI_LINK, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/^\s*[·•\-:]\s*|\s*[·•\-:]\s*$/g, '')
+    .trim();
+}
+
+const safeLabel = (s: string) => s.replace(/[\r\n]+/g, ' ').replace(/[[\]]/g, '').trim() || 'Untitled';
+
+export function chatCardText(title: string, key: string, origin: string): string {
+  return `[${safeLabel(title)}](${origin}/?chat=${encodeURIComponent(key)})`;
+}
+
+export function agentCardText(label: string, key: string, agentId: string, origin: string): string {
+  return `[${safeLabel(label)}](${origin}/?chat=${encodeURIComponent(key)}&agent=${encodeURIComponent(agentId)})`;
+}

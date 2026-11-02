@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Archive, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Archive, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -15,6 +15,7 @@ import { dashboardActivity, isWorking } from './numbers';
 import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
+import { openBoard, useBoardRoute } from './board/route'; // board lane
 
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -383,6 +384,7 @@ export function Sidebar(p: {
 
   const rowVariants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
   const navCompact = !!p.navRail;
+  const boardOpen = useBoardRoute().open; // board lane
 
   const closeMenu = (refocus = true) => {
     const key = menuKey;
@@ -618,9 +620,14 @@ export function Sidebar(p: {
             <Search size={16} />
             {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
           </button>
-          <button type="button" data-nav aria-current={p.home ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={p.home && !boardOpen ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Home size={16} />
             {!navCompact && 'Home'}
+          </button>
+          {/* board lane */}
+          <button type="button" data-nav aria-current={boardOpen ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <KanbanSquare size={16} />
+            {!navCompact && 'Board'}
           </button>
           <button type="button" data-nav aria-pressed={filter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${filter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />

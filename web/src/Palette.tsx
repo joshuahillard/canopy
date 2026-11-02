@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, MessageSquare, Search, Zap } from 'lucide-react';
+import { Bot, FileText, MessageSquare, Search, Zap } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { leafIn } from './ui/motion';
 import { GlassOverlay } from './ui/GlassOverlay';
@@ -7,8 +7,9 @@ import type { Session } from './shared';
 import { cleanTitle } from './sessions';
 import { formatKeys } from './shortcuts';
 import { statusColor, type Status } from './StatusBadge';
+import { useVaultSearch, type VaultHit } from './vault/palette'; // board lane
 
-interface Row { cmd?: PaletteCommand; item?: Item }
+interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit }
 
 interface Item {
   sessionKey: string;
@@ -77,6 +78,7 @@ export function Palette({
   }, [open]);
 
   const all = useMemo(() => buildItems(sessions), [sessions]);
+  const notes = useVaultSearch(q, open);
   const shown = useMemo<Row[]>(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     const cmds: Row[] = commands
@@ -85,8 +87,8 @@ export function Palette({
     const chats: Row[] = all
       .filter((it) => terms.every((t) => it.hay.includes(t) || it.title.toLowerCase().includes(t)))
       .map((item) => ({ item }));
-    return [...cmds, ...chats].slice(0, 50);
-  }, [all, commands, q]);
+    return [...cmds, ...chats].slice(0, 50 - Math.min(notes.length, 8)).concat(notes.slice(0, 8).map((note) => ({ note })));
+  }, [all, commands, q, notes]);
 
   useEffect(() => setIdx(0), [q]);
   useEffect(() => {
@@ -98,6 +100,9 @@ export function Palette({
     if (r.cmd) {
       onClose();
       r.cmd.run();
+    } else if (r.note) {
+      onClose();
+      window.location.href = r.note.href;
     } else if (r.item) {
       onPick(r.item.sessionKey, r.item.subagentId);
       onClose();
@@ -127,7 +132,7 @@ export function Palette({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Run a command or jump to a chat or agent"
+          placeholder="Run a command or jump to a chat, agent or note"
           role="combobox"
           aria-label="Command palette"
           aria-expanded="true"
@@ -142,9 +147,10 @@ export function Palette({
         {shown.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">No agent matches this search.</li>}
         {shown.map((r, i) => {
           const it = r.item;
-          const key = r.cmd ? `cmd/${r.cmd.id}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
-          const group = r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : 'Chats';
-          const heading = i === 0 || (shown[i - 1].cmd ? (shown[i - 1].cmd!.status ? 'Status' : 'Actions') : 'Chats') !== group;
+          const key = r.cmd ? `cmd/${r.cmd.id}` : r.note ? `note/${r.note.path}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
+          const groupOf = (x: Row) => (x.cmd ? (x.cmd.status ? 'Status' : 'Actions') : x.note ? 'Notes' : 'Chats');
+          const group = groupOf(r);
+          const heading = i === 0 || groupOf(shown[i - 1]) !== group;
           const statusRow = !!r.cmd?.status;
           return (
             <Fragment key={key}>
@@ -166,6 +172,14 @@ export function Palette({
                     {!statusRow && <Zap size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <span className="min-w-0 flex-1 truncate">{r.cmd.label}</span>
                     {r.cmd.keys && !statusRow && <kbd className="nk-kbd ml-auto shrink-0">{formatKeys(r.cmd.keys)}</kbd>}
+                  </div>
+                ) : r.note ? (
+                  <div className="flex items-center gap-2.5">
+                    <FileText size={14} className="shrink-0 text-text-3" aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[14px] text-text" title={r.note.path}>{r.note.title}</div>
+                      <div className="truncate text-[12px] text-text-3">{r.note.snippet || r.note.path}</div>
+                    </div>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2.5">

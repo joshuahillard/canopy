@@ -3,6 +3,7 @@ import { marked, type Token } from 'marked';
 import { Check, Copy } from 'lucide-react';
 import { motion } from 'motion/react';
 import { leafFade, useReducedMotionLive } from './ui/motion';
+import { useLinkVault } from './vault/links'; // board lane
 
 export function markdownToPlainText(text: string): string {
   const plain = (tokens: Token[]): string => tokens.map(token => {
@@ -29,7 +30,7 @@ export function markdownToPlainText(text: string): string {
 function safeHref(href: string): string | undefined {
   try {
     const url = new URL(href, window.location.href);
-    return ['http:', 'https:', 'mailto:'].includes(url.protocol) ? url.href : undefined;
+    return ['http:', 'https:', 'mailto:', 'obsidian:'].includes(url.protocol) ? url.href : undefined;
   } catch { return undefined; }
 }
 
@@ -87,7 +88,7 @@ function renderTokens(tokens: Token[], streaming: boolean): ReactNode[] {
       case 'blockquote': return <blockquote key={key}>{children}</blockquote>;
       case 'link': {
         const href = safeHref(token.href);
-        return href ? <a key={key} href={href} title={token.title || undefined} target="_blank" rel="noopener noreferrer">{children}</a> : <span key={key}>{children}</span>;
+        return href ? <a key={key} href={href} title={token.title || undefined} {...(href.startsWith('obsidian:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{children}</a> : <span key={key}>{children}</span>;
       }
       case 'image': return <span key={key}>{token.text}</span>;
       case 'list': {
@@ -140,7 +141,8 @@ export const markdownStyles = `
     `;
 
 export const Markdown = memo(function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  const linkVault = useLinkVault();
   return <div className="canopy-markdown min-w-0 break-words">
-    {renderTokens(marked.lexer(text), streaming)}
+    {renderTokens(marked.lexer(linkVault(text)), streaming)}
   </div>;
 });

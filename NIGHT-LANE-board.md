@@ -27,3 +27,9 @@ Before the first run, copy %LOCALAPPDATA%/AgentWatch/events into %TEMP%/canopy-n
 3. Vault (web/src/vault): Settings section with detected vaults, save chat summary to a note, notes that mention a chat, [[wiki links]] and vault paths as obsidian:// links, vault search in the palette.
 4. Integration: Board nav entry in Sidebar, page in main.tsx, header buttons in Chat.tsx, all as small fenced edits.
 5. Verify on port 8791 with a scratch vault, screenshots at 1600, 1024, 768, then Grok and Codex review.
+
+## Session mode (added 23:55, Josh)
+A supervisor now runs this lane as a chain of fresh sessions, one slice each, so context stays small. If you are the old /loop session: finish and commit your current slice, push, add the READY line, then create the empty file .night-ready-board in this worktree root and stop scheduling wakeups; the supervisor retires you. If you are a fresh session: do exactly one slice, keep subagents in the foreground, and leave the Lane log good enough for the next session. The time limit is gone: keep going until the main repo has NIGHT-GATE-PASSED (see Sentiment gate in CANOPY-NIGHT.md). Hold every screen to the Major corp bar in CANOPY-NIGHT.md. Read CANOPY-NIGHT.md from the main repo at /c/Users/joshb/Documents/Personal/agent-watch/CANOPY-NIGHT.md, since your worktree copy is older.
+
+## Freeze (added 23:56, Josh)
+Feature freeze at 04:15: after that only bug fixes and tests for your features, with READY lines. Add Playwright end-to-end tests for every feature you built under e2e/board.spec.* in your branch so the lead can run them. See Release testing before 06:00 in the main CANOPY-NIGHT.md.

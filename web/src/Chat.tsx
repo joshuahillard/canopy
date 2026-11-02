@@ -4,7 +4,9 @@ import { AnimatePresence, motion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
 import { leafEase, useReducedMotionLive } from './ui/motion';
-import { liveIdFromKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
+import { liveIdFromKey, liveKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
+import { ChatVaultButtons } from './vault/ChatVaultButtons'; // board lane
+import { ChatBoardButton } from './board/ChatBoardButton'; // board lane
 import { COMMAND_EVENT } from './useShortcuts';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
 import { SessionPickers } from './NewSession';
@@ -387,8 +389,8 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
-function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, onOpenTree, onUpdated }: {
-  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; onOpenTree?: () => void; onUpdated: () => void;
+function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, onOpenTree, onUpdated, extra }: {
+  extra?: ReactNode; title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; onOpenTree?: () => void; onUpdated: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -410,6 +412,7 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
       </form> : <h1 className="min-w-0 flex-1 truncate text-[17px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
       {liveId && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
+      {!editing && extra}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
@@ -536,7 +539,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />
+    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh}
+      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /><ChatBoardButton sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
