@@ -349,9 +349,10 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   const reveal = useCallback((p: { x: number; y: number }, smooth: boolean) => {
     const v = viewRef.current;
     const sx = v.tx + p.x * v.k, sy = v.ty + p.y * v.k;
-    const m = REVEAL_MARGIN, dx = sx < m ? m - sx : sx > size.w - m ? size.w - m - sx : 0, dy = sy < m ? m - sy : sy > size.h - m ? size.h - m - sy : 0;
+    // When the whole width fits, the trunk stays centred so no label is pushed past a tile edge.
+    const m = REVEAL_MARGIN, dx = layout.width * v.k <= size.w ? size.w / 2 - v.tx : sx < m ? m - sx : sx > size.w - m ? size.w - m - sx : 0, dy = sy < m ? m - sy : sy > size.h - m ? size.h - m - sy : 0;
     if (dx || dy) panTo({ tx: v.tx + dx, ty: v.ty + dy }, smooth);
-  }, [size, panTo]);
+  }, [size, panTo, layout.width]);
 
   // Follow: keep the newest running tip in view unless the user just moved the view.
   const newestRunning = useMemo(() => tree.branches.filter(b => b.status === 'running' || b.status === 'waiting' || b.status === 'quiet').sort((a, b) => b.start - a.start)[0]?.id ?? null, [tree]);
@@ -382,7 +383,7 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     active.current = id;
     lastUser.current = Date.now(); // moving focus is navigation; follow must not pull the view away
     const l = layout.byId.get(id);
-    reveal(l ? { x: l.tip.x, y: l.tip.y } : { x: 0, y: layout.trunk.top + REVEAL_MARGIN }, !reduced);
+    reveal(l ? { x: l.tip.x, y: l.label.y + l.label.h / 2 } : { x: 0, y: layout.trunk.top + REVEAL_MARGIN }, !reduced);
   }, [layout, reveal, reduced]);
   const panBy = (dx: number, dy: number, smooth: boolean) => {
     lastUser.current = Date.now();

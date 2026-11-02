@@ -88,3 +88,16 @@ test('a quiet worker ends at its last activity so it does not stretch the trunk'
   assert.equal(b.status, 'quiet');
   assert.equal(b.end, Date.parse(T(20)));
 });
+
+test('workers that share a name show their task, then a number', () => {
+  const tree = buildTree(session([
+    worker('a', { agent_type: 'foreman-builder', description: null, prompt: 'Model: opus\nBuild the tree layout fix' }),
+    worker('b', { agent_type: 'foreman-builder', description: null, prompt: 'Model: opus\nWrite the bounding box check' }),
+    worker('c', { agent_type: 'foreman-builder', description: null, prompt: null }),
+    worker('d', { agent_type: 'foreman-builder', description: null, prompt: null }),
+  ]), { at: Date.parse(T(100)) });
+  const names = tree.branches.map(b => b.name);
+  assert.equal(new Set(names).size, names.length);
+  assert.equal(tree.byId.get('a').name, 'Foreman builder: Build the tree layout fix');
+  assert.equal(tree.byId.get('c').name, 'Foreman builder (1)');
+});

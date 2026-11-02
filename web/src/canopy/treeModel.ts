@@ -1,6 +1,6 @@
 import type { Session, Subagent, Trail } from '../shared';
 import { modelInfo, engineOf } from '../models.ts';
-import { countTokens, failed, lastActivity, QUIET_AFTER_MS, shortAge, toolPhraseNow, workerName, plainText, cleanType } from './live.ts';
+import { countTokens, failed, lastActivity, QUIET_AFTER_MS, shortAge, toolPhraseNow, workerName, plainText, cleanType, clampWords } from './live.ts';
 
 /** Colour family for a branch. Grok is its own family even though it runs inside Cursor. */
 export type TreeEngine = 'claude' | 'codex' | 'cursor' | 'grok';
@@ -175,6 +175,7 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
   const depthOf = (b: Branch): number => (b.parentId ? depthOf(byId.get(b.parentId)!) + 1 : 0);
   for (const branch of byId.values()) branch.depth = depthOf(branch);
 
+  distinctNames(session, [...byId.values()].filter(b => b !== trunk));
   latest = Math.max(latest, ...mainTools.map(t => t.ts));
   const branches = [...byId.values()].filter(b => b !== trunk);
   return {
@@ -182,6 +183,31 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
     end: live ? Math.max(latest, Math.min(now, lastActivity(session))) : Math.min(at, Math.max(latest, start)),
     at, maxTokens: Math.max(1, ...branches.map(b => b.tokens)),
   };
+}
+
+/** First line of the dispatch that says what the worker was asked to do, skipping Reason and Model headers. */
+function taskOf(w: Subagent): string {
+  const line = [w.description, ...(w.prompt ?? '').split('\n'), w.last_message?.split(/(?<=[.!?])\s/)[0]].map(t => plainText(t ?? '')).find(t => t && !/^(Reason|Model):/i.test(t));
+  return line ? clampWords(line.replace(/[.\s]+$/, ''), 56) : '';
+}
+
+/** Workers that share a display name get their task after it, then a number if the tasks match too, so every label is distinct. */
+export function distinctNames(session: Session, branches: Branch[]) {
+  const groups = new Map<string, Branch[]>();
+  for (const b of branches) groups.set(b.name, [...(groups.get(b.name) ?? []), b]);
+  for (const [name, same] of groups) {
+    if (same.length < 2) continue;
+    const named = same.map(b => {
+      const task = taskOf(session.subagents[b.id]);
+      return task && task !== name ? `${name}: ${task}` : name;
+    });
+    const seen = new Map<string, number>();
+    same.forEach((b, i) => {
+      const n = (seen.get(named[i]) ?? 0) + 1;
+      seen.set(named[i], n);
+      b.name = named.filter(x => x === named[i]).length > 1 ? `${named[i]} (${n})` : named[i];
+    });
+  }
 }
 
 /** Every moment something changed, for the replay scrubber's ticks. */
