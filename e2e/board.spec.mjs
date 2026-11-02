@@ -274,3 +274,34 @@ test('chat header shows mentions and saves the chat to a note', async ({ page })
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => fs.readdirSync(path.join(dir, 'vault', 'Canopy', 'Chats')).length).toBe(1);
 });
+
+test('the card with an open drawer is marked current until the drawer closes', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Tagged card' });
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Card details' })).toBeVisible();
+  await expect(card).toHaveAttribute('aria-current', 'true');
+  await expect(card).toHaveClass(/is-open/);
+  await page.keyboard.press('Escape');
+  await expect(card).not.toHaveAttribute('aria-current', 'true');
+});
+
+// Runs last: it unlinks the vault.
+test('with no vault linked, the palette offers to link one and the board links a detected vault in one click', async ({ page }) => {
+  const r = await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
+  expect(r.ok).toBe(true);
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('vault');
+  await page.getByRole('option', { name: /Link an Obsidian vault to search notes/ }).click();
+  await expect(page).toHaveURL(/view=settings/);
+  await expect(page.getByText('No vault linked.')).toBeVisible();
+
+  await page.goto(`${base}/?view=board`);
+  await expect(page.getByRole('heading', { name: 'Link an Obsidian vault' })).toBeVisible();
+  const vaults = page.getByRole('list', { name: 'Vaults Obsidian knows on this PC' });
+  await vaults.getByRole('button', { name: /vault/ }).click();
+  await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem').first()).toBeVisible();
+});

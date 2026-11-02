@@ -137,7 +137,7 @@ export function Palette({
       r.cmd.run();
     } else if (r.note) {
       onClose();
-      window.location.href = r.note.href;
+      if (r.note.run) r.note.run(); else window.location.href = r.note.href;
     } else if (r.item) {
       onPick(r.item.sessionKey, r.item.subagentId);
       onClose();

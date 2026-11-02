@@ -18,6 +18,7 @@ export interface CardProps {
   listTitle: string;
   position: string;
   grabbed: boolean;
+  open: boolean;
   editing: boolean;
   onOpenChat: (key: string) => void;
   onEditStart: () => void;
@@ -126,7 +127,8 @@ export function Card(p: CardProps) {
 
   return (
     <div
-      className={`bd-card ${card.checked ? 'is-done' : ''} ${grabbed ? 'is-grabbed' : ''}`}
+      className={`bd-card ${card.checked ? 'is-done' : ''} ${grabbed ? 'is-grabbed' : ''} ${p.open ? 'is-open' : ''}`}
+      aria-current={p.open || undefined}
       data-card-id={card.id}
       role="listitem"
       tabIndex={0}

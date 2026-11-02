@@ -15,6 +15,7 @@ import { parseCardLinks, parseCardMeta } from './cardText';
 import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
+import { LinkVault } from './LinkVault';
 import { adoptIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { focusTarget, NAV_KEYS } from './nav';
@@ -472,9 +473,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
 
   let content;
   if (!vaultReady) {
-    content = <Empty icon={<KanbanSquare size={28} aria-hidden />} title="No vault linked" text="Boards are Obsidian Kanban files. Link a vault to see and edit them here.">
-      <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'vault' }))}>Link a vault</Button>
-    </Empty>;
+    content = <LinkVault vault={vault} />;
   } else if (boards === null || (path && !file && !fileError)) {
     content = <Skeleton />;
   } else if (listError) {
@@ -502,7 +501,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       <ColumnScroll reduced={reduced} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } }}>
         {board.lists.map((l, i) => (
           <Column key={l.id} list={l} listIndex={i} listCount={board.lists.length} visible={visible} state={state} vault={vault}
-            grabbedId={grab?.cardId ?? null} editingId={editingId} dropAt={dropAt}
+            grabbedId={grab?.cardId ?? null} openId={detailId} editingId={editingId} dropAt={dropAt}
             columnDropBefore={colDrop?.listId === l.id && colDrop.side === 'before'} columnDropAfter={colDrop?.listId === l.id && colDrop.side === 'after'}
             onOpenChat={onOpenChat} onTagClick={(t) => setFilter((f) => ({ ...f, tag: t }))}
             onRename={(t) => updateList(l.id, (x) => ({ ...x, title: t }))}
