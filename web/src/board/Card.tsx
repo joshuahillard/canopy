@@ -1,6 +1,6 @@
 import { useEscape } from './useEscape';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ArrowRightLeft, Bot, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Bot, CalendarDays, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { statusColor, type Status } from '../StatusBadge';
@@ -9,7 +9,7 @@ import { modelInfo } from '../models';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
 import { ActionMenu } from './ActionMenu';
-import { parseCardLinks, stripCardLinks } from './cardText';
+import { parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type DueState } from './cardText';
 
 export interface CardProps {
   card: BoardCard;
@@ -28,7 +28,13 @@ export interface CardProps {
   onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
   onDragStart: (e: React.DragEvent) => void;
   onDragEnd: () => void;
+  onTagClick?: (tag: string) => void;
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const shortDate = (ymd: string) => { const [, m, d] = ymd.split('-'); return `${MONTHS[Number(m) - 1]} ${Number(d)}`; };
+const dueText = (due: string, s: DueState) => (s === 'today' ? 'Today' : s === 'overdue' ? `Overdue · ${shortDate(due)}` : shortDate(due));
 
 export const modelLabel = (id: string | null | undefined) => (id ? modelInfo(id)?.label ?? id.replace(/\[.*\]$/, '') : null);
 
@@ -66,9 +72,11 @@ function AgentChip({ sessionKey, agentId, label, state, onOpen, showTitle }: { s
 export function Card(p: CardProps) {
   const { card, state, vault, grabbed, editing } = p;
   const links = useMemo(() => parseCardLinks(card.text), [card.text]);
+  const meta = useMemo(() => parseCardMeta(card.text, localToday()), [card.text]);
   const [first, ...rest] = card.text.split('\n');
-  const title = stripCardLinks(first);
-  const body = stripCardLinks(rest.join('\n'));
+  const title = stripCardMeta(first);
+  const body = stripCardMeta(rest.join('\n'));
+  const dueState = card.checked && meta.dueState === 'overdue' ? 'later' : meta.dueState;
   const ta = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(card.text);
   const ended = useRef(false);
@@ -128,7 +136,7 @@ export function Card(p: CardProps) {
         </button>
         <div className="min-w-0 flex-1">
           <div className="bd-card-title" title={label}>{label}</div>
-          {(links.chats.length + links.agents.length + links.notes.length) > 0 && (
+          {(links.chats.length + links.agents.length + links.notes.length + meta.tags.length) > 0 || meta.due ? (
             <div className="bd-chips">
               {links.chats.map((c, i) => <ChatChip key={`c${c.key}`} showTitle={!!title || i > 0} sessionKey={c.key} label={c.label} state={state} onOpen={() => p.onOpenChat(c.key)} />)}
               {links.agents.map((a, i) => <AgentChip key={`a${a.key}/${a.agentId}`} showTitle={!!title || links.chats.length > 0 || i > 0} sessionKey={a.key} agentId={a.agentId} label={a.label} state={state} onOpen={() => openAgent(a.key, a.agentId)} />)}
@@ -139,8 +147,19 @@ export function Card(p: CardProps) {
                   ? <a key={`n${n.target}`} className="bd-chip" href={href} title={`Open ${n.target} in Obsidian`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} draggable={false}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></a>
                   : <span key={`n${n.target}`} className="bd-chip" title={n.target}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></span>;
               })}
+              {meta.tags.map((t) => (
+                <button key={`t${t}`} type="button" className="bd-chip bd-tag" style={{ '--tag-h': tagHue(t) } as React.CSSProperties} title={`#${t}`} aria-label={`Tag ${t}, filter by tag`}
+                  onClick={(e) => { e.stopPropagation(); p.onTagClick?.(t); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
+                  <span className="bd-chip-title">{t}</span>
+                </button>
+              ))}
+              {meta.due && dueState && (
+                <span className={`bd-chip bd-due is-${dueState}`} aria-label={`Due ${shortDate(meta.due)}${dueState === 'overdue' ? ', overdue' : dueState === 'today' ? ', today' : ''}`} title={`Due ${meta.due}`}>
+                  <CalendarDays size={11} aria-hidden /><span className="bd-chip-title">{dueText(meta.due, dueState)}</span>
+                </span>
+              )}
             </div>
-          )}
+          ) : null}
           {body && <div className="bd-card-body" title={body}>{body}</div>}
         </div>
         {p.moves.length > 0 && <ActionMenu label={`Card actions for ${label}`} className="bd-card-more" trigger={<MoreHorizontal size={13} aria-hidden />}
