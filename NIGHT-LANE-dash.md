@@ -1,0 +1,35 @@
+# Night lane: Dashboards and block graphs
+
+You are one of four parallel Canopy night sessions. Read ../../agent-watch/CANOPY-NIGHT.md (in this worktree it is ./CANOPY-NIGHT.md) for the goal, workers, review rules and quality bar. Everything there applies, with these lane rules on top.
+
+## Your lane
+Slice 4 of CANOPY-NIGHT.md: much better dashboards, the GitHub-style usage block graph and repo block graphs, per-model and per-day cost and tokens, budget line, success rates, customizable tiles with saved layouts. Codex Astra and Grok can build design pieces directly.
+
+## Files you own
+web/src/Home.tsx, web/src/dashboard/*, web/src/components/homeParts.tsx, web/src/Charts.tsx, server/metrics.mjs, a new server/usage.mjs or server/repos.mjs and their tests.
+Add new files freely inside your area. For shared files (server/server.mjs, web/src/main.tsx, web/src/Sidebar.tsx, web/tailwind.css) make the smallest change possible: one import and one registration line, or a clearly fenced CSS block headed with your lane name. The lead session resolves merge conflicts.
+
+## Branch and merge
+- You are on branch night-dash in worktree /c/Users/joshb/Documents/Personal/agent-watch-lanes/dash. Commit here, push with git push -u origin night-dash. Never commit to canopy-night, canopy-v1 or main. Never force-push.
+- At the start of each slice, run git merge canopy-night to pick up the lead's work; fix conflicts in your own files.
+- After each finished, reviewed slice, append a line "READY <commit> <one-line summary>" to the Lane log below and push. The lead merges READY commits into canopy-night and deploys to localhost:8790.
+
+## Your own test server
+Never restart or touch the live server on port 8790. Build with cd web && npm run build, then run your own server from this worktree:
+PORT=8792 AGENT_WATCH_DATA=%TEMP%/canopy-night/dash-data node server/server.mjs
+Before the first run, copy %LOCALAPPDATA%/AgentWatch/events into %TEMP%/canopy-night/dash-data so you never write to real state. Stop your server by the PID on port 8792 only. Screenshot at http://localhost:8792.
+
+## Lane log
+
+## Session mode (added 23:55, Josh)
+A supervisor now runs this lane as a chain of fresh sessions, one slice each, so context stays small. If you are the old /loop session: finish and commit your current slice, push, add the READY line, then create the empty file .night-ready-dash in this worktree root and stop scheduling wakeups; the supervisor retires you. If you are a fresh session: do exactly one slice, keep subagents in the foreground, and leave the Lane log good enough for the next session. The time limit is gone: keep going until the main repo has NIGHT-GATE-PASSED (see Sentiment gate in CANOPY-NIGHT.md). Hold every screen to the Major corp bar in CANOPY-NIGHT.md. Read CANOPY-NIGHT.md from the main repo at /c/Users/joshb/Documents/Personal/agent-watch/CANOPY-NIGHT.md, since your worktree copy is older.
+
+## Freeze (added 23:56, Josh)
+Feature freeze at 04:15: after that only bug fixes and tests for your features, with READY lines. Add Playwright end-to-end tests for every feature you built under e2e/dash.spec.* in your branch so the lead can run them. See Release testing before 06:00 in the main CANOPY-NIGHT.md.
+
+### Slice 1 plan (23:50)
+1. Server: server/usage.mjs rolls up tokens, cost, agent results, folders and agent minutes per day from Claude and Codex transcripts with an offset cache; server/repos.mjs counts commits per day per repo the chats used. Routes /api/usage and /api/repos.
+2. UI: BlockGraph (GitHub-style year calendar), cost per day bars with budget line, model table, agent results, busiest folders, live strip, agent time tile.
+3. Dashboard: every usage tile gets a range (today, 7, 30, 90 days, 1 year), four preset layouts plus named saved layouts.
+4. Verify: npm test, web tests, tsc, build, own server on 8792, screenshots at 1600, 1024, 768.
+5. Review: Grok and Codex Astra read-only on the diff; fix confirmed findings; READY line.

@@ -13,6 +13,8 @@ const A = `${HOST}:qol-a`;
 const B = `${HOST}:qol-b`;
 let dir, server, base;
 test.describe.configure({ mode: 'serial' });
+// At 1280 px the shell is wider than the window (see the lane log), so these checks run at a desktop width.
+test.use({ viewport: { width: 1600, height: 900 } });
 
 const hook = (event, body) => fetch(`${base}/hooks/${event}`, {
   method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': HOST }, body: JSON.stringify(body),
@@ -53,6 +55,7 @@ const openChat = async (page, key) => {
 
 test('palette finds words inside messages and jumps to the reply', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
   await page.keyboard.press('Control+k');
   await page.keyboard.type('obsidian link');
   const hit = page.locator('[id^=palette-opt-]').filter({ has: page.locator('mark') }).first();

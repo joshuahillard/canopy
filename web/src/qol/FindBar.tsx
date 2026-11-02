@@ -8,14 +8,17 @@ const registry = () => (CSS as unknown as { highlights?: Registry }).highlights;
 const Highlight = () => (window as unknown as { Highlight?: HighlightCtor }).Highlight;
 
 /** Every case-insensitive occurrence of q in the text under root, in document order. */
+/** Lowercase one character at a time and keep any that change length (İ becomes two), so indexes stay valid. */
+const fold = (t: string) => [...t].map((c) => { const l = c.toLowerCase(); return l.length === c.length ? l : c; }).join('');
+
 function findRanges(root: HTMLElement, q: string): Range[] {
-  const needle = q.toLowerCase();
+  const needle = fold(q);
   const out: Range[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => (n.parentElement?.closest('.sr-only,[aria-hidden="true"],button svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.textContent?.toLowerCase() ?? '';
+    const text = fold(node.textContent ?? '');
     for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {
       const r = new Range();
       r.setStart(node, i);

@@ -11,6 +11,7 @@ import { createEngines } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { searchEvents } from "./search.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
+import { createVault } from "./vault.mjs"; // board lane
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -58,7 +59,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, loadModule = (specifier) => import(specifier) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
@@ -276,6 +277,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       if (sessionRoute(req, res, pathname)) return;
     }
 
+    if (vault && /^\/api\/(vault|boards)(\/|$)/.test(pathname) && await vault.route(req, res, url)) return; // board lane
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
     if (pathname === "/api/models") return json(res, 200, MODELS);
@@ -285,8 +287,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
-    if (pathname === "/api/metrics" || pathname === "/api/pulls") {
+    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/repos") {
       try {
+        // night-dash: usage and repo block graphs
+        if (pathname === "/api/usage" || pathname === "/api/repos") {
+          const usage = await (await loadModule("./usage.mjs")).getUsage();
+          if (pathname === "/api/usage") return json(res, 200, usage);
+          const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+          return json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
+        }
         if (pathname === "/api/metrics") {
           if (!metricsMemo || Date.now() - metricsMemo.at >= 10_000) {
             metricsPending ??= (async () => {
@@ -420,7 +429,7 @@ export function main() {
   const engines = createEngines({ file: path.join(dataDir, "..", "engines.json") });
   void engines.refresh();
   setInterval(() => void engines.refresh(), 30 * 60_000).unref();
-  const server = createServer({ dataDir, sessionsDir, titler, engines, claudeConfig: createClaudeConfig() });
+  const server = createServer({ dataDir, sessionsDir, titler, engines, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   server.listen(port, "0.0.0.0", () => console.log(`agent-watch listening on ${port}, data ${dataDir}`));
 }
 

@@ -2,12 +2,15 @@ import { type ReactNode, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { GripVertical, X } from 'lucide-react';
 import { leafSpring } from '../ui/motion';
-import { WIDGET_IDS, WIDGET_LABELS, type DashboardItem, type IndicatorTileId, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
+import { RANGE_LABEL } from './usageMath';
+import { RangeSlot } from './rangeSlot';
+import { WIDGET_IDS, WIDGET_LABELS, WIDGET_RANGES, type DashboardItem, type IndicatorTileId, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
 
 const SIZE_LABEL: Record<WidgetSize, string> = { 1: 'Small', 2: 'Medium', 3: 'Large' };
 const MIN_HEIGHT: Record<WidgetId, number> = {
   agentsWorking: 240, waitingOnYou: 240, costToday: 240, tokensToday: 240,
   stats: 20, activity: 205, recent: 490, today: 300,
+  liveStrip: 20, usageGraph: 200, costByDay: 280, models: 280, agentOutcomes: 240, folders: 240, agentTime: 160, repoGraphs: 120,
 };
 
 const isWidgetId = (id: string): id is WidgetId => (WIDGET_IDS as readonly string[]).includes(id);
@@ -51,19 +54,6 @@ export function DashboardWidget({
         dragId.current = null;
       }}
     >
-      {canRange && !editing && (
-        <div className="hm-dash-range-row">
-          <select
-            className="hm-dash-range"
-            aria-label={`${label} time range`}
-            value={item.range ?? 'today'}
-            onChange={(e) => onRange(e.target.value as TileTimeRange)}
-          >
-            <option value="today">Today</option>
-            <option value="days7">7 days</option>
-          </select>
-        </div>
-      )}
       {editing && (
         <div className="hm-dash-toolbar">
           <button
@@ -106,8 +96,7 @@ export function DashboardWidget({
                 value={item.range ?? 'today'}
                 onChange={(e) => onRange(e.target.value as TileTimeRange)}
               >
-                <option value="today">Today</option>
-                <option value="days7">7 days</option>
+                {(WIDGET_RANGES[item.id] ?? []).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
               </select>
             )}
           </div>
@@ -123,7 +112,18 @@ export function DashboardWidget({
           </button>
         </div>
       )}
-      {children}
+      <RangeSlot.Provider value={canRange && !editing ? (
+        <select
+          className="hm-dash-range dg-range"
+          aria-label={`${label} time range`}
+          value={item.range ?? 'today'}
+          onChange={(e) => onRange(e.target.value as TileTimeRange)}
+        >
+          {(WIDGET_RANGES[item.id] ?? []).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
+        </select>
+      ) : null}>
+        {children}
+      </RangeSlot.Provider>
     </motion.div>
   );
 }

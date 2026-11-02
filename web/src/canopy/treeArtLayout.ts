@@ -92,7 +92,11 @@ export function wrapText(text: string, maxW: number, px: number, measure: Measur
   return lines.length ? lines : [''];
 }
 
-export const metaText = (b: Branch) => `${b.modelLabel} · ${tokensLabel(b.tokens)}`;
+export function metaText(b: Branch) {
+  const model = b.modelLabel === 'Model unknown' ? null : b.modelLabel;
+  if (!model && b.tokens <= 0) return 'No usage recorded';
+  return `${model ?? 'Model not recorded'} · ${b.tokens > 0 ? tokensLabel(b.tokens) : 'no token data'}`;
+}
 
 function labelFor(b: Branch, maxW: number, measure: Measure) {
   const name = wrapText(b.name, maxW, NAME_PX, measure);
@@ -280,11 +284,13 @@ export function layoutTree(tree: CanopyTree, opts: LayoutOptions): TreeLayout {
   const width = Math.max(280, Math.round(opts.width));
   // A resumed chat can carry workers older than its own start; the trunk base is the oldest moment.
   const start = Math.min(tree.start, ...tree.branches.map(b => b.start));
-  const span = Math.max(1000, tree.at - start);
+  // An idle chat's trunk tops out at its last event, so hours of quiet do not leave an empty trunk.
+  const head = tree.trunk.status === 'running' || tree.branches.some(b => b.end === null) ? tree.at : Math.min(tree.at, Math.max(tree.end, start + 1000));
+  const span = Math.max(1000, head - start);
   const base = Math.max(200, opts.viewHeight - 80);
   const ctx: Ctx = {
     tree, width, measure: opts.measure, reserved: opts.reserved ?? [],
-    timeY: t => PAD_TOP + 40 + ((tree.at - t) / span) * base,
+    timeY: t => PAD_TOP + 40 + ((head - Math.min(t, head)) / span) * base,
     refDur: Math.max(1000, ...tree.branches.map(b => (b.end ?? tree.at) - b.start)),
     out: [], lastOrigin: 0,
   };
@@ -298,7 +304,7 @@ export function layoutTree(tree: CanopyTree, opts: LayoutOptions): TreeLayout {
   const bottom = Math.max(cursors[1], cursors[-1], PAD_TOP + 40 + base) + 24;
 
   // Trunk leaves follow the same time mapping the origins ended up with.
-  const anchors: Point[] = [{ x: tree.at, y: PAD_TOP }, ...ctx.out.map(l => ({ x: tree.byId.get(l.id)!.start, y: l.origin.y })), { x: start, y: bottom - 6 }]
+  const anchors: Point[] = [{ x: head, y: PAD_TOP }, ...ctx.out.map(l => ({ x: tree.byId.get(l.id)!.start, y: l.origin.y })), { x: start, y: bottom - 6 }]
     .sort((a, b) => b.x - a.x);
   const yOfTime = (t: number) => {
     for (let i = 1; i < anchors.length; i++) {

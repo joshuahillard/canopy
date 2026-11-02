@@ -29,10 +29,12 @@ import { Tabs } from './Tabs';
 import { mergeLive } from './Sidebar';
 import { useTitles } from './useSession';
 import { cleanTitle } from './sessions';
+import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
 
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
+const Board = lazy(() => import('./board/Board').then((m) => ({ default: m.Board }))); // board lane
 
 const pageFallback = (
   <div className="flex h-full min-h-[12rem] items-center justify-center text-[13px] text-text-3" role="status">
@@ -206,6 +208,7 @@ function App() {
   useEffect(() => {
     syncUrl(routeRef.current, false);
   }, []);
+  const board = useBoardPage(); // board lane
   useEffect(() => {
     const chat = new URLSearchParams(location.search).get('chat');
     if (!chat) return;
@@ -241,9 +244,11 @@ function App() {
 
   const pushRoute = useCallback((patch: Partial<Route>) => {
     if (applyingHistory.current) return;
+    if (patch.active !== undefined || patch.listFilter !== undefined) closeBoard(); // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
+    if (!next.settingsOpen) keepBoardUrl(); // board lane
   }, []);
 
   const home = active === 'home';
@@ -320,6 +325,11 @@ function App() {
     pushRoute({ settingsOpen: false, settingsSection: null });
   }, [pushRoute]);
   const closePalette = useCallback(() => setPalette(false), []);
+  useEffect(() => { // board lane: pages ask for a settings section with canopy:open-settings
+    const h = (e: Event) => { const id = (e as CustomEvent<string>).detail; setSettingsOpen(true); setSettingsSection(id); pushRoute({ settingsOpen: true, settingsSection: id }); };
+    window.addEventListener('canopy:open-settings', h);
+    return () => window.removeEventListener('canopy:open-settings', h);
+  }, [pushRoute]);
 
   const handlers = useMemo<Handlers>(() => ({
     'app.settings': openSettings,
@@ -368,6 +378,7 @@ function App() {
   const commands = [
     { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
+    { id: 'board', label: 'Open board', run: () => openBoard() }, // board lane
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
@@ -418,6 +429,7 @@ function App() {
     const base = 'Canopy';
     let title = base;
     if (settingsOpen) title = `Settings - ${base}`;
+    else if (board.open) title = `Board - ${base}`;
     else if (!home) {
       const row = mergeLive(state, lives, titles).find((r) => r.key === active);
       const session = state.sessions[active];
@@ -427,7 +439,7 @@ function App() {
     else if (listFilter === 'archived') title = `Archived - ${base}`;
     else if (active === 'home') title = `Home - ${base}`;
     document.title = title;
-  }, [active, home, listFilter, settingsOpen, state, lives, titles]);
+  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open]);
 
   const newChatInitialHost: NewChatHost = listFilter === 'STREAM-PC' || listFilter === 'MAIN-PC' ? listFilter : 'MAIN-PC';
 
@@ -486,6 +498,10 @@ function App() {
             <Suspense fallback={pageFallback}>
               <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} initialHost={newChatInitialHost} state={state}
                 onStarted={openChat} onCancel={() => setNewChatPage(null)} />
+            </Suspense>
+          ) : board.open ? (
+            <Suspense fallback={pageFallback}>
+              <Board state={state} now={clock} onOpenChat={openChat} />
             </Suspense>
           ) : home ? (
             <>

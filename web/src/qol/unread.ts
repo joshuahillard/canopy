@@ -39,6 +39,15 @@ export function markSeen(key: string, at = Date.now()) {
   publish({ ...seen, at: { ...seen.at, [key]: at } });
 }
 
+/** A Canopy chat changes key from live:<id> to its hook key; carry the read time along. */
+export function moveSeen(from: string, to: string) {
+  const t = seen.at[from];
+  if (t === undefined || from === to) return;
+  const at = { ...seen.at, [to]: Math.max(seen.at[to] ?? 0, t) };
+  delete at[from];
+  publish({ ...seen, at });
+}
+
 /** Takes each chat's own last-activity time, so the server's clock is the only clock that matters. */
 export function markAllSeen(lastByKey: Record<string, number>) {
   const at = { ...seen.at };

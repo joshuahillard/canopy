@@ -5,6 +5,8 @@ import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
 import { leafEase, useReducedMotionLive } from './ui/motion';
 import { liveIdFromKey, liveKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
+import { ChatVaultButtons } from './vault/ChatVaultButtons'; // board lane
+import { ChatBoardButton } from './board/ChatBoardButton'; // board lane
 import { COMMAND_EVENT } from './useShortcuts';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
 import { SessionPickers } from './NewSession';
@@ -403,7 +405,8 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
-function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated, exportData, onFiles }: {
+function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated, exportData, onFiles, extra }: {
+  extra?: ReactNode;
   title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; onOpenTree?: () => void; onUpdated: () => void;
   exportData: () => { meta: ExportMeta; rows: ExportRow[] }; onFiles?: () => void;
 }) {
@@ -435,6 +438,7 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
       {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
       {!editing && onFiles && <IconButton icon={FileDiff} label="Files changed" onClick={onFiles} />}
       {!editing && !loading && <ExportMenu data={exportData} />}
+      {!editing && extra}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
@@ -586,7 +590,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh}
       onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? 'MAIN-PC', cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
-        started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })} />
+        started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}
+      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /><ChatBoardButton sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>

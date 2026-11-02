@@ -1,0 +1,164 @@
+import { useEscape } from './useEscape';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, CheckCircle2, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Button } from '../ui/buttons';
+import type { State } from '../shared';
+import type { VaultConfig } from '../vault/store';
+import type { BoardList } from './api';
+import { ActionMenu } from './ActionMenu';
+import { Card } from './Card';
+import { ChatPicker } from './ChatPicker';
+
+export interface DropTarget { listId: string; index: number }
+
+export interface ColumnProps {
+  list: BoardList;
+  listIndex: number;
+  listCount: number;
+  visible: Set<string>;
+  state: State;
+  vault: VaultConfig;
+  grabbedId: string | null;
+  editingId: string | null;
+  dropAt: DropTarget | null;
+  columnDropBefore: boolean;
+  columnDropAfter: boolean;
+  onOpenChat: (key: string) => void;
+  onRename: (title: string) => void;
+  onToggleComplete: () => void;
+  onDelete: () => void;
+  onMoveList: (dir: -1 | 1) => void;
+  moveTargets: { id: string; title: string }[];
+  onMoveCard: (cardId: string, listId: string) => void;
+  onAddCard: (text: string) => void;
+  onEditStart: (cardId: string) => void;
+  onEditEnd: (cardId: string, text: string | null) => void;
+  onToggleCard: (cardId: string) => void;
+  onDeleteCard: (cardId: string) => void;
+  onCardKeyDown: (cardId: string, e: ReactKeyboardEvent<HTMLDivElement>) => void;
+  onCardDragStart: (cardId: string, e: DragEvent) => void;
+  onDragEnd: () => void;
+  onDragOverCards: (listId: string, e: DragEvent, cardsEl: HTMLDivElement) => void;
+  onDrop: (e: DragEvent) => void;
+  onColumnDragStart: (e: DragEvent) => void;
+  onColumnDragOver: (e: DragEvent, el: HTMLElement) => void;
+  onBusy: (busy: boolean) => void;
+}
+
+export function Column(p: ColumnProps) {
+  const { list, visible, grabbedId, editingId, dropAt } = p;
+  const [renaming, setRenaming] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [draft, setDraft] = useState('');
+  const cardsEl = useRef<HTMLDivElement>(null);
+  const colEl = useRef<HTMLElement>(null);
+  const addEl = useRef<HTMLTextAreaElement>(null);
+  const nameEl = useRef<HTMLInputElement>(null);
+  const cancelled = useRef(false);
+
+  const busy = renaming || confirming || adding || picking;
+  useEffect(() => { p.onBusy(busy); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => p.onBusy(false), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (adding) { cancelled.current = false; addEl.current?.focus(); } }, [adding]);
+  useEffect(() => { if (renaming) { cancelled.current = false; nameEl.current?.focus(); nameEl.current?.select(); } }, [renaming]);
+
+  useEscape(nameEl, renaming, () => { cancelled.current = true; setRenaming(false); });
+  useEscape(addEl, adding, () => { cancelled.current = true; setDraft(''); setAdding(false); });
+
+  const shown = list.cards.filter((c) => visible.has(c.id));
+  const hidden = list.cards.length - shown.length;
+
+  const commitAdd = () => {
+    const t = draft.trim();
+    if (t) p.onAddCard(t);
+    setDraft('');
+    if (!t) setAdding(false);
+  };
+
+  let header: ReactNode;
+  if (confirming) {
+    header = (
+      <div className="bd-col-confirm">
+        <span>Delete "{list.title}" and {list.cards.length} card{list.cards.length === 1 ? '' : 's'}?</span>
+        <div className="flex gap-1">
+          <Button className="nk-btn-danger" onClick={() => { setConfirming(false); p.onDelete(); }}>Delete</Button>
+          <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+        </div>
+      </div>
+    );
+  } else if (renaming) {
+    header = (
+      <input ref={nameEl} className="bd-col-rename" defaultValue={list.title} aria-label="List name"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); const v = e.currentTarget.value.trim(); if (v) p.onRename(v); setRenaming(false); }
+        }}
+        onBlur={(e) => { if (cancelled.current) return; const v = e.currentTarget.value.trim(); if (v && v !== list.title) p.onRename(v); setRenaming(false); }} />
+    );
+  } else {
+    header = <>
+      <button type="button" className="bd-col-title" title={`${list.title} (double-click to rename, drag to reorder)`} onDoubleClick={() => setRenaming(true)}
+        draggable onDragStart={p.onColumnDragStart} onDragEnd={p.onDragEnd}>
+        {list.complete && <CheckCircle2 size={13} className="shrink-0 text-[var(--done)]" aria-label="Complete list" />}
+        <span className="truncate">{list.title}</span>
+        <span className="bd-col-count" aria-label={`${shown.length} cards`}>{hidden ? `${shown.length}/${list.cards.length}` : list.cards.length}</span>
+      </button>
+      <div className="bd-col-tools">
+        <button type="button" className="nk-icon-btn" aria-label="Add card" title="Add card" onClick={() => { setPicking(false); setAdding(true); }}><Plus size={15} aria-hidden /></button>
+        <ActionMenu label={`List actions for ${list.title}`} trigger={<MoreHorizontal size={15} aria-hidden />} entries={[
+          { label: 'Add card', icon: Plus, onSelect: () => setAdding(true) },
+          { label: 'Add from chat', icon: MessageSquarePlus, onSelect: () => setPicking(true) },
+          { label: 'Rename', icon: Pencil, onSelect: () => setRenaming(true) },
+          ...(p.listIndex > 0 ? [{ label: 'Move left', icon: ArrowLeft, onSelect: () => p.onMoveList(-1) }] : []),
+          ...(p.listIndex < p.listCount - 1 ? [{ label: 'Move right', icon: ArrowRight, onSelect: () => p.onMoveList(1) }] : []),
+          { label: list.complete ? 'Unmark complete list' : 'Mark as complete list', icon: CheckCircle2, onSelect: p.onToggleComplete },
+          { label: 'Delete list', icon: Trash2, danger: true, onSelect: () => (list.cards.length ? setConfirming(true) : p.onDelete()) },
+        ]} />
+      </div>
+    </>;
+  }
+
+  const indicator = (i: number) => dropAt && dropAt.listId === list.id && dropAt.index === i ? <div key={`ind${i}`} className="bd-drop-line" aria-hidden /> : null;
+
+  return (
+    <section ref={colEl} className={`bd-col ${p.columnDropBefore ? 'drop-before' : ''} ${p.columnDropAfter ? 'drop-after' : ''}`}
+      aria-label={`${list.title}, ${list.cards.length} cards`} data-list-id={list.id}
+      onDragOver={(e) => { if (colEl.current) p.onColumnDragOver(e, colEl.current); }}
+      onDrop={p.onDrop}>
+      <header className="bd-col-head">{header}</header>
+      <div ref={cardsEl} className="bd-cards" role="list" aria-label={list.title}
+        onDragOver={(e) => { if (cardsEl.current) p.onDragOverCards(list.id, e, cardsEl.current); }}>
+        {shown.map((c, i) => <div key={c.id} className="bd-slot">
+          {indicator(list.cards.indexOf(c))}
+          <Card card={c} state={p.state} vault={p.vault} listTitle={list.title}
+            position={`${list.title}, ${i + 1} of ${shown.length}`}
+            grabbed={grabbedId === c.id} editing={editingId === c.id}
+            onOpenChat={p.onOpenChat}
+            onEditStart={() => p.onEditStart(c.id)} onEditEnd={(t) => p.onEditEnd(c.id, t)}
+            moves={p.moveTargets.map((t) => ({ title: t.title, onMove: () => p.onMoveCard(c.id, t.id) }))}
+            onToggle={() => p.onToggleCard(c.id)} onDelete={() => p.onDeleteCard(c.id)}
+            onKeyDown={(e) => p.onCardKeyDown(c.id, e)}
+            onDragStart={(e) => p.onCardDragStart(c.id, e)} onDragEnd={p.onDragEnd} />
+        </div>)}
+        {indicator(list.cards.length)}
+        {shown.length === 0 && !adding && <div className="bd-col-empty">{hidden ? `${hidden} hidden by filters` : 'No cards'}</div>}
+        {adding && (
+          <div className="bd-card is-editing">
+            <textarea ref={addEl} className="bd-card-input" value={draft} rows={1} placeholder="Card text, Enter to add" aria-label="New card text"
+              onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitAdd(); }
+              }}
+              onBlur={() => { if (cancelled.current) return; commitAdd(); setAdding(false); }} />
+          </div>
+        )}
+      </div>
+      <footer className="bd-col-foot">
+        <button type="button" className="bd-col-add" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />Add card</button>
+        <button type="button" className="bd-col-add" onClick={() => setPicking(true)} aria-haspopup="dialog" aria-expanded={picking}><MessageSquarePlus size={14} aria-hidden />From chat</button>
+      </footer>
+      {picking && <ChatPicker state={p.state} onPick={(t) => { p.onAddCard(t); setPicking(false); }} onClose={() => setPicking(false)} />}
+    </section>
+  );
+}
