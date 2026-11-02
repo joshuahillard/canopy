@@ -290,7 +290,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
           const usage = await (await loadModule("./usage.mjs")).getUsage();
           if (pathname === "/api/usage") {
             const body = pack(usage);
-            return cachedJson(req, res, body, `"usage-${createHash("sha1").update(body.text).digest("base64url").slice(0, 16)}"`);
+            return cachedJson(req, res, body, `"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
           }
           const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
           return json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
