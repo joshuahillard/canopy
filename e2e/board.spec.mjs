@@ -82,8 +82,7 @@ test('add card writes to the file', async ({ page }) => {
 
 test('Escape cancels a card edit without saving', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
-  await page.getByRole('listitem').filter({ hasText: 'Added from e2e' }).focus();
-  await page.keyboard.press('Enter');
+  await page.getByRole('listitem').filter({ hasText: 'Added from e2e' }).locator('.bd-card-title').dblclick();
   await page.getByLabel('Card text', { exact: true }).fill('Should not save');
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('Card text', { exact: true })).toHaveCount(0);
@@ -125,6 +124,39 @@ test('a save after an Obsidian edit merges both changes', async ({ page }) => {
   await expect.poll(() => fileText().includes('- [ ] Local add') && fileText().includes('- [ ] From Obsidian')).toBe(true);
   await expect(page.getByRole('listitem').filter({ hasText: 'From Obsidian' })).toHaveCount(1);
   await expect(page.getByRole('status').filter({ hasText: 'Merged your edits' })).toBeVisible();
+});
+
+test('card drawer edits title, tag and due date in the markdown file, Escape returns focus', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
+  await card.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Card details' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel('Card title').fill('Second card renamed');
+  await page.keyboard.press('Enter');
+  await dialog.getByLabel('Add tag, Enter adds').fill('release');
+  await page.keyboard.press('Enter');
+  await dialog.getByLabel('Due date').fill('2030-02-01');
+  const line = () => fileText().split('\r\n').find((l) => l.includes('Second card renamed')) ?? '';
+  await expect.poll(() => ['- [ ] ', '[[Team Notes]]', '#release', '@{2030-02-01}'].every((t) => line().includes(t))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Second card renamed' })).toBeFocused();
+});
+
+test('archive done cards writes the Obsidian archive section and restore brings a card back', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('button', { name: 'List actions for Done' }).click();
+  await page.getByRole('menuitem', { name: 'Archive done cards' }).click();
+  await expect.poll(fileText).toMatch(/\*\*\*\r\n\r\n## Archive\r\n\r\n(- \[x\] .*\r\n)*- \[x\] Shipped/);
+  expect(fileText().indexOf('## Archive')).toBeLessThan(fileText().indexOf('%% kanban:settings'));
+  await page.getByRole('button', { name: /^Archived \(\d+\)/ }).click();
+  const panel = page.getByRole('dialog');
+  await panel.getByLabel('Restore to list').selectOption({ label: 'Backlog' });
+  await panel.getByRole('button', { name: 'Restore Shipped' }).click();
+  await expect.poll(() => /## Backlog[\s\S]*- \[ \] Shipped[\s\S]*## Done/.test(fileText())).toBe(true);
+  expect(fileText()).not.toMatch(/## Archive[\s\S]*- \[x\] Shipped/);
 });
 
 test('settings shows the linked vault', async ({ page }) => {
