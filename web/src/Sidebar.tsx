@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
@@ -90,6 +90,17 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
   for (const r of rows.values()) if (r.status === 'working' && r.last < quiet) r.status = 'idle';
   return [...rows.values()].sort((a, b) => b.last - a.last);
 }
+
+/** Cuts a working-tray line at the last space or path separator before `max`, so no word is split; the line clamp is only a backstop. */
+function wordCut(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max + 1);
+  const at = Math.max(head.lastIndexOf(' '), head.lastIndexOf('\\'), head.lastIndexOf('/'));
+  return `${text.slice(0, at > max / 2 ? at : max).trimEnd()}…`;
+}
+
+/** A path wraps after a separator, never inside a folder name. */
+const breakable = (text: string): ReactNode => text.split(/(?<=[\\/])/).map((part, i, all) => <Fragment key={i}>{part}{i < all.length - 1 && <wbr />}</Fragment>);
 
 function ago(last: number, now: number): string {
   const s = Math.max(0, now - last) / 1000;
@@ -836,26 +847,30 @@ export function Sidebar(p: {
                 <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
                 <span className="tabular-nums">{working.length} chat{working.length === 1 ? '' : 's'} working</span>
               </div>
-              {working.slice(0, 4).map((r) => (
+              {working.slice(0, 4).map((r) => {
+                const step = r.tool ? r.tool.summary || r.tool.name : '';
+                return (
                 <button
                   key={r.key}
                   type="button"
-                  title={r.title}
+                  title={step ? `${r.title}\n${step}` : r.title}
                   onClick={() => p.onOpen(r.key)}
                   className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
                 >
                   <span className="flex items-start gap-1.5 text-[12.5px] font-medium leading-4 text-text">
                     <CanopyMark size={12} blooming className="mt-0.5 shrink-0" />
-                    <span className="line-clamp-2 min-w-0 flex-1">{r.title}</span>
+                    {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words">{breakable(wordCut(r.title, 44))}</span>
                   </span>
-                  {r.tool && <span className="truncate pl-5 font-mono text-[12px] text-text-3">{r.tool.summary || r.tool.name}</span>}
+                  {step && <span className="line-clamp-2 break-words pl-5 font-mono text-[12px] leading-4 text-text-3">{breakable(wordCut(step, 44))}</span>}
                   <span className="flex items-center gap-1.5 pl-5 text-[12px] text-text-3">
                     <span className="size-1.5 rounded-full" style={{ background: hostColor(r.host) }} aria-hidden />
                     {hostLabel(r.host)}
                     <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
                   </span>
                 </button>
-              ))}
+                );
+              })}
             </motion.section>
           )}
         </AnimatePresence>

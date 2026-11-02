@@ -16,7 +16,7 @@ import { WIDGET_RANGES, type HomeRangeMetrics, type WidgetId } from './dashboard
 import { dashCss } from './dashboard/dashCss';
 import { useBudget, useRepos, useUsage } from './dashboard/useUsage';
 import { dailySeries, inRange, modelRows, periodChange, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
-import { Sparkline } from './dashboard/UsageCharts';
+import { modelLabel, Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
 import { ChartBoundary } from './dashboard/ChartBoundary';
@@ -84,6 +84,16 @@ export type HomeProps = {
   onOpen: (key: string) => void;
   rangeMetrics?: HomeRangeMetrics;
 };
+
+/** Token counts keyed by model label ("Haiku 4.5") instead of id ("claude-haiku-4-5-20251001"); ids that share a label add up. */
+function labelModels(byModel: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [id, tokens] of Object.entries(byModel)) out[modelLabel(id)] = (out[modelLabel(id)] ?? 0) + tokens;
+  return out;
+}
+
+/** Range ids in a live-region message ("All widgets set to days30") read as their labels. */
+const labelRanges = (text: string) => text.replace(/\b(today|days7|days30|days90|year)\b/g, (id) => RANGE_LABEL[id as UsageRange]);
 
 /** "MAIN-PC", "MAIN-PC and LAPTOP", "A, B and C". */
 const hostList = (hosts: string[]) => hosts.length < 2 ? hosts[0] ?? '' : `${hosts.slice(0, -1).join(', ')} and ${hosts[hosts.length - 1]}`;
@@ -226,14 +236,14 @@ export function Home(props: HomeProps) {
     if (r === 'today') {
       const scan = usage ? inRange(usage.days, 'today', now) : [];
       const t = totals(scan);
-      if (m && m.tokensToday.total >= t.tokens) return { cost: m.costToday, tokens: m.tokensToday.total, byModel: m.tokensToday.byModel };
+      if (m && m.tokensToday.total >= t.tokens) return { cost: m.costToday, tokens: m.tokensToday.total, byModel: labelModels(m.tokensToday.byModel) };
       if (!m && !usage) return null;
-      return { cost: Math.max(t.cost, m?.costToday ?? 0), tokens: t.tokens, byModel: Object.fromEntries(modelRows(scan).map((x) => [x.model, x.tokens])) };
+      return { cost: Math.max(t.cost, m?.costToday ?? 0), tokens: t.tokens, byModel: labelModels(Object.fromEntries(modelRows(scan).map((x) => [x.model, x.tokens]))) };
     }
     if (!usage) return null;
     const days = inRange(usage.days, r, now);
     const t = totals(days);
-    return { cost: t.cost, tokens: t.tokens, byModel: Object.fromEntries(modelRows(days).map((x) => [x.model, x.tokens])) };
+    return { cost: t.cost, tokens: t.tokens, byModel: labelModels(Object.fromEntries(modelRows(days).map((x) => [x.model, x.tokens]))) };
   };
   const todayCost = usageFor('today')?.cost ?? cost;
   const overBudget = budget != null && todayCost != null && todayCost > budget;
@@ -408,7 +418,7 @@ export function Home(props: HomeProps) {
   return (
     <div className="h-full overflow-y-auto">
       <style>{homeCss + dashCss + moreCss + toolCss + skeletonCss + homeFixCss}</style>
-      <span role="status" aria-live="polite" className="sr-only">{dash.announce}</span>
+      <span role="status" aria-live="polite" className="sr-only">{labelRanges(dash.announce)}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0, workingChats)} subtitle={date} actions={headerActions} />
         <div
