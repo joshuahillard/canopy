@@ -184,3 +184,27 @@ test("GET /api/boards/search matches every term on main-list cards only", async 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("prose between cards stays between the same cards after a save", () => {
+  const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "Lead note", "", "- [ ] one", "", "```", "", "between", "```", "", "- [ ] two", "", "Tail note", "", "", "## B", "", "**Complete**", "Done note", "", "- [x] three", "", ""].join("\n");
+  const b = parseBoard(src);
+  assert.deepEqual(b.lists[0].extraAt, [0, 1, 1, 1, 1, null]);
+  assert.deepEqual(b.lists[1].extraAt, [0]);
+  assert.equal(serializeBoard(b), src);
+  b.lists[0].cards.push({ id: "n", text: "new", checked: false });
+  const out = serializeBoard(b).split("\n");
+  assert.ok(out.indexOf("- [ ] new") < out.indexOf("Tail note"));
+  assert.ok(out.indexOf("- [ ] one") < out.indexOf("between") && out.indexOf("between") < out.indexOf("- [ ] two"));
+});
+
+test("a prose slot with no card left or a bad value writes the line at the end of its list", () => {
+  const board = parseBoard(["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", "keep me", "", "- [ ] two", "", ""].join("\n"));
+  board.lists[0].cards.splice(1, 1);
+  assert.match(serializeBoard(board), /- \[ \] one\n\nkeep me\n/);
+  for (const at of ["1", -1, 1.5, {}]) {
+    board.lists[0].extraAt = [at];
+    assert.deepEqual(parseBoard(serializeBoard(board)).lists[0].extra, ["keep me"]);
+  }
+  delete board.lists[0].extraAt;
+  assert.deepEqual(parseBoard(serializeBoard(board)).lists[0].extra, ["keep me"]);
+});
