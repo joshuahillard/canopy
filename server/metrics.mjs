@@ -174,7 +174,11 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
   const results = (opts.sessionLogs ?? readSessionLogs()).filter((e) => e.type === "result" && dayKey(toMs(e.ts)) === today);
   const failed = results.filter(isErrorResult);
   const all = [];
-  for (const s of Object.values(state?.sessions ?? {})) all.push(s, ...Object.values(s.subagents ?? {}));
+  for (const s of Object.values(state?.sessions ?? {})) {
+    // Workers whose stop event never arrived stay "working"; ignore them once their chat has been quiet for 30 minutes.
+    const quiet = now - Date.parse(s.last_seen) > 30 * MIN;
+    all.push(s, ...Object.values(s.subagents ?? {}).filter((w) => !(quiet && w.status === "working")));
+  }
 
   const gaps = [];
   const start = now - BUCKETS * MIN;
