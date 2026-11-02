@@ -85,8 +85,12 @@ function CostTip({ active, payload, label, metric, budget }: {
   );
 }
 
-export function CostByDayChart({ days, metric, budget = null, height = 160 }: {
-  days: CostDay[]; metric: Metric; budget?: number | null; height?: number;
+/**
+ * `fit: 'typical'` scales the axis to ordinary days (3 times the median non-zero day) so one or two
+ * spikes do not flatten the rest; bars above the scale are cut at the top and listed under the chart.
+ */
+export function CostByDayChart({ days, metric, budget = null, height = 160, fit = 'all' }: {
+  days: CostDay[]; metric: Metric; budget?: number | null; height?: number; fit?: 'all' | 'typical';
 }) {
   const showBudget = metric === 'cost' && budget != null && budget > 0;
   const { data, keys, yMax } = useMemo(() => {
@@ -95,7 +99,10 @@ export function CostByDayChart({ days, metric, budget = null, height = 160 }: {
     const ranked = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([m]) => m);
     const top = ranked.slice(0, 5);
     const keys = ranked.length > 5 ? [...top, OTHER] : top;
-    const peak = Math.max(showBudget ? budget! : 0, ...days.map((d) => d.value), 0);
+    const values = days.map((d) => d.value).filter((v) => v > 0).sort((a, b) => a - b);
+    const typical = values.length >= 5 ? values[Math.floor(values.length / 2)] * 3 : Infinity;
+    const highest = Math.max(...days.map((d) => d.value), 0);
+    const peak = Math.max(showBudget ? budget! : 0, fit === 'typical' ? Math.min(highest, typical) : highest, 0);
     const capSize = peak * 0.02;
     const data = days.map((d) => {
       const row: Record<string, number | string> = { day: d.day };
@@ -110,7 +117,8 @@ export function CostByDayChart({ days, metric, budget = null, height = 160 }: {
     const mag = 10 ** Math.floor(Math.log10(raw));
     const yMax = ([1, 2, 2.5, 5, 10].find((k) => k * mag >= raw) ?? 10) * mag;
     return { data, keys, yMax };
-  }, [days, showBudget, budget]);
+  }, [days, showBudget, budget, fit]);
+  const above = days.filter((d) => d.value > yMax);
 
   if (!days.length) return <Empty height={height} />;
   const f = fmtMetric(metric);
@@ -122,7 +130,7 @@ export function CostByDayChart({ days, metric, budget = null, height = 160 }: {
         <BarChart data={data} accessibilityLayer={false} margin={{ top: 12, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
           <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
           <XAxis dataKey="day" tickFormatter={shortDay} tick={TICK} axisLine={false} tickLine={false} minTickGap={28} />
-          <YAxis tickFormatter={axis} tick={TICK} axisLine={false} tickLine={false} width={Math.max(32, axis(yMax).length * 7 + 6)} ticks={[0, yMax / 4, yMax / 2, (yMax * 3) / 4, yMax]} domain={[0, yMax]} />
+          <YAxis tickFormatter={axis} tick={TICK} axisLine={false} tickLine={false} width={Math.max(32, axis(yMax).length * 7 + 6)} ticks={[0, yMax / 4, yMax / 2, (yMax * 3) / 4, yMax]} domain={[0, yMax]} allowDataOverflow />
           <Tooltip content={<CostTip metric={metric} budget={showBudget ? budget! : null} />} cursor={{ fill: 'color-mix(in srgb, var(--text-3) 10%, transparent)' }} />
           {keys.map((k, i) => (
             <Bar key={k} dataKey={k} stackId="m" fill={modelColor(k)} isAnimationActive={false}
@@ -135,6 +143,9 @@ export function CostByDayChart({ days, metric, budget = null, height = 160 }: {
           )}
         </BarChart>
       </ResponsiveContainer>
+      {above.length > 0 && (
+        <p className="hm-context dg-above">Above the scale: {above.map((d) => `${shortDay(d.day)} ${f(d.value)}`).join(', ')}</p>
+      )}
       <p className="hm-legend dg-chart-legend" aria-hidden>
         {keys.map((k) => <span key={k}><i className="hm-dot" style={{ background: modelColor(k) }} />{k === OTHER ? 'Other models' : modelLabel(k)}</span>)}
       </p>

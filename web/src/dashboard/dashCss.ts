@@ -138,6 +138,7 @@ export const dashCss = `
 .dg-layout-hint { font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .dg-layout-note { font-size: 12px; color: var(--waiting); }
 .dg-chart-legend { margin-top: 6px; padding-left: 36px; }
+.dg-above { margin-top: 4px; padding-left: 36px; white-space: normal; }
 .dg-summary { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .dg-summary b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-scanning { color: var(--text-3); }

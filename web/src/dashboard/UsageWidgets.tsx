@@ -251,6 +251,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
   usage: UsageResponse | null; now: number; range: UsageRange; budget: number | null; onBudget: (v: number | null) => void;
 }) {
   const [metric, setMetric] = useState<'cost' | 'tokens'>('cost');
+  const [fit, setFit] = useState<'all' | 'typical'>('all');
   const [draft, setDraft] = useState<string | null>(null);
   const series = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric), [usage, range, now, metric]);
   const costs = useMemo(() => dailySeries(usage?.days ?? [], range, now, 'cost'), [usage, range, now]);
@@ -281,9 +282,10 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
           </form>
         )}
         <Seg label="Show" value={metric} onChange={setMetric} options={[['cost', 'Cost'], ['tokens', 'Tokens']]} />
+        <Seg label="Scale" value={fit} onChange={setFit} options={[['all', 'All days'], ['typical', 'Typical days']]} />
       </span>
     }>
-      {any ? <CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} /> : <Pending usage={usage} kind="bars" />}
+      {any ? <CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} fit={fit} /> : <Pending usage={usage} kind="bars" />}
       {metric === 'cost' && <p className="hm-context dg-basis">Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on plans and count as $0 here.</p>}
     </Panel>
   );
