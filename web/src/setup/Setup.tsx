@@ -1,10 +1,10 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, Plus, RefreshCw, X } from 'lucide-react';
+import { Plus, RefreshCw, X } from 'lucide-react';
 import { Button, IconButton, PageHeader, Panel } from '../ui';
 import { CanopyMark } from '../CanopyMark';
 import { setMachines } from '../machines';
 import { loadVault, saveVault } from '../vault/store.ts';
-import { HOOK_INSTALL_COMMAND, getDetect, getHealth, getSetup, putSetup, type Detect, type EngineId, type Health, type Machine, type SetupConfig } from './api';
+import { getDetect, getHealth, getSetup, putSetup, type Detect, type EngineId, type Health, type Machine, type SetupConfig } from './api';
 
 const ENGINE_LABEL: Record<EngineId, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', grok: 'Grok' };
 const samePath = (a: string | null | undefined, b: string) => (a ?? '').replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase();
@@ -61,29 +61,6 @@ function Failed({ error, onRetry }: { error: string; onRetry: () => void }) {
     <div className="flex flex-col items-start gap-3" role="alert">
       <p className="text-[13px] text-text">{error}</p>
       <Button icon={RefreshCw} onClick={onRetry}>Retry</Button>
-    </div>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => { if (!copied) return; const t = setTimeout(() => setCopied(false), 2000); return () => clearTimeout(t); }, [copied]);
-  return (
-    <Button icon={copied ? Check : Copy} onClick={() => { void navigator.clipboard.writeText(text).then(() => setCopied(true)); }}>
-      {copied ? 'Copied' : 'Copy command'}
-      <span className="sr-only" role="status">{copied ? 'Command copied' : ''}</span>
-    </Button>
-  );
-}
-
-function HooksStatus({ hooks }: { hooks: { installed: boolean; url: string | null } }) {
-  if (hooks.installed) {
-    return <p className="text-[13px] text-text"><span className="su-dot is-on" aria-hidden="true" /> Claude hooks are installed.{hooks.url && <> Posting to <code>{hooks.url}</code></>}</p>;
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-[13px] text-text"><span className="su-dot" aria-hidden="true" /> Claude hooks are not installed. Run this in the Canopy folder:</p>
-      <div className="su-cmd"><code>{HOOK_INSTALL_COMMAND}</code><CopyButton text={HOOK_INSTALL_COMMAND} /></div>
     </div>
   );
 }
@@ -192,7 +169,6 @@ function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; fir
                 </li>
               ))}
             </ul>
-            <HooksStatus hooks={det.hooks} />
           </div>
         </li>
 
@@ -251,7 +227,7 @@ const tone = (iso: string | null, now: number) => {
 };
 const TONE_TEXT = { active: 'Active', recent: 'Seen in the last day', quiet: 'Quiet' } as const;
 
-/** Server, hooks and one row per machine; refreshes every 15 s while the tab is visible. */
+/** Server and one row per machine; refreshes every 15 s while the tab is visible. */
 export function HealthPage() {
   const { data, at, error, retry } = useLoad(getHealth, 15_000);
   const [adding, setAdding] = useState<string | null>(null);
@@ -304,7 +280,6 @@ function HealthBody({ h, now, stale, adding, addErr, onAdd }: { h: Health; now: 
             <dt>Config</dt><dd className="hl-path" style={PATH_STYLE} title={h.server.configPath}>{breakablePath(h.server.configPath)}</dd>
           </dl>
         </Panel>
-        <Panel title="Hooks"><HooksStatus hooks={h.hooks} /></Panel>
       </div>
 
       <Panel title="Machines">
