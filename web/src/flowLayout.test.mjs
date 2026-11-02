@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutSession, NODE_HEIGHT, NODE_WIDTH, ROW_GAP, GAP, PAD } from './flowLayout.ts';
-import { liveEvents, currentStep, toolPhrase } from './canopy/live.ts';
+import { layoutSession, NODE_HEIGHT, NODE_WIDTH, WIDE_NODE_WIDTH, nodeWidthFor, ROW_GAP, GAP, PAD } from './flowLayout.ts';
+import { liveEvents, currentStep, toolPhrase, workerName, cleanType, clampWords, activityLabel, tokensLabel, failed } from './canopy/live.ts';
 import { costOf } from './prices.ts';
 
 const session = (count = 24) => ({ key: 'H:s', model: 'claude-opus-5-5', status: 'working', started: '2026-11-01T00:00:00Z', trail: [], subagents: Object.fromEntries(Array.from({ length: count }, (_, i) => [`a${i}`, { agent_id: `a${i}`, parent: 'H:s', started: `2026-11-01T00:00:${String(i + 1).padStart(2, '0')}Z`, agent_type: `worker-${i}`, status: 'working', reason: 'A bounded implementation task', trail: [] }])) });
@@ -26,6 +26,8 @@ for (const width of [360, 640]) for (const count of [1, 3, 9]) {
     const s = session(count);
     const layout = layoutSession(s, { width });
     const columns = width > 500 ? 2 : 1;
+    const NODE_WIDTH = nodeWidthFor(width);
+    assert.equal(NODE_WIDTH, width > 480 ? WIDE_NODE_WIDTH : 220);
     assert.equal(layout.nodes.length, count + 1);
     assert.equal(layout.columns, columns);
     assert.equal(layout.bounds.width, width);
@@ -47,6 +49,41 @@ for (const width of [360, 640]) for (const count of [1, 3, 9]) {
 test('a second column needs room for two nodes plus padding', () => {
   assert.equal(layoutSession(session(3), { width: 2 * PAD + 2 * NODE_WIDTH + GAP - 1 }).columns, 1);
   assert.equal(layoutSession(session(3), { width: 2 * PAD + 2 * NODE_WIDTH + GAP }).columns, 2);
+  assert.equal(layoutSession(session(3), { width: 2 * PAD + 2 * WIDE_NODE_WIDTH + GAP }).columns, 2);
+  assert.equal(nodeWidthFor(2 * PAD + 2 * WIDE_NODE_WIDTH + GAP), WIDE_NODE_WIDTH);
+});
+
+test('nodes are named by their task, with the agent type as the last resort', () => {
+  const w = session(1).subagents.a0;
+  assert.equal(workerName(w), 'A bounded implementation task');
+  w.description = 'Tab walk with long titles';
+  assert.equal(workerName(w), 'Tab walk with long titles');
+  w.description = null; w.reason = null; w.prompt = 'Reason: Fable owns the flow chart.' + String.fromCharCode(10) + 'Do the thing';
+  assert.equal(workerName(w), 'Fable owns the flow chart');
+  w.prompt = null; w.agent_type = 'general-purpose';
+  assert.equal(workerName(w), 'Worker');
+  assert.equal(cleanType('foreman-worker'), 'Foreman worker');
+  assert.equal(layoutSession(session(1)).nodes[1].name, 'A bounded implementation task');
+});
+
+test('long text cuts on a word boundary and units always follow numbers', () => {
+  assert.equal(clampWords('Rerun Tab walk with long titles', 100), 'Rerun Tab walk with long titles');
+  assert.equal(clampWords('Reading 08-settings-Plugins.png in the browser', 24), 'Reading…');
+  assert.equal(clampWords('Rerun Tab walk with long titles and more', 24), 'Rerun Tab walk with…');
+  assert.equal(tokensLabel(365), '365 tokens');
+  assert.equal(tokensLabel(1900), '1.9k tokens');
+});
+
+test('a working node reads active until two quiet minutes, then quiet', () => {
+  const w = session(1).subagents.a0;
+  w.trail = [{ kind: 'tool', ts: '2026-11-01T00:10:00Z', text: 'x', tool_name: 'Read' }];
+  const t = Date.parse('2026-11-01T00:10:05Z');
+  assert.deepEqual(activityLabel(w, t), { text: 'active 5s ago', quiet: false });
+  assert.deepEqual(activityLabel(w, t + 4 * 60_000), { text: 'quiet 4m', quiet: true });
+  w.last_message = 'Blocked: the file is missing';
+  assert.equal(failed(w), true);
+  w.last_message = 'Done, three files changed';
+  assert.equal(failed(w), false);
 });
 
 test('crew sits directly under its foreman and before the next branch at both widths', () => {
@@ -136,10 +173,10 @@ test('captions merge agent events newest first and deduplicate mirrored lifecycl
   s.trail = [end];
   const events = liveEvents(s, () => 'Grok 4.7 High');
   assert.equal(events[0].agentId, 'a0');
-  assert.equal(events[0].text, 'worker-0 finished, 1.2k tokens');
+  assert.equal(events[0].text, 'A bounded implementation task finished, 1.2k tokens');
   assert.equal(events.filter(e => e.text.includes('finished')).length, 1);
-  assert.equal(events[1].text, 'worker-0 on Grok 4.7 High ran npm test');
-  assert.ok(events.some(e => e.text === 'worker-0 started on Grok 4.7 High'));
+  assert.equal(events[1].text, 'A bounded implementation task ran npm test');
+  assert.ok(events.some(e => e.text === 'A bounded implementation task started on Grok 4.7 High'));
 });
 
 test('tool names become plain words', () => {

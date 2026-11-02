@@ -1,8 +1,19 @@
 import type { Session, Subagent } from './shared';
+import { workerName } from './canopy/live.ts';
 
-/** Compact node: logo, name, model, one step line and a token count. */
+/** Compact node: logo, task name, agent type and model, a two-line step and a token count. */
 export const NODE_WIDTH = 220;
-export const NODE_HEIGHT = 64;
+/** Panels wider than 480 px give each node more room so step text wraps less. */
+export const WIDE_NODE_WIDTH = 280;
+export const WIDE_PANEL = 480;
+export const NODE_HEIGHT = 100;
+export function nodeWidthFor(width: number) {
+  const base = Math.min(NODE_WIDTH, width - PAD * 2);
+  if (width <= WIDE_PANEL) return base;
+  // Keep the column count the compact width earns, then let each node take the spare room.
+  const columns = Math.max(1, Math.floor((width - PAD * 2 + GAP) / (base + GAP)));
+  return Math.min(WIDE_NODE_WIDTH, Math.floor((width - PAD * 2 - (columns - 1) * GAP) / columns));
+}
 /** Vertical distance between rows; edges curve through it. */
 export const ROW_GAP = 28;
 /** Horizontal distance between nodes in one row. */
@@ -23,7 +34,7 @@ export interface LayoutEdge { id: string; from: string; to: string; reason: stri
 export function layoutSession(session: Session, { width = 400, expanded = new Set<string>(), settling = new Set<string>() }: {
   width?: number; expanded?: ReadonlySet<string>; settling?: ReadonlySet<string>;
 } = {}) {
-  const nodeWidth = Math.min(NODE_WIDTH, width - PAD * 2);
+  const nodeWidth = nodeWidthFor(width);
   const columns = Math.max(1, Math.floor((width - PAD * 2 + GAP) / (nodeWidth + GAP)));
   const workers = Object.values(session.subagents).sort((a, b) => a.started.localeCompare(b.started) || a.agent_id.localeCompare(b.agent_id));
   const children = new Map<string, Subagent[]>();
@@ -41,8 +52,7 @@ export function layoutSession(session: Session, { width = 400, expanded = new Se
   const nodes: LayoutNode[] = [{ id: session.key, x: (width - nodeWidth) / 2, y: GAP, w: nodeWidth, h: NODE_HEIGHT, worker: session, name: 'Main session' }];
   const links: Omit<LayoutEdge, 'path'>[] = [];
   function addWorker(worker: Subagent, from: string) {
-    nodes.push({ id: worker.agent_id, x: 0, y: 0, w: nodeWidth, h: NODE_HEIGHT, worker, parentId: worker.parent,
-      name: worker.agent_type || worker.description || 'Worker' });
+    nodes.push({ id: worker.agent_id, x: 0, y: 0, w: nodeWidth, h: NODE_HEIGHT, worker, parentId: worker.parent, name: workerName(worker) });
     links.push({ id: `${from}>${worker.agent_id}`, from, to: worker.agent_id, reason: worker.reason || '' });
     addChildren(worker.agent_id, worker.agent_id);
   }

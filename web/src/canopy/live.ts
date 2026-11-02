@@ -5,6 +5,49 @@ export interface LiveEvent { id: string; agentId: string; ts: string; text: stri
 export const plainText = (text: string) => text.replace(/[–—]/g, ', ').replace(/\s+/g, ' ').trim();
 export const countTokens = (worker: Worker) => (worker.tokens?.input || 0) + (worker.tokens?.output || 0);
 export const formatTokens = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}m` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+/** Always with its unit: "365 tokens", "1.9k tokens". */
+export const tokensLabel = (n: number) => `${formatTokens(n)} tokens`;
+
+/** "general-purpose" reads as "Worker"; "foreman-worker" as "Foreman worker". */
+export function cleanType(type: string | null | undefined): string {
+  if (!type || type === 'general-purpose') return 'Worker';
+  const words = type.replace(/[-_]+/g, ' ').trim();
+  return words[0].toUpperCase() + words.slice(1);
+}
+const sentence = (text: string) => plainText(text).replace(/^Reason:\s*/i, '').replace(/[.\s]+$/, '');
+/** The task names the node: the dispatch description, else its Reason line, else the cleaned agent type. */
+export function workerName(worker: Worker): string {
+  if (!('agent_type' in worker)) return 'Main session';
+  const reason = worker.reason || worker.prompt?.match(/^Reason:\s*(.+)/m)?.[1] || '';
+  const text = sentence(worker.description || reason);
+  return text ? clampWords(text, 72) : cleanType(worker.agent_type);
+}
+/** Cut on a word boundary, never mid-word; the caller shows the full text in a title. */
+export function clampWords(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const at = cut.lastIndexOf(' ');
+  return `${(at > 0 ? cut.slice(0, at) : cut).replace(/[,.;:]+$/, '')}…`;
+}
+
+/** Last time the worker did anything, from its trail, current tool, start or end. */
+export function lastActivity(worker: Worker): number {
+  const stamps = [worker.started, 'last_seen' in worker ? worker.last_seen : null, 'ended' in worker ? worker.ended : null, worker.current_tool?.since, ...worker.trail.map(t => t.ts)];
+  return Math.max(0, ...stamps.map(s => (s ? Date.parse(s) : NaN)).filter(n => !Number.isNaN(n)));
+}
+export const QUIET_AFTER_MS = 2 * 60_000;
+export function shortAge(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+}
+/** "active 5s ago" for a busy worker, "quiet 4m" once nothing has happened for two minutes. */
+export function activityLabel(worker: Worker, now: number): { text: string; quiet: boolean } {
+  const idle = now - lastActivity(worker);
+  return idle >= QUIET_AFTER_MS ? { text: `quiet ${shortAge(idle)}`, quiet: true } : { text: `active ${shortAge(idle)} ago`, quiet: false };
+}
+export const FAILURE = /\b(error|errored|failed|failure|blocked|blocker|could not|cannot|unable to)\b/i;
+/** Inferred from the worker's final message; hooks carry no explicit result flag. */
+export const failed = (worker: Worker) => FAILURE.test((worker.last_message || '').slice(0, 160));
 
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 /** Bash summaries are either a plain-English description ("Delete Home screenshot") or a command. */
@@ -41,7 +84,7 @@ export function toolPhrase(name: string | undefined, summary: string): string {
     if (browser) return BROWSER[browser] ?? `used the browser to ${browser.replace(/^browser_/, '').replace(/_/g, ' ')}`;
     if (name.startsWith('mcp__')) {
       const parts = name.split('__');
-      return `used ${parts[1]?.replace(/[-_]/g, ' ')} to ${parts.slice(2).join(' ').replace(/[-_]/g, ' ')}`;
+      return `used ${parts[1]?.replace(/[-_]/g, ' ')} to ${parts.slice(2).join(' ').replace(/[-_]+/g, ' ')}`;
     }
   }
   return text ? `ran ${text}` : `used ${name || 'a tool'}`;
@@ -84,18 +127,17 @@ export function liveEvents(session: Session, modelLabel: (worker: Worker) => str
     for (const entry of trail) {
       const agentId = entry.agent_id && session.subagents[entry.agent_id] ? entry.agent_id : ownerId;
       const subject = session.subagents[agentId] || worker;
-      const name = 'agent_type' in subject ? subject.agent_type || 'Worker' : 'Main session';
-      const who = 'agent_type' in subject ? `${name} on ${modelLabel(subject)}` : name;
+      const name = workerName(subject);
       const detail = plainText(entry.text || entry.tool_name || 'a step');
       let text: string;
       switch (entry.kind) {
         case 'start': text = `${name} started on ${modelLabel(subject)}`; break;
-        case 'end': text = `${name} finished, ${formatTokens(countTokens(subject))} tokens`; break;
-        case 'tool': text = `${who} ${toolPhrase(entry.tool_name, entry.text)}`; break;
+        case 'end': text = `${name} finished, ${tokensLabel(countTokens(subject))}`; break;
+        case 'tool': text = `${name} ${toolPhrase(entry.tool_name, entry.text)}`; break;
         case 'tool_done': continue;
         case 'dispatch': {
           const reason = entry.text.match(/^Reason:\s*(.+)/m)?.[1];
-          text = `${name} sent a worker${reason ? `: ${reason}` : ''}`;
+          text = `${name} sent a worker${reason ? `: ${sentence(reason)}` : ''}`;
           break;
         }
         case 'ask': text = `You asked: ${detail}`; break;
