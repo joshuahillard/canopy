@@ -40,7 +40,7 @@ function choicesFor(target: HTMLElement): Choice[] | null {
   return [
     { label: 'New chat', icon: ico(FilePlus), run: () => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: {} })) },
     { label: 'Search (Ctrl+K)', icon: ico(Search), run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true })) },
-    { label: 'Settings', icon: ico(Settings), run: () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'general' })) },
+    { label: 'Settings', icon: ico(Settings), run: () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'appearance' })) },
     { label: 'Reload', icon: ico(RefreshCw), run: () => location.reload() },
   ];
 }
