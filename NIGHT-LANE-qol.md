@@ -79,3 +79,6 @@ READY 14bb8c4 Budget, draft and turn-key fixes from Codex, persona pass 3 fixes
 - Slice 15: @ file mentions in the chat composer and New chat box. GET /api/files lists files only for folders a chat already runs in (404 for any other folder, checked with C:\Windows). Codex: 5 findings, all fixed in 5aef590, including two P1s: git now runs with core.fsmonitor and core.untrackedCache off so a repo's config cannot start a command, and the fallback walk is async with budgets so a huge tree cannot stall the server.
 
 READY 5aef590 @ file mentions with server-side folder allow list and safe git listing
+- The first e2e run after 5aef590 failed once in the star and pin test (37 s run while the PC was busy); three reruns of both suites passed 15 of 15. Raised the QoL spec's expect timeout to 10 s in b2178a4.
+
+READY b2178a4 @ file mentions (supersedes 5aef590), e2e timeout
