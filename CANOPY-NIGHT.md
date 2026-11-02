@@ -237,3 +237,10 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - Handoff in Library Nook has a new "Lead fixes after release testing, 05:50" section. Backup of the note before the edit: %TEMP%/canopy-night/lead8/handoff-backup.md.
 - Not done: fresh install not re-run; pass list items 8, 9 and 12 not re-checked; Sentiment panel not run; chat skeleton time on the 94-worker chat at 1024 not looked at. A "New session" row with tool activity and no prompt now shows (Working 46m on board/night-board); that is the intended rule after review.
 - Next lead session: merge board B12 0d9990b, run all checks and e2e, deploy; re-check pass list items 8, 9, 12 with screenshots and log them in NIGHT-SENTIMENT.md; re-run the fresh install from the README in %TEMP%/canopy-night/fresh; then the chat skeleton time at 1024 and pass list items 2, 3, 4 (Home scroll at 1600, Home nav entry, duplicate New chat).
+
+### Lead session 9, 05:50: merge board B12 and pass list re-checks (freeze on)
+1. Merge board READY 0d9990b (through log a8a55d9); B13 7a2d8c6 is not READY and stays out.
+2. Full checks: root npm test, web unit, tsc, build, e2e; deploy to 8790 only if all pass.
+3. Re-check pass list items 8, 9, 12, then 2, 3, 4 with screenshots at 1600, 1024, 768 light and dark; log PASS or FAIL in NIGHT-SENTIMENT.md.
+4. Fix any item that fails with a small bug fix; review with Grok and Codex.
+5. Re-run the fresh install from the README in %TEMP%/canopy-night/fresh if time allows; commit, push, log.
