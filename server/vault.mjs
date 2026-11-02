@@ -76,7 +76,9 @@ function titleAndAliases(fm, file) {
 
 function snippetAt(text, idx, len) {
   const start = Math.max(0, idx - 60);
-  const s = text.slice(start, idx + len + 60).replace(/\s+/g, " ").trim();
+  const s = text.slice(start, idx + len + 60)
+    .replace(/%% kanban:settings[\s\S]*/, "").replace(/\[([^\]\n]*)\]\([^)\s]*\)?/g, "$1").replace(/[a-z]+=[^\s)]*\)/gi, "")
+    .replace(/- \[[ xX]\] |\*\*|#{1,6} |\[\[|\]\]|%%|`+/g, "").replace(/\s+/g, " ").trim();
   return (start > 0 ? "..." : "") + s + (idx + len + 60 < text.length ? "..." : "");
 }
 

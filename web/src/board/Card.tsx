@@ -29,23 +29,23 @@ export interface CardProps {
 
 export const modelLabel = (id: string | null | undefined) => (id ? modelInfo(id)?.label ?? id.replace(/\[.*\]$/, '') : null);
 
-function ChatChip({ sessionKey, label, state, onOpen }: { sessionKey: string; label: string; state: State; onOpen: () => void }) {
+function ChatChip({ sessionKey, label, state, onOpen, showTitle }: { sessionKey: string; label: string; state: State; onOpen: () => void; showTitle: boolean }) {
   const s = state.sessions[sessionKey];
-  const title = s ? cleanTitle(s.ask) : label;
+  const title = label || (s ? cleanTitle(s.ask) : 'Chat');
   const status: Status = s ? s.status : 'ended';
   const model = s ? modelLabel(s.model) : null;
   const tip = s ? `${title} · ${s.host}${model ? ` · ${model}` : ''} · ${status}` : `${label} (chat not loaded)`;
   return (
     <button type="button" className="bd-chip" title={tip} onClick={(e) => { e.stopPropagation(); onOpen(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
       <span className="bd-chip-dot" style={{ background: statusColor(status) }} aria-hidden />
-      <span className="bd-chip-title">{title}</span>
+      {showTitle ? <span className="bd-chip-title">{title}</span> : <span className="bd-chip-meta">{status}</span>}
       {s && <span className="bd-chip-meta">{s.host}</span>}
       {s && model && <span className="bd-chip-meta bd-chip-model"><BrandLogo kind={logoFor(s.model)} size={11} />{model}</span>}
     </button>
   );
 }
 
-function AgentChip({ sessionKey, agentId, label, state, onOpen }: { sessionKey: string; agentId: string; label: string; state: State; onOpen: () => void }) {
+function AgentChip({ sessionKey, agentId, label, state, onOpen, showTitle }: { sessionKey: string; agentId: string; label: string; state: State; onOpen: () => void; showTitle: boolean }) {
   const s = state.sessions[sessionKey];
   const a = s?.subagents[agentId];
   const text = a?.reason ?? a?.description ?? label;
@@ -54,7 +54,7 @@ function AgentChip({ sessionKey, agentId, label, state, onOpen }: { sessionKey: 
   return (
     <button type="button" className="bd-chip" title={tip} onClick={(e) => { e.stopPropagation(); onOpen(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
       <Bot size={11} className="shrink-0" style={{ color: statusColor(status) }} aria-hidden />
-      <span className="bd-chip-title">{text}</span>
+      {showTitle ? <span className="bd-chip-title">{text}</span> : <span className="bd-chip-meta">{status}</span>}
       {a?.model && <span className="bd-chip-meta">{modelLabel(a.model)}</span>}
     </button>
   );
@@ -117,16 +117,17 @@ export function Card(p: CardProps) {
           <Check size={10} strokeWidth={3} aria-hidden />
         </button>
         <div className="min-w-0 flex-1">
-          {title && <div className="bd-card-title" title={title}>{title}</div>}
+          <div className="bd-card-title" title={label}>{label}</div>
           {(links.chats.length + links.agents.length + links.notes.length) > 0 && (
             <div className="bd-chips">
-              {links.chats.map((c) => <ChatChip key={`c${c.key}`} sessionKey={c.key} label={c.label} state={state} onOpen={() => p.onOpenChat(c.key)} />)}
-              {links.agents.map((a) => <AgentChip key={`a${a.key}/${a.agentId}`} sessionKey={a.key} agentId={a.agentId} label={a.label} state={state} onOpen={() => openAgent(a.key, a.agentId)} />)}
-              {links.notes.map((n) => {
+              {links.chats.map((c, i) => <ChatChip key={`c${c.key}`} showTitle={!!title || i > 0} sessionKey={c.key} label={c.label} state={state} onOpen={() => p.onOpenChat(c.key)} />)}
+              {links.agents.map((a, i) => <AgentChip key={`a${a.key}/${a.agentId}`} showTitle={!!title || links.chats.length > 0 || i > 0} sessionKey={a.key} agentId={a.agentId} label={a.label} state={state} onOpen={() => openAgent(a.key, a.agentId)} />)}
+              {links.notes.map((n, i) => {
                 const href = obsidianUrl(vault, n.target);
+                const text = !title && !links.chats.length && !links.agents.length && i === 0 ? 'Open in Obsidian' : n.label;
                 return href
-                  ? <a key={`n${n.target}`} className="bd-chip" href={href} title={`Open ${n.target} in Obsidian`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} draggable={false}><FileText size={11} aria-hidden /><span className="bd-chip-title">{n.label}</span></a>
-                  : <span key={`n${n.target}`} className="bd-chip" title={n.target}><FileText size={11} aria-hidden /><span className="bd-chip-title">{n.label}</span></span>;
+                  ? <a key={`n${n.target}`} className="bd-chip" href={href} title={`Open ${n.target} in Obsidian`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} draggable={false}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></a>
+                  : <span key={`n${n.target}`} className="bd-chip" title={n.target}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></span>;
               })}
             </div>
           )}
