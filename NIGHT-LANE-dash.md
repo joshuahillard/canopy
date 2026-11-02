@@ -114,3 +114,5 @@ e2e dashboard 12/12 (tests open the Everything layout), web 138/138, tsc and bui
 READY eb3794b Dashboard: lean Overview, Everything layout, Per widget range label
 
 READY 7c29276 Commits per repo as weekly strips per repo under the combined calendar (Grok design read, medium); e2e 12/12
+
+READY 3a63cf8 Codex slice 12 fixes: preset name collisions kept as (mine), collapse closes the day list, weekly strip summary for screen readers
