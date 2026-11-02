@@ -8,6 +8,8 @@ import { IconButton } from './ui';
 export interface Layout {
   nav: number; list: number; panel: number;
   navOpen: boolean; listOpen: boolean; navPinned: boolean;
+  /** The user folded the menu to its icon rail. */
+  navCollapsed: boolean;
 }
 export const LIMITS = { nav: [180, 340], list: [280, 520], panel: [280, 720] } as const;
 export const BP_NAV = 1280;
@@ -18,7 +20,7 @@ export const NAV_RAIL = 56;
 export const CHAT_MIN = 640;
 export const BP_CENTER = 800;
 export const centerColumnMin = (vw: number) => (vw < BP_CENTER ? 0 : Math.min(CHAT_MIN, vw - NAV_RAIL - LIMITS.list[0]));
-const DEFAULT: Layout = { nav: 216, list: 300, panel: 300, navOpen: true, listOpen: true, navPinned: false };
+const DEFAULT: Layout = { nav: 216, list: 300, panel: 300, navOpen: true, listOpen: true, navPinned: false, navCollapsed: false };
 const KEY = 'canopy.layout.v3';
 /** v2 saved the old 400 px Canopy default; carry its other choices over once with the panel cut to the new default. */
 const OLD_KEY = 'canopy.layout.v2';
@@ -30,7 +32,7 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
       const saved = localStorage.getItem(KEY);
       const parsed = JSON.parse(saved ?? localStorage.getItem(OLD_KEY) ?? '{}') as Partial<Layout>;
       if (saved === null && parsed.panel !== undefined) parsed.panel = Math.min(parsed.panel, DEFAULT.panel);
-      const merged = { ...DEFAULT, ...parsed, navPinned: !!parsed.navPinned };
+      const merged = { ...DEFAULT, ...parsed, navPinned: !!parsed.navPinned, navCollapsed: !!parsed.navCollapsed };
       return { ...merged, list: clamp('list', merged.list) };
     } catch { return DEFAULT; }
   });
@@ -73,8 +75,8 @@ export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, li
   const listW = listDrawer || !layout.listOpen ? 0 : Math.max(LIMITS.list[0], Math.min(layout.list, vw - NAV_RAIL - CHAT_MIN));
   const fits = (nav: number) => vw - nav - listW - CHAT_MIN >= LIMITS.panel[0];
   // An open panel folds the menu to its rail when that is what lets it dock beside the chat.
-  const navRail = layout.navOpen && !layout.navPinned
-    && (vw < BP_NAV || (panelOpen && vw >= BP_PANEL && !fits(layout.nav) && fits(NAV_RAIL)));
+  const navRail = layout.navOpen && (layout.navCollapsed || !layout.navPinned
+    && (vw < BP_NAV || (panelOpen && vw >= BP_PANEL && !fits(layout.nav) && fits(NAV_RAIL))));
   const navW = layout.navOpen ? (navRail ? NAV_RAIL : layout.nav) : 0;
   // The docked panel gives way so the chat keeps CHAT_MIN; below the panel minimum it becomes an overlay sheet.
   const room = vw - navW - listW - CHAT_MIN;

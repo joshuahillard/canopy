@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -356,6 +356,8 @@ export function Sidebar(p: {
   listOpen?: boolean;
   navRail?: boolean;
   navPinned?: boolean;
+  navCollapsed?: boolean;
+  onExpandNav?: () => void;
   onPinNav?: () => void;
   listDrawer?: boolean;
   listDrawerOpen?: boolean;
@@ -723,6 +725,7 @@ export function Sidebar(p: {
               <CanopyWordmark blooming={working.length > 0} />
             </button>
           )}
+          {navCompact && p.navCollapsed ? <IconButton icon={PanelLeftOpen} label="Expand menu" onClick={p.onExpandNav} /> : <>
           {navCompact && p.onPinNav && (
             <IconButton
               icon={Pin}
@@ -733,8 +736,9 @@ export function Sidebar(p: {
           )}
           <span className="flex items-center gap-0.5">
             {!navCompact && <IconButton icon={Settings} label="Settings" onClick={p.onSettings} />}
-            {p.onCollapseNav && <IconButton icon={PanelLeftClose} label="Hide sidebar" onClick={p.onCollapseNav} />}
+            {p.onCollapseNav && <IconButton icon={PanelLeftClose} label={navCompact ? 'Hide menu' : 'Collapse menu'} onClick={p.onCollapseNav} />}
           </span>
+          </>}
         </div>
         <div className={`flex flex-col gap-0.5 ${navCompact ? 'px-1' : 'px-3'}`}>
           <button type="button" data-nav onClick={p.onSearch} title="Search" className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>

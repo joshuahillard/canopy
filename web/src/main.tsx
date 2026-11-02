@@ -572,7 +572,9 @@ function App() {
         navPinned={layout.navPinned}
         onPinNav={() => setLayout({ navPinned: !layout.navPinned })}
         listDrawer={geom.listDrawer} listDrawerOpen={listDrawerOpen}
-        onCollapseNav={() => setLayout({ navOpen: false })}
+        navCollapsed={layout.navCollapsed}
+        onCollapseNav={() => setLayout(geom.navRail ? { navOpen: false } : { navCollapsed: true })}
+        onExpandNav={() => setLayout({ navCollapsed: false, navPinned: vw < BP_NAV })}
         onCollapseList={() => (geom.listDrawer ? setListDrawerOpen(false) : setLayout({ listOpen: false }))}
         footer={<StatusStrip connected={connected} clock={clock} />} />
       {geom.showNavSplitter && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
