@@ -68,8 +68,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [file, setFile] = useState<BoardFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // Undo for the last archive, offered while the board is still exactly what the archive left.
-  const [undo, setUndo] = useState<{ text: string; before: BoardJson; after: BoardJson } | null>(null);
+  // Undo for the last archive, offered only while the open board is the very object the archive produced.
+  // Any later edit, Obsidian reload, conflict merge or board switch replaces that object and retires the undo.
+  const [undo, setUndo] = useState<{ text: string; path: string | null; before: BoardJson; after: BoardJson } | null>(null);
   useEffect(() => { if (!undo) return; const t = window.setTimeout(() => setUndo(null), 8000); return () => window.clearTimeout(t); }, [undo]);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [announce, setAnnounce] = useState('');
@@ -274,7 +275,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     const next = archiveCards(board, ids);
     commit(next);
     setAnnounce(`Archived ${what}.`);
-    setUndo({ text: `Archived ${ids.length === 1 ? '1 card' : `${ids.length} cards`}.`, before: board, after: next });
+    setUndo({ text: `Archived ${ids.length === 1 ? '1 card' : `${ids.length} cards`}.`, path, before: board, after: next });
   };
   const archived = useMemo(() => (board ? archivedCards(board) : []), [board]);
   const detail = useMemo(() => {
@@ -503,7 +504,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       {content}
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
       {notice ? <div className="bd-notice glass" role="status">{notice}</div>
-        : undo && board && contentKey(undo.after) === contentKey(board) && <div className="bd-notice glass" role="status">{undo.text}
+        : undo && undo.path === path && undo.after === board && <div className="bd-notice glass" role="status">{undo.text}
           <button type="button" className="bd-notice-btn" onClick={() => { commit(undo.before); setUndo(null); setAnnounce('Archive undone.'); }}>Undo</button></div>}
     </div>
   );
