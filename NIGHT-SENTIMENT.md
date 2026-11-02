@@ -223,3 +223,11 @@ Fresh headless profiles against localhost:8790, 1600, 1024, 768, dark and light,
 11 FAIL: every titled row is one line (37 titles, 0 over 36 characters; the 40-character title was written again as "Canopy night session run"); titles that failed once now retry after 10 minutes. Rows for chats with no prompt still read "New session" (five Haiku rows in Library Nook at 06:55), which is not a synopsis.
 
 Pass list: 9 of 15 PASS (1, 2, 3, 4, 5, 8, 9, 10, 12). Gate not passed.
+
+## Pass list re-check, 2026-11-02 07:50 (lead session 11, canopy-night 5ffd12a, evidence in %TEMP%/canopy-night/lead11/shots)
+
+Fresh headless profiles against localhost:8790, 1600, 1024, 768, dark and light, 0 page errors.
+7 PASS: all 7 Cursor wrapper cards with no Model line now carry the model from the wrapper's own cursor-agent --model flag (2 Composer 2.5 Fast, 5 Grok 4.7 High). Chat 95a23914 at all six captures: the Cursor card reads "Composer 2.5 Fast", the Codex card "GPT-6.1 Sol". Codex cards: 2 of 3 read their GPT model from the codex exec header; the third (session a2e63df9) has no transcript left on disk, only its meta.json, so it reads "Codex GPT". No two engines share a label.
+11 PASS: no chat row reads "New session" at any capture. Prompt-less chats are named by their first Bash, PowerShell or Agent step or the first sentence of their first reply ("Daily brief written", "Usage is rising fast: 593.5M tokens", "List masked findings from scan"), one line each. The STREAM-PC hook round-trip test session (six blank messages) now counts as empty and is hidden (item 9 rule).
+
+Pass list: 11 of 15 PASS (1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12). Not re-checked: 6, 13, 14, 15. Gate not passed.

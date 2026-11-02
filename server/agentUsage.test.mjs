@@ -136,6 +136,11 @@ test("a cursor wrapper takes the model from its own first cursor-agent call", ()
   const same = newTranscript();
   addLine(same, call('task="$(cat x)"; MSYSTEM= SHELL= powershell -NoProfile -File "$LOCALAPPDATA/cursor-agent/agent.ps1" -p --model "grok-4.7-high" --mode=ask'));
   assert.equal(same.cursorModel, "grok-4.7-high", "a call after a semicolon on the same line counts");
+  const edge = newTranscript();
+  addLine(edge, call(`echo 'x; powershell -File "$LOCALAPPDATA/cursor-agent/agent.ps1" --model "grok-4.7-xhigh"'`));
+  assert.equal(edge.cursorModel, null, "a single-quoted call after ; is text, not a call");
+  addLine(edge, call('task="$(cat x)" MSYSTEM= SHELL= pwsh -File "C:/Users/Jane Doe/cursor-agent/agent.ps1" --model "composer-2.5-fast"'));
+  assert.equal(edge.cursorModel, "composer-2.5-fast", "quoted assignment values and a path with spaces still count");
   const sub = { agent_id: "a1", agent_type: "cursor", model: null };
   assert.equal(withTranscript(sub, t).engine_model, "composer-2.5-fast");
   assert.equal(withTranscript({ ...sub, agent_type: "codex" }, t).engine_model, undefined, "a codex wrapper never takes a cursor model");

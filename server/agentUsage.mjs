@@ -12,9 +12,11 @@ const USAGE = Buffer.from('"usage"');
 const CODEX_HEADER = Buffer.from("\\nprovider: ");
 const CODEX_MODEL = /^workdir: [^\n]*\nmodel: ([\w.\-]+)\nprovider: /m;
 // The cursor wrapper runs cursor-agent's agent.ps1 with --model "<id>" in a Bash call. Only a line that starts the call
-// or a statement after ; or && (after optional VAR= assignments) counts, so an echo or a comment that quotes one is ignored.
+// or a statement after ; or && (after optional VAR= assignments, quoted values allowed) counts. Single-quoted text is
+// dropped first, so an echo or a comment that quotes a call is ignored.
 const CURSOR_CALL = Buffer.from("cursor-agent");
-const CURSOR_MODEL = /(?:^|[;&]\s*)(?:[A-Za-z_]\w*=\S*\s+)*(?:powershell|pwsh)(?:\.exe)?\s[^\n]*?-File\s+"?[^"\s]*cursor-agent[\\/]agent\.ps1"?\s[^\n]*?--model[ =]"?([\w.\-]+)/m;
+const SINGLE_QUOTED = /'[^'\n]*'/g;
+const CURSOR_MODEL = /(?:^|[;&]\s*)(?:[A-Za-z_]\w*=(?:"[^"\n]*"|\S*)\s+)*(?:powershell|pwsh)(?:\.exe)?\s[^\n]*?-File\s+(?:"[^"\n]*cursor-agent[\\/]agent\.ps1"|\S*cursor-agent[\\/]agent\.ps1)\s[^\n]*?--model[ =]"?([\w.\-]+)/m;
 const AGENT_ID = /^[A-Za-z0-9_-]+$/;
 // Engine wrappers dispatch to Codex or Cursor; their transcript holds the wrapper's Claude usage, not the engine's.
 const WRAPPERS = new Set(["codex", "cursor", "grok"]);
@@ -48,7 +50,7 @@ function cursorCallModel(buf) {
   if (line?.type !== "assistant" || !Array.isArray(line.message?.content)) return null;
   for (const block of line.message.content) {
     const cmd = block?.type === "tool_use" ? block.input?.command : null;
-    const m = typeof cmd === "string" ? CURSOR_MODEL.exec(cmd) : null;
+    const m = typeof cmd === "string" ? CURSOR_MODEL.exec(cmd.replace(SINGLE_QUOTED, "''")) : null;
     if (m) return m[1];
   }
   return null;

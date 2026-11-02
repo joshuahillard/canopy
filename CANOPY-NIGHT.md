@@ -277,3 +277,19 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 3. Item 11: a chat with no prompt gets a one-line synopsis from its first tool activity instead of "New session".
 4. Verify tests, tsc, build, e2e, restart 8790 if server files change, screenshots; Grok and Codex review; fix.
 5. Commit, push, log; re-check items 7 and 11 in NIGHT-SENTIMENT.md.
+
+### Lead session 11 result, 07:50
+- Merged board READY 9ff6877 (log 836ee02) as 5a36aa3, plus the dash and qol lane summaries (logs only). Board B15 (1e68cdd and earlier) not READY.
+- Shipped: `000f242` Cursor wrapper cards with no Model line take the model from the wrapper's own cursor-agent --model flag (server/agentUsage.mjs, served as engine_model); prompt-less chats are named by their first described step or first reply sentence (web/src/synopsis.ts). `34a0598` review fixes (engine model beats a prompt Model line, path steps never name a chat, Stop replies count, undefined text safe). `64ea443` a call after `;` on the same line counts. `3d3603d` blank-message-only sessions are empty and leave the list. `5ffd12a` re-review fixes (single-quoted text ignored, quoted assignment values and paths with spaces match).
+- Checks at 5ffd12a: root 195 pass 0 fail; web unit 176 pass 0 fail; tsc clean; build OK; e2e 74 pass 0 fail. Server restarted on 8790 (about 5 minutes to listen each time). Live: 7 of 7 Cursor no-Model cards carry an engine model.
+- Reviews: 000f242 Grok FAIL 4, Codex FAIL 4 (same set); re-review of 000f242..3d3603d Grok FAIL 2, Codex FAIL 2 (regex edge cases). All fixed in 5ffd12a. Not re-reviewed after that. Codex ran as gpt-6.1-sol, not gpt-6-astra.
+- Pass list in NIGHT-SENTIMENT.md: 11 of 15 PASS (7 and 11 now pass). Not re-checked: 6, 13, 14, 15.
+- Not done: fresh install re-run from the README; Sentiment panel 6.
+- Next lead session: merge board B15 when READY; re-run the fresh install from the README in %TEMP%/canopy-night/fresh; check items 6, 13, 14, 15 one at a time with evidence; then Sentiment panel 6. Delete %TEMP%/canopy-night/lead9, lead10 and lead11 at the end of the night.
+
+### Lead session 12, 07:52: merge board B16, pass list items 6, 13, 14, 15 (freeze on)
+1. Merge board READY c87b35d (B16); B17 is in progress and stays out; dash and qol have only summaries. Full checks; restart 8790 (server/board.mjs changed).
+2. Item 6: every tree card shows name, model and tokens on the real 94-worker chat; screenshot at 1600, 1024, 768.
+3. Item 13: CLS 0 and 60 fps on the tree from a headless trace.
+4. Items 14 and 15: Library Nook look side by side, and the Settings model list per engine; fix small bugs only.
+5. Grok and Codex review any fix; commit, push, log in NIGHT-SENTIMENT.md. Fresh install re-run if time allows.
