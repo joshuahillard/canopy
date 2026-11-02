@@ -476,3 +476,21 @@ test('the palette highlight stays on a note when message hits arrive above it', 
   await expect(page.getByRole('listbox').getByText(/^In messages/)).toBeVisible();
   await expect(note).toHaveAttribute('aria-selected', 'true');
 });
+
+test('a three-list board fits at 1600 px with Add list in full and no scroll cue', async ({ page }) => {
+  const wide = 'Canopy/Boards/Wide Board.md';
+  const lists = ['Next', 'In progress', 'Done'].flatMap((t) => [`## ${t}`, '', `- [ ] ${t} card`, '', '']);
+  fs.writeFileSync(path.join(dir, 'vault', wide), ['---', 'kanban-plugin: basic', '---', '', ...lists].join('\n'));
+  try {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(wide)}`);
+    await expect(page.getByRole('list', { name: 'Done' })).toBeVisible();
+    const [add, cols] = await Promise.all([page.locator('.bd-col-new').boundingBox(), page.locator('.bd-columns').boundingBox()]);
+    expect(add.x + add.width).toBeLessThanOrEqual(cols.x + cols.width);
+    await expect(page.getByRole('button', { name: 'Scroll lists right' })).toHaveCount(0);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await expect(page.getByRole('button', { name: 'Scroll lists right' })).toBeVisible();
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', wide));
+  }
+});

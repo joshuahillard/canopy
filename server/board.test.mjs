@@ -108,6 +108,19 @@ test("unrecognized lines are kept", () => {
   assert.deepEqual(strip(parseBoard(out)), strip(parseBoard(src)));
 });
 
+test("a heading or task inside a code fence is not a list or a card", () => {
+  const fenced = ["```md", "## Not a list", "", "- [ ] not a card", "```"];
+  const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", ...fenced, "", "## B", "", "- [ ] two", "", "", "~~~~", "## Still code", "~~~", "~~~~", ""].join("\n");
+  const b = parseBoard(src);
+  assert.deepEqual(b.lists.map((l) => l.title), ["A", "B"]);
+  assert.deepEqual(b.lists.map((l) => l.cards.map((c) => c.text)), [["one"], ["two"]]);
+  assert.deepEqual(b.lists[0].extra, fenced);
+  assert.deepEqual(b.lists[1].extra, ["~~~~", "## Still code", "~~~", "~~~~"]);
+  const out = serializeBoard(b);
+  assert.ok(out.includes(fenced.join("\n")));
+  assert.deepEqual(strip(parseBoard(out)), strip(b));
+});
+
 test("a settings block without its code fences stays in the file after a save", () => {
   const text = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", "%% kanban:settings", "{\"kanban-plugin\":\"basic\"}", "%%", ""].join("\n");
   const out = serializeBoard(parseBoard(text));

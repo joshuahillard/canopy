@@ -53,8 +53,23 @@ export function parseBoard(text) {
   let list = null;
   let card = null;
   const lines = body.slice(0, end);
+  // A fenced code block is prose: a `## ` or `- [ ]` line inside it is not a list or a card, as in Obsidian.
+  let fence = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (fence) {
+      (list ? list.extra : preamble).push(line);
+      const c = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+      if (c && c[1][0] === fence[0] && c[1].length >= fence.length) fence = null;
+      continue;
+    }
+    const f = !(card && /^\s/.test(line)) && /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (f) {
+      fence = f[1];
+      (list ? list.extra : preamble).push(line);
+      card = null;
+      continue;
+    }
     if (line.startsWith("## ")) {
       list = { id: nextId("l"), title: line.slice(3).trim(), complete: false, cards: [], extra: [] };
       lists.push(list);
