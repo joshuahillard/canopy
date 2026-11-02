@@ -1,20 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { estimatedCost, isWorking, tokenCount } from "../web/src/numbers.ts";
 
 const LESSONS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "lessons.md");
 export const CORRECTIONS_QUEUE_PATH = "C:/Users/joshb/Documents/Library Nook/Operations/Corrections/Corrections Queue.md";
 const MIN = 60000;
 const BUCKETS = 120;
-
-// USD per million tokens: input, output, cacheRead, cacheWrite (5-minute, 1.25x input), cacheWrite1h (2x input)
-const PRICES = [
-  ["opus", { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75, cacheWrite1h: 30 }], // unverified
-  ["sonnet", { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75, cacheWrite1h: 6 }], // unverified
-  ["haiku", { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25, cacheWrite1h: 2 }], // unverified
-  ["gpt", { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 1.25, cacheWrite1h: 2.5 }], // unverified
-  ["codex", { input: 1.25, output: 10, cacheRead: 0.125, cacheWrite: 1.25, cacheWrite1h: 2.5 }], // unverified
-];
 
 const dayKey = (ms) => {
   const d = new Date(ms);
@@ -106,13 +98,12 @@ function sumTokens(byModelTok) {
   let total = 0;
   let cost = 0;
   for (const [model, t] of Object.entries(byModelTok)) {
-    const n = t.input + t.output;
+    const n = tokenCount(t);
     byModel[model] = n;
     total += n;
-    const p = PRICES.find(([f]) => model.includes(f))?.[1];
-    if (p) for (const k of Object.keys(p)) cost += ((t[k] ?? 0) * p[k]) / 1e6;
+    cost += estimatedCost(model, t);
   }
-  return { byModel, total, cost: Math.round(cost * 100) / 100 };
+  return { byModel, total, tokensByModel: byModelTok, cost: Math.round(cost * 100) / 100 };
 }
 
 let lessonsCache = { mtime: 0, text: "" };
@@ -175,9 +166,7 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
   const failed = results.filter(isErrorResult);
   const all = [];
   for (const s of Object.values(state?.sessions ?? {})) {
-    // Workers whose stop event never arrived stay "working"; ignore them once their chat has been quiet for 30 minutes.
-    const quiet = now - Date.parse(s.last_seen) > 30 * MIN;
-    all.push(s, ...Object.values(s.subagents ?? {}).filter((w) => !(quiet && w.status === "working")));
+    all.push(s, ...Object.values(s.subagents ?? {}));
   }
 
   const gaps = [];
@@ -218,9 +207,9 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
     : "No failed runs today";
 
   return {
-    agentsWorking: all.filter((w) => w.status === "working").length,
+    agentsWorking: all.filter((w) => isWorking(w, now)).length,
     waitingOnYou: all.filter((w) => w.status === "waiting").length,
-    tokensToday: { byModel: tok.byModel, total: tok.total },
+    tokensToday: { byModel: tok.byModel, total: tok.total, tokensByModel: tok.tokensByModel, excludesCacheReads: true },
     costToday: tok.cost,
     chatsFinished: results.length - failed.length,
     chatsFailed: failed.length,

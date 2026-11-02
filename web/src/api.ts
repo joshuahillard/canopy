@@ -1,11 +1,12 @@
 import * as mock from './mock/sessionMock';
+import type { HookEvent } from './shared';
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'bypassPermissions';
 export const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
 export const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-fable-5-1', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 
 export type LiveStatus = 'starting' | 'working' | 'idle' | 'waiting' | 'ended' | 'error';
-export interface SessionTokens { input: number; output: number; cacheRead: number; cacheWrite: number }
+export interface SessionTokens { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number }
 
 /** A server-managed session (GET /api/sessions, GET /api/sessions/:id). */
 export interface LiveSessionInfo {
@@ -128,7 +129,9 @@ export function normalizeEvent(raw: unknown): SessionEvent | null {
           input: count(usage.input ?? usage.input_tokens),
           output: count(usage.output ?? usage.output_tokens),
           cacheRead: count(usage.cacheRead ?? usage.cache_read_input_tokens),
-          cacheWrite: count(usage.cacheWrite ?? usage.cache_creation_input_tokens),
+          cacheWrite: count(usage.cacheWrite ?? usage.cache_creation?.ephemeral_5m_input_tokens
+            ?? Math.max(0, count(usage.cache_creation_input_tokens) - count(usage.cache_creation?.ephemeral_1h_input_tokens))),
+          cacheWrite1h: count(usage.cacheWrite1h ?? usage.cache_creation?.ephemeral_1h_input_tokens),
         } : undefined,
       };
     }
@@ -146,11 +149,87 @@ async function http(method: string, url: string, body?: unknown): Promise<any> {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
   });
   const text = await res.text();
   if (!res.ok) throw new Error(text || `${res.status} ${res.statusText}`);
   if (!text) return undefined;
   try { return JSON.parse(text); } catch { return undefined; }
+}
+
+interface PollStore<T> {
+  getSnapshot: () => T | null;
+  subscribe: (listener: () => void) => () => void;
+  refresh: () => Promise<void>;
+}
+
+export interface EventCursor { since: string; offset: string }
+
+export async function listEvents(cursor: EventCursor, filters: Record<string, string> = {}, signal?: AbortSignal): Promise<{ events: HookEvent[]; cursor: EventCursor }> {
+  const query = new URLSearchParams({ ...filters, ...cursor, limit: '2000' });
+  const response = await fetch(`api/events?${query}`, { signal });
+  if (!response.ok) throw new Error(`History: ${response.status}`);
+  const events: HookEvent[] = await response.json();
+  return {
+    events,
+    cursor: events.length ? { since: events.at(-1)!.ts, offset: response.headers.get('x-events-offset') ?? '0' } : cursor,
+  };
+}
+
+const pollStores = new Map<string, PollStore<unknown>>();
+
+/** A single visibility-aware request loop per route, shared by all hook consumers. */
+export function sharedPollStore<T>(url: string, everyMs: number, load?: () => Promise<T>): PollStore<T> {
+  const key = url.replace(/^\//, '');
+  const cached = pollStores.get(key);
+  if (cached) return cached as PollStore<T>;
+  const interval = key === 'api/sessions' ? 5000 : key === 'api/titles' ? 30_000 : key === 'api/metrics' ? 10_000 : everyMs;
+  let value: T | null = null;
+  let last = 0;
+  let pending: Promise<void> | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+  const schedule = () => {
+    clearTimeout(timer);
+    if (listeners.size && !document.hidden) timer = setTimeout(() => void refresh(), Math.max(0, last + interval - Date.now()));
+  };
+  const refresh = (): Promise<void> => {
+    if (document.hidden) return Promise.resolve();
+    if (pending) return pending;
+    clearTimeout(timer);
+    pending = (load ? load() : http('GET', key) as Promise<T>)
+      .then(next => { value = next; for (const listener of listeners) listener(); })
+      .catch(() => { /* Keep the last successful snapshot. */ })
+      .finally(() => { last = Date.now(); pending = null; schedule(); });
+    return pending;
+  };
+  const visibility = () => {
+    clearTimeout(timer);
+    if (!document.hidden && !pending) {
+      if (Date.now() - last >= interval) void refresh();
+      else schedule();
+    }
+  };
+  const store: PollStore<T> = {
+    getSnapshot: () => value,
+    refresh,
+    subscribe(listener) {
+      listeners.add(listener);
+      if (listeners.size === 1) {
+        document.addEventListener('visibilitychange', visibility);
+        visibility();
+      }
+      return () => {
+        listeners.delete(listener);
+        if (!listeners.size) {
+          clearTimeout(timer);
+          document.removeEventListener('visibilitychange', visibility);
+        }
+      };
+    },
+  };
+  pollStores.set(key, store);
+  return store;
 }
 
 const sid = (id: string) => `api/sessions/${encodeURIComponent(id)}`;

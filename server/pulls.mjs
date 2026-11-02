@@ -2,16 +2,15 @@ import { execFile } from 'node:child_process';
 
 const OWNER = 'joshuahillard';
 const FIELDS = 'repository,number,title,state,isDraft,url,updatedAt';
-let cache = null;
 let repoCache = null;
 const branchCache = new Map();
-const TTL = 60000;
+const TTL = 5 * 60_000;
 
-export function _resetCache() { cache = null; repoCache = null; branchCache.clear(); }
+export function _resetCache() { repoCache = null; branchCache.clear(); }
 
-export function defaultRunner(args) {
+export function defaultRunner(args, { signal } = {}) {
   return new Promise((resolve, reject) => {
-    execFile('gh', args, { timeout: 15000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, stdout) =>
+    execFile('gh', args, { timeout: 5000, signal, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, stdout) =>
       err ? reject(err) : resolve(stdout));
   });
 }
@@ -84,17 +83,29 @@ async function loadBranch(runner, branch) {
 }
 
 export async function getPulls({ branch } = {}, runner = defaultRunner) {
-  try {
-    if (branch) {
-      const hit = branchCache.get(branch);
-      if (hit && Date.now() - hit.at <= TTL) return { pulls: hit.pulls };
-      const pulls = await loadBranch(runner, branch);
-      branchCache.set(branch, { at: Date.now(), pulls });
-      return { pulls };
-    }
-    if (!cache || Date.now() - cache.at > TTL) cache = { at: Date.now(), pulls: await load(runner) };
-    return { pulls: cache.pulls };
-  } catch {
-    return { pulls: [] };
+  const key = branch ?? '';
+  let entry = branchCache.get(key);
+  if (!entry) {
+    entry = { pulls: [], at: 0, pending: null };
+    branchCache.set(key, entry);
   }
+  if (Date.now() - entry.at <= TTL) return { pulls: entry.pulls };
+  if (!entry.pending) {
+    const controller = new AbortController();
+    const boundedRunner = (args) => {
+      controller.signal.throwIfAborted();
+      return runner(args, { signal: controller.signal });
+    };
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => { controller.abort(); reject(new Error('Pull request refresh timed out')); }, 5000);
+    });
+    entry.pending = Promise.race([branch ? loadBranch(boundedRunner, branch) : load(boundedRunner), timeout])
+      .then(pulls => { entry.pulls = pulls; })
+      .catch(() => { /* Preserve stale pulls when GitHub is unavailable. */ })
+      .finally(() => { clearTimeout(timer); entry.at = Date.now(); entry.pending = null; });
+  }
+  if (entry.at) return { pulls: entry.pulls };
+  await entry.pending;
+  return { pulls: entry.pulls };
 }

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { LiveSessionInfo, SessionEvent, SessionTokens } from './api';
-import { answerPermission, listSessions, listTitles, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession } from './api';
+import { answerPermission, listEvents, listSessions, listTitles, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession, sharedPollStore } from './api';
 import type { HookEvent, Session } from './shared';
 
 export interface SessionHistory {
@@ -14,17 +14,20 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
   const key = session?.key;
   const host = session?.host;
   const id = session?.session_id;
+  const started = session?.started;
   useEffect(() => {
     setHistory({ tools: new Map(), texts: new Map() });
     if (!id || new URLSearchParams(location.search).get('mock') === '1') return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let since = '';
+    let cursor = { since: started ? new Date(Date.parse(started) - 1).toISOString() : '', offset: '0' };
+    let pending = false;
     const load = async () => {
+      if (document.hidden || pending) return;
+      pending = true;
+      let full = false;
       try {
-        const response = await fetch(`api/events?since=${encodeURIComponent(since)}&limit=100000`, { signal: controller.signal });
-        if (!response.ok) throw new Error(`History: ${response.status}`);
-        const events: HookEvent[] = await response.json();
+        const { events, cursor: next } = await listEvents(cursor, { session_id: id, host: host ?? '', agent_id: '' }, controller.signal);
         if (controller.signal.aborted) return;
         const relevant = events.filter(e => e.host === host && e.session_id === id && !e.agent_id);
         setHistory(previous => {
@@ -38,16 +41,20 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
           }
           return { firstAsk, tools, texts };
         });
-        if (events.length) since = events.at(-1)!.ts;
+        cursor = next;
+        full = events.length === 2000;
       } catch {
         // Keep the available trail while history is unavailable; retry on the next poll.
       } finally {
-        if (live && !controller.signal.aborted) timer = setTimeout(load, 5000);
+        pending = false;
+        if ((live || full) && !controller.signal.aborted) timer = setTimeout(load, full ? 0 : 10_000);
       }
     };
+    const visibility = () => { clearTimeout(timer); if (!document.hidden) void load(); };
+    document.addEventListener('visibilitychange', visibility);
     void load();
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [key, host, id, live]);
+    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
+  }, [key, host, id, started, live]);
   return history;
 }
 
@@ -350,33 +357,17 @@ export function useSession(id: string | null): SessionHandle {
   return { ...snap, send, answer, stop, unqueue };
 }
 
-/** Polls GET /api/sessions every 5 s (and on refresh()). Keeps the last list on failure. */
+const liveSessionsStore = sharedPollStore('api/sessions', 5000, listSessions);
+const titlesStore = sharedPollStore('api/titles', 30_000, listTitles);
+const NO_SESSIONS: LiveSessionInfo[] = [];
+const NO_TITLES: Record<string, string> = {};
+
+/** All consumers share one five-second session poll. */
 export function useLiveSessions(): { sessions: LiveSessionInfo[]; refresh: () => void } {
-  const [sessions, setSessions] = useState<LiveSessionInfo[]>([]);
-  const alive = useRef(true);
-  const request = useRef(0);
-  const refresh = useCallback(() => {
-    const current = ++request.current;
-    listSessions().then((l) => { if (alive.current && current === request.current) setSessions(l); }, () => {});
-  }, []);
-  useEffect(() => {
-    alive.current = true;
-    refresh();
-    const t = setInterval(refresh, 5000);
-    return () => { alive.current = false; request.current++; clearInterval(t); };
-  }, [refresh]);
-  return { sessions, refresh };
+  const sessions = useSyncExternalStore(liveSessionsStore.subscribe, liveSessionsStore.getSnapshot);
+  return { sessions: sessions ?? NO_SESSIONS, refresh: liveSessionsStore.refresh };
 }
 
-let titleCache: Record<string, string> = {};
 export function useTitles(): Record<string, string> {
-  const [titles, setTitles] = useState(titleCache);
-  useEffect(() => {
-    let alive = true;
-    const load = () => listTitles().then((t) => { titleCache = t; if (alive) setTitles(t); }, () => {});
-    load();
-    const id = setInterval(load, 10000);
-    return () => { alive = false; clearInterval(id); };
-  }, []);
-  return titles;
+  return useSyncExternalStore(titlesStore.subscribe, titlesStore.getSnapshot) ?? NO_TITLES;
 }

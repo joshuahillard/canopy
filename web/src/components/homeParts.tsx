@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { Activity, GitPullRequest } from 'lucide-react';
-import type { SessionStatus } from '../../../shared/types';
+import type { SessionStatus, Tokens } from '../../../shared/types';
+import { sharedPollStore } from '../api';
 
 export interface Metrics {
   agentsWorking: number; waitingOnYou: number;
-  tokensToday: { byModel: Record<string, number>; total: number };
+  tokensToday: { byModel: Record<string, number>; total: number; tokensByModel: Record<string, Tokens>; excludesCacheReads: boolean };
   costToday: number; chatsFinished: number; chatsFailed: number; medianFirstReplyMs: number;
   activity: { t: number; byHost: Record<string, number> }[];
   changes: { text: string; value?: number }[];
@@ -17,23 +18,13 @@ export interface Pull {
 
 /** Polls a JSON route; keeps the last good value on any failure (404, 503, network). */
 export function usePoll<T>(url: string, everyMs: number, expect?: string[]): T | null {
-  const [data, setData] = useState<T | null>(null);
-  useEffect(() => {
-    let alive = true;
-    const run = async () => {
-      try {
-        const r = await fetch(url);
-        if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) return;
-        const j = (await r.json()) as T;
-        if (!j || typeof j !== 'object' || (expect && !expect.every((k) => k in j))) return;
-        if (alive) setData(j);
-      } catch { /* keep last value */ }
-    };
-    run();
-    const id = setInterval(run, everyMs);
-    return () => { alive = false; clearInterval(id); };
-  }, [url, everyMs, expect]);
-  return data;
+  const store = sharedPollStore<T>(url, everyMs);
+  const data = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  return data && typeof data === 'object' && (!expect || expect.every(key => key in data)) ? data : null;
+}
+
+export function useMetrics(): Metrics | null {
+  return usePoll<Metrics>('api/metrics', 10_000);
 }
 
 /** Eases between values over ~600 ms with an ease-out curve; jumps when reduced motion is on. */

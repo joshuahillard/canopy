@@ -4,7 +4,8 @@ import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
 import { leafIn, leafSpring, leafStagger } from './ui/motion';
 import { HostActivityChart, type HomeBucket } from './Charts';
-import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, useAnimatedNumber, usePoll, type Metrics, type Pull } from './components/homeParts';
+import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, useAnimatedNumber, useMetrics, usePoll, type Metrics, type Pull } from './components/homeParts';
+import { estimatedCost, ESTIMATED_COST_BASIS, isWorking, TOKEN_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
 import { mergeLive } from './Sidebar';
 import { useLiveSessions, useTitles } from './useSession';
@@ -13,7 +14,6 @@ import { DashboardWidget } from './dashboard/DashboardWidget';
 import { useDashboardLayout } from './dashboard/useDashboardLayout';
 import type { Days7Metric, HomeRangeMetrics, IndicatorTileId, WidgetId } from './dashboard/types';
 
-const M_KEYS = ['agentsWorking', 'waitingOnYou', 'tokensToday', 'costToday'];
 const P_KEYS = ['pulls'];
 const HOSTS = ['MAIN-PC', 'STREAM-PC'] as const;
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
@@ -59,15 +59,15 @@ function situation(m: Metrics | null, hosts: string[]): string {
   return `${first} ${second}`;
 }
 
-function Tile({ value, label, context, tone, extra, ariaValue }: {
-  value: string; label: string; context: string; tone?: 'waiting'; extra?: ReactNode; ariaValue: string;
+function Tile({ value, label, context, tone, extra, ariaValue, title }: {
+  value: string; label: string; context: string; tone?: 'waiting'; extra?: ReactNode; ariaValue: string; title?: string;
 }) {
   const reduce = useReducedMotion();
   const v = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 } } : leafIn;
   const color = tone === 'waiting' ? 'var(--waiting)' : undefined;
   return (
-    <motion.div variants={v} className="hm-tile" role="group" aria-label={`${label}: ${ariaValue}`}>
-      <p className="hm-label">{label}</p>
+    <motion.div variants={v} className="hm-tile" role="group" title={title} aria-label={`${label}: ${ariaValue}`}>
+      <p className="hm-label" style={{ whiteSpace: 'normal' }}>{label}</p>
       <div className="hm-num" style={{ color }}>{value}</div>
       {extra}
       <p className="hm-context" style={{ color }}>{context}</p>
@@ -93,15 +93,15 @@ export function Home(props: HomeProps) {
   const { state, now, rangeMetrics, onOpen } = props;
   const reduce = useReducedMotion();
   const dash = useDashboardLayout();
-  const m = usePoll<Metrics>('/api/metrics', 5000, M_KEYS);
-  const pr = usePoll<{ pulls: Pull[] }>('/api/pulls', 60000, P_KEYS);
+  const m = useMetrics();
+  const pr = usePoll<{ pulls: Pull[] }>('/api/pulls', 300_000, P_KEYS);
   const { sessions: lives } = useLiveSessions();
   const titles = useTitles();
 
   const working = useAnimatedNumber(m ? m.agentsWorking : null);
   const waiting = useAnimatedNumber(m ? m.waitingOnYou : null);
   const tokens = useAnimatedNumber(m ? m.tokensToday.total : null);
-  const cost = useAnimatedNumber(m ? m.costToday : null);
+  const cost = useAnimatedNumber(m ? estimatedCost(null, null, m.tokensToday.tokensByModel) : null);
   const done = useAnimatedNumber(m ? m.chatsFinished : null);
   const reply = useAnimatedNumber(m && m.medianFirstReplyMs > 0 ? m.medianFirstReplyMs : null);
 
@@ -113,7 +113,8 @@ export function Home(props: HomeProps) {
   const agentTrend = !act || act.length === 0 ? 'No data yet' : last > prev * 1.2 ? 'Busier than last hour' : last < prev * 0.8 ? 'Quieter than last hour' : 'Steady this hour';
 
   const workingHosts = useMemo(
-    () => HOSTS.filter((h) => Object.values(state.sessions).some((s) => s.status === 'working' && s.host === h)), [state.sessions]);
+    () => HOSTS.filter((h) => Object.values(state.sessions).some((s) => s.host === h
+      && [s, ...Object.values(s.subagents)].some(w => isWorking(w, now)))), [state.sessions, now]);
   const recent = useMemo(
     () => mergeLive(state, lives, titles).filter((r) => !r.empty && !r.archived).slice(0, 5), [state, lives, titles]);
 
@@ -171,8 +172,8 @@ export function Home(props: HomeProps) {
         const r = tileRange('costToday');
         const n = r === 'days7' ? numFromDays7(rangeMetrics?.costToday?.days7) : cost;
         return wrap(
-          <Tile value={n == null ? DASH : fmtCost(n)} label="Cost today" ariaValue={n != null ? fmtCost(n) : 'no data'}
-            context={r === 'days7' ? 'Last 7 days' : m ? 'Estimated from tokens' : 'No data yet'} />,
+          <Tile value={n == null ? DASH : fmtCost(n)} label="Estimated cost" title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
+            context={r === 'days7' ? 'Last 7 days' : m ? 'Today, includes cache reads' : 'No data yet'} />,
         );
       }
       case 'tokensToday': {
@@ -182,7 +183,7 @@ export function Home(props: HomeProps) {
         const byModel = r === 'days7' ? tok7?.byModel : m?.tokensToday.byModel;
         const count = byModel ? Object.keys(byModel).length : 0;
         return wrap(
-          <Tile value={val == null ? DASH : fmtTokens(val)} label="Tokens today" ariaValue={val != null ? fmtTokens(val) : 'no data'}
+          <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens ${r === 'days7' ? 'last 7 days' : 'today'} (${TOKEN_BASIS})`} ariaValue={val != null ? fmtTokens(val) : 'no data'}
             context={r === 'days7' ? 'Last 7 days' : m ? `Across ${count} model${count === 1 ? '' : 's'}` : 'No data yet'}
             extra={byModel ? <TokenBar byModel={byModel} /> : undefined} />,
         );
@@ -190,7 +191,7 @@ export function Home(props: HomeProps) {
       case 'stats':
         return wrap(
           <div className="hm-stats" role="group" aria-label="Chats finished and first reply">
-            <span><b>{int(done)}</b> chats finished</span>
+            <span><b>{int(done)}</b> chat{Math.round(done ?? 0) === 1 ? '' : 's'} finished</span>
             <span style={{ color: failed > 0 ? 'var(--waiting)' : undefined }}><b style={{ color: 'inherit' }}>{m ? failed : DASH}</b> failed</span>
             <span><b>{reply == null ? DASH : fmtSecs(reply)}</b> median first reply</span>
             <span><b>{online.length}</b> PC{online.length === 1 ? '' : 's'} active</span>
@@ -200,8 +201,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Section id="hm-act" title="Activity, last 2 hours" meta={
             <span className="hm-legend">
-              <span><i className="hm-dot" style={{ background: 'var(--main)' }} />MAIN-PC</span>
-              <span><i className="hm-dot" style={{ background: 'var(--stream)' }} />STREAM-PC</span>
+              {HOSTS.map(host => <span key={host}><i className="hm-dot" style={{ background: host === 'MAIN-PC' ? 'var(--main)' : 'var(--stream)' }} />{host}{data.some(b => b[host] > 0) ? '' : ': No activity'}</span>)}
             </span>
           }>
             {data.length ? <HostActivityChart data={data} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>No activity yet</p>}

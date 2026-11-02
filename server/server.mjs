@@ -2,6 +2,7 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
 import { emptyState, reduce, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { acceptWebSocket } from "./ws.mjs";
@@ -69,21 +70,50 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
   const wsClients = new Set();
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv });
   let writeChain = Promise.resolve();
+  let stateMemo = null;
+  let eventIndex = null;
+  let eventVersion = 0;
+  let queryVersion = 0;
+  const eventQueries = new Map();
+  let metricsMemo = null;
+  let metricsPending = null;
 
-  const send = (res, type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+  const pack = (value) => ({ text: JSON.stringify(value), gzip: null });
+  const stateBody = () => {
+    if (stateMemo?.state !== state) stateMemo = { state, body: pack(state), version: ++queryVersion };
+    return stateMemo;
+  };
+  const cachedJson = (req, res, body, etag, headers = {}) => {
+    const common = { "content-type": "application/json", "cache-control": "private, no-cache", vary: "Accept-Encoding", etag, ...headers };
+    if (req.headers["if-none-match"] === etag) { res.writeHead(304, common); return res.end(); }
+    if (/\bgzip\b/.test(req.headers["accept-encoding"] ?? "")) {
+      body.gzip ??= gzipSync(body.text);
+      res.writeHead(200, { ...common, "content-encoding": "gzip", "content-length": body.gzip.length });
+      return res.end(body.gzip);
+    }
+    res.writeHead(200, common);
+    res.end(body.text);
+  };
+
+  const send = (res, type, data) => res.write(`event: ${type}\ndata: ${type === "state" && data === state ? stateBody().body.text : JSON.stringify(data)}\n\n`);
   const json = (res, code, obj, headers) => {
     res.writeHead(code, { "content-type": "application/json", ...headers });
     res.end(JSON.stringify(obj));
   };
 
-  function listEvents(since, limit) {
-    const files = fs.readdirSync(dataDir).filter((f) => f.endsWith(".jsonl")).sort();
+  function listEvents({ since, limit, host, sessionId, agentId, offset }) {
+    eventIndex ??= fs.readdirSync(dataDir).filter(f => f.endsWith(".jsonl")).sort()
+      .flatMap(file => readLines(path.join(dataDir, file))).sort((a, b) => a.ts.localeCompare(b.ts));
+    let skipped = 0;
     const out = [];
-    for (let i = files.length - 1; i >= 0 && out.length < limit; i--) {
-      const evs = readLines(path.join(dataDir, files[i])).filter((e) => !since || e.ts > since);
-      out.unshift(...evs);
+    for (const event of eventIndex) {
+      if (host && event.host !== host || sessionId && event.session_id !== sessionId) continue;
+      if (agentId !== null && (event.agent_id ?? "") !== agentId) continue;
+      if (since && (event.ts < since || event.ts === since && (offset === null || skipped++ < offset))) continue;
+      out.push(event);
+      if (since && out.length === limit) break;
     }
-    return out.slice(-limit);
+    return since ? out : out.slice(-limit);
   }
 
   function serveStatic(res, pathname) {
@@ -202,6 +232,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
         writeChain = writeChain.then(() => fs.promises.appendFile(dayFile(dataDir), line)).catch(() => {});
         if (new Date().toDateString() !== todayKey) { todayKey = new Date().toDateString(); today = []; }
         today.push(ev);
+        if (eventIndex) eventIndex.push(ev);
+        eventVersion++;
+        eventQueries.clear();
         state = reduce(state, ev);
         if (event === "UserPromptSubmit") titler?.scan(state);
         for (const c of clients) send(c, "event", ev);
@@ -227,14 +260,23 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
     if (pathname === "/api/models") return json(res, 200, MODELS);
-    if (pathname === "/api/state") return json(res, 200, state);
+    if (pathname === "/api/state") {
+      const memo = stateBody();
+      return cachedJson(req, res, memo.body, `"state-${memo.version}"`);
+    }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
     if (pathname === "/api/metrics" || pathname === "/api/pulls") {
       try {
         if (pathname === "/api/metrics") {
-          const { computeMetrics } = await loadModule("./metrics.mjs");
-          return json(res, 200, computeMetrics(state, sessions.list(), Date.now()));
+          if (!metricsMemo || Date.now() - metricsMemo.at >= 10_000) {
+            metricsPending ??= (async () => {
+              const { computeMetrics } = await loadModule("./metrics.mjs");
+              metricsMemo = { at: Date.now(), body: pack(computeMetrics(state, sessions.list(), Date.now())), version: ++queryVersion };
+            })().finally(() => { metricsPending = null; });
+            await metricsPending;
+          }
+          return cachedJson(req, res, metricsMemo.body, `"metrics-${metricsMemo.version}"`);
         }
         const { getPulls } = await loadModule("./pulls.mjs");
         return json(res, 200, await getPulls({ branch: url.searchParams.get("branch") ?? undefined }));
@@ -246,8 +288,24 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       return json(res, 200, { ok: true, sessions: Object.keys(state.sessions).length, uptime: Math.round((Date.now() - started) / 1000) });
     }
     if (pathname === "/api/events") {
-      const limit = Math.max(1, parseInt(url.searchParams.get("limit") ?? "500", 10) || 500);
-      return json(res, 200, listEvents(url.searchParams.get("since"), limit));
+      const limit = Math.min(2000, Math.max(1, parseInt(url.searchParams.get("limit") ?? "500", 10) || 500));
+      const query = {
+        limit, since: url.searchParams.get("since"), host: url.searchParams.get("host"), sessionId: url.searchParams.get("session_id"), agentId: url.searchParams.get("agent_id"),
+        offset: url.searchParams.has("offset") ? Math.max(0, parseInt(url.searchParams.get("offset"), 10) || 0) : null,
+      };
+      const key = JSON.stringify(query);
+      let memo = eventQueries.get(key);
+      if (!memo) {
+        // An initial index must include hooks already accepted but not yet flushed.
+        if (!eventIndex) await writeChain;
+        const rows = listEvents(query);
+        const last = rows.at(-1)?.ts;
+        const offset = rows.filter(row => row.ts === last).length + (last === query.since ? query.offset ?? 0 : 0);
+        memo = { body: pack(rows), offset, version: `${eventVersion}-${++queryVersion}` };
+        if (eventQueries.size >= 64) eventQueries.delete(eventQueries.keys().next().value);
+        eventQueries.set(key, memo);
+      }
+      return cachedJson(req, res, memo.body, `"events-${memo.version}"`, { "x-events-offset": String(memo.offset) });
     }
     if (pathname === "/api/version") {
       const mtime = (f) => { try { return fs.statSync(path.join(distDir, f)).mtimeMs; } catch { return 0; } };
@@ -274,10 +332,13 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       return json(res, 200, { from, to: to + 60000, minutes });
     }
     if (pathname === "/api/stream") {
-      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
-      send(res, "state", state);
-      clients.add(res);
-      req.on("close", () => clients.delete(res));
+      const compress = /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
+      res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", vary: "Accept-Encoding", ...(compress ? { "content-encoding": "gzip" } : {}) });
+      const stream = compress ? createGzip({ flush: zlibConstants.Z_SYNC_FLUSH }) : res;
+      if (compress) stream.pipe(res);
+      send(stream, "state", state);
+      clients.add(stream);
+      req.on("close", () => { clients.delete(stream); if (compress) stream.destroy(); });
       return;
     }
     serveStatic(res, pathname);

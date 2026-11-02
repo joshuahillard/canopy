@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import mockEvents from './mock/events.json';
 import { emptyState, markStale, reduce } from './shared';
 import type { HookEvent, State } from './shared';
+import { listEvents } from './api';
 
 type Event = HookEvent;
 
@@ -11,6 +12,11 @@ const MOCK_RATE = 4;
 const LIVE_SLACK_MS = 1000;
 
 const stamp = (e: HookEvent) => Date.parse((e as { ts?: string }).ts ?? '') || 0;
+
+function mergeEvents(history: HookEvent[], arriving: HookEvent[]): HookEvent[] {
+  const seen = new Set(history.map(e => JSON.stringify(e)));
+  return [...history, ...arriving.filter(e => !seen.has(JSON.stringify(e)))].sort((a, b) => stamp(a) - stamp(b));
+}
 
 // Prefix reductions cached every STEP events so dragging reduces at most STEP events.
 class Replay {
@@ -70,10 +76,34 @@ export function useLive() {
   const [loaded, setLoaded] = useState(0);
   const replay = useRef<Replay | null>(null);
   const loading = useRef<Promise<void> | null>(null);
+  const cursor = useRef({ since: new Date(midnight() - 1).toISOString(), offset: '0' });
+  const arriving = useRef<HookEvent[]>([]);
   const [evVer, setEvVer] = useState(0);
   const [mockCount, setMockCount] = useState(0);
   const mockShown = useRef(0);
   const [mockEnd, setMockEnd] = useState(() => stamp((mockEvents as HookEvent[])[0]));
+
+  const loadEvents = useCallback((): Promise<void> => {
+    if (MOCK || document.hidden) return Promise.resolve();
+    if (loading.current) return loading.current;
+    arriving.current = [];
+    loading.current = (async () => {
+      const events: HookEvent[] = [];
+      let next = cursor.current;
+      while (!document.hidden) {
+        const page = await listEvents(next);
+        events.push(...page.events);
+        next = page.cursor;
+        if (page.events.length < 2000) break;
+      }
+      replay.current = new Replay(mergeEvents(replay.current?.events ?? [], mergeEvents(events, arriving.current)));
+      cursor.current = next;
+      setLoaded(n => n + 1);
+    })()
+      .catch(() => {})
+      .finally(() => { loading.current = null; arriving.current = []; });
+    return loading.current;
+  }, []);
 
   useEffect(() => {
     if (MOCK) {
@@ -89,7 +119,7 @@ export function useLive() {
       return () => clearInterval(id);
     }
 
-    const tick = setInterval(() => setNow(Date.now()), 10000);
+    const tick = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 10000);
     let es: EventSource | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let delay = 1000;
@@ -98,9 +128,13 @@ export function useLive() {
     const connect = () => {
       es = new EventSource('api/stream');
       es.onopen = () => { delay = 1000; setConnected(true); };
-      es.addEventListener('state', (e) => setLiveState(JSON.parse((e as MessageEvent).data)));
+      es.addEventListener('state', (e) => {
+        setLiveState(JSON.parse((e as MessageEvent).data));
+        void loadEvents();
+      });
       es.addEventListener('event', (e) => {
         const ev = JSON.parse((e as MessageEvent).data) as HookEvent;
+        if (loading.current) arriving.current.push(ev);
         if (replay.current) { replay.current.add(ev); setEvVer((n) => n + 1); }
         setLiveState((s) => reduce(s, ev));
         setNow(Date.now());
@@ -113,25 +147,11 @@ export function useLive() {
       };
     };
 
-    fetch('api/state').then((r) => r.json()).then(setLiveState).catch(() => {});
+    const visibility = () => { if (!document.hidden) void loadEvents(); };
+    document.addEventListener('visibilitychange', visibility);
     connect();
-    return () => { dead = true; clearInterval(tick); clearTimeout(timer); es?.close(); };
-  }, []);
-
-  const loadEvents = useCallback((): Promise<void> => {
-    if (MOCK || replay.current) return Promise.resolve();
-    if (loading.current) return loading.current;
-    loading.current = fetch('api/events?limit=20000')
-      .then((r) => r.json())
-      .then((evs: HookEvent[]) => {
-        const from = midnight();
-        replay.current = new Replay(evs.filter((e) => stamp(e) >= from));
-        setLoaded((n) => n + 1);
-      })
-      .catch(() => {})
-      .finally(() => { loading.current = null; });
-    return loading.current;
-  }, []);
+    return () => { dead = true; clearInterval(tick); clearTimeout(timer); es?.close(); document.removeEventListener('visibilitychange', visibility); };
+  }, [loadEvents]);
 
   const events = useMemo<Event[] | null>(
     () => (MOCK ? (mockEvents as Event[]).slice(0, mockCount) : replay.current ? (replay.current.events as Event[]).slice() : null),
@@ -152,7 +172,7 @@ export function useLive() {
 
   const setT = useCallback((t: number) => {
     if (t >= range[1] - LIVE_SLACK_MS) { setScrubT(null); return; }
-    void loadEvents();
+    if (!replay.current) void loadEvents();
     setScrubT(Math.max(range[0], t));
   }, [range, loadEvents]);
 
