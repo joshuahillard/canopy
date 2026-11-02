@@ -6,7 +6,6 @@ import { Button, GlassOverlay } from '../ui';
 import { Markdown, markdownStyles } from '../markdown';
 import { firstLine, isNewer, nextAppUpdate, parsePending, resolvePending } from './logic';
 import type { AppUpdateState } from './logic';
-import './updates.css';
 
 declare global {
   interface Window { __CANOPY_SHELL__?: { version: string } }
@@ -140,11 +139,11 @@ function NotesDialog({ version, onClose }: { version: string; onClose: () => voi
   useEffect(() => {
     let live = true;
     fetch(`api/shell-update/notes/${encodeURIComponent(version)}`).then(r => (r.ok ? r.json() : null))
-      .then(n => { if (live) setNotes(n && typeof n.markdown === 'string' ? n : 'missing'); })
+      .then(n => { if (live) setNotes(n && typeof n.markdown === 'string' && n.markdown.trim() ? n : 'missing'); })
       .catch(() => { if (live) setNotes('missing'); });
     return () => { live = false; };
   }, [version]);
-  const date = notes && notes !== 'missing' && notes.date ? ` · ${new Date(notes.date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}` : '';
+  const date = notes && notes !== 'missing' && notes.date ? ` · ${new Date(`${notes.date}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}` : '';
   return (
     <GlassOverlay open onClose={onClose} labelledBy="up-notes-title" className="up-dialog">
       <style>{markdownStyles}</style>

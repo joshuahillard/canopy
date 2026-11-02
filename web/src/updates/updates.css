@@ -1,4 +1,4 @@
-.up-stack { position: fixed; top: 12px; right: 12px; z-index: 60; width: min(340px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.up-stack { position: fixed; top: 12px; right: 12px; z-index: 50; /* under dialogs (scrim 55), so a bubble never covers a dialog button */ width: min(340px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .up-stack > * { pointer-events: auto; }
 .up-card { position: relative; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); color: var(--text); box-shadow: var(--overlay-shadow); overflow: hidden; font-size: 13px; }
 .up-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }

@@ -7,6 +7,7 @@
 @import "./src/ui/shell.css";
 @import "./src/ui/shimmer.css";
 @import "./src/settings/settings.css";
+@import "./src/updates/updates.css";
 /* board lane */
 @import "./src/board/board.css";
 @import "./src/vault/vault.css";
