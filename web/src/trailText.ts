@@ -34,23 +34,47 @@ export function completeTrail(trail: Trail[], events: HookEvent[], texts: Map<st
   return fullTrailText([...saved, ...latest].sort((a, b) => a.ts.localeCompare(b.ts)), texts);
 }
 
-/** Prefer the longest saved copy of each reply and remove its duplicate Stop entry. */
+/** Prefer the longest saved copy of each reply and remove its duplicate Stop entry.
+ * The Stop hook can be stamped before the tailer's copy of the same reply, so match within the whole turn.
+ * The tailer can also lag a turn or more; a Stop entry that found no copy in its own turn takes the first later copy. */
 export function fullTrailText<T extends TrailText>(trail: T[], full: Map<string, string>): T[] {
   const expanded = trail.map(t => t.kind === 'say' ? { ...t, text: full.get(t.ts) ?? t.text } : { ...t });
-  let said: T[] = [];
-  return expanded.flatMap(t => {
-    if (t.kind === 'ask') said = [];
-    if (t.kind === 'say') { said.push(t); return [t]; }
-    if (t.kind !== 'message') return [t];
-    const text = t.text.trim();
-    const duplicate = said.find(s => text && s.text.trim() && (s.text.trim().startsWith(text) || text.startsWith(s.text.trim())));
-    if (!duplicate) return [t];
-    if (text.length > duplicate.text.trim().length) {
-      duplicate.text = t.text;
-      duplicate.captureLimited = false;
+  const same = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+  const keepLonger = (keep: T, copy: T) => {
+    if (copy.text.trim().length <= keep.text.trim().length) return;
+    keep.text = copy.text;
+    keep.captureLimited = false;
+  };
+  const drop = new Set<T>();
+  let unmatched: T[] = [];
+  let turn: T[] = [];
+  const settle = () => {
+    const said: T[] = [];
+    for (const t of turn) {
+      const text = t.text.trim();
+      if (t.kind !== 'say' || !text) continue;
+      const stop = unmatched.find(m => same(m.text.trim(), text));
+      if (!stop) { said.push(t); continue; }
+      keepLonger(stop, t);
+      unmatched = unmatched.filter(m => m !== stop);
+      drop.add(t);
     }
-    return [];
-  });
+    for (const t of turn) {
+      const text = t.text.trim();
+      if (t.kind !== 'message' || !text) continue;
+      const copy = said.find(s => same(s.text.trim(), text));
+      if (!copy) { unmatched.push(t); continue; }
+      keepLonger(copy, t);
+      drop.add(t);
+    }
+    turn = [];
+  };
+  for (const t of expanded) {
+    if (t.kind === 'ask') settle();
+    turn.push(t);
+  }
+  settle();
+  return expanded.filter(t => !drop.has(t));
 }
 
 /** Label an Agent dispatch with the first readable description; never a raw tool id. Falls back to the prompt's first line. */

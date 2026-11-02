@@ -87,3 +87,28 @@ test('dispatch label never shows a raw tool id', () => {
   assert.equal(dispatchTask(['', 'Fix the header'], 'ignored'), 'Fix the header');
   assert.equal(dispatchTask(['toolu_01Tp', 'Agent'], 'Reason: speed\nAudit the sidebar'), 'Audit the sidebar');
 });
+
+test('a Stop message stamped before the tailer copy of the same reply shows once', () => {
+  const trail = [
+    { ts: 't1', kind: 'ask', text: 'can you remove the watermark?' },
+    { ts: 't2', kind: 'message', text: 'I changed the setting.' },
+    { ts: 't3', kind: 'say', text: 'I changed the setting.' },
+    { ts: 't4', kind: 'ask', text: 'next' },
+    { ts: 't5', kind: 'message', text: 'I changed the setting.' },
+  ];
+  const out = fullTrailText(trail, new Map());
+  assert.deepEqual(out.map(t => `${t.ts}:${t.kind}`), ['t1:ask', 't3:say', 't4:ask', 't5:message']);
+});
+
+test('a tailer copy that lands turns after its Stop entry shows once, at the Stop entry', () => {
+  const trail = [
+    { ts: 't1', kind: 'ask', text: '<task-notification>a</task-notification>' },
+    { ts: 't2', kind: 'message', text: 'The server is up but slow.' },
+    { ts: 't3', kind: 'ask', text: '<task-notification>b</task-notification>' },
+    { ts: 't4', kind: 'message', text: '3 of 12 reported.' },
+    { ts: 't5', kind: 'say', text: 'The server stopped answering. Checking.' },
+    { ts: 't6', kind: 'say', text: 'The server is up but slow.' },
+    { ts: 't7', kind: 'say', text: '3 of 12 reported.' },
+  ];
+  assert.deepEqual(fullTrailText(trail, new Map()).map(t => t.ts), ['t1', 't2', 't3', 't5', 't7']);
+});
