@@ -96,21 +96,22 @@ details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1)
 .aw-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .aw-frame > .aw-app { flex: 1 1 auto; min-height: 0; }
 
-/* Desktop window bar: only mounted inside the Tauri app. Same color as the app chrome (sidebar), controls at the top right. */
-:root { --aw-titlebar-h: 0px; }
-html.has-titlebar { --aw-titlebar-h: 36px; }
-.aw-desktop { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.aw-desktop > .aw-frame { flex: 1 1 auto; height: auto; min-height: 0; }
-.aw-titlebar { position: relative; z-index: 100; flex: 0 0 var(--aw-titlebar-h); height: var(--aw-titlebar-h); display: flex; align-items: center; justify-content: space-between; box-sizing: border-box; padding-left: 12px; background: var(--bg); border-bottom: 1px solid var(--border); user-select: none; -webkit-user-select: none; }
-.aw-titlebar.is-mac { padding-left: 80px; }
-.aw-tb-title { font-size: 12px; color: var(--text-3); letter-spacing: 0.02em; }
-.aw-tb-controls { display: flex; align-items: stretch; height: 100%; }
+/* Desktop window controls: no strip of their own. They float at the right end of the shared 44px top row (nav head, list head, tab row). */
+:root { --aw-controls-w: 0px; }
+html.has-titlebar:not(.tb-mac) { --aw-controls-w: 138px; }
+.aw-desktop { height: 100%; min-height: 0; }
+.aw-desktop > .aw-frame { height: 100%; min-height: 0; }
+.aw-titlebar { position: fixed; top: 0; right: 0; z-index: 100; display: flex; align-items: stretch; height: var(--aw-shell-head); user-select: none; -webkit-user-select: none; }
 .aw-tb-btn { display: grid; place-items: center; width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-2); cursor: pointer; transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out); }
 .aw-tb-btn:hover { background: var(--hover); color: var(--text); }
 .aw-tb-btn:active { background: var(--raised); }
 .aw-tb-btn.is-close:hover, .aw-tb-btn.is-close:focus-visible { background: #c42b1c; color: #fff; }
 .aw-tb-btn:focus-visible { outline-offset: -2px; }
+/* Tab row and the Canopy panel header leave room for the controls, whichever one sits at the top right. */
+html.has-titlebar .aw-tabbar { padding-right: var(--aw-controls-w); }
+html.has-titlebar .aw-app.has-panel-top .aw-tabbar { padding-right: 0; }
+html.has-titlebar .aw-app.has-panel-top .aw-panel-inner aside.flex > section.flex > div:first-child,
+html.has-titlebar .aw-app.has-panel-top .aw-panel-inner aside.flex > div.flex.h-9 { padding-right: calc(var(--aw-controls-w) + 8px); }
+/* macOS: the traffic lights sit at the left of the nav head. */
+html.tb-mac .aw-nav:not(.is-compact) .aw-nav-head { padding-left: 80px; }
 .aw-list-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.has-titlebar .aw-app.is-panel-overlay .aw-panel,
-html.has-titlebar .aw-list-drawer { top: var(--aw-titlebar-h); }
-html.has-titlebar .aw-drawer-scrim { top: var(--aw-titlebar-h); }

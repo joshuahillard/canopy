@@ -1,4 +1,5 @@
-// Desktop-only window bar. The Tauri window has no native frame, so this draws the drag area and the window controls.
+// Desktop-only window controls. The Tauri window has no native frame: the controls float at the right end of the app's own top row,
+// and blank space in that row drags the window (double-click maximizes).
 import { useEffect, useState } from 'react';
 import { Copy, Minus, Square, X } from 'lucide-react';
 
@@ -7,7 +8,8 @@ const internals = (): Internals | undefined =>
   typeof window === 'undefined' ? undefined : (window as unknown as { __TAURI_INTERNALS__?: Internals }).__TAURI_INTERNALS__;
 
 export const inDesktopApp = () => !!internals();
-const isMac = () => /Mac/i.test(navigator.platform || navigator.userAgent);
+export const isMac = () => /Mac/i.test(navigator.platform || navigator.userAgent);
+const ROW_H = 44;
 const call = (cmd: string) => internals()?.invoke(`plugin:window|${cmd}`, { label: 'main' });
 
 export default function TitleBar() {
@@ -22,19 +24,29 @@ export default function TitleBar() {
     return () => { alive = false; window.removeEventListener('resize', sync); };
   }, [mac]);
   const toggle = () => { void call('toggle_maximize')?.catch(() => {}); };
+  useEffect(() => {
+    // Blank space in the top row (not a control, tab or field) drags the window; a double click there maximizes.
+    const blank = (e: MouseEvent) => {
+      const t = e.target as Element | null;
+      if (!t || e.button !== 0 || e.clientY >= ROW_H) return false;
+      if (!t.closest('.aw-nav-head, .aw-list-head, .aw-tabbar, .aw-panel-inner')) return false;
+      return !t.closest('button, a, input, textarea, select, [role="tab"], [role="button"], [contenteditable="true"], [role="dialog"], .aw-tab-item');
+    };
+    const down = (e: MouseEvent) => { if (e.detail === 1 && blank(e)) void call('start_dragging')?.catch(() => {}); };
+    const dbl = (e: MouseEvent) => { if (blank(e)) toggle(); };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('dblclick', dbl);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('dblclick', dbl); };
+  }, []);
+  if (mac) return null;
   const btn = (label: string, run: () => void, icon: React.ReactNode, cls = '') => (
-    <button type="button" className={`aw-tb-btn ${cls}`} aria-label={label} title={label} onClick={run} data-tauri-drag-region="false">{icon}</button>
+    <button type="button" className={`aw-tb-btn ${cls}`} aria-label={label} title={label} onClick={run}>{icon}</button>
   );
   return (
-    <header className={`aw-titlebar${mac ? ' is-mac' : ''}`} data-tauri-drag-region onDoubleClick={toggle}>
-      <span className="aw-tb-title" data-tauri-drag-region>Canopy</span>
-      {!mac && (
-        <div className="aw-tb-controls" onDoubleClick={(e) => e.stopPropagation()}>
-          {btn('Minimize', () => void call('minimize'), <Minus size={16} aria-hidden />)}
-          {btn(maxed ? 'Restore' : 'Maximize', toggle, maxed ? <Copy size={14} aria-hidden /> : <Square size={13} aria-hidden />)}
-          {btn('Close', () => void call('close'), <X size={16} aria-hidden />, 'is-close')}
-        </div>
-      )}
+    <header className="aw-titlebar">
+      {btn('Minimize', () => void call('minimize'), <Minus size={16} aria-hidden />)}
+      {btn(maxed ? 'Restore' : 'Maximize', toggle, maxed ? <Copy size={14} aria-hidden /> : <Square size={13} aria-hidden />)}
+      {btn('Close', () => void call('close'), <X size={16} aria-hidden />, 'is-close')}
     </header>
   );
 }

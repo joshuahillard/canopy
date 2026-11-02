@@ -40,7 +40,7 @@ import { StatusBar } from './statusbar/StatusBar';
 import { UpdateBubbles } from './updates/UpdateBubbles';
 import { TerminalHost } from './terminal/TerminalHost';
 import { useOldChats } from './qol/oldChats'; // qol lane
-import TitleBar, { inDesktopApp } from './TitleBar';
+import TitleBar, { inDesktopApp, isMac } from './TitleBar';
 
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
@@ -543,6 +543,7 @@ function App() {
     listDrawerOpen ? 'is-list-drawer-open' : '',
     panelOverlay ? 'is-panel-overlay' : '',
     sheetOpen ? 'is-panel-overlay-open' : '',
+    (showPanel && !panelOverlay) || sheetOpen ? 'has-panel-top' : '',
   ].filter(Boolean).join(' ');
 
   if (forceSetup || (machines.loaded && !machines.setupDone && !navigator.webdriver)) {
@@ -650,7 +651,9 @@ function App() {
 
 function Desktop() {
   const desktop = inDesktopApp();
-  useEffect(() => { document.documentElement.classList.toggle('has-titlebar', desktop); }, [desktop]);
+  useEffect(() => { document.documentElement.classList.toggle('has-titlebar', desktop);
+    document.documentElement.classList.toggle('tb-mac', desktop && isMac());
+  }, [desktop]);
   return <div className="aw-desktop">{desktop && <TitleBar />}<App /></div>;
 }
 
