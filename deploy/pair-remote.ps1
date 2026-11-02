@@ -8,7 +8,8 @@ if (-not (Test-Path $header)) {
     & node (Join-Path $PSScriptRoot '..\server\auth.mjs') hook-header | Out-Null
     if (-not (Test-Path $header)) { throw "Missing $header" }
 }
-ssh $Target 'powershell -NoProfile -Command "New-Item -ItemType Directory -Force -Path (Join-Path $env:LOCALAPPDATA ''AgentWatch'') | Out-Null"'
+# Windows PowerShell 5.1 strips inner quotes from native arguments, so this remote command uses none.
+ssh $Target 'mkdir %LOCALAPPDATA%\AgentWatch 2>nul & exit 0'
 if ($LASTEXITCODE) { throw "Could not create the folder on $Target" }
 scp $header "${Target}:AppData/Local/AgentWatch/hook-header"
 if ($LASTEXITCODE) { throw "scp to $Target failed" }
