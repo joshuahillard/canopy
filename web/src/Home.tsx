@@ -130,6 +130,8 @@ function Section({ id, title, meta, children }: { id: string; title: string; met
 
 export function Home(props: HomeProps) {
   const { state, now, onOpen } = props;
+  // Widgets work in whole minutes, so the one-second clock does not recompute every chart.
+  const minute = Math.floor(now / 60_000) * 60_000;
   const dash = useDashboardLayout();
   const usage = useUsage();
   const repos = useRepos();
@@ -239,7 +241,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Tile value={int(waiting)} label="Waiting on you" title="Chats where the agent stopped and needs your reply or approval." tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
             context={statusText ?? (wait > 0 ? 'Needs a reply' : m ? 'Nothing waiting' : 'No data yet')}
-            extra={waitingChats.length > 0 && <div style={{ maxHeight: 112, overflowY: 'auto' }}><RecentChats chats={waitingChats} now={now} onOpen={onOpen} /></div>} />,
+            extra={waitingChats.length > 0 && <div style={{ maxHeight: 112, overflowY: 'auto' }}><RecentChats chats={waitingChats} now={minute} onOpen={onOpen} /></div>} />,
         );
       }
       case 'costToday': {
@@ -296,12 +298,12 @@ export function Home(props: HomeProps) {
           <div>
             <Section id="hm-attention" title="Needs attention">
               <div style={{ height: 160, overflowY: 'auto' }}>{attention.length > 0
-                ? <RecentChats chats={attention} now={now} onOpen={onOpen} />
+                ? <RecentChats chats={attention} now={minute} onOpen={onOpen} />
                 : <p className="hm-empty">{statusText ?? 'No chats need attention'}</p>}</div>
             </Section>
             <Section id="hm-recent" title="Recent chats">
               <div style={{ height: tall ? 520 : 260, overflowY: 'auto' }}>{recent.length
-                ? <RecentChats chats={recent} now={now} onOpen={onOpen} />
+                ? <RecentChats chats={recent} now={minute} onOpen={onOpen} />
                 : <p className="hm-empty">{statusText ?? 'No chats yet'}</p>}</div>
             </Section>
           </div>,
@@ -313,31 +315,31 @@ export function Home(props: HomeProps) {
           </Section>,
         );
       case 'liveStrip':
-        return wrap(<LiveStripWidget activity={act} now={now} />);
+        return wrap(<LiveStripWidget activity={act} now={minute} />);
       case 'usageGraph':
-        return wrap(<UsageGraphWidget usage={usage} now={now} resolve={resolveChat} onOpen={onOpen} />);
+        return wrap(<UsageGraphWidget usage={usage} now={minute} resolve={resolveChat} onOpen={onOpen} />);
       case 'repoGraphs':
-        return wrap(<RepoGraphsWidget repos={repos} now={now} tall={tall} />);
+        return wrap(<RepoGraphsWidget repos={repos} now={minute} tall={tall} />);
       case 'costByDay':
-        return wrap(<CostByDayWidget usage={usage} now={now} range={rangeOf(id)} budget={budget} onBudget={setBudget} />);
+        return wrap(<CostByDayWidget usage={usage} now={minute} range={rangeOf(id)} budget={budget} onBudget={setBudget} />);
       case 'models':
-        return wrap(<ModelsWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<ModelsWidget usage={usage} now={minute} range={rangeOf(id)} />);
       case 'agentOutcomes':
-        return wrap(<AgentsWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<AgentsWidget usage={usage} now={minute} range={rangeOf(id)} />);
       case 'folders':
-        return wrap(<FoldersWidget usage={usage} now={now} range={rangeOf(id)} tall={tall} />);
+        return wrap(<FoldersWidget usage={usage} now={minute} range={rangeOf(id)} tall={tall} />);
       case 'month':
-        return wrap(<MonthWidget usage={usage} now={now} budget={budget} />);
+        return wrap(<MonthWidget usage={usage} now={minute} budget={budget} />);
       case 'topChats':
-        return wrap(<TopChatsWidget usage={usage} now={now} range={rangeOf(id)} resolve={resolveChat} onOpen={onOpen} tall={tall} />);
+        return wrap(<TopChatsWidget usage={usage} now={minute} range={rangeOf(id)} resolve={resolveChat} onOpen={onOpen} tall={tall} />);
       case 'hours':
-        return wrap(<HoursWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<HoursWidget usage={usage} now={minute} range={rangeOf(id)} />);
       case 'tools':
-        return wrap(<ToolsWidget usage={usage} now={now} range={rangeOf(id)} tall={tall} />);
+        return wrap(<ToolsWidget usage={usage} now={minute} range={rangeOf(id)} tall={tall} />);
       case 'cache':
-        return wrap(<CacheWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<CacheWidget usage={usage} now={minute} range={rangeOf(id)} />);
       case 'agentTime':
-        return wrap(<AgentTimeWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<AgentTimeWidget usage={usage} now={minute} range={rangeOf(id)} />);
       default:
         return null;
     }
