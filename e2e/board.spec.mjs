@@ -921,3 +921,24 @@ test('the board title, header actions, search field and first list share one lef
     expect(Math.abs(m.head - m.filters), `${width}: header right vs filter row right`).toBeLessThanOrEqual(1);
   }
 });
+
+test('a date token that is not a real day shows as title text with no due chip, and a picked date replaces it', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
+  const before = fileText();
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('- [ ] First card', '- [ ] Renew passport @{2026-13-01}\r\n- [ ] First card'));
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Renew passport' });
+  await expect(card.locator('.bd-card-title')).toHaveText('Renew passport @{2026-13-01}');
+  await expect(card.locator('.bd-due')).toHaveCount(0);
+  await expect(card).not.toContainText('undefined');
+  await card.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /Card details/ });
+  await expect(dialog.getByLabel('Due date')).toHaveValue('');
+  await dialog.getByLabel('Due date').fill('2026-12-01');
+  await expect.poll(() => fileText().includes('- [ ] Renew passport @{2026-12-01}\r\n')).toBe(true);
+  expect(fileText()).not.toContain('2026-13-01');
+  await page.keyboard.press('Escape');
+  await expect(card.locator('.bd-due')).toHaveText('Dec 1');
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
+});

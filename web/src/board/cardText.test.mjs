@@ -126,3 +126,18 @@ test('dueDateLabel shows the year only for a due date outside this year', () => 
   assert.equal(dueDateLabel('2027-01-09', '2026-11-02'), 'Jan 9, 2027');
   assert.equal(dueDateLabel('2025-12-31', '2026-11-02'), 'Dec 31, 2025');
 });
+
+test('a date token that is not a real day is plain text: no due, kept in the title, replaced by a picked date', () => {
+  for (const bad of ['2026-13-01', '2026-02-30', '2026-00-10']) {
+    const text = `Renew passport @{${bad}} #home`;
+    assert.deepEqual(parseCardMeta(text, '2026-11-02'), { tags: ['home'], due: null, dueState: null });
+    assert.equal(cardTitle(text), `Renew passport @{${bad}}`);
+    assert.equal(setCardTitle(text, `Renew the passport @{${bad}}`), `Renew the passport @{${bad}} #home`);
+    assert.equal(setCardDue(text, '2026-12-01'), 'Renew passport @{2026-12-01} #home');
+  }
+  const both = 'x @{2026-13-01} @{2026-11-05}';
+  assert.equal(parseCardMeta(both, '2026-11-02').due, '2026-11-05');
+  assert.equal(cardTitle(both), 'x @{2026-13-01}');
+  assert.equal(setCardDue(both, '2026-12-01'), 'x @{2026-13-01} @{2026-12-01}');
+  assert.equal(parseCardMeta('x @{2028-02-29}', '2026-11-02').due, '2028-02-29');
+});
