@@ -5,6 +5,8 @@
 .aw-reopen-rail { position: absolute; left: 8px; top: calc(var(--aw-shell-head) + 4px); z-index: 10; display: flex; flex-direction: column; gap: 4px; }
 .aw-nav-head { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; height: var(--aw-shell-head); padding: 0 8px 0 12px; box-sizing: border-box; }
 .aw-nav-head .nk-icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
+.aw-nav-home { display: flex; align-items: center; min-height: 32px; margin-left: -6px; padding: 0 6px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.aw-nav-home:hover, .aw-nav-home[aria-current="page"] { background: var(--raised); }
 .aw-nav.is-compact .aw-nav-head { justify-content: center; padding: 0 4px; }
 .aw-nav.is-compact .aw-nav-icon { justify-content: center; padding: 0; width: 100%; }
 .aw-nav.is-compact .aw-nav-icon span { display: none; }

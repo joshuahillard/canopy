@@ -7,6 +7,10 @@ import path from "node:path";
 const INDEX_MS = 30_000;
 const NL = 0x0a;
 const USAGE = Buffer.from('"usage"');
+// codex exec prints a header with "workdir:", "model: <id>" and "provider:" lines; the wrapper's tool result keeps it.
+// The raw JSONL line holds the newline as the two characters backslash and n, so the cheap check runs on the raw bytes.
+const CODEX_HEADER = Buffer.from("\\nprovider: ");
+const CODEX_MODEL = /^workdir: [^\n]*\nmodel: ([\w.\-]+)\nprovider: /m;
 const AGENT_ID = /^[A-Za-z0-9_-]+$/;
 // Engine wrappers dispatch to Codex or Cursor; their transcript holds the wrapper's Claude usage, not the engine's.
 const WRAPPERS = new Set(["codex", "cursor", "grok"]);
@@ -15,10 +19,28 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const emptyTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
-export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, tokens: emptyTokens(), byModel: {} });
+export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, engineModel: null, tokens: emptyTokens(), byModel: {} });
 
-/** Adds one transcript line. Claude Code repeats a message once per content block; each message id counts once. */
+/** The model from a codex exec header in a tool result; prompts and assistant text never count. */
+function codexHeaderModel(buf) {
+  let line;
+  try { line = JSON.parse(buf.toString("utf8")); } catch { return null; }
+  if (line?.type !== "user" || !Array.isArray(line.message?.content)) return null;
+  for (const block of line.message.content) {
+    if (block?.type !== "tool_result") continue;
+    const texts = typeof block.content === "string" ? [block.content] : Array.isArray(block.content) ? block.content.map((c) => c?.text ?? "") : [];
+    for (const text of texts) {
+      const m = CODEX_MODEL.exec(text);
+      if (m) return m[1];
+    }
+  }
+  return null;
+}
+
+/** Adds one transcript line. Claude Code repeats a message once per content block; each message id counts once.
+ *  The first codex exec header wins, so a later tool result that quotes one cannot relabel the worker. */
 export function addLine(t, buf) {
+  if (!t.engineModel && buf.includes(CODEX_HEADER)) t.engineModel = codexHeaderModel(buf);
   if (!buf.includes(USAGE)) return;
   let line;
   try { line = JSON.parse(buf.toString("utf8")); } catch { return; }
@@ -70,7 +92,8 @@ export async function readTranscript(file, t) {
 
 /** Copies a subagent with the transcript's model and usage; keeps the hook fields when the transcript has none. */
 export function withTranscript(sub, t) {
-  if (!t?.model || WRAPPERS.has(sub.agent_type)) return sub;
+  if (WRAPPERS.has(sub.agent_type)) return sub.agent_type === "codex" && t?.engineModel && sub.engine_model !== t.engineModel ? { ...sub, engine_model: t.engineModel } : sub;
+  if (!t?.model) return sub;
   const ids = sub.usageMessageIds ?? [];
   return {
     ...sub,

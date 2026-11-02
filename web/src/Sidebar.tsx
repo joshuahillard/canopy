@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -683,7 +683,11 @@ export function Sidebar(p: {
     <>
       <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${navCompact ? ' is-compact' : ''}`}>
         <div className="aw-nav-head">
-          {!navCompact && <CanopyWordmark blooming={working.length > 0} />}
+          {!navCompact && (
+            <button type="button" aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
+              <CanopyWordmark blooming={working.length > 0} />
+            </button>
+          )}
           {navCompact && p.onPinNav && (
             <IconButton
               icon={Pin}
@@ -699,10 +703,11 @@ export function Sidebar(p: {
             <Search size={16} />
             {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
           </button>
-          <button type="button" data-nav aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen && !healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-            <Home size={16} />
-            {!navCompact && 'Home'}
-          </button>
+          {navCompact && (
+            <button type="button" data-nav aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen && !healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'} aw-nav-icon`}>
+              <CanopyMark size={18} sprout />
+            </button>
+          )}
           {/* board lane */}
           <button type="button" data-nav aria-current={boardOpen ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <KanbanSquare size={16} />

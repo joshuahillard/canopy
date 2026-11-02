@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createAgentUsage, newTranscript, readTranscript } from "./agentUsage.mjs";
+import { addLine, createAgentUsage, newTranscript, readTranscript, withTranscript } from "./agentUsage.mjs";
 import { createServer } from "./server.mjs";
 import { emptyState, reduce } from "../shared/reduce.mjs";
 
@@ -104,4 +104,21 @@ test("an agent id with path characters is never read, and engine wrappers keep t
   state = reduce(emptyState(), { ts: "2026-11-01T10:00:00.000Z", host: "MAIN-PC", event: "SubagentStart", session_id: SID, agent_id: "a1", agent_type: "codex" });
   await usage.refresh(state);
   assert.equal(usage.apply(state), state, "a codex wrapper never takes the wrapper transcript's Claude model");
+});
+
+test("a codex wrapper takes the model from the first codex exec header in a tool result", () => {
+  const t = newTranscript();
+  const result = (text) => Buffer.from(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", content: text }] } }));
+  addLine(t, Buffer.from(JSON.stringify({ type: "user", message: { content: "Run codex\nworkdir: C:/z\nmodel: gpt-6-luna\nprovider: openai" } })));
+  assert.equal(t.engineModel, null, "a prompt that quotes a header never counts");
+  addLine(t, result("OpenAI Codex\n--------\nworkdir: C:/x\nmodel: gpt-6-astra\nprovider: openai\napproval: never"));
+  addLine(t, result("workdir: C:/y\nmodel: gpt-6-luna\nprovider: openai"));
+  assert.equal(t.engineModel, "gpt-6-astra", "a later quoted header cannot relabel the worker");
+  assert.equal(t.model, null, "the header never becomes the wrapper's Claude model");
+  const sub = { agent_id: "a1", agent_type: "codex", model: null };
+  assert.equal(withTranscript(sub, t).engine_model, "gpt-6-astra");
+  for (const agent_type of ["cursor", "foreman-light"]) {
+    const other = { ...sub, agent_type };
+    assert.equal(withTranscript(other, t).engine_model, undefined, `${agent_type} never gets engine_model`);
+  }
 });

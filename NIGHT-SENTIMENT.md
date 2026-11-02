@@ -201,3 +201,16 @@ Medium, worth folding in: three personas saw some loads with "All chats 1" and b
 15 FAIL: models listed (Claude 4, Codex 8, Cursor 24, Grok 4) but detection shows "probe timed out" on both PCs.
 
 Pass list: 3 of 15 PASS (1, 5, 10). Gate not passed.
+
+## Pass list re-check, 2026-11-02 06:10 (lead session 9, canopy-night 08cbced, evidence in %TEMP%/canopy-night/lead9/shots)
+
+Fresh headless profiles against localhost:8790, 1600, 1024, 768, dark and light, 0 page errors.
+2 PASS: at 1600 by 900 the Home pane does not scroll (only the chat list does); top line "3 agents in 2 chats on MAIN-PC. Nothing is waiting on you." Overview is now four tiles; a stored old eight-tile Overview loads as the new one. Not re-checked: the startup load that once read "No agents working" with both PCs offline.
+3 PASS: no Home row at any width; the Canopy wordmark is the Home button (aria-current page on Home), and the compact rail has a Canopy mark in the Home slot.
+4 FAIL: one New chat button at all six captures, but the disabled "Link a vault" button in the chat header stays until board B13 (7a2d8c6, not READY at 06:10) merges.
+8 PASS: working chat at 1600 dark and light: 0 hr, 0 bordered message rows, 0 full-width rule elements; "Continued automatically" renders as text with no line (Chat.tsx).
+9 PASS: no prompt-less session without tool activity in the list. A "New session" row (board/night-board, no prompt, has tool calls) still lists by the rule agreed in lead session 8.
+12 PASS: leaves on a working chat counted 5 at every 5 s sample over 30 s in both themes; 0 under reduced motion. The wordmark blooms while chats work; CanopyMark stops its loop under reduced motion.
+Also fixed: command rows read "Ran Ran npx tsc" (server summary plus the label prefix); now "Ran npx tsc".
+
+Pass list: 8 of 15 PASS (1, 2, 3, 5, 8, 9, 10, 12). Gate not passed.

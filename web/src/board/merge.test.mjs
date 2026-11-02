@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adoptIds, mergeBoards, settleProse } from './merge.ts';
+import { adoptIds, anchorProse, mergeBoards } from './merge.ts';
 
 let n = 0;
 const card = (text, checked = false) => ({ id: `c${n++}`, text, checked });
@@ -240,13 +240,45 @@ test('duplicate empty list titles pair in order of appearance', () => {
   assert.deepEqual(shape(r), [['C', false], ['A', false, 'm0'], ['A', false, 'm1']]);
 });
 
-test('a prose slot left past the last card becomes the end of the list', () => {
-  const b = board([{ ...list('A', ['one', 'two']), extra: ['note', 'tail'], extraAt: [1, null] }, list('B', ['x'])]);
-  assert.equal(settleProse(b), b);
-  b.lists[0].cards.pop();
-  const s = settleProse(b);
-  assert.deepEqual(s.lists[0].extraAt, [null, null]);
-  assert.equal(s.lists[1], b.lists[1]);
+test('prose stays above the same card when cards are added, moved or deleted above it', () => {
+  const prev = board([{ ...list('A', ['one', 'two', 'three']), extra: ['note', 'tail'], extraAt: [1, null] }, list('B', ['x'])]);
+  assert.equal(anchorProse(prev, prev), prev, 'nothing moved keeps the same board');
+  const next = clone(prev);
+  next.lists[0].cards.unshift(next.lists[1].cards.pop());
+  assert.deepEqual(anchorProse(prev, next).lists[0].extraAt, [2, null]);
+  const moved = clone(prev);
+  moved.lists[0].cards.splice(0, 1);
+  assert.deepEqual(anchorProse(prev, moved).lists[0].extraAt, [0, null]);
+  const gone = clone(prev);
+  gone.lists[0].cards.splice(1, 1);
+  assert.deepEqual(anchorProse(prev, gone).lists[0].extraAt, [1, null], 'the next card below takes the anchor');
+  const last = clone(prev);
+  last.lists[0].cards.splice(1, 2);
+  assert.deepEqual(anchorProse(prev, last).lists[0].extraAt, [null, null], 'no card left below means the end');
+});
+
+test('a keyboard move anchors every preview from the grab origin, so a card that leaves and comes back keeps its prose', () => {
+  const origin = board([{ ...list('A', ['a', 'b', 'c']), extra: ['note'], extraAt: [1] }, list('B', [])]);
+  const away = clone(origin);
+  away.lists[1].cards.push(away.lists[0].cards.splice(1, 1)[0]);
+  const p1 = anchorProse(origin, away);
+  assert.deepEqual(p1.lists[0].extraAt, [1], 'prose waits above c while b is away');
+  const back = clone(p1);
+  back.lists[0].cards.splice(1, 0, back.lists[1].cards.pop());
+  assert.deepEqual(anchorProse(origin, back).lists[0].extraAt, [1]);
+  assert.equal(anchorProse(origin, { ...back, lists: [{ ...back.lists[0], extra: ['other'] }, back.lists[1]] }).lists[0].extra[0], 'other', 'changed prose is left alone');
+});
+
+test('a merge keeps Obsidian prose above the same card when a local card goes above it', () => {
+  const base = board([list('A', ['one', 'two'])]);
+  const local = clone(base); local.lists[0].cards.unshift(card('mine'));
+  const server = reparse(base);
+  server.lists[0] = { ...server.lists[0], extra: ['note'], extraAt: [1] };
+  const { board: r } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['A', false, 'mine', 'one', 'two']]);
+  assert.deepEqual(r.lists[0].extraAt, [2]);
+  const cut = clone(base); cut.lists[0].cards.pop();
+  assert.deepEqual(mergeBoards(base, cut, server).board.lists[0].extraAt, [null]);
 });
 
 test('a local list delete keeps the list when Obsidian added prose to it', () => {

@@ -17,12 +17,10 @@ function preset(specs: Spec[]): DashboardItem[] {
 }
 
 export const PRESETS: Record<string, () => DashboardItem[]> = {
-  // A glance view for a side monitor: the headline says who works and what waits; then cost, tokens and the year.
+  // A glance view that fits one 1600 by 900 screen: the headline says who works and what waits; then cost, tokens and the year.
   Overview: () => preset([
     ['costToday', 2], ['tokensToday', 2],
     ['liveStrip'], ['usageGraph'],
-    ['costByDay'], ['models'],
-    ['recent'], ['today'],
   ]),
   Everything: () => preset([
     ['costToday', 2], ['tokensToday', 2],
@@ -57,6 +55,7 @@ export const PRESETS: Record<string, () => DashboardItem[]> = {
   ]),
 };
 export const DEFAULT_PRESET = 'Overview';
+const OLD_OVERVIEW = 'costToday,tokensToday,liveStrip,usageGraph,costByDay,models,recent,today';
 
 export function defaultLayout(): DashboardItem[] {
   return PRESETS[DEFAULT_PRESET]();
@@ -91,7 +90,9 @@ export function loadLayout(): DashboardItem[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultLayout();
-    return normalize(JSON.parse(raw));
+    const items = normalize(JSON.parse(raw));
+    // A working copy still holding the old eight-tile Overview moves to the one-screen Overview.
+    return items.filter(d => !d.hidden).map(d => d.id).join() === OLD_OVERVIEW ? defaultLayout() : items;
   } catch {
     return defaultLayout();
   }
