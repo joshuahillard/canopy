@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Archive, CheckCheck, Hash, Pin, Star, X } from 'lucide-react';
 import { getMarks, normTag, setMark } from './chatMarks';
 import { markAllSeen } from './unread';
@@ -7,16 +7,23 @@ import { markAllSeen } from './unread';
  * Multi-select for the chat list. Ctrl or Cmd click toggles one chat, Shift click selects a range
  * from the last one. click() returns true when it handled the click, so the tile does not open.
  */
-export function useChatSelection() {
+export function useChatSelection(eligible: string[]) {
   const [selected, setSelected] = useState<string[]>([]);
   const anchor = useRef<string | null>(null);
+  // Chats that leave the list (filter, archive, delete) leave the selection too.
+  const eligibleKey = eligible.join('|');
+  useEffect(() => {
+    setSelected((s) => { const next = s.filter((k) => eligible.includes(k)); return next.length === s.length ? s : next; });
+    if (anchor.current && !eligible.includes(anchor.current)) anchor.current = null;
+  }, [eligibleKey]);
   useEffect(() => {
     if (!selected.length) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="dialog"],[role="menu"]')) setSelected([]); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selected.length]);
-  const click = (e: MouseEvent, key: string, order: string[]): boolean => {
+  /** order: the chat keys as they appear on screen, so a range matches what Josh sees. */
+  const click = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, key: string, order: string[]): boolean => {
     if (e.shiftKey && (anchor.current || selected.length)) {
       const from = order.indexOf(anchor.current ?? selected[selected.length - 1]);
       const to = order.indexOf(key);
@@ -55,7 +62,8 @@ export function BulkBar({ keys, lastOf, onArchive, onClear }: { keys: string[]; 
     if (t) for (const k of keys) { const tags = getMarks()[k]?.tags ?? []; if (!tags.includes(t)) setMark(k, { tags: [...tags, t].sort() }); }
     setTag(''); setTagging(false);
   };
-  return <div role="toolbar" aria-label={`${keys.length} chats selected`} className="aw-bulkbar">
+  // data-escape-owner: while chats are selected, Escape clears them instead of stopping a running turn.
+  return <div role="toolbar" aria-label={`${keys.length} chats selected`} data-escape-owner className="aw-bulkbar">
     <span className="px-1 text-[12.5px] tabular-nums text-text">{keys.length} selected</span>
     {tagging
       ? <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={(e) => { e.preventDefault(); addTag(); }}>
