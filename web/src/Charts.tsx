@@ -94,13 +94,13 @@ export function HostActivityChart({ data, hosts, height = 160 }: { data: HomeBuc
   return (
     <div role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={height}>
-        <AreaChart data={d} accessibilityLayer={false} tabIndex={-1} margin={{ top: 20, right: 4, bottom: 0, left: -4 }}>
+        <AreaChart data={d} accessibilityLayer={false} tabIndex={-1} margin={{ top: 20, right: 4, bottom: 0, left: 4 }}>
           <defs>
             {hosts.map((h, i) => <linearGradient key={h} id={`hm${i}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={hostColor(h)} stopOpacity={0.22} /><stop offset="100%" stopColor={hostColor(h)} stopOpacity={0} /></linearGradient>)}
           </defs>
           <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
           <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={hhmm} tick={TICK} axisLine={false} tickLine={false} />
-          <YAxis allowDecimals={false} tickCount={3} tick={TICK} axisLine={false} tickLine={false} width={32}
+          <YAxis allowDecimals={false} tickCount={3} tick={TICK} axisLine={false} tickLine={false} width={36}
             label={{ value: 'events per 5 min', position: 'insideTopLeft', offset: -16, dx: 28, ...TICK }} />
           <Tooltip labelFormatter={(v) => hhmm(Number(v))} contentStyle={TOOLTIP} labelStyle={{ color: 'var(--text-2)', fontSize: 11 }}
             itemStyle={{ color: 'var(--text)', padding: 0 }} cursor={{ stroke: 'var(--border)' }} />

@@ -79,3 +79,17 @@ test('tool rows, cache totals and CSV', async () => {
   assert.equal(usageCsv(ds), 'day,model,tokens,cost_usd,messages\n2026-11-01,"m",1,2.0000,1\n2026-11-02,"m",1,1.0000,1\n');
   assert.ok(usageCsv([day('2026-11-01', { '=cmd,"x"': { tokens: 1, cost: 0, msgs: 1 } })]).includes('2026-11-01,"\'=cmd,""x""",1,'));
 });
+
+test('period change compares full days only', async () => {
+  const { periodChange } = await import('./usageMath.ts');
+  // now is Nov 2: the last 1 full day is Nov 1 (10 tokens), the day before is Oct 31 (80 tokens).
+  assert.equal(periodChange(days, 'today', now, 'tokens'), null);
+  assert.equal(periodChange(days, 'year', now, 'tokens'), null);
+  assert.equal(periodChange(days, 'days7', now, 'tokens'), null, 'no baseline in Oct 19 to 25');
+  // 30 full days: Oct 3 to Nov 1 = 80 + 10 = 90; the 30 before: Sep 3 to Oct 2 includes Oct 1 = 100.
+  assert.equal(periodChange(days, 'days30', now, 'tokens'), null, 'history starts Oct 1, inside the earlier window');
+  const longer = [day('2026-09-01', { m: { tokens: 1, cost: 0, msgs: 1 } }), ...days];
+  assert.equal(periodChange(longer, 'days30', now, 'tokens'), 'Last 30 full days down 10% on the 30 before');
+  const big = [day('2026-10-31', { m: { tokens: 1500, cost: 0, msgs: 1 } }), day('2026-10-30', { m: { tokens: 100, cost: 0, msgs: 1 } })];
+  assert.equal(periodChange(big, 'days7', now, 'tokens'), null, 'Oct 30 is inside the current 7 full days');
+});

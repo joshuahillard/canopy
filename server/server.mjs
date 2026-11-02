@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -330,12 +331,17 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
-    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/repos") {
+    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/repos" || pathname === "/api/repos/day") {
       try {
         // night-dash: usage and repo block graphs
+        if (pathname === "/api/repos/day") return json(res, 200, await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") }));
         if (pathname === "/api/usage" || pathname === "/api/repos") {
           const usage = await (await loadModule("./usage.mjs")).getUsage();
-          if (pathname === "/api/usage") return json(res, 200, usage);
+          if (pathname === "/api/usage") {
+            const body = pack(usage);
+            // Weak validator: only generatedAt can differ between two answers with the same tag.
+            return cachedJson(req, res, body, `W/"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
+          }
           const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
           return json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
         }

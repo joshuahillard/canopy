@@ -24,7 +24,8 @@ export const moreCss = `
 .dm-chat-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .dm-chat-title { font-size: 13px; line-height: 18px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dm-chat-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--text-3); }
-.dm-chat-engine { flex: none; padding: 0 5px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: 10px; line-height: 14px; text-transform: capitalize; }
+.dm-chat-engine { flex: none; color: var(--text-3); font-size: 11px; line-height: 14px; text-transform: capitalize; }
+.dm-chat-engine::after { content: '·'; margin-left: 6px; }
 .dm-chat-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .dm-chat-n { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dm-chat-tokens { color: var(--text-3); }
@@ -34,8 +35,8 @@ export const moreCss = `
 .dm-fc { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dm-fc-track { position: relative; height: 8px; margin-top: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-3) 18%, transparent); overflow: visible; }
 .dm-fc-track i { position: absolute; top: 0; left: 0; height: 100%; display: block; }
-.dm-fc-proj { border-radius: 999px; background: color-mix(in srgb, var(--accent-text) 35%, transparent); transition: width 240ms ease; }
-.dm-fc-spent { border-radius: 999px; background: var(--accent-text); transition: width 240ms ease; }
+.dm-fc-proj { border-radius: 999px; background: color-mix(in srgb, var(--accent-text) 35%, transparent); }
+.dm-fc-spent { border-radius: 999px; background: var(--accent-text); }
 .dm-fc-budget { width: 2px; height: 14px !important; top: -3px !important; margin-left: -1px; border-radius: 1px; background: var(--waiting); }
 .dm-fc-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11px; line-height: 14px; color: var(--text-3); }
 .dm-fc-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
