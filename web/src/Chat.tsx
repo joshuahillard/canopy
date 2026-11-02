@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, ChevronRight, Network, Pencil, Send, Square, X } from 'lucide-react';
-import { motion, useReducedMotion } from 'motion/react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { ArrowDown, Bot, ChevronRight, FileText, Leaf, Network, Pencil, Search, Send, Square, Terminal, Wrench, X } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
 import { breathe, leafEase, leafIn } from './ui/motion';
@@ -83,7 +83,7 @@ type Row =
 function appendTool(rows: Row[], key: string, step: Step) {
   if (step.name === 'ToolSearch') return;
   const last = rows.at(-1);
-  if (last?.kind === 'tools') last.steps.push(step);
+  if (last?.kind === 'tools' && stepLabel(last.steps[0]).noun === stepLabel(step).noun && stepLabel(last.steps[0]).verb === stepLabel(step).verb) last.steps.push(step);
   else rows.push({ kind: 'tools', key, steps: [step] });
 }
 
@@ -130,55 +130,97 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
 
 function Settle({ children, className }: { children: ReactNode; className?: string }) {
   const reduced = useReducedMotion();
-  return <motion.div variants={leafIn} initial={reduced ? false : 'hidden'} animate="shown" className={className}>{children}</motion.div>;
-}
-
-function WorkRail({ running }: { running: boolean }) {
-  const reduced = useReducedMotion();
-  return <span aria-hidden className={`pointer-events-none absolute -left-[16px] inset-y-0 w-px overflow-hidden rounded-full ${running ? 'bg-accent-text/30' : 'bg-border'}`}>
-    {running && !reduced && <motion.span className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_0%,transparent_30%,var(--accent-text)_50%,transparent_70%,transparent_100%)] motion-reduce:hidden"
-      animate={{ y: ['-100%', '100%'] }} transition={{ duration: 2.4, repeat: Infinity, ease: leafEase }} />}
-  </span>;
+  return <motion.div variants={leafIn} initial={reduced ? false : 'hidden'} animate={reduced ? { opacity: 1, y: 0, rotate: 0, scale: 1, transition: { duration: 0 } } : 'shown'} className={className}>{children}</motion.div>;
 }
 
 function WorkingIndicator() {
   const reduced = useReducedMotion();
   return <span aria-hidden className="inline-flex items-center gap-0.5 text-accent-text">
-    {[0, 1, 2].map(i => <motion.span key={i} className="h-1 w-1 rounded-full bg-current motion-reduce:!opacity-100" animate={reduced ? undefined : breathe.animate}
-      transition={{ ...breathe.transition, duration: 2.4, delay: i * 0.2 }} />)}
+    {[0, 1, 2].map(i => <motion.span key={i} className="inline-flex" animate={reduced ? { opacity: 1 } : breathe.animate}
+      transition={reduced ? { duration: 0 } : { ...breathe.transition, duration: 2.4, delay: i * 0.2 }}><Leaf size={10} /></motion.span>)}
   </span>;
+}
+
+function Disclosure({ label, children, className, anchor = false }: { label: ReactNode; children: ReactNode; className?: string; anchor?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const reduced = useReducedMotion();
+  const id = useId();
+  return <div className={className}>
+    <button type="button" aria-expanded={open} aria-controls={id} data-rail-anchor={anchor || undefined} onClick={() => setOpen(!open)}
+      className="flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
+      {label}
+      <motion.span className="ml-auto inline-flex shrink-0" animate={{ rotate: open ? 90 : 0 }} transition={{ duration: reduced ? 0 : 0.2, ease: leafEase }}><ChevronRight size={13} aria-hidden /></motion.span>
+    </button>
+    <AnimatePresence initial={false}>
+      {open && <motion.div id={id} initial={reduced ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
+        exit={{ height: 0, opacity: 0 }} transition={{ duration: reduced ? 0 : 0.24, ease: leafEase }} className="overflow-hidden">
+        {children}
+      </motion.div>}
+    </AnimatePresence>
+  </div>;
 }
 
 function ToolSteps({ steps, busy }: { steps: Step[]; busy: boolean }) {
   const label = groupLabel(steps);
   const failed = steps.filter((s) => s.isError).length;
   const running = busy && steps.some(s => s.output === null);
-  return <Settle className="relative my-3">
-    <WorkRail running={running} />
-    <details className="group text-[13px] text-text-2">
-      <summary className="flex min-h-9 cursor-pointer list-none items-center gap-3 rounded-[var(--radius-s)] py-1.5 text-text-2 hover:bg-hover hover:text-text [&::-webkit-details-marker]:hidden" title={label}>
-        <span className="min-w-0 flex-1 truncate">{label}</span>
-        {failed > 0 && <span className="shrink-0 text-stale">{failed} failed</span>}
-        {running && <span className="inline-flex shrink-0 items-center gap-2"><WorkingIndicator />Working</span>}
-        <ChevronRight size={14} aria-hidden className="shrink-0 text-text-2 group-open:rotate-90" />
-      </summary>
-      <div className="max-h-80 overflow-auto pb-3 pl-[16px] text-text-2">
-        {steps.map((step, i) => <details key={i} className="py-2">
-          <summary className="cursor-pointer list-none break-words text-text [&::-webkit-details-marker]:hidden">{stepLabel(step).label}{step.isError ? ' · Failed' : ''}</summary>
-          <pre className={`whitespace-pre-wrap break-words text-xs ${step.isError ? 'text-stale' : ''}`} style={{ fontFamily: 'ui-monospace, monospace' }}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
-        </details>)}
-      </div>
-    </details>
-  </Settle>;
+  const noun = stepLabel(steps[0]).noun;
+  const Icon = noun === 'command' ? Terminal : noun === 'file' ? FileText : noun === 'search' ? Search : noun === 'message' ? Bot : Wrench;
+  return <Disclosure anchor label={<>
+    <Icon size={14} aria-hidden className="shrink-0" />
+    <span className="min-w-0 flex-1 break-words">{label}</span>
+    {failed > 0 && <span className="shrink-0 text-stale">{failed} failed</span>}
+    {running && <span className="inline-flex shrink-0 items-center gap-1.5"><WorkingIndicator /><span className="sr-only sm:not-sr-only">Working</span></span>}
+  </>}>
+    <div className="max-h-80 overflow-auto pb-2 pl-[16px] text-[12px] text-text-2">
+      {steps.map((step, i) => <Disclosure key={i} className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
+        label={<span className="min-w-0 break-words">{stepLabel(step).label}{step.isError ? ' · Failed' : ''}</span>}>
+        <pre className={`whitespace-pre-wrap break-words pb-3 text-[12px] [font-family:ui-monospace,monospace] ${step.isError ? 'text-stale' : ''}`}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
+      </Disclosure>)}
+    </div>
+  </Disclosure>;
 }
 
 function DispatchLine({ row }: { row: Extract<Row, { kind: 'dispatch' }> }) {
   const highlight = (agentId: string | null) => window.dispatchEvent(new CustomEvent('canopy:highlight', { detail: { agentId } }));
-  return <Settle className="my-3">
-    <button type="button" className="w-full truncate rounded-[var(--radius-s)] py-2 text-left text-[13px] text-text hover:bg-hover" title={`Sent ${row.agentType}: ${row.reason}`}
+  return <button type="button" data-rail-anchor className="flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text" title={`Sent ${row.agentType}: ${row.reason}`}
       onMouseEnter={() => highlight(row.agentId ?? null)} onMouseLeave={() => highlight(null)} onFocus={() => highlight(row.agentId ?? null)} onBlur={() => highlight(null)} onClick={() => highlight(row.agentId ?? null)}>
-      Sent <span className="text-accent-text">{row.agentType}</span>: {row.reason}
-    </button>
+      <Bot size={14} aria-hidden className="shrink-0" /><span className="min-w-0 break-words">Sent {row.agentType}: {row.reason}</span>
+    </button>;
+}
+
+type ToolRow = Extract<Row, { kind: 'tools' | 'dispatch' }>;
+
+function ToolRun({ rows, busy }: { rows: ToolRow[]; busy: boolean }) {
+  const reduced = useReducedMotion();
+  const container = useRef<HTMLDivElement>(null);
+  const rail = useRef<HTMLSpanElement>(null);
+  const running = busy && rows.some(row => row.kind === 'tools' && row.steps.some(step => step.output === null));
+  useLayoutEffect(() => {
+    const element = container.current!;
+    const measure = () => {
+      const anchors = element.querySelectorAll<HTMLElement>('[data-rail-anchor]');
+      const first = anchors[0];
+      const last = anchors[anchors.length - 1];
+      if (!first || !last || !rail.current) return;
+      const top = first.offsetTop + first.offsetHeight / 2;
+      rail.current.style.top = `${top}px`;
+      rail.current.style.height = `${Math.max(1.5, last.offsetTop + last.offsetHeight / 2 - top)}px`;
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    element.querySelectorAll<HTMLElement>('[data-rail-anchor]').forEach(anchor => observer.observe(anchor));
+    return () => observer.disconnect();
+  }, [rows]);
+  return <Settle className="my-3">
+    <div ref={container} className="relative ml-[20px] text-[12.5px] leading-[1.5] text-text-2">
+      <span ref={rail} aria-hidden data-tool-rail className={`pointer-events-none absolute -left-[12px] w-[1.5px] overflow-hidden rounded-full ${running ? 'bg-accent-text/30' : 'bg-text-2/20'}`}>
+        {running && !reduced && <motion.span className="absolute inset-0 bg-[linear-gradient(to_bottom,transparent_0%,transparent_30%,var(--accent-text)_50%,transparent_70%,transparent_100%)]"
+          animate={{ y: ['-100%', '100%'] }} transition={{ duration: 2.4, repeat: Infinity, ease: leafEase }} />}
+      </span>
+      {rows.map(row => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} /> : <DispatchLine key={row.key} row={row} />)}
+    </div>
   </Settle>;
 }
 
@@ -252,7 +294,7 @@ function Composer({ liveId, info, handle, active, refresh, text, setText, textar
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
-      <div className="rounded-[var(--radius-s)] border border-border bg-raised p-3">
+      <div className="rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
         <textarea ref={textarea} rows={2} value={text} disabled={!liveId} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder={liveId ? 'Message Canopy' : 'This chat is view only'}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
@@ -312,6 +354,17 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const handle = useSession(liveId);
   const history = useSessionHistory(session, live);
   const rows = useMemo(() => conversationRows(liveId ? handle.items : null, session, history), [liveId, handle.items, session, history]);
+  const blocks = useMemo(() => {
+    const result: (Exclude<Row, ToolRow> | { kind: 'run'; key: string; rows: ToolRow[] })[] = [];
+    for (const row of rows) {
+      if (row.kind === 'tools' || row.kind === 'dispatch') {
+        const last = result.at(-1);
+        if (last?.kind === 'run') last.rows.push(row);
+        else result.push({ kind: 'run', key: row.key, rows: [row] });
+      } else result.push(row);
+    }
+    return result;
+  }, [rows]);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [away, setAway] = useState(false);
@@ -374,24 +427,21 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation" className="min-h-0 flex-1 overflow-y-auto px-6 pb-5">
       <div className="mx-auto max-w-[72ch] text-[14px] leading-[1.6]">
         {!rows.length && <p className="py-8 text-[13px] text-text-2">{handle.connected || !liveId ? 'No messages yet.' : 'Connecting to this chat…'}</p>}
-        {rows.map((row) => {
-          if (row.kind === 'tools') return <ToolSteps key={row.key} steps={row.steps} busy={!!busy} />;
-          if (row.kind === 'dispatch') return <DispatchLine key={row.key} row={row} />;
+        {blocks.map((row) => {
+          if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.mine) previousUser = row.text;
           const retryText = previousUser;
           return <Settle key={row.key} className={`group/reply relative ${row.mine && row !== rows[0] ? 'mt-8 mb-5' : 'my-5'}`}>
-            {!row.mine && row.streaming && <WorkRail running={!!busy} />}
-            <div aria-live={row.mine ? undefined : 'off'} className={row.mine ? '-ml-3 w-fit max-w-[calc(100%+0.75rem)] whitespace-pre-wrap break-words rounded-[var(--radius-s)] bg-raised px-3 py-2 text-text' : 'min-w-0 w-full text-text'}>
+            <div aria-live={row.mine ? undefined : 'off'} className={row.mine ? '-ml-3 w-fit max-w-[calc(100%+0.75rem)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-3 py-2 text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
               <span className="sr-only">{row.mine ? 'You: ' : 'Assistant: '}</span>
-              {row.mine ? row.text : <Markdown text={row.text} />}
+              {row.mine ? row.text : <Markdown text={row.text} streaming={row.streaming} />}
             </div>
             {!row.mine && !row.streaming && <ChatActions text={row.text} onQuote={liveId ? quote : undefined}
               onRetry={liveId && retryText !== undefined ? () => handle.send(retryText) : undefined} onOpenTree={onOpenTree} />}
           </Settle>;
         })}
-        {busy && <div role="status" className="relative my-3 flex min-h-9 items-center gap-2 py-2 text-xs text-text-2">
-          <WorkRail running={!handle.pending} />
+        {busy && <div role="status" className="my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-xs text-text-2">
           {!handle.pending && <WorkingIndicator />}{handle.pending ? 'Waiting on you' : 'Working…'}
         </div>}
       </div>

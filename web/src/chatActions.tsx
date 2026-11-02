@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy, FileText, Network, Quote, RotateCcw } from 'lucide-react';
+import { useReducedMotion } from 'motion/react';
 import { markdownToPlainText } from './markdown';
 
 export function ChatActions({ text, onQuote, onRetry, onOpenTree }: {
   text: string; onQuote?: (text: string) => void; onRetry?: () => void; onOpenTree?: () => void;
 }) {
+  const reduced = useReducedMotion();
   const [copied, setCopied] = useState<'markdown' | 'plain' | null>(null);
   const [error, setError] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -25,7 +27,7 @@ export function ChatActions({ text, onQuote, onRetry, onOpenTree }: {
     ...(onOpenTree ? [{ label: 'Show in tree', icon: Network, run: onOpenTree }] : []),
   ];
   return <div className="mt-2">
-    <div role="group" aria-label="Reply actions" className="flex items-center gap-1 opacity-50 group-hover/reply:opacity-100 group-focus-within/reply:opacity-100 [@media(hover:none)]:opacity-100">
+    <div role="group" aria-label="Reply actions" data-reduced-motion={reduced || undefined} className="canopy-reply-actions flex items-center gap-1 text-text-2">
       {actions.map(({ label, icon: Icon, run }, i) => <button key={i} type="button" title={label} aria-label={label} onClick={run}
         className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
         <Icon size={14} aria-hidden />

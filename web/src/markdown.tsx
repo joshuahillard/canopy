@@ -1,6 +1,8 @@
 import { Fragment, memo, useState, type ReactNode } from 'react';
 import { marked, type Token } from 'marked';
 import { Check, Copy } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { leafFade } from './ui/motion';
 
 export function markdownToPlainText(text: string): string {
   const plain = (tokens: Token[]): string => tokens.map(token => {
@@ -20,7 +22,7 @@ export function markdownToPlainText(text: string): string {
     }
   }).join('');
   const decoder = document.createElement('textarea');
-  decoder.innerHTML = plain(marked.lexer(text));
+  decoder.innerHTML = plain(marked.lexer(text)).replace(/</g, '&lt;');
   return decoder.value.trim();
 }
 
@@ -31,7 +33,19 @@ function safeHref(href: string): string | undefined {
   } catch { return undefined; }
 }
 
-function CodeBlock({ text, language }: { text: string; language?: string }) {
+function StreamingText({ text, streaming }: { text: string; streaming: boolean }) {
+  const reduced = useReducedMotion();
+  const [previous, setPrevious] = useState(text);
+  const [chunks, setChunks] = useState([text]);
+  if (text !== previous) {
+    setPrevious(text);
+    setChunks(text.startsWith(previous) ? [...chunks, text.slice(previous.length)] : [text]);
+  }
+  if (!streaming || reduced) return text;
+  return chunks.map((chunk, index) => <motion.span key={index} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={leafFade}>{chunk}</motion.span>);
+}
+
+function CodeBlock({ text, language, streaming }: { text: string; language?: string; streaming: boolean }) {
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const copied = copiedText === text;
   const [error, setError] = useState(false);
@@ -46,17 +60,17 @@ function CodeBlock({ text, language }: { text: string; language?: string }) {
         {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{copied ? 'Copied' : 'Copy'}
       </button>
     </div>
-    <pre className="overflow-x-auto p-3"><code>{text}</code></pre>
+    <pre className="overflow-x-auto p-3"><code><StreamingText text={text} streaming={streaming} /></code></pre>
     {error && <p role="status" className="px-3 pb-2 text-xs text-stale">Copy failed. Select the code to copy it.</p>}
   </div>;
 }
 
-function renderTokens(tokens: Token[]): ReactNode[] {
+function renderTokens(tokens: Token[], streaming: boolean): ReactNode[] {
   return tokens.map((token, key) => {
-    const children = 'tokens' in token && token.tokens ? renderTokens(token.tokens) : 'text' in token ? token.text : '';
+    const children = 'tokens' in token && token.tokens ? renderTokens(token.tokens, streaming) : 'text' in token ? <StreamingText text={token.text} streaming={streaming} /> : '';
     switch (token.type) {
       case 'space': return null;
-      case 'html': return <Fragment key={key}>{token.raw}</Fragment>;
+      case 'html': return <StreamingText key={key} text={token.raw} streaming={streaming} />;
       case 'heading': {
         const Tag = `h${token.depth}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
         return <Tag key={key}>{children}</Tag>;
@@ -68,8 +82,8 @@ function renderTokens(tokens: Token[]): ReactNode[] {
       case 'del': return <del key={key}>{children}</del>;
       case 'br': return <br key={key} />;
       case 'hr': return <hr key={key} />;
-      case 'codespan': return <code key={key}>{token.text}</code>;
-      case 'code': return <CodeBlock key={key} text={token.text} language={token.lang} />;
+      case 'codespan': return <code key={key}><StreamingText text={token.text} streaming={streaming} /></code>;
+      case 'code': return <CodeBlock key={key} text={token.text} language={token.lang} streaming={streaming} />;
       case 'blockquote': return <blockquote key={key}>{children}</blockquote>;
       case 'link': {
         const href = safeHref(token.href);
@@ -78,12 +92,12 @@ function renderTokens(tokens: Token[]): ReactNode[] {
       case 'image': return <span key={key}>{token.text}</span>;
       case 'list': {
         const items = token.items.map((item: { tokens: Token[]; task?: boolean; checked?: boolean }, i: number) =>
-          <li key={i}>{item.task && <input type="checkbox" checked={!!item.checked} disabled aria-label={item.checked ? 'Completed task' : 'Incomplete task'} />}{renderTokens(item.tokens)}</li>);
+          <li key={i}>{item.task && <input type="checkbox" checked={!!item.checked} disabled aria-label={item.checked ? 'Completed task' : 'Incomplete task'} />}{renderTokens(item.tokens, streaming)}</li>);
         return token.ordered ? <ol key={key} start={Number(token.start) || 1}>{items}</ol> : <ul key={key}>{items}</ul>;
       }
       case 'table': return <div key={key} className="my-[0.75em] overflow-x-auto"><table>
-        <thead><tr>{token.header.map((cell: { tokens: Token[] }, i: number) => <th key={i} scope="col">{renderTokens(cell.tokens)}</th>)}</tr></thead>
-        <tbody>{token.rows.map((row: { tokens: Token[] }[], i: number) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens)}</td>)}</tr>)}</tbody>
+        <thead><tr>{token.header.map((cell: { tokens: Token[] }, i: number) => <th key={i} scope="col">{renderTokens(cell.tokens, streaming)}</th>)}</tr></thead>
+        <tbody>{token.rows.map((row: { tokens: Token[] }[], i: number) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens, streaming)}</td>)}</tr>)}</tbody>
       </table></div>;
       default: return <span key={key}>{token.raw}</span>;
     }
@@ -91,6 +105,13 @@ function renderTokens(tokens: Token[]): ReactNode[] {
 }
 
 export const markdownStyles = `
+      .canopy-reply-actions { opacity: 1; }
+      @media (hover: hover) and (pointer: fine) {
+        .canopy-reply-actions { opacity: 0; transform: translateY(4px); transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+        .group\\/reply:hover .canopy-reply-actions,.group\\/reply:focus-within .canopy-reply-actions { opacity: 1; transform: translateY(0); }
+      }
+      .canopy-reply-actions[data-reduced-motion] { transform: none; transition: none; }
+      @media (prefers-reduced-motion: reduce) { .canopy-reply-actions { transform: none; transition: none; } }
       .canopy-markdown { line-height: 1.6; overflow-wrap: anywhere; }
       .canopy-markdown p { margin: .75em 0; }
       .canopy-markdown > :first-child { margin-top: 0; }
@@ -116,8 +137,8 @@ export const markdownStyles = `
       .canopy-markdown hr { border: 0; border-top: 1px solid var(--border); margin: var(--space-5) 0; }
     `;
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
   return <div className="canopy-markdown min-w-0 break-words">
-    {renderTokens(marked.lexer(text))}
+    {renderTokens(marked.lexer(text), streaming)}
   </div>;
 });
