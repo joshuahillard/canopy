@@ -37,8 +37,8 @@ export async function createBoard(title: string, lists?: string[]): Promise<Boar
   return r.json();
 }
 
-export async function getBoardFile(path: string): Promise<BoardFile> {
-  const r = await fetch(`/api/boards/file?path=${encodeURIComponent(path)}`);
+export async function getBoardFile(path: string, signal?: AbortSignal): Promise<BoardFile> {
+  const r = await fetch(`/api/boards/file?path=${encodeURIComponent(path)}`, { signal });
   if (!r.ok) return fail(r);
   return r.json();
 }

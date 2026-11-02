@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Bot, Check, FileText, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Bot, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { statusColor, type Status } from '../StatusBadge';
@@ -7,6 +7,7 @@ import { BrandLogo, logoFor } from '../logos';
 import { modelInfo } from '../models';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
+import { ActionMenu } from './ActionMenu';
 import { parseCardLinks, stripCardLinks } from './cardText';
 
 export interface CardProps {
@@ -22,6 +23,7 @@ export interface CardProps {
   onEditEnd: (text: string | null) => void;
   onToggle: () => void;
   onDelete: () => void;
+  moves: { title: string; onMove: () => void }[];
   onKeyDown: (e: ReactKeyboardEvent<HTMLDivElement>) => void;
   onDragStart: (e: React.DragEvent) => void;
   onDragEnd: () => void;
@@ -108,7 +110,7 @@ export function Card(p: CardProps) {
       draggable={!editing}
       onDragStart={p.onDragStart}
       onDragEnd={p.onDragEnd}
-      onKeyDown={p.onKeyDown}
+      onKeyDown={(e) => { if (e.target === e.currentTarget) p.onKeyDown(e); }}
       onDoubleClick={p.onEditStart}
     >
       <div className="bd-card-row">
@@ -133,6 +135,8 @@ export function Card(p: CardProps) {
           )}
           {body && <div className="bd-card-body" title={body}>{body}</div>}
         </div>
+        {p.moves.length > 0 && <ActionMenu label={`Card actions for ${label}`} className="bd-card-more" trigger={<MoreHorizontal size={13} aria-hidden />}
+          entries={p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove }))} />}
         <button type="button" className="bd-card-x nk-icon-btn" aria-label="Delete card" title="Delete card"
           onClick={(e) => { e.stopPropagation(); p.onDelete(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
           <Trash2 size={13} aria-hidden />

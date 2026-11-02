@@ -34,6 +34,14 @@ function moveCard(board: BoardJson, cardId: string, to: DropTarget): BoardJson {
   return { ...board, lists };
 }
 
+/** Server board with local ids kept by position, so React keys and focus stay stable. */
+function keepIds(local: BoardJson, server: BoardJson): BoardJson {
+  return { ...server, lists: server.lists.map((l, i) => {
+    const ll = local.lists[i];
+    return ll ? { ...l, id: ll.id, cards: l.cards.map((c, j) => (ll.cards[j] ? { ...c, id: ll.cards[j].id } : c)) } : l;
+  }) };
+}
+
 function moveList(board: BoardJson, listId: string, drop: ColDrop): BoardJson {
   const from = board.lists.findIndex((l) => l.id === listId);
   let at = board.lists.findIndex((l) => l.id === drop.listId);
@@ -70,14 +78,21 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const inflight = useRef(false);
   const fileRef = useRef<BoardFile | null>(null);
   fileRef.current = file;
+  const grabRef = useRef(grab);
+  grabRef.current = grab;
+  const pathRef = useRef<string | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
 
   const vaultReady = Boolean(vault.path) && vault.ok;
   const path = useMemo(() => {
     if (!boards) return null;
     if (route.path) return route.path;
+    if (shown && boards.some((b) => b.path === shown)) return shown;
     if (vault.defaultBoard && boards.some((b) => b.path === vault.defaultBoard)) return vault.defaultBoard;
     return boards[0]?.path ?? null;
-  }, [boards, route.path, vault.defaultBoard]);
+  }, [boards, route.path, vault.defaultBoard, shown]);
+  pathRef.current = path;
+  useEffect(() => { if (file) setShown(file.path); }, [file?.path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshBoards = useCallback(async () => {
     try { setBoards(await listBoards()); setListError(null); } catch (e) { setListError((e as Error).message); setBoards([]); }
@@ -89,8 +104,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (!path) { setFile(null); return; }
     let live = true;
     setFile(null); setFileError(null); setGrab(null); setEditingId(null); dirty.current = null;
-    getBoardFile(path).then((f) => { if (live) setFile(f); }, (e: Error) => { if (live) setFileError(e.message); });
-    return () => { live = false; };
+    const ac = new AbortController();
+    getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) setFile(f); }, (e: Error) => { if (live) setFileError(e.message); });
+    return () => { live = false; ac.abort(); };
   }, [path]);
 
   useEffect(() => {
@@ -108,13 +124,19 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     setSaving('saving');
     try {
       const res = await putBoardFile(f.path, f.version, board);
-      setFile((cur) => cur && cur.path === res.path
-        ? { ...cur, version: res.version, mtime: res.mtime, board: dirty.current || contentKey(cur.board) === contentKey(res.board) ? cur.board : res.board }
-        : cur);
+      const cur = fileRef.current;
+      if (cur && cur.path === res.path && pathRef.current === res.path) {
+        const keepLocal = dirty.current || grabRef.current || drag.current || contentKey(cur.board) === contentKey(res.board);
+        const next = { ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) };
+        fileRef.current = next;
+        setFile(next);
+      }
       setSaving('saved');
     } catch (e) {
-      if (e instanceof BoardConflict) {
+      if (pathRef.current !== f.path) { dirty.current = null; setSaving('idle'); }
+      else if (e instanceof BoardConflict) {
         dirty.current = null;
+        fileRef.current = e.current;
         setFile(e.current);
         setGrab(null); setEditingId(null);
         setNotice('Board changed in Obsidian, reloaded');
@@ -139,16 +161,23 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const busy = Boolean(editingId || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
   useEffect(() => {
     if (!path || !file) return;
+    const ac = new AbortController();
     const tick = async () => {
       if (document.visibilityState !== 'visible' || busy || inflight.current || dirty.current) return;
       try {
-        const res = await getBoardFile(path);
-        if (res.version !== fileRef.current?.version && !inflight.current && !dirty.current) setFile(res);
+        const res = await getBoardFile(path, ac.signal);
+        const cur = fileRef.current;
+        if (pathRef.current !== path || res.path !== path || !cur || cur.path !== path) return;
+        if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {
+          const next = { ...res, board: keepIds(cur.board, res.board) };
+          fileRef.current = next;
+          setFile(next);
+        }
         void refreshBoards();
-      } catch { /* next tick retries */ }
+      } catch { /* aborted, or next tick retries */ }
     };
     const id = window.setInterval(tick, POLL_MS);
-    return () => window.clearInterval(id);
+    return () => { window.clearInterval(id); ac.abort(); };
   }, [path, file !== null, busy, refreshBoards]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const board = file?.board ?? null;
@@ -369,7 +398,10 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
             onOpenChat={onOpenChat}
             onRename={(t) => updateList(l.id, (x) => ({ ...x, title: t }))}
             onToggleComplete={() => updateList(l.id, (x) => ({ ...x, complete: !x.complete }))}
-            onDelete={() => updateList(l.id, () => null)}
+            onDelete={() => { setColBusy((cur) => ({ ...cur, [l.id]: false })); updateList(l.id, () => null); }}
+            onMoveList={(dir) => { const t = board.lists[i + dir]; if (t) commit(moveList(board, l.id, { listId: t.id, side: dir < 0 ? 'before' : 'after' })); }}
+            moveTargets={board.lists.filter((x) => x.id !== l.id).map((x) => ({ id: x.id, title: x.title }))}
+            onMoveCard={(id, to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
             onAddCard={(t) => addCard(l.id, t)}
             onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(l.id, id, t)}
             onToggleCard={(id) => toggleCard(l.id, id)} onDeleteCard={(id) => deleteCard(l.id, id)}
