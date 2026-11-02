@@ -62,8 +62,10 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const open = async (page) => {
+// Most tests need every widget, so they use the Everything layout; Overview is the lean default.
+const open = async (page, layout = 'Everything') => {
   await page.goto(base);
+  await page.getByRole('combobox', { name: 'Layout' }).selectOption(layout);
   await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
 };
 
