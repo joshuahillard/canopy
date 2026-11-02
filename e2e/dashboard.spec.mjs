@@ -198,6 +198,17 @@ test('dashboard and edit mode have no serious or critical axe violations', async
   expect(await scan()).toEqual([]);
 });
 
+test.describe('light theme', () => {
+  test.use({ colorScheme: 'light' });
+  test('dashboard has no serious or critical axe violations in light', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    const bad = (await new AxeBuilder({ page }).include('.hm-page').analyze()).violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
+    expect(bad).toEqual([]);
+  });
+});
+
 test('a machine with no agent history says so', async ({ page }) => {
   const empty = fs.mkdtempSync(path.join(dir, 'empty-'));
   process.env.CLAUDE_PROJECTS = empty;
