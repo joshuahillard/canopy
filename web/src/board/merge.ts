@@ -160,3 +160,45 @@ export function anchorProse(prev: BoardJson, next: BoardJson): BoardJson {
   });
   return changed ? { ...next, lists } : next;
 }
+
+/** Next board (a fresh server parse or a merge result) with local ids, so React keys and focus stay with each card.
+ * Lists: own id while the title matches, then title, then most shared card texts. Cards: own id while the text matches,
+ * then text in the paired list, then text anywhere (a moved card); by occurrence. Anything left gets an id no other item holds,
+ * so a server id counter that restarted can never hand one card another card's node. */
+export function keepIds(local: BoardJson, next: BoardJson): BoardJson {
+  const claim = <T extends { id: string }>(ls: T[], ns: T[], passes: ((n: T, free: Set<T>) => T | undefined)[]) => {
+    const free = new Set(ls);
+    const out = new Map<T, string>();
+    for (const pass of passes) for (const n of ns) {
+      if (out.has(n)) continue;
+      const m = pass(n, free);
+      if (m) { free.delete(m); out.set(n, m.id); }
+    }
+    const taken = new Set([...ls.map((x) => x.id), ...out.values()]);
+    for (const n of ns) {
+      if (out.has(n)) continue;
+      let id = n.id;
+      for (let k = 1; taken.has(id); k++) id = `${n.id}.${k}`;
+      taken.add(id); out.set(n, id);
+    }
+    return out;
+  };
+  const byId = <T extends { id: string }>(xs: T[]) => new Map(xs.map((x) => [x.id, x]));
+  const localLists = byId(local.lists);
+  const texts = (l: BoardList) => l.cards.map((c) => c.text);
+  const shared = (a: BoardList, b: BoardList) => texts(a).length - minus(texts(a), texts(b)).length;
+  const listIds = claim(local.lists, next.lists, [
+    (n, free) => { const l = localLists.get(n.id); return l && free.has(l) && l.title === n.title ? l : undefined; },
+    (n, free) => [...free].find((l) => l.title === n.title),
+    (n, free) => [...free].map((l) => [shared(l, n), l] as const).filter(([k]) => k > 0).sort((x, y) => y[0] - x[0])[0]?.[1],
+  ]);
+  const localCards = local.lists.flatMap((l) => l.cards);
+  const cardsById = byId(localCards);
+  const home = new Map(next.lists.flatMap((l) => l.cards.map((c) => [c, localLists.get(listIds.get(l)!)] as const)));
+  const cardIds = claim(localCards, next.lists.flatMap((l) => l.cards), [
+    (n, free) => { const c = cardsById.get(n.id); return c && free.has(c) && c.text === n.text ? c : undefined; },
+    (n, free) => home.get(n)?.cards.find((c) => free.has(c) && c.text === n.text),
+    (n, free) => [...free].find((c) => c.text === n.text),
+  ]);
+  return { ...next, lists: next.lists.map((l) => ({ ...l, id: listIds.get(l)!, cards: l.cards.map((c) => ({ ...c, id: cardIds.get(c)! })) })) };
+}

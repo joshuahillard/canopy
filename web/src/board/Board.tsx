@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Archive, ChevronLeft, ChevronRight, ExternalLink, KanbanSquare, Plus, Search, X } from 'lucide-react';
 import type { State } from '../shared';
@@ -16,7 +16,7 @@ import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
 import { LinkVault } from './LinkVault';
-import { adoptIds, anchorProse, mergeBoards } from './merge';
+import { adoptIds, anchorProse, keepIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
@@ -45,14 +45,6 @@ function moveCard(board: BoardJson, cardId: string, to: DropTarget): BoardJson {
     return { ...l, cards };
   });
   return { ...board, lists };
-}
-
-/** Server board with local ids kept by position, so React keys and focus stay stable. */
-function keepIds(local: BoardJson, server: BoardJson): BoardJson {
-  return { ...server, lists: server.lists.map((l, i) => {
-    const ll = local.lists[i];
-    return ll ? { ...l, id: ll.id, cards: l.cards.map((c, j) => (ll.cards[j] ? { ...c, id: ll.cards[j].id } : c)) } : l;
-  }) };
 }
 
 function moveList(board: BoardJson, listId: string, drop: ColDrop): BoardJson {
@@ -166,6 +158,37 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     return () => window.clearTimeout(t);
   }, [notice]);
 
+  // Runs once the given board has rendered; an earlier render or a board that replaced it never consumes it.
+  const afterRender = useRef<{ board: BoardJson; run: () => void } | null>(null);
+  useEffect(() => {
+    const req = afterRender.current;
+    if (!req || file?.board !== req.board) return;
+    afterRender.current = null; req.run();
+  }, [file]);
+  /** Puts a server copy on screen. If that drops focus from a card (Obsidian edited, moved or deleted it), focus goes back to
+   * the same card, else the card shown at its place in its list, else the one above, else the list's Add card, once it renders. */
+  const replaceFile = useCallback((next: BoardFile) => {
+    const el = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-card-id]');
+    const col = el?.closest<HTMLElement>('.bd-col[data-list-id]');
+    const shown = (c: Element | null | undefined) => [...(c?.querySelectorAll<HTMLElement>('[data-card-id]') ?? [])];
+    const at = el ? shown(col).indexOf(el) : -1;
+    fileRef.current = next;
+    setFile(next);
+    if (!el) return;
+    const { cardId } = el.dataset;
+    afterRender.current = { board: next.board, run: () => {
+      const a = document.activeElement;
+      if (a && a !== document.body && a.isConnected) return;
+      const sel = (id: string) => `[data-list-id="${CSS.escape(id)}"]`;
+      const list = col?.dataset.listId ? document.querySelector<HTMLElement>(`.bd-col${sel(col.dataset.listId)}`) : null;
+      const cards = shown(list);
+      const to = document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(cardId ?? '')}"]`) ?? cards[at] ?? cards[at - 1]
+        ?? list?.querySelector<HTMLElement>('.bd-col-add') ?? document.querySelector<HTMLElement>('.bd-page h1');
+      if (to?.tagName === 'H1') to.tabIndex = -1;
+      to?.focus();
+    } };
+  }, []);
+
   const flush = useCallback(async () => {
     const f = fileRef.current;
     if (inflight.current || !dirty.current || !f) return;
@@ -182,9 +205,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       if (cur && cur.path === res.path && pathRef.current === res.path) {
         base.current = board;
         const keepLocal = dirty.current || grabRef.current || drag.current || contentKey(cur.board) === contentKey(res.board);
-        const next = { ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) };
-        fileRef.current = next;
-        setFile(next);
+        replaceFile({ ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) });
       }
       setSaving('saved');
     } catch (e) {
@@ -192,12 +213,11 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       else if (e instanceof BoardConflict) {
         // Rebase the newest local edits onto the Obsidian copy.
         const local = fileRef.current?.board ?? board;
-        const { board: merged, dropped } = mergeBoards(base.current ?? e.current.board, local, e.current.board);
+        const { board: m, dropped } = mergeBoards(base.current ?? e.current.board, local, e.current.board);
+        const merged = keepIds(local, m);
         base.current = adoptIds(e.current.board, merged);
         dirty.current = contentKey(merged) === contentKey(e.current.board) ? null : merged;
-        const next = { ...e.current, board: merged };
-        fileRef.current = next;
-        setFile(next);
+        replaceFile({ ...e.current, board: merged });
         setNotice(dropped ? `Board changed in Obsidian. ${dropped} of your edits clashed and were skipped.` : 'Board changed in Obsidian. Merged your edits.');
       } else {
         dirty.current = dirty.current ?? board;
@@ -237,8 +257,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {
           const next = { ...res, board: keepIds(cur.board, res.board) };
           base.current = next.board;
-          fileRef.current = next;
-          setFile(next);
+          replaceFile(next);
         }
         void refreshBoards();
       } catch { /* aborted, or next tick retries */ }
@@ -338,15 +357,18 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     undoable(`Archived ${ids.length === 1 ? '1 card' : `${ids.length} cards`}.`, `Archived ${what}.`, board, archiveCards(board, ids));
   };
   const undoLast = () => {
-    if (!undo || undo.path !== path || undo.after !== board) return;
+    // A grabbed card owns focus and its own Escape; Undo waits until it drops, as Ctrl+Z does.
+    if (!undo || grab || undo.path !== path || undo.after !== board) return;
     const back = undo.before.lists.flatMap((l) => l.cards).filter((c) => !board.lists.some((l) => l.cards.some((x) => x.id === c.id)));
-    commit(undo.before, null); setUndo(null); setAnnounce('Undone.');
-    // Focus the first restored card the filters show, else the board heading, so focus never falls to the page.
-    setTimeout(() => {
+    const restored = commit(undo.before, null); setUndo(null);
+    setAnnounce(back.length === 1 ? `Restored ${nameOf(back[0])}.` : back.length ? `Restored ${back.length} cards.` : 'Undone.');
+    // After the restored cards render, focus the first one the filters show, else the board heading, so focus never falls to the page.
+    // Ctrl+Z arrives through a window event, so React renders after a plain timeout would run.
+    afterRender.current = { board: restored, run: () => {
       const el = back.map((c) => document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(c.id)}"]`)).find(Boolean) ?? document.querySelector<HTMLElement>('.bd-page h1');
       if (el?.tagName === 'H1') el.tabIndex = -1;
       el?.focus();
-    });
+    } };
   };
   // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive or delete.
   // An open menu keeps its own keys.
@@ -519,11 +541,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const allBoards = boards ?? [];
   const switcherEntries: MenuEntry[] = allBoards.map((b) => {
     const where = allBoards.some((o) => o.path !== b.path && o.title === b.title && boardFolder(o.path) === boardFolder(b.path)) ? b.path.replace(/\.md$/i, '') : boardFolder(b.path);
-    return { value: b.path, label: b.title, secondary: [`${b.cards} card${b.cards === 1 ? '' : 's'}`, where].filter(Boolean).join(' · ') };
+    // A deep path wraps after a slash, never mid-word.
+    const text = [`${b.cards} card${b.cards === 1 ? '' : 's'}`, where].filter(Boolean).join(' · ');
+    return { value: b.path, label: b.title, secondary: text.split(/(?<=\/)/).map((part, i) => <Fragment key={i}>{i > 0 && <wbr />}{part}</Fragment>) };
   });
 
   const actions = vaultReady && boards && boards.length > 0 && <>
-    <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden /><span className="max-w-[200px] truncate">{title}</span></span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
+    <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden />Switch board</span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
     {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
     {archived.length > 0 && <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-haspopup="dialog" aria-expanded={archiveOpen}>Archived cards ({archived.length})</Button>}
     <Button icon={Plus} onClick={() => setCreating(true)}>New board</Button>
@@ -622,7 +646,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         <div className="sr-only bd-live" aria-live="polite" aria-atomic="true"><span key={said.n}>{said.text}</span></div>
         {notice ? <div className="bd-notice glass" role="status">{notice}</div>
           : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass">{undo.text}
-            <button type="button" className="bd-notice-btn" aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
+            <button type="button" className="bd-notice-btn" aria-disabled={grab ? true : undefined} aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
             {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>}
       </>, document.body)}
     </div>
