@@ -15,6 +15,8 @@ export const BP_PANEL = 1100;
 export const BP_LIST = 900;
 export const NAV_RAIL = 56;
 export const CHAT_MIN = 480;
+export const BP_CENTER = 800;
+export const centerColumnMin = (vw: number) => (vw < BP_CENTER ? 0 : CHAT_MIN);
 const DEFAULT: Layout = { nav: 216, list: 300, panel: 400, navOpen: true, listOpen: true, navPinned: false };
 const KEY = 'canopy.layout';
 const clamp = (k: keyof typeof LIMITS, v: number) => Math.round(Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)));
@@ -118,18 +120,23 @@ export function Splitter({ left, label, value, min, max, grow = 1, onChange, onD
 }
 
 /** Bring back fully collapsed columns (not used for rail or drawer modes). */
-export function ReopenRail({ layout, onChange, geom }: {
+export function ReopenRail({ layout, onChange, geom, onOpenListDrawer }: {
   layout: Layout;
   onChange: (p: Partial<Layout>) => void;
   geom: ShellGeometry;
+  onOpenListDrawer?: () => void;
 }) {
   const showNav = !layout.navOpen;
   const showList = !geom.listDrawer && !layout.listOpen;
-  if (!showNav && !showList) return null;
+  const showListDrawer = geom.listDrawer && !!onOpenListDrawer;
+  if (!showNav && !showList && !showListDrawer) return null;
   return (
     <div className="aw-reopen-rail">
       {showNav && <IconButton icon={PanelLeftOpen} label="Show menu" onClick={() => onChange({ navOpen: true })} />}
-      {!geom.listDrawer && !layout.listOpen && (
+      {showListDrawer && (
+        <IconButton icon={MessagesSquare} label="Open chat list" onClick={onOpenListDrawer} />
+      )}
+      {showList && (
         <IconButton icon={MessagesSquare} label="Show chat list" onClick={() => onChange({ listOpen: true })} />
       )}
     </div>

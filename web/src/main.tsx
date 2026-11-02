@@ -17,14 +17,94 @@ import { useAgentSounds } from './sound';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
+import type { LiveSessionInfo } from './api';
+import type { State } from './shared';
 import { MODELS } from './models';
-import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_PANEL, shellGeometry, useLayout, useViewportWidth } from './layout';
+import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_PANEL, shellGeometry, useLayout, useViewportWidth, centerColumnMin } from './layout';
 import { Tabs } from './Tabs';
+import { mergeLive } from './Sidebar';
+import { useTitles } from './useSession';
+import { cleanTitle } from './sessions';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 const NAV_KEY = 'canopy.nav';
 const PANEL_KEY = 'canopy.panel';
 const TABS_KEY = 'canopy.tabs';
+const FILTER_KEY = 'canopy.filter';
+
+type Route = {
+  active: string;
+  listFilter: string;
+  settingsOpen: boolean;
+  settingsSection: string | null;
+};
+
+const readListFilter = (): string => {
+  const p = new URLSearchParams(location.search);
+  const view = p.get('view');
+  if (view === 'inbox') return 'inbox';
+  if (view === 'archived') return 'archived';
+  if (view === 'chats') {
+    const project = p.get('project');
+    if (project) return project;
+  }
+  return localStorage.getItem(FILTER_KEY) ?? 'all';
+};
+
+const parseRoute = (): Route => {
+  const p = new URLSearchParams(location.search);
+  const chat = p.get('chat');
+  const view = p.get('view');
+  if (chat) {
+    return { active: chat, listFilter: readListFilter(), settingsOpen: false, settingsSection: null };
+  }
+  if (view === 'settings') {
+    return {
+      active: 'home',
+      listFilter: readListFilter(),
+      settingsOpen: true,
+      settingsSection: p.get('section'),
+    };
+  }
+  const listFilter = readListFilter();
+  const active = view === 'home' || !view || view === 'inbox' || view === 'archived' || view === 'chats' ? 'home' : localStorage.getItem(NAV_KEY) || 'home';
+  return { active, listFilter, settingsOpen: false, settingsSection: null };
+};
+
+const buildSearch = (route: Route): string => {
+  const p = new URLSearchParams();
+  if (route.settingsOpen) {
+    p.set('view', 'settings');
+    if (route.settingsSection) p.set('section', route.settingsSection);
+    return p.toString();
+  }
+  if (route.active !== 'home') {
+    p.set('chat', route.active);
+    return p.toString();
+  }
+  if (route.listFilter === 'inbox') p.set('view', 'inbox');
+  else if (route.listFilter === 'archived') p.set('view', 'archived');
+  else if (route.listFilter !== 'all') {
+    p.set('view', 'chats');
+    p.set('project', route.listFilter);
+  } else p.set('view', 'home');
+  return p.toString();
+};
+
+const syncUrl = (route: Route, push: boolean) => {
+  const q = buildSearch(route);
+  const url = q ? `?${q}` : location.pathname;
+  if (push) history.pushState(null, '', url);
+  else history.replaceState(null, '', url);
+};
+
+const chatKnown = (key: string, state: State, lives: LiveSessionInfo[]): boolean => {
+  if (key === 'home') return true;
+  if (state.sessions[key]) return true;
+  const liveId = liveIdFromKey(key);
+  if (liveId && lives.some((s) => s.id === liveId)) return true;
+  return mergeLive(state, lives).some((r) => r.key === key);
+};
 
 const readTabs = (): string[] => {
   try {
@@ -38,33 +118,40 @@ const readTabs = (): string[] => {
 
 const readNav = (): string => {
   const chat = new URLSearchParams(location.search).get('chat');
-  return chat || localStorage.getItem(NAV_KEY) || 'home';
+  if (chat) return chat;
+  const route = parseRoute();
+  return route.active;
 };
 
 function App() {
   const { state, connected, live, range, t, setT, goLive, events, fetchEvents } = useLive();
   const [settings, updateSettings] = useSettings();
   const reduce = useReducedMotion();
-  const [active, setActive] = useState(readNav);
-  const [tabKeys, setTabKeys] = useState(() => {
-    const tabs = readTabs();
-    const nav = readNav();
-    if (nav !== 'home' && !tabs.includes(nav)) return [nav, ...tabs];
-    return tabs;
+  const initialRoute = parseRoute();
+  const chatParam = new URLSearchParams(location.search).get('chat');
+  const [active, setActive] = useState(chatParam ? 'home' : initialRoute.active);
+  const [tabKeys, setTabKeys] = useState(readTabs);
+  const [listFilter, setListFilter] = useState(initialRoute.listFilter);
+  const [settingsOpen, setSettingsOpen] = useState(initialRoute.settingsOpen);
+  const [chatNotFound, setChatNotFound] = useState<string | null>(() => {
+    const chat = new URLSearchParams(location.search).get('chat');
+    return chat && chat !== 'home' ? chat : null;
   });
   const activeRef = useRef(active);
   activeRef.current = active;
   const tabKeysRef = useRef(tabKeys);
   tabKeysRef.current = tabKeys;
+  const routeRef = useRef<Route>({ ...initialRoute, active: initialRoute.active });
+  const skipPanelPersist = useRef(typeof window !== 'undefined' && window.innerWidth < BP_PANEL);
+  const applyingHistory = useRef(false);
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== '0');
   const [palette, setPalette] = useState(false);
-  // The New chat page replaces the center view; undefined cwd means use the default folder.
   const [newChat, setNewChatPage] = useState<{ cwd?: string } | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [wall, setWall] = useState(Date.now());
   const [layout, setLayout] = useLayout();
   const vw = useViewportWidth();
-  // On narrow windows the Canopy panel covers the chat, so it starts closed; opening it is a deliberate choice.
+  const titles = useTitles();
+  const { sessions: lives } = useLiveSessions();
   useEffect(() => { if (window.innerWidth < BP_PANEL) setPanelOpen(false); }, []);
   const [listDrawerOpen, setListDrawerOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -76,32 +163,85 @@ function App() {
   }, []);
   useEffect(() => {
     const h = () => {
-      const key = readNav();
+      applyingHistory.current = true;
+      const route = parseRoute();
+      routeRef.current = route;
+      setListFilter(route.listFilter);
+      setSettingsOpen(route.settingsOpen);
+      const key = route.active;
+      if (key !== 'home' && !chatKnown(key, state, lives)) {
+        setActive('home');
+        setChatNotFound(key);
+        setTabKeys((tabs) => tabs.filter((k) => k !== key));
+        applyingHistory.current = false;
+        return;
+      }
+      setChatNotFound(null);
       setActive(key);
       if (key !== 'home') setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
+      applyingHistory.current = false;
     };
     window.addEventListener('popstate', h);
     return () => window.removeEventListener('popstate', h);
+  }, [state, lives]);
+  useEffect(() => {
+    syncUrl(routeRef.current, false);
   }, []);
+  useEffect(() => {
+    const chat = new URLSearchParams(location.search).get('chat');
+    if (!chat) return;
+    if (Object.keys(state.sessions).length === 0 && lives.length === 0) return;
+    if (chatKnown(chat, state, lives)) {
+      setChatNotFound(null);
+      setActive(chat);
+      setTabKeys((tabs) => (tabs.includes(chat) ? tabs : [...tabs, chat]));
+      routeRef.current = { ...routeRef.current, active: chat };
+      syncUrl({ ...routeRef.current, active: chat }, false);
+      return;
+    }
+    setActive('home');
+    setTabKeys((tabs) => tabs.filter((k) => k !== chat));
+    setChatNotFound(chat);
+    routeRef.current = { ...routeRef.current, active: 'home', settingsOpen: false, settingsSection: null };
+    syncUrl(routeRef.current, false);
+  }, [state, lives]);
   useEffect(() => { void fetchEvents(); }, [fetchEvents]);
   useEffect(() => applyAppearance(settings), [settings]);
-  useEffect(() => { localStorage.setItem(PANEL_KEY, panelOpen ? '1' : '0'); }, [panelOpen]);
+  useEffect(() => {
+    if (skipPanelPersist.current) {
+      skipPanelPersist.current = false;
+      return;
+    }
+    localStorage.setItem(PANEL_KEY, panelOpen ? '1' : '0');
+  }, [panelOpen]);
   useEffect(() => {
     localStorage.setItem(NAV_KEY, active);
-    const p = new URLSearchParams(location.search);
-    if (active === 'home') p.delete('chat'); else p.set('chat', active);
-    const q = p.toString();
-    history.replaceState(null, '', q ? `?${q}` : location.pathname);
-  }, [active]);
+    localStorage.setItem(FILTER_KEY, listFilter);
+  }, [active, listFilter]);
   useEffect(() => { localStorage.setItem(TABS_KEY, JSON.stringify(tabKeys)); }, [tabKeys]);
 
+  const pushRoute = useCallback((patch: Partial<Route>) => {
+    if (applyingHistory.current) return;
+    const next: Route = { ...routeRef.current, ...patch };
+    routeRef.current = next;
+    syncUrl(next, true);
+  }, []);
+
   const home = active === 'home';
-  const { sessions: lives } = useLiveSessions();
   const openChat = useCallback((key: string) => {
+    if (!chatKnown(key, state, lives)) {
+      setChatNotFound(key);
+      setActive('home');
+      setNewChatPage(null);
+      pushRoute({ active: 'home', settingsOpen: false, settingsSection: null });
+      return;
+    }
+    setChatNotFound(null);
     setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
     setActive(key);
     setNewChatPage(null);
-  }, []);
+    pushRoute({ active: key, settingsOpen: false, settingsSection: null });
+  }, [state, lives, pushRoute]);
   useEffect(() => {
     const onOpen = (e: Event) => {
       const d = (e as CustomEvent<string | { key?: string }>).detail;
@@ -111,7 +251,17 @@ function App() {
     window.addEventListener('canopy:open-chat', onOpen);
     return () => window.removeEventListener('canopy:open-chat', onOpen);
   }, [openChat]);
-  const goHome = useCallback(() => { setActive('home'); setNewChatPage(null); }, []);
+  const goHome = useCallback(() => {
+    setActive('home');
+    setNewChatPage(null);
+    setChatNotFound(null);
+    pushRoute({ active: 'home', settingsOpen: false, settingsSection: null });
+  }, [pushRoute]);
+  const changeListFilter = useCallback((filter: string) => {
+    setListFilter(filter);
+    routeRef.current = { ...routeRef.current, listFilter: filter };
+    if (activeRef.current === 'home') pushRoute({ listFilter: filter, active: 'home', settingsOpen: false, settingsSection: null });
+  }, [pushRoute]);
   useEffect(() => listenForNewChat((d) => setNewChatPage({ cwd: d.cwd })), []);
   const closeTab = useCallback((key: string) => {
     if (key === 'home') return;
@@ -121,9 +271,10 @@ function App() {
     if (activeRef.current === key) {
       const next = tabs[i + 1] ?? tabs[i - 1] ?? 'home';
       setActive(next);
+      pushRoute({ active: next, settingsOpen: false, settingsSection: null });
     }
     setTabKeys(tabs.filter((k) => k !== key));
-  }, []);
+  }, [pushRoute]);
   // A chat deleted in the sidebar closes its tab and leaves the palette.
   const [deleted, setDeleted] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem('canopy.deleted') ?? '[]') as string[]); } catch { return new Set(); }
@@ -140,8 +291,15 @@ function App() {
   const paletteSessions = useMemo(() => Object.fromEntries(Object.entries(state.sessions).filter(([k]) => !deleted.has(k))), [state.sessions, deleted]);
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
   const openNewChat = useCallback(() => setNewChatPage({}), []);
-  const openSettings = useCallback(() => { setPalette(false); setSettingsOpen(true); }, []);
-  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const openSettings = useCallback(() => {
+    setPalette(false);
+    setSettingsOpen(true);
+    pushRoute({ settingsOpen: true });
+  }, [pushRoute]);
+  const closeSettings = useCallback(() => {
+    setSettingsOpen(false);
+    pushRoute({ settingsOpen: false, settingsSection: null });
+  }, [pushRoute]);
   const closePalette = useCallback(() => setPalette(false), []);
 
   const handlers = useMemo<Handlers>(() => ({
@@ -176,11 +334,12 @@ function App() {
         e.stopPropagation();
         const next = e.shiftKey ? cycle[(i - 1 + cycle.length) % cycle.length] : cycle[(i + 1) % cycle.length];
         setActive(next);
+        pushRoute({ active: next, settingsOpen: false, settingsSection: null });
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [closeTab]);
+  }, [closeTab, pushRoute]);
 
   const keys = resolveBindings(settings.bindings);
   const panelLabel = panelOpen ? 'Hide Canopy panel' : 'Show Canopy panel';
@@ -236,6 +395,23 @@ function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [listDrawerOpen]);
 
+  useEffect(() => {
+    const base = 'Canopy';
+    let title = base;
+    if (settingsOpen) title = `Settings - ${base}`;
+    else if (!home) {
+      const row = mergeLive(state, lives, titles).find((r) => r.key === active);
+      const session = state.sessions[active];
+      const label = titles[active] ?? (session?.ask ? cleanTitle(session.ask) : row?.title) ?? 'New chat';
+      title = `${label} - ${base}`;
+    } else if (listFilter === 'inbox') title = `Inbox - ${base}`;
+    else if (listFilter === 'archived') title = `Archived - ${base}`;
+    else if (active === 'home') title = `Home - ${base}`;
+    document.title = title;
+  }, [active, home, listFilter, settingsOpen, state, lives, titles]);
+
+  const centerMin = centerColumnMin(vw);
+
   const shellCls = [
     'aw-app',
     dragging ? 'is-dragging' : '',
@@ -250,7 +426,7 @@ function App() {
     <div
       className={shellCls}
       style={{
-        gridTemplateColumns: `${navW}px ${listW}px minmax(480px, 1fr) ${panelGrid}`,
+        gridTemplateColumns: `${navW}px ${listW}px minmax(${centerMin}px, 1fr) ${panelGrid}`,
         '--panel-w': `${layout.panel}px`,
         '--list-drawer-w': `${layout.list}px`,
         '--aw-list-drawer-left': `${navW}px`,
@@ -260,6 +436,7 @@ function App() {
         onOpen={(key) => { openChat(key); if (geom.listDrawer) setListDrawerOpen(false); }}
         onNewChat={openNewChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
+        listFilter={listFilter} onListFilter={changeListFilter}
         navOpen={layout.navOpen} listOpen={!geom.listDrawer && layout.listOpen} navRail={geom.navRail}
         navPinned={layout.navPinned}
         onPinNav={() => setLayout({ navPinned: !layout.navPinned })}
@@ -277,7 +454,7 @@ function App() {
         <button type="button" className="aw-drawer-scrim aw-panel-scrim" aria-label="Close Canopy panel" onClick={() => setPanelOpen(false)} />
       )}
       <div className="aw-center">
-        <ReopenRail layout={layout} onChange={setLayout} geom={geom} />
+        <ReopenRail layout={layout} onChange={setLayout} geom={geom} onOpenListDrawer={() => setListDrawerOpen(true)} />
         <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
           onActivate={openChat}
           onClose={closeTab} onReorder={setTabKeys} onNewChat={openNewChat}
@@ -288,8 +465,15 @@ function App() {
             <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} state={state}
               onStarted={openChat} onCancel={() => setNewChatPage(null)} />
           ) : home ? (
-            <Home state={state} events={events} range={range} t={t} live={live} now={clock}
-              onScrub={setT} onLive={goLive} onOpen={openChat} />
+            <>
+              {chatNotFound && (
+                <p className="border-b border-border bg-[var(--raised)] px-4 py-2 text-center text-[13px] text-text-2" role="status">
+                  Chat not found.
+                </p>
+              )}
+              <Home state={state} events={events} range={range} t={t} live={live} now={clock}
+                onScrub={setT} onLive={goLive} onOpen={openChat} />
+            </>
           ) : (
             <Chat session={session} sessionKey={active} state={state} live={live} active
               onOpenTree={panelOpen ? undefined : () => setPanelOpen(true)} />

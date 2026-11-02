@@ -90,7 +90,11 @@ export function Tabs(p: {
       p.onActivate(key);
     } else if (e.key === 'Delete') {
       e.preventDefault();
+      const i = p.tabKeys.indexOf(key);
+      const neighbor = p.tabKeys[i + 1] ?? p.tabKeys[i - 1];
       p.onClose(key);
+      if (neighbor) requestAnimationFrame(() => focusTab(neighbor));
+      else document.getElementById('main')?.focus();
     }
   };
 
@@ -108,7 +112,16 @@ export function Tabs(p: {
     }
   };
 
-  if (p.tabKeys.length === 0) return null;
+  if (p.tabKeys.length === 0) {
+    if (!p.listDrawer) return null;
+    return (
+      <div className="aw-tabbar">
+        <button type="button" className="aw-tabbar-list-btn" aria-label="Open chat list" title="Open chat list" onClick={p.onOpenListDrawer}>
+          <MessagesSquare size={16} aria-hidden />
+        </button>
+      </div>
+    );
+  }
 
   const renderChatTab = (key: string) => {
     const row = rows.get(key);

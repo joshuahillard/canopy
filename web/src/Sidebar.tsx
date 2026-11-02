@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Archive, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
@@ -198,11 +198,21 @@ function Menu(p: {
   onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => p.onClose(), [p.onClose]);
   useOutside(ref, () => p.onClose(false));
+  useEffect(() => {
+    const onEsc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close();
+    };
+    document.addEventListener('keydown', onEsc);
+    return () => document.removeEventListener('keydown', onEsc);
+  }, [close]);
   const live = p.live;
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, () => p.onClose())} className="glass absolute right-2 top-8 z-20 w-48 rounded-[8px] p-1">
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-48 rounded-[8px] p-1">
       {live && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>}
       {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
         <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
@@ -212,7 +222,8 @@ function Menu(p: {
       {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
       {!p.folders.length && <span className="block px-2 py-1 text-[12px] text-text-3">Make a folder to sort chats</span>}
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? 'Unarchive' : 'Archive'}</button>
-      <button type="button" role="menuitem" className={`${itemCls} text-stale`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}>Delete</button>
+      <div className="my-1 h-px bg-border" role="separator" />
+      <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}>Delete</button>
     </div>
   );
 }
@@ -265,13 +276,20 @@ export function Sidebar(p: {
   listDrawerOpen?: boolean;
   onCollapseNav?: () => void;
   onCollapseList?: () => void;
+  listFilter: string;
+  onListFilter: (filter: string) => void;
   onSettings: () => void;
   footer?: ReactNode;
 }) {
   const { sessions: lives, refresh } = useLiveSessions();
   const reduce = useReducedMotion();
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState(() => localStorage.getItem(FILTER_KEY) ?? 'all');
+  const [filter, setFilterState] = useState(() => p.listFilter ?? localStorage.getItem(FILTER_KEY) ?? 'all');
+  useEffect(() => { setFilterState(p.listFilter); }, [p.listFilter]);
+  const setFilter = (id: string) => {
+    setFilterState(id);
+    p.onListFilter(id);
+  };
   const [projects, setProjects] = useState<Project[]>(loadProjects);
   const [adding, setAdding] = useState(false);
   const [projectMenu, setProjectMenu] = useState<string | null>(null);
@@ -503,7 +521,7 @@ export function Sidebar(p: {
           </button>
         )}
         {renaming !== r.key && (
-          <div className="absolute right-1.5 top-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="aw-chat-actions absolute right-1.5 top-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
             <IconButton
               icon={MoreHorizontal}
               label="Chat actions"
