@@ -138,6 +138,6 @@ test("old-version titles are retitled once, two calls at a time", async () => {
 
 test("fitTitle never leaves a joining word at the cut", async () => {
   const { fitTitle } = await import("./titles.mjs");
-  assert.equal(fitTitle("Building agents pilot: steps 1-2 of the plan for today"), "Building agents pilot");
+  assert.equal(fitTitle("Building agents pilot: steps 1-2 of the plan for today"), "Building agents pilot: steps 1-2");
   assert.equal(fitTitle("Running the FLOW-BRIEF night crew on overnight builds"), "Running the FLOW-BRIEF night crew");
 });

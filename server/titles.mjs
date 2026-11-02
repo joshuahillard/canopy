@@ -79,7 +79,7 @@ export const fitTitle = (title) => {
   const at = head.lastIndexOf(" ");
   // A cut title never ends on a joining word ("steps 1-2 of", "crew on").
   const cut = (at > 0 ? head.slice(0, at) : title.slice(0, MAX_TITLE)).replace(/[\s,;:.-]+$/, "");
-  return cut.replace(/(\s+(of|on|for|to|and|or|the|a|an|in|with|at|by|from|into|via|steps?|\d+(-\d+)?))+$/i, "").replace(/[\s,;:.-]+$/, "") || cut || title.slice(0, MAX_TITLE);
+  return cut.replace(/(\s+(of|on|for|to|and|or|the|a|an|in|with|at|by|from|into|via))+$/i, "").replace(/[\s,;:.-]+$/, "") || cut || title.slice(0, MAX_TITLE);
 };
 
 export const cleanTitle = (raw) =>
