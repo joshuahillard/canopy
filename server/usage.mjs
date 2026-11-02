@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
 
-export const CACHE_VERSION = 2;
+export const CACHE_VERSION = 3;
 const DAY_MS = 86_400_000;
 const RESCAN_MS = 60_000;
 const FIRST_SCAN_WRITE_MS = 30_000;
@@ -45,13 +45,26 @@ async function listJsonl(root) {
   return out;
 }
 
-const newFileState = (engine) => ({
-  engine, size: 0, mtimeMs: 0, offset: 0, ids: [], pending: {}, codex: { model: null, cwd: null, last: null }, minutes: new Set(), days: {},
+const UUID_TAIL = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i;
+
+// Claude: transcript name; a subagent transcript under <sessionId>/subagents/ counts toward its parent.
+// Codex: the trailing UUID of rollout-<timestamp>-<uuid>.jsonl.
+function sessionOf(file, engine) {
+  if (engine === "codex") return file.match(UUID_TAIL)?.[1] ?? path.basename(file, ".jsonl");
+  const dir = path.dirname(file);
+  if (path.basename(dir) === "subagents") return path.basename(path.dirname(dir));
+  return path.basename(file, ".jsonl");
+}
+
+const newFileState = (engine, session) => ({
+  engine, session, size: 0, mtimeMs: 0, offset: 0, ids: [], pending: {}, codex: { model: null, cwd: null, last: null }, minutes: new Set(), days: {},
 });
 
 function dayOf(fileState, ms) {
   const key = dayKey(ms);
-  return (fileState.days[key] ??= { byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0 });
+  return (fileState.days[key] ??= {
+    byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0, bySession: {}, hours: Array(24).fill(0),
+  });
 }
 
 function addUsage(fileState, ms, model, folder, tokens, cost) {
@@ -60,8 +73,14 @@ function addUsage(fileState, ms, model, folder, tokens, cost) {
   m.tokens += tokens; m.cost += cost; m.msgs++;
   const f = (day.byFolder[folder] ??= { tokens: 0, cost: 0 });
   f.tokens += tokens; f.cost += cost;
+  const s = (day.bySession[fileState.session] ??= { tokens: 0, cost: 0, engine: fileState.engine, folder });
+  s.tokens += tokens; s.cost += cost;
   const minute = Math.floor(ms / 60_000);
-  if (!fileState.minutes.has(minute)) { fileState.minutes.add(minute); day.activeMinutes++; }
+  if (!fileState.minutes.has(minute)) {
+    fileState.minutes.add(minute);
+    day.activeMinutes++;
+    day.hours[new Date(ms).getHours()]++;
+  }
 }
 
 function claudeLine(fs_, buf) {
@@ -229,7 +248,7 @@ async function runScan(st) {
       // Appended files resume from their offset; shrunk or rewritten files are read again.
       const head = await headOf(file);
       const resume = fs_ && fs_.engine === engine && stat.size > fs_.size && fs_.offset <= stat.size && fs_.head === head;
-      const work = resume ? structuredClone(fs_) : newFileState(engine);
+      const work = resume ? structuredClone(fs_) : newFileState(engine, sessionOf(file, engine));
       const handler = engine === "claude" ? claudeLine : codexLine;
       try {
         work.offset = await readLines(file, work.offset, (buf) => handler(work, buf));
@@ -265,7 +284,9 @@ function respond(st, now) {
   for (const f of st.files.values()) {
     for (const [key, d] of Object.entries(f.days)) {
       if (key < cutoff) continue;
-      const out = days.get(key) ?? { day: key, byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0 };
+      const out = days.get(key) ?? {
+        day: key, byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0, bySession: {}, hours: Array(24).fill(0),
+      };
       days.set(key, out);
       for (const [m, v] of Object.entries(d.byModel)) {
         const t = (out.byModel[m] ??= { tokens: 0, cost: 0, msgs: 0 });
@@ -279,6 +300,11 @@ function respond(st, now) {
         const t = (out.agents[k] ??= { ok: 0, failed: 0 });
         t.ok += v.ok; t.failed += v.failed;
       }
+      for (const [k, v] of Object.entries(d.bySession)) {
+        const t = (out.bySession[k] ??= { tokens: 0, cost: 0, engine: v.engine, folder: v.folder });
+        t.tokens += v.tokens; t.cost += v.cost;
+      }
+      d.hours.forEach((n, h) => { out.hours[h] += n; });
       out.activeMinutes += d.activeMinutes;
     }
   }

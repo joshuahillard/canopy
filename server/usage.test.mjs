@@ -107,3 +107,52 @@ test("days older than 366 days are left out", async () => {
   const res = await scanUsage({ ...scratch("old"), now });
   assert.deepEqual(res.days.map((d) => d.day), [D2]);
 });
+
+const ROLLOUT = "019a1b2c-3d4e-7f80-9a1b-2c3d4e5f6a7b";
+const sum = (rec) => Object.values(rec).reduce((a, v) => ({ tokens: a.tokens + v.tokens, cost: a.cost + v.cost }), { tokens: 0, cost: 0 });
+const sumHours = (d) => d.hours.reduce((a, n) => a + n, 0);
+
+function checkTotals(res) {
+  for (const d of res.days) {
+    const s = sum(d.bySession);
+    const m = sum(d.byModel);
+    assert.equal(s.tokens, m.tokens, d.day);
+    assert.ok(Math.abs(s.cost - m.cost) < 1e-12, d.day);
+    assert.equal(d.hours.length, 24);
+    assert.equal(sumHours(d), d.activeMinutes, d.day);
+  }
+}
+
+test("bySession keys chats by session id and matches byModel totals", async () => {
+  _resetUsage();
+  const res = await scanUsage(scratch("sessions"));
+  const days = byDay(res);
+  checkTotals(res);
+  // The subagent transcript under session1/subagents/ adds to session1.
+  assert.deepEqual(Object.keys(days[D2].bySession), ["session1"]);
+  assert.equal(days[D2].bySession.session1.tokens, 102 + 10);
+  assert.equal(days[D2].bySession.session1.folder, "C:/proj/a");
+  assert.equal(days[D2].bySession.session1.engine, "claude");
+  assert.deepEqual(days[D1].bySession[ROLLOUT], { tokens: 1170, cost: 0, engine: "codex", folder: "C:/proj/b" });
+  assert.equal(days[D1].hours[new Date("2026-10-30T12:00:05Z").getHours()], sumHours(days[D1]));
+});
+
+test("resume after append keeps bySession and hours correct", async () => {
+  _resetUsage();
+  const opts = scratch("resume-sessions");
+  const before = byDay(await scanUsage(opts));
+  const file = path.join(opts.claudeRoot, "proj-a", "session1.jsonl");
+  const appended = {
+    type: "assistant", timestamp: "2026-10-31T15:30:00Z", cwd: "C:/proj/a",
+    message: { model: "claude-sonnet-4-6", id: "msg_5", role: "assistant", content: [], usage: { input_tokens: 40, output_tokens: 2 } },
+  };
+  fs.appendFileSync(file, `${JSON.stringify(appended)}\n`);
+  _resetUsage();
+  const res = await scanUsage(opts);
+  checkTotals(res);
+  const after_ = byDay(res);
+  assert.equal(after_[D2].bySession.session1.tokens, before[D2].bySession.session1.tokens + 42);
+  const h = new Date(appended.timestamp).getHours();
+  assert.equal(after_[D2].hours[h], before[D2].hours[h] + 1);
+  assert.equal(sumHours(after_[D2]), sumHours(before[D2]) + 1);
+});
