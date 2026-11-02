@@ -1,0 +1,220 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { BlockGraph } from './BlockGraph';
+import { AgentOutcomes, CostByDayChart, FolderList, LiveStrip, ModelTable, modelLabel } from './UsageCharts';
+import { fmtCost, fmtTokens } from '../components/homeParts';
+import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
+import type { ReposResponse, UsageDay, UsageResponse } from './usageTypes';
+
+const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
+const prettyDay = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+};
+
+export function Panel({ id, title, meta, children }: { id: string; title: string; meta?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="hm-section dg-panel" aria-labelledby={id}>
+      <div className="hm-section-head">
+        <h2 id={id}>{title}</h2>
+        {meta && <span className="hm-section-meta dg-panel-meta">{meta}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Pending({ usage, empty = 'No usage in this range' }: { usage: UsageResponse | null; empty?: string }) {
+  return <p className="hm-empty dg-pending">{!usage ? 'Reading usage history...' : usage.scanning ? 'Reading usage history. Numbers fill in as the scan runs.' : empty}</p>;
+}
+
+function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+  return (
+    <span className="dg-seg" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} className={value === v ? 'is-on' : ''} onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </span>
+  );
+}
+
+export function UsageGraphWidget({ usage, now }: { usage: UsageResponse | null; now: number }) {
+  const [metric, setMetric] = useState<'tokens' | 'cost'>('tokens');
+  const [model, setModel] = useState<string>('');
+  const days = useMemo(() => inRange(usage?.days ?? [], 'year', now), [usage, now]);
+  const models = useMemo(() => modelRows(days), [days]);
+  const values = useMemo(() => dayValues(days, metric, model || null), [days, metric, model]);
+  const byDay = useMemo(() => new Map(days.map(d => [d.day, d])), [days]);
+  const fmt = metric === 'cost' ? fmtCost : fmtTokens;
+  const sum = Object.values(values).reduce((a, b) => a + b, 0);
+  const busiest = Object.entries(values).sort((a, b) => b[1] - a[1])[0];
+  const run = streaks(values, now);
+  const active = Object.keys(values).length;
+
+  const detail = (day: string) => {
+    const d = byDay.get(day);
+    if (!d) return null;
+    const rows = Object.entries(d.byModel).filter(([m]) => !model || m === model).sort((a, b) => b[1][metric] - a[1][metric]).slice(0, 4);
+    return (
+      <div className="dg-detail">
+        {rows.map(([m, x]) => <div key={m}><span>{modelLabel(m)}</span><b>{fmt(x[metric])}</b></div>)}
+        {d.activeMinutes > 0 && <div className="dg-detail-sub"><span>Agent time</span><b>{fmtMinutes(d.activeMinutes)}</b></div>}
+      </div>
+    );
+  };
+
+  return (
+    <Panel id="dg-usage" title="Usage, past year" meta={
+      <span className="dg-controls">
+        <select className="hm-dash-range" aria-label="Model filter" value={model} onChange={e => setModel(e.target.value)}>
+          <option value="">All models</option>
+          {models.map(r => <option key={r.model} value={r.model}>{modelLabel(r.model)}</option>)}
+        </select>
+        <Seg label="Shade by" value={metric} onChange={setMetric} options={[['tokens', 'Tokens'], ['cost', 'Cost']]} />
+      </span>
+    }>
+      {days.length === 0 ? <Pending usage={usage} /> : (
+        <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, past year`} detail={detail}
+          summary={
+            <span className="dg-summary">
+              <span><b>{fmt(sum)}</b> {metric === 'cost' ? 'estimated' : 'tokens'} in the past year</span>
+              <span><b>{active}</b> active day{active === 1 ? '' : 's'}</span>
+              {busiest && <span>Busiest <b>{prettyDay(busiest[0])}</b>, {fmt(busiest[1])}</span>}
+              <span>Streak <b>{run.current}</b> day{run.current === 1 ? '' : 's'}, longest <b>{run.longest}</b></span>
+              {usage?.scanning && <span className="dg-scanning">Still reading history</span>}
+            </span>
+          } />
+      )}
+    </Panel>
+  );
+}
+
+export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; now: number }) {
+  const [all, setAll] = useState(false);
+  const list = repos?.repos.filter(r => r.total > 0) ?? [];
+  const combined = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const r of list) for (const [d, n] of Object.entries(r.days)) out[d] = (out[d] ?? 0) + n;
+    return out;
+  }, [list]);
+  const commits = (n: number) => `${n} commit${n === 1 ? '' : 's'}`;
+  const shown = all ? list : list.slice(0, 4);
+  const total = list.reduce((s, r) => s + r.total, 0);
+  return (
+    <Panel id="dg-repos" title="Commits per repo" meta={repos ? `${commits(total)} across ${list.length} repo${list.length === 1 ? '' : 's'}, past year` : undefined}>
+      {!repos ? <p className="hm-empty">Reading git history...</p> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
+        <div className="dg-repo-list">
+          <div className="dg-repo-row">
+            <div className="dg-repo-name"><b>All repos</b><span>{commits(total)}</span></div>
+            <BlockGraph values={combined} end={dayKey(now)} format={commits} label="Commits per day across all repos" compact />
+          </div>
+          {shown.map(r => (
+            <div key={r.path} className="dg-repo-row">
+              <div className="dg-repo-name" title={r.path}><b>{r.name}</b><span>{commits(r.total)}</span></div>
+              <BlockGraph values={r.days} end={dayKey(now)} format={commits} label={`Commits per day in ${r.name}`} compact />
+            </div>
+          ))}
+          {list.length > 4 && (
+            <button type="button" className="dg-more" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? 'Show fewer' : `Show all ${list.length} repos`}
+            </button>
+          )}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
+  usage: UsageResponse | null; now: number; range: UsageRange; budget: number | null; onBudget: (v: number | null) => void;
+}) {
+  const [metric, setMetric] = useState<'cost' | 'tokens'>('cost');
+  const [draft, setDraft] = useState<string | null>(null);
+  const series = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric), [usage, range, now, metric]);
+  const over = budget ? series.filter(d => d.value > budget).length : 0;
+  const any = series.some(d => d.value > 0);
+  const commit = () => {
+    if (draft == null) return;
+    const v = parseFloat(draft.replace(/[$,\s]/g, ''));
+    onBudget(Number.isFinite(v) && v > 0 ? v : null);
+    setDraft(null);
+  };
+  return (
+    <Panel id="dg-cost" title={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, ${RANGE_LABEL[range].toLowerCase()}`} meta={
+      <span className="dg-controls">
+        {draft == null ? (
+          <button type="button" className="dg-link" onClick={() => setDraft(budget ? String(budget) : '')}>
+            {budget ? `Budget ${fmtCost(budget)}/day${over ? `, over on ${over} day${over === 1 ? '' : 's'}` : ''}` : 'Set daily budget'}
+          </button>
+        ) : (
+          <form className="dg-budget" onSubmit={e => { e.preventDefault(); commit(); }}>
+            <label>
+              <span className="sr-only">Daily budget in dollars, empty to clear</span>
+              <input autoFocus inputMode="decimal" placeholder="$ per day" value={draft} onChange={e => setDraft(e.target.value)}
+                onBlur={commit} onKeyDown={e => { if (e.key === 'Escape') setDraft(null); }} />
+            </label>
+          </form>
+        )}
+        <Seg label="Show" value={metric} onChange={setMetric} options={[['cost', 'Cost'], ['tokens', 'Tokens']]} />
+      </span>
+    }>
+      {any ? <CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} /> : <Pending usage={usage} />}
+    </Panel>
+  );
+}
+
+export function ModelsWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
+  const rows = useMemo(() => modelRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
+  return (
+    <Panel id="dg-models" title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : undefined}>
+      {rows.length ? <ModelTable rows={rows} /> : <Pending usage={usage} />}
+    </Panel>
+  );
+}
+
+export function AgentsWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
+  const rows = useMemo(() => agentRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
+  const ok = rows.reduce((s, r) => s + r.ok, 0), failed = rows.reduce((s, r) => s + r.failed, 0);
+  const rate = ok + failed ? Math.round((ok / (ok + failed)) * 100) : null;
+  return (
+    <Panel id="dg-agents" title={`Agent results, ${RANGE_LABEL[range].toLowerCase()}`} meta={rate != null ? `${rate}% returned without error, ${ok + failed} dispatches` : undefined}>
+      {rows.length ? <AgentOutcomes rows={rows} /> : <Pending usage={usage} empty="No agent dispatches in this range" />}
+    </Panel>
+  );
+}
+
+export function FoldersWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
+  const rows = useMemo(() => folderRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
+  return (
+    <Panel id="dg-folders" title={`Busiest folders, ${RANGE_LABEL[range].toLowerCase()}`}>
+      {rows.length ? <FolderList rows={rows} /> : <Pending usage={usage} />}
+    </Panel>
+  );
+}
+
+export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
+  const days: UsageDay[] = useMemo(() => inRange(usage?.days ?? [], range, now), [usage, range, now]);
+  const t = totals(days);
+  const values = useMemo(() => Object.fromEntries(days.map(d => [d.day, d.activeMinutes])), [days]);
+  const perDay = days.length ? t.activeMinutes / days.length : 0;
+  return (
+    <div className="hm-tile" role="group" aria-label={`Agent working time, ${RANGE_LABEL[range]}: ${fmtMinutes(t.activeMinutes)}`}>
+      <p className="hm-label">Agent working time</p>
+      <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
+      <p className="hm-context">{RANGE_LABEL[range]}{days.length > 1 ? `, about ${fmtMinutes(perDay)} per active day` : ''}</p>
+      {range !== 'today' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} weeks={range === 'year' ? 53 : range === 'days90' ? 13 : 5} format={fmtMinutes} label="Agent minutes per day" compact />}
+      <p className="hm-context dg-basis">Minutes in which an agent wrote a message, summed across chats. A rough measure of the time agents worked for you.</p>
+    </div>
+  );
+}
+
+export function LiveStripWidget({ activity, now }: { activity: { t: number; byHost: Record<string, number> }[] | undefined; now: number }) {
+  const buckets = useMemo(() => (activity ?? []).slice(-60).map(b => ({ t: b.t, count: Object.values(b.byHost ?? {}).reduce((a, n) => a + n, 0) })), [activity]);
+  const events = buckets.reduce((s, b) => s + b.count, 0);
+  const lastActive = [...buckets].reverse().find(b => b.count > 0);
+  const quiet = lastActive ? Math.round((now - lastActive.t) / 60_000) : null;
+  return (
+    <Panel id="dg-live" title="Live activity, last 60 minutes" meta={events ? `${events} event${events === 1 ? '' : 's'}${quiet != null && quiet > 1 ? `, last ${quiet} min ago` : ', active now'}` : 'Quiet'}>
+      <LiveStrip buckets={buckets} />
+    </Panel>
+  );
+}

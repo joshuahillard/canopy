@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { WIDGET_LABELS, type DashboardItem, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
-import { defaultLayout, loadLayout, saveLayout } from './storage';
+import { DEFAULT_PRESET, PRESETS, defaultLayout, loadLayout, loadSaved, saveLayout, storeSaved, type SavedLayouts } from './storage';
 
 function reorderVisible(all: DashboardItem[], from: number, to: number): DashboardItem[] {
   if (from === to) return all;
@@ -18,18 +18,55 @@ export function useDashboardLayout() {
   const [items, setItems] = useState<DashboardItem[]>(() => loadLayout());
   const [editing, setEditing] = useState(false);
   const [announce, setAnnounce] = useState('');
+  const [layouts, setLayouts] = useState<SavedLayouts>(() => loadSaved());
 
   useEffect(() => {
     saveLayout(items);
+    // Edits to a custom layout save into it; preset edits stay in the working layout until saved as a new one.
+    setLayouts((l) => (l.saved[l.active] && l.saved[l.active] !== items ? { ...l, saved: { ...l.saved, [l.active]: items } } : l));
   }, [items]);
+
+  useEffect(() => {
+    storeSaved(layouts);
+  }, [layouts]);
+
+  const names = useMemo(() => [...Object.keys(PRESETS), ...Object.keys(layouts.saved).sort()], [layouts.saved]);
+
+  const applyLayout = useCallback((name: string) => {
+    const next = PRESETS[name]?.() ?? layouts.saved[name];
+    if (!next) return;
+    setLayouts((l) => ({ ...l, active: name }));
+    setItems(next);
+    setAnnounce(`Switched to layout ${name}`);
+  }, [layouts.saved]);
+
+  const saveAs = useCallback((raw: string) => {
+    const name = raw.trim().slice(0, 40);
+    if (!name || PRESETS[name]) return false;
+    setLayouts((l) => ({ active: name, saved: { ...l.saved, [name]: items } }));
+    setAnnounce(`Saved layout ${name}`);
+    return true;
+  }, [items]);
+
+  const remove = useCallback((name: string) => {
+    if (!layouts.saved[name]) return;
+    setLayouts((l) => {
+      const saved = { ...l.saved };
+      delete saved[name];
+      return { active: l.active === name ? DEFAULT_PRESET : l.active, saved };
+    });
+    setAnnounce(`Deleted layout ${name}`);
+  }, [layouts.saved]);
 
   const visible = useMemo(() => items.filter((i) => !i.hidden), [items]);
   const hidden = useMemo(() => items.filter((i) => i.hidden), [items]);
 
   const reset = useCallback(() => {
-    setItems(defaultLayout());
+    const preset = PRESETS[layouts.active];
+    setItems(preset ? preset() : defaultLayout());
+    if (!preset) setLayouts((l) => ({ ...l, active: DEFAULT_PRESET }));
     setAnnounce('Dashboard reset to default');
-  }, []);
+  }, [layouts.active]);
 
   const setSize = useCallback((id: WidgetId, size: WidgetSize) => {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, size } : i)));
@@ -95,5 +132,11 @@ export function useDashboardLayout() {
     dropOn,
     moveByKey,
     announce,
+    layoutNames: names,
+    activeLayout: layouts.active,
+    isCustom: Boolean(layouts.saved[layouts.active]),
+    applyLayout,
+    saveAs,
+    removeLayout: remove,
   };
 }
