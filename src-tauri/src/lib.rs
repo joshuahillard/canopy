@@ -12,7 +12,6 @@ use tauri::{
     AppHandle, Manager, WebviewUrl, WebviewWindowBuilder,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::StateFlags;
 
@@ -178,25 +177,29 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
     }
 }
 
-fn check_update(app: &AppHandle, url: &str, token: Option<&str>) {
+/// Where the server lives and its LAN token, kept for the in-app Update button.
+struct Shell(Mutex<Option<(String, Option<String>)>>);
+
+/// Runs when the page's update bubble navigates to /__canopy/update: download, install, restart.
+fn install_update(app: &AppHandle) {
+    let Some((url, token)) = app.state::<Shell>().0.lock().unwrap().clone() else { return };
     let Ok(endpoint) = format!("{url}/api/shell-update/latest.json").parse() else { return };
     let found = tauri::async_runtime::block_on(async {
         let mut builder = app.updater_builder().endpoints(vec![endpoint])?;
-        if let Some(t) = token {
+        if let Some(t) = &token {
             builder = builder.header("X-Canopy-Token", t)?;
         }
-        let updater = builder.build()?;
-        updater.check().await
+        builder.build()?.check().await
     });
-    let Ok(Some(update)) = found else { return };
-    let yes = app
-        .dialog()
-        .message(format!("Canopy {} is ready. Restart to update?", update.version))
-        .title("Canopy update")
-        .buttons(MessageDialogButtons::YesNo)
-        .blocking_show();
-    if yes && tauri::async_runtime::block_on(update.download_and_install(|_, _| {}, || {})).is_ok() {
+    let installed = match found {
+        Ok(Some(update)) => tauri::async_runtime::block_on(update.download_and_install(|_, _| {}, || {})).is_ok(),
+        _ => false,
+    };
+    if installed {
         app.restart();
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.eval("window.dispatchEvent(new CustomEvent('canopy:update-failed'))");
     }
 }
 
@@ -212,10 +215,7 @@ fn start(app: AppHandle) {
             if let (Some(w), Ok(u)) = (app.get_webview_window("main"), target.parse()) {
                 let _ = w.navigate(u);
             }
-            loop {
-                check_update(&app, &url, token.as_deref());
-                sleep(Duration::from_secs(4 * 3600));
-            }
+            *app.state::<Shell>().0.lock().unwrap() = Some((url, token));
         }
         Err(msg) => {
             if let Some(w) = app.get_webview_window("main") {
@@ -250,10 +250,24 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(ServerChild(Mutex::new(None)))
+        .manage(Shell(Mutex::new(None)))
         .setup(|app| {
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Canopy")
-                .inner_size(1280.0, 820.0);
+                .inner_size(1280.0, 820.0)
+                // The page shows update bubbles only inside the desktop app, and needs its version for them.
+                .initialization_script(&format!("window.__CANOPY_SHELL__={{version:{:?}}};", app.package_info().version.to_string()))
+                .on_navigation({
+                    let app = app.handle().clone();
+                    move |u| {
+                        if u.path() != "/__canopy/update" {
+                            return true;
+                        }
+                        let app = app.clone();
+                        std::thread::spawn(move || install_update(&app));
+                        false
+                    }
+                });
             let window = builder.build()?;
             #[cfg(windows)]
             let _ = window.with_webview(|wv| unsafe {
