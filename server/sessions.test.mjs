@@ -75,6 +75,33 @@ const cleanup = async (t, ...servers) => {
   fs.rmSync(t.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 };
 
+test('saved session HTTP history includes events older than the 2000-event socket replay', async () => {
+  const t = await setup();
+  let restored;
+  try {
+    const id = 'long-saved-chat';
+    fs.mkdirSync(t.sessionsDir, { recursive: true });
+    fs.writeFileSync(path.join(t.sessionsDir, `${id}.json`), JSON.stringify({ id, status: 'stopped', cwd: t.cwd, model: 'claude-haiku-5-5' }));
+    const transcript = Array.from({ length: 2105 }, (_, i) => ({ seq: i + 1, ts: new Date(i * 1000).toISOString(), type: 'user', text: `Message ${i + 1}` }));
+    fs.writeFileSync(path.join(t.sessionsDir, `${id}.jsonl`), transcript.map(event => JSON.stringify(event)).join('\n') + '\n');
+    restored = await t.start();
+    const history = await t.api(restored.port)('GET', `/api/sessions/${id}`);
+    assert.equal(history.status, 200);
+    assert.equal(history.body.transcript.length, 2105);
+    assert.equal(history.body.transcript[0].text, 'Message 1');
+    assert.equal(history.body.transcript.at(-1).text, 'Message 2105');
+    assert.equal(restored.server.sessions.get(id, 10).transcript.length, 10);
+    const socket = openWs(restored.port, id);
+    await socket.opened;
+    await socket.waitFor(event => event.seq === 2105);
+    assert.equal(socket.events.length, 2000);
+    assert.equal(socket.events[0].seq, 106);
+    socket.ws.close();
+  } finally {
+    await cleanup(t, ...[t.server, restored?.server].filter(Boolean));
+  }
+});
+
 test("full flow over HTTP and WebSocket with permission", async () => {
   const t = await setup();
   const call = t.api(t.port);

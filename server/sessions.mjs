@@ -454,7 +454,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {} } 
       return [...sessions.values()].map(view).sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0));
     },
 
-    get(id, tail = 200) {
+    get(id, tail = Infinity) {
       const s = need(id);
       return { session: view(s), transcript: loadLog(s).slice(-tail) };
     },

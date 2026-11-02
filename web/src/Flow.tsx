@@ -10,6 +10,7 @@ import { BrandLogo, logoFor, type LogoKind } from './logos';
 import { sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
 import { stopSession } from './api';
+import { markdownToPlainText } from './markdown';
 import { activityLabel, cleanType, clampWords, countTokens, currentStep, failed, lastActivity, liveEvents, plainText, shortAge, tokensLabel, type LiveEvent } from './canopy/live';
 
 export { formatTokens } from './canopy/live';
@@ -168,6 +169,9 @@ function Caption({ session, events, reduced, now, onPick }: { session: Session; 
   const [held, setHeld] = useState<string | null>(null);
   const index = live ? 0 : Math.max(0, events.findIndex(e => e.id === held));
   const event = events[index];
+  const [expandedEvent, setExpandedEvent] = useState<string | null>(null);
+  const expanded = expandedEvent === event?.id;
+  const captionText = useMemo(() => event ? markdownToPlainText(event.text) : '', [event?.text]);
   const logo = event ? (session.subagents[event.agentId] ? runsOn(session.subagents[event.agentId]).logo : logoFor(session.model)) : null;
   const older = events[index + 1];
   const newer = index > 0 ? events[index - 1] : null;
@@ -197,10 +201,11 @@ function Caption({ session, events, reduced, now, onPick }: { session: Session; 
           className="flex w-full items-start gap-2.5 rounded-md px-1.5 py-1.5 text-left text-[13px] leading-[18px] text-text hover:bg-hover focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
           initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, y: -4 }} transition={reduced ? { duration: 0 } : { duration: 0.22, ease: leafEase }}>
           <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-hover">{logo && <BrandLogo kind={logo} size={12} />}</span>
-          <span className="line-clamp-2 break-words">{event.text}</span>
+          <span className={`min-w-0 flex-1 whitespace-pre-wrap break-words ${expanded ? 'max-h-60 overflow-y-auto' : 'line-clamp-2'}`}>{captionText}</span>
         </motion.button> : <p key="empty" className="m-0 px-1.5 py-1.5 text-[13px] text-text-3">Nothing has happened yet.</p>}
       </AnimatePresence>
     </div>
+    {event && <button type="button" aria-expanded={expanded} onClick={() => setExpandedEvent(expanded ? null : event.id)} className="ml-9 min-h-8 px-1.5 text-[12px] text-text-2 hover:text-text">{expanded ? 'Show less' : 'Show more'}</button>}
     <span className="sr-only" role="status" aria-live={live ? 'polite' : 'off'}>{announcement}</span>
   </div>;
 }

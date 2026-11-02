@@ -53,14 +53,14 @@ function CodeBlock({ text, language, streaming }: { text: string; language?: str
     try { await navigator.clipboard.writeText(text); setCopiedText(text); setError(false); }
     catch { setError(true); }
   };
-  return <div className="my-3 overflow-hidden rounded-[var(--radius-s)] border border-border bg-bg">
+  return <div className="my-3 min-w-0 max-w-full overflow-hidden rounded-[var(--radius-s)] border border-border bg-bg">
     <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-1 text-[12px] text-text-2">
       <span>{language?.split(/\s/)[0] || 'Code'}</span>
       <button type="button" aria-label="Copy code" onClick={() => void copy()} className="flex min-h-8 items-center gap-1 rounded px-2 hover:bg-hover">
         {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{copied ? 'Copied' : 'Copy'}
       </button>
     </div>
-    <pre className="overflow-x-auto p-3"><code><StreamingText text={text} streaming={streaming} /></code></pre>
+    <pre tabIndex={0} aria-label="Code, scroll horizontally for long lines" className="max-w-full overflow-x-scroll p-3 [scrollbar-color:var(--text-2)_var(--bg)] [scrollbar-width:auto]"><code><StreamingText text={text} streaming={streaming} /></code></pre>
     {error && <p role="status" className="px-3 pb-2 text-xs text-stale">Copy failed. Select the code to copy it.</p>}
   </div>;
 }
@@ -95,9 +95,9 @@ function renderTokens(tokens: Token[], streaming: boolean): ReactNode[] {
           <li key={i}>{item.task && <input type="checkbox" checked={!!item.checked} disabled aria-label={item.checked ? 'Completed task' : 'Incomplete task'} />}{renderTokens(item.tokens, streaming)}</li>);
         return token.ordered ? <ol key={key} start={Number(token.start) || 1}>{items}</ol> : <ul key={key}>{items}</ul>;
       }
-      case 'table': return <div key={key} className="my-[0.75em] overflow-x-auto"><table>
-        <thead><tr>{token.header.map((cell: { tokens: Token[] }, i: number) => <th key={i} scope="col">{renderTokens(cell.tokens, streaming)}</th>)}</tr></thead>
-        <tbody>{token.rows.map((row: { tokens: Token[] }[], i: number) => <tr key={i}>{row.map((cell, j) => <td key={j}>{renderTokens(cell.tokens, streaming)}</td>)}</tr>)}</tbody>
+      case 'table': return <div key={key} tabIndex={0} role="region" aria-label="Table, scroll horizontally for more columns" className="my-[0.75em] max-w-full overflow-x-auto [scrollbar-color:var(--text-2)_var(--bg)]"><table className="[overflow-wrap:normal] [word-break:normal]">
+        <thead><tr>{token.header.map((cell: { tokens: Token[] }, i: number) => <th key={i} scope="col" className="min-w-[10ch] max-w-[40ch]">{renderTokens(cell.tokens, streaming)}</th>)}</tr></thead>
+        <tbody>{token.rows.map((row: { tokens: Token[] }[], i: number) => <tr key={i}>{row.map((cell, j) => <td key={j} className="min-w-[10ch] max-w-[40ch]">{renderTokens(cell.tokens, streaming)}</td>)}</tr>)}</tbody>
       </table></div>;
       default: return <span key={key}>{token.raw}</span>;
     }

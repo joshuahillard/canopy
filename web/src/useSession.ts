@@ -4,33 +4,49 @@ import { answerPermission, listEvents, listSessions, listTitles, normalizeEvent,
 import type { HookEvent, Session } from './shared';
 
 export interface SessionHistory {
+  loading: boolean;
+  error: string | null;
+  events: HookEvent[];
   firstAsk?: string;
   tools: Map<string, HookEvent>;
   texts: Map<string, string>;
 }
 
+const savedHistories = new Map<string, SessionHistory>();
+
 export function useSessionHistory(session: Session | null, live: boolean): SessionHistory {
-  const [history, setHistory] = useState<SessionHistory>({ tools: new Map(), texts: new Map() });
+  const [history, setHistory] = useState<SessionHistory>({ loading: !!session, error: null, events: [], tools: new Map(), texts: new Map() });
   const key = session?.key;
   const host = session?.host;
   const id = session?.session_id;
-  const started = session?.started;
   useEffect(() => {
-    setHistory({ tools: new Map(), texts: new Map() });
-    if (!id || new URLSearchParams(location.search).get('mock') === '1') return;
+    if (!key) return;
+    savedHistories.set(key, history);
+    for (const listener of transcriptListeners) listener();
+  }, [key, history]);
+  useEffect(() => () => {
+    if (key) savedHistories.delete(key);
+    for (const listener of transcriptListeners) listener();
+  }, [key]);
+  useEffect(() => {
+    const enabled = !!id && new URLSearchParams(location.search).get('mock') !== '1';
+    setHistory({ loading: enabled, error: null, events: [], tools: new Map(), texts: new Map() });
+    if (!enabled) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let cursor = { since: started ? new Date(Date.parse(started) - 1).toISOString() : '', offset: '0' };
+    let cursor = { since: new Date(0).toISOString(), offset: '0' };
     let pending = false;
     const load = async () => {
       if (document.hidden || pending) return;
       pending = true;
       let full = false;
+      let failed = false;
       try {
         const { events, cursor: next } = await listEvents(cursor, { session_id: id, host: host ?? '', agent_id: '' }, controller.signal);
         if (controller.signal.aborted) return;
         const relevant = events.filter(e => e.host === host && e.session_id === id && !e.agent_id);
         setHistory(previous => {
+          if (!relevant.length && !previous.loading && !previous.error) return previous;
           const tools = new Map(previous.tools);
           const texts = new Map(previous.texts);
           let firstAsk = previous.firstAsk;
@@ -39,22 +55,24 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
             if (event.event === 'AssistantText' && event.text) texts.set(event.ts, event.text);
             if (event.tool_use_id) tools.set(event.tool_use_id, { ...tools.get(event.tool_use_id), ...event });
           }
-          return { firstAsk, tools, texts };
+          return { firstAsk, tools, texts, events: [...previous.events, ...relevant], loading: events.length === 2000, error: null };
         });
         cursor = next;
         full = events.length === 2000;
-      } catch {
-        // Keep the available trail while history is unavailable; retry on the next poll.
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        failed = true;
+        setHistory(previous => ({ ...previous, error: errMsg(error) }));
       } finally {
         pending = false;
-        if ((live || full) && !controller.signal.aborted) timer = setTimeout(load, full ? 0 : 10_000);
+        if ((live || full || failed) && !controller.signal.aborted) timer = setTimeout(load, full ? 0 : 10_000);
       }
     };
     const visibility = () => { clearTimeout(timer); if (!document.hidden) void load(); };
     document.addEventListener('visibilitychange', visibility);
     void load();
     return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
-  }, [key, host, id, started, live]);
+  }, [key, host, id, live]);
   return history;
 }
 
@@ -68,6 +86,10 @@ export type ChatItem =
 export interface PendingPermission { requestId: string; toolName: string; input: unknown; reason?: string; ts: string }
 
 export interface SessionHandle {
+  loading: boolean;
+  hasEarlier: boolean;
+  loadingEarlier: boolean;
+  loadEarlier: () => Promise<void>;
   items: ChatItem[];
   connected: boolean;
   /** A turn is running: true from start or a send until result, error or end. */
@@ -86,6 +108,9 @@ export interface SessionHandle {
 }
 
 interface Store {
+  loading: boolean;
+  hasEarlier: boolean;
+  loadingEarlier: boolean;
   items: ChatItem[];
   pending: PendingPermission | null;
   busy: boolean;
@@ -111,13 +136,18 @@ export function useSessionTranscript(id: string | null) {
   return useSyncExternalStore(subscribeTranscript, () => id ? transcriptStores.get(id) ?? EMPTY : EMPTY);
 }
 
-const EMPTY: Store = { items: [], pending: null, busy: false, ended: false, queue: [], error: null, connected: false };
+export function useSavedSessionHistory(key: string) {
+  return useSyncExternalStore(subscribeTranscript, () => savedHistories.get(key) ?? null);
+}
+
+const EMPTY: Store = { loading: false, hasEarlier: false, loadingEarlier: false, items: [], pending: null, busy: false, ended: false, queue: [], error: null, connected: false };
 const INERT: SessionHandle = {
   ...EMPTY,
   send: () => {},
   answer: async () => {},
   stop: async () => {},
   unqueue: () => {},
+  loadEarlier: async () => {},
 };
 
 function errMsg(e: unknown): string {
@@ -132,7 +162,8 @@ export function useSession(id: string | null): SessionHandle {
   const optimistic = useRef<{ key: string; text: string }[]>([]);
   // messageId of the current streaming assistant item, if known.
   const streamMid = useRef<string | undefined>(undefined);
-  const [snap, setSnap] = useState<Store>(EMPTY);
+  const [snap, setSnap] = useState<Store>({ ...EMPTY, loading: !!id });
+  const earlier = useRef<() => Promise<void>>(async () => {});
 
   const publish = useCallback(() => {
     const snapshot = { ...store.current };
@@ -166,19 +197,21 @@ export function useSession(id: string | null): SessionHandle {
 
   useEffect(() => {
     generation.current++;
-    store.current = { ...EMPTY };
+    store.current = { ...EMPTY, loading: !!id };
     optimistic.current = [];
     streamMid.current = undefined;
-    setSnap(EMPTY);
+    setSnap(store.current);
     if (!id) return;
     const sid = id;
-    publishTranscript(sid, EMPTY);
+    publishTranscript(sid, store.current);
+    const controller = new AbortController();
     let closed = false;
     let ws: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let delay = 1000;
     let observedModel: string | undefined;
     const results = new Set<string>();
+    const received = new Map<number, unknown>();
 
     const apply = (ev: SessionEvent, replay: boolean) => {
       const st = store.current;
@@ -272,6 +305,38 @@ export function useSession(id: string | null): SessionHandle {
       st.items = items;
     };
 
+    const replayEvents = (events: unknown[]) => {
+      observedModel = undefined;
+      results.clear();
+      optimistic.current = [];
+      streamMid.current = undefined;
+      store.current = { ...store.current, items: [], pending: null, busy: false, ended: false, loading: false };
+      for (const raw of events) {
+        const ev = normalizeEvent(raw);
+        if (ev) apply(ev, true);
+      }
+    };
+    earlier.current = async () => {
+      if (store.current.loadingEarlier) return;
+      store.current.loadingEarlier = true;
+      publish();
+      try {
+        const response = await fetch(`api/sessions/${encodeURIComponent(sid)}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`History: ${response.status}`);
+        const data = await response.json() as { transcript: { seq: number }[] };
+        if (closed) return;
+        const events = new Map(received);
+        for (const event of data.transcript) { events.set(event.seq, event); received.set(event.seq, event); }
+        replayEvents([...events].sort(([a], [b]) => a - b).map(([, event]) => event));
+        store.current.hasEarlier = false;
+        store.current.error = null;
+      } catch (error) {
+        if (!closed) store.current.error = errMsg(error);
+      } finally {
+        if (!closed) { store.current.loadingEarlier = false; publish(); }
+      }
+    };
+
     const connect = () => {
       if (closed) return;
       const sock = openSessionSocket(sid);
@@ -287,14 +352,16 @@ export function useSession(id: string | null): SessionHandle {
         let frame: unknown;
         try { frame = JSON.parse(String(m.data)); } catch { return; }
         const replay = (frame as { type?: string } | null)?.type === 'replay';
-        if (replay) {
-          observedModel = undefined;
-          results.clear();
-          optimistic.current = [];
-          streamMid.current = undefined;
-          store.current = { ...store.current, items: [], pending: null, busy: false, ended: false, connected: true };
+        const rawEvents = unwrapFrame(frame);
+        for (const raw of rawEvents) {
+          const seq = (raw as { seq?: number })?.seq;
+          if (typeof seq === 'number') received.set(seq, raw);
         }
-        for (const raw of unwrapFrame(frame)) {
+        if (replay) {
+          const hasEarlier = rawEvents.length >= 2000 && !received.has(1);
+          replayEvents([...received].sort(([a], [b]) => a - b).map(([, event]) => event));
+          store.current.hasEarlier = hasEarlier;
+        } else for (const raw of rawEvents) {
           const ev = normalizeEvent(raw);
           if (ev) apply(ev, replay);
         }
@@ -319,6 +386,7 @@ export function useSession(id: string | null): SessionHandle {
     return () => {
       generation.current++;
       closed = true;
+      controller.abort();
       transcriptStores.delete(sid);
       for (const listener of transcriptListeners) listener();
       if (timer) clearTimeout(timer);
@@ -378,7 +446,7 @@ export function useSession(id: string | null): SessionHandle {
   }, [publish]);
 
   if (!id) return INERT;
-  return { ...snap, send, answer, stop, unqueue };
+  return { ...snap, send, answer, stop, unqueue, loadEarlier: () => earlier.current() };
 }
 
 const liveSessionsStore = sharedPollStore('api/sessions', 5000, listSessions);

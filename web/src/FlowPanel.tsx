@@ -1,18 +1,23 @@
 import { PanelRightClose } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Session } from './shared';
 import { Flow } from './Flow';
-import { shortAge, tokensLabel } from './canopy/live';
+import { countTokens, shortAge, tokensLabel } from './canopy/live';
 import { IconButton } from './ui';
-import { useLiveSessions, useSessionTranscript } from './useSession';
+import { useLiveSessions, useSavedSessionHistory, useSessionTranscript } from './useSession';
+import { completeTrail } from './trailText';
 import { ESTIMATED_COST_BASIS, isWorking, chatTotals, sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
 
 export function FlowPanel({ session, onClose }: { session: Session; onClose: () => void }) {
   const [now, setNow] = useState(Date.now);
   const { sessions } = useLiveSessions();
-  const managed = sessions.find(s => s.claudeSessionId === session.session_id && s.host === session.host);
+  const managed = sessions.find(s => session.key === `live:${s.id}` || (s.claudeSessionId === session.session_id && s.host === session.host));
   const transcript = useSessionTranscript(managed?.id ?? null);
+  const history = useSavedSessionHistory(session.key);
+  const flowSession = useMemo(() => ({ ...session, model: managed?.model ?? session.model,
+    trail: history && !history.loading ? completeTrail(session.trail, history.events, history.texts) : session.trail,
+  }), [session, managed?.model, history]);
   const visible = usePageVisible();
   useEffect(() => {
     if (!visible) return;
@@ -23,19 +28,20 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
   const workers = Object.values(session.subagents);
   const active = workers.filter(w => isWorking(w, now)).length;
   const { tokens, cost, estimated } = chatTotals(session, transcript.items.filter(item => item.kind === 'result'));
-  const done = session.status === 'idle' || session.status === 'ended';
+  const notShown = Math.max(0, (tokens ?? 0) - countTokens(session) - workers.reduce((sum, worker) => sum + countTokens(worker), 0));
   const stoppable = managed && managed.status !== 'ended' && managed.status !== 'error' ? managed.id : null;
-  const crew = workers.length === 0 ? (done ? 'Done' : 'No workers yet') : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}${active ? `, ${active} working` : ''}`;
+  const crew = workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}${active ? `, ${active} working` : ''}`;
   return <section aria-label="Canopy" className="flex h-full min-h-0 flex-col">
     <div className="flex shrink-0 items-start gap-2 border-b border-border py-1.5 pl-3 pr-1">
       <div className="flex min-w-0 flex-1 flex-col" aria-label="Chat totals"
         title={`Tokens are input plus output across the chat and its workers. ${ESTIMATED_COST_BASIS}.`}>
         <span className="text-[13px] font-medium leading-[18px] text-text">Canopy</span>
-        <span className="truncate text-[12px] leading-4 tabular-nums text-text-3">{crew} · {shortAge(sessionDuration(session, now))}{done ? '' : ' elapsed'}</span>
+        <span className="text-[12px] leading-4 tabular-nums text-text-3">{crew} · ran {shortAge(sessionDuration(session, now))}</span>
         <span className="truncate text-[12px] leading-4 tabular-nums text-text-3">{tokens === undefined ? 'Tokens unavailable' : tokensLabel(tokens)} · {cost === null ? 'Cost unavailable' : `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>
+        {notShown > 0 && <span className="text-[12px] leading-4 text-text-3">Main session includes {tokensLabel(notShown)} not shown on nodes.</span>}
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
     </div>
-    <div className="min-h-0 flex-1"><Flow session={session} liveId={stoppable} /></div>
+    <div className="min-h-0 flex-1"><Flow session={flowSession} liveId={stoppable} /></div>
   </section>;
 }

@@ -10,9 +10,9 @@ import { useLiveSessions, useSession, useSessionHistory, useTitles, type Session
 import { SessionPickers } from './NewSession';
 import { Markdown, markdownStyles } from './markdown';
 import { cleanTitle } from './sessions';
-import { fullTrailText } from './trailText';
+import { completeTrail } from './trailText';
 import { formatTokens } from './Flow';
-import { shortAge } from './canopy/live';
+import { lastActivity, shortAge } from './canopy/live';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
 import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
@@ -23,34 +23,36 @@ const record = (input: unknown): Record<string, unknown> => input && typeof inpu
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const reasonOf = (prompt: string) => /^\s*Reason:\s*(.+)/i.exec(prompt)?.[1]?.trim();
 
-function commandLabel(command: string): string {
-  const parts = command.match(/"[^"]*"|'[^']*'|[;&|]|[^\s;&|]+/g) ?? [];
-  const end = parts.findIndex(word => /^[;&|]$/.test(word));
-  const words = (end < 0 ? parts : parts.slice(0, end)).map(word => word.replace(/^["']|["']$/g, ''));
-  const executable = basename(words[0] ?? 'command');
-  const args = words.slice(1).filter(word => !word.startsWith('-'));
-  const file = args.find(word => /[\\/]|\.[a-z0-9]+$/i.test(word));
-  const target = file ? [file] : args[0] === 'run' ? args.slice(0, 2) : args.slice(0, 1);
-  return [executable, ...target.map(basename)].join(' ');
-}
-
 type Step = { name: string; input: unknown; output: string | null; isError?: boolean };
 function stepLabel(step: Step): { label: string; verb: string; noun: string } {
   const input = record(step.input);
   const fallback = typeof step.input === 'string' && step.input !== step.name ? step.input : '';
-  const field = (...names: string[]) => names.map(name => input[name]).find(value => typeof value === 'string' && value.trim()) as string | undefined;
+  const field = (...names: string[]) => {
+    for (const name of names) {
+      const value = input[name] ?? record(input.message)[name];
+      if (typeof value === 'string' && value.trim()) return value;
+      if (input._truncated && typeof input.text === 'string') {
+        const match = new RegExp(`"${name}"\\s*:\\s*("(?:[^"\\\\]|\\\\.)*")`).exec(input.text);
+        if (match) { try { return JSON.parse(match[1]) as string; } catch { /* incomplete saved JSON */ } }
+      }
+    }
+    return undefined;
+  };
   const name = step.name.replace(/^mcp__.*?__/, '');
   if (name === 'Bash') {
-    const description = field('description')?.replace(/^(?:run|ran)\s+/i, '')
-      .replace(/"[^"\n]*[\\/][^"\n]*"|'[^'\n]*[\\/][^'\n]*'|(?:[A-Za-z]:[\\/]|\/)[^\s]+/g, path => basename(path.replace(/^["']|["']$/g, '')));
-    return { label: `Ran ${description || commandLabel(field('command') || fallback)}`, verb: 'Ran', noun: 'command' };
+    const description = field('description')?.replace(/^(?:run|ran)\s+/i, '');
+    return { label: `Ran ${description || field('command') || fallback || 'command'}`, verb: 'Ran', noun: 'command' };
   }
   if (['Read', 'Edit', 'Write'].includes(name)) {
     const verb = name === 'Read' ? 'Read' : name === 'Edit' ? 'Edited' : 'Wrote';
     return { label: `${verb} ${basename(field('file_path', 'path') || fallback || 'file')}`, verb, noun: 'file' };
   }
   if (name === 'Grep' || name === 'Glob') return { label: `Searched ${field('pattern') || basename(field('file_path', 'path') || fallback) || 'files'}`, verb: 'Ran', noun: 'search' };
-  if (name === 'SendMessage') return { label: `Messaged ${field('to', 'recipient', 'target') || fallback || 'recipient unavailable'}`, verb: 'Sent', noun: 'message' };
+  if (name === 'SendMessage') {
+    const recipient = field('to', 'recipient', 'target', 'recipient_id') || 'recipient not saved';
+    const subject = field('summary', 'subject', 'content', 'message');
+    return { label: `Messaged ${recipient}${subject ? `: ${subject}` : ' (subject not saved)'}`, verb: 'Sent', noun: 'message' };
+  }
   if (/screenshot/i.test(name)) return { label: 'Took a screenshot', verb: 'Took', noun: 'screenshot' };
   if (/^(browser_)?click$/.test(name)) return { label: 'Clicked', verb: 'Made', noun: 'click' };
   if (/^(browser_)?navigate$/.test(name)) return { label: 'Opened page', verb: 'Opened', noun: 'page' };
@@ -72,7 +74,7 @@ function groupLabel(steps: Step[]): string {
   return [...counts.values()].map(({ verb, noun, count }, i) => `${i ? verb.toLowerCase() : verb} ${count} ${noun}${count === 1 ? '' : noun === 'search' ? 'es' : 's'}`).join(', ');
 }
 type Row =
-  | { kind: 'message'; key: string; text: string; mine: boolean; streaming?: boolean }
+  | { kind: 'message'; key: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
   | { kind: 'continuation'; key: string }
   | { kind: 'tools'; key: string; steps: Step[] }
   | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string }
@@ -92,10 +94,11 @@ function matchAgent(agents: Subagent[], prompt: string): Subagent | undefined {
 
 function conversationRows(items: ChatItem[] | null, session: Session | null, history: SessionHistory): Row[] {
   const rows: Row[] = [];
-  const message = (key: string, text: string, mine: boolean, streaming = false) => {
+  const message = (key: string, text: string, mine: boolean, streaming = false, captureLimited = false) => {
+    if (!text.trim() || /^(?:assistant|user|you):\s*$/i.test(text.trim())) return;
     if (mine && isAutomaticContinuation(text)) {
       if (rows.at(-1)?.kind !== 'continuation') rows.push({ kind: 'continuation', key });
-    } else rows.push({ kind: 'message', key, text, mine, streaming });
+    } else rows.push({ kind: 'message', key, text, mine, streaming, captureLimited });
   };
   const agents = Object.values(session?.subagents ?? {}).sort((a, b) => a.started.localeCompare(b.started));
   const dispatches = new Set<string>();
@@ -116,11 +119,11 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
     }
     return rows;
   }
-  const trail = fullTrailText(session?.trail.filter((t) => !t.agent_id || t.kind === 'dispatch') ?? [], history.texts);
+  const trail = completeTrail(session?.trail ?? [], history.events, history.texts);
   const results = new Map(trail.filter((t) => t.kind === 'tool_done' && t.tool_use_id).map((t) => [t.tool_use_id, t.text]));
   trail.forEach((item, index) => {
     const key = `${index}-${item.ts}`;
-    if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask');
+    if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask', false, 'captureLimited' in item && !!item.captureLimited);
     else if (item.kind === 'dispatch') {
       const dispatchId = item.tool_use_id || `${item.ts}:${item.text}`;
       if (dispatches.has(dispatchId)) return;
@@ -213,7 +216,7 @@ function ToolSteps({ steps, busy, index }: { steps: Step[]; busy: boolean; index
   return <Disclosure anchor label={<>
     <VineLeaf index={index} running={running} failed={failed > 0} />
     <Icon size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" />
-    <span className="min-w-0 flex-1 break-words">{label}</span>
+    <span className="min-w-0 flex-1 whitespace-normal break-words">{label}</span>
     {failed > 0 && <span className="shrink-0 text-stale">{failed} failed</span>}
     {running && <span className="inline-flex shrink-0 items-center gap-1.5"><WorkingIndicator /><span className="sr-only sm:not-sr-only">Working</span></span>}
   </>}>
@@ -272,19 +275,20 @@ const ToolRun = memo(function ToolRun({ rows, busy, enter }: { rows: ToolRow[]; 
   </Settle>;
 }, (a, b) => a.busy === b.busy && JSON.stringify(a.rows) === JSON.stringify(b.rows));
 
-const MessageRow = memo(function MessageRow({ id, text, mine, streaming, first, enter, retryText, onQuote, onSend, onOpenTree }: {
-  id: string; text: string; mine: boolean; streaming?: boolean; first: boolean; enter: boolean; retryText?: string;
+const MessageRow = memo(function MessageRow({ id, text, mine, streaming, captureLimited, first, enter, retryText, onQuote, onSend, onOpenTree }: {
+  id: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean; first: boolean; enter: boolean; retryText?: string;
   onQuote?: (text: string) => void; onSend?: (text: string) => void; onOpenTree?: () => void;
 }) {
   return <Settle enter={enter} className={`group/reply relative ${mine && !first ? 'mt-10 mb-6' : 'my-6'}`}>
     <div data-message-id={id} aria-live={mine ? undefined : 'off'} className={mine ? '-ml-[14px] w-fit max-w-[calc(100%+14px)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
       <span className="sr-only">{mine ? 'You: ' : 'Assistant: '}</span>
       {mine ? text : streaming ? <Grow><Markdown text={text} streaming /></Grow> : <Markdown text={text} />}
+      {captureLimited && <p className="mt-2 text-[13px] text-text-2">Saved excerpt. Capture was limited to 2,000 characters.</p>}
     </div>
     {!mine && !streaming && <ChatActions text={text} onQuote={onQuote}
       onRetry={onSend && retryText !== undefined ? () => onSend(retryText) : undefined} onOpenTree={onOpenTree} />}
   </Settle>;
-}, (a, b) => a.id === b.id && a.text === b.text && a.mine === b.mine && a.streaming === b.streaming
+}, (a, b) => a.id === b.id && a.text === b.text && a.mine === b.mine && a.streaming === b.streaming && a.captureLimited === b.captureLimited
   && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote
   && a.onSend === b.onSend && a.onOpenTree === b.onOpenTree);
 
@@ -383,8 +387,8 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
-function Header({ title, host, elapsed, tokens, cost, estimated, liveId, onOpenTree, onUpdated }: {
-  title: string; host: string; elapsed: number; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; onOpenTree?: () => void; onUpdated: () => void;
+function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, onOpenTree, onUpdated }: {
+  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; onOpenTree?: () => void; onUpdated: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -410,8 +414,9 @@ function Header({ title, host, elapsed, tokens, cost, estimated, liveId, onOpenT
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: host === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)' }} />{host}</span>
-      <span>{shortAge(elapsed)}</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
+      {loading ? <span role="status">Loading history…</span> : <><span>ran {shortAge(elapsed)}</span><span>last active {shortAge(lastActive)} ago</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
       <span title={cost === null || !estimated ? undefined : ESTIMATED_COST_BASIS}>{cost === null ? 'Cost unavailable' : `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>
+      </>}
     </div>
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;
@@ -423,6 +428,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const titles = useTitles();
   const handle = useSession(liveId);
   const history = useSessionHistory(session, live);
+  const loading = liveId ? handle.loading : history.loading;
   const rows = useMemo(() => conversationRows(liveId ? handle.items : null, session, history), [liveId, handle.items, session, history]);
   const [visibleCount, setVisibleCount] = useState(60);
   const blocks = useMemo(() => {
@@ -486,17 +492,17 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   }, [dispatchTarget, visibleCount, rows, reduced]);
   const visible = usePageVisible();
   useEffect(() => {
-    if (!busy || !visible) return;
+    if (!visible) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [busy, visible]);
+  }, [visible]);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && prepend.current) {
       el.scrollTop = prepend.current.top + el.scrollHeight - prepend.current.height;
       prepend.current = null;
     }
-  }, [visibleCount]);
+  }, [visibleCount, blocks]);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
@@ -521,6 +527,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const { tokens, cost, estimated } = chatTotals(session, results);
   const lastTurn = [...handle.items].reverse().find(item => item.kind === 'user');
   const elapsed = sessionDuration(session ? (busy ? { ...session, status: 'working' } : session) : { started: info?.created, updated: info?.updated, status: busy ? 'working' : info?.status ?? 'idle' }, now);
+  const lastActive = Math.max(0, now - (session ? lastActivity(session) : Date.parse(info?.updated ?? '') || now));
   const firstUser = handle.items.find(item => item.kind === 'user' && item.text.trim() && !item.text.trimStart().startsWith('<') && !isAutomaticContinuation(item.text));
   const firstAsk = (history.firstAsk && !isAutomaticContinuation(history.firstAsk) ? history.firstAsk : undefined) || (firstUser?.kind === 'user' ? firstUser.text : undefined)
     || session?.trail.find(t => t.kind === 'ask' && !t.agent_id && t.iteration === 1 && !isAutomaticContinuation(t.text))?.text;
@@ -529,26 +536,29 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />
+    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
     <div className="relative isolate min-h-0 flex-1">
       <LeafDrift busy={!!busy} active={active} turnKey={lastTurn?.key ?? session?.trail.filter(t => t.kind === 'ask' && !t.agent_id).at(-1)?.ts} />
-    <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto px-6 pb-5">
+    <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
       <div className="mx-auto max-w-[68ch] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
-        {!rows.length && <p className="py-8 text-[13px] text-text-2">{handle.connected || !liveId ? 'No messages yet.' : 'Connecting to this chat…'}</p>}
-        {firstVisible > 0 && <Button className="my-4" onClick={() => {
+        {loading && <p role="status" className="py-8 text-[13px] text-text-2">{history.error && !liveId ? 'History could not load. Retrying…' : 'Loading history…'}</p>}
+        {!loading && !rows.length && <p className="py-8 text-[13px] text-text-2">No messages yet.</p>}
+        {!loading && (firstVisible > 0 || handle.hasEarlier) && <Button disabled={handle.loadingEarlier} className="my-4" onClick={() => {
           const el = scroller.current;
           if (el) prepend.current = { height: el.scrollHeight, top: el.scrollTop };
           pinned.current = false;
-          setVisibleCount(count => count + 60);
-        }}>Show earlier messages</Button>}
-        {visibleBlocks.map((row, index) => {
+          if (firstVisible > 0) setVisibleCount(count => count + 60);
+          else void handle.loadEarlier();
+        }}>{handle.loadingEarlier ? 'Loading earlier history…' : 'Load earlier'}</Button>}
+        {!loading && firstVisible === 0 && !handle.hasEarlier && rows.length > 0 && <p className="py-4 text-[12px] text-text-3">Start of saved history</p>}
+        {!loading && visibleBlocks.map((row, index) => {
           if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy && row.rows.some(r => r.kind === 'tools' && r.steps.some(step => step.output === null))} enter={index >= visibleBlocks.length - 6} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.kind === 'continuation') return <div key={row.key} className="my-3 flex items-center gap-3 text-[11.5px] text-text-3"><span className="h-px flex-1 bg-border" />Continued automatically<span className="h-px flex-1 bg-border" /></div>;
-          return <MessageRow key={row.key} id={row.key} text={row.text} mine={row.mine} streaming={row.streaming} first={row.key === rows[0]?.key}
+          return <MessageRow key={row.key} id={row.key} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
             enter={enteringMessages.has(row.key)} retryText={row.retryText} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
         {busy && <div role="status" className="my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
@@ -557,7 +567,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
       </div>
     </div>
     </div>
-    {away && <Button icon={ArrowDown} onClick={jump} className="absolute bottom-44 right-6">Jump to latest</Button>}
+    {away && <div className="flex shrink-0 justify-end border-t border-border px-6 py-2"><Button icon={ArrowDown} onClick={jump}>Jump to latest</Button></div>}
     <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} />
   </section>;
 }
@@ -567,7 +577,7 @@ export function Chat({ session, state, live, onOpenTree, sessionKey, active = tr
 }) {
   const { sessions, refresh } = useLiveSessions();
   const selected = session ? state.sessions[session.key] ?? session : null;
-  const match = sessions.find((s) => s.claudeSessionId === selected?.session_id);
+  const match = sessions.find((s) => s.claudeSessionId === selected?.session_id && s.host === selected?.host);
   const liveId = liveIdFromKey(sessionKey) ?? match?.id ?? null;
   const info = sessions.find((s) => s.id === liveId) ?? null;
   const current = selected ?? (info?.claudeSessionId ? Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId) ?? null : null);

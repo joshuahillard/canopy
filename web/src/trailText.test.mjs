@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fullTrailText } from './trailText.ts';
+import { completeTrail, fullTrailText, savedTrail } from './trailText.ts';
 
 test('say uses full text and the clipped Stop message is dropped', () => {
   const long = 'x'.repeat(900);
@@ -16,4 +16,68 @@ test('say uses full text and the clipped Stop message is dropped', () => {
 test('message with no matching say is kept', () => {
   const out = fullTrailText([{ ts: 't', kind: 'message', text: 'only' }], new Map());
   assert.equal(out.length, 1);
+});
+
+test('saved history retains more than 200 rows and complete prompts, messages and dispatches', () => {
+  const text = '**Tested in a scratch directory.**\n' + 'Full sentence. '.repeat(90);
+  const events = Array.from({ length: 650 }, (_, i) => ({ ts: String(i), event: 'AssistantText', text }));
+  events.unshift({ ts: 'ask', event: 'UserPromptSubmit', prompt: text });
+  events.push({ ts: 'dispatch', event: 'PreToolUse', tool_name: 'Agent', tool_use_id: 'task1', tool_input: { prompt: text } });
+  events.push({ ts: 'stop', event: 'Stop', last_assistant_message: text });
+  const trail = savedTrail(events);
+  assert.equal(trail.length, 654);
+  assert.equal(trail[0].text, text);
+  assert.equal(trail[650].text, text);
+  assert.equal(trail.at(-2).kind, 'dispatch');
+  assert.equal(trail.at(-2).text, text);
+  assert.equal(trail.at(-1).text, text);
+});
+
+test('full Stop restores a capture-limited assistant message without a duplicate', () => {
+  const text = 'The entire reply. '.repeat(200);
+  const trail = savedTrail([
+    { ts: 'say', event: 'AssistantText', text: text.slice(0, 2000) },
+    { ts: 'stop', event: 'Stop', last_assistant_message: text },
+  ]);
+  const out = fullTrailText(trail, new Map());
+  assert.equal(out.length, 1);
+  assert.equal(out[0].text, text);
+  assert.equal(out[0].captureLimited, false);
+});
+
+test('an unavailable captured remainder stays marked, while a repeated reply in another turn survives', () => {
+  const text = 'x'.repeat(2000);
+  const out = fullTrailText(savedTrail([
+    { ts: 'say', event: 'AssistantText', text },
+    { ts: 'ask', event: 'UserPromptSubmit', prompt: 'Repeat that.' },
+    { ts: 'stop', event: 'Stop', last_assistant_message: text },
+  ]), new Map());
+  assert.equal(out.length, 3);
+  assert.equal(out[0].captureLimited, true);
+  assert.equal(out.at(-1).text, text);
+});
+
+test('automatic continuations stay dividers and tool result metadata stays on its own event', () => {
+  const trail = savedTrail([
+    { ts: 'a', event: 'UserPromptSubmit', prompt: '<system-reminder>continue</system-reminder>' },
+    { ts: 'b', event: 'PreToolUse', tool_name: 'SendMessage', tool_use_id: 'm1', tool_input: { to: 'writer', summary: 'Review results' } },
+    { ts: 'c', event: 'PostToolUse', tool_name: 'SendMessage', tool_use_id: 'm1', tool_response: 'sent' },
+  ]);
+  assert.deepEqual(trail.map(t => t.kind), ['ask', 'tool']);
+  assert.equal(trail[0].text, 'Continuing');
+  assert.equal(trail[1].tool_use_id, 'm1');
+});
+
+test('chat and panel merge full saved text with arriving trail entries without duplicates', () => {
+  const text = '**Complete reply.** ' + 'Every sentence survives. '.repeat(50);
+  const events = [
+    { ts: 'a', event: 'UserPromptSubmit', prompt: 'The first saved ask' },
+    { ts: 'b', event: 'AssistantText', text },
+  ];
+  const trail = [
+    { ts: 'b', kind: 'say', text: text.slice(0, 500) },
+    { ts: 'c', kind: 'ask', text: 'A new arriving ask' },
+  ];
+  const out = completeTrail(trail, events, new Map());
+  assert.deepEqual(out.map(entry => entry.text), ['The first saved ask', text, 'A new arriving ask']);
 });

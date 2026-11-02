@@ -1,5 +1,5 @@
 import type { Session, Subagent } from './shared';
-import { liveEvents, workerName } from './canopy/live.ts';
+import { countTokens, liveEvents, workerName } from './canopy/live.ts';
 
 /** Compact node: logo, task name, agent type and model, a two-line step and a token count. */
 export const NODE_WIDTH = 220;
@@ -66,7 +66,7 @@ export function layoutSession(session: Session, { width = 400, expanded = new Se
       summaryAdded = true;
       const id = `${parentId}:done`;
       nodes.push({ id, x: 0, y: 0, w: nodeWidth, h: NODE_HEIGHT, worker: session, name: 'Finished workers',
-        summary: { parentId, count: done.length, tokens: done.reduce((n, w) => n + (w.tokens?.input || 0) + (w.tokens?.output || 0), 0), expanded: expanded.has(parentId) } });
+        summary: { parentId, count: done.length, tokens: done.reduce((n, w) => n + countTokens(w), 0), expanded: expanded.has(parentId) } });
       links.push({ id: `${visibleParent}>${id}`, from: visibleParent, to: id, reason: '' });
       for (const finished of done) {
         if (expanded.has(parentId)) addWorker(finished, id);
