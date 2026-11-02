@@ -89,7 +89,7 @@ function Caption({ session, events, reduced, onPick }: { session: Session; event
   const older = events[index + 1];
   const newer = index > 0 ? events[index - 1] : null;
   // Screen readers hear dispatches and finishes only, never every tool step.
-  const announcement = events.find(e => /^(.+ sent a worker|.+ finished, .+ tokens|.+ started on .+)$/.test(e.text))?.text;
+  const announcement = events.find(e => /^(.+ sent a worker(: .+)?|.+ finished, .+ tokens|.+ started on .+)$/.test(e.text))?.text;
   function go(target: LiveEvent | null | undefined) {
     if (!target) return;
     setLive(false);
@@ -200,6 +200,7 @@ function Tree({ session }: { session: Session }) {
     });
   }
   const workerById = new Map(layout.nodes.map(n => [n.id, n.worker]));
+  const foldIds = new Set(layout.nodes.filter(n => n.summary).map(n => n.id));
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
     <div ref={viewport} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto" style={{ overflowAnchor: 'none' }} aria-label="Canopy worker tree">
       {width !== null && <div key={String(reduced)} className="relative" style={{ height: layout.bounds.height, width: '100%' }}>
@@ -207,13 +208,13 @@ function Tree({ session }: { session: Session }) {
           <AnimatePresence>
             {layout.edges.map(edge => {
               const child = workerById.get(edge.to);
-              const flowing = !!child && child.status === 'working' && !reduced;
+              const flowing = !!child && child.status === 'working' && !reduced && !foldIds.has(edge.to);
               const id = edgeDomId(edge.id);
               return <g key={edge.id}>
-                <motion.path id={id} fill="none" stroke="var(--text-3)" strokeWidth={1.2} strokeLinecap="round"
-                  initial={reduced ? { d: edge.path, pathLength: 1, opacity: 0.55 } : { d: edge.path, pathLength: 0, opacity: 0.55 }}
-                  animate={{ d: edge.path, pathLength: 1, opacity: child && isDone(child) ? 0.3 : 0.55 }} exit={{ opacity: 0 }}
-                  transition={reduced ? { duration: 0 } : { d: leafSpring, pathLength: edgeDraw, opacity: leafFade }} />
+                <motion.path id={id} d={edge.path} fill="none" stroke="var(--text-3)" strokeWidth={1.2} strokeLinecap="round"
+                  initial={reduced ? { pathLength: 1, opacity: 0.55 } : { pathLength: 0, opacity: 0.55 }}
+                  animate={{ pathLength: 1, opacity: child && isDone(child) ? 0.3 : 0.55 }} exit={{ opacity: 0 }}
+                  transition={reduced ? { duration: 0 } : { pathLength: edgeDraw, opacity: leafFade }} />
                 {flowing && [0, 1].map(k => <circle key={k} r={2.2} fill="var(--working)" opacity={0.9}>
                   <animateMotion dur="3.2s" begin={`${k * 1.6}s`} repeatCount="indefinite" calcMode="linear"><mpath href={`#${id}`} /></animateMotion>
                 </circle>)}

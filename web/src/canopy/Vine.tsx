@@ -160,7 +160,7 @@ export function VineLeaf({ index, running = false, failed = false }: { index: nu
       style={{ left: left ? -(size + 3) : 0, top: -size / 2, originX: left ? 1 : 0, originY: 0.5, scaleX: left ? -1 : 1 }}
       initial={reduced || !running ? false : { scale: 0.15, rotate: fold, opacity: 0 }}
       animate={{ opacity: failed ? 0.95 : running ? 0.92 : 0.8, scale: 1, rotate: rest }}
-      transition={reduced ? { duration: 0 } : { ...leafSpring, delay: 0.3 + Math.min(index, 6) * 0.08, opacity: { duration: 0.45, ease: leafEase, delay: 0.3 + Math.min(index, 6) * 0.08 } }}>
+      transition={reduced || !running ? { duration: 0 } : { ...leafSpring, delay: 0.3 + Math.min(index, 6) * 0.08, opacity: { duration: 0.45, ease: leafEase, delay: 0.3 + Math.min(index, 6) * 0.08 } }}>
       <defs>
         <linearGradient id={`${id}-blade`} gradientUnits="userSpaceOnUse" x1={0} y1={12} x2={24} y2={10}>
           <stop offset="0" stopColor={base} />
