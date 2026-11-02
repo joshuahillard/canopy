@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { boardRoute, sha1 } from "./board.mjs";
+import { boardRoute, isKanban, parseBoard, sha1 } from "./board.mjs";
 
 const NO_VAULT = "No vault linked. Pick one in Settings.";
 const SKIP_DIRS = new Set(["node_modules"]);
@@ -90,6 +90,13 @@ function titleAndAliases(fm, file) {
   return { title, aliases };
 }
 
+// List names of an Obsidian Kanban board (archive excluded), or null for a plain note.
+const kanbanLists = (text) => (isKanban(text) ? parseBoard(text).lists.map((l) => l.title) : null);
+
+const hitOf = (n, snippet) => n.kanban
+  ? { path: n.path, title: n.title, snippet: `Kanban board: ${n.kanban.join(", ") || "no lists"}`, mtime: n.mtime, kanban: true }
+  : { path: n.path, title: n.title, snippet, mtime: n.mtime };
+
 function snippetAt(text, idx, len) {
   const start = Math.max(0, idx - 60);
   const s = text.slice(start, idx + len + 60)
@@ -159,7 +166,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
       let text;
       try { text = fs.readFileSync(f.abs, "utf8"); } catch { continue; }
       const { fm, body } = frontmatterOf(text);
-      notes.push({ path: f.path, mtime: f.mtime, text, body, ...titleAndAliases(fm, f.path) });
+      notes.push({ path: f.path, mtime: f.mtime, text, body, kanban: kanbanLists(text), ...titleAndAliases(fm, f.path) });
     }
     index = { root: config.path, at: Date.now(), notes };
     return notes;
@@ -170,7 +177,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     const notes = getIndex();
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     if (!terms.length) {
-      return [...notes].sort((a, b) => b.mtime - a.mtime).slice(0, limit).map((n) => ({ path: n.path, title: n.title, snippet: snippetAt(n.body, 0, 0), mtime: n.mtime }));
+      return [...notes].sort((a, b) => b.mtime - a.mtime).slice(0, limit).map((n) => hitOf(n, snippetAt(n.body, 0, 0)));
     }
     const hits = [];
     for (const n of notes) {
@@ -182,7 +189,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
       hits.push({ rank: terms.every((t) => head.includes(t)) ? 0 : 1, n, snippet: snippetAt(n.body, at, terms[0].length) });
     }
     hits.sort((a, b) => a.rank - b.rank || b.n.mtime - a.n.mtime);
-    return hits.slice(0, limit).map((h) => ({ path: h.n.path, title: h.n.title, snippet: h.snippet, mtime: h.n.mtime }));
+    return hits.slice(0, limit).map((h) => hitOf(h.n, h.snippet));
   }
 
   function mentions(key, id) {

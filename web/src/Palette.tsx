@@ -14,6 +14,7 @@ import { qolCommands } from './qol/commands';
 
 interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit; hit?: { chat: SearchChat; hit: SearchHit } }
 
+const rowKey = (r: Row) => (r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}` : r.note ? `note/${r.note.group ?? ''}/${r.note.path}/${r.note.title}` : `${r.item!.sessionKey}/${r.item!.subagentId ?? ''}`);
 const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? (r.note.group ?? 'Notes') : 'Chats');
 
 function Snippet({ hit }: { hit: SearchHit }) {
@@ -97,8 +98,9 @@ export function Palette({
     const chats: Row[] = all
       .filter((it) => terms.every((t) => it.hay.includes(t) || it.title.toLowerCase().includes(t)))
       .map((item) => ({ item }));
-    return [...cmds, ...chats].slice(0, 50 - Math.min(notes.length, 8)).concat(notes.slice(0, 8).map((note) => ({ note })));
-  }, [all, commands, q, notes]);
+    return [...cmds, ...chats];
+  }, [all, commands, q]);
+  const noteRows = useMemo<Row[]>(() => notes.slice(0, 8).map((note) => ({ note })), [notes]); // board lane: vault rows always fit under the 50-row cap
 
   const [found, setFound] = useState<{ q: string; chats: SearchChat[]; total: number } | null>(null);
   const [searching, setSearching] = useState(false);
@@ -116,16 +118,22 @@ export function Palette({
     return () => { clearTimeout(timer); controller.abort(); };
   }, [q, open]);
   const rows = useMemo<Row[]>(() => {
-    if (!found || found.q !== q.trim()) return shown;
+    if (!found || found.q !== q.trim()) return [...shown.slice(0, 50 - noteRows.length), ...noteRows];
     // Two copies of one reply can share a preview; show each preview once per chat.
     // When the words name a command, the command is the answer; keep message hits to a few below it.
     const commandHit = shown.some((r) => r.cmd);
     const hits: Row[] = found.chats.filter((c) => sessions[c.key]).flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, commandHit ? 4 : 14);
-    return [...shown.slice(0, 50 - hits.length), ...hits];
-  }, [found, shown, q, sessions]);
+    return [...shown.slice(0, 50 - hits.length - noteRows.length), ...hits, ...noteRows];
+  }, [found, shown, noteRows, q, sessions]);
 
-  useEffect(() => setIdx(0), [q]);
-  useEffect(() => setIdx((i) => Math.max(0, Math.min(i, rows.length - 1))), [rows.length]);
+  // When late results (message hits, vault rows) arrive for the same query, the highlight stays on its row.
+  const picked = useRef<string | null>(null);
+  useEffect(() => { picked.current = null; setIdx(0); }, [q]);
+  useEffect(() => {
+    const i = picked.current ? rows.findIndex((r) => rowKey(r) === picked.current) : -1;
+    setIdx((cur) => (i >= 0 ? i : Math.max(0, Math.min(cur, rows.length - 1))));
+  }, [rows]);
+  useEffect(() => { picked.current = rows[idx] ? rowKey(rows[idx]) : null; }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     document.getElementById(`palette-opt-${idx}`)?.scrollIntoView({ block: 'nearest' });
   }, [idx]);
@@ -225,7 +233,7 @@ export function Palette({
                   </div>
                 ) : r.note ? (
                   <div className="flex items-center gap-2.5">
-                    {r.note.group === 'Cards' ? <KanbanSquare size={14} className="shrink-0 text-text-3" aria-hidden /> : <FileText size={14} className="shrink-0 text-text-3" aria-hidden />}
+                    {r.note.group === 'Cards' || r.note.kanban ? <KanbanSquare size={14} className="shrink-0 text-text-3" aria-hidden /> : <FileText size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[14px] text-text" title={r.note.path}>{r.note.title}</div>
                       <div className="truncate text-[12px] text-text-2">{r.note.snippet || r.note.path}</div>

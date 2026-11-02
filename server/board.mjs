@@ -29,9 +29,23 @@ export function parseBoard(text) {
   const frontmatter = parts ? parts.fm.join("\n") : "";
   const body = parts ? parts.rest : text.split(/\r?\n/);
 
+  // Lines in a fenced code block, fences included, are prose: a `## `, `- [ ]`, `***` or settings line there means nothing, as in Obsidian.
+  const fenced = [];
+  for (let i = 0, fence = null; i < body.length; i++) {
+    if (fence) {
+      fenced[i] = true;
+      const c = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(body[i]);
+      if (c && c[1][0] === fence[0] && c[1].length >= fence.length) fence = null;
+    } else {
+      const f = /^(`{3,})[^`]*$|^(~{3,})/.exec(body[i]);
+      fence = f ? f[1] ?? f[2] : null;
+      fenced[i] = !!f;
+    }
+  }
+
   let settings = null;
   let end = body.length;
-  const s = body.findIndex((l) => l.trim() === "%% kanban:settings");
+  const s = body.findIndex((l, i) => !fenced[i] && l.trim() === "%% kanban:settings");
   if (s >= 0) {
     const open = body.findIndex((l, i) => i > s && l.trim().startsWith("```"));
     const close = open < 0 ? -1 : body.findIndex((l, i) => i > open && l.trim().startsWith("```"));
@@ -40,7 +54,7 @@ export function parseBoard(text) {
   }
 
   let archive = null;
-  const a = body.findIndex((l, i) => i < end && l.trim() === "***" && body.slice(i + 1, end).find((x) => x.trim() !== "")?.trim() === "## Archive");
+  const a = body.findIndex((l, i) => i < end && !fenced[i] && l.trim() === "***" && body.slice(i + 1, end).find((x) => x.trim() !== "")?.trim() === "## Archive");
   if (a >= 0) {
     const arch = body.slice(a, end);
     while (arch.length && arch[arch.length - 1].trim() === "") arch.pop();
@@ -55,6 +69,11 @@ export function parseBoard(text) {
   const lines = body.slice(0, end);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
+    if (fenced[i]) {
+      (list ? list.extra : preamble).push(line);
+      card = null;
+      continue;
+    }
     if (line.startsWith("## ")) {
       list = { id: nextId("l"), title: line.slice(3).trim(), complete: false, cards: [], extra: [] };
       lists.push(list);
