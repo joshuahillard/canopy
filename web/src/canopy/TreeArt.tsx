@@ -345,12 +345,14 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     });
   }, [stopAnim]);
 
-  /** Pans the view the least amount that brings a world point inside the margin, keeping the zoom. */
-  const reveal = useCallback((p: { x: number; y: number }, smooth: boolean) => {
-    const v = viewRef.current;
-    const sx = v.tx + p.x * v.k, sy = v.ty + p.y * v.k;
+  /** Pans the view the least amount that brings a world rect (a label and its focus ring) inside the margin, keeping the zoom. */
+  const reveal = useCallback((r: { x: number; y: number; w: number; h: number }, smooth: boolean) => {
+    const v = viewRef.current, m = REVEAL_MARGIN;
+    // Least shift that fits [a, b] into [m, len - m]; a rect larger than the room keeps its start in view.
+    const fit = (a: number, b: number, len: number) => (a < m ? m - a : b > len - m ? Math.max(len - m - b, m - a) : 0);
     // When the whole width fits, the trunk stays centred so no label is pushed past a tile edge.
-    const m = REVEAL_MARGIN, dx = layout.width * v.k <= size.w ? size.w / 2 - v.tx : sx < m ? m - sx : sx > size.w - m ? size.w - m - sx : 0, dy = sy < m ? m - sy : sy > size.h - m ? size.h - m - sy : 0;
+    const dx = layout.width * v.k <= size.w ? size.w / 2 - v.tx : fit(v.tx + r.x * v.k, v.tx + (r.x + r.w) * v.k, size.w);
+    const dy = fit(v.ty + r.y * v.k, v.ty + (r.y + r.h) * v.k, size.h);
     if (dx || dy) panTo({ tx: v.tx + dx, ty: v.ty + dy }, smooth);
   }, [size, panTo, layout.width]);
 
@@ -383,7 +385,9 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     active.current = id;
     lastUser.current = Date.now(); // moving focus is navigation; follow must not pull the view away
     const l = layout.byId.get(id);
-    reveal(l ? { x: l.tip.x, y: l.label.y + l.label.h / 2 } : { x: 0, y: layout.trunk.top + REVEAL_MARGIN }, !reduced);
+    const ring = 4; // the focus ring's outset around the label
+    reveal(l ? { x: Math.min(l.tip.x, l.label.x) - ring, y: l.label.y - ring, w: Math.max(l.tip.x, l.label.x + l.label.w) - Math.min(l.tip.x, l.label.x) + 2 * ring, h: l.label.h + 2 * ring }
+      : { x: 0, y: layout.trunk.top + REVEAL_MARGIN, w: 0, h: 0 }, !reduced);
   }, [layout, reveal, reduced]);
   const panBy = (dx: number, dy: number, smooth: boolean) => {
     lastUser.current = Date.now();

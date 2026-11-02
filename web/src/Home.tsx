@@ -5,9 +5,9 @@ import type { HomeBucket } from './Charts';
 // recharts loads in its own chunk so the dashboard paints before the charts arrive.
 const HostActivityChart = lazy(() => import('./Charts').then((m) => ({ default: m.HostActivityChart })));
 import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
-import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS, isWorking } from './numbers';
+import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
-import { mergeLive } from './Sidebar';
+import { mergeLive, workingChats as busyChats } from './Sidebar';
 import { useLiveSessions, useTitles } from './useSession';
 import { AddWidgetTray } from './dashboard/AddWidgetTray';
 import { DashboardWidget } from './dashboard/DashboardWidget';
@@ -199,13 +199,8 @@ export function Home(props: HomeProps) {
   // chat set the sidebar lists. Archived and deleted chats do not count.
   const workingNow = useMemo(() => {
     const hidden = new Set([...storedKeys('canopy.archived'), ...storedKeys('canopy.deleted'), ...merged.filter(r => r.archived).map(r => r.key)]);
-    let agents = 0, chats = 0;
-    for (const c of activity.chats) {
-      if (hidden.has(c.key)) continue;
-      const n = [{ status: c.status, last_seen: new Date(c.last).toISOString() }, ...c.subagents].filter(w => isWorking(w, now)).length;
-      if (n) { agents += n; chats++; }
-    }
-    return { agents, chats };
+    const busy = busyChats(merged.filter(r => !hidden.has(r.key)), activity.chats, now);
+    return { agents: busy.reduce((n, c) => n + c.agents, 0), chats: busy.length };
   }, [activity, merged, now]);
   const workingChats = workingNow.chats;
   const working = m ? workingNow.agents : null;

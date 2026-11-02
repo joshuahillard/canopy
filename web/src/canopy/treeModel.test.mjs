@@ -101,3 +101,12 @@ test('workers that share a name show their task, then a number', () => {
   assert.equal(tree.byId.get('a').name, 'Foreman builder: Build the tree layout fix');
   assert.equal(tree.byId.get('c').name, 'Foreman builder (1)');
 });
+
+test('workers with the same description are told apart by their prompt task before a number', () => {
+  const tree = buildTree(session([
+    worker('a', { description: 'Fix review', prompt: 'Reason: x\nFix the tree pan' }),
+    worker('b', { description: 'Fix review', prompt: 'Reason: x\nFix the home count' }),
+  ]), { at: Date.parse(T(100)) });
+  assert.match(tree.byId.get('a').name, /: Fix the tree pan$/);
+  assert.match(tree.byId.get('b').name, /: Fix the home count$/);
+});

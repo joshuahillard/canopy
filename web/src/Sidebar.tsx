@@ -37,6 +37,19 @@ const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop(
 const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 const DAY = 86400000;
 
+/** A chat the sidebar lists: it has content, or its own status is working or waiting. */
+export const isListed = (r: { empty?: boolean; status: string }) => !r.empty || r.status === 'working' || r.status === 'waiting';
+
+type ActivityChat = ReturnType<typeof dashboardActivity>['chats'][number];
+/** Activity for the visible listed chats that have a working agent (parent or subagent) in the last 30 minutes, with its count.
+ *  The sidebar's Working list and Home's headline both use this, so their chat counts match. */
+export function workingChats(visible: { key: string; empty?: boolean; status: string }[], chats: ActivityChat[], now: number) {
+  const listed = new Set(visible.filter(isListed).map((r) => r.key));
+  return chats.filter((c) => listed.has(c.key))
+    .map((c) => ({ key: c.key, agents: [{ status: c.status, last_seen: new Date(c.last).toISOString() }, ...c.subagents].filter((w) => isWorking(w, now)).length }))
+    .filter((c) => c.agents > 0);
+}
+
 export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record<string, string> = {}): Row[] {
   const statuses = new Map(dashboardActivity(state, lives).chats.map(chat => [chat.key, chat.status as SessionStatus]));
   const rows = new Map<string, Row>();
@@ -371,7 +384,7 @@ export function Sidebar(p: {
   const [archivedKeys, setArchivedKeys] = useState<Record<string, true>>(() => readJson(ARCHIVED_KEY, {}));
   useEffect(() => { localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedKeys)); }, [archivedKeys]);
   const all = useMemo(() => mergeLive(p.state, lives, titles)
-    .filter((r) => !deletedKeys[r.key] && (!r.empty || r.status === 'working' || r.status === 'waiting'))
+    .filter((r) => !deletedKeys[r.key] && isListed(r))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys]);
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
   useEffect(() => {
@@ -389,9 +402,7 @@ export function Sidebar(p: {
     if (r.live && r.live.archived !== on) (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id)).catch((e) => console.error(e)).finally(refresh);
   };
   // Chats with any working agent, parent or subagent, in the last 30 minutes: the same rule Home uses for "N agents in M chats".
-  const workingKeys = useMemo(() => new Set(dashboardActivity(p.state, lives, p.now).chats
-    .filter((c) => [{ status: c.status, last_seen: new Date(c.last).toISOString() }, ...c.subagents].some((w) => isWorking(w, p.now)))
-    .map((c) => c.key)), [p.state, lives, p.now]);
+  const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
   const working = rows.filter((r) => workingKeys.has(r.key));
   const waiting = rows.filter((r) => r.status === 'waiting');
   useMachines();

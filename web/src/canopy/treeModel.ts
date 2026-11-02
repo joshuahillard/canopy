@@ -185,10 +185,11 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
   };
 }
 
-/** First line of the dispatch that says what the worker was asked to do, skipping Reason and Model headers. */
-function taskOf(w: Subagent): string {
-  const line = [w.description, ...(w.prompt ?? '').split('\n'), w.last_message?.split(/(?<=[.!?])\s/)[0]].map(t => plainText(t ?? '')).find(t => t && !/^(Reason|Model):/i.test(t));
-  return line ? clampWords(line.replace(/[.\s]+$/, ''), 56) : '';
+/** What could tell a worker apart, in order: its description, the prompt's task line (past Reason and Model headers), its last sentence. */
+function taskCandidates(w: Subagent): string[] {
+  const clean = (t?: string) => { const s = plainText(t ?? ''); return s ? clampWords(s.replace(/[.\s]+$/, ''), 56) : ''; };
+  const task = (w.prompt ?? '').split('\n').map(t => plainText(t)).find(t => t && !/^(Reason|Model):/i.test(t));
+  return [clean(w.description ?? undefined), clean(task), clean(w.last_message?.split(/(?<=[.!?])\s/)[0])];
 }
 
 /** Workers that share a display name get their task after it, then a number if the tasks match too, so every label is distinct. */
@@ -197,10 +198,10 @@ export function distinctNames(session: Session, branches: Branch[]) {
   for (const b of branches) groups.set(b.name, [...(groups.get(b.name) ?? []), b]);
   for (const [name, same] of groups) {
     if (same.length < 2) continue;
-    const named = same.map(b => {
-      const task = taskOf(session.subagents[b.id]);
-      return task && task !== name ? `${name}: ${task}` : name;
-    });
+    // The first candidate that differs among the workers wins; a number is added only where they all match.
+    const cands = same.map(b => taskCandidates(session.subagents[b.id]).map(t => (t && t !== name ? t : '')));
+    const pick = [0, 1, 2].find(i => new Set(cands.map(c => c[i])).size > 1) ?? cands[0].findIndex(Boolean);
+    const named = cands.map(c => (pick >= 0 && c[pick] ? `${name}: ${c[pick]}` : name));
     const seen = new Map<string, number>();
     same.forEach((b, i) => {
       const n = (seen.get(named[i]) ?? 0) + 1;
