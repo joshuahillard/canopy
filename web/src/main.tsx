@@ -25,7 +25,7 @@ import { liveIdFromKey } from './api';
 import type { LiveSessionInfo } from './api';
 import type { State } from './shared';
 import { MODELS } from './models';
-import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_PANEL, shellGeometry, useLayout, useViewportWidth, centerColumnMin } from './layout';
+import { LIMITS, ReopenRail, Splitter, BP_NAV, shellGeometry, useLayout, useViewportWidth, centerColumnMin } from './layout';
 import { Tabs } from './Tabs';
 import { mergeLive } from './Sidebar';
 import { useTitles } from './useSession';
@@ -185,7 +185,6 @@ function App() {
   const tabKeysRef = useRef(tabKeys);
   tabKeysRef.current = tabKeys;
   const routeRef = useRef<Route>({ ...initialRoute, active: initialRoute.active });
-  const skipPanelPersist = useRef(typeof window !== 'undefined' && window.innerWidth < BP_PANEL);
   const applyingHistory = useRef(false);
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== '0');
   const [palette, setPalette] = useState(false);
@@ -195,7 +194,10 @@ function App() {
   const vw = useViewportWidth();
   const titles = useTitles();
   const { sessions: lives } = useLiveSessions();
-  useEffect(() => { if (window.innerWidth < BP_PANEL) setPanelOpen(false); }, []);
+  // Below the docked width the panel is a sheet that starts closed on every load and every chat visit; the remembered choice is for docked widths only.
+  const [sheetWanted, setSheetWanted] = useState(false);
+  const narrowRef = useRef(false);
+  useEffect(() => setSheetWanted(false), [active]);
   const [listDrawerOpen, setListDrawerOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   useAgentSounds(state, live && settings.sound);
@@ -261,10 +263,6 @@ function App() {
   useEffect(() => { void fetchEvents(); }, [fetchEvents]);
   useEffect(() => applyAppearance(settings), [settings]);
   useEffect(() => {
-    if (skipPanelPersist.current) {
-      skipPanelPersist.current = false;
-      return;
-    }
     localStorage.setItem(PANEL_KEY, panelOpen ? '1' : '0');
   }, [panelOpen]);
   useEffect(() => {
@@ -345,7 +343,7 @@ function App() {
     return () => window.removeEventListener('canopy:deleted', onDeleted);
   }, [closeTab]);
   const paletteSessions = useMemo(() => Object.fromEntries(Object.entries(state.sessions).filter(([k]) => !deleted.has(k))), [state.sessions, deleted]);
-  const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
+  const togglePanel = useCallback(() => (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
   const openNewChat = useCallback(() => setNewChatPage({}), []);
   const openSettings = useCallback(() => {
     setPalette(false);
@@ -402,8 +400,23 @@ function App() {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [closeTab, pushRoute]);
 
+  const clock = MOCK || !live ? t : wall;
+  const liveId = liveIdFromKey(active);
+  const managed = liveId ? lives.find((s) => s.id === liveId) : undefined;
+  const hookKey = managed?.claudeSessionId
+    ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
+    : undefined;
+  const session = home ? null : state.sessions[hookKey ?? active] ?? null;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !healthOpen && !settingsOpen;
+  const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
+  narrowRef.current = narrow;
+  const showPanel = chatRoute && (narrow ? sheetWanted : panelOpen);
+  const closePanel = () => (narrow ? setSheetWanted(false) : setPanelOpen(false));
+  useEffect(() => {
+    if (!chatRoute || !narrow) setSheetWanted(false);
+  }, [chatRoute, narrow]);
   const keys = resolveBindings(settings.bindings);
-  const panelLabel = panelOpen ? 'Hide Canopy panel' : 'Show Canopy panel';
+  const panelLabel = showPanel ? 'Hide Canopy panel' : 'Show Canopy panel';
   const navLabel = layout.navOpen ? 'Hide menu' : 'Show menu';
   const listLabel = layout.listOpen ? 'Hide chat list' : 'Show chat list';
   const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
@@ -424,14 +437,6 @@ function App() {
     })),
   ];
 
-  const clock = MOCK || !live ? t : wall;
-  const liveId = liveIdFromKey(active);
-  const managed = liveId ? lives.find((s) => s.id === liveId) : undefined;
-  const hookKey = managed?.claudeSessionId
-    ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
-    : undefined;
-  const session = home ? null : state.sessions[hookKey ?? active] ?? null;
-  const showPanel = (!home || !!linkChat) && panelOpen;
   const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen);
   const { navW, listW, panelOverlay } = geom;
   const panelGrid = panelOverlay || !showPanel ? '0px' : `${geom.panelW}px`;
@@ -524,15 +529,15 @@ function App() {
         <button type="button" className="aw-drawer-scrim" aria-label="Close chat list" onClick={() => setListDrawerOpen(false)} />
       )}
       {sheetOpen && (
-        <button type="button" tabIndex={-1} className="aw-drawer-scrim aw-panel-scrim" aria-label="Close Canopy panel" onClick={() => setPanelOpen(false)} />
+        <button type="button" tabIndex={-1} className="aw-drawer-scrim aw-panel-scrim" aria-label="Close Canopy panel" onClick={closePanel} />
       )}
       <div className="aw-center">
         <ReopenRail layout={layout} onChange={setLayout} geom={geom} />
-        <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
+        {chatRoute && <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
           onActivate={openChat}
           onClose={closeTab} onReorder={setTabKeys} onNewChat={openNewChat}
           listDrawer={geom.listDrawer}
-          onOpenListDrawer={() => setListDrawerOpen(true)} />
+          onOpenListDrawer={() => setListDrawerOpen(true)} />}
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
           {newChat ? (
             <Suspense fallback={pageFallback}>
@@ -559,17 +564,17 @@ function App() {
             </>
           ) : (
             <Chat session={session} sessionKey={active} state={state} live={live} active
-              onOpenTree={panelOpen ? undefined : () => setPanelOpen(true)} canopyOpen={showPanel} onToggleCanopy={togglePanel} />
+              onOpenTree={showPanel ? undefined : togglePanel} canopyOpen={showPanel} onToggleCanopy={togglePanel} />
           )}
         </main>
       </div>
-      <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}
+      {chatRoute && <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}
         animate={{ width: showPanel ? geom.panelW : 0 }}
         transition={reduce || dragging ? { duration: 0 } : leafSpring}>
         <div className="aw-panel-inner">
-          <RightPanel session={session} open={showPanel} modal={panelOverlay} onClose={() => setPanelOpen(false)} />
+          <RightPanel session={session} open={showPanel} modal={panelOverlay} onClose={closePanel} />
         </div>
-      </motion.div>
+      </motion.div>}
       <KeyboardHelp bindings={settings.bindings} />
       {!MOCK && <ReconnectBanner connected={connected} />}
       {!MOCK && <Tour />}

@@ -5,15 +5,17 @@ import path from "node:path";
 // Claude Code writes each subagent's transcript to <project>/<sessionId>/subagents/agent-<agentId>.jsonl.
 // Hooks carry no model or usage for subagents, so the served state takes both from that file.
 const INDEX_MS = 30_000;
-const RECENT_IDS = 20;
 const NL = 0x0a;
 const USAGE = Buffer.from('"usage"');
+const AGENT_ID = /^[A-Za-z0-9_-]+$/;
+// Engine wrappers dispatch to Codex or Cursor; their transcript holds the wrapper's Claude usage, not the engine's.
+const WRAPPERS = new Set(["codex", "cursor", "grok"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const emptyTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
-export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), recent: [], model: null, tokens: emptyTokens(), byModel: {} });
+export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, tokens: emptyTokens(), byModel: {} });
 
 /** Adds one transcript line. Claude Code repeats a message once per content block; each message id counts once. */
 export function addLine(t, buf) {
@@ -26,8 +28,6 @@ export function addLine(t, buf) {
   if (msg.id) {
     if (t.seen.has(msg.id)) return;
     t.seen.add(msg.id);
-    t.recent.push(msg.id);
-    if (t.recent.length > RECENT_IDS) t.recent.shift();
   }
   const w1h = num(u.cache_creation?.ephemeral_1h_input_tokens);
   const add = {
@@ -70,15 +70,15 @@ export async function readTranscript(file, t) {
 
 /** Copies a subagent with the transcript's model and usage; keeps the hook fields when the transcript has none. */
 export function withTranscript(sub, t) {
-  if (!t?.model) return sub;
+  if (!t?.model || WRAPPERS.has(sub.agent_type)) return sub;
   const ids = sub.usageMessageIds ?? [];
   return {
     ...sub,
     model: t.model,
     tokens: { ...t.tokens },
     tokensByModel: structuredClone(t.byModel),
-    // Recent ids stop the client counting a message twice when the tailer posts it after this snapshot.
-    usageMessageIds: [...ids, ...t.recent.filter((id) => !ids.includes(id))],
+    // Every counted id goes along so the client never counts a message twice when the tailer posts it later.
+    usageMessageIds: [...new Set([...ids, ...t.seen])],
   };
 }
 
@@ -121,29 +121,27 @@ export function createAgentUsage({ root = process.env.CLAUDE_PROJECTS ?? path.jo
       return out ?? state;
     },
 
-    /** Reads new transcript lines for every subagent in the state. Returns how many subagents gained a model. */
+    /** Reads new transcript lines for every subagent in the state. Returns true when any transcript changed. */
     async refresh(state) {
       const sessions = Object.values(state.sessions).filter((s) => Object.keys(s.subagents ?? {}).length);
       if (sessions.some((s) => !dirs.has(s.session_id)) && Date.now() - indexedAt >= INDEX_MS) await index();
-      let filled = 0;
       let changed = false;
       for (const ses of sessions) {
         const dir = dirs.get(ses.session_id);
         if (!dir) continue;
         for (const id of Object.keys(ses.subagents)) {
+          if (!AGENT_ID.test(id)) continue;
           const key = `${ses.session_id}/${id}`;
           const t = files.get(key) ?? newTranscript();
-          const had = !!t.model;
           try {
             if (!(await readTranscript(path.join(dir, `agent-${id}.jsonl`), t))) continue;
           } catch { continue; }
           files.set(key, t);
           changed = true;
-          if (!had && t.model) filled++;
         }
       }
       if (changed) version++;
-      return filled;
+      return changed;
     },
   };
 }

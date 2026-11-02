@@ -104,7 +104,7 @@
   --accent-fill: #215ed7; --accent-text: #1f55c2; --on-accent: #ffffff;
   --on-done: #ffffff; --on-waiting: #ffffff;
   --danger-fill: var(--stale); --danger-fill-hover: color-mix(in srgb, var(--stale) 88%, #000); --on-danger: #ffffff;
-  --tag-l: 34%;
+  --tag-l: 26%;
   --overlay: rgba(253,251,247,0.80); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px rgba(32,26,14,0.16);
   --glass-edge: rgba(0,0,0,0.08); --shadow-arrow: -2px -2px 6px rgba(32,26,14,0.08);
   --scrim: rgba(26,22,16,0.42); --scrollbar: rgba(0,0,0,0.18);

@@ -233,6 +233,7 @@ test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ p
   await card.focus();
   await page.keyboard.press('Delete');
   await expect.poll(() => fileText().includes('Second card')).toBe(false);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Tagged card' })).toBeFocused();
   await expect(page.getByRole('status').filter({ hasText: 'Deleted 1 card.' })).toBeVisible();
   await page.keyboard.press('Control+z');
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText())).toBe(true);
@@ -265,6 +266,33 @@ test('palette finds a vault note', async ({ page }) => {
   await expect(page.getByRole('option', { name: /Team Notes/ })).toBeVisible();
 });
 
+test('palette finds a board card and choosing it opens the card drawer', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
+  const hit = page.getByRole('option', { name: /^Tagged card/ });
+  await expect(hit).toBeVisible();
+  await expect(page.getByRole('listbox').getByText('Cards', { exact: true })).toBeVisible();
+  await hit.click();
+  await expect(page).toHaveURL(/view=board/);
+  await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
+});
+
+test('a card hit still opens the right card after Obsidian adds a card above it', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
+  const hit = page.getByRole('option', { name: /^Tagged card/ });
+  await expect(hit).toBeVisible();
+  const before = fileText();
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Added in Obsidian\r\n'));
+  expect(fileText()).toContain('- [ ] Added in Obsidian\r\n- [ ] ');
+  await hit.click();
+  await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Added in Obsidian\r\n', ''));
+});
+
 test('chat header shows mentions and saves the chat to a note', async ({ page }) => {
   // Below about 1366 px the Canopy panel overlays the chat header (lead's layout), so test at the desktop width.
   await page.setViewportSize({ width: 1600, height: 1000 });
@@ -273,4 +301,116 @@ test('chat header shows mentions and saves the chat to a note', async ({ page })
   await page.getByRole('button', { name: 'Save to vault' }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => fs.readdirSync(path.join(dir, 'vault', 'Canopy', 'Chats')).length).toBe(1);
+});
+
+test('the card with an open drawer is marked current until the drawer closes', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Tagged card' });
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
+  await expect(card).toHaveAttribute('aria-current', 'true');
+  await expect(card).toHaveClass(/is-open/);
+  await page.keyboard.press('Escape');
+  await expect(card).not.toHaveAttribute('aria-current', 'true');
+});
+
+// 1.4.11: a control's border needs 3:1 against both its own fill and what is behind it (ancestor fills composited over the page).
+const borderRatio = (page, sel) => page.evaluate((s) => {
+  const rgba = (c) => { const m = c.match(/[\d.]+/g).map(Number); const v = c.startsWith('color(') ? m.slice(0, 3).map((x) => x * 255) : m.slice(0, 3); return [...v, m[3] ?? 1]; };
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ratio = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  const el = document.querySelector(s);
+  const chain = [];
+  for (let n = el.parentElement; n; n = n.parentElement) chain.unshift(rgba(getComputedStyle(n).backgroundColor));
+  const over = (base, [r, g, b, a]) => [r * a + base[0] * (1 - a), g * a + base[1] * (1 - a), b * a + base[2] * (1 - a)];
+  const behind = chain.reduce(over, [0, 0, 0]);
+  const fill = over(behind, rgba(getComputedStyle(el).backgroundColor));
+  const border = over(behind, rgba(getComputedStyle(el).borderTopColor));
+  return Math.min(ratio(border, behind), ratio(border, fill));
+}, sel);
+
+test('board, drawer and vault settings fields have a border at 3:1 or more', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await expect(page.locator('.bd-search')).toBeVisible();
+  expect(await borderRatio(page, '.bd-search')).toBeGreaterThanOrEqual(3);
+  await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: /Card details/ })).toBeVisible();
+  expect(await borderRatio(page, '.bd-detail-area')).toBeGreaterThanOrEqual(3);
+  expect(await borderRatio(page, '.bd-detail-select')).toBeGreaterThanOrEqual(3);
+  await page.goto(`${base}/?view=settings&section=vault`);
+  await expect(page.getByRole('textbox', { name: 'Vault folder path' })).toBeVisible();
+  expect(await borderRatio(page, 'input[aria-label="Vault folder path"]')).toBeGreaterThanOrEqual(3);
+});
+
+// Text contrast for any computed color (oklch included): paint it on a canvas and read the pixel.
+const textRatio = (page, sel) => page.evaluate((s) => {
+  const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const rgba = (c) => { cx.clearRect(0, 0, 1, 1); cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const over = (base, [r, g, b, a]) => [r * a + base[0] * (1 - a), g * a + base[1] * (1 - a), b * a + base[2] * (1 - a)];
+  return [...document.querySelectorAll(s)].map((el) => {
+    const chain = [];
+    for (let n = el; n; n = n.parentElement) chain.unshift(rgba(getComputedStyle(n).backgroundColor));
+    const bg = chain.reduce(over, [255, 255, 255]);
+    const fg = over(bg, rgba(getComputedStyle(el).color));
+    const a = lum(fg), b = lum(bg);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
+}, sel);
+
+test('in the light theme, tag and due chips read at 4.5:1 and fields keep a 3:1 border', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(`${base}/?view=board`);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('.bd-tag').first()).toBeVisible();
+  for (const r of await textRatio(page, '.bd-tag, .bd-due')) expect(r).toBeGreaterThanOrEqual(4.5);
+  expect(await borderRatio(page, '.bd-search')).toBeGreaterThanOrEqual(3);
+  await page.goto(`${base}/?view=settings&section=vault`);
+  await expect(page.getByRole('textbox', { name: 'Vault folder path' })).toBeVisible();
+  expect(await borderRatio(page, 'input[aria-label="Vault folder path"]')).toBeGreaterThanOrEqual(3);
+});
+
+// Runs last: it unlinks the vault.
+test('with no vault linked, the palette offers to link one and the board links a detected vault in one click', async ({ page }) => {
+  const r = await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
+  expect(r.ok).toBe(true);
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('vault');
+  await page.getByRole('option', { name: /Link an Obsidian vault to search notes/ }).click();
+  await expect(page).toHaveURL(/view=settings/);
+  await expect(page.getByText('No vault linked.')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+
+  await page.goto(`${base}/?view=board`);
+  await expect(page.getByRole('heading', { name: 'Link an Obsidian vault' })).toBeVisible();
+  const vaults = page.getByRole('list', { name: 'Vaults Obsidian knows on this PC' });
+  await vaults.getByRole('button', { name: /vault/ }).click();
+  await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeFocused();
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem').first()).toBeVisible();
+});
+
+test('a failed vault lookup says so and offers to look again', async ({ page }) => {
+  await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
+  let fail = true;
+  await page.route('**/api/vault/known', (route) => (fail ? route.fulfill({ status: 500, body: '{}' }) : route.continue()));
+  await page.goto(`${base}/?view=board`);
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not look for Obsidian vaults' })).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'Look again' }).click();
+  await expect(page.getByRole('list', { name: 'Vaults Obsidian knows on this PC' })).toBeVisible();
+});
+
+test('settings Detected vaults links a vault with a visible Link action', async ({ page }) => {
+  await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
+  await page.goto(`${base}/?view=settings&section=vault`);
+  await expect(page.getByText('No vault linked.')).toBeVisible();
+  const row = page.getByRole('list', { name: 'Detected vaults' }).getByRole('button', { name: /vault/ });
+  await expect(row).toContainText('Link');
+  await row.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Linked to vault' })).toBeVisible();
+  await expect(row).toContainText('Linked');
+  await expect(row).toHaveAttribute('aria-current', 'true');
 });

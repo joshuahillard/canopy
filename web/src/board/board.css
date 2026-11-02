@@ -102,6 +102,8 @@
   background: color-mix(in srgb, var(--tag-c) 12%, var(--raised));
   border-color: color-mix(in srgb, var(--tag-c) 30%, var(--border));
 }
+/* On paper, HSL 34% is 3:1 for yellow, green and cyan hues. Pin the perceptual lightness instead: same hue, 4.5:1 or more on the chip for every hue. */
+html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%) 0.46 min(c, 0.13) h); }
 .bd-tag::before { content: "#"; opacity: 0.6; margin-right: 1px; }
 .bd-tag:hover { color: var(--tag-c); background: color-mix(in srgb, var(--tag-c) 22%, var(--raised)); border-color: color-mix(in srgb, var(--tag-c) 50%, var(--border)); }
 .bd-tag .bd-chip-title { max-width: 140px; }
@@ -239,3 +241,24 @@
 /* Board header: the title keeps one line; actions drop below it when the row is too narrow. */
 .bd-page .nk-page-header-row { flex-wrap: wrap; row-gap: 12px; }
 .bd-page .nk-page-header-row > :first-child { flex: 0 0 auto; }
+
+/* Open card marker: the card whose drawer is open */
+.bd-card.is-open { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text); }
+
+/* No-vault empty state: detected vaults with one-click Link */
+.bd-link { max-width: 440px; }
+.bd-link-list { display: flex; flex-direction: column; gap: 8px; width: 100%; margin: 16px 0 0; padding: 0; list-style: none; }
+.bd-link-sk { display: block; height: 56px; border-radius: var(--radius-m); }
+.bd-link-pick { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 12px; min-height: 56px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); text-align: left; cursor: pointer; }
+.bd-link-pick:hover:not([aria-disabled="true"]) { border-color: var(--accent-text); }
+.bd-link-pick:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
+.bd-link-pick[aria-disabled="true"] { cursor: progress; opacity: 0.7; }
+.bd-link-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.bd-link-name { font-size: 13px; font-weight: 600; color: var(--text); }
+.bd-link-path { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-link-go { font-size: 12px; font-weight: 600; color: var(--accent-text); flex-shrink: 0; }
+.bd-link-err { margin-top: 12px; color: var(--stale); }
+.bd-link-note { margin-top: 16px; }
+.bd-link-tag { margin-left: 8px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-s); font-size: 11px; font-weight: 500; color: var(--text-2); }
+.bd-page h1:focus { outline: none; }
+.bd-page h1:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }

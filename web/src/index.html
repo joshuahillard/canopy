@@ -19,10 +19,20 @@
   if (s.density === 'compact') d.classList.add('nk-compact');
   if (s.motion === 'reduced') d.classList.add('nk-reduce-motion');
   var w = innerWidth, q = new URLSearchParams(location.search);
-  var nav = l.navOpen === false ? 0 : w < 1280 && !l.navPinned ? 56 : l.nav || 216;
+  var chat = !!q.get('chat') && q.get('view') !== 'settings';
+  // Mirrors shellGeometry in layout.tsx, so a linked chat's docked Canopy panel has its column from the first frame.
+  var panelOpen = false;
+  try { panelOpen = chat && localStorage.getItem('canopy.panel') !== '0'; } catch (e) {}
+  var navOpen = l.navOpen !== false, navFull = l.nav || 216;
   var list = w < 900 || l.listOpen === false ? 0 : l.list || 300;
-  d.style.setProperty('--aw-boot-cols', nav + 'px ' + list + 'px minmax(0, 1fr)');
-  if (q.get('chat') && q.get('view') !== 'settings') d.dataset.boot = 'chat';
+  var fits = function (n) { return w - n - list - 480 >= 320; };
+  var rail = navOpen && !l.navPinned && (w < 1280 || (panelOpen && w >= 1100 && !fits(navFull) && fits(56)));
+  var nav = navOpen ? (rail ? 56 : navFull) : 0;
+  var room = w - nav - list - 480;
+  var dock = panelOpen && w >= 1100 && room >= 320 ? Math.min(l.panel || 400, room) : 0;
+  d.style.setProperty('--aw-boot-cols', nav + 'px ' + list + 'px minmax(0, 1fr)' + (dock ? ' ' + dock + 'px' : ''));
+  if (dock) d.dataset.bootDock = '1';
+  if (chat) d.dataset.boot = 'chat';
   var tabs = [];
   try { tabs = JSON.parse(localStorage.getItem('canopy.tabs') || '[]') || []; } catch (e) {}
   if (!q.get('chat') && !tabs.length && w >= 900) d.dataset.bootTabs = 'none';
@@ -77,6 +87,7 @@ Boot skeleton: src/ui/boot.css. main.tsx draws the same blocks while a page chun
       </div>
       <span class="sr-only">Loading Canopy</span>
     </div>
+    <div class="aw-boot-dock" aria-hidden="true"></div>
   </div>
 </div>
 <script type="module" src="app.js"></script>

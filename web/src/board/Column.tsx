@@ -19,6 +19,7 @@ export interface ColumnProps {
   state: State;
   vault: VaultConfig;
   grabbedId: string | null;
+  openId: string | null;
   editingId: string | null;
   dropAt: DropTarget | null;
   columnDropBefore: boolean;
@@ -148,7 +149,7 @@ export function Column(p: ColumnProps) {
           {indicator(list.cards.indexOf(c))}
           <Card card={c} state={p.state} vault={p.vault} listTitle={list.title}
             position={`${list.title}, ${i + 1} of ${shown.length}`}
-            grabbed={grabbedId === c.id} editing={editingId === c.id}
+            grabbed={grabbedId === c.id} open={p.openId === c.id} editing={editingId === c.id}
             onOpenChat={p.onOpenChat} onTagClick={p.onTagClick}
             onEditStart={() => p.onEditStart(c.id)} onEditEnd={(t) => p.onEditEnd(c.id, t)}
             moves={p.moveTargets.map((t) => ({ title: t.title, onMove: () => p.onMoveCard(c.id, t.id) }))}
