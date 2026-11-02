@@ -141,6 +141,21 @@ export const dashCss = `
 .dg-above { margin-top: 4px; padding-left: 36px; white-space: normal; }
 .hm-dash-actions .dg-layout-action { background: none; border-color: transparent; color: var(--text-2); padding: 8px 6px; }
 .hm-dash-actions .dg-layout-action:hover { background: var(--hover); color: var(--text); }
+.dg-strips { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.dg-strip { display: grid; grid-template-columns: 148px minmax(0, 583px) 56px; justify-content: start; gap: 12px; align-items: center; min-height: 24px; }
+.dg-strip-name { border: 0; background: none; padding: 2px 4px; margin-left: -4px; text-align: left; color: var(--text); font-size: 13px; cursor: pointer; border-radius: var(--radius-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-strip-name b { font-weight: 500; }
+.dg-strip-name:hover { background: var(--hover); }
+.dg-strip-name:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
+.dg-strip-name[aria-expanded="true"]::after { content: ' (daily)'; color: var(--text-3); font-size: 11px; }
+.dg-strip-n { text-align: right; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.dg-week-strip { display: block; width: 100%; height: 12px; }
+.dg-wk-0 { fill: color-mix(in srgb, var(--text-3) 14%, transparent); }
+.dg-wk-1 { fill: color-mix(in srgb, var(--done) 35%, transparent); }
+.dg-wk-2 { fill: color-mix(in srgb, var(--done) 55%, transparent); }
+.dg-wk-3 { fill: color-mix(in srgb, var(--done) 78%, transparent); }
+.dg-wk-4 { fill: var(--done); }
+@container (max-width: 560px) { .dg-strip { grid-template-columns: 96px minmax(0, 1fr) 40px; gap: 8px; } }
 .dg-summary { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .dg-summary b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-scanning { color: var(--text-3); }

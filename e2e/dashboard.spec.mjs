@@ -189,6 +189,12 @@ test('a repo day opens its commit list and Escape returns to the graph', async (
   await expect(list.locator('.dg-commit').first()).toBeVisible();
   await list.getByRole('button', { name: 'Close' }).click();
   await expect(list).toHaveCount(0);
+  // Each repo is a weekly strip; its name opens the daily calendar.
+  const first = page.locator('.dg-strips li').first();
+  await expect(first.locator('.dg-week-strip rect')).toHaveCount(53);
+  await first.locator('.dg-strip-name').click();
+  await expect(first.locator('.dg-strip-name')).toHaveAttribute('aria-expanded', 'true');
+  await expect(first.locator('.dg-bg-svg')).toBeVisible();
 });
 
 test('dashboard and edit mode have no serious or critical axe violations', async ({ page }) => {
