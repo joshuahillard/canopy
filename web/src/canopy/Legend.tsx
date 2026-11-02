@@ -6,8 +6,8 @@ import { smallButton } from './Scrubber';
 export const ENGINE_COLOR: Record<TreeEngine, string> = {
   claude: 'var(--model-opus)',
   codex: 'var(--model-codex)',
-  cursor: '#c8c8d0',
-  grok: '#8fd3e8',
+  cursor: 'color-mix(in srgb, var(--text) 80%, var(--text-2))',
+  grok: 'color-mix(in srgb, var(--stream) 75%, var(--text))',
 };
 
 const ENGINE_NAME: Record<TreeEngine, string> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', grok: 'Grok' };
@@ -35,7 +35,7 @@ export function Legend({ open, onToggle }: { open: boolean; onToggle: () => void
         <Item swatch={<path d="M2 10C6 8 10 5 14 2" stroke="var(--text-2)" strokeWidth="2.5" fill="none" strokeLinecap="round" />}>Branch: a worker</Item>
         <Item swatch={<><path d="M1 9H7" stroke="var(--text-3)" strokeWidth="2" strokeLinecap="round" /><path d="M1 4H15" stroke="var(--text-2)" strokeWidth="2" strokeLinecap="round" /></>}>Length: time</Item>
         <Item swatch={<><path d="M1 3.5H15" stroke="var(--text-3)" strokeWidth="1" strokeLinecap="round" /><path d="M1 9H15" stroke="var(--text-2)" strokeWidth="4" strokeLinecap="round" /></>}>Thickness: tokens</Item>
-        <Item swatch={<path d="M3 6C6 2.5 10 2.5 13 6C10 9.5 6 9.5 3 6Z" fill="#7cc096" fillOpacity="0.8" />}>Leaf: a tool call</Item>
+        <Item swatch={<path d="M3 6C6 2.5 10 2.5 13 6C10 9.5 6 9.5 3 6Z" fill="var(--done)" fillOpacity="0.8" />}>Leaf: a tool call</Item>
         <Item swatch={<><circle cx="8" cy="6" r="5.5" fill="var(--working)" fillOpacity="0.25" /><circle cx="8" cy="6" r="3" fill="var(--working)" /></>}>Bud: running</Item>
         <Item swatch={<g fill="var(--done)">{petals.map(r => <circle key={r} cx="8" cy="3.2" r="1.9" transform={`rotate(${r} 8 6)`} />)}</g>}>Flower: returned</Item>
         <Item swatch={<circle cx="8" cy="6" r="3.4" fill="var(--stale)" />}>Fruit: failed</Item>

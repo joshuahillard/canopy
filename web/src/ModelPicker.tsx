@@ -20,7 +20,7 @@ const META: Record<PickerEngine, { label: string; color: string; runnable: boole
   claude: { label: 'Claude', color: engineColor('claude'), runnable: true },
   codex: { label: 'Codex', color: engineColor('codex'), runnable: true },
   cursor: { label: 'Cursor', color: engineColor('cursor'), runnable: true },
-  grok: { label: 'Grok', color: '#8b8bf5', runnable: false },
+  grok: { label: 'Grok', color: 'var(--model-grok, #8b8bf5)', runnable: false },
 };
 const ORDER: PickerEngine[] = ['claude', 'codex', 'cursor', 'grok'];
 

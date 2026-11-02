@@ -5,7 +5,7 @@
 
 .bd-newboard { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
 .bd-newboard input, .bd-col-rename, .bd-search input, .bd-picker-search input {
-  height: var(--control-h); padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s);
+  height: var(--control-h); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-s);
   background: var(--raised); color: var(--text); font-size: 13px; outline: none; min-width: 0;
 }
 .bd-newboard input { width: 260px; }
@@ -13,7 +13,7 @@
 
 /* Filters */
 .bd-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
-.bd-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-3); min-width: 200px; }
+.bd-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--raised); color: var(--text-3); min-width: 200px; }
 .bd-search input { height: 100%; flex: 1; border: 0; background: transparent; padding: 0; }
 .bd-search:focus-within { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .bd-search .nk-icon-btn { width: 24px; height: 24px; }
@@ -55,7 +55,7 @@
   background: var(--raised); border: 1px solid var(--border); color: var(--text); cursor: grab;
   transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), opacity var(--dur-base) var(--ease-out);
 }
-.bd-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-leaf); border-color: color-mix(in srgb, var(--border), white 8%); }
+.bd-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-leaf); border-color: color-mix(in srgb, var(--border), var(--lift) 8%); }
 .bd-card:active { cursor: grabbing; }
 .bd-card:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 .bd-card.is-grabbed { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text), var(--shadow-raised); transform: scale(1.02); z-index: 1; cursor: grabbing; }
@@ -72,7 +72,7 @@
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 .bd-check:hover { border-color: var(--text); }
-.bd-check.is-on { background: var(--done); border-color: var(--done); color: #0b0b0b; }
+.bd-check.is-on { background: var(--done); border-color: var(--done); color: var(--on-done); }
 .bd-check:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 .bd-card-x { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; opacity: 0; }
 .bd-card:hover .bd-card-x, .bd-card:focus-within .bd-card-x { opacity: 1; }
@@ -88,16 +88,16 @@
   border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font-size: 11.5px; line-height: 1; text-decoration: none; cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
-.bd-chip:hover { background: var(--hover); color: var(--text); border-color: color-mix(in srgb, var(--border), white 10%); }
+.bd-chip:hover { background: var(--hover); color: var(--text); border-color: color-mix(in srgb, var(--border), var(--lift) 10%); }
 .bd-chip:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .bd-chip-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
 .bd-chip-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
 .bd-chip-meta { flex: none; color: var(--text-3); padding-left: 5px; border-left: 1px solid var(--border); white-space: nowrap; }
 .bd-chip-model { display: inline-flex; align-items: center; gap: 3px; }
 
-/* Tag and due chips (Obsidian Kanban "#tag" and "@{date}"). --tag-h is set inline per tag. */
+/* Tag and due chips (Obsidian Kanban "#tag" and "@{date}"). --tag-h is set inline per tag; --tag-l comes from the theme. */
 .bd-tag {
-  --tag-c: hsl(var(--tag-h) 60% 72%);
+  --tag-c: hsl(var(--tag-h) 60% var(--tag-l));
   gap: 0; padding: 0 8px; color: var(--tag-c);
   background: color-mix(in srgb, var(--tag-c) 12%, var(--raised));
   border-color: color-mix(in srgb, var(--tag-c) 30%, var(--border));
@@ -132,7 +132,7 @@
 .bd-empty-icon { color: var(--text-3); margin-bottom: 8px; }
 .bd-empty h2 { font-size: 15px; font-weight: 600; color: var(--text); }
 .bd-empty p { margin: 0; font-size: 13px; }
-.bd-sk { display: block; border-radius: var(--radius-s); background: linear-gradient(90deg, var(--hover) 25%, color-mix(in srgb, var(--hover), white 4%) 50%, var(--hover) 75%); background-size: 200% 100%; animation: bd-shimmer 1.6s linear infinite; }
+.bd-sk { display: block; border-radius: var(--radius-s); background: linear-gradient(90deg, var(--hover) 25%, color-mix(in srgb, var(--hover), var(--lift) 4%) 50%, var(--hover) 75%); background-size: 200% 100%; animation: bd-shimmer 1.6s linear infinite; }
 .bd-sk-card { width: 100%; }
 @keyframes bd-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .bd-notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 999px; font-size: 13px; color: var(--text); animation: bd-pop var(--dur-base) var(--ease-out); }
@@ -182,15 +182,15 @@
 .bd-detail-title:hover { background: var(--hover); }
 .bd-detail-title:focus-visible { border-color: var(--border); background: var(--raised); outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .bd-detail-area {
-  width: 100%; min-height: 72px; padding: 8px; resize: vertical; border: 1px solid var(--border); border-radius: var(--radius-s);
+  width: 100%; min-height: 72px; padding: 8px; resize: vertical; border: 1px solid var(--border-strong); border-radius: var(--radius-s);
   background: var(--raised); color: var(--text); font-size: 13px; line-height: 1.5; outline: none;
 }
 .bd-detail-area::placeholder, .bd-detail-title::placeholder, .bd-detail-tag-add input::placeholder { color: var(--text-3); }
 .bd-detail-area:focus-visible, .bd-detail-select:focus-visible, .bd-detail-tag-add:focus-within { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .bd-detail-raw { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 12.5px; }
 .bd-detail-select {
-  height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s);
-  background: var(--raised); color: var(--text); font-size: 13px; outline: none; min-width: 0; color-scheme: dark;
+  height: 32px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-s);
+  background: var(--raised); color: var(--text); font-size: 13px; outline: none; min-width: 0;
 }
 .bd-detail-done { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--radius-s); font-size: 13px; color: var(--text-2); transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 .bd-detail-done .bd-check { margin-top: 0; }
@@ -203,7 +203,7 @@
 .bd-detail-tag-x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 999px; color: inherit; opacity: 0.7; }
 .bd-detail-tag-x:hover { opacity: 1; background: color-mix(in srgb, var(--tag-c) 24%, transparent); }
 .bd-detail-tag-x:focus-visible { opacity: 1; outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
-.bd-detail-tag-add { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px dashed var(--border); border-radius: 999px; color: var(--text-3); }
+.bd-detail-tag-add { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px dashed var(--border-strong); border-radius: 999px; color: var(--text-3); }
 .bd-detail-tag-add input { width: 88px; border: 0; background: transparent; color: var(--text); font-size: 12px; outline: none; }
 .bd-detail-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .bd-detail-links li { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 0 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); font-size: 13px; color: var(--text); }

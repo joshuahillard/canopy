@@ -184,12 +184,12 @@ export function Home(props: HomeProps) {
     const statuses = new Map(activity.chats.map(chat => [chat.key, chat.status]));
     return merged.map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));
   }, [merged, activity]);
-  // Same rule as the sidebar's Working count: archived and deleted chats do not count.
+  // Distinct chats with any working agent, parent or subagent, so it matches the agent count. Archived and deleted chats do not count.
   const workingChats = useMemo(() => {
-    const archived = storedKeys('canopy.archived'), deleted = storedKeys('canopy.deleted');
-    return merged.filter(r => !r.archived && !archived.has(r.key) && !deleted.has(r.key)
-      && isWorking({ status: r.status, last_seen: new Date(r.last).toISOString(), updated: r.live?.updated, started: r.live?.updated }, now)).length;
-  }, [merged, now]);
+    const hidden = new Set([...storedKeys('canopy.archived'), ...storedKeys('canopy.deleted'), ...merged.filter(r => r.archived).map(r => r.key)]);
+    return activity.chats.filter(c => !hidden.has(c.key)
+      && [{ status: c.status, last_seen: new Date(c.last).toISOString() }, ...c.subagents].some(w => isWorking(w, now))).length;
+  }, [activity, merged, now]);
   const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, dash.items.find((i) => i.id === 'recent')?.tall ? 10 : 5);
   // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
   const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);

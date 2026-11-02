@@ -52,3 +52,13 @@ export function fullTrailText<T extends TrailText>(trail: T[], full: Map<string,
     return [];
   });
 }
+
+/** Label an Agent dispatch with the first readable description; never a raw tool id. Falls back to the prompt's first line. */
+export function dispatchTask(candidates: unknown[], prompt = ''): string {
+  for (const c of candidates) {
+    const s = typeof c === 'string' ? c.trim() : '';
+    if (s && !/^toolu_/i.test(s) && s !== 'Agent' && s !== 'Task') return s;
+  }
+  const line = prompt.split('\n').map(l => l.trim()).find(l => l && !/^Reason:/i.test(l));
+  return line ? (line.length > 80 ? `${line.slice(0, 79)}…` : line) : 'Worker task';
+}

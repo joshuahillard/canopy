@@ -1,0 +1,98 @@
+import test, { after } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createAgentUsage, newTranscript, readTranscript } from "./agentUsage.mjs";
+import { createServer } from "./server.mjs";
+import { emptyState, reduce } from "../shared/reduce.mjs";
+
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "agent-usage");
+const SCRATCH = path.join(os.tmpdir(), "canopy-night", `agent-usage-${process.pid}`);
+const SID = "11111111-2222-3333-4444-555555555555";
+const FILE = (root) => path.join(root, "C--proj", SID, "subagents", "agent-a1.jsonl");
+const TOTAL = { input: 5, output: 50, cacheRead: 200, cacheWrite: 20, cacheWrite1h: 100 };
+
+function scratch(name) {
+  const dir = path.join(SCRATCH, name);
+  fs.cpSync(FIXTURES, dir, { recursive: true });
+  return dir;
+}
+
+function stateWith(...agents) {
+  let s = emptyState();
+  for (const agent_id of agents) {
+    s = reduce(s, { ts: "2026-11-01T10:00:00.000Z", host: "MAIN-PC", event: "SubagentStart", session_id: SID, agent_id, agent_type: "foreman-worker" });
+  }
+  return s;
+}
+
+after(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
+
+test("parser sums each message once, skips synthetic replies and waits on a torn line", async () => {
+  const t = newTranscript();
+  assert.equal(await readTranscript(FILE(FIXTURES), t), true);
+  assert.equal(t.model, "claude-sonnet-5-5");
+  assert.deepEqual(t.tokens, TOTAL);
+  assert.deepEqual(t.byModel, { "claude-sonnet-5-5": TOTAL });
+  assert.deepEqual(t.recent, ["msg_1", "msg_2"]);
+  assert.equal(await readTranscript(FILE(FIXTURES), t), false, "unchanged file is not read again");
+});
+
+test("appended lines resume from the offset, finishing the torn line", async () => {
+  const root = scratch("append");
+  const t = newTranscript();
+  await readTranscript(FILE(root), t);
+  fs.appendFileSync(FILE(root), ',"output_tokens":7}},"timestamp":"2026-11-01T10:00:05.000Z"}\n'
+    + '{"type":"assistant","message":{"model":"claude-opus-5-5","id":"msg_4","content":[],"usage":{"input_tokens":1,"output_tokens":1}}}\n');
+  await readTranscript(FILE(root), t);
+  assert.equal(t.model, "claude-opus-5-5");
+  assert.equal(t.tokens.input, 1006);
+  assert.equal(t.tokens.output, 58);
+  assert.deepEqual(t.byModel["claude-opus-5-5"], { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+});
+
+test("matches subagents to transcripts by agent id and leaves unmatched ones empty", async () => {
+  const usage = createAgentUsage({ root: FIXTURES });
+  const state = stateWith("a1", "a2");
+  assert.equal(usage.apply(state), state, "nothing applies before a refresh");
+  assert.equal(await usage.refresh(state), 1);
+  const out = usage.apply(state);
+  const [a1, a2] = ["a1", "a2"].map((id) => out.sessions[`MAIN-PC:${SID}`].subagents[id]);
+  assert.equal(a1.model, "claude-sonnet-5-5");
+  assert.deepEqual(a1.tokens, TOTAL);
+  assert.deepEqual(a1.usageMessageIds, ["msg_1", "msg_2"]);
+  assert.equal(a2.model, null);
+  assert.deepEqual(a2.tokens, state.sessions[`MAIN-PC:${SID}`].subagents.a2.tokens);
+  assert.equal(state.sessions[`MAIN-PC:${SID}`].subagents.a1.model, null, "the reducer state is not changed");
+  assert.equal(await usage.refresh(state), 0, "a second refresh fills nothing new");
+
+  // A tailer event for a message already in the snapshot is not counted twice.
+  const next = reduce(out, { ts: "2026-11-01T10:00:06.000Z", host: "MAIN-PC", event: "AssistantText", session_id: SID, agent_id: "a1", message_id: "msg_2", model: "claude-sonnet-5-5", usage: { input_tokens: 3, output_tokens: 40 } });
+  assert.deepEqual(next.sessions[`MAIN-PC:${SID}`].subagents.a1.tokens, TOTAL);
+});
+
+test("/api/state serves transcript usage for subagents", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const server = createServer({ dataDir: dir, agentUsage: createAgentUsage({ root: FIXTURES }) });
+  const port = await new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port)));
+  try {
+    await fetch(`http://127.0.0.1:${port}/hooks/SubagentStart`, {
+      method: "POST", headers: { "content-type": "application/json", "x-agent-host": "MAIN-PC" },
+      body: JSON.stringify({ session_id: SID, agent_id: "a1", agent_type: "foreman-worker" }),
+    });
+    await server.flush();
+    await new Promise((r) => setTimeout(r, 50));
+    await server.scanAgentUsage();
+    const state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+    const a1 = state.sessions[`MAIN-PC:${SID}`].subagents.a1;
+    assert.equal(a1.model, "claude-sonnet-5-5");
+    assert.deepEqual(a1.tokens, TOTAL);
+  } finally {
+    server.closeClients();
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

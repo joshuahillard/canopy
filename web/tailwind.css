@@ -12,6 +12,7 @@
 @import "./src/qol/qol.css";
 /* lead slice 6a */
 @import "./src/components/home.css";
+@import "./src/ui/boot.css";
 @import "./src/sidebar.css";
 
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter.woff2) format("woff2-variations"); }
@@ -27,9 +28,9 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   code { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-s); padding: 1px 6px; }
   h1, h2, h3 { margin: 0; }
 }
-:focus-visible { outline: 2px solid var(--accent-fill); outline-offset: 2px; }
+:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.10); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* Legacy classes the pages still use, on Nook values. */
