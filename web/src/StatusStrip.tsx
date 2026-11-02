@@ -15,7 +15,7 @@ export function StatusStrip(p: { connected: boolean; clock: number }) {
   }, [label]);
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2 text-xs tabular-nums text-text-3">
+    <div className="flex min-w-0 flex-1 items-center gap-2 text-[12px] tabular-nums text-text-3">
       <span role="status" aria-live="polite" className="sr-only">{announce}</span>
       <span aria-hidden="true" className="inline-block size-1.5 rounded-full"
         style={{ background: p.connected ? 'var(--done)' : 'var(--stale)' }} />

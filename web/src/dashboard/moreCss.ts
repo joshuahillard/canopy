@@ -1,7 +1,7 @@
 // Styles for ./MoreCharts.tsx. Inject next to dashCss; the heatmap tooltip reuses .dg-tip from there.
 export const moreCss = `
 /* Hour heatmap */
-.dm-heat { position: relative; min-width: 0; overflow-x: auto; font-size: 11px; line-height: 14px; color: var(--text-3); }
+.dm-heat { position: relative; min-width: 0; overflow-x: auto; font-size: 12px; line-height: 14px; color: var(--text-3); }
 .dm-heat-svg { display: block; outline: none; }
 .dm-heat-svg:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 4px; }
 .dm-heat-svg:focus-visible .dm-heat-cursor { stroke: var(--focus-ring); stroke-width: 2px; }
@@ -23,8 +23,8 @@ export const moreCss = `
 .dm-chat-rank { color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right; }
 .dm-chat-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .dm-chat-title { font-size: 13px; line-height: 18px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dm-chat-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--text-3); }
-.dm-chat-engine { flex: none; color: var(--text-3); font-size: 11px; line-height: 14px; text-transform: capitalize; }
+.dm-chat-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 14px; color: var(--text-3); }
+.dm-chat-engine { flex: none; color: var(--text-3); font-size: 12px; line-height: 14px; text-transform: capitalize; }
 .dm-chat-engine::after { content: '·'; margin-left: 6px; }
 .dm-chat-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .dm-chat-n { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -38,7 +38,7 @@ export const moreCss = `
 .dm-fc-proj { border-radius: 999px; background: color-mix(in srgb, var(--accent-text) 35%, transparent); }
 .dm-fc-spent { border-radius: 999px; background: var(--accent-text); }
 .dm-fc-budget { width: 2px; height: 14px !important; top: -3px !important; margin-left: -1px; border-radius: 1px; background: var(--waiting); }
-.dm-fc-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 11px; line-height: 14px; color: var(--text-3); }
+.dm-fc-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; line-height: 14px; color: var(--text-3); }
 .dm-fc-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .dm-fc-legend i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .dm-fc-k-spent { background: var(--accent-text); }

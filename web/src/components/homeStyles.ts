@@ -22,7 +22,7 @@ export const homeCss = `
 .hm-context { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-tokenbar { display: flex; gap: 2px; height: 4px; margin-top: 4px; border-radius: 2px; overflow: hidden; }
 .hm-tokenbar > div { min-width: 3px; }
-.hm-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 11px; line-height: 14px; color: var(--text-3); margin: 0; }
+.hm-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 12px; line-height: 14px; color: var(--text-3); margin: 0; }
 .hm-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .hm-dot { width: 6px; height: 6px; border-radius: 999px; flex: none; display: inline-block; }
 
@@ -55,7 +55,7 @@ export const homeCss = `
 .hm-dash-handle:active { cursor: grabbing; }
 .hm-dash-handle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 .hm-dash-toolbar-mid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-.hm-dash-pill { min-width: 28px; height: 28px; padding: 0 8px; font-size: 11px; font-weight: 600; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
+.hm-dash-pill { min-width: 28px; height: 28px; padding: 0 8px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
 .hm-dash-pill.is-on { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; }
 .hm-dash-range { height: 28px; font-size: 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--surface); color: var(--text); padding: 0 8px; }
 .hm-dash-remove { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }

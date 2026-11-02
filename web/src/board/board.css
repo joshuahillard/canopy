@@ -144,7 +144,7 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 .bd-notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 999px; font-size: 13px; color: var(--text); animation: bd-pop var(--dur-base) var(--ease-out); }
 .bd-notice-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; margin: -4px -6px -4px 0; border-radius: 999px; font-weight: 600; color: var(--accent-text); }
 .bd-notice-btn:hover { background: var(--hover); }
-.bd-notice-key { font: 500 11px/1 "Cascadia Mono", Consolas, ui-monospace, monospace; color: var(--text-2); padding: 3px 5px; border-radius: var(--radius-s); border: 1px solid var(--border); }
+.bd-notice-key { font: 500 12px/1 "Cascadia Mono", Consolas, ui-monospace, monospace; color: var(--text-2); padding: 3px 5px; border-radius: var(--radius-s); border: 1px solid var(--border); }
 .bd-notice-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); }
 
 /* Chat header button */

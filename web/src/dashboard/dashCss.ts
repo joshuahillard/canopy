@@ -4,7 +4,7 @@ export const dashCss = `
 .dg-trunc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* Block graph */
-.dg-bg { position: relative; min-width: 0; font-size: 11px; line-height: 14px; color: var(--text-3); }
+.dg-bg { position: relative; min-width: 0; font-size: 12px; line-height: 14px; color: var(--text-3); }
 .dg-bg-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .dg-bg-svg { display: block; outline: none; }
 .dg-bg-svg:focus-visible .dg-bg-cursor { stroke: var(--focus-ring); stroke-width: 2px; }
@@ -19,7 +19,7 @@ export const dashCss = `
   position: absolute; z-index: 20; pointer-events: none; transform: translate(-50%, calc(-100% - 8px));
   background: var(--overlay); -webkit-backdrop-filter: var(--overlay-filter); backdrop-filter: var(--overlay-filter);
   border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--overlay-shadow);
-  padding: 5px 8px; font-size: 11px; line-height: 15px; color: var(--text); white-space: nowrap; max-width: 260px;
+  padding: 5px 8px; font-size: 12px; line-height: 15px; color: var(--text); white-space: nowrap; max-width: 260px;
 }
 .dg-tip b { font-weight: 500; }
 .dg-tip.dg-tip-below { transform: translate(-50%, 8px); }
@@ -29,7 +29,7 @@ export const dashCss = `
 @supports not (backdrop-filter: blur(1px)) { .dg-tip { background: var(--raised); } }
 
 /* Shared chart tooltip (recharts custom content) */
-.dg-chart-tip { background: var(--overlay); -webkit-backdrop-filter: var(--overlay-filter); backdrop-filter: var(--overlay-filter); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--overlay-shadow); padding: 5px 8px; font-size: 11px; line-height: 15px; color: var(--text); }
+.dg-chart-tip { background: var(--overlay); -webkit-backdrop-filter: var(--overlay-filter); backdrop-filter: var(--overlay-filter); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--overlay-shadow); padding: 5px 8px; font-size: 12px; line-height: 15px; color: var(--text); }
 .dg-chart-tip-h { color: var(--text-2); margin-bottom: 2px; }
 .dg-chart-tip-row { display: flex; align-items: center; gap: 6px; }
 .dg-chart-tip-row i { width: 7px; height: 7px; border-radius: 2px; flex: none; }
@@ -40,7 +40,7 @@ export const dashCss = `
 
 /* Tables and lists */
 .dg-table { width: 100%; border-collapse: collapse; font-size: 12px; line-height: 16px; table-layout: fixed; }
-.dg-table th { font-weight: 500; color: var(--text-3); text-align: right; padding: 0 0 6px; font-size: 11px; white-space: nowrap; }
+.dg-table th { font-weight: 500; color: var(--text-3); text-align: right; padding: 0 0 6px; font-size: 12px; white-space: nowrap; }
 .dg-table th:first-child, .dg-table td:first-child { text-align: left; }
 .dg-table td { padding: 4px 0; color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .dg-table td:not(:first-child) { padding-left: 10px; }
@@ -84,14 +84,14 @@ export const dashCss = `
 .dg-live-dot::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent-text); opacity: 0.45; animation: dg-pulse 1.8s ease-out infinite; }
 @keyframes dg-pulse { 0% { transform: scale(0.6); opacity: 0.5; } 100% { transform: scale(2.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dg-live-dot::before { animation: none; opacity: 0.25; transform: scale(1.8); } }
-.dg-live-labels { display: flex; justify-content: space-between; font-size: 11px; line-height: 14px; color: var(--text-3); margin-top: 3px; }
+.dg-live-labels { display: flex; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--text-3); margin-top: 3px; }
 
 /* night-dash: data type. Inter Tight for figures, JetBrains Mono for tabular data, scoped to the dashboard. */
 @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-tight.woff2) format("woff2-variations"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url(fonts/jetbrains-mono.woff2) format("woff2-variations"); }
 .hm-page h1, .hm-page .hm-num, .hm-page .dm-fc-big, .hm-page .dt-cache-big { font-family: "Inter Tight", var(--font-sans); letter-spacing: -0.015em; }
 .hm-page .dg-table td:not(:first-child), .hm-page .dg-agent-counts, .hm-page .dg-agent-pct, .hm-page .dm-chat-n, .hm-page .dt-tool-n, .hm-page .dt-tool-err,
-.hm-page .dg-folder-n, .hm-page .dg-day-row b, .hm-page .recharts-cartesian-axis-tick text { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 11.5px; letter-spacing: -0.01em; }
+.hm-page .dg-folder-n, .hm-page .dg-day-row b, .hm-page .recharts-cartesian-axis-tick text { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; letter-spacing: -0.01em; }
 
 /* Widget chrome: panels, controls, layout picker, repo rows. */
 .dg-tile-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 8px; min-width: 0; }
@@ -123,7 +123,7 @@ export const dashCss = `
 .dg-day-head b { font-size: 13px; font-weight: 500; color: var(--text); }
 .dg-day-head .dg-link { margin-left: auto; }
 .dg-day-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 10px; }
-.dg-day-cols h3 { margin: 0 0 4px; font-size: 11px; font-weight: 500; color: var(--text-3); }
+.dg-day-cols h3 { margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--text-3); }
 .dg-day-row { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 3px 0; border: 0; background: none; font-size: 12px; line-height: 16px; color: var(--text-2); text-align: left; }
 .dg-day-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dg-day-row b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -137,7 +137,7 @@ export const dashCss = `
 .dg-commits { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
 .dg-commit { display: grid; grid-template-columns: 44px auto minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 4px 0; font-size: 12px; line-height: 16px; color: var(--text-2); border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .dg-commit:first-child { border-top: 0; }
-.dg-commit-time, .dg-commit-hash { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dg-commit-time, .dg-commit-hash { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .dg-commit-repo { color: var(--text-3); white-space: nowrap; }
 .dg-commit-subject { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dg-commit:not(:has(.dg-commit-repo)) { grid-template-columns: 44px minmax(0, 1fr) auto; }
@@ -153,7 +153,7 @@ export const dashCss = `
 .dg-strip-name b { font-weight: 500; }
 .dg-strip-name:hover { background: var(--hover); }
 .dg-strip-name:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
-.dg-strip-name[aria-expanded="true"]::after { content: ' (daily)'; color: var(--text-3); font-size: 11px; }
+.dg-strip-name[aria-expanded="true"]::after { content: ' (daily)'; color: var(--text-3); font-size: 12px; }
 .dg-strip-n { text-align: right; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .dg-week-strip { display: block; width: 100%; height: 12px; }
 .dg-wk-0 { fill: color-mix(in srgb, var(--text-3) 14%, transparent); }
@@ -166,7 +166,7 @@ export const dashCss = `
 .dg-summary b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-scanning { color: var(--text-3); }
 .dg-detail { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; min-width: 160px; }
-.dg-detail > div { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; line-height: 15px; color: var(--text-2); }
+.dg-detail > div { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; line-height: 15px; color: var(--text-2); }
 .dg-detail b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-detail-sub { border-top: 1px solid var(--border); padding-top: 3px; margin-top: 2px; }
 .dg-pending { min-height: 96px; display: flex; align-items: center; justify-content: center; text-align: center; }
@@ -175,7 +175,7 @@ export const dashCss = `
 .dg-repo-row { display: grid; grid-template-columns: 148px minmax(0, 1fr); align-items: start; gap: 12px; }
 .dg-repo-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-top: 14px; }
 .dg-repo-name b { font-size: 13px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dg-repo-name span { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dg-repo-name span { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .dg-more { align-self: flex-start; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-2); font-size: 12px; min-height: 32px; padding: 5px 10px; cursor: pointer; }
 .dg-more:hover { background: var(--hover); color: var(--text); }
 .dg-layout { display: inline-flex; align-items: center; gap: 8px; }

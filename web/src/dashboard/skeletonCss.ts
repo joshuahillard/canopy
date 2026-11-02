@@ -17,7 +17,7 @@ export const skeletonCss = `
 .dk-svg rect { fill: var(--dk-shape); }
 
 /* Block graph: same scroll box and footer as .dg-bg */
-.dk-bg { font-size: 11px; line-height: 14px; }
+.dk-bg { font-size: 12px; line-height: 14px; }
 .dk-bg-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .dk-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; height: 14px; }
 .dk-foot .dk-line { width: 38%; max-width: 220px; }
@@ -52,5 +52,5 @@ export const skeletonCss = `
 .dk-tile-ctx { width: 140px; max-width: 80%; margin: 3px 0; }
 
 /* Heatmap: same frame as .dm-heat */
-.dk-heat { font-size: 11px; line-height: 14px; overflow-x: auto; }
+.dk-heat { font-size: 12px; line-height: 14px; overflow-x: auto; }
 `;
