@@ -134,6 +134,8 @@ test('card drawer edits title, tag and due date in the markdown file, Escape ret
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Card details' });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Card title')).toBeFocused();
+  expect(await dialog.getByLabel('Card title').evaluate((t) => [t.selectionStart, t.selectionEnd, t.value.length].join())).toMatch(/^(\d+),\1,\1$/);
   await dialog.getByLabel('Card title').fill('Second card renamed');
   await page.keyboard.press('Enter');
   await dialog.getByLabel('Add tag, Enter adds').fill('release');
@@ -511,13 +513,62 @@ test('prose between cards stays between the same cards after a card moves', asyn
   }
 });
 
-test('after the card below some prose is deleted, a new card goes above that prose, as a reload shows it', async ({ page }) => {
+test('prose stays above the card below it when a card moves above that card', async ({ page }) => {
+  const notes = 'Canopy/Boards/Anchor Board.md';
+  const src = ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Alpha', '', 'Waiting on Sam below', '', '- [ ] Beta', '', ''].join('\n');
+  const read = () => fs.readFileSync(path.join(dir, 'vault', notes), 'utf8');
+  fs.writeFileSync(path.join(dir, 'vault', notes), src);
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    const next = page.getByRole('list', { name: 'Next' }).getByRole('listitem');
+    await next.last().focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Space');
+    await expect(next.first()).toContainText('Beta');
+    await expect.poll(read).toContain('## Next\n\nWaiting on Sam below\n\n- [ ] Beta\n- [ ] Alpha\n');
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', notes));
+  }
+});
+
+test('live text names a link card by its label, toast Undo puts focus on the restored card, card buttons hit 32 px', async ({ page }) => {
+  const notes = 'Canopy/Boards/Label Board.md';
+  const src = ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Setup · [[Home Setup#Notes|Source needed]]', '- [ ] Second', '', ''].join('\n');
+  fs.writeFileSync(path.join(dir, 'vault', notes), src);
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    const live = page.locator('.bd-page [aria-live="polite"]');
+    const first = page.getByRole('list', { name: 'Next' }).getByRole('listitem').first();
+    await first.focus();
+    await page.keyboard.press('Space');
+    await expect(live).toHaveText(/^Picked up Setup\./);
+    await page.keyboard.press('Escape');
+    for (const name of ['Card actions for Setup', 'Delete Setup']) {
+      const hit = await page.getByRole('button', { name }).evaluate((b) => { const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after'); return [r.width - 2 * parseFloat(a.left), r.height - 2 * parseFloat(a.top)]; });
+      expect(hit[0]).toBeGreaterThanOrEqual(32);
+      expect(hit[1]).toBeGreaterThanOrEqual(32);
+    }
+    await page.getByRole('button', { name: 'Delete Second' }).click();
+    await expect(live).toHaveText('Deleted Second. Ctrl+Z undoes it.');
+    await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+    await expect(page.locator('[data-card-id]').filter({ hasText: 'Second' })).toBeFocused();
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', notes));
+  }
+});
+
+test('deleting the card below some prose can be undone, and after the delete a new card goes above that prose', async ({ page }) => {
   const notes = 'Canopy/Boards/Tail Board.md';
   const src = ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', 'Keep me', '', '- [ ] Two', '', ''].join('\n');
   const read = () => fs.readFileSync(path.join(dir, 'vault', notes), 'utf8');
   fs.writeFileSync(path.join(dir, 'vault', notes), src);
   try {
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    await page.getByRole('button', { name: 'Delete Two' }).click();
+    await expect.poll(read).not.toContain('Two');
+    await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(read).toContain('- [ ] One\n\nKeep me\n\n- [ ] Two\n');
     await page.getByRole('button', { name: 'Delete Two' }).click();
     await expect.poll(read).toContain('- [ ] One\n\nKeep me\n');
     await expect.poll(read).not.toContain('Two');
