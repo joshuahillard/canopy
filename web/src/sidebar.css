@@ -1,3 +1,10 @@
 /* Icon rail: section labels would clip at 56 px, so they become a hairline and stay for screen readers. */
 .aw-nav.is-compact .aw-nav-section { height: 1px; margin: 12px 8px 4px; padding: 0; background: var(--border); }
 .aw-nav.is-compact .aw-nav-section > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Reopen buttons for a fully closed column: 32px, bordered, in the tab bar row at the top left of the center pane. */
+.aw-center > .aw-reopen-rail { top: 6px; left: 8px; flex-direction: row; gap: 4px; }
+.aw-reopen-rail .aw-reopen-btn { width: 32px; height: 32px; border: 1px solid var(--border); background: var(--raised); color: var(--text-2); }
+.aw-reopen-rail .aw-reopen-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.aw-center:has(> .aw-reopen-rail) .aw-tabbar { padding-left: 48px; }
+.aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { padding-left: 84px; }

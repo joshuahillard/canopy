@@ -11,14 +11,15 @@ export interface Layout {
 }
 export const LIMITS = { nav: [180, 340], list: [240, 520], panel: [320, 720] } as const;
 export const BP_NAV = 1280;
-export const BP_PANEL = 1100;
+/** Below this window width the Canopy panel opens as an overlay sheet so the chat keeps its room. */
+export const BP_PANEL = 1800;
 export const BP_LIST = 900;
 export const NAV_RAIL = 56;
-export const CHAT_MIN = 480;
+export const CHAT_MIN = 640;
 export const BP_CENTER = 800;
-export const centerColumnMin = (vw: number) => (vw < BP_CENTER ? 0 : CHAT_MIN);
+export const centerColumnMin = (vw: number) => (vw < BP_CENTER ? 0 : Math.min(CHAT_MIN, vw - NAV_RAIL - LIMITS.list[0]));
 const DEFAULT: Layout = { nav: 216, list: 300, panel: 400, navOpen: true, listOpen: true, navPinned: false };
-const KEY = 'canopy.layout';
+const KEY = 'canopy.layout.v2';
 const clamp = (k: keyof typeof LIMITS, v: number) => Math.round(Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)));
 
 export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
@@ -143,12 +144,12 @@ export function ReopenRail({ layout, onChange, geom, onOpenListDrawer }: {
   if (!showNav && !showList && !showListDrawer) return null;
   return (
     <div className="aw-reopen-rail">
-      {showNav && <IconButton icon={PanelLeftOpen} label="Show menu" onClick={() => onChange({ navOpen: true })} />}
+      {showNav && <IconButton className="aw-reopen-btn" icon={PanelLeftOpen} label="Show sidebar" onClick={() => onChange({ navOpen: true })} />}
       {showListDrawer && (
-        <IconButton icon={MessagesSquare} label="Open chat list" onClick={onOpenListDrawer} />
+        <IconButton className="aw-reopen-btn" icon={MessagesSquare} label="Open chat list" onClick={onOpenListDrawer} />
       )}
       {showList && (
-        <IconButton icon={MessagesSquare} label="Show chat list" onClick={() => onChange({ listOpen: true })} />
+        <IconButton className="aw-reopen-btn" icon={MessagesSquare} label="Show chat list" onClick={() => onChange({ listOpen: true })} />
       )}
     </div>
   );
