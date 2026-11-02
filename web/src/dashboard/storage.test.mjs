@@ -36,3 +36,9 @@ test('normalize falls back to the default layout on junk', () => {
   assert.equal(normalize('nope').length, WIDGET_IDS.length);
   assert.equal(normalize(null)[0].id, 'agentsWorking');
 });
+
+test('normalize keeps tall only when true', () => {
+  const items = normalize({ items: [{ id: 'folders', tall: true }, { id: 'tools', tall: 'yes' }] });
+  assert.equal(items[0].tall, true);
+  assert.equal(items[1].tall, undefined);
+});

@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
+// recharts loads in its own chunk, after the block graph and tiles have painted.
+const CostByDayChart = lazy(() => import('./CostChart').then((m) => ({ default: m.CostByDayChart })));
 import { BlockGraph } from './BlockGraph';
-import { AgentOutcomes, CostByDayChart, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline } from './UsageCharts';
+import { AgentOutcomes, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline } from './UsageCharts';
 import { fmtCost, fmtTokens } from '../components/homeParts';
 import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { RepoGraph, ReposResponse, UsageDay, UsageResponse } from './usageTypes';
 import { useRangeSlot } from './rangeSlot';
+import { BarsSkeleton, BlockGraphSkeleton, HeatmapSkeleton, RowsSkeleton, TileSkeleton } from './Skeletons';
 import type { ChatResolver } from './MoreWidgets';
 import { ExportCsv } from './ToolWidgets';
+import { ChartBoundary } from './ChartBoundary';
 
 const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const prettyDay = (day: string) => {
@@ -28,9 +33,13 @@ export function Panel({ id, title, meta, children, scanning }: { id: string; tit
   );
 }
 
-export function Pending({ usage, empty = 'No usage in this range' }: { usage: UsageResponse | null; empty?: string }) {
-  const none = usage && !usage.scanning && usage.sources.every(x => x.files === 0);
-  return <p className="hm-empty dg-pending">{!usage ? 'Reading usage history...' : usage.scanning ? 'Reading usage history. Numbers fill in as the scan runs.' : none ? 'No agent history on this computer yet' : empty}</p>;
+const SKELETONS = { graph: () => <BlockGraphSkeleton />, bars: () => <BarsSkeleton />, rows: (n: number) => <RowsSkeleton rows={n} />, chats: (n: number) => <RowsSkeleton rows={n} twoLine />, heat: () => <HeatmapSkeleton />, tile: () => <TileSkeleton /> };
+
+/** A skeleton while history loads or the first scan runs, then a plain message when the widget has nothing to show. */
+export function Pending({ usage, empty = 'No usage in this range', kind = 'rows', rows = 6 }: { usage: UsageResponse | null; empty?: string; kind?: keyof typeof SKELETONS; rows?: number }) {
+  if (!usage || usage.scanning) return SKELETONS[kind](rows);
+  const none = usage.sources.every(x => x.files === 0);
+  return <p className="hm-empty dg-pending">{none ? 'No agent history on this computer yet' : empty}</p>;
 }
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
@@ -47,7 +56,7 @@ function DayDetail({ day, model, onClose, resolve, onOpen }: { day: UsageDay; mo
   const models = Object.entries(day.byModel).filter(([m]) => !model || m === model).sort((a, b) => b[1].tokens - a[1].tokens);
   const headRef = useRef<HTMLElement>(null);
   useEffect(() => { headRef.current?.focus(); }, [day.day]);
-  const folders = Object.entries(day.byFolder).sort((a, b) => b[1].tokens - a[1].tokens).slice(0, 4);
+  const folders = folderRows([day], 4).map((r): [string, { tokens: number }] => [r.path, r]);
   const chats = Object.entries(day.bySession ?? {}).sort((a, b) => b[1].cost - a[1].cost || b[1].tokens - a[1].tokens).slice(0, 6);
   const cost = models.reduce((s, [, x]) => s + x.cost, 0), tokens = models.reduce((s, [, x]) => s + x.tokens, 0);
   const tail = (p: string) => p.split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
@@ -129,7 +138,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
         <Seg label="Shade by" value={metric} onChange={setMetric} options={[['tokens', 'Tokens'], ['cost', 'Cost']]} />
       </span>
     }>
-      {days.length === 0 ? (usage && !usage.scanning && usage.sources.every(x => x.files === 0) ? <NoSources /> : <Pending usage={usage} />) : (
+      {days.length === 0 ? (usage && !usage.scanning && usage.sources.every(x => x.files === 0) ? <NoSources /> : <Pending usage={usage} kind="graph" />) : (
         <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, past year. Press Enter or click a day for detail.`} detail={detail}
           onSelect={(day) => setPicked(day === picked ? null : day)}
           summary={
@@ -196,7 +205,7 @@ function RepoDay({ day, repos, onClose }: { day: string; repos: RepoGraph[]; onC
   );
 }
 
-export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; now: number }) {
+export function RepoGraphsWidget({ repos, now, tall = false }: { repos: ReposResponse | null; now: number; tall?: boolean }) {
   const [all, setAll] = useState(false);
   const [picked, setPicked] = useState<{ day: string; path: string | null } | null>(null);
   const pick = (path: string | null) => (day: string) => setPicked(p => (p?.day === day && p.path === path ? null : { day, path }));
@@ -212,11 +221,12 @@ export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; 
     return out;
   }, [list]);
   const commits = (n: number) => `${n} commit${n === 1 ? '' : 's'}`;
-  const shown = all ? list : list.slice(0, 4);
+  const fold = tall ? 8 : 2;
+  const shown = all ? list : list.slice(0, fold);
   const total = list.reduce((s, r) => s + r.total, 0);
   return (
     <Panel id="dg-repos" title="Commits per repo" meta={repos ? `${commits(total)} across ${list.length} repo${list.length === 1 ? '' : 's'}, past year` : undefined}>
-      {!repos ? <p className="hm-empty">Reading git history...</p> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
+      {!repos ? <div className="dg-repo-list">{[0, 1, 2].map(i => <BlockGraphSkeleton key={i} compact />)}</div> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
         <div className="dg-repo-list">
           <div className="dg-repo-row" data-repo-row="all">
             <div className="dg-repo-name"><b>All repos</b><span>{commits(total)}</span></div>
@@ -230,7 +240,7 @@ export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; 
               {picked?.path === r.path && <div className="dg-repo-day"><RepoDay day={picked.day} repos={[r]} onClose={() => close(r.path)} /></div>}
             </div>
           ))}
-          {list.length > 4 && (
+          {list.length > fold && (
             <button type="button" className="dg-more" aria-expanded={all} onClick={() => setAll(!all)}>
               {all ? 'Show fewer' : `Show all ${list.length} repos`}
             </button>
@@ -245,6 +255,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
   usage: UsageResponse | null; now: number; range: UsageRange; budget: number | null; onBudget: (v: number | null) => void;
 }) {
   const [metric, setMetric] = useState<'cost' | 'tokens'>('cost');
+  const [fit, setFit] = useState<'all' | 'typical'>('all');
   const [draft, setDraft] = useState<string | null>(null);
   const series = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric), [usage, range, now, metric]);
   const costs = useMemo(() => dailySeries(usage?.days ?? [], range, now, 'cost'), [usage, range, now]);
@@ -275,9 +286,10 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
           </form>
         )}
         <Seg label="Show" value={metric} onChange={setMetric} options={[['cost', 'Cost'], ['tokens', 'Tokens']]} />
+        <Seg label="Scale" value={fit} onChange={setFit} options={[['all', 'All days'], ['typical', 'Typical days']]} />
       </span>
     }>
-      {any ? <CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} /> : <Pending usage={usage} />}
+      {any ? <ChartBoundary height={220}><Suspense fallback={<div style={{ minHeight: 248 }}><BarsSkeleton /></div>}><CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} fit={fit} /></Suspense></ChartBoundary> : <Pending usage={usage} kind="bars" />}
       {metric === 'cost' && <p className="hm-context dg-basis">Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on plans and count as $0 here.</p>}
     </Panel>
   );
@@ -287,7 +299,7 @@ export function ModelsWidget({ usage, now, range }: { usage: UsageResponse | nul
   const rows = useMemo(() => modelRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
   return (
     <Panel id="dg-models" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={<>{rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : null}<ExportCsv usage={usage} /></>}>
-      {rows.length ? <ModelTable rows={rows} /> : <Pending usage={usage} />}
+      {rows.length ? <ModelTable rows={rows} /> : <Pending usage={usage} rows={8} />}
     </Panel>
   );
 }
@@ -303,11 +315,11 @@ export function AgentsWidget({ usage, now, range }: { usage: UsageResponse | nul
   );
 }
 
-export function FoldersWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
-  const rows = useMemo(() => folderRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
+export function FoldersWidget({ usage, now, range, tall = false }: { usage: UsageResponse | null; now: number; range: UsageRange; tall?: boolean }) {
+  const rows = useMemo(() => folderRows(inRange(usage?.days ?? [], range, now), tall ? 16 : 8), [usage, range, now, tall]);
   return (
     <Panel id="dg-folders" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`Busiest folders, ${RANGE_LABEL[range].toLowerCase()}`}>
-      {rows.length ? <FolderList rows={rows} /> : <Pending usage={usage} />}
+      {rows.length ? <FolderList rows={rows} /> : <Pending usage={usage} rows={tall ? 16 : 8} />}
     </Panel>
   );
 }
@@ -323,7 +335,8 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
     <div className="hm-tile" role="group" aria-label={`Agent working time, ${RANGE_LABEL[range]}: ${fmtMinutes(t.activeMinutes)}`}>
       <div className="dg-tile-head"><p className="hm-label">Agent working time, {RANGE_LABEL[range].toLowerCase()}</p>{slot}</div>
       <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
-      <p className="hm-context">{(usage ? periodChange(usage.days, range, now, 'activeMinutes') : null) ?? RANGE_LABEL[range]}{days.length > 1 ? `, about ${fmtMinutes(perDay)} per active day` : ''}</p>
+      <p className="hm-context">{(usage && !usage.scanning ? periodChange(usage.days, range, now, 'activeMinutes') : null) ?? RANGE_LABEL[range]}</p>
+      {days.length > 1 && usage && !usage.scanning && <p className="hm-context">About {fmtMinutes(perDay)} per active day in the {RANGE_LABEL[range].toLowerCase()}</p>}
       {range === 'year' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} format={fmtMinutes} label="Agent minutes per day" compact />}
       {range !== 'today' && range !== 'year' && <Sparkline values={series} label={`Agent minutes per day, ${RANGE_LABEL[range]}`} height={44} />}
       <p className="hm-context dg-basis">Minutes in which an agent wrote a message, summed across chats. A rough measure of the time agents worked for you.</p>

@@ -2,7 +2,8 @@
 // Mount with: createRoot(el).render(<DashPreview />) after injecting `dashCss` into a <style>.
 import { type ReactNode, useMemo, useState } from 'react';
 import { BlockGraph, dayKey } from './BlockGraph';
-import { AgentOutcomes, type CostDay, CostByDayChart, FolderList, LiveStrip, ModelTable, modelLabel } from './UsageCharts';
+import { AgentOutcomes, type CostDay, FolderList, LiveStrip, ModelTable, modelLabel } from './UsageCharts';
+import { CostByDayChart } from './CostChart';
 import { dashCss } from './dashCss';
 import { fmtCost, fmtTokens } from '../components/homeParts';
 

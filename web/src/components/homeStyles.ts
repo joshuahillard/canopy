@@ -16,7 +16,7 @@ export const homeCss = `
   .hm-dash-widget { grid-column: span 1 !important; }
 }
 
-.hm-tile { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; min-height: 112px; height: 100%; min-width: 0; }
+.hm-tile { background: transparent; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 14px 0 16px; display: flex; flex-direction: column; gap: 6px; min-height: 112px; height: 100%; min-width: 0; }
 .hm-label { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-num { font-size: 28px; font-weight: 500; line-height: 32px; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-context { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

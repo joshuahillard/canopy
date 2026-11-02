@@ -184,7 +184,7 @@ export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: stri
       {rows.map((r, i) => {
         const body = (
           <>
-            <span className="dm-chat-rank" aria-hidden>{i + 1}</span>
+            <span className="dm-chat-rank">{i + 1}</span>
             <span className="dm-chat-main">
               <span className="dm-chat-title" title={r.title}>{r.title}</span>
               <span className="dm-chat-sub">
@@ -200,8 +200,8 @@ export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: stri
         return (
           <li key={r.id} className="dm-chat">
             {onOpen && r.openable
-              ? <button type="button" className="dm-chat-row dm-chat-btn" onClick={() => onOpen(r.id)} aria-label={`Open ${aria}`}>{body}</button>
-              : <div className="dm-chat-row" aria-label={aria}>{body}</div>}
+              ? <button type="button" className="dm-chat-row dm-chat-btn" onClick={() => onOpen(r.id)} title={`Open ${aria}`}>{body}</button>
+              : <div className="dm-chat-row" title={aria}>{body}</div>}
           </li>
         );
       })}

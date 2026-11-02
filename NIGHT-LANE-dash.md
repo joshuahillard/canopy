@@ -68,3 +68,30 @@ Slice 6: merged canopy-night (lead's machine config wins for hosts; kept the DST
 Tests: server 162/162, web 79/79, tsc and build clean. Browser scripts: copy, bad paste error, paste back; no-clipboard fallback; Range 7 days text.
 Reviews: Codex s6 (2 found, 2 fixed; header said gpt-6.1-sol), Codex s7 (2 found, 2 fixed), personas teammate/engineer/skeptic (4 wording fixes; one commit count gap not reproduced). Grok not run on 6 and 7 (each Grok run took 10 to 14 minutes); slice 7 is small.
 READY 489070e Dashboard slices 6 and 7: full-day period comparisons, period labels, layout sharing
+
+Note for the lead (01:46): everything under %TEMP%/canopy-night except lead/, qol-data and qol-scratch was deleted by something outside this lane, including dash-data and my scripts; this lane now keeps its scratch in %TEMP%/canopy-night/dash-lane and copied the events again. A worker earlier also deleted dash-lane once while "cleaning its scratch".
+
+### Slice 8 and e2e result (02:02)
+Slice 8: Tall option for list widgets (top chats, folders, tools, repos, recent chats double their rows); loading skeletons (block graphs, bars, rows, two-line chat rows, tile, heatmap) while history loads or the first scan runs; fixes from Grok on slices 6 and 7 (no period comparison while scanning, agent time average on its own line, activity hosts fall back to the data before the machine config loads, Copy note cleared on fallback). New committed e2e/dashboard.spec.mjs: 8 tests, 8 passed in about 10 s (block graph and day detail, widgets from transcripts, header range and Mixed, edit mode size, Tall, remove and re-add, saved layout across reload, copy and paste layout, budget, repo commit list, first run with no history).
+Tests: server 169/169, web 81/81, e2e dashboard 8/8, tsc and build clean.
+Reviews: Grok s6-7 (4 found, 4 fixed), Codex s8 (2 found, 2 fixed), Grok s8 (4 found, 3 fixed; gray hosts before the machine config loads left as the lead's tested default in machines.ts).
+READY 398b56e Dashboard slice 8: Tall widgets, loading skeletons, review fixes, e2e/dashboard.spec.mjs
+
+### Release checks on the dashboard (02:10)
+- axe-core on Home and edit mode: 0 violations after fixes in 433000e; e2e/dashboard.spec.mjs now asserts zero serious or critical.
+- Cold load on Slow 4G (150 ms, 1.6 Mbps) against 8792: usage graph visible after 5.0 s; Home chunk 491 KB, 145 KB gzipped (mostly recharts), static files gzipped with immutable caching; no console errors.
+- Idle 30 s on Home: main thread TaskDuration about 3.2 s, JS self time about 0.4 s per 15 s, dashboard code a few tens of ms; the rest is style, layout and paint across the app (not traced further). JS heap about 40 MB.
+
+### Slice 9 result (02:12): accessibility, release checks, design review
+- Axe: 0 violations on Home and edit mode; e2e asserts it. Codex review of that commit: 3 found, 3 fixed (legend shows three models plus a named rest, top chat rank announced, repo e2e skips cleanly with no history).
+- Fable design review (Anthropic product design role): 6/10, mixed. Fixed: tiles flattened onto a hairline per the no-cards rule (high), stats row removed from Overview (high), one folder across PCs and user names via ~/ paths (high), short widgets paired (month with cache, top chats with tools), cost chart model legend, two repos by default. Not done: narrow-width hero wraps (PageHeader is shared), edit header button weight, log or clipped y axis, single-hue token bar.
+- Tests: server 169/169, web 81/81 plus dashboard 13/13, e2e dashboard 9/9, tsc and build clean.
+READY 8b81bc6 Dashboard slice 9: axe clean, flat tiles, merged folders, cost legend, e2e with accessibility check
+- Light readiness (02:20): with a light palette injected over the tokens (no app light theme exists yet), Home, block graphs, heatmap, charts and tables read correctly; the activity tooltip now uses the overlay tokens (a731893). Model colors already go through --model-* variables.
+
+### Slice 10 result (02:23): speed, typical scale, review fixes
+- Charts in their own chunk (CostChart.tsx and the activity chart lazy-loaded with Suspense and a ChartBoundary): Home chunk 492 KB to 107 KB; usage graph on Slow 4G 5.0 s to 3.6 s; with the chart chunk blocked, Home stays up and the chart offers a reload.
+- Cost chart "Typical days" scale (3 times the median non-zero day) with spikes listed under the chart. Activity tooltip uses overlay tokens. Merged lead slice 6a Home header.
+- Grok s9 (5 found, 5 fixed), Codex s10 (2 found, 1 fixed). For the lead: Home.tsx workingChats counts only working parent chats while the agent count includes subagents, so the headline can read "2 agents working in 1 chat" when two chats are active; count distinct chats with any working agent.
+- Tests: server 174/174, web 85/85, e2e dashboard 9/9, axe 0, tsc and build clean.
+READY dff1237 Dashboard slice 10: chart code split, chart boundary, typical scale, review fixes

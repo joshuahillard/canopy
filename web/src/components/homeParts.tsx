@@ -55,7 +55,7 @@ const modelOf = (id: string) => MODELS.find((m) => id.toLowerCase().includes(m.k
 
 /** Every model uses the full token total as its denominator. */
 export const TokenBar = memo(function TokenBar({ byModel }: { byModel: Record<string, number> }) {
-  const shares = modelShares(byModel);
+  const shares = modelShares(byModel).filter(s => s.tokens > 0).sort((a, b) => b.tokens - a.tokens);
   return (
     <div>
       <div className="hm-tokenbar">
@@ -65,7 +65,11 @@ export const TokenBar = memo(function TokenBar({ byModel }: { byModel: Record<st
       </div>
       {shares.length > 0 && (
         <p className="hm-legend" style={{ marginTop: 6 }}>
-          {shares.map(s => <span key={s.model} title={s.model}><i className="hm-dot" aria-hidden style={{ background: modelOf(s.model)?.color ?? 'var(--text-3)' }} />{modelInfo(s.model)?.label ?? s.model} {Math.round(s.percent)}%</span>)}
+          {shares.slice(0, 3).map(s => <span key={s.model} title={s.model}><i className="hm-dot" aria-hidden style={{ background: modelOf(s.model)?.color ?? 'var(--text-3)' }} />{modelInfo(s.model)?.label ?? s.model} {Math.round(s.percent)}%</span>)}
+          {shares.length > 3 && (() => {
+            const rest = shares.slice(3).map(s => `${modelInfo(s.model)?.label ?? s.model} ${Math.round(s.percent)}%`).join(', ');
+            return <span title={rest}>+{shares.length - 3} more<span className="sr-only">: {rest}</span></span>;
+          })()}
         </p>
       )}
     </div>
@@ -85,7 +89,7 @@ export function RecentChats({ chats, now, onOpen }: { chats: RecentChat[]; now: 
     <ul className="hm-list">
       {chats.map((c) => (
         <li key={c.key}>
-          <button type="button" className="hm-row" onClick={() => onOpen(c.key)} aria-label={`${c.title}, ${c.status}, ${c.host}`}>
+          <button type="button" className="hm-row" onClick={() => onOpen(c.key)}>
             <i className="hm-dot" style={{ background: STATUS_COLOR[c.status] ?? 'var(--idle)' }} aria-hidden />
             <span className="hm-row-main">
               <span className="hm-row-title">{c.title}</span>
