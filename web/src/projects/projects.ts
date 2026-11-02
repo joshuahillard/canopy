@@ -50,6 +50,15 @@ const enc = encodeURIComponent;
 
 export const patchProject = (id: string, patch: Record<string, unknown>) =>
   send('api/projects', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, ...patch }) });
+/** Creates a project and returns it; the server checks the folder, so a bad path rejects with its message. */
+export async function createProject(body: { name: string; host: string; folder: string; color: string | null }): Promise<ServerProject> {
+  const r = await fetch('api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? `Request failed: ${r.status}`);
+  const known = new Set(state.projects.map((p) => p.id));
+  state = { ...(await r.json() as ProjectsView), loaded: true, available: true };
+  emit();
+  return state.projects.find((p) => !known.has(p.id))!;
+}
 export const uploadLogo = (id: string, file: Blob) => send(`api/projects/${enc(id)}/logo`, { method: 'PUT', body: file });
 export const reveal = (id: string) => send(`api/projects/${enc(id)}/reveal`, { method: 'POST' });
 export const openInEditor = (id: string) => send(`api/projects/${enc(id)}/editor`, { method: 'POST' });

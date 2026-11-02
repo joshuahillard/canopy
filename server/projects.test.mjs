@@ -153,3 +153,50 @@ test("MonoCode import reads names, ssh and last folders, never the token, and re
   assert.equal(importMonocode({ machines, remoteFile: path.join(dir, "none"), storageDir: path.join(dir, "none") }).source, "defaults");
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+const post = (r, body, headers) => r.call("/api/projects", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+test("POST creates a project on a configured machine and lists it after the machine's own", async () => {
+  const r = await rig();
+  const local = fs.mkdtempSync(path.join(os.tmpdir(), "projects-new-"));
+  const res = await post(r, { name: " Side quest ", host: "MAIN-PC", folder: local, color: "teal" });
+  assert.equal(res.status, 200);
+  const v = await res.json();
+  const made = v.projects.find((p) => p.name === "Side quest");
+  assert.match(made.id, /^p-[0-9a-f]{8}$/);
+  assert.deepEqual([made.host, made.folder, made.color, made.isLocal], ["MAIN-PC", local, "teal", true]);
+  assert.equal(v.projects.length, 3);
+  const remote = await (await post(r, { name: "Stage", host: "STREAM-PC", folder: "C:/Users/josh/code" })).json();
+  assert.equal(remote.projects.find((p) => p.name === "Stage").color, null);
+  const again = createProjects({ file: path.join(r.dir, "projects.json"), setup: { get: () => ({ machines }) } }).view();
+  assert.equal(again.projects.length, 4);
+  fs.rmSync(local, { recursive: true, force: true });
+  r.close();
+});
+
+test("POST validates like an edit: host, name, folder, color and unknown fields", async () => {
+  const r = await rig();
+  const ok = fs.mkdtempSync(path.join(os.tmpdir(), "projects-new-"));
+  const bad = async (body) => { const res = await post(r, body); assert.equal(res.status, 400, JSON.stringify(body)); };
+  await bad({ name: "x", host: "NOPE-PC", folder: ok });
+  await bad({ name: "", host: "MAIN-PC", folder: ok });
+  await bad({ name: "x".repeat(61), host: "MAIN-PC", folder: ok });
+  await bad({ name: "x", host: "MAIN-PC" });
+  await bad({ name: "x", host: "MAIN-PC", folder: path.join(ok, "missing") });
+  await bad({ name: "x", host: "MAIN-PC", folder: "relative/dir" });
+  await bad({ name: "x", host: "MAIN-PC", folder: ok, color: "chartreuse" });
+  await bad({ name: "x", host: "MAIN-PC", folder: ok, pinned: true });
+  for (const c of ['"', "'", "`", "$", ";", "&", "|", "<", ">", "^", "%", "!", "(", ")", "\n"]) await bad({ name: "x", host: "STREAM-PC", folder: `C:/a${c}b` });
+  await bad({ name: "x", host: "STREAM-PC", folder: "C:/" + "a".repeat(260) });
+  assert.equal((await (await r.call("/api/projects")).json()).projects.length, 2);
+  fs.rmSync(ok, { recursive: true, force: true });
+  r.close();
+});
+
+test("cross-site POST gets 403 and creates nothing", async () => {
+  const r = await rig();
+  const res = await post(r, { name: "x", host: "STREAM-PC", folder: "C:/x" }, { origin: "http://evil.example" });
+  assert.equal(res.status, 403);
+  assert.equal((await (await r.call("/api/projects")).json()).projects.length, 2);
+  r.close();
+});

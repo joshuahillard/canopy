@@ -53,6 +53,7 @@ test('Ctrl+N and the canopy:new-chat event open the new-chat view from Home', as
 
 test('the shortcut sheet lists New chat with Ctrl+N', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
+  await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
   await page.keyboard.press('Shift+/');
   const sheet = page.getByRole('dialog');
   await expect(sheet).toContainText('New chat');

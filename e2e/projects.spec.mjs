@@ -134,3 +134,62 @@ test('selecting a machine project shows only chats inside its folder', async ({ 
   await expect(page.getByText('Inside folder chat').first()).toBeVisible();
   await expect(page.getByText('Plan the release')).toHaveCount(0);
 });
+
+test('no All chats row under Projects; it lives in the chat list header once a project is picked', async ({ page }) => {
+  await page.goto(base);
+  const nav = page.getByRole('navigation', { name: 'Canopy' });
+  await expect(nav.getByRole('button', { name: /All chats/ })).toHaveCount(0);
+  const chats = page.getByRole('region', { name: 'Chats' });
+  await expect(chats.getByRole('button', { name: 'All chats' })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Home base/ }).click();
+  await expect(page.getByText('Plan the release')).toHaveCount(0);
+  await chats.getByRole('button', { name: 'All chats' }).click();
+  await expect(page.getByText('Plan the release').first()).toBeVisible();
+});
+
+test('the + on the Projects heading creates a project; bad folders show the server message', async ({ page }) => {
+  const made = path.join(dir, 'Side quest');
+  fs.mkdirSync(made);
+  await page.goto(base);
+  const plus = page.getByRole('button', { name: 'New project' });
+  await expect(plus).toHaveAttribute('title', 'New project');
+  await plus.focus();
+  await page.keyboard.press('Enter');
+  const form = page.getByRole('dialog', { name: 'New project' });
+  await expect(form.getByLabel('Project name')).toBeFocused();
+  await form.getByLabel('Project name').fill('Side quest');
+  await expect(form.getByLabel('Machine')).toHaveValue(localName());
+  await form.getByLabel('Folder').fill(path.join(dir, 'missing').split(path.sep).join('/'));
+  await form.getByRole('radio', { name: 'Coral' }).click();
+  await shot(page, 'new-project');
+  await form.getByRole('button', { name: 'Create project' }).click();
+  await expect(form.getByRole('alert')).toContainText('existing directory');
+  await form.getByLabel('Folder').fill(made.split(path.sep).join('/'));
+  await form.getByRole('button', { name: 'Create project' }).click();
+  await expect(form).toBeHidden();
+  const row = page.getByRole('button', { name: /^Side quest/ });
+  await expect(row).toBeVisible();
+  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  await shot(page, 'projects-after-create');
+  const saved = await (await fetch(`${base}/api/projects`)).json();
+  expect(saved.projects.find((p) => p.name === 'Side quest')).toMatchObject({ host: localName(), color: 'coral', folder: made.split(path.sep).join('/') });
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Side quest/ })).toBeVisible();
+});
+
+test('a remote project takes a typed path and rejects shell characters; Escape closes the form', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: 'New project' }).click();
+  const form = page.getByRole('dialog', { name: 'New project' });
+  await form.getByLabel('Project name').fill('Stage');
+  await form.getByLabel('Machine').selectOption('STREAM-PC');
+  await form.getByLabel('Folder').fill('C:/work/$(x)');
+  await form.getByRole('button', { name: 'Create project' }).click();
+  await expect(form.getByRole('alert')).toContainText('characters a remote path cannot use');
+  await form.getByLabel('Folder').fill('C:/work/stage');
+  await form.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByRole('button', { name: /^Stage/ })).toBeVisible();
+  await page.getByRole('button', { name: 'New project' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'New project' })).toBeHidden();
+});

@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { writeAtomic } from "./vault.mjs";
 
 const MAX_LOGO = 2 * 1024 * 1024;
@@ -12,6 +13,8 @@ const MAX_REMOTE_PATH = 260;
 const REMOTE_BAD = /["'`$;&|<>^%!()\r\n]/;
 const COLORS = new Set(["gray", "blue", "coral", "yellow", "green", "pink", "purple", "teal", "orange"]);
 const HEX = /^#[0-9a-fA-F]{6}$/;
+const MAX_PROJECTS = 100;
+const CREATE_FIELDS = new Set(["name", "host", "folder", "color"]);
 const FIELDS = new Set(["id", "name", "folder", "color", "pinned", "archived", "deleted", "logo"]);
 const LOGO_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
 
@@ -224,6 +227,23 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
     return view();
   }
 
+  /** Adds a project on a configured machine. The name, folder and color go through the same checks as an edit. */
+  function create(body) {
+    ensure();
+    for (const k of Object.keys(body)) if (!CREATE_FIELDS.has(k)) throw fail(400, `Unknown field ${k}.`);
+    if (typeof body.host !== "string" || !machines().some((m) => m.name === body.host)) throw fail(400, "host must be a configured machine.");
+    if (state.projects.length >= MAX_PROJECTS) throw fail(409, `At most ${MAX_PROJECTS} projects.`);
+    if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 60 || /[\u0000-\u001f]/.test(body.name)) throw fail(400, "name must be 1 to 60 characters.");
+    if (typeof body.folder !== "string") throw fail(400, "folder must be a path.");
+    const color = body.color ?? null;
+    if (color !== null && !(typeof color === "string" && (COLORS.has(color) || HEX.test(color)))) throw fail(400, "color must be a swatch name, a #rrggbb value or null.");
+    const folder = cleanFolder(body.folder, body.host === localHost());
+    const id = `p-${randomBytes(4).toString("hex")}`;
+    state.projects.push({ id, host: body.host, name: body.name.trim(), folder, color, logo: null, logoRev: 0, pinned: false, archived: false, deleted: false });
+    save();
+    return view();
+  }
+
   function removeLogo(p) {
     if (p.logo) fs.rmSync(path.join(logosDir, path.basename(p.logo)), { force: true });
   }
@@ -263,6 +283,15 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
       }
       if (req.method === "GET") { res.writeHead(404); res.end(); return true; }
       if (crossSite(req)) { res.writeHead(403); res.end(); return true; }
+      if (req.method === "POST" && !id) {
+        const raw = await readBody(req, res, MAX_JSON);
+        if (!raw) return true;
+        let body = null;
+        try { body = JSON.parse(raw.toString("utf8")); } catch {}
+        if (!body || typeof body !== "object" || Array.isArray(body)) throw fail(400, "The request body is not valid JSON.");
+        json(res, 200, create(body));
+        return true;
+      }
       if (req.method === "PUT" && !id) {
         const raw = await readBody(req, res, MAX_JSON);
         if (!raw) return true;

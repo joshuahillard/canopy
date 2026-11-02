@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -24,6 +24,7 @@ import { useProjects } from './projects/projects';
 import { inFolder } from './projects/folder';
 import type { ServerProject } from './projects/projects';
 import { ArchivedProjects, ProjectRow } from './projects/ProjectRow';
+import { NewProject } from './projects/NewProject';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
@@ -380,6 +381,7 @@ export function Sidebar(p: {
   };
   const [projects, setProjects] = useState<Project[]>(loadProjects);
   const [adding, setAdding] = useState(false);
+  const [newProject, setNewProject] = useState(false);
   const [projectMenu, setProjectMenu] = useState<string | null>(null);
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
   const [menuKey, setMenuKey] = useState<string | null>(null);
@@ -450,9 +452,9 @@ export function Sidebar(p: {
   const waiting = rows.filter((r) => r.status === 'waiting');
   // One project per machine, kept in projects.json on the server. Without that API, each machine still gets a plain entry.
   const machineProjects: Project[] = ready ? hostNames().flatMap((h) => {
-    const sp = serverProjects.projects.find((x) => x.host === h) ?? (serverProjects.available ? undefined
-      : { id: h, host: h, name: hostLabel(h), folder: null, color: null, logo: null, logoRev: 0, pinned: false, archived: false, isLocal: h === localHost() });
-    return sp && !sp.archived ? [{ id: h, name: sp.name, host: h, sp }] : [];
+    const sps = serverProjects.available ? serverProjects.projects.filter((x) => x.host === h)
+      : [{ id: h, host: h, name: hostLabel(h), folder: null, color: null, logo: null, logoRev: 0, pinned: false, archived: false, isLocal: h === localHost() }];
+    return sps.filter((sp) => !sp.archived).map((sp) => ({ id: sp.id, name: sp.name, host: h, sp }));
   }).sort((a, b) => Number(!!b.sp?.pinned) - Number(!!a.sp?.pinned)) : [];
   const archivedProjects = ready ? serverProjects.projects.filter((x) => x.archived) : [];
   const customProjects = ready ? projects.filter((x) => !x.host) : [];
@@ -758,16 +760,14 @@ export function Sidebar(p: {
           <MarksNav filter={filter} setFilter={setFilter} compact={navCompact} navCls={navCls} starredCount={rows.filter((r) => marks[r.key]?.starred).length} />
         </div>
 
-        {machineProjects.length > 0 && (
+        {ready && (
           <>
-            <div className={`aw-nav-section mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
+            <div className={`aw-nav-section relative mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
               <span className="text-[12px] text-text-3" title={machinesLegend}>Projects</span>
+              {!navCompact && serverProjects.available && <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => setNewProject((o) => !o)} />}
+              {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} />}
             </div>
             <div className={`min-h-0 flex-1 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
-              <button type="button" data-nav aria-pressed={filter === 'all'} title="All chats" onClick={() => setFilter('all')} className={`${navCls} ${filter === 'all' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-                <CanopyMark size={16} />
-                {!navCompact && <>All chats<Count n={rows.length} /></>}
-              </button>
               {machineProjects.map((x) => {
                 const mine = rows.filter((r) => inProject(r, x));
                 const busy = mine.filter((r) => workingKeys.has(r.key)).length;
@@ -837,29 +837,6 @@ export function Sidebar(p: {
           </>
         )}
 
-        {ready && !machineProjects.length && !customProjects.length && (
-          <>
-            <div className={`aw-nav-section mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
-              <span className="text-[12px] text-text-3">Projects</span>
-              {!navCompact && <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />}
-            </div>
-            <div className={`min-h-0 flex-1 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
-              <button type="button" data-nav aria-pressed={filter === 'all'} title="All chats" onClick={() => setFilter('all')} className={`${navCls} ${filter === 'all' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-                <CanopyMark size={16} />
-                {!navCompact && <>All chats<Count n={rows.length} /></>}
-              </button>
-              {adding && !navCompact && <div className={navCls}>{projectInput}</div>}
-            </div>
-          </>
-        )}
-
-        {!navCompact && customProjects.length === 0 && machineProjects.length > 0 && (
-          <div className="px-5 pb-2">
-            <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />
-          </div>
-        )}
-
-
         {/* mt-auto pins the footer to the bottom before the machine list (the flex-1 block) is drawn. */}
         <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
           <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text${navCompact ? ' w-full justify-center' : ''}`}>
@@ -883,6 +860,7 @@ export function Sidebar(p: {
             {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
             <ChatFilterMenu value={chatFilter} onChange={setChatFilter} age={age} onAge={setAge} />
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
+            {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
             {p.onCollapseList && !p.listDrawer && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
             {p.onCollapseList && p.listDrawer && p.listDrawerOpen && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
