@@ -7,6 +7,10 @@ import path from "node:path";
 const INDEX_MS = 30_000;
 const NL = 0x0a;
 const USAGE = Buffer.from('"usage"');
+// codex exec prints "model: <id>" then "provider: <name>" in its header; the wrapper's tool result keeps it.
+// The raw JSONL line holds the newline as the two characters backslash and n.
+const CODEX_HEADER = Buffer.from("\\nprovider: ");
+const CODEX_MODEL = /model: ([\w.\-]+)\\nprovider: /g;
 const AGENT_ID = /^[A-Za-z0-9_-]+$/;
 // Engine wrappers dispatch to Codex or Cursor; their transcript holds the wrapper's Claude usage, not the engine's.
 const WRAPPERS = new Set(["codex", "cursor", "grok"]);
@@ -15,10 +19,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const emptyTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
 const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
-export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, tokens: emptyTokens(), byModel: {} });
+export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, engineModel: null, tokens: emptyTokens(), byModel: {} });
 
 /** Adds one transcript line. Claude Code repeats a message once per content block; each message id counts once. */
 export function addLine(t, buf) {
+  if (buf.includes(CODEX_HEADER)) for (const m of buf.toString("utf8").matchAll(CODEX_MODEL)) t.engineModel = m[1];
   if (!buf.includes(USAGE)) return;
   let line;
   try { line = JSON.parse(buf.toString("utf8")); } catch { return; }
@@ -70,7 +75,8 @@ export async function readTranscript(file, t) {
 
 /** Copies a subagent with the transcript's model and usage; keeps the hook fields when the transcript has none. */
 export function withTranscript(sub, t) {
-  if (!t?.model || WRAPPERS.has(sub.agent_type)) return sub;
+  if (WRAPPERS.has(sub.agent_type)) return t?.engineModel && sub.engine_model !== t.engineModel ? { ...sub, engine_model: t.engineModel } : sub;
+  if (!t?.model) return sub;
   const ids = sub.usageMessageIds ?? [];
   return {
     ...sub,

@@ -11,10 +11,13 @@ export function asksOf(session) {
     .map((t) => t.text.replace(/\s+/g, " ").trim().slice(0, 400));
 }
 
-/** Title again while a chat is young (asks 1 to 3), then every 5 asks. */
-export function needsTitle(cached, n) {
+const RETRY_MS = 10 * 60_000;
+
+/** Title again while a chat is young (asks 1 to 3), then every 5 asks. A chat with no title yet retries after a failed call. */
+export function needsTitle(cached, n, now = Date.now()) {
   if (!n) return false;
   if (!cached) return true;
+  if (!cached.title) return !(now < cached.retryAt);
   return (cached.n < 3 && n > cached.n) || n >= cached.n + 5;
 }
 
@@ -55,11 +58,11 @@ export function createTitler({ file, run = runClaude } = {}) {
       const [key, asks] = queue.entries().next().value;
       queue.delete(key);
       const picked = asks.length > 4 ? [asks[0], ...asks.slice(-3)] : asks;
-      // Record the ask count before the call so a scan during it does not queue the same chat again.
-      cache[key] = { title: cache[key]?.title ?? "", n: asks.length };
+      // Record the ask count and the retry time before the call so a scan during it, or soon after a failure, does not queue the chat again.
+      cache[key] = { title: cache[key]?.title ?? "", n: asks.length, retryAt: Date.now() + RETRY_MS };
       try {
         const title = cleanTitle(await run(PROMPT + picked.map((a) => `- ${a}`).join("\n")));
-        if (title) { cache[key].title = title; save(); }
+        if (title) { cache[key] = { title, n: asks.length }; save(); }
       } catch {}
     }
     busy = false;

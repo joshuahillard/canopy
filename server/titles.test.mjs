@@ -16,9 +16,16 @@ test("asksOf skips task notifications and tool trail", () => {
 test("needsTitle retitles young chats, then every 5 asks", () => {
   assert.equal(needsTitle(undefined, 0), false);
   assert.equal(needsTitle(undefined, 1), true);
-  assert.equal(needsTitle({ n: 1 }, 2), true);
-  assert.equal(needsTitle({ n: 3 }, 4), false);
-  assert.equal(needsTitle({ n: 3 }, 8), true);
+  assert.equal(needsTitle({ title: "t", n: 1 }, 2), true);
+  assert.equal(needsTitle({ title: "t", n: 3 }, 4), false);
+  assert.equal(needsTitle({ title: "t", n: 3 }, 8), true);
+});
+
+test("a chat whose title call failed retries after the wait, even with no new ask", () => {
+  assert.equal(needsTitle({ title: "", n: 1 }, 1), true, "an old cache entry with no title retries");
+  assert.equal(needsTitle({ title: "", n: 1, retryAt: 2000 }, 1, 1000), false);
+  assert.equal(needsTitle({ title: "", n: 1, retryAt: 2000 }, 1, 3000), true);
+  assert.equal(needsTitle({ title: "Done", n: 1 }, 1), false);
 });
 
 test("cleanTitle keeps the first line without quotes or period", () => {
@@ -37,5 +44,19 @@ test("titler writes titles once per change and persists them", async () => {
   assert.equal(prompts.length, 1);
   assert.deepEqual(t.titles(), { a: "Canopy sidebar folders" });
   assert.deepEqual(createTitler({ file, run: async () => "x" }).titles(), { a: "Canopy sidebar folders" });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a failed title call waits before the next try", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  let calls = 0;
+  const t = createTitler({ file: path.join(dir, "titles.json"), run: async () => { calls++; throw new Error("title timeout"); } });
+  const state = { sessions: { a: session("add folders") } };
+  t.scan(state);
+  while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
+  t.scan(state);
+  while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(calls, 1);
+  assert.deepEqual(t.titles(), {});
   fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -684,7 +684,7 @@ export function Sidebar(p: {
       <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${navCompact ? ' is-compact' : ''}`}>
         <div className="aw-nav-head">
           {!navCompact && (
-            <button type="button" data-nav aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
+            <button type="button" aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
               <CanopyWordmark blooming={working.length > 0} />
             </button>
           )}

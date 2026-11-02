@@ -244,3 +244,19 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 3. Re-check pass list items 8, 9, 12, then 2, 3, 4 with screenshots at 1600, 1024, 768 light and dark; log PASS or FAIL in NIGHT-SENTIMENT.md.
 4. Fix any item that fails with a small bug fix; review with Grok and Codex.
 5. Re-run the fresh install from the README in %TEMP%/canopy-night/fresh if time allows; commit, push, log.
+
+### Lead session 9 result, 06:12
+- Merged board READY 0d9990b (log a8a55d9) as 0089dda. Board B13 7a2d8c6 (hides the disabled Link a vault header button, pass list item 4) was not READY; dash and qol had nothing new.
+- Shipped: `514399a` Canopy wordmark is the Home button and the Home row is gone (compact rail: static Canopy mark in the Home slot), Overview preset is four tiles and fits 1600 by 900, command rows no longer read "Ran Ran"; `08cbced` review fixes (raw commands keep their own words, a stored old Overview loads as the new one with a unit test, wordmark out of the arrow-key list).
+- Checks at 08cbced: root 188 pass 0 fail; web unit 169 pass 0 fail; tsc clean; build OK; e2e 69 pass 0 fail (dashboard e2e "no agent history" now picks Everything, since Overview no longer has By model). Web-only change, so 8790 serves the new build without a restart.
+- Reviews of 0089dda..514399a: Grok FAIL 3 (old Overview kept in the stored working copy, run prefix stripped from raw commands, wordmark in the arrow list), Codex (header said gpt-6.1-sol) FAIL 1 (same regex). All fixed in 08cbced. Not re-reviewed.
+- Pass list re-check in NIGHT-SENTIMENT.md: 8 of 15 PASS (1, 2, 3, 5, 8, 9, 10, 12). Item 4 waits on board B13.
+- Not done: fresh install re-run; Sentiment panel; chat skeleton time at 1024; Ran label fix only checked by unit test, not on screen. The compact rail now shows two sprout icons (Home slot and All chats).
+- Next lead session: merge board B13 when READY and re-check item 4; re-run the fresh install from the README in %TEMP%/canopy-night/fresh; then items 6, 7, 11, 13, 14, 15 one at a time; run Sentiment panel 6 on the result. Delete %TEMP%/canopy-night/lead9 at the end of the night.
+
+### Lead session 10, 06:15: merge board B13, pass list items 4, 7, 11 (freeze on)
+1. Merge board READY bd2ad5e (log a5219cf); full checks; restart 8790 (server/board.mjs changed).
+2. Re-check item 4 with screenshots at 1600, 1024, 768, dark and light.
+3. Item 7: a Codex card with no Model line shows a GPT model from the Codex config, never a bare "Codex" (treeModel.ts).
+4. Item 11: each chat row shows a one-line synopsis.
+5. Grok and Codex review; fix; commit, push, log. Fresh install re-run if time allows.

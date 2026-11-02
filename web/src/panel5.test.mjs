@@ -42,4 +42,6 @@ test('a command row says Ran once, whether the step holds the command, its descr
   assert.equal(stepLabel({ name: 'Bash', input: 'Ran npx tsc' }).label, 'Ran npx tsc');
   assert.equal(stepLabel({ name: 'Bash', input: { command: 'npx tsc' } }).label, 'Ran npx tsc');
   assert.equal(stepLabel({ name: 'Bash', input: { command: 'npx tsc', description: 'Run the type check' } }).label, 'Ran the type check');
+  assert.equal(stepLabel({ name: 'Bash', input: { command: 'run build' } }).label, 'Ran run build');
+  assert.equal(stepLabel({ name: 'Bash', input: 'run build' }).label, 'Ran run build');
 });
