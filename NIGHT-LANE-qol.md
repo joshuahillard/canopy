@@ -117,3 +117,4 @@ READY da28805 Runaway warning review fixes
 
 READY a5f70c3 Grok fixes for slices 19 and 20
 - Merged canopy-night acaa711; one conflict in Settings.tsx (the lead fixed the same tablist heading), took the lead's version. npm test 174 pass, web 56 pass, all e2e specs 24 passed, axe clean on the 12 QoL surfaces.
+- 02:59 integration check: merged canopy-night b9ad4c3 (lead merged qol up to the Grok fixes), no conflicts. npm test 174 pass, web 56 pass, all e2e specs 36 passed, axe clean on the 12 QoL surfaces.
