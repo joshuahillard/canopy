@@ -108,8 +108,8 @@ const pullText = (p: Pull) =>
 
 /** What changed today plus open pull requests, one list, small type icons. */
 export function TodayList({ changes: all, pulls }: { changes: { text: string; value?: number | null }[]; pulls: Pull[] }) {
-  // Lines that report nothing ("0 rules added", "No failed runs") are left out; the list says so once.
-  const changes = all.filter((c) => c.value !== 0 && c.value !== null);
+  // Counts of zero ("0 rules added", "No failed runs") are left out; a 0% comparison still says something.
+  const changes = all.filter((c) => c.value !== null && (c.value !== 0 || c.text.includes('%')));
   if (changes.length === 0 && pulls.length === 0) return <p className="hm-empty">Nothing new today</p>;
   return (
     <ul className="hm-list">

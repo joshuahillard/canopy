@@ -68,8 +68,11 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
     const values = days.map((d) => d.value).filter((v) => v > 0).sort((a, b) => a - b);
     const typical = values.length >= 5 ? values[Math.floor(values.length / 2)] * 3 : Infinity;
     const highest = Math.max(...days.map((d) => d.value), 0);
-    // Typical days scales to ordinary days even when the budget sits above them; All days keeps the budget in view.
-    const peak = fit === 'typical' && typical < highest ? typical : Math.max(showBudget ? budget! : 0, highest, 0);
+    // Round the axis top to 1, 2, 2.5 or 5 times a power of ten so the 4 ticks read cleanly.
+    const nice = (v: number) => { const raw = v * 1.04 || 1; const mag = 10 ** Math.floor(Math.log10(raw)); return ([1, 2, 2.5, 5, 10].find((k) => k * mag >= raw) ?? 10) * mag; };
+    // Typical days scales to ordinary days, but only when that actually cuts a bar; otherwise the full scale keeps the budget in view.
+    const full = Math.max(showBudget ? budget! : 0, highest, 0);
+    const peak = fit === 'typical' && highest > nice(typical) ? typical : full;
     const capSize = peak * 0.02;
     const data = days.map((d) => {
       const row: Record<string, number | string> = { day: d.day };
@@ -78,10 +81,7 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
       if (ranked.length > 5) row[OTHER] = other;
       return row;
     });
-    // Round the axis top to 1, 2, 2.5 or 5 times a power of ten so the 4 ticks read cleanly.
-    const raw = peak * 1.04 || 1;
-    const mag = 10 ** Math.floor(Math.log10(raw));
-    const yMax = ([1, 2, 2.5, 5, 10].find((k) => k * mag >= raw) ?? 10) * mag;
+    const yMax = nice(peak);
     // The over-budget cap only on bars that fit; cut bars are listed under the chart instead.
     data.forEach((row, i) => { row[OVER] = showBudget && days[i].value > budget! && days[i].value <= yMax ? capSize : 0; });
     return { data, keys, yMax };
