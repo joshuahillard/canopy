@@ -109,7 +109,20 @@ def build_events(line, path, root):
     return [ev]
 
 
-def post(url, ev, verbose):
+def default_hook_header():
+    return os.path.join(os.environ.get("LOCALAPPDATA", ""), "AgentWatch", "hook-header")
+
+
+def read_hook_header(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            name, _, value = f.readline().partition(":")
+        return (name.strip(), value.strip()) if name.strip() and value.strip() else None
+    except OSError:
+        return None
+
+
+def post(url, ev, verbose, hook_header=None):
     req = urllib.request.Request(
         url.rstrip("/") + "/hooks/AssistantText",
         data=json.dumps(ev).encode("utf-8"),
@@ -119,6 +132,8 @@ def post(url, ev, verbose):
         },
         method="POST",
     )
+    if hook_header:
+        req.add_header(*hook_header)
     try:
         with urllib.request.urlopen(req, timeout=2) as r:
             r.read()
@@ -166,7 +181,7 @@ def scan(args, offsets, baseline):
             changed = True
         for raw in lines:
             for ev in build_events(raw.decode("utf-8", "replace"), path, args.root):
-                post(args.url, ev, args.verbose)
+                post(args.url, ev, args.verbose, read_hook_header(args.hook_header))
     return changed
 
 
@@ -175,6 +190,7 @@ def main(argv=None):
     p.add_argument("--root", default=os.path.join(os.path.expanduser("~"), ".claude", "projects"))
     p.add_argument("--state", default=default_state())
     p.add_argument("--url", default="http://localhost:8790")
+    p.add_argument("--hook-header", default=default_hook_header())
     p.add_argument("--once", action="store_true")
     p.add_argument("--verbose", action="store_true")
     args = p.parse_args(argv)
