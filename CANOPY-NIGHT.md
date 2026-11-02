@@ -61,9 +61,61 @@ Three more night sessions run beside you, each in its own git worktree under `~/
 - `board` on `night-board` (port 8791): Kanban board and Obsidian link, slices 2 and 3.
 - `dash` on `night-dash` (port 8792): dashboards and block graphs, slice 4.
 - `qol` on `night-qol` (port 8793): the Quality of life backlog.
-You are the lead on `canopy-night`: you own the Canopy tree (slice 1), then team-ready install (slice 5) and the visual pass (slice 6). Skip slices 2, 3, 4 and 7. At the start of each iteration, read the Lane log at the bottom of each `NIGHT-LANE-<lane>.md` in the lane worktrees, merge every new READY commit into `canopy-night` (`git merge night-<lane>`), resolve conflicts, run the full checks, deploy to 8790, screenshot, push. Only you restart the live server. Each lane writes its summary by 06:30; fold all four into the morning handoff. Lane launcher: `deploy/night-lane.cmd <lane>`.
+You are the lead on `canopy-night`: you own the Canopy tree (slice 1), then team-ready install (slice 5) and the visual pass (slice 6). Skip slices 2, 3, 4 and 7. At the start of each iteration, read the Lane log at the bottom of each `NIGHT-LANE-<lane>.md` in the lane worktrees, merge every new READY commit into `canopy-night` (`git merge night-<lane>`), resolve conflicts, run the full checks, deploy to 8790, screenshot, push. Only you restart the live server. Fold all four lanes into the morning handoff. Lane launcher: `deploy/night-lane.cmd <lane>`.
 
-## Morning, by 07:00
+## Fresh session per slice (added 23:55, Josh)
+
+Josh wants a new terminal for every loop and the old one closed, so context stays small. `deploy/night-supervisor.ps1 -Lane <lane>` now runs each lane as a chain of fresh `claude -p` sessions, one slice each.
+- If you are an old `/loop` session reading this: finish and commit your current slice, push, append to the log, then create the empty file `.night-ready-<lane>` in your worktree root (lead: `.night-ready-lead` in the main repo) and stop scheduling wakeups. The supervisor retires you and starts a fresh session.
+- If you are a fresh session: do exactly one iteration, keep every subagent in the foreground, and leave the log good enough that the next fresh session can continue from it alone.
+
+## Major corp bar (added 23:55, Josh)
+
+The UI must pass a design review at a major product company. Hold every screen to: Apple Human Interface Guidelines clarity and restraint, Google Material 3 spacing and state layers, the polish of the Claude, ChatGPT, Gemini and Linear apps, WCAG 2.2 AA (contrast, focus, keyboard, screen reader), consistent 4 px spacing grid and type scale, no layout shift, no truncated labels, skeletons for every load, empty and error states with a next action, light and dark themes, and motion that respects reduced motion.
+
+## Sentiment gate: when the night ends (added 23:55, Josh)
+
+Josh: do not stop until universal sentiment is overall positive. The lead runs this panel after every merged slice, in the foreground, all read-only headless Playwright against localhost:8790:
+- Personas (Haiku): first-time teammate, daily power user, team lead who wants dashboards, Obsidian user, keyboard and screen reader user, cost watcher, slow laptop.
+- Design reviewers: Grok 4.7 (cursor, ask mode) as a principal designer at a major AI lab, Codex Astra as a Material and Apple HIG reviewer, Claude Fable 5.1 as an Anthropic product design reviewer. They review screenshots you take at 1600, 1024 and 768 px in light and dark.
+Each returns a score from 1 to 10, a verdict (positive, mixed, negative) and its complaints with severity. Log every panel in `NIGHT-SENTIMENT.md` (date, scores, verdicts, top complaints). Fix high complaints in the next slice.
+Pass: every reviewer scores 7 or more, the average is 8 or more, no high-severity complaints, and at least 8 of the 10 say positive, on two panels in a row with a slice merged between them, and every item on Josh's pass list passes. When both pass, create the empty file `NIGHT-GATE-PASSED` in the main repo and write the morning handoff. All supervisors stop on that file.
+
+## Release testing before 06:00 (added 23:56, Josh: alarm at 06:00, it needs to be done)
+
+- 04:15 feature freeze in every lane: after that, lanes only fix bugs, add READY lines and stop starting features. The lead merges every lane by 04:45.
+- 04:45 to 05:40 rigorous testing on `canopy-night`, by the lead's fresh sessions:
+  1. Full unit suites: root `npm test`, every `web/src/*.test.mjs`, `tsc --noEmit`, build. Zero failures.
+  2. A committed end-to-end Playwright suite under `e2e/` (headless, against a test server on its own port with a copy of the events folder) covering every screen and feature: Home and dashboards, block graphs, chat open and Load earlier, Canopy tree and Follow mode, Kanban drag and keyboard move, Obsidian save and vault search (against a scratch vault in `%TEMP%`, never Library Nook), search, pin and star, settings persistence, New chat page, navigation and back button, narrow and tablet widths. All passing.
+  3. Fresh teammate install: clone the branch into `%TEMP%/canopy-night/fresh`, follow the README exactly with a scratch config (different user name, one machine, no Stream-PC), start it, and confirm first-run setup and every screen work with no MAIN-PC, STREAM-PC or joshb assumptions.
+  4. Accessibility scan with axe-core on every screen in light and dark: zero serious or critical issues.
+  5. Performance: cold load on a throttled link, idle CPU and memory after 10 minutes open, no console errors.
+  6. Run the Sentiment gate panel one last time on the final build.
+- 05:45 the morning handoff is written even if the gate has not passed, with a test results table (suite, pass or fail, counts, evidence path) and an honest list of anything not done. The live app on 8790 runs the final tested build. If the gate has not passed, supervisors keep going after 06:00 on fixes only, without breaking the tested build: test before every deploy.
+
+## Josh's pass list (added 00:00, Josh asked for a concrete finish line)
+
+The night is done only when every item below passes AND the Sentiment gate passes. Each item is checked by a committed Playwright test or a screenshot the lead reads at 1600, 1024 and 768 px, light and dark. Log each item as PASS or FAIL with the evidence path in `NIGHT-SENTIMENT.md`. Every item comes from something Josh said on 2026-11-01.
+
+1. Canopy opens in its own app window. MonoCode keeps running untouched. (14:57, 14:59, 16:49)
+2. Home reads in five seconds: one screen, no scrolling at 1600 px, top line says what is running now. (20:04 "home is super bad")
+3. No Home tab. The Canopy button takes you straight there. No tabs that do the same job. (14:41, 19:51)
+4. Top bar has one row, with no duplicate controls and no borders or menus that do nothing. (19:33, 19:51)
+5. Tree text never overlaps, never bleeds out of a tile and never truncates a worker name, at all three widths, on the real 94-worker session. A Playwright check compares bounding boxes. (15:51, 19:51)
+6. Every tree card shows the worker name, the model and tokens. (16:29)
+7. Model labels are correct. Codex shows a GPT model, Cursor shows Grok or Composer, and two different engines never show the same label. (18:59, 19:16)
+8. The chat has no divider lines between messages. (18:43, 18:49)
+9. Empty sessions do not appear in the left column. (19:39)
+10. Archive and unarchive work and survive a restart. (18:49)
+11. Folders can be made in the workspace, and each chat shows a one-line synopsis in the list. (18:43)
+12. A running chat shows the Canopy logo blooming, and leaves drift across the screen while agents work. Both stop under reduced motion. (17:40, 19:39)
+13. Motion is smooth: no layout shift (CLS 0) and no dropped frames on the tree at 60 fps. (17:12, 20:04)
+14. Uses the Library Nook look (palette, type, spacing from NOOK-BRIEF.md). Glass only where it carries meaning. Side by side with a Library Nook screenshot, a reviewer can name the shared elements. (15:28, 19:33)
+15. The settings menu lists Claude, Codex, Cursor and Grok models auto-detected from each machine, and it reads in one pass. (18:53, 19:05)
+
+If an item cannot pass by 05:45, the handoff lists it as FAIL with the reason. A partial pass is never reported as a pass.
+
+## Morning, by 05:45
 
 Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: what shipped per slice with commits, what was verified on screen, review results, open items, and what Josh should try first. Leave the app running at localhost:8790 on the newest build.
 
