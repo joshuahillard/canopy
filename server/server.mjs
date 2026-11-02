@@ -10,7 +10,9 @@ import { acceptWebSocket } from "./ws.mjs";
 import { createTitler } from "./titles.mjs";
 import { createEngines } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
+import { searchEvents } from "./search.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
+import { createVault } from "./vault.mjs"; // board lane
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -58,7 +60,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, loadModule = (specifier) => import(specifier) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
@@ -102,12 +104,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     res.end(JSON.stringify(obj));
   };
 
-  function listEvents({ since, limit, host, sessionId, agentId, offset }) {
-    eventIndex ??= fs.readdirSync(dataDir).filter(f => f.endsWith(".jsonl")).sort()
+  function allEvents() {
+    return eventIndex ??= fs.readdirSync(dataDir).filter(f => f.endsWith(".jsonl")).sort()
       .flatMap(file => readLines(path.join(dataDir, file))).sort((a, b) => a.ts.localeCompare(b.ts));
+  }
+
+  function listEvents({ since, limit, host, sessionId, agentId, offset }) {
     let skipped = 0;
     const out = [];
-    for (const event of eventIndex) {
+    for (const event of allEvents()) {
       if (host && event.host !== host || sessionId && event.session_id !== sessionId) continue;
       if (agentId !== null && (event.agent_id ?? "") !== agentId) continue;
       if (since && (event.ts < since || event.ts === since && (offset === null || skipped++ < offset))) continue;
@@ -273,6 +278,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       if (sessionRoute(req, res, pathname)) return;
     }
 
+    if (vault && /^\/api\/(vault|boards)(\/|$)/.test(pathname) && await vault.route(req, res, url)) return; // board lane
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
     if (pathname === "/api/models") return json(res, 200, MODELS);
@@ -338,6 +344,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       const mtime = (f) => { try { return fs.statSync(path.join(distDir, f)).mtimeMs; } catch { return 0; } };
       const version = Math.max(mtime("app.js"), mtime("app.css"), mtime("live.js"));
       return json(res, 200, { version, builtAt: version ? new Date(version).toISOString() : null }, { "cache-control": "no-store" });
+    }
+    if (pathname === "/api/search") {
+      if (!eventIndex) await writeChain;
+      try { return json(res, 200, searchEvents(allEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: titler?.titles() ?? {} })); }
+      catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/lessons") {
       let text = "";
@@ -423,7 +434,7 @@ export function main() {
   const engines = createEngines({ file: path.join(dataDir, "..", "engines.json") });
   void engines.refresh();
   setInterval(() => void engines.refresh(), 30 * 60_000).unref();
-  const server = createServer({ dataDir, sessionsDir, titler, engines, claudeConfig: createClaudeConfig() });
+  const server = createServer({ dataDir, sessionsDir, titler, engines, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   server.listen(port, "0.0.0.0", () => console.log(`agent-watch listening on ${port}, data ${dataDir}`));
 }
 

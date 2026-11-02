@@ -58,6 +58,8 @@ export function CanopyTree({ session, liveId }: { session: Session; liveId: stri
   const moments = useMemo(() => treeMoments(session), [session]);
   const replaying = replayAt !== undefined;
   const sentence = `${replaying ? `At ${clockTime(replayAt)}: ` : ''}${followSentence(tree, now)}`;
+  // Screen readers hear a change of worker, status or step, not every tick of the age or the replay.
+  const announce = replaying ? '' : followSentence(tree, now).replace(/, (\d+h )?\d+[smh] in\./, '.');
 
   const onOpen = useCallback((id: string) => {
     window.dispatchEvent(id === session.key
@@ -82,13 +84,14 @@ export function CanopyTree({ session, liveId }: { session: Session; liveId: stri
         <Legend />
       </div>}
     </div>
-    <div role="status" aria-live="polite" title={sentence} className="shrink-0 truncate px-3 py-1.5 text-[13px] leading-[18px] text-text-2">{sentence}</div>
+    <span className="sr-only" role="status" aria-live="polite">{announce}</span>
+    <div title={sentence} className="shrink-0 line-clamp-2 min-h-[30px] px-3 py-1.5 text-[13px] leading-[18px] text-text-2">{sentence}</div>
     {view === 'tree'
       ? <>
         <div className="min-h-0 flex-1">
           <TreeArt tree={tree} now={now} replaying={replaying} follow={follow} reduced={reduced} selected={selected} onSelect={setSelected} onOpen={onOpen} />
         </div>
-        <Scrubber start={tree.start} end={Math.max(now, tree.start + 1)} moments={moments} at={replayAt} onChange={setReplayAt} />
+        <Scrubber key={session.key} start={tree.start} end={Math.max(now, tree.start + 1)} moments={moments} at={replayAt} onChange={setReplayAt} />
       </>
       : <div className="min-h-0 flex-1"><Flow session={session} liveId={liveId} /></div>}
   </div>;

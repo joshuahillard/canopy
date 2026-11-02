@@ -1,0 +1,148 @@
+// Board lane end-to-end tests: Kanban board in an Obsidian vault and the Obsidian link.
+// Run from the repo root after `cd web && npm run build`:
+//   web/node_modules/.bin/playwright test e2e/board.spec.mjs
+// Each run makes a scratch vault and events folder under the OS temp dir and serves the built app on a free port.
+import { test, expect } from '../web/node_modules/@playwright/test/index.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from '../server/server.mjs';
+import { createVault } from '../server/vault.mjs';
+
+const KEY_HOST = 'TEST-PC';
+const SID = 'e2e-board-session';
+const KEY = `${KEY_HOST}:${SID}`;
+const BOARD = 'Canopy/Boards/E2E Board.md';
+let dir, server, base;
+test.describe.configure({ mode: 'serial' });
+
+const boardText = [
+  '---', 'title: E2E Board', 'aliases: [E2E Board]', 'kanban-plugin: basic', '---', '',
+  '## Backlog', '', '- [ ] First card', '- [ ] Second card · [[Team Notes]]', '- [ ] Tagged card #docs @{2030-01-15}', '', '',
+  '## Done', '', '**Complete**', '- [x] Shipped', '', '',
+  '%% kanban:settings', '```', '{"kanban-plugin":"basic","list-collapse":[false,false]}', '```', '%%', '',
+].join('\r\n');
+
+test.beforeAll(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-board-'));
+  const vault = path.join(dir, 'vault');
+  fs.mkdirSync(path.join(vault, '.obsidian'), { recursive: true });
+  fs.mkdirSync(path.join(vault, 'Canopy', 'Boards'), { recursive: true });
+  fs.writeFileSync(path.join(vault, BOARD), boardText);
+  fs.writeFileSync(path.join(vault, 'Team Notes.md'), `---\ntitle: Team Notes\n---\n\nRelease plan for the team. Chat: ?chat=${encodeURIComponent(KEY)}\n`);
+  fs.writeFileSync(path.join(dir, 'vault.json'), JSON.stringify({ path: vault }));
+  fs.writeFileSync(path.join(dir, 'obsidian.json'), JSON.stringify({ vaults: { a: { path: vault, ts: 1, open: true } } }));
+  server = createServer({
+    dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions'),
+    vault: createVault({ configFile: path.join(dir, 'vault.json'), obsidianConfig: path.join(dir, 'obsidian.json') }),
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  await fetch(`${base}/hooks/UserPromptSubmit`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': KEY_HOST },
+    body: JSON.stringify({ session_id: SID, cwd: 'C:/work/demo', prompt: 'Plan the team release' }),
+  });
+});
+
+test.afterAll(async () => {
+  server.closeClients();
+  await new Promise((r) => server.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const fileText = () => fs.readFileSync(path.join(dir, 'vault', BOARD), 'utf8');
+
+test('board page opens from the sidebar and shows the vault board', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: 'Board' }).first().click();
+  await expect(page).toHaveURL(/view=board/);
+  await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(3);
+});
+
+test('keyboard move writes the card to the next list in the markdown file', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'First card' });
+  await card.focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Space');
+  await expect.poll(() => /## Done[\s\S]*- \[x\] First card/.test(fileText())).toBe(true);
+  expect(fileText()).toContain('\r\n');
+  expect(fileText()).toContain('%% kanban:settings');
+});
+
+test('add card writes to the file', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
+  await page.getByLabel('New card text').fill('Added from e2e');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => fileText().includes('- [ ] Added from e2e')).toBe(true);
+});
+
+test('Escape cancels a card edit without saving', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('listitem').filter({ hasText: 'Added from e2e' }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Card text', { exact: true }).fill('Should not save');
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Card text', { exact: true })).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  expect(fileText()).not.toContain('Should not save');
+  expect(fileText()).toContain('Added from e2e');
+});
+
+test('tags and due dates show as chips and a tag chip filters the board', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Tagged card' });
+  await expect(card.locator('.bd-card-title')).toHaveText('Tagged card');
+  await expect(card.getByLabel(/^Due Jan 15/)).toBeVisible();
+  await card.getByRole('button', { name: 'Tag docs, filter by tag' }).click();
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem')).toHaveCount(3);
+});
+
+test('Escape cancels a keyboard move and leaves the file alone', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const before = fileText();
+  await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem').filter({ hasText: 'Tagged card' })).toHaveCount(1);
+  await page.waitForTimeout(800);
+  expect(fileText()).toBe(before);
+});
+
+test('a save after an Obsidian edit merges both changes', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await expect(page.getByRole('list', { name: 'Backlog' })).toBeVisible();
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Second card', '- [ ] From Obsidian\r\n- [ ] Second card'));
+  await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
+  await page.getByLabel('New card text').fill('Local add');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => fileText().includes('- [ ] Local add') && fileText().includes('- [ ] From Obsidian')).toBe(true);
+  await expect(page.getByRole('listitem').filter({ hasText: 'From Obsidian' })).toHaveCount(1);
+  await expect(page.getByRole('status').filter({ hasText: 'Merged your edits' })).toBeVisible();
+});
+
+test('settings shows the linked vault', async ({ page }) => {
+  await page.goto(`${base}/?view=settings&section=vault`);
+  await expect(page.getByText('Linked to vault')).toBeVisible();
+});
+
+test('palette finds a vault note', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('release plan');
+  await expect(page.getByRole('option', { name: /Team Notes/ })).toBeVisible();
+});
+
+test('chat header shows mentions and saves the chat to a note', async ({ page }) => {
+  await page.goto(`${base}/?chat=${encodeURIComponent(KEY)}`);
+  await expect(page.getByRole('button', { name: /1 vault note mentions this chat/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Save to vault' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => fs.readdirSync(path.join(dir, 'vault', 'Canopy', 'Chats')).length).toBe(1);
+});

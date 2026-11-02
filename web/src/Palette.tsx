@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, MessageSquare, Search, Zap } from 'lucide-react';
+import { Bot, FileText, MessageSquare, Search, TextSearch, Zap } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { leafIn } from './ui/motion';
 import { GlassOverlay } from './ui/GlassOverlay';
@@ -7,8 +7,19 @@ import type { Session } from './shared';
 import { cleanTitle } from './sessions';
 import { formatKeys } from './shortcuts';
 import { statusColor, type Status } from './StatusBadge';
+import { useVaultSearch, type VaultHit } from './vault/palette'; // board lane
+import { requestJump, searchTranscripts, type SearchChat, type SearchHit } from './qol/search';
+import { shortAge } from './canopy/live';
+import { qolCommands } from './qol/commands';
 
-interface Row { cmd?: PaletteCommand; item?: Item }
+interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit; hit?: { chat: SearchChat; hit: SearchHit } }
+
+const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? 'Notes' : 'Chats');
+
+function Snippet({ hit }: { hit: SearchHit }) {
+  const [a, b] = hit.match;
+  return <>{hit.snippet.slice(0, a)}<mark className="aw-search-mark">{hit.snippet.slice(a, b)}</mark>{hit.snippet.slice(b)}</>;
+}
 
 interface Item {
   sessionKey: string;
@@ -24,7 +35,7 @@ function buildItems(sessions: Record<string, Session>): Item[] {
   const sorted = [...list].sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen));
   const items: Item[] = [];
   for (const s of sorted) {
-    const folder = s.cwd?.split(/[\/]/).filter(Boolean).pop() ?? s.project ?? 'unknown';
+    const folder = s.cwd?.split(/[\\/]/).filter(Boolean).pop() ?? s.project ?? 'unknown';
     const title = cleanTitle(s.ask);
     items.push({
       sessionKey: s.key,
@@ -39,7 +50,7 @@ function buildItems(sessions: Record<string, Session>): Item[] {
         sessionKey: s.key,
         subagentId: a.agent_id,
         title: reason,
-        sub: `${folder}  ${s.host}  subagent`,
+        sub: `${a.agent_type ?? 'Agent'} in ${title}`,
         hay: [folder, s.host, a.reason, a.description, a.agent_type, s.ask].filter(Boolean).join(' ').toLowerCase(),
       });
     }
@@ -77,18 +88,44 @@ export function Palette({
   }, [open]);
 
   const all = useMemo(() => buildItems(sessions), [sessions]);
+  const notes = useVaultSearch(q, open);
   const shown = useMemo<Row[]>(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const cmds: Row[] = commands
+    const cmds: Row[] = [...commands, ...qolCommands()]
       .filter((c) => terms.every((t) => c.label.toLowerCase().includes(t)))
       .map((c) => ({ cmd: c }));
     const chats: Row[] = all
       .filter((it) => terms.every((t) => it.hay.includes(t) || it.title.toLowerCase().includes(t)))
       .map((item) => ({ item }));
-    return [...cmds, ...chats].slice(0, 50);
-  }, [all, commands, q]);
+    return [...cmds, ...chats].slice(0, 50 - Math.min(notes.length, 8)).concat(notes.slice(0, 8).map((note) => ({ note })));
+  }, [all, commands, q, notes]);
+
+  const [found, setFound] = useState<{ q: string; chats: SearchChat[]; total: number } | null>(null);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const query = q.trim();
+    if (!open || query.length < 3) { setFound(null); setSearching(false); return; }
+    const controller = new AbortController();
+    setSearching(true);
+    const timer = setTimeout(() => {
+      searchTranscripts(query, controller.signal)
+        .then((r) => setFound({ q: query, chats: r.chats, total: r.total }))
+        .catch(() => { if (!controller.signal.aborted) setFound({ q: query, chats: [], total: 0 }); })
+        .finally(() => { if (!controller.signal.aborted) setSearching(false); });
+    }, 180);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [q, open]);
+  const rows = useMemo<Row[]>(() => {
+    if (!found || found.q !== q.trim()) return shown;
+    // Two copies of one reply can share a preview; show each preview once per chat.
+    // When the words name a command, the command is the answer; keep message hits to a few below it.
+    const commandHit = shown.some((r) => r.cmd);
+    const hits: Row[] = found.chats.filter((c) => sessions[c.key]).flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, commandHit ? 4 : 14);
+    return [...shown.slice(0, 50 - hits.length), ...hits];
+  }, [found, shown, q, sessions]);
 
   useEffect(() => setIdx(0), [q]);
+  useEffect(() => setIdx((i) => Math.max(0, Math.min(i, rows.length - 1))), [rows.length]);
   useEffect(() => {
     document.getElementById(`palette-opt-${idx}`)?.scrollIntoView({ block: 'nearest' });
   }, [idx]);
@@ -98,8 +135,15 @@ export function Palette({
     if (r.cmd) {
       onClose();
       r.cmd.run();
+    } else if (r.note) {
+      onClose();
+      window.location.href = r.note.href;
     } else if (r.item) {
       onPick(r.item.sessionKey, r.item.subagentId);
+      onClose();
+    } else if (r.hit) {
+      requestJump({ sessionKey: r.hit.chat.key, ts: r.hit.hit.ts, q: found?.q ?? q, agentId: r.hit.hit.agent_id });
+      onPick(r.hit.chat.key);
       onClose();
     }
   };
@@ -107,13 +151,13 @@ export function Palette({
   const onKey = (ev: React.KeyboardEvent) => {
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
-      setIdx((i) => Math.min(shown.length - 1, i + 1));
+      setIdx((i) => Math.max(0, Math.min(rows.length - 1, i + 1)));
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
       setIdx((i) => Math.max(0, i - 1));
     } else if (ev.key === 'Enter') {
       ev.preventDefault();
-      const it = shown[idx];
+      const it = rows[idx];
       if (it && !it.cmd?.status) pick(it);
     }
   };
@@ -127,28 +171,29 @@ export function Palette({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={onKey}
-          placeholder="Run a command or jump to a chat or agent"
+          placeholder="Search chats, messages, notes and commands"
           role="combobox"
           aria-label="Command palette"
           aria-expanded="true"
           aria-controls="palette-list"
           aria-autocomplete="list"
-          aria-activedescendant={shown[idx] ? `palette-opt-${idx}` : undefined}
+          aria-activedescendant={rows[idx] ? `palette-opt-${idx}` : undefined}
           spellCheck={false}
           className="w-full bg-transparent text-[15px] text-text outline-none focus-visible:underline focus-visible:decoration-[var(--focus-ring)] focus-visible:underline-offset-4 placeholder:text-text-3"
         />
       </div>
       <ul ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto p-1">
-        {shown.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">No agent matches this search.</li>}
-        {shown.map((r, i) => {
+        {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">{searching ? 'Searching messages…' : 'Nothing matches this search.'}</li>}
+        {rows.map((r, i) => {
           const it = r.item;
-          const key = r.cmd ? `cmd/${r.cmd.id}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
-          const group = r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : 'Chats';
-          const heading = i === 0 || (shown[i - 1].cmd ? (shown[i - 1].cmd!.status ? 'Status' : 'Actions') : 'Chats') !== group;
+          const key = r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}/${i}` : r.note ? `note/${r.note.path}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
+          const group = groupOf(r);
+          const heading = i === 0 || groupOf(rows[i - 1]) !== group;
           const statusRow = !!r.cmd?.status;
           return (
             <Fragment key={key}>
-              {heading && <li role="presentation" className="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-text-3">{group}</li>}
+              {heading && <li role="presentation" className="flex items-baseline px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-text-3">{group}
+                {r.hit && found && <span className="ml-auto normal-case tracking-normal">{found.total} {found.total === 1 ? 'match' : 'matches'}</span>}</li>}
               <motion.li
                 id={`palette-opt-${i}`}
                 role={statusRow ? 'presentation' : 'option'}
@@ -161,11 +206,30 @@ export function Palette({
                 {...(!statusRow ? { onClick: () => pick(r) } : {})}
                 className={`min-h-[34px] rounded-[var(--radius-s)] px-3 py-1.5 ${statusRow ? 'text-text-3 cursor-default' : `cursor-pointer ${i === idx ? 'bg-hover' : ''}`}`}
               >
-                {r.cmd ? (
+                {r.hit ? (
+                  <div className="flex items-start gap-2.5">
+                    <TextSearch size={14} className="mt-[3px] shrink-0 text-text-3" aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-[13px] text-text-2">
+                        <span className="min-w-0 truncate text-text">{r.hit.chat.title}</span>
+                        <span className="ml-auto shrink-0 text-[11.5px] tabular-nums text-text-3">{r.hit.hit.kind === 'you' ? 'You' : r.hit.hit.kind === 'agent' ? (r.hit.hit.agent_type ?? 'Agent') : 'Reply'} · {shortAge(Math.max(0, Date.now() - Date.parse(r.hit.hit.ts)))} ago</span>
+                      </div>
+                      <div className="line-clamp-2 break-words text-[12.5px] leading-[1.45] text-text-2"><Snippet hit={r.hit.hit} /></div>
+                    </div>
+                  </div>
+                ) : r.cmd ? (
                   <div className="flex items-center gap-2.5 text-[14px] text-text">
                     {!statusRow && <Zap size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <span className="min-w-0 flex-1 truncate">{r.cmd.label}</span>
                     {r.cmd.keys && !statusRow && <kbd className="nk-kbd ml-auto shrink-0">{formatKeys(r.cmd.keys)}</kbd>}
+                  </div>
+                ) : r.note ? (
+                  <div className="flex items-center gap-2.5">
+                    <FileText size={14} className="shrink-0 text-text-3" aria-hidden />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[14px] text-text" title={r.note.path}>{r.note.title}</div>
+                      <div className="truncate text-[12px] text-text-3">{r.note.snippet || r.note.path}</div>
+                    </div>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2.5">
@@ -191,6 +255,7 @@ export function Palette({
       </ul>
       <div className="flex items-center gap-3 border-t border-border px-4 py-2 text-[12px] text-text-3">
         <span><kbd className="nk-kbd">Enter</kbd> open</span>
+        {searching && <span role="status" className="ml-auto">Searching messages…</span>}
         <span><kbd className="nk-kbd">Esc</kbd> close</span>
       </div>
     </GlassOverlay>

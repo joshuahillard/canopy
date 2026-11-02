@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Archive, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -15,6 +15,10 @@ import { dashboardActivity, isWorking } from './numbers';
 import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
+import { openBoard, useBoardRoute } from './board/route'; // board lane
+import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
+import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
+import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -232,6 +236,7 @@ function DeleteConfirm(p: { title: string; onConfirm: () => void; onCancel: () =
 function Menu(p: {
   live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
   onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
+  chatKey: string; onTags: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => p.onClose(), [p.onClose]);
@@ -248,8 +253,10 @@ function Menu(p: {
   const live = p.live;
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-48 rounded-[8px] p-1">
-      {live && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>}
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-56 rounded-[8px] p-1">
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
+      <MarkMenuItems chatKey={p.chatKey} onClose={() => p.onClose()} onTags={p.onTags} />
+      <div className="my-1 h-px bg-border" role="separator" />
       {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
         <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
           <Folder size={14} aria-hidden /> <span className="truncate">Move to {f.name}</span>
@@ -333,6 +340,18 @@ export function Sidebar(p: {
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [tagging, setTagging] = useState<string | null>(null);
+  const marks = useChatMarks();
+  const seen = useSeen();
+  // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
+  useEffect(() => {
+    for (const live of lives) {
+      const from = liveKey(live.id);
+      if ((!marks[from] && seen.at[from] === undefined) || !live.claudeSessionId) continue;
+      const hookKey = Object.values(p.state.sessions).find((s) => s.host === live.host && s.session_id === live.claudeSessionId)?.key;
+      if (hookKey) { moveMark(from, hookKey); moveSeen(from, hookKey); }
+    }
+  }, [lives, p.state.sessions, marks, seen]);
   const [draft, setDraft] = useState('');
   const [folders, setFolders] = useState<ChatFolder[]>(() => readJson(FOLDERS_KEY, []));
   const [folderOf, setFolderOf] = useState<Record<string, string>>(() => readJson(FOLDER_OF_KEY, {}));
@@ -358,6 +377,11 @@ export function Sidebar(p: {
     .filter((r) => !deletedKeys[r.key] && (!r.empty || r.status === 'working' || r.status === 'waiting'))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys]);
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
+  useEffect(() => {
+    const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));
+    window.addEventListener(MARK_ALL_EVENT, markAll);
+    return () => window.removeEventListener(MARK_ALL_EVENT, markAll);
+  }, [all]);
   const archived = useMemo(() => all.filter((r) => r.archived), [all]);
   const setArchived = (r: Row, on: boolean) => {
     setArchivedKeys((m) => {
@@ -370,12 +394,14 @@ export function Sidebar(p: {
   const working = rows.filter((r) => isWorking(rowWorker(r)));
   const waiting = rows.filter((r) => r.status === 'waiting');
   const project = projects.find((x) => x.id === filter);
-  const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : rows;
+  const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : markFilter(filter, rows, marks) ?? rows;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''}`.toLowerCase().includes(q)) : scoped;
-  }, [scoped, query]);
-  const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : project?.name ?? 'All chats';
+    const hit = q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`.toLowerCase().includes(q)) : scoped;
+    // Pinned chats lead the list; the sort is stable, so recency holds inside each group.
+    return [...hit].sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
+  }, [scoped, query, marks]);
+  const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
 
   const machineProjects = projects.filter((x) => x.host);
   const customProjects = projects.filter((x) => !x.host);
@@ -383,6 +409,7 @@ export function Sidebar(p: {
 
   const rowVariants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
   const navCompact = !!p.navRail;
+  const boardOpen = useBoardRoute().open; // board lane
 
   const closeMenu = (refocus = true) => {
     const key = menuKey;
@@ -409,7 +436,10 @@ export function Sidebar(p: {
   const finishRename = (r: Row, save: boolean) => {
     setRenaming(null);
     const t = draft.trim();
-    if (save && r.live && t && t !== r.title) renameSession(r.live.id, t).catch((e) => console.error(e)).finally(refresh);
+    if (!save || !t || t === r.title) return;
+    // A live chat keeps its title on the server; drop any older local title so the two never disagree.
+    if (r.live) renameSession(r.live.id, t).then(() => setMark(r.key, { title: undefined }), (e) => console.error(e)).finally(refresh);
+    else setMark(r.key, { title: t });
   };
   const finishProject = (save: boolean) => {
     const name = draft.trim();
@@ -444,7 +474,7 @@ export function Sidebar(p: {
   );
 
   const grouped = !query.trim() && filter !== 'inbox' && filter !== 'archived';
-  const loose = grouped ? shown.filter((r) => !folders.some((f) => f.id === folderOf[r.key])) : shown;
+  const loose = grouped ? shown.filter((r) => marks[r.key]?.pinned || !folders.some((f) => f.id === folderOf[r.key])) : shown;
   const moveChat = (key: string, id: string | null) => {
     if (!key) return;
     setFolderOf((m) => {
@@ -481,6 +511,7 @@ export function Sidebar(p: {
   const tile = (r: Row) => {
     const active = r.key === p.activeKey && !p.home;
     const isWorkingRow = isWorking(rowWorker(r));
+    const unread = !active && isUnread(seen, r.key, r.last, r.status);
     const showHost = filter === 'all';
     const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
     return (
@@ -520,7 +551,7 @@ export function Sidebar(p: {
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
               <ModelLogo model={r.model} />
               <span className="truncate">{modelLabel(r.model)}</span>
-              <span className={`ml-auto flex shrink-0 items-center gap-1 tabular-nums ${r.live ? 'group-hover:invisible group-focus-within:invisible' : ''}`}>
+              <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums group-hover:invisible group-focus-within:invisible">
                 {isWorkingRow ? (
                   <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
                     <CanopyMark size={12} blooming />
@@ -538,7 +569,10 @@ export function Sidebar(p: {
                 )}
               </span>
             </span>
-            <span className={`line-clamp-2 text-[13.5px] font-medium leading-snug ${active || isWorkingRow ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
+            <span className={`line-clamp-2 text-[13.5px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread ? 'text-text' : 'text-text-2'}`}>
+              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{r.title}
+            </span>
+            <MarkBadges chatKey={r.key} />
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
               <span className="truncate">{pathLabel}</span>
@@ -582,6 +616,8 @@ export function Sidebar(p: {
             archived={!!r.archived}
             onArchive={(on) => setArchived(r, on)}
             onRequestDelete={() => setDeleteKey(r.key)}
+            chatKey={r.key}
+            onTags={() => setTagging(r.key)}
             onClose={closeMenu}
             onRename={() => {
               setDraft(r.title);
@@ -589,6 +625,7 @@ export function Sidebar(p: {
             }}
           />
         )}
+        {tagging === r.key && <TagEditor chatKey={r.key} onClose={() => { setTagging(null); refocusTile(r.key); }} />}
         <AnimatePresence>
           {deleteKey === r.key && (
             <DeleteConfirm title={r.title} onCancel={() => cancelDelete(r.key)} onConfirm={() => confirmDelete(r)} />
@@ -618,9 +655,14 @@ export function Sidebar(p: {
             <Search size={16} />
             {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
           </button>
-          <button type="button" data-nav aria-current={p.home ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={p.home && !boardOpen ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Home size={16} />
             {!navCompact && 'Home'}
+          </button>
+          {/* board lane */}
+          <button type="button" data-nav aria-current={boardOpen ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <KanbanSquare size={16} />
+            {!navCompact && 'Board'}
           </button>
           <button type="button" data-nav aria-pressed={filter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${filter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
@@ -630,6 +672,7 @@ export function Sidebar(p: {
             <Archive size={16} />
             {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
+          <MarksNav filter={filter} setFilter={setFilter} compact={navCompact} navCls={navCls} starredCount={rows.filter((r) => marks[r.key]?.starred).length} />
         </div>
 
         {machineProjects.length > 0 && (
@@ -801,6 +844,7 @@ export function Sidebar(p: {
         <div className="aw-list-head">
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
           <span className="aw-list-head-actions">
+            {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
             {p.onCollapseList && !p.listDrawer && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
@@ -832,10 +876,11 @@ export function Sidebar(p: {
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
           {shown.length === 0 && (
-            <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
+            <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
+          {grouped && loose.filter((r) => marks[r.key]?.pinned).map(tile)}
           {grouped && folders.map((f) => {
-            const inside = shown.filter((r) => folderOf[r.key] === f.id);
+            const inside = shown.filter((r) => folderOf[r.key] === f.id && !marks[r.key]?.pinned);
             const busy = inside.some((r) => r.status === 'working');
             return (
               <div
@@ -887,7 +932,7 @@ export function Sidebar(p: {
           {folderEdit === 'new' && <div className={navCls}>{folderInput()}</div>}
           <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-0.5">
             <AnimatePresence initial={false}>
-              {loose.map(tile)}
+              {(grouped ? loose.filter((r) => !marks[r.key]?.pinned) : loose).map(tile)}
             </AnimatePresence>
           </motion.div>
         </div>

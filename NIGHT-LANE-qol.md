@@ -1,0 +1,74 @@
+# Night lane: Quality of life
+
+You are one of four parallel Canopy night sessions. Read ../../agent-watch/CANOPY-NIGHT.md (in this worktree it is ./CANOPY-NIGHT.md) for the goal, workers, review rules and quality bar. Everything there applies, with these lane rules on top.
+
+## Your lane
+The Quality of life backlog in CANOPY-NIGHT.md, in this order: search inside full transcripts with jump to message; pin, star, rename and tag chats; desktop notification and sound when an agent waits or finishes with quiet hours; export a chat to markdown; saved prompts and slash commands in the composer; keyboard navigation and a ? shortcut sheet; reconnect banner; copy chat summary; files changed panel with diffs.
+
+## Files you own
+web/src/Chat.tsx composer and header areas, web/src/Palette.tsx, web/src/shortcuts.ts, web/src/useShortcuts.ts, web/src/sound.ts, web/src/chatActions.tsx, new files under web/src/qol/*, server/search.mjs and tests. Avoid web/src/canopy/*, Flow*.tsx and FlowPanel.tsx: the lead owns the Canopy tree.
+Add new files freely inside your area. For shared files (server/server.mjs, web/src/main.tsx, web/src/Sidebar.tsx, web/tailwind.css) make the smallest change possible: one import and one registration line, or a clearly fenced CSS block headed with your lane name. The lead session resolves merge conflicts.
+
+## Branch and merge
+- You are on branch night-qol in worktree /c/Users/joshb/Documents/Personal/agent-watch-lanes/qol. Commit here, push with git push -u origin night-qol. Never commit to canopy-night, canopy-v1 or main. Never force-push.
+- At the start of each slice, run git merge canopy-night to pick up the lead's work; fix conflicts in your own files.
+- After each finished, reviewed slice, append a line "READY <commit> <one-line summary>" to the Lane log below and push. The lead merges READY commits into canopy-night and deploys to localhost:8790.
+
+## Your own test server
+Never restart or touch the live server on port 8790. Build with cd web && npm run build, then run your own server from this worktree:
+PORT=8793 AGENT_WATCH_DATA=%TEMP%/canopy-night/qol-data node server/server.mjs
+Before the first run, copy %LOCALAPPDATA%/AgentWatch/events into %TEMP%/canopy-night/qol-data so you never write to real state. Stop your server by the PID on port 8793 only. Screenshot at http://localhost:8793.
+
+## Lane log
+
+## Session mode (added 23:55, Josh)
+A supervisor now runs this lane as a chain of fresh sessions, one slice each, so context stays small. If you are the old /loop session: finish and commit your current slice, push, add the READY line, then create the empty file .night-ready-qol in this worktree root and stop scheduling wakeups; the supervisor retires you. If you are a fresh session: do exactly one slice, keep subagents in the foreground, and leave the Lane log good enough for the next session. The time limit is gone: keep going until the main repo has NIGHT-GATE-PASSED (see Sentiment gate in CANOPY-NIGHT.md). Hold every screen to the Major corp bar in CANOPY-NIGHT.md. Read CANOPY-NIGHT.md from the main repo at /c/Users/joshb/Documents/Personal/agent-watch/CANOPY-NIGHT.md, since your worktree copy is older.
+
+## Freeze (added 23:56, Josh)
+Feature freeze at 04:15: after that only bug fixes and tests for your features, with READY lines. Add Playwright end-to-end tests for every feature you built under e2e/qol.spec.* in your branch so the lead can run them. See Release testing before 06:00 in the main CANOPY-NIGHT.md.
+
+### Slice 1: transcript search with jump to message (00:00 to 00:50)
+- Plan: server search over saved prompts and replies, palette "In messages" group with snippets, open the chat and scroll to the message with the words highlighted.
+- Built: server/search.mjs and /api/search; Palette.tsx message hits; qol/search.ts and qol/useJump.ts (CSS Custom Highlight API, jump flash).
+- Verified: npm test 120/0, web tests 40/0, tsc and build clean. Screenshots at 1600, 1024, 768: hits shown, jump lands with 3 highlights, no page errors.
+- Review: Codex 5 findings, Grok 4 findings, all fixed (turn-scoped Stop dedupe, capped replies, agent hits land on the dispatch, load earlier until the hit renders, index clamp, route guard).
+
+### Slice 2: pin, star, rename and tag chats (00:50 to 01:30)
+- Built: qol/chatMarks.ts store, qol/MarkUI.tsx (menu items, tag editor in a portal, badges, Starred and tag filters), rename for every chat, header star and pin buttons, pinned chats first. Fixed a see-through chat list drawer at 768 px (Tailwind never emits bg-[var(--bg)]).
+- Verified: screenshots at 1600, 1024, 768.
+- Review: Codex 6 findings, all fixed.
+
+### Slice 3: desktop notifications and sound with quiet hours (01:30 to 02:10)
+- Built: Settings > Notifications (desktop switch with permission states, waiting, finished, agent returned, only in background, sound, quiet hours with times, test buttons); qol/notify.ts and qol/useNotifications.ts; quiet hours also silence tones.
+- Verified: headless with a stub Notification: a waiting chat fires "Waiting on you: <title>"; with the tab hidden a finished turn fires once and does not repeat on return.
+- Review: Codex 3 findings, all fixed (own stream while hidden, baseline reset after scrubbing, permission refresh).
+
+READY 1579789 Transcript search with jump, pin/star/rename/tag chats, desktop notifications with quiet hours (Codex reviewed all three, Grok reviewed search)
+
+### Slices 4 to 8 (02:10 to 03:40, clock on this PC read 00:00 to 00:30; see note)
+- Slice 4, export: chat header Share menu with Copy summary for a teammate (ask, latest reply, agents, files changed, usage), Copy as markdown, Download markdown file. Verified: summary copied and a 54 KB markdown file downloaded from a real chat.
+- Slice 5, saved prompts: "/" at the start of the chat composer or the New chat box lists saved prompts (seeded /review, /tests, /handoff, /explain); Enter or Tab inserts; manager dialog to add, edit, delete; bookmark button saves the current text. Verified at 1600 and 768.
+- Slice 6, keyboard: j and k move through chats, Ctrl or Alt+1 to 8 pick a tab and 9 the last, ? opens a shortcut sheet with every binding. Escape fix in web/src/useShortcuts.ts: Stop no longer swallows Escape, so menus, popovers and the board close on Escape (board lane open item 2).
+- Slice 7, reconnect banner: shows after 2.5 s without the live stream, probes the server with backoff, reconnects the moment it answers, says whether the server or only the stream is down, confirms Back online. Verified by stopping and restarting the 8793 server.
+- Slice 8, files changed: header button opens every Edit, Write and MultiEdit in the chat, subagents included, as folded line diffs with a filter, temp files last, Open in VS Code and Copy path. Verified: 49 files on a real chat at 1600 and 768.
+- Extra, first-run tour: three steps in a corner card with a ring, shown once, Take the tour in the shortcut sheet, skipped when navigator.webdriver is set so e2e runs are not covered by it.
+- Reviews: Codex on 4 and 5 (6 findings), Codex on 6 to 8 (5 findings), Grok on 2 and 3 (4 findings), all fixed. Persona pass 2: 23 complaints; fixed the ones in this lane (? on other layouts, files filter, partial labels, path truncation, wrapping). Home page complaints for the lead: Tokens today 0 and Estimated cost $0.00 while a chat header shows 2.1m tokens; Working now 5 while the Working list shows 3; Waiting card truncates to "Hand...".
+- Tests at 16bb8a3: npm test 120 pass, web node tests 46 pass, tsc and build clean.
+- Grok on 4 to 8 (5 findings), all fixed in 1b32d3f. Shared-file change: web/src/ui/GlassOverlay.tsx keeps onClose in a ref, because a fresh onClose each second pulled focus back to the opener in every dialog (Palette and Settings passed stable callbacks, so they hid it).
+
+READY 1b32d3f Export and copy summary, saved prompts and slash menu, keyboard j/k, tab digits and ? sheet, Escape fix, reconnect banner, files changed panel with diffs, first-run tour
+
+### Slices 9 to 12 (00:30 to 00:40 on this PC's clock)
+- Slice 9: unread markers (dot and bold title when a chat stopped after you last looked; Mark all as read in the list header; times come from the server's events) and Copy link to this reply (?chat=<key>&at=<ts> opens the chat and flashes that reply).
+- Slice 10: Find in this chat (Ctrl+F only while a chat is open; marks every match with the Custom Highlight API, Enter and Shift+Enter step, pages in earlier live history). New `scope` field on bindings in shortcuts.ts so a binding can claim keys only on one view.
+- Slice 11: palette commands for shortcuts, find, saved prompts, notification settings, mark all read and the tour; e2e/qol.spec.mjs with 8 Playwright checks on a seeded scratch server (run: web/node_modules/.bin/playwright test e2e/qol.spec.mjs --workers=1 after the web build; 8 passed in 11 s).
+- Slice 12: daily budget warning at 80% and 100%, in app and on the desktop; reads and writes the dashboard lane's key canopy.dashboard.budget, so the budget set on either screen drives both.
+- Reviews: Codex on 9 (4 findings, 3 fixed), Codex on 10 and 11 (4 findings, all fixed, including Escape in the find box stopping a running turn: Escape now stops a turn only from the composer). Grok on 9 to 11 pending.
+- Open for the lead: a message link or palette hit for a chat older than the two days the live state replays shows "Chat not found" (chatKnown in main.tsx needs the state or a live session).
+- Slice 13: composer drafts kept per chat (canopy.drafts, newest 50), message time on hover, Alt+Up and Alt+Down move between your own messages. Verified headless; e2e 8 passed.
+- Next: fix Grok's findings on 9 to 11 when they land, READY line, persona pass 3 on unread, find, budget, tour, palette commands and drafts, then Codex and Grok on 12 and 13.
+- Merged canopy-night e174ca6 (lead's merge of 1b32d3f plus board and dash lanes); one import conflict in Sidebar.tsx, resolved. Both e2e suites together: 15 passed. npm test 147 pass, web tests 48 pass.
+- Grok on 9 to 11: 5 findings; 3 were already fixed by the Codex round, the other 2 fixed in 13fbd95.
+- For the lead, layout bug at 1280 px: menu 216 + list 300 + chat minimum 480 + panel 400 = 1396 px, so the grid is wider than the window, the panel ends about 116 px off screen and its resize handle (left = 100% minus 400 px) sits on the chat header buttons. Measured: center column ends at 996 px, splitter at 877 px, Files changed button at 865 to 897 px. Switching the panel to overlay mode when it does not fit fixes the overflow but covers the chat, so I left web/src/layout.tsx alone; shrinking the panel or the chat minimum is a layout call for the lead.
+
+READY 13fbd95 Unread markers, message links, find in chat, palette commands, budget warning, drafts, turn keys, e2e/qol.spec.mjs

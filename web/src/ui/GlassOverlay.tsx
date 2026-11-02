@@ -17,13 +17,16 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:n
 export function GlassOverlay({ open, onClose, className = '', children, labelledBy, label }: GlassOverlayProps) {
   const still = useReducedMotion();
   const dialog = useRef<HTMLDivElement>(null);
+  // Callers often pass a fresh onClose each render; keep it in a ref so focus and inert do not reset every render.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const root = document.getElementById('root');
     root?.setAttribute('inert', '');
     const h = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onClose(); return; }
+      if (e.key === 'Escape') { close.current(); return; }
       if (e.key !== 'Tab' || !dialog.current) return;
       const els = Array.from(dialog.current.querySelectorAll<HTMLElement>(FOCUSABLE));
       if (els.length === 0) { e.preventDefault(); return; }
@@ -39,7 +42,7 @@ export function GlassOverlay({ open, onClose, className = '', children, labelled
       root?.removeAttribute('inert');
       if (prev && document.contains(prev)) prev.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
   const y = still ? 0 : -4;
   return createPortal(
     <AnimatePresence>

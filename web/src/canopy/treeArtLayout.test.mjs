@@ -1,0 +1,122 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildTree } from './treeModel.ts';
+import { layoutTree, wrapText, overlaps, MIN_GAP, alongPath, taperedOutline } from './treeArtLayout.ts';
+
+const T = s => new Date(Date.UTC(2026, 10, 1, 0, 0, 0) + s * 1000).toISOString();
+const tok = n => ({ input: n, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+const measure = (text, px) => text.length * px * 0.56;
+
+function worker(id, extra = {}) {
+  return { agent_id: id, parent: 'H:s', agent_type: 'general-purpose', model: 'claude-opus-5-5', prompt: null, description: `Task ${id}`, reason: null,
+    started: T(10), ended: null, status: 'working', current_tool: null, tool_count: 0, last_message: null, trail: [], tokens: tok(100), tokensByModel: {}, usageMessageIds: [], ...extra };
+}
+function session(subagents) {
+  return { key: 'H:s', host: 'H', session_id: 's', model: 'claude-opus-5-5', status: 'working', started: T(0), last_seen: T(600), ask: 'Build it', trail: [],
+    current_tool: null, tool_count: 0, last_message: null, tokens: tok(500), tokensByModel: {}, usageMessageIds: [], pending_dispatches: [], iterations: 1,
+    subagents: Object.fromEntries(subagents.map(w => [w.agent_id, w])) };
+}
+const at = Date.parse(T(600));
+
+function labelBoxes(layout) {
+  return layout.branches.map(b => ({ id: b.id, x: b.label.x, y: b.label.y, w: b.label.w, h: b.label.h }));
+}
+
+test('wrapText keeps every character and breaks long words', () => {
+  const lines = wrapText('Build the illustrative tree renderer', 90, 11.5, measure);
+  assert.equal(lines.join(' '), 'Build the illustrative tree renderer');
+  assert.ok(lines.length >= 2);
+  for (const l of lines) assert.ok(measure(l, 11.5) <= 90);
+  const long = wrapText('abcdefghijklmnopqrstuvwxyz', 40, 11.5, measure);
+  assert.equal(long.join(''), 'abcdefghijklmnopqrstuvwxyz');
+  for (const l of long) assert.ok(measure(l, 11.5) <= 40);
+});
+
+test('origins on one side keep the minimum gap and the trunk grows to fit', () => {
+  const many = Array.from({ length: 94 }, (_, i) => worker(`w${i}`, { started: T(10 + i), ended: T(20 + i), status: 'done', last_message: 'ok' }));
+  const tree = buildTree(session(many), { at });
+  const layout = layoutTree(tree, { width: 320, viewHeight: 900, measure });
+  assert.equal(layout.branches.length, 94);
+  for (const side of [1, -1]) {
+    const ys = layout.branches.filter(b => b.side === side).map(b => b.origin.y).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= MIN_GAP, `gap ${ys[i] - ys[i - 1]}`);
+  }
+  assert.ok(layout.height > 900);
+});
+
+test('labels never overlap each other, a branch, or the panel edge at 320, 400 and 640', () => {
+  const many = Array.from({ length: 94 }, (_, i) => worker(`w${i}`, {
+    description: i % 3 ? `Worker ${i} reviews the canopy tree renderer and its hover card` : `Short ${i}`,
+    parent: i % 2 && i > 10 ? `w${i - 1}` : 'H:s', started: T(10 + i * 3), ended: i % 5 ? T(40 + i * 3) : null, status: i % 5 ? 'done' : 'working', last_message: 'ok', tokens: tok(i * 1000),
+  }));
+  const tree = buildTree(session(many), { at });
+  for (const width of [320, 400, 640]) {
+    const layout = layoutTree(tree, { width, viewHeight: 900, measure, reserved: [{ x: width / 2 - 108, y: 0, w: 108, h: 44 }, { x: width / 2 - 112, y: 900 - 140, w: 112, h: 140 }] });
+    const boxes = labelBoxes(layout);
+    for (const b of boxes) {
+      assert.ok(b.x >= -width / 2 + 4 && b.x + b.w <= width / 2 - 4, `label ${b.id} inside the panel at ${width}`);
+    }
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      assert.ok(!overlaps(boxes[i], boxes[j]), `labels ${boxes[i].id} and ${boxes[j].id} overlap at ${width}`);
+    }
+    for (const branch of layout.branches) {
+      const extent = branch.points.reduce((r, p) => ({ x0: Math.min(r.x0, p.x), x1: Math.max(r.x1, p.x), y0: Math.min(r.y0, p.y), y1: Math.max(r.y1, p.y) }), { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity });
+      const pad = branch.thick / 2;
+      const box = { x: extent.x0 - pad, y: extent.y0 - pad, w: extent.x1 - extent.x0 + pad * 2, h: extent.y1 - extent.y0 + pad * 2 };
+      for (const label of boxes) {
+        if (label.id === branch.id) continue;
+        // A parent's vertical section runs beside its crew's labels; the gap is horizontal, so test with the real path points.
+        const hits = branch.points.some(p => p.x + pad > label.x && p.x - pad < label.x + label.w && p.y + pad > label.y && p.y - pad < label.y + label.h);
+        assert.ok(!hits, `branch ${branch.id} crosses label ${label.id} at ${width} (${JSON.stringify(box)})`);
+      }
+      for (const r of [{ x: width / 2 - 108, y: 0, w: 108, h: 44 }, { x: width / 2 - 112, y: 900 - 140, w: 112, h: 140 }]) {
+        assert.ok(!overlaps(branch.label, r), `label ${branch.id} under a control at ${width}`);
+      }
+    }
+    for (const b of layout.branches) assert.equal(b.label.name.join(' '), tree.byId.get(b.id).name, 'full name kept');
+  }
+});
+
+test('branch length follows duration on a sqrt scale and thickness follows tokens', () => {
+  const tree = buildTree(session([
+    worker('short', { started: T(10), ended: T(20), status: 'done', last_message: 'ok', tokens: tok(100) }),
+    worker('long', { started: T(30), ended: T(430), status: 'done', last_message: 'ok', tokens: tok(10000) }),
+  ]), { at });
+  const layout = layoutTree(tree, { width: 400, viewHeight: 600, measure });
+  const short = layout.byId.get('short'), long = layout.byId.get('long');
+  assert.ok(long.length > short.length);
+  assert.ok(long.length <= 0.46 * 400 + 0.01);
+  assert.ok(short.length >= 36);
+  assert.ok(Math.abs(long.thick - 7.5) < 0.01);
+  assert.ok(short.thick < long.thick);
+  assert.ok(long.origin.y < short.origin.y, 'newer branch sits higher on the trunk');
+});
+
+test('nested crew sprouts from the parent and leaves are capped', () => {
+  const tree = buildTree(session([
+    worker('p', { started: T(10), trail: Array.from({ length: 40 }, (_, i) => ({ ts: T(11 + i), kind: 'tool', tool_name: i % 2 ? 'Read' : 'Edit', text: 'x', iteration: 0 })) }),
+    worker('k1', { parent: 'p', started: T(20) }),
+    worker('k2', { parent: 'p', started: T(40) }),
+  ]), { at });
+  const layout = layoutTree(tree, { width: 400, viewHeight: 600, measure });
+  const p = layout.byId.get('p'), k1 = layout.byId.get('k1'), k2 = layout.byId.get('k2');
+  assert.equal(k1.depth, 2);
+  assert.equal(Math.abs(k1.origin.x), Math.abs(p.tip.x), 'kid starts on the parent vertical section');
+  assert.ok(k1.origin.y > k2.origin.y && k1.origin.y < p.origin.y, 'kids sit along the parent in time order');
+  assert.ok(k2.tip.y > p.tip.y, 'parent tip is above its crew');
+  assert.ok(p.leaves.length <= 10 && p.leaves.length >= 2);
+  assert.ok(layout.trunk.leaves.length === 0);
+});
+
+test('alongPath and taperedOutline are well formed', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: -10 }];
+  const mid = alongPath(pts, 0.5);
+  assert.deepEqual([mid.x, mid.y], [10, 0]);
+  assert.ok(taperedOutline(pts, 4).startsWith('M') && taperedOutline(pts, 4).endsWith('Z'));
+});
+
+test('empty session lays out a trunk alone', () => {
+  const layout = layoutTree(buildTree(session([]), { at }), { width: 320, viewHeight: 500, measure });
+  assert.equal(layout.branches.length, 0);
+  assert.ok(layout.height >= 420);
+});

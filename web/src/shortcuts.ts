@@ -1,13 +1,18 @@
 export type ActionId =
-  | 'app.settings' | 'app.palette' | 'app.home' | 'app.toggleCanopy'
-  | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest';
+  | 'app.settings' | 'app.palette' | 'app.home' | 'app.toggleCanopy' | 'app.help'
+  | 'nav.next' | 'nav.prev'
+  | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest' | 'session.find' | 'session.prevTurn' | 'session.nextTurn';
 
 export interface Binding {
   id: ActionId;
   label: string;
-  group: 'App' | 'Session';
+  group: 'App' | 'Navigate' | 'Session';
   keys: string;
   browserEats?: true;
+  /** Only claim the keys while this selector is on the page, so the browser keeps them elsewhere. */
+  scope?: string;
+  /** Leave the keys to text boxes, where they move the cursor. */
+  notInText?: true;
 }
 
 export type Overrides = Partial<Record<ActionId, string>>;
@@ -17,11 +22,17 @@ export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'app.palette', label: 'Command palette', group: 'App', keys: 'Mod+K' },
   { id: 'app.home', label: 'Home', group: 'App', keys: 'Mod+Shift+H' },
   { id: 'app.toggleCanopy', label: 'Toggle Canopy panel', group: 'App', keys: 'Mod+Alt+B' },
+  { id: 'app.help', label: 'Keyboard shortcuts', group: 'App', keys: 'Shift+/' },
+  { id: 'nav.next', label: 'Next chat in the list', group: 'Navigate', keys: 'J' },
+  { id: 'nav.prev', label: 'Previous chat in the list', group: 'Navigate', keys: 'K' },
   { id: 'session.new', label: 'New chat', group: 'Session', keys: 'Mod+T', browserEats: true },
   { id: 'session.send', label: 'Send', group: 'Session', keys: 'Mod+Enter' },
   { id: 'session.stop', label: 'Stop', group: 'Session', keys: 'Escape' },
   { id: 'session.focusComposer', label: 'Focus composer', group: 'Session', keys: '/' },
   { id: 'session.jumpLatest', label: 'Jump to latest', group: 'Session', keys: 'Mod+End' },
+  { id: 'session.find', label: 'Find in this chat', group: 'Session', keys: 'Mod+F', scope: 'section[aria-label="Chat"]' },
+  { id: 'session.prevTurn', label: 'Previous message of yours', group: 'Session', keys: 'Alt+ArrowUp', scope: 'section[aria-label="Chat"]', notInText: true },
+  { id: 'session.nextTurn', label: 'Next message of yours', group: 'Session', keys: 'Alt+ArrowDown', scope: 'section[aria-label="Chat"]', notInText: true },
 ];
 
 export function resolveBindings(o: Overrides): Record<ActionId, string> {
@@ -63,6 +74,7 @@ const WIN_NAMES: Record<string, string> = {
 
 export function formatKeys(keys: string): string {
   if (!keys) return 'Unbound';
+  if (keys === 'Shift+/') return '?';
   const names = IS_MAC ? MAC_GLYPHS : WIN_NAMES;
   const parts = keys.split(/\+(?!$)/).map((p) => names[p] ?? p);
   return IS_MAC ? parts.join('') : parts.join('+');

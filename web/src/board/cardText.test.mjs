@@ -1,0 +1,69 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { agentCardText, chatCardText, parseCardLinks, parseCardMeta, stripCardLinks, stripCardMeta, tagHue } from './cardText.ts';
+
+const origin = 'http://localhost:8790';
+
+test('chatCardText and agentCardText follow the contract link format', () => {
+  assert.equal(chatCardText('Fix the board', 'MAIN-PC:abc/def', origin), `[Fix the board](${origin}/?chat=MAIN-PC%3Aabc%2Fdef)`);
+  assert.equal(agentCardText('Reviewer', 'k1', 'agent 7', origin), `[Reviewer](${origin}/?chat=k1&agent=agent%207)`);
+});
+
+test('labels drop brackets and newlines', () => {
+  assert.equal(chatCardText('a [b]\nc', 'k', origin), `[a b c](${origin}/?chat=k)`);
+  assert.equal(chatCardText('   ', 'k', origin), `[Untitled](${origin}/?chat=k)`);
+});
+
+test('parseCardLinks round-trips chat, agent and note links', () => {
+  const text = `${chatCardText('Fix it', 'MAIN-PC:a/b', origin)} and ${agentCardText('Reviewer', 'k2', 'ag-1', origin)} see [[Canopy/Notes/Plan|Plan]] and [[Other note]]`;
+  const links = parseCardLinks(text);
+  assert.deepEqual(links.chats, [{ key: 'MAIN-PC:a/b', label: 'Fix it' }]);
+  assert.deepEqual(links.agents, [{ key: 'k2', agentId: 'ag-1', label: 'Reviewer' }]);
+  assert.deepEqual(links.notes, [{ target: 'Canopy/Notes/Plan', label: 'Plan' }, { target: 'Other note', label: 'Other note' }]);
+});
+
+test('parseCardLinks ignores plain markdown links and bad urls', () => {
+  const links = parseCardLinks('[docs](https://example.com/x) [bad](http://[) plain text');
+  assert.deepEqual(links, { chats: [], agents: [], notes: [] });
+});
+
+test('stripCardLinks leaves the human text', () => {
+  assert.equal(stripCardLinks(`Vesktop minimize · [[Home Setup#Notes|Source needed]]`), 'Vesktop minimize');
+  assert.equal(stripCardLinks(`${chatCardText('Fix it', 'k', origin)} after lunch`), 'after lunch');
+  assert.equal(stripCardLinks('see [docs](https://example.com)'), 'see docs');
+});
+
+test('parseCardMeta finds Obsidian tags and skips links, urls, numbers and headings', () => {
+  const t = (s) => parseCardMeta(s, '2026-11-02').tags;
+  assert.deepEqual(t('Write the teammate README #docs @{2026-11-05}'), ['docs']);
+  assert.deepEqual(t('#a/b-c_1 #docs #docs'), ['a/b-c_1', 'docs']);
+  assert.deepEqual(t('see [[Note#Heading]] and https://x.com/p#anchor and [l](https://y.com/#frag) #ok'), ['ok']);
+  assert.deepEqual(t('# Heading\n#123 #2026 issue#5 x#y'), []);
+});
+
+test('parseCardMeta reads the date and due state', () => {
+  const m = (s, today = '2026-11-02') => parseCardMeta(s, today);
+  assert.deepEqual(m('Light theme tokens #design @{2026-10-30}\nNeeds contrast check'), { tags: ['design'], due: '2026-10-30', dueState: 'overdue' });
+  assert.equal(m('x @{2026-11-02} @@{09:30}').dueState, 'today');
+  assert.equal(m('x @{2026-11-05}').dueState, 'soon');
+  assert.equal(m('x @{2026-11-06}').dueState, 'later');
+  assert.deepEqual(m('no date #t'), { tags: ['t'], due: null, dueState: null });
+});
+
+test('stripCardMeta hides tags, dates and times but keeps links text', () => {
+  assert.equal(stripCardMeta('Write the teammate README #docs @{2026-11-05} @@{09:30}'), 'Write the teammate README');
+  assert.equal(stripCardMeta('Light theme tokens #design @{2026-10-30}\nNeeds contrast check'), 'Light theme tokens\nNeeds contrast check');
+  assert.equal(stripCardMeta('see [[Home Setup#Notes|Src]] #a'), 'see');
+  assert.equal(stripCardMeta('issue#5 and https://x.com/#f'), 'issue#5 and https://x.com/#f');
+});
+
+test('tagHue is stable, case-insensitive and in range', () => {
+  assert.equal(tagHue('Docs'), tagHue('docs'));
+  assert.ok(tagHue('design') >= 0 && tagHue('design') < 360);
+  assert.notEqual(tagHue('docs'), tagHue('design'));
+});
+
+test('tags need whitespace before them and a time before the date is stripped', () => {
+  assert.deepEqual(parseCardMeta('Fix (#docs) café#x #ok', '2026-11-02').tags, ['ok']);
+  assert.equal(stripCardMeta('Call @@{09:30} @{2026-11-05}'), 'Call');
+});

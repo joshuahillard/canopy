@@ -1,10 +1,12 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, Bot, ChevronRight, FileText, Leaf, Network, Pencil, Search, Send, Square, Terminal, Wrench, X } from 'lucide-react';
+import { ArrowDown, Bot, ChevronRight, FileDiff, FileText, Leaf, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
 import { leafEase, useReducedMotionLive } from './ui/motion';
-import { liveIdFromKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
+import { liveIdFromKey, liveKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
+import { ChatVaultButtons } from './vault/ChatVaultButtons'; // board lane
+import { ChatBoardButton } from './board/ChatBoardButton'; // board lane
 import { COMMAND_EVENT } from './useShortcuts';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
 import { SessionPickers } from './NewSession';
@@ -17,6 +19,18 @@ import { ChatActions, isAutomaticContinuation } from './chatActions';
 import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
+import { useMessageJump } from './qol/useJump';
+import { messageLink } from './qol/search';
+import { setMark, useChatMarks } from './qol/chatMarks';
+import { markSeen } from './qol/unread';
+import { loadDraft, saveDraft } from './qol/drafts';
+import { MarkBadges } from './qol/MarkUI';
+import { ExportMenu } from './qol/ExportMenu';
+import { useSlashPrompts } from './qol/SlashPrompts';
+import { FilesPanel } from './qol/FilesPanel';
+import { FindBar } from './qol/FindBar';
+import { stepTurn } from './qol/turns';
+import type { ExportMeta, ExportRow } from './qol/exportChat';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -74,7 +88,7 @@ function groupLabel(steps: Step[]): string {
   return [...counts.values()].map(({ verb, noun, count }, i) => `${i ? verb.toLowerCase() : verb} ${count} ${noun}${count === 1 ? '' : noun === 'search' ? 'es' : 's'}`).join(', ');
 }
 type Row =
-  | { kind: 'message'; key: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
+  | { kind: 'message'; key: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
   | { kind: 'continuation'; key: string }
   | { kind: 'tools'; key: string; steps: Step[] }
   | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string }
@@ -94,17 +108,17 @@ function matchAgent(agents: Subagent[], prompt: string): Subagent | undefined {
 
 function conversationRows(items: ChatItem[] | null, session: Session | null, history: SessionHistory): Row[] {
   const rows: Row[] = [];
-  const message = (key: string, text: string, mine: boolean, streaming = false, captureLimited = false) => {
+  const message = (key: string, text: string, mine: boolean, streaming = false, captureLimited = false, ts?: string) => {
     if (!text.trim() || /^(?:assistant|user|you):\s*$/i.test(text.trim())) return;
     if (mine && isAutomaticContinuation(text)) {
       if (rows.at(-1)?.kind !== 'continuation') rows.push({ kind: 'continuation', key });
-    } else rows.push({ kind: 'message', key, text, mine, streaming, captureLimited });
+    } else rows.push({ kind: 'message', key, ts, text, mine, streaming, captureLimited });
   };
   const agents = Object.values(session?.subagents ?? {}).sort((a, b) => a.started.localeCompare(b.started));
   const dispatches = new Set<string>();
   if (items) {
     for (const item of items) {
-      if (item.kind === 'user' || item.kind === 'assistant') message(item.key, item.text, item.kind === 'user', item.kind === 'assistant' && item.streaming);
+      if (item.kind === 'user' || item.kind === 'assistant') message(item.key, item.text, item.kind === 'user', item.kind === 'assistant' && item.streaming, false, item.ts);
       else if (item.kind === 'tool') {
         if (item.name === 'Agent' || item.name === 'Task') {
           const dispatchId = item.id || `${item.ts}:${JSON.stringify(item.input)}`;
@@ -123,7 +137,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
   const results = new Map(trail.filter((t) => t.kind === 'tool_done' && t.tool_use_id).map((t) => [t.tool_use_id, t.text]));
   trail.forEach((item, index) => {
     const key = `${index}-${item.ts}`;
-    if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask', false, 'captureLimited' in item && !!item.captureLimited);
+    if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask', false, 'captureLimited' in item && !!item.captureLimited, item.ts);
     else if (item.kind === 'dispatch') {
       const dispatchId = item.tool_use_id || `${item.ts}:${item.text}`;
       if (dispatches.has(dispatchId)) return;
@@ -275,21 +289,21 @@ const ToolRun = memo(function ToolRun({ rows, busy, enter }: { rows: ToolRow[]; 
   </Settle>;
 }, (a, b) => a.busy === b.busy && JSON.stringify(a.rows) === JSON.stringify(b.rows));
 
-const MessageRow = memo(function MessageRow({ id, text, mine, streaming, captureLimited, first, enter, retryText, onQuote, onSend, onOpenTree }: {
-  id: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean; first: boolean; enter: boolean; retryText?: string;
+const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, captureLimited, first, enter, retryText, onQuote, onSend, onOpenTree, link }: {
+  id: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean; first: boolean; enter: boolean; retryText?: string; link?: string;
   onQuote?: (text: string) => void; onSend?: (text: string) => void; onOpenTree?: () => void;
 }) {
   return <Settle enter={enter} className={`group/reply relative ${mine && !first ? 'mt-10 mb-6' : 'my-6'}`}>
-    <div data-message-id={id} aria-live={mine ? undefined : 'off'} className={mine ? '-ml-[14px] w-fit max-w-[calc(100%+14px)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
+    <div data-message-id={id} data-mine={mine || undefined} title={ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : undefined} aria-live={mine ? undefined : 'off'} className={mine ? '-ml-[14px] w-fit max-w-[calc(100%+14px)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
       <span className="sr-only">{mine ? 'You: ' : 'Assistant: '}</span>
       {mine ? text : streaming ? <Grow><Markdown text={text} streaming /></Grow> : <Markdown text={text} />}
       {captureLimited && <p className="mt-2 text-[13px] text-text-2">Saved excerpt. Capture was limited to 2,000 characters.</p>}
     </div>
-    {!mine && !streaming && <ChatActions text={text} onQuote={onQuote}
+    {!mine && !streaming && <ChatActions text={text} onQuote={onQuote} link={link}
       onRetry={onSend && retryText !== undefined ? () => onSend(retryText) : undefined} onOpenTree={onOpenTree} />}
   </Settle>;
 }, (a, b) => a.id === b.id && a.text === b.text && a.mine === b.mine && a.streaming === b.streaming && a.captureLimited === b.captureLimited
-  && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote
+  && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote && a.link === b.link && a.ts === b.ts
   && a.onSend === b.onSend && a.onOpenTree === b.onOpenTree);
 
 function PermissionCard({ pending, onAnswer }: { pending: PendingPermission; onAnswer: SessionHandle['answer'] }) {
@@ -326,6 +340,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
     const el = textarea.current;
     if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 192)}px`; }
   }, [text]);
+  const slash = useSlashPrompts(text, setText, textarea);
   const submit = () => {
     if (!liveId || !text.trim() || saving) return;
     handle.send(text);
@@ -369,27 +384,33 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
-      <div className="rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
-        <textarea ref={textarea} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy"
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+      <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
+        {slash.menu}
+        <textarea ref={textarea} data-composer rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy, or type / for saved prompts" {...slash.aria}
+          onKeyDown={(e) => { if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <SessionPickers lockEngine model={model} mode={mode} disabled={saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />
           <div className="ml-auto flex items-center gap-2">
+            {slash.saveButton}
             {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>Stop</Button>}
             <Button icon={Send} variant="primary" disabled={!text.trim() || saving} onClick={submit}>Send</Button>
           </div>
         </div>
       </div>
+      {slash.dialog}
       {(saving || saved) && <p role="status" className="mt-2 text-xs text-text-2">{saving ? 'Saving choice…' : 'Applies to the next turn.'}</p>}
       {(error || handle.error) && <p role="alert" className="mt-2 text-[13px] text-stale">{error || handle.error}</p>}
     </div>
   </div>;
 }
 
-function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, onOpenTree, onUpdated }: {
-  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; onOpenTree?: () => void; onUpdated: () => void;
+function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated, exportData, onFiles, extra }: {
+  extra?: ReactNode;
+  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; onOpenTree?: () => void; onUpdated: () => void;
+  exportData: () => { meta: ExportMeta; rows: ExportRow[] }; onFiles?: () => void;
 }) {
+  const mark = useChatMarks()[chatKey ?? ''] ?? {};
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
   const [savedTitle, setSavedTitle] = useState(title);
@@ -397,9 +418,12 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
   const [saving, setSaving] = useState(false);
   useEffect(() => { setSavedTitle(title); }, [title]);
   const rename = async () => {
-    if (!liveId || !draft.trim() || saving) return;
+    if ((!liveId && !chatKey) || !draft.trim() || saving) return;
     setSaving(true); setError('');
-    try { await updateSession(liveId, { title: draft.trim() }); setSavedTitle(draft.trim()); setEditing(false); onUpdated(); }
+    try {
+      if (liveId) { await updateSession(liveId, { title: draft.trim() }); if (chatKey) setMark(chatKey, { title: undefined }); onUpdated(); } else setMark(chatKey!, { title: draft.trim() });
+      setSavedTitle(draft.trim()); setEditing(false);
+    }
     catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
@@ -409,17 +433,29 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
         <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
       </form> : <h1 className="min-w-0 flex-1 truncate text-[17px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
-      {liveId && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
+      {(liveId || chatKey) && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
+      {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
+      {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
+      {!editing && onFiles && <IconButton icon={FileDiff} label="Files changed" onClick={onFiles} />}
+      {!editing && !loading && <ExportMenu data={exportData} />}
+      {!editing && extra}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: host === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)' }} />{host}</span>
+      {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
       {loading ? <span role="status">Loading history…</span> : <><span>ran {shortAge(elapsed)}</span><span>last active {shortAge(lastActive)} ago</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
       <span title={cost === null || !estimated ? undefined : ESTIMATED_COST_BASIS}>{cost === null ? 'Cost unavailable' : `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>
       </>}
     </div>
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;
+}
+
+/** While Find is open, page in earlier history of a live chat so every turn is searchable. */
+function LoadAll({ load }: { load: () => Promise<void> }) {
+  useEffect(() => { void load(); }, [load]);
+  return null;
 }
 
 function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: {
@@ -455,7 +491,15 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const pinned = useRef(true);
   const [away, setAway] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const [draft, setDraft] = useState('');
+  const draftKey = liveId ? liveKey(liveId) : undefined;
+  const [draft, setDraft] = useState(() => loadDraft(draftKey));
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
+  useEffect(() => { const t = setTimeout(() => saveDraft(draftKey, draft), 300); return () => clearTimeout(t); }, [draft, draftKey]);
+  // Leaving the chat writes the newest text at once, so a send or a last keystroke is never lost to the delay.
+  useEffect(() => () => saveDraft(draftKey, latestDraft.current), [draftKey]);
+  const [filesOpen, setFilesOpen] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const quote = useCallback((text: string) => {
     const quoted = text.split('\n').map(line => `> ${line}`).join('\n');
@@ -490,7 +534,15 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
     row.focus({ preventScroll: true });
   }, [dispatchTarget, visibleCount, rows, reduced]);
+  useMessageJump({ sessionKeys: [session?.key, liveId ? liveKey(liveId) : undefined], rows, loading: loading || handle.loadingEarlier, scroller, reduced, hasEarlier: !!liveId && handle.hasEarlier, loadEarlier: handle.loadEarlier, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
   const visible = usePageVisible();
+  const seenKey = session?.key ?? (liveId ? liveKey(liveId) : undefined);
+  // Looking at a chat marks it read, again whenever it changes while open.
+  // Store the chat's own last-activity time (server clock), not this browser's clock.
+  useEffect(() => {
+    if (!active || !visible || !seenKey) return;
+    markSeen(seenKey, Math.max(Date.parse(session?.last_seen ?? '') || 0, Date.parse(info?.updated ?? '') || 0) || Date.now());
+  }, [active, visible, seenKey, session?.last_seen, info?.updated]);
   useEffect(() => {
     if (!visible) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -518,6 +570,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     const onCommand = (event: Event) => {
       const d = (event as CustomEvent<{ id?: string; action?: string }>).detail;
       if (['session.jumpLatest', 'jumpLatest', 'jumpToLatest'].includes(d?.id ?? d?.action ?? '')) jump();
+      // Find needs every turn on the page, so it shows the whole conversation while open.
+      if (d?.id === 'session.find') { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); setFindOpen(true); }
+      if (d?.id === 'session.prevTurn' || d?.id === 'session.nextTurn') { pinned.current = false; stepTurn(scroller.current, d.id === 'session.nextTurn' ? 1 : -1, reduced); }
     };
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);
@@ -536,11 +591,17 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />
+    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh}
+      onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
+      exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? 'MAIN-PC', cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
+        started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}
+      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /><ChatBoardButton sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
     <div className="relative isolate min-h-0 flex-1">
+      {findOpen && liveId && handle.hasEarlier && !handle.loadingEarlier && <LoadAll load={handle.loadEarlier} />}
+      {findOpen && <FindBar scroller={scroller} version={rows} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
       <LeafDrift busy={!!busy} active={active} turnKey={lastTurn?.key ?? session?.trail.filter(t => t.kind === 'ask' && !t.agent_id).at(-1)?.ts} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
       <div className="mx-auto max-w-[68ch] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
@@ -558,8 +619,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
           if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy && row.rows.some(r => r.kind === 'tools' && r.steps.some(step => step.output === null))} enter={index >= visibleBlocks.length - 6} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.kind === 'continuation') return <div key={row.key} className="my-3 flex items-center gap-3 text-[11.5px] text-text-3"><span className="h-px flex-1 bg-border" />Continued automatically<span className="h-px flex-1 bg-border" /></div>;
-          return <MessageRow key={row.key} id={row.key} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
-            enter={enteringMessages.has(row.key)} retryText={row.retryText} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
+          return <MessageRow key={row.key} id={row.key} ts={row.ts} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
+            enter={enteringMessages.has(row.key)} retryText={row.retryText} link={seenKey && row.ts ? messageLink(seenKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
         {busy && <div role="status" className="my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
           {!handle.pending && <WorkingIndicator />}{handle.pending ? 'Waiting on you' : 'Working'}
@@ -568,6 +629,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     </div>
     </div>
     {away && <div className="flex shrink-0 justify-end border-t border-border px-6 py-2"><Button icon={ArrowDown} onClick={jump}>Jump to latest</Button></div>}
+    <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? 'MAIN-PC'} sessionId={session?.session_id} title={title} />
     <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} />
   </section>;
 }
