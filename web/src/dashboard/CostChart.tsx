@@ -68,20 +68,22 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
     const values = days.map((d) => d.value).filter((v) => v > 0).sort((a, b) => a - b);
     const typical = values.length >= 5 ? values[Math.floor(values.length / 2)] * 3 : Infinity;
     const highest = Math.max(...days.map((d) => d.value), 0);
-    const peak = Math.max(showBudget ? budget! : 0, fit === 'typical' ? Math.min(highest, typical) : highest, 0);
+    // Typical days scales to ordinary days even when the budget sits above them; All days keeps the budget in view.
+    const peak = fit === 'typical' && typical < highest ? typical : Math.max(showBudget ? budget! : 0, highest, 0);
     const capSize = peak * 0.02;
     const data = days.map((d) => {
       const row: Record<string, number | string> = { day: d.day };
       let other = 0;
       for (const [m, v] of Object.entries(d.byModel)) { if (top.includes(m)) row[m] = v; else other += v; }
       if (ranked.length > 5) row[OTHER] = other;
-      row[OVER] = showBudget && d.value > budget! ? capSize : 0;
       return row;
     });
     // Round the axis top to 1, 2, 2.5 or 5 times a power of ten so the 4 ticks read cleanly.
     const raw = peak * 1.04 || 1;
     const mag = 10 ** Math.floor(Math.log10(raw));
     const yMax = ([1, 2, 2.5, 5, 10].find((k) => k * mag >= raw) ?? 10) * mag;
+    // The over-budget cap only on bars that fit; cut bars are listed under the chart instead.
+    data.forEach((row, i) => { row[OVER] = showBudget && days[i].value > budget! && days[i].value <= yMax ? capSize : 0; });
     return { data, keys, yMax };
   }, [days, showBudget, budget, fit]);
   const above = days.filter((d) => d.value > yMax);
@@ -112,7 +114,7 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
       </ResponsiveContainer>
     </div>
       {above.length > 0 && (
-        <p className="hm-context dg-above">Above the scale: {above.map((d) => `${shortDay(d.day)} ${f(d.value)}`).join(', ')}</p>
+        <p className="hm-context dg-above">Above the scale: {above.map((d) => `${shortDay(d.day)} ${f(d.value)}${showBudget && d.value > budget! ? ' (over budget)' : ''}`).join(', ')}{showBudget && budget! > yMax ? `. The ${fmtCost(budget!)} budget is above the scale too.` : ''}</p>
       )}
       <p className="hm-legend dg-chart-legend">
         {keys.map((k) => <span key={k}><i className="hm-dot" style={{ background: modelColor(k) }} />{k === OTHER ? 'Other models' : modelLabel(k)}</span>)}
