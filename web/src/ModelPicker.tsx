@@ -56,6 +56,10 @@ export function mergeEngines(data: EnginesResponse | null): FoundEngine[] {
   return ORDER.filter((k) => byEngine.has(k)).map((k) => byEngine.get(k)!);
 }
 
+const hiddenEngines = (): string[] => {
+  try { return JSON.parse(localStorage.getItem('agentwatch.settings') ?? '{}').providers?.hidden ?? []; } catch { return []; }
+};
+
 let cache: EnginesResponse | null = null;
 export function useEngines(): { engines: FoundEngine[]; data: EnginesResponse | null; refresh: () => Promise<void> } {
   const [data, setData] = useState(cache);
@@ -73,7 +77,9 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
   const reduce = useReducedMotionLive();
   const [open, setOpen] = useState(false);
   const current = engineOf(value);
-  const shown = lockEngine && value ? engines.filter((e) => e.id === current) : engines;
+  // Settings > Providers can hide an engine from the picker; the engine of the current value always stays.
+  const hidden = open ? hiddenEngines() : [];
+  const shown = lockEngine && value ? engines.filter((e) => e.id === current) : engines.filter((e) => e.id === current || !hidden.includes(e.id));
   const [tab, setTab] = useState<PickerEngine>(current);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);

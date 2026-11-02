@@ -39,3 +39,32 @@
 /* Sentiment panel 3: settings segmented controls were 24 px; 32 px with labels centered. */
 .st-row .nk-seg { height: 32px; }
 .st-row .nk-seg-item { height: 100%; align-items: center; line-height: 1; }
+
+/* Providers: MonoCode-style grouped cards, one row per CLI or account. */
+.pv-card { border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); overflow: hidden; }
+.pv-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
+.pv-row + .pv-row { border-top: 1px solid var(--border); }
+.pv-row-stack { flex-direction: column; align-items: stretch; gap: 8px; }
+.pv-account { padding-left: 52px; }
+.pv-sub { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+.pv-controls { display: flex; align-items: center; gap: 8px; flex: none; }
+.pv-badge { font-size: 10px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); background: var(--hover); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; }
+.pv-badge-quiet { background: none; border-color: transparent; color: var(--text-3); }
+.pv-tag { font-size: 11px; color: var(--text-2); background: var(--hover); border-radius: 4px; padding: 0 5px; }
+.pv-tile { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg, transparent); }
+.pv-ghost { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; font-size: 12px; color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: transparent; white-space: nowrap; }
+.pv-ghost:hover:not(:disabled) { background: var(--hover); }
+.pv-ghost:disabled { color: var(--text-3); border-color: var(--border); cursor: default; }
+.pv-select { position: relative; display: inline-flex; align-items: center; }
+.pv-select select { appearance: none; height: 30px; padding: 0 28px 0 10px; font-size: 12px; color: var(--text); background: transparent; border: 1px solid var(--border-strong); border-radius: var(--radius-s); max-width: 220px; }
+.pv-select select:hover { background: var(--hover); }
+.pv-select select option { background: var(--raised); color: var(--text); }
+.pv-select svg { position: absolute; right: 9px; pointer-events: none; color: var(--text-2); }
+.pv-ghost:focus-visible, .pv-select select:focus-visible, .pv-blur:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.pv-meter { width: 144px; font-size: 11px; color: var(--text-2); display: flex; flex-direction: column; gap: 4px; }
+.pv-bar { height: 3px; border-radius: 999px; background: var(--hover); overflow: hidden; }
+.pv-bar > span { display: block; height: 100%; background: var(--text-2); border-radius: inherit; }
+.pv-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--text-3); }
+.pv-dot.is-ok { background: #3fb950; }
+.pv-blur { filter: blur(5px); }
+@media (max-width: 900px) { .pv-row { flex-wrap: wrap; } .pv-controls { flex-wrap: wrap; } .pv-account { padding-left: 16px; } }
