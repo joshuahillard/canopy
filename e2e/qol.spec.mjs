@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../server/server.mjs';
+import AxeBuilder from '../web/node_modules/@axe-core/playwright/dist/index.mjs';
 
 const HOST = 'TEST-PC';
 const A = `${HOST}:qol-a`;
@@ -16,7 +17,7 @@ const B = `${HOST}:qol-b`;
 let dir, server, base;
 test.describe.configure({ mode: 'serial', retries: 1 });
 // At 1280 px the shell is wider than the window (see the lane log), so these checks run at a desktop width.
-test.use({ viewport: { width: 1600, height: 900 } });
+test.use({ viewport: { width: 1600, height: 900 }, screenshot: 'only-on-failure' });
 
 const hook = (event, body) => fetch(`${base}/hooks/${event}`, {
   method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': HOST }, body: JSON.stringify(body),
@@ -85,6 +86,7 @@ test('star, pin and tag a chat, then filter by Starred and by tag', async ({ pag
   await page.getByRole('menuitem', { name: 'Add tags' }).click();
   await page.getByLabel('Tag name').fill('flaky');
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Tags' }).getByRole('button', { name: 'flaky', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: /^Starred/ }).click();
   await expect(page.locator('[data-chat]')).toHaveCount(1);
@@ -168,4 +170,29 @@ test('a chat that starts waiting raises one desktop notification', async ({ brow
   await expect.poll(() => page.evaluate(() => window.__notes.length)).toBe(1);
   expect((await page.evaluate(() => window.__notes))[0][0]).toMatch(/^Waiting on you: /);
   await context.close();
+});
+
+test('palette hits, files dialog and shortcut sheet pass axe (WCAG 2.1 AA)', async ({ page }) => {
+  const check = async (selector) => {
+    // Rows fade in; scan once the motion has settled so contrast is measured at full opacity.
+    await page.waitForTimeout(600);
+    const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).include(selector).analyze();
+    expect(r.violations.map((v) => `${v.id}: ${v.nodes[0].target.join(' ')}`)).toEqual([]);
+  };
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('obsidian link');
+  await expect(page.locator('mark').first()).toBeVisible();
+  await check('[role=dialog]');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
+  await page.keyboard.press('Shift+?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await check('[role=dialog]');
+  await page.keyboard.press('Escape');
+  await openChat(page, A);
+  await page.getByRole('button', { name: 'Files changed' }).click();
+  await expect(page.getByRole('dialog', { name: 'Files changed' }).locator('.aw-diff')).toBeVisible();
+  await check('[role=dialog]');
 });

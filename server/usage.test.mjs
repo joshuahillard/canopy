@@ -64,6 +64,10 @@ test("hiddenFolders drops matching folders and their sessions, case and separato
   assert.deepEqual(Object.keys(days[D1].byFolder), ["C:/proj/b"]);
   assert.ok(Object.values(days[D1].bySession).every((s) => s.folder === "C:/proj/b"));
   assert.equal(days[D1].byModel["claude-opus-4-8"].tokens, 365);
+  // Whole segments only: a prefix of a folder name hides nothing; a trailing slash still hides the folder itself.
+  _resetUsage();
+  const partial = byDay(await scanUsage({ ...scratch("hidden-partial"), hiddenFolders: ["C:/pro", "proj/b/"] }));
+  assert.deepEqual(Object.keys(partial[D1].byFolder), ["C:/proj/a"]);
 });
 
 test("appended lines resume from the cached offset and count once", async () => {

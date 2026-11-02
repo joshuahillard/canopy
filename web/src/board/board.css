@@ -136,8 +136,9 @@
 .bd-sk-card { width: 100%; }
 @keyframes bd-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .bd-notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 999px; font-size: 13px; color: var(--text); animation: bd-pop var(--dur-base) var(--ease-out); }
-.bd-notice-btn { height: 24px; padding: 0 8px; margin: -4px -6px -4px 0; border-radius: 999px; font-weight: 600; color: var(--accent-text); }
+.bd-notice-btn { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; margin: -4px -6px -4px 0; border-radius: 999px; font-weight: 600; color: var(--accent-text); }
 .bd-notice-btn:hover { background: var(--hover); }
+.bd-notice-key { font: 500 11px/1 "Cascadia Mono", Consolas, ui-monospace, monospace; color: var(--text-2); padding: 3px 5px; border-radius: var(--radius-s); border: 1px solid var(--border); }
 .bd-notice-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); }
 
 /* Chat header button */
@@ -148,12 +149,13 @@
 /* Columns scroll cue: fade on each clipped edge plus a button that hides at that end. */
 .bd-scroll { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .bd-scroll::before, .bd-scroll::after {
-  content: ""; position: absolute; top: 0; bottom: 16px; width: 64px; pointer-events: none; z-index: 2; opacity: 0;
+  content: ""; position: absolute; top: 0; bottom: 16px; width: 88px; pointer-events: none; z-index: 2; opacity: 0;
   transition: opacity var(--dur-base) var(--ease-out);
 }
-.bd-scroll::before { left: -4px; background: linear-gradient(90deg, var(--surface), transparent); }
-.bd-scroll::after { right: -4px; background: linear-gradient(270deg, var(--surface), transparent); }
+.bd-scroll::before { left: -4px; background: linear-gradient(90deg, var(--surface) 44px, transparent); }
+.bd-scroll::after { right: -4px; background: linear-gradient(270deg, var(--surface) 44px, transparent); }
 .bd-scroll.at-left::before, .bd-scroll.at-right::after { opacity: 1; }
+/* The buttons sit on the solid part of the edge fade, which masks the clipped list under them. */
 .bd-scroll-btn { position: absolute; top: 6px; z-index: 3; width: 32px; height: 32px; border-radius: 999px; color: var(--text-2); opacity: 0; pointer-events: none; transition: opacity var(--dur-base) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
 .bd-scroll-btn.is-left { left: 4px; }
 .bd-scroll-btn.is-right { right: 4px; }

@@ -100,7 +100,8 @@ const storedKeys = (key: string): Set<string> => {
 function situation(m: Metrics | null, hosts: string[], working: number, chats: number): string {
   if (!m) return 'Waiting for the first metrics.';
   const n = working;
-  const where = hostList(hosts);
+  // Non-breaking hyphens keep a host name such as MAIN-PC on one line.
+  const where = hostList(hosts).replace(/-/g, '‑');
   const inChats = chats > 0 ? ` in ${chats} chat${chats === 1 ? '' : 's'}` : '';
   const first = n === 0 ? 'No agents working.' : `${n} agent${n === 1 ? '' : 's'} working${inChats}${where ? ` on ${where}` : ''}.`;
   const w = m.waitingOnYou;

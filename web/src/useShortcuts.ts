@@ -39,8 +39,10 @@ export function useShortcuts(handlers: Handlers, overrides: Overrides): void {
       if (binding?.scope && !document.querySelector(binding.scope)) return;
       if (binding?.notInText && isEditable(document.activeElement)) return;
 
+      // The Canopy sheet covers the chat: only app keys pass it, and its own Escape never reaches Stop.
+      if (document.querySelector('[data-sheet]') && !id.startsWith('app.')) return;
       // With a dialog open, the palette key only closes the palette itself; it never stacks over another dialog.
-      const dialog = document.querySelector('[role="dialog"],[aria-modal="true"]');
+      const dialog = document.querySelector('[role="dialog"]:not([data-sheet]),[aria-modal="true"]:not([data-sheet])');
       if (dialog && (id !== 'app.palette' || dialog.getAttribute('aria-label') !== 'Command palette')) return;
       // An open menu or list owns Enter, Escape and single keys; Send and j/k wait until it closes.
       if (document.querySelector('[role="menu"],[role="listbox"]') && (/Enter$/.test(keys) || !keys.includes('+'))) return;

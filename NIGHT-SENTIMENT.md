@@ -35,3 +35,38 @@ High complaints, grouped (fix in the next lead slices):
 11. Tree panel has no visible legend or caption for a first-time user (teammate).
 
 Pass list: not checked item by item in this panel. All 15 items stay unverified (FAIL until checked).
+
+## Panel 2, 2026-11-02 02:45, build after slice 6a review fixes (canopy-night bdf19cc, live on 8790)
+
+Screens: home, chat-tree (47-worker dash lane chat), board, health, settings, setup at 1600, 1024, 768, dark and light (light still renders dark). Screenshots in %TEMP%/canopy-night/lead3/panel (deleted at session end). Mechanical check on all 36: no horizontal overflow, exactly one main landmark, no page errors.
+
+| Reviewer | Model | Score | Verdict |
+|---|---|---|---|
+| First-time teammate | Haiku 5.5 | 6 | mixed |
+| Daily power user | Haiku 5.5 | 6 | mixed |
+| Team lead, dashboards | Haiku 5.5 | 6 | mixed |
+| Obsidian user | Haiku 5.5 | 5 | mixed |
+| Keyboard and screen reader | Haiku 5.5 | 7 | mixed |
+| Cost watcher | Haiku 5.5 | 4 | negative |
+| Slow laptop | Haiku 5.5 | 3 | negative |
+| Principal designer | Grok 4.7 High | 6 | mixed |
+| Material and HIG | Codex (gpt-6-astra) | 6 | mixed |
+| Anthropic product design | Fable 5.1 | 6 | mixed |
+
+Average 5.5 (panel 1: 5.1). Positive 0 of 10. Result: FAIL.
+Axe (keyboard persona, CDN axe 4.10.2 at 1280): 0 serious or critical on home, chat, board, health, settings, setup. Skip link reaches main.
+Slow laptop (4x CPU, 150 ms, 200 KB/s): FCP 568 ms; networkidle Home 13.9 s, chat 26.3 s; only a "Loading..." splash until then, no skeleton; CLS Home 0.13, chat 0.51; heap 51 and 104 MB; 0 console errors.
+
+High complaints, grouped (fix next):
+1. No light theme (Grok, Codex, Fable). Slice 6b.
+2. Tree: minimap covers worker labels at all widths; labels collide near the trunk at 1024 (Grok, Fable, Codex, teammate, power user, cost watcher). Pass list item 5.
+3. Tree and chat header show "No usage recorded", "no token data", "Tokens unavailable" for most workers with three phrasings and no reason (cost watcher, Fable). Pass list item 6 needs tokens on every card.
+4. Overlay sheets: at 1024 the Canopy sheet's scrim is faint, so clipped chat text shows beside it; the Settings sheet slices list titles at 1600 and stops short at 768 (Grok, Fable).
+5. Slow load: bare splash for 14 to 26 s, CLS 0.51 on chat (slow laptop). Server takes about 2 minutes to listen after restart.
+6. No per-chat cost in the chat list, so a runaway chat is invisible (cost watcher).
+7. Palette search for "vault" shows no notes and no link hint; Settings Detected vaults has no Link action (Obsidian user).
+8. Home numbers disagree: "No token data from yesterday" beside Sun Nov 1 busiest at 23.3M; Library Nook twice in Busiest folders (joshb and Josh path casing); Range "Mixed" undefined (team lead).
+9. Segment fills and input borders about 1.2:1 against their background, below 3:1 (Codex).
+10. Canopy panel at 1024 and 768 has no visible labeled opener; first-timers think the tree is gone (teammate, power user).
+
+Pass list: not checked item by item. Items 5, 6 and 14 are visibly not met (minimap overlap, tokens missing on cards, no light theme). All 15 stay FAIL until checked.

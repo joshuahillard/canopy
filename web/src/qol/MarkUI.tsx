@@ -6,7 +6,7 @@ import { allTags, getMarks, normTag, setMark, STARRED_FILTER, TAG_FILTER, tagHue
 const itemCls = 'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 
 /** Pin, star and tag entries for a chat's action menu. */
-export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; onClose: () => void; onTags: () => void }) {
+export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; onClose: (refocus?: boolean) => void; onTags: () => void }) {
   const mark = useChatMarks()[chatKey] ?? {};
   return <>
     <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); setMark(chatKey, { pinned: !mark.pinned }); }}>
@@ -15,7 +15,8 @@ export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; o
     <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); setMark(chatKey, { starred: !mark.starred }); }}>
       <Star size={14} aria-hidden />{mark.starred ? 'Remove star' : 'Star'}
     </button>
-    <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); onTags(); }}>
+    {/* No refocus here: the tag editor takes focus, and a late refocus would pull it out of the tag box. */}
+    <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(false); onTags(); }}>
       <Tag size={14} aria-hidden />{mark.tags?.length ? 'Edit tags' : 'Add tags'}
     </button>
   </>;
@@ -41,7 +42,7 @@ export function MarkBadges({ chatKey, tagsOnly = false }: { chatKey: string; tag
 }
 
 /** Popover to add or remove tags on one chat. */
-export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: () => void }) {
+export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: (refocus?: boolean) => void }) {
   const marks = useChatMarks();
   const mine = marks[chatKey]?.tags ?? [];
   const [draft, setDraft] = useState('');
@@ -59,7 +60,8 @@ export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: () =
   useEffect(() => {
     if (!pos) return;
     input.current?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close.current(); };
+    // A click elsewhere already chose where focus goes, so closing that way does not refocus the chat.
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close.current(false); };
     // Escape works wherever focus went; Tab wraps inside the popover.
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
@@ -100,7 +102,7 @@ export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: () =
       {!options.length && !q && <p className="px-2 py-1.5 text-[12px] text-text-3">Type a name and press Enter.</p>}
     </div>
     <div className="mt-1 flex justify-end border-t border-border pt-1.5">
-      <button type="button" className="rounded-[4px] px-2 py-1 text-[12px] text-text-2 hover:bg-hover hover:text-text" onClick={onClose}>Done</button>
+      <button type="button" className="rounded-[4px] px-2 py-1 text-[12px] text-text-2 hover:bg-hover hover:text-text" onClick={() => onClose()}>Done</button>
     </div>
   </div>, document.body)}</span>;
 }

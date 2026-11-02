@@ -412,8 +412,10 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
       if (next) svgRef.current?.querySelector<SVGGElement>(`[data-branch-id="${CSS.escape(next)}"]`)?.focus();
     };
     if (e.key === 'Escape') {
+      // Only an Escape that closed something stops here; otherwise it travels on and closes the sheet.
       if (shown) setDismissed(shown);
-      else { onSelect(null); if (branchId) host.current?.focus(); }
+      else if (selected || branchId) { onSelect(null); if (branchId) host.current?.focus(); }
+      else return;
     }
     else if (e.key === '+' || e.key === '=') zoomAt(1.25, size.w / 2, size.h / 2);
     else if (e.key === '-') zoomAt(0.8, size.w / 2, size.h / 2);

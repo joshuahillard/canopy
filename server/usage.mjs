@@ -310,11 +310,15 @@ function startScan(st) {
   return st.scan;
 }
 
-const folderKey = (f) => String(f).replaceAll("\\", "/").toLowerCase();
+const segments = (f) => String(f).replaceAll("\\", "/").toLowerCase().split("/").filter(Boolean);
 
 function respond(st, now, hiddenFolders = []) {
-  const hidden = hiddenFolders.map(folderKey);
-  const shown = (folder) => !hidden.some((h) => folderKey(folder).includes(h));
+  // Entries match whole path segments, so "C:/proj/a" never hides "C:/proj/agent-watch".
+  const hidden = hiddenFolders.map(segments).filter((h) => h.length > 0);
+  const shown = (folder) => {
+    const f = segments(folder);
+    return !hidden.some((h) => f.some((_, i) => h.every((seg, j) => f[i + j] === seg)));
+  };
   const cutoff = dayKey(now - 365 * DAY_MS);
   const days = new Map();
   for (const f of st.files.values()) {

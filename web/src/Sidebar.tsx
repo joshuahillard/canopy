@@ -251,7 +251,7 @@ function Menu(p: {
   return (
     <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-56 rounded-[8px] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
-      <MarkMenuItems chatKey={p.chatKey} onClose={() => p.onClose()} onTags={p.onTags} />
+      <MarkMenuItems chatKey={p.chatKey} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />
       {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
         <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
@@ -637,7 +637,7 @@ export function Sidebar(p: {
             }}
           />
         )}
-        {tagging === r.key && <TagEditor chatKey={r.key} onClose={() => { setTagging(null); refocusTile(r.key); }} />}
+        {tagging === r.key && <TagEditor chatKey={r.key} onClose={(refocus = true) => { setTagging(null); if (refocus) refocusTile(r.key); }} />}
         <AnimatePresence>
           {deleteKey === r.key && (
             <DeleteConfirm title={r.title} onCancel={() => cancelDelete(r.key)} onConfirm={() => confirmDelete(r)} />
