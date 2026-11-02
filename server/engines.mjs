@@ -1,13 +1,12 @@
-// Finds the agent CLIs (Claude, Codex, Cursor, Grok) on each home PC and the models each one offers.
-// Runs one PowerShell probe per PC: locally, or over ssh for the other PC. Results are cached on disk.
+// Finds the agent CLIs (Claude, Codex, Cursor, Grok) on each configured machine and the models each one offers.
+// Runs one PowerShell probe per machine: locally, or over ssh for the others. Results are cached on disk.
 import fs from "node:fs";
-import os from "node:os";
 import { spawn } from "node:child_process";
+import { defaultConfig, localName } from "./setup.mjs";
 
-export const HOSTS = [
-  { name: "MAIN-PC", ssh: "joshb@main-pc" },
-  { name: "STREAM-PC", ssh: "josh@stream-pc" },
-];
+// The local machine plus every other machine that has an ssh target.
+export const hostsFrom = (config) => config.machines.filter((m) => m.local || m.ssh).map(({ name, local, ssh }) => ({ name, local, ssh }));
+export const HOSTS = hostsFrom(defaultConfig());
 
 // Cursor bills Claude, GPT and Gemini at API list price, so Canopy only offers its own Composer and Grok models.
 export const cursorAllowed = (id) => /^(composer|grok|cursor-grok)/i.test(id);
@@ -40,9 +39,9 @@ $r | ConvertTo-Json -Depth 6 -Compress
 
 const encoded = Buffer.from(PROBE, "utf16le").toString("base64");
 
-export function probeArgs(host, local = os.hostname().toUpperCase()) {
+export function probeArgs(host, local = localName()) {
   const ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded];
-  return host.name === local ? ps : ["ssh", "-o", "ConnectTimeout=6", "-o", "BatchMode=yes", host.ssh, ...ps];
+  return host.local || host.name === local ? ps : ["ssh", "-o", "ConnectTimeout=6", "-o", "BatchMode=yes", host.ssh, ...ps];
 }
 
 function run([cmd, ...args], timeoutMs = 120_000) {
@@ -65,7 +64,7 @@ function run([cmd, ...args], timeoutMs = 120_000) {
   });
 }
 
-/** Normalize one PC's probe: arrays stay arrays, Cursor keeps only Composer and Grok. */
+/** Normalize one machine's probe: arrays stay arrays, Cursor keeps only Composer and Grok. */
 // The Claude CLI has no model list command, so Canopy offers the current Claude lineup when the CLI is installed.
 export const CLAUDE_MODELS = [
   { id: "claude-opus-5-5", label: "Opus 5.5" },
@@ -81,11 +80,12 @@ export function normalize(raw) {
     let models = Array.isArray(v.models) ? v.models : v.models ? [v.models] : [];
     if (engine === "cursor") models = models.filter((m) => cursorAllowed(m.id));
     if (engine === "claude" && !models.length) models = CLAUDE_MODELS;
-    out[engine] = { version: String(v.version ?? "").trim(), models: models.map((m) => ({ id: m.id, label: m.label || m.id, ...(m.blurb ? { blurb: m.blurb } : {}) })) };
+    out[engine] = { version: String(v.version ?? "").trim(), ...(v.path ? { path: String(v.path) } : {}), models: models.map((m) => ({ id: m.id, label: m.label || m.id, ...(m.blurb ? { blurb: m.blurb } : {}) })) };
   }
   return out;
 }
 
+/** hosts is a list or a function returning one, so config edits apply on the next refresh. */
 export function createEngines({ file, hosts = HOSTS, probe = (h) => run(probeArgs(h)) } = {}) {
   let data = { updated: null, hosts: {} };
   try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
@@ -94,7 +94,7 @@ export function createEngines({ file, hosts = HOSTS, probe = (h) => run(probeArg
   async function refresh() {
     if (running) return running;
     running = (async () => {
-      const results = await Promise.all(hosts.map(async (h) => {
+      const results = await Promise.all((typeof hosts === "function" ? hosts() : hosts).map(async (h) => {
         try { return [h.name, { ok: true, engines: normalize(JSON.parse(await probe(h))) }]; }
         catch (e) { return [h.name, { ok: false, error: e.message, engines: data.hosts[h.name]?.engines ?? {} }]; }
       }));
