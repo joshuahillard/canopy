@@ -44,8 +44,8 @@ const Foot = () => (
 
 export function BlockGraphSkeleton({ weeks = 53, compact = false }: { weeks?: number; compact?: boolean }) {
   const { ref, width } = useWidth();
-  const gutter = compact ? 0 : 26;
-  const top = compact ? 0 : 16;
+  const gutter = compact ? 0 : 28;
+  const top = compact ? 0 : 17;
   const gap = compact ? 1 : 2;
   const step = (() => {
     if (width <= 0) return (compact ? 8 : 11) + gap;
@@ -61,7 +61,7 @@ export function BlockGraphSkeleton({ weeks = 53, compact = false }: { weeks?: nu
     <div className="dk dk-bg" role="status" aria-label="Loading" aria-busy="true" ref={ref}>
       <div className="dk-bg-scroll" aria-hidden>
         <svg className="dk-svg" width={gridW} height={gridH}>
-          {!compact && months.map((x) => <rect key={x} x={x} y={2} width={18} height={8} rx={2} />)}
+          {!compact && months.map((x) => <rect key={x} x={x} y={3} width={18} height={8} rx={2} />)}
           {!compact && [1, 3, 5].map((r) => <rect key={r} x={0} y={top + r * step + cell / 2 - 4} width={18} height={8} rx={2} />)}
           {Array.from({ length: weeks }, (_, w) =>
             Array.from({ length: 7 }, (_, r) => (
@@ -122,7 +122,7 @@ export function TileSkeleton() {
 
 export function HeatmapSkeleton() {
   const { ref, width } = useWidth();
-  const gutter = 28, top = 14, gap = 2;
+  const gutter = 30, top = 16, gap = 2;
   const cell = width > 0 ? Math.max(10, Math.min(22, Math.floor((width - gutter) / 24) - gap)) : 12;
   const step = cell + gap;
   const gridW = gutter + 24 * step - gap;
@@ -130,7 +130,7 @@ export function HeatmapSkeleton() {
   return (
     <div className="dk dk-heat" role="status" aria-label="Loading" aria-busy="true" ref={ref}>
       <svg className="dk-svg" width={gridW} height={gridH} aria-hidden>
-        {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => <rect key={`h-${h}`} x={gutter + h * step} y={1} width={14} height={8} rx={2} />)}
+        {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => <rect key={`h-${h}`} x={gutter + h * step} y={3} width={14} height={8} rx={2} />)}
         {Array.from({ length: 7 }, (_, r) => <rect key={`d-${r}`} x={0} y={top + r * step + cell / 2 - 4} width={20} height={8} rx={2} />)}
         {Array.from({ length: 7 }, (_, r) =>
           Array.from({ length: 24 }, (_, c) => (

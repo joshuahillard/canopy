@@ -69,8 +69,8 @@ export function BlockGraph({
   const endMs = endDate.getTime();
   const t = useMemo(() => thresholds(values), [values]);
 
-  const gutter = compact ? 0 : 26;
-  const top = compact ? 0 : 16;
+  const gutter = compact ? 0 : 28;
+  const top = compact ? 0 : 17;
   const gap = compact ? 1 : 2;
   const step = (() => {
     if (width <= 0) return (compact ? 8 : 11) + gap;
@@ -192,10 +192,10 @@ export function BlockGraph({
           onClick={(e) => { const d = (e.target as Element).getAttribute?.('data-day'); if (d) { setActive(d); onSelect?.(d); } }}
         >
           {!compact && months.map((m) => (
-            <text key={`${m.text}-${m.x}`} x={m.x} y={10} fill="var(--text-3)" fontSize={10}>{m.text}</text>
+            <text key={`${m.text}-${m.x}`} x={m.x} y={11} fill="var(--text-3)" fontSize={11}>{m.text}</text>
           ))}
           {!compact && [1, 3, 5].map((r) => (
-            <text key={r} x={0} y={top + r * step + cell / 2 + 3.5} fill="var(--text-3)" fontSize={10}>{WEEKDAYS[r]}</text>
+            <text key={r} x={0} y={top + r * step + cell / 2 + 4} fill="var(--text-3)" fontSize={11}>{WEEKDAYS[r]}</text>
           ))}
           {columns.map((c, w) => (
             <g key={w} role="row">

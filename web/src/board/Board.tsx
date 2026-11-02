@@ -166,23 +166,34 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     afterRender.current = null; req.run();
   }, [file]);
   /** Puts a server copy on screen. If that drops focus from a card (Obsidian edited, moved or deleted it), focus goes back to
-   * the same card, else the card shown at its place in its list, else the one above, else the list's Add card, once it renders. */
+   * the same card, else the card shown at its place in its list, else the last card above it, else the list's Add card, once it renders.
+   * Focus on a list control (Obsidian renamed the list past its id, or deleted it) goes to the same control in the list now at that place.
+   * A list that lost its id is found at its place among the lists, else the last list. */
   const replaceFile = useCallback((next: BoardFile) => {
-    const el = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-card-id]');
-    const col = el?.closest<HTMLElement>('.bd-col[data-list-id]');
+    // Focus in an open menu counts as focus on its trigger, since a reload that remounts the list removes the menu too.
+    const f0 = document.activeElement as HTMLElement | null;
+    const menu = f0?.closest<HTMLElement>('[role=menu][id]');
+    const a = (menu && document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(menu.id)}"]`)) || f0;
+    const el = a?.closest<HTMLElement>('[data-card-id]');
+    const col = a?.closest<HTMLElement>('.bd-col[data-list-id]');
+    const cols = () => [...document.querySelectorAll<HTMLElement>('.bd-page .bd-col[data-list-id]')];
     const shown = (c: Element | null | undefined) => [...(c?.querySelectorAll<HTMLElement>('[data-card-id]') ?? [])];
+    const tools = (c: Element | null | undefined) => [...(c?.querySelectorAll<HTMLElement>('.bd-col-head button, .bd-col-foot button') ?? [])];
     const at = el ? shown(col).indexOf(el) : -1;
+    const tool = !el && a ? tools(col).indexOf(a) : -1;
+    const colAt = col ? cols().indexOf(col) : -1;
     fileRef.current = next;
     setFile(next);
-    if (!el) return;
-    const { cardId } = el.dataset;
+    if (!el && tool < 0) return;
+    const cardId = el?.dataset.cardId;
+    const listId = col?.dataset.listId;
     afterRender.current = { board: next.board, run: () => {
-      const a = document.activeElement;
-      if (a && a !== document.body && a.isConnected) return;
-      const sel = (id: string) => `[data-list-id="${CSS.escape(id)}"]`;
-      const list = col?.dataset.listId ? document.querySelector<HTMLElement>(`.bd-col${sel(col.dataset.listId)}`) : null;
+      const f = document.activeElement;
+      if (f && f !== document.body && f.isConnected) return;
+      const all = cols();
+      const list = all.find((c) => c.dataset.listId === listId) ?? all[colAt] ?? all.at(-1) ?? null;
       const cards = shown(list);
-      const to = document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(cardId ?? '')}"]`) ?? cards[at] ?? cards[at - 1]
+      const to = (cardId ? document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(cardId)}"]`) ?? cards[Math.min(at, cards.length - 1)] : tools(list)[tool])
         ?? list?.querySelector<HTMLElement>('.bd-col-add') ?? document.querySelector<HTMLElement>('.bd-page h1');
       if (to?.tagName === 'H1') to.tabIndex = -1;
       to?.focus();
@@ -324,7 +335,11 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (!text) updateList(listId, (l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) }));
     else updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
   };
-  const toggleCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
+  const toggleCard = (listId: string, cardId: string) => {
+    const card = board?.lists.find((l) => l.id === listId)?.cards.find((c) => c.id === cardId);
+    updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
+    if (card) setAnnounce(`Marked ${nameOf(card)} ${card.checked ? 'not done' : 'done'}.`);
+  };
   /** Commits a change the toast and the board.undo key can take back. */
   const undoable = (toast: string, said: string, before: BoardJson, next: BoardJson) => {
     const after = commit(next);

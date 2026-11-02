@@ -822,3 +822,82 @@ test('Delete sits in the card menu, so one hover button keeps a short title on o
     fs.rmSync(abs, { force: true });
   }
 });
+
+test('focus on a list control or card stays at its place when Obsidian renames the list with no cards in common or deletes it', async ({ page }) => {
+  const notes = 'Canopy/Boards/List Focus Board.md';
+  const abs = path.join(dir, 'vault', notes);
+  const write = (lists) => fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '',
+    ...lists.flatMap(([t, cards]) => [`## ${t}`, '', ...cards.map((c) => `- [ ] ${c}`), '', '']), ''].join('\n'));
+  write([['Next', ['One', 'Two']], ['Later', ['Shipped']]]);
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    const col = (t) => page.locator('.bd-col').filter({ has: page.getByRole('list', { name: t, exact: true }) });
+    const title = (t) => col(t).locator('.bd-col-title');
+    await title('Next').focus();
+    // Renamed in Obsidian with every card replaced, so the list gets a new id and a new node.
+    write([['Soon', ['Uno', 'Dos']], ['Later', ['Shipped']]]);
+    await expect(title('Soon')).toBeVisible({ timeout: 12000 });
+    await expect(title('Soon')).toBeFocused();
+    const card = (t) => page.locator('[data-card-id]').filter({ hasText: new RegExp(`^${t}$`) });
+    await card('Dos').focus();
+    write([['Today', ['Ein', 'Zwei']], ['Later', ['Shipped']]]);
+    await expect(card('Zwei')).toBeVisible({ timeout: 12000 });
+    await expect(card('Zwei')).toBeFocused();
+    await col('Later').getByRole('button', { name: 'From chat' }).focus();
+    write([['Today', ['Ein', 'Zwei']]]);
+    await expect(col('Later')).toHaveCount(0, { timeout: 12000 });
+    await expect(col('Today').getByRole('button', { name: 'From chat' })).toBeFocused();
+    // A list menu open during the reload: focus goes to the menu button of the list now at that place.
+    await col('Today').getByRole('button', { name: 'List actions for Today' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeFocused();
+    write([['Monday', ['Un', 'Deux', 'Trois']]]);
+    await expect(col('Monday')).toBeVisible({ timeout: 12000 });
+    await expect(col('Monday').getByRole('button', { name: 'List actions for Monday' })).toBeFocused();
+    // The focused card and the one above it go: focus lands on the last card left above it.
+    await card('Trois').focus();
+    write([['Monday', ['Un']]]);
+    await expect(card('Trois')).toHaveCount(0, { timeout: 12000 });
+    await expect(card('Un')).toBeFocused();
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});
+
+test('Mark done keeps one name, reports its state with aria-pressed and is announced both ways', async ({ page }) => {
+  const notes = 'Canopy/Boards/Done Toggle Board.md';
+  const abs = path.join(dir, 'vault', notes);
+  fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Alpha', '', ''].join('\n'));
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    const check = page.getByRole('button', { name: 'Mark Alpha done' });
+    await check.focus();
+    await page.keyboard.press('Space');
+    await expect(check).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.bd-live')).toHaveText('Marked Alpha done.');
+    await expect.poll(() => fs.readFileSync(abs, 'utf8')).toContain('- [x] Alpha');
+    await page.keyboard.press('Space');
+    await expect(check).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.bd-live')).toHaveText('Marked Alpha not done.');
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});
+
+test('an open card menu closes when the lists scroll under it, so it never floats away from its card', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  const notes = 'Canopy/Boards/Scroll Menu Board.md';
+  const abs = path.join(dir, 'vault', notes);
+  fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', ...['One', 'Two', 'Three', 'Four'].flatMap((t) => [`## ${t}`, '', `- [ ] Card ${t}`, '', '']), ''].join('\n'));
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    await page.getByRole('button', { name: 'Card actions for Card One' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.locator('.bd-columns').evaluate((el) => { el.scrollLeft = 200; });
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Card actions for Card One' })).toBeFocused();
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});

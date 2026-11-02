@@ -378,3 +378,12 @@ test('keepIds: a 409 merge result keeps local ids and gives the card Obsidian ed
   assert.ok(!allIds(local).includes(find(out, 'a from obsidian').id));
   assert.equal(new Set(allIds(out)).size, allIds(out).length);
 });
+
+test('keepIds: two lists with the same title keep their own ids by shared cards when Obsidian swaps them', () => {
+  const local = board([list('Notes', ['alpha', 'beta']), list('Notes', ['gamma'])]);
+  const server = reparse(board([local.lists[1], local.lists[0]]));
+  const out = keepIds(local, server);
+  assert.equal(out.lists[0].id, local.lists[1].id);
+  assert.equal(out.lists[1].id, local.lists[0].id);
+  assert.equal(find(out, 'gamma').id, find(local, 'gamma').id);
+});

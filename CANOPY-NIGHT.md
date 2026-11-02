@@ -2,6 +2,19 @@
 
 Josh's brief, 23:44: keep building Canopy all night. It has to be ready for a whole team in the morning: each teammate runs their own Canopy on their own machine. Very usable, very customizable, meticulous about details, visually stunning. Take inspiration from the big model providers' apps (Claude, ChatGPT, Gemini, Cursor, the Codex app, Linear for boards). Big changes, not small polish.
 
+## TOP PRIORITY, Josh 2026-11-02 08:30: replace the Canopy tree with timeline lanes
+
+Josh looked at the morning build: the chat surface is getting better, but he still hates how the Canopy panel works. He chose **timeline lanes** over a drawn tree, an outline or a story feed. The lead's next session does only this, before anything else on the fix list.
+
+What it is: one horizontal lane per agent on a shared time axis, growing live, like a CI pipeline or Gantt view (reference points: GitHub Actions job graph timing, Vercel and Buildkite build timelines, Chrome DevTools performance lanes). Parent chat on the top lane; each dispatched agent gets its own lane under the agent that dispatched it, indented one step per level. A bar spans from dispatch to return; tool calls are small ticks on the bar; parallel agents show as overlapping bars; a "now" line moves across while anything runs.
+
+The three things Josh must see without clicking:
+1. What is running now: running lanes pinned at the top or clearly lit, each with a one-line "doing now" label.
+2. Who did what: every lane labeled with the agent's task name and the model or vendor (Opus, Fable, Haiku, Codex Astra or Sol, Grok, Composer), with its result in a short phrase when done.
+3. Problems: failed, stuck (Quiet) or waiting-on-you lanes marked in color plus a word, and counted in the panel header.
+
+Rules: no drawn tree, no leaves, no buds. Readable at the panel's default width and as the sheet at 1024 and 768. Hover shows details; click opens that agent's steps in the chat. Time axis zooms with the mouse wheel and fits all by default. Keep List view as the alternative toggle; drop the tree renderer from the default. Verify with screenshots of the 94-worker chat and a live chat, then run Grok and Codex Astra as design reviewers on the screenshots. Commit, push, deploy, and write one line for Josh in the Night log saying it is ready to look at. Josh approves this surface before more Canopy work.
+
 ## Who does what
 
 - Claude drives: plans each slice, builds most of it with Claude workers (Opus for logic, Fable 5.1 for taste-heavy visual work), integrates, verifies, commits.
@@ -293,3 +306,10 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 3. Item 13: CLS 0 and 60 fps on the tree from a headless trace.
 4. Items 14 and 15: Library Nook look side by side, and the Settings model list per engine; fix small bugs only.
 5. Grok and Codex review any fix; commit, push, log in NIGHT-SENTIMENT.md. Fresh install re-run if time allows.
+
+### Lead session 13, 08:40: timeline lanes replace the Canopy tree (Josh's top priority)
+1. Lead: `canopy/lanes.ts` model with tests (sections: chat lane, Running now pinned, the rest in dispatch order indented under their parent; problem counts; model colours; zoom, pan, fit; axis ticks), shell with Lanes and List only, panel header "Needs a look" count; tree renderer, layout and scrubber deleted.
+2. Fable 5.1: `canopy/Timeline.tsx`, the Key in `Legend.tsx`, timeline CSS through tailwind.css: lanes on a shared time axis, bars dispatch to return, tool ticks, now line, doing-now and result lines, problem words, hover card, click opens steps, wheel zoom, Fit.
+3. Lead: e2e/canopy.spec.mjs moves from tree labels to lane names; full checks; restart not needed unless server files change.
+4. Screenshots of the 94-worker chat and a live chat at 1600, 1024, 768; Grok and Codex Astra review the screenshots and diff; fix.
+5. Commit, push, one line for Josh.
