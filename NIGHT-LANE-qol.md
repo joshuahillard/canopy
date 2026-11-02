@@ -113,3 +113,6 @@ READY 379754e Header usage labels, fast-spending chat warning
 - Codex on 19 and 20: 3 findings, all fixed in da28805.
 
 READY da28805 Runaway warning review fixes
+- Grok on 19 and 20: 5 findings, all fixed in a5f70c3.
+
+READY a5f70c3 Grok fixes for slices 19 and 20
