@@ -1,0 +1,166 @@
+// Quality-of-life lane end-to-end tests: search and jump, marks, slash prompts, keys, files, find, export, notifications.
+// Run from the repo root after `cd web && npm run build`:
+//   web/node_modules/.bin/playwright test e2e/qol.spec.mjs
+// Each run seeds a scratch events folder under the OS temp dir and serves the built app on a free port.
+import { test, expect } from '../web/node_modules/@playwright/test/index.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from '../server/server.mjs';
+
+const HOST = 'TEST-PC';
+const A = `${HOST}:qol-a`;
+const B = `${HOST}:qol-b`;
+let dir, server, base;
+test.describe.configure({ mode: 'serial' });
+
+const hook = (event, body) => fetch(`${base}/hooks/${event}`, {
+  method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': HOST }, body: JSON.stringify(body),
+});
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test.beforeAll(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-qol-'));
+  server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  const a = { session_id: 'qol-a', cwd: 'C:/work/demo' };
+  await hook('UserPromptSubmit', { ...a, prompt: 'Plan the release checklist' });
+  await wait(5);
+  await hook('AssistantText', { ...a, text: 'The obsidian link opens the vault note for each release.' });
+  await hook('PreToolUse', { ...a, tool_name: 'Edit', tool_use_id: 'e1', tool_input: { file_path: 'C:/work/demo/src/app.ts', old_string: 'one\ntwo', new_string: 'one\nthree' } });
+  await hook('PostToolUse', { ...a, tool_name: 'Edit', tool_use_id: 'e1', tool_input: { file_path: 'C:/work/demo/src/app.ts', old_string: 'one\ntwo', new_string: 'one\nthree' }, tool_response: { type: 'update' } });
+  await wait(5);
+  await hook('AssistantText', { ...a, text: 'Release checklist done. The release notes are in the vault.' });
+  await hook('Stop', { ...a, last_assistant_message: 'Release checklist done. The release notes are in the vault.' });
+  await wait(5);
+  await hook('UserPromptSubmit', { session_id: 'qol-b', cwd: 'C:/work/other', prompt: 'Fix the flaky login test' });
+  await wait(5);
+  await hook('Stop', { session_id: 'qol-b', last_assistant_message: 'Fixed the login test.' });
+  await server.flush();
+});
+
+test.afterAll(async () => {
+  server.closeClients();
+  await new Promise((r) => server.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const openChat = async (page, key) => {
+  await page.goto(`${base}/?chat=${encodeURIComponent(key)}`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+};
+
+test('palette finds words inside messages and jumps to the reply', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('obsidian link');
+  const hit = page.locator('[id^=palette-opt-]').filter({ has: page.locator('mark') }).first();
+  await expect(hit).toContainText('obsidian');
+  await hit.click();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(A)));
+  await expect(page.locator('.aw-jump-flash')).toHaveCount(1);
+  expect(await page.evaluate(() => CSS.highlights?.get('canopy-search')?.size ?? 0)).toBeGreaterThan(0);
+});
+
+test('star, pin and tag a chat, then filter by Starred and by tag', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  const tile = page.locator(`[data-chat="${B}"]`);
+  await tile.hover();
+  await page.locator(`[data-more="${B}"]`).click();
+  await page.getByRole('menuitem', { name: 'Star' }).click();
+  await tile.hover();
+  await page.locator(`[data-more="${B}"]`).click();
+  await page.getByRole('menuitem', { name: 'Pin to top' }).click();
+  await expect(page.locator('[data-chat]').first()).toHaveAttribute('data-chat', B);
+  // The tile leaves its old place with an exit animation; wait until only the pinned copy remains.
+  await expect(tile).toHaveCount(1);
+  await tile.hover();
+  await page.locator(`[data-more="${B}"]`).click();
+  await page.getByRole('menuitem', { name: 'Add tags' }).click();
+  await page.getByLabel('Tag name').fill('flaky');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: /^Starred/ }).click();
+  await expect(page.locator('[data-chat]')).toHaveCount(1);
+  await page.getByRole('button', { name: /Show chats tagged flaky/ }).click();
+  await expect(page.locator('[data-chat]')).toHaveCount(1);
+  await expect(page.locator(`[data-chat="${B}"]`)).toContainText('#flaky');
+});
+
+test('slash inserts a saved prompt in the New chat box', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: {} })));
+  const box = page.getByLabel('First prompt');
+  await box.click();
+  await page.keyboard.type('/rev');
+  const menu = page.getByRole('listbox', { name: 'Saved prompts' });
+  await expect(menu).toBeVisible();
+  // Escape closes the menu and leaves the New chat page open.
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(box).toBeVisible();
+  await box.fill('');
+  await page.keyboard.type('/rev');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(box).toHaveValue(/^Review the changes/);
+});
+
+test('? opens the shortcut sheet and j opens a chat', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator('[data-chat]').first()).toBeVisible();
+  await page.keyboard.press('Shift+?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+  await page.keyboard.press('j');
+  await expect(page).toHaveURL(/chat=/);
+});
+
+test('files changed lists the edit as a diff', async ({ page }) => {
+  await openChat(page, A);
+  await page.getByRole('button', { name: 'Files changed' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Files changed' });
+  await expect(dialog.getByRole('button', { name: /app\.ts/ })).toContainText('+1');
+  await expect(dialog.locator('.aw-diff-del')).toContainText('two');
+  await expect(dialog.locator('.aw-diff-add')).toContainText('three');
+});
+
+test('Ctrl+F finds words across the chat', async ({ page }) => {
+  await openChat(page, A);
+  await page.locator('main').click({ position: { x: 40, y: 200 } });
+  await page.keyboard.press('Control+f');
+  await expect(page.getByRole('search', { name: 'Find in this chat' }).getByRole('textbox')).toBeFocused();
+  await page.keyboard.type('release');
+  await expect(page.getByRole('search', { name: 'Find in this chat' }).getByRole('status')).toHaveText(/^1 of \d+$/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('search', { name: 'Find in this chat' })).toHaveCount(0);
+});
+
+test('copy summary for a teammate puts the ask and the latest reply on the clipboard', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  await openChat(page, A);
+  await page.getByRole('button', { name: 'Share or export chat' }).click();
+  await page.getByRole('menuitem', { name: 'Copy summary for a teammate' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Summary copied' })).toBeVisible();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain('Asked: Plan the release checklist');
+  expect(text).toContain('Files changed: `app.ts`');
+});
+
+test('a chat that starts waiting raises one desktop notification', async ({ browser }) => {
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    localStorage.setItem('canopy.notify', JSON.stringify({ desktop: true, onlyHidden: false }));
+    window.__notes = [];
+    window.Notification = class { static permission = 'granted'; static requestPermission = async () => 'granted'; constructor(t, o) { window.__notes.push([t, o?.body]); } close() {} };
+  });
+  const page = await context.newPage();
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${B}"]`)).toBeVisible();
+  await hook('Notification', { session_id: 'qol-b', cwd: 'C:/work/other', message: 'Claude needs your permission to use Bash' });
+  await expect.poll(() => page.evaluate(() => window.__notes.length)).toBe(1);
+  expect((await page.evaluate(() => window.__notes))[0][0]).toMatch(/^Waiting on you: /);
+  await context.close();
+});
