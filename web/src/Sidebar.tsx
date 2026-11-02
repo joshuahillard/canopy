@@ -441,7 +441,7 @@ export function Sidebar(p: {
             onClick={() => p.onOpen(r.key)}
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
           >
-            <span className="flex items-center gap-1.5 text-[11.5px] text-text-3">
+            <span className="flex items-center gap-1.5 text-[11px] text-text-3 opacity-70">
               <ModelLogo model={r.model} />
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className={`ml-auto flex shrink-0 items-center gap-1 tabular-nums ${r.live ? 'group-hover:invisible group-focus-within:invisible' : ''}`}>
@@ -449,11 +449,13 @@ export function Sidebar(p: {
                   <span className="flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--accent-text)' }}>
                     <CanopyMark size={12} blooming />
                     Working
+                    <span className="text-text-3">{ago(r.since, p.now)}</span>
                   </span>
                 ) : r.status === 'waiting' ? (
                   <span className="flex items-center gap-1 text-[11.5px]" style={{ color: 'var(--waiting)' }}>
                     <Hand size={12} aria-hidden />
-                    Waiting on you
+                    Waiting
+                    <span className="text-text-3">{ago(r.last, p.now)}</span>
                   </span>
                 ) : (
                   ago(r.last, p.now)
@@ -461,7 +463,7 @@ export function Sidebar(p: {
               </span>
             </span>
             <span className={`line-clamp-2 text-[13.5px] font-medium leading-snug ${active || isWorking ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
-            <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-text-3">
+            <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-text-3 opacity-70">
               <GitBranch size={12} aria-hidden className="shrink-0" />
               <span className="truncate">{r.branch ? `${r.project}/${r.branch}` : r.project}</span>
               <span className="ml-auto size-1.5 shrink-0 rounded-full" style={{ background: hostColor(r.host) }} title={r.host} aria-label={r.host} role="img" />

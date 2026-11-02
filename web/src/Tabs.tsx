@@ -135,9 +135,9 @@ export function Tabs(p: {
           onKeyDown={(e) => onTabKey(key, e)}
           onAuxClick={(e) => onAuxClick(key, e)}
         >
-          <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3" />
+          <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 opacity-60" />
           <span className="aw-tab-title">{title}</span>
-          {working && <CanopyMark size={12} blooming className="shrink-0" />}
+          {working && <CanopyMark size={12} blooming className="shrink-0 opacity-70" />}
           <button
             type="button"
             className="aw-tab-close"

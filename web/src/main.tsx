@@ -72,7 +72,7 @@ function App() {
     const h = () => {
       const key = readNav();
       setActive(key);
-      if (key !== 'home') setTabKeys((tabs) => (tabs.includes(key) ? tabs : [key, ...tabs]));
+      if (key !== 'home') setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
     };
     window.addEventListener('popstate', h);
     return () => window.removeEventListener('popstate', h);
@@ -92,7 +92,7 @@ function App() {
   const home = active === 'home';
   const { sessions: lives } = useLiveSessions();
   const openChat = useCallback((key: string) => {
-    setTabKeys((tabs) => (tabs.includes(key) ? tabs : [key, ...tabs]));
+    setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
     setActive(key);
   }, []);
   const goHome = useCallback(() => setActive('home'), []);

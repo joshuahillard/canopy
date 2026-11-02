@@ -159,11 +159,16 @@ function Grow({ streaming, children }: { streaming: boolean; children: ReactNode
   </motion.div>;
 }
 
+// Three small leaves blow across the Working line, one after another.
 function WorkingIndicator() {
   const reduced = useReducedMotion();
-  return <span aria-hidden className="inline-flex items-center gap-0.5 text-accent-text">
-    {[0, 1, 2].map(i => <motion.span key={i} className="inline-flex" animate={reduced ? { opacity: 1 } : breathe.animate}
-      transition={reduced ? { duration: 0 } : { ...breathe.transition, duration: 2.4, delay: i * 0.2 }}><Leaf size={10} /></motion.span>)}
+  if (reduced) return <span aria-hidden className="inline-flex text-accent-text"><Leaf size={11} /></span>;
+  return <span aria-hidden className="relative inline-block h-4 w-28 overflow-hidden">
+    {[0, 1, 2].map(i => <motion.span key={i} className="absolute top-0.5 inline-flex"
+      style={{ color: ['var(--accent-text)', 'var(--done)', 'var(--accent-fill)'][i] }}
+      initial={{ x: -14, y: 0, rotate: -30, opacity: 0 }}
+      animate={{ x: [-14, 40, 120], y: [0, -3, 2], rotate: [-30, 40, 160], opacity: [0, 0.9, 0] }}
+      transition={{ duration: 2.6, ease: 'easeInOut', repeat: Infinity, delay: i * 0.85, times: [0, 0.5, 1] }}><Leaf size={11} /></motion.span>)}
   </span>;
 }
 
@@ -516,7 +521,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
           </Settle>;
         })}
         {busy && <div role="status" className="my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
-          {!handle.pending && <WorkingIndicator />}{handle.pending ? 'Waiting on you' : 'Working…'}
+          {!handle.pending && <WorkingIndicator />}{handle.pending ? 'Waiting on you' : 'Working'}
         </div>}
       </div>
     </div>
