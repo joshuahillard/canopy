@@ -56,16 +56,16 @@ const parseRoute = (): Route => {
   const p = new URLSearchParams(location.search);
   const chat = p.get('chat');
   const view = p.get('view');
-  if (chat) {
-    return { active: chat, listFilter: readListFilter(), settingsOpen: false, settingsSection: null };
-  }
   if (view === 'settings') {
     return {
-      active: 'home',
+      active: chat ?? 'home',
       listFilter: readListFilter(),
       settingsOpen: true,
       settingsSection: p.get('section'),
     };
+  }
+  if (chat) {
+    return { active: chat, listFilter: readListFilter(), settingsOpen: false, settingsSection: null };
   }
   const listFilter = readListFilter();
   const active = view === 'home' || !view || view === 'inbox' || view === 'archived' || view === 'chats' ? 'home' : localStorage.getItem(NAV_KEY) || 'home';
@@ -77,6 +77,7 @@ const buildSearch = (route: Route): string => {
   if (route.settingsOpen) {
     p.set('view', 'settings');
     if (route.settingsSection) p.set('section', route.settingsSection);
+    if (route.active !== 'home') p.set('chat', route.active);
     return p.toString();
   }
   if (route.active !== 'home') {
@@ -95,6 +96,7 @@ const buildSearch = (route: Route): string => {
 const syncUrl = (route: Route, push: boolean) => {
   const q = buildSearch(route);
   const url = q ? `?${q}` : location.pathname;
+  if (push && url === location.search) return;
   if (push) history.pushState(null, '', url);
   else history.replaceState(null, '', url);
 };
@@ -135,10 +137,9 @@ function App() {
   const [listFilter, setListFilter] = useState(initialRoute.listFilter);
   const [settingsOpen, setSettingsOpen] = useState(initialRoute.settingsOpen);
   const [settingsSection, setSettingsSection] = useState(initialRoute.settingsSection);
-  const [chatNotFound, setChatNotFound] = useState<string | null>(() => {
-    const chat = new URLSearchParams(location.search).get('chat');
-    return chat && chat !== 'home' ? chat : null;
-  });
+  const [chatNotFound, setChatNotFound] = useState<string | null>(null);
+  const [linkSettled, setLinkSettled] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setLinkSettled(true), 3000); return () => clearTimeout(t); }, []);
   const activeRef = useRef(active);
   activeRef.current = active;
   const tabKeysRef = useRef(tabKeys);
@@ -193,7 +194,6 @@ function App() {
   useEffect(() => {
     const chat = new URLSearchParams(location.search).get('chat');
     if (!chat) return;
-    if (Object.keys(state.sessions).length === 0 && lives.length === 0) return;
     if (chatKnown(chat, state, lives)) {
       setChatNotFound(null);
       setActive(chat);
@@ -202,12 +202,13 @@ function App() {
       syncUrl({ ...routeRef.current, active: chat }, false);
       return;
     }
+    if (!linkSettled || Object.keys(state.sessions).length === 0) return;
     setActive('home');
     setTabKeys((tabs) => tabs.filter((k) => k !== chat));
     setChatNotFound(chat);
     routeRef.current = { ...routeRef.current, active: 'home', settingsOpen: false, settingsSection: null };
     syncUrl(routeRef.current, false);
-  }, [state, lives]);
+  }, [state, lives, linkSettled]);
   useEffect(() => { void fetchEvents(); }, [fetchEvents]);
   useEffect(() => applyAppearance(settings), [settings]);
   useEffect(() => {

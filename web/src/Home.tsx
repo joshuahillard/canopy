@@ -143,7 +143,7 @@ export function Home(props: HomeProps) {
 
   const workingAgents = useMemo(() => Object.values(state.sessions).flatMap(s =>
     [s, ...Object.values(s.subagents)].filter(w => isWorking(w, now)).map(() => s.host)), [state.sessions, now]);
-  const working = m ? workingAgents.length : null;
+  const working = m || Object.keys(state.sessions).length ? workingAgents.length : null;
   const waiting = useAnimatedNumber(m ? m.waitingOnYou : null);
   const tokens = useAnimatedNumber(m ? m.tokensToday.total : null);
   const cost = useAnimatedNumber(m ? estimatedCost(null, null, m.tokensToday.tokensByModel) : null);

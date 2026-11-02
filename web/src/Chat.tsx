@@ -479,10 +479,10 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     if (!dispatchTarget) return;
     const row = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-dispatch-agent]') ?? [])]
       .find(element => element.dataset.dispatchAgent === dispatchTarget);
+    setDispatchTarget(null);
     if (!row) return;
     row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
     row.focus({ preventScroll: true });
-    setDispatchTarget(null);
   }, [dispatchTarget, visibleCount, rows, reduced]);
   const visible = usePageVisible();
   useEffect(() => {
@@ -520,7 +520,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
   const { tokens, cost, estimated } = chatTotals(session, results);
   const lastTurn = [...handle.items].reverse().find(item => item.kind === 'user');
-  const elapsed = sessionDuration(session ?? { started: info?.created, updated: info?.updated, status: busy ? 'working' : info?.status ?? 'idle' }, now);
+  const elapsed = sessionDuration(session ? (busy ? { ...session, status: 'working' } : session) : { started: info?.created, updated: info?.updated, status: busy ? 'working' : info?.status ?? 'idle' }, now);
   const firstUser = handle.items.find(item => item.kind === 'user' && item.text.trim() && !item.text.trimStart().startsWith('<') && !isAutomaticContinuation(item.text));
   const firstAsk = (history.firstAsk && !isAutomaticContinuation(history.firstAsk) ? history.firstAsk : undefined) || (firstUser?.kind === 'user' ? firstUser.text : undefined)
     || session?.trail.find(t => t.kind === 'ask' && !t.agent_id && t.iteration === 1 && !isAutomaticContinuation(t.text))?.text;
