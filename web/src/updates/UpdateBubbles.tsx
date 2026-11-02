@@ -16,7 +16,7 @@ type RowState = { status: 'idle' } | { status: 'updating' } | { status: 'updated
 
 const PENDING_KEY = 'canopy.pendingUpdate';
 const UPDATED_KEY = 'canopy.updatedTo';
-const FOUR_HOURS = 4 * 60 * 60 * 1000;
+const CHECK_MS = 10 * 60 * 1000;
 const STALL_MS = 120_000;
 
 async function runHarnessUpdate(id: string): Promise<RowState> {
@@ -93,8 +93,9 @@ function AppUpdateCard({ current }: { current: string }) {
       if (live && typeof d?.version === 'string' && isNewer(d.version, current)) setDoc(d);
     }).catch(() => undefined);
     void check();
-    const iv = setInterval(check, FOUR_HOURS);
-    return () => { live = false; clearInterval(iv); };
+    const iv = setInterval(check, CHECK_MS);
+    window.addEventListener('focus', check);
+    return () => { live = false; clearInterval(iv); window.removeEventListener('focus', check); };
   }, [current]);
   useEffect(() => {
     // The shell reports a failed download or install right away instead of waiting for the stall timer.
@@ -115,10 +116,10 @@ function AppUpdateCard({ current }: { current: string }) {
     <section className="up-card" aria-label="App update">
       <div className="up-main">
         <div className="up-body">
-          <span className="up-title">Canopy {doc.version} is ready</span>
-          {state.status === 'updating' ? <span className="up-sub is-wrap">Updating. Canopy restarts when it is done.</span>
-            : state.status === 'stalled' ? <span className="up-sub is-wrap">Update did not start</span>
-            : sub && <span className="up-sub">{sub}</span>}
+          <span className="up-title">Update available</span>
+          {state.status === 'updating' ? <span className="up-sub is-wrap">Updating to {doc.version}. Canopy restarts when it is done.</span>
+            : state.status === 'stalled' ? <span className="up-sub is-wrap">Update to {doc.version} did not start</span>
+            : <span className="up-sub">Canopy {current} → {doc.version}{sub ? ` · ${sub}` : ''}</span>}
         </div>
         <div className="up-actions">
           {state.status === 'updating'
