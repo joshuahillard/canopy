@@ -1,6 +1,392 @@
+import { Maximize2, Minus, Plus } from 'lucide-react';
+import { animate, motion } from 'motion/react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { leafEase } from '../ui/motion';
+import { ENGINE_COLOR } from './Legend';
+import { shortAge, tokensLabel } from './live.ts';
+import { LEAF_LABEL, type Branch, type BranchStatus, type CanopyTree, type LeafKind } from './treeModel.ts';
+import { layoutTree, LABEL_PAD, META_LH, META_PX, NAME_LH, NAME_PX, PAD_TOP, type BranchLayout, type LeafLayout, type Rect, type TreeLayout } from './treeArtLayout.ts';
 import type { TreeArtProps } from './treeArtProps';
+import { smallButton } from './Scrubber';
 
-/** Placeholder until the illustrative renderer lands. */
-export function TreeArt({ tree }: TreeArtProps) {
-  return <div className="p-4 text-[13px] text-text-3">{tree.branches.length} branches</div>;
+// The illustrative tree (mockup B). A slim trunk grows up from the chat start; workers leave it as tapered
+// branches in their engine colour, crew sprouts from a parent's upward run, leaves mark tool calls and the
+// tip says how the worker ended. Layout math lives in treeArtLayout.ts; this file draws and handles input.
+
+const STATUS_WORD: Record<BranchStatus, string> = { running: 'Running', quiet: 'Gone quiet', waiting: 'Waiting for you', done: 'Returned', failed: 'Failed' };
+const STATUS_COLOR: Record<BranchStatus, string> = { running: 'var(--working)', quiet: 'var(--waiting)', waiting: 'var(--waiting)', done: 'var(--done)', failed: 'var(--stale)' };
+const LEAF_TINT: Record<LeafKind, string> = {
+  read: 'var(--text)', edit: 'var(--done)', search: 'var(--waiting)', run: 'var(--text-3)', web: 'var(--stream)', browser: 'var(--main)', agent: 'var(--working)', other: 'var(--text-2)',
+};
+const leafFill = (engine: string, kind: LeafKind) => `color-mix(in srgb, ${engine} 68%, ${LEAF_TINT[kind]})`;
+const LEAF_PATH = 'M0 0C0.9 -1.1 2.6 -1.25 4 0C2.6 1.25 0.9 1.1 0 0Z';
+const CONTROLS: Rect = { w: 108, h: 44, x: 0, y: 0 };
+const MINIMAP = { w: 96, h: 120, pad: 8 };
+const MIN_ZOOM = 0.4, MAX_ZOOM = 3;
+const USER_HOLD_MS = 8000;
+
+interface View { k: number; tx: number; ty: number }
+
+function useMeasure() {
+  const ctx = useRef<CanvasRenderingContext2D | null>(null);
+  const [fontsReady, setFontsReady] = useState(false);
+  useEffect(() => { document.fonts?.ready.then(() => setFontsReady(true)); }, []);
+  return useMemo(() => {
+    void fontsReady;
+    if (!ctx.current) ctx.current = document.createElement('canvas').getContext('2d');
+    const c = ctx.current;
+    return (text: string, px: number) => {
+      if (!c) return text.length * px * 0.56;
+      c.font = `${px === NAME_PX ? 500 : 400} ${px}px Inter, system-ui, sans-serif`;
+      return c.measureText(text).width;
+    };
+  }, [fontsReady]);
+}
+
+const leafCount = (b: Branch) => b.leaves.map(g => {
+  const word = LEAF_LABEL[g.kind].toLowerCase();
+  return `${g.count} ${g.count === 1 ? word.replace(/(ch|sh)es$/, '$1').replace(/s$/, '') : word}`;
+}).join(', ');
+
+function Ornament({ status, x, y, pulse }: { status: BranchStatus; x: number; y: number; pulse: boolean }) {
+  const color = STATUS_COLOR[status];
+  if (status === 'done') return <g transform={`translate(${x} ${y})`} fill={color}>
+    {[0, 72, 144, 216, 288].map(r => <circle key={r} cx="0" cy="-3" r="2.1" transform={`rotate(${r})`} />)}
+    <circle r="1.3" fill="var(--bg)" fillOpacity="0.9" />
+  </g>;
+  if (status === 'failed') return <g transform={`translate(${x} ${y})`}>
+    <circle r="3.6" fill={color} />
+    <circle cx="-1" cy="-1.2" r="1" fill="var(--bg)" fillOpacity="0.5" />
+  </g>;
+  return <g transform={`translate(${x} ${y})`}>
+    {status === 'running' && (pulse
+      ? <motion.circle r="6" fill={color} initial={{ opacity: 0.3, scale: 1 }} animate={{ opacity: [0.32, 0.1, 0.32], scale: [1, 1.5, 1] }} transition={{ duration: 2.8, ease: 'easeInOut', repeat: Infinity }} />
+      : <circle r="7" fill={color} fillOpacity="0.22" />)}
+    <circle r="3.2" fill={color} />
+    {status !== 'running' && <circle r="5" fill="none" stroke={color} strokeOpacity="0.4" />}
+  </g>;
+}
+
+const Leaf = memo(function Leaf({ leaf, fill, grow }: { leaf: LeafLayout; fill: string; grow: boolean }) {
+  const transform = `translate(${leaf.x.toFixed(1)} ${leaf.y.toFixed(1)}) rotate(${leaf.angle.toFixed(0)}) scale(${(leaf.size / 4).toFixed(2)})`;
+  return <motion.g transform={transform} initial={grow ? { opacity: 0 } : false} animate={{ opacity: 1 }} transition={{ duration: 0.5, ease: leafEase }}>
+    <path d={LEAF_PATH} fill={fill} fillOpacity="0.85" />
+    <path d="M0.4 0H3.4" stroke="var(--bg)" strokeOpacity="0.45" strokeWidth="0.35" />
+  </motion.g>;
+});
+
+interface BranchViewProps {
+  branch: Branch;
+  layout: BranchLayout;
+  selected: boolean;
+  focused: boolean;
+  pulse: boolean;
+  fresh: boolean;
+  growLeaves: boolean;
+  duration: number;
+  onSettle: (id: string) => void;
+  onHover: (id: string | null) => void;
+  onFocus: (id: string | null) => void;
+  onSelect: (id: string | null) => void;
+  onOpen: (id: string) => void;
+  onArrow: (id: string, dir: 1 | -1) => void;
+}
+
+const BranchView = memo(function BranchView({ branch, layout, selected, focused, pulse, fresh, growLeaves, duration, onSettle, onHover, onFocus, onSelect, onOpen, onArrow }: BranchViewProps) {
+  const maskId = useId();
+  const engine = ENGINE_COLOR[branch.engine];
+  const { label } = layout;
+  const aria = `${branch.name}, ${branch.modelLabel}, ${STATUS_WORD[branch.status].toLowerCase()}, ${shortAge(duration)}, ${tokensLabel(branch.tokens)}`;
+  const onKey = (e: KeyboardEvent<SVGGElement>) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(branch.id); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); onArrow(branch.id, e.key === 'ArrowUp' ? -1 : 1); }
+    else if (e.key === 'Escape') { e.preventDefault(); onSelect(null); }
+  };
+  const fill = selected ? `color-mix(in srgb, ${engine} 78%, var(--text))` : engine;
+  const textX = label.anchor === 'start' ? LABEL_PAD : label.w - LABEL_PAD;
+  return <g data-branch-id={branch.id} tabIndex={0} role="button" aria-label={aria} className="cursor-pointer" style={{ outline: 'none' }}
+    onPointerEnter={() => onHover(branch.id)} onPointerLeave={() => onHover(null)} onFocus={() => onFocus(branch.id)} onBlur={() => onFocus(null)}
+    onClick={e => { e.stopPropagation(); onSelect(branch.id); onOpen(branch.id); }} onKeyDown={onKey}>
+    {fresh && <mask id={maskId} maskUnits="userSpaceOnUse" x={layout.box.x - 20} y={layout.box.y - 20} width={layout.box.w + 40} height={layout.box.h + 40}>
+      <motion.path d={layout.centre} fill="none" stroke="#fff" strokeWidth={layout.thick + 18} strokeLinecap="round"
+        initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.7, ease: leafEase }} onAnimationComplete={() => onSettle(branch.id)} />
+    </mask>}
+    <g mask={fresh ? `url(#${maskId})` : undefined}>
+      <path d={layout.centre} fill="none" stroke={engine} strokeOpacity={selected ? 0.3 : 0.16} strokeWidth={layout.thick + 5} strokeLinecap="round" />
+      <path d={layout.outline} fill={fill} />
+      {layout.leaves.map((leaf, i) => <Leaf key={i} leaf={leaf} fill={leafFill(engine, leaf.kind)} grow={growLeaves && !fresh} />)}
+      <Ornament status={branch.status} x={layout.tip.x} y={layout.tip.y} pulse={pulse} />
+    </g>
+    <path d={layout.centre} fill="none" stroke="transparent" strokeWidth={Math.max(14, layout.thick + 10)} strokeLinecap="round" />
+    <g data-tree-label transform={`translate(${label.x} ${label.y})`}>
+      <rect width={label.w} height={label.h} fill="none" pointerEvents="none" />
+      {focused && <rect x="-3" y="-3" width={label.w + 6} height={label.h + 6} rx="5" fill="none" stroke="var(--focus-ring)" strokeWidth="1.5" />}
+      <text x={textX} y={LABEL_PAD + NAME_LH - 3} textAnchor={label.anchor} fontSize={NAME_PX} fontWeight={500} fill={selected ? 'var(--text)' : 'var(--text-2)'}>
+        {label.name.map((line, i) => <tspan key={i} x={textX} dy={i ? NAME_LH : 0}>{line}</tspan>)}
+      </text>
+      <text x={textX} y={LABEL_PAD + label.name.length * NAME_LH + META_LH - 3} textAnchor={label.anchor} fontSize={META_PX} fill="var(--text-3)">
+        {label.meta.map((line, i) => <tspan key={i} x={textX} dy={i ? META_LH : 0}>{line}</tspan>)}
+      </text>
+    </g>
+  </g>;
+});
+
+function HoverCard({ branch, duration, x, y, width, side }: { branch: Branch; duration: number; x: number; y: number; width: number; side: 1 | -1 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: 0, top: 0 });
+  const cw = Math.min(240, width - 16);
+  useLayoutEffect(() => {
+    const h = ref.current?.offsetHeight ?? 120;
+    const parentH = ref.current?.parentElement?.clientHeight ?? 400;
+    // Sit on the trunk side of the tip and just below it, so the card covers the branch, never its label.
+    const left = Math.max(8, Math.min(width - cw - 8, side === 1 ? x - 14 - cw : x + 14));
+    const top = Math.max(8, Math.min(parentH - h - 8, y + 12));
+    setPos({ left, top });
+  }, [x, y, width, cw, side, branch.id]);
+  const detail = branch.status === 'done' || branch.status === 'failed' ? branch.result?.slice(0, 140) : branch.step;
+  return <motion.div ref={ref} role="tooltip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}
+    className="pointer-events-none absolute z-10 rounded-[8px] border border-border bg-raised px-3 py-2 text-[12px] leading-4 text-text-2 shadow-[var(--shadow)]"
+    style={{ left: pos.left, top: pos.top, width: cw, borderLeft: `2px solid ${ENGINE_COLOR[branch.engine]}` }}>
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="font-medium text-[13px] leading-[18px] text-text">{branch.name}</span>
+      <span className="shrink-0 tabular-nums text-text-3">{shortAge(duration)}</span>
+    </div>
+    <div style={{ color: ENGINE_COLOR[branch.engine] }}>{branch.modelLabel} <span className="text-text-3">· {branch.agentType}</span></div>
+    <div className="mt-1 flex justify-between gap-2"><span>{STATUS_WORD[branch.status]}</span><span className="tabular-nums">{tokensLabel(branch.tokens)}</span></div>
+    {branch.leaves.length > 0 && <div className="text-text-3">{leafCount(branch)}</div>}
+    {detail && <div className="mt-1 text-text-3">{branch.status === 'running' || branch.status === 'quiet' ? `Now ${detail}` : detail}</div>}
+  </motion.div>;
+}
+
+function Minimap({ layout, tree, view, size, onMove }: { layout: TreeLayout; tree: CanopyTree; view: View; size: { w: number; h: number }; onMove: (cx: number, cy: number) => void }) {
+  const inner = { w: MINIMAP.w - 8, h: MINIMAP.h - 8 };
+  const m = Math.min(inner.w / layout.width, inner.h / layout.height);
+  const ox = 4 + (inner.w - layout.width * m) / 2, oy = 4 + (inner.h - layout.height * m) / 2;
+  const toMini = (x: number, y: number) => [ox + (x + layout.width / 2) * m, oy + y * m] as const;
+  const vx = (-view.tx) / view.k, vy = (-view.ty) / view.k;
+  const [rx, ry] = toMini(vx, vy);
+  const dragging = useRef(false);
+  const moveTo = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    onMove((e.clientX - r.left - ox) / m - layout.width / 2, (e.clientY - r.top - oy) / m);
+  };
+  return <svg width={MINIMAP.w} height={MINIMAP.h} aria-hidden="true"
+    className="absolute bottom-2 right-2 cursor-pointer rounded-[6px] border border-border bg-[var(--bg)] touch-none"
+    onPointerDown={e => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); moveTo(e); }}
+    onPointerMove={e => { if (dragging.current) moveTo(e); }} onPointerUp={() => { dragging.current = false; }}>
+    <line x1={toMini(0, layout.trunk.top)[0]} y1={toMini(0, layout.trunk.top)[1]} x2={toMini(0, layout.trunk.bottom)[0]} y2={toMini(0, layout.trunk.bottom)[1]} stroke="var(--text-3)" strokeWidth="1" />
+    {layout.branches.map(b => {
+      const [x1, y1] = toMini(b.origin.x, b.origin.y), [x2, y2] = toMini(b.tip.x, b.tip.y);
+      return <line key={b.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke={ENGINE_COLOR[tree.byId.get(b.id)!.engine]} strokeWidth="1" strokeOpacity="0.9" />;
+    })}
+    <rect x={rx} y={ry} width={Math.max(4, size.w / view.k * m)} height={Math.max(4, size.h / view.k * m)} fill="var(--text)" fillOpacity="0.08" stroke="var(--text-2)" strokeWidth="1" rx="1" />
+  </svg>;
+}
+
+export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSelect, onOpen }: TreeArtProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const gradientId = useId();
+  const measure = useMeasure();
+  const [size, setSize] = useState({ w: 400, h: 600 });
+  const [view, setView] = useState<View>({ k: 1, tx: 200, ty: 0 });
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const [hover, setHover] = useState<string | null>(null);
+  const [focused, setFocused] = useState<string | null>(null);
+  const lastUser = useRef(0);
+  const mounted = useRef(false);
+  const settled = useRef<Set<string>>(new Set());
+  const [, bump] = useState(0);
+  const sessionRef = useRef(tree.sessionKey);
+
+  useLayoutEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setSize(s => (s.w === Math.round(width) && s.h === Math.round(height) ? s : { w: Math.round(width), h: Math.round(height) }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const layout = useMemo(() => {
+    const controls: Rect = { ...CONTROLS, x: size.w / 2 - CONTROLS.w };
+    const first = layoutTree(tree, { width: size.w, viewHeight: size.h, measure, reserved: [controls] });
+    if (first.height <= size.h) return first;
+    const minimap: Rect = { x: size.w / 2 - MINIMAP.w - MINIMAP.pad * 2, y: size.h - MINIMAP.h - MINIMAP.pad * 2, w: MINIMAP.w + MINIMAP.pad * 2, h: MINIMAP.h + MINIMAP.pad * 2 };
+    return layoutTree(tree, { width: size.w, viewHeight: size.h, measure, reserved: [controls, minimap] });
+  }, [tree, size, measure]);
+
+  const fitTop = useCallback((): View => ({ k: 1, tx: size.w / 2, ty: 0 }), [size.w]);
+  const fitAll = useCallback((): View => {
+    const k = Math.max(MIN_ZOOM, Math.min(1, size.w / layout.width, size.h / layout.height));
+    return { k, tx: size.w / 2, ty: Math.max(0, (size.h - layout.height * k) / 2) };
+  }, [size, layout.width, layout.height]);
+
+  // First view, and again whenever the session changes or the panel is resized.
+  useLayoutEffect(() => { setView(fitTop()); }, [fitTop]);
+  useEffect(() => {
+    if (sessionRef.current !== tree.sessionKey) { sessionRef.current = tree.sessionKey; settled.current = new Set(); setView(fitTop()); }
+  }, [tree.sessionKey, fitTop]);
+  useEffect(() => { mounted.current = true; for (const b of tree.branches) settled.current.add(b.id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const zoomAt = useCallback((factor: number, px: number, py: number) => {
+    lastUser.current = Date.now();
+    setView(v => {
+      const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.k * factor));
+      const r = k / v.k;
+      return { k, tx: px - (px - v.tx) * r, ty: py - (py - v.ty) * r };
+    });
+  }, []);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [zoomAt]);
+
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const drag = useRef<{ x: number; y: number; tx: number; ty: number; dist: number; k: number } | null>(null);
+  const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const target = e.target as Element;
+    if (target.closest('[data-branch-id]')) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const pts = [...pointers.current.values()];
+    const v = viewRef.current;
+    drag.current = { x: e.clientX, y: e.clientY, tx: v.tx, ty: v.ty, k: v.k, dist: pts.length === 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0 };
+  };
+  const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    if (!drag.current || !pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const d = drag.current;
+    const pts = [...pointers.current.values()];
+    lastUser.current = Date.now();
+    if (pts.length === 2 && d.dist) {
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const r = e.currentTarget.getBoundingClientRect();
+      const cx = (pts[0].x + pts[1].x) / 2 - r.left, cy = (pts[0].y + pts[1].y) / 2 - r.top;
+      const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, d.k * dist / d.dist));
+      setView({ k, tx: cx - (cx - d.tx) * (k / d.k), ty: cy - (cy - d.ty) * (k / d.k) });
+      return;
+    }
+    setView({ k: d.k, tx: d.tx + e.clientX - d.x, ty: d.ty + e.clientY - d.y });
+  };
+  const onPointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const d = drag.current;
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size) return;
+    drag.current = null;
+    // A tap on empty space (no drag) clears the selection.
+    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) onSelect(null);
+  };
+
+  const panTo = useCallback((target: Partial<View>, smooth: boolean) => {
+    const from = viewRef.current;
+    const to = { ...from, ...target };
+    if (!smooth) { setView(to); return; }
+    animate(0, 1, { duration: 0.6, ease: leafEase, onUpdate: t => setView({ k: from.k + (to.k - from.k) * t, tx: from.tx + (to.tx - from.tx) * t, ty: from.ty + (to.ty - from.ty) * t }) });
+  }, []);
+
+  // Follow: keep the newest running tip in view unless the user just moved the view.
+  const newestRunning = useMemo(() => tree.branches.filter(b => b.status === 'running' || b.status === 'waiting' || b.status === 'quiet').sort((a, b) => b.start - a.start)[0]?.id ?? null, [tree]);
+  useEffect(() => {
+    if (!follow || !newestRunning || replaying) return;
+    if (Date.now() - lastUser.current < USER_HOLD_MS) return;
+    const tip = layout.byId.get(newestRunning)?.tip;
+    if (!tip) return;
+    const v = viewRef.current;
+    const sy = v.ty + tip.y * v.k, sx = v.tx + tip.x * v.k;
+    const margin = 56;
+    if (sy >= margin && sy <= size.h - margin && sx >= 0 && sx <= size.w) return;
+    panTo({ ty: size.h * 0.4 - tip.y * v.k, tx: size.w / 2 - 0 * v.k }, !reduced);
+  }, [follow, newestRunning, layout, size, replaying, reduced, panTo]);
+
+  const focusBranch = useCallback((id: string) => {
+    svgRef.current?.querySelector<SVGGElement>(`[data-branch-id="${CSS.escape(id)}"]`)?.focus();
+  }, []);
+  const onArrow = useCallback((id: string, dir: 1 | -1) => {
+    const i = layout.order.indexOf(id);
+    const next = layout.order[i + dir];
+    if (next) focusBranch(next);
+  }, [layout.order, focusBranch]);
+  const onCanvasKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === '+' || e.key === '=') zoomAt(1.25, size.w / 2, size.h / 2);
+    else if (e.key === '-') zoomAt(0.8, size.w / 2, size.h / 2);
+    else if (e.key === '0') { lastUser.current = Date.now(); setView(fitAll()); }
+    else if (e.key === 'Escape') onSelect(null);
+    else return;
+    e.preventDefault();
+  };
+
+  const settle = useCallback((id: string) => { settled.current.add(id); bump(n => n + 1); }, []);
+  const animated = !reduced && !replaying;
+  const duration = (b: Branch) => Math.max(0, (b.end ?? Math.min(now, tree.at)) - b.start);
+  const shown = hover ?? focused;
+  const shownBranch = shown ? tree.byId.get(shown) : undefined;
+  const shownLayout = shown ? layout.byId.get(shown) : undefined;
+  const tooTall = layout.height * view.k > size.h || layout.width * view.k > size.w;
+  const trunk = tree.trunk;
+  const trunkAria = `${trunk.name}, ${trunk.modelLabel}, ${STATUS_WORD[trunk.status].toLowerCase()}, ${shortAge(duration(trunk))}, ${tokensLabel(trunk.tokens)}`;
+  const trunkFocused = focused === trunk.id;
+
+  return <div ref={host} tabIndex={0} aria-label="Worker tree. Plus and minus zoom, 0 fits, arrow keys move between workers."
+    className="relative h-full w-full select-none overflow-hidden bg-[var(--bg)] outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
+    onKeyDown={onCanvasKey}>
+    <svg ref={svgRef} width={size.w} height={size.h} className="block touch-none" style={{ cursor: drag.current ? 'grabbing' : 'default' }}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+      <defs>
+        <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" style={{ stopColor: 'color-mix(in srgb, var(--text-3) 85%, var(--bg))' }} />
+          <stop offset="1" style={{ stopColor: 'color-mix(in srgb, var(--text-3) 38%, var(--bg))' }} />
+        </linearGradient>
+      </defs>
+      <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
+        <g data-branch-id={trunk.id} tabIndex={0} role="button" aria-label={trunkAria} className="cursor-pointer" style={{ outline: 'none' }}
+          onPointerEnter={() => setHover(trunk.id)} onPointerLeave={() => setHover(null)} onFocus={() => setFocused(trunk.id)} onBlur={() => setFocused(null)}
+          onClick={e => { e.stopPropagation(); onSelect(trunk.id); onOpen(trunk.id); }}
+          onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(trunk.id); }
+            else if (e.key === 'ArrowDown') { e.preventDefault(); onArrow(trunk.id, 1); }
+            else if (e.key === 'Escape') { e.preventDefault(); onSelect(null); }
+          }}>
+          <path d={`M-1.6 ${layout.trunk.top + 4} L1.6 ${layout.trunk.top + 4} L3.4 ${layout.trunk.bottom} L-3.4 ${layout.trunk.bottom} Z`} fill={`url(#${gradientId})`} />
+          <path d={`M-1.6 ${layout.trunk.top + 4} L1.6 ${layout.trunk.top + 4} L3.4 ${layout.trunk.bottom} L-3.4 ${layout.trunk.bottom} Z`} fill="none" stroke="var(--text-3)" strokeOpacity="0.12" strokeWidth="6" />
+          <path d={`M0 ${layout.trunk.top} V${layout.trunk.bottom}`} stroke="transparent" strokeWidth="16" fill="none" />
+          {layout.trunk.leaves.map((leaf, i) => <Leaf key={i} leaf={leaf} fill={leafFill(ENGINE_COLOR[trunk.engine], leaf.kind)} grow={mounted.current && animated} />)}
+          {(trunk.status === 'running' || trunk.status === 'waiting' || trunk.status === 'quiet') && <Ornament status={trunk.status} x={0} y={layout.trunk.top + 2} pulse={animated} />}
+          {trunkFocused && <rect x="-8" y={layout.trunk.top - 6} width="16" height={layout.trunk.bottom - layout.trunk.top + 12} rx="6" fill="none" stroke="var(--focus-ring)" strokeWidth="1.5" />}
+        </g>
+        {layout.branches.map(l => {
+          const b = tree.byId.get(l.id)!;
+          const fresh = animated && mounted.current && !settled.current.has(l.id);
+          return <BranchView key={l.id} branch={b} layout={l} selected={selected === l.id} focused={focused === l.id} pulse={animated}
+            fresh={fresh} growLeaves={animated && mounted.current} duration={duration(b)} onSettle={settle}
+            onHover={setHover} onFocus={setFocused} onSelect={onSelect} onOpen={onOpen} onArrow={onArrow} />;
+        })}
+      </g>
+    </svg>
+    {!tree.branches.length && <p className="pointer-events-none absolute inset-x-6 top-1/2 m-0 -translate-y-1/2 text-center text-[13px] leading-[18px] text-text-3">
+      No workers yet. Branches grow here when this chat sends one.
+    </p>}
+    <div className="absolute right-2 top-2 flex gap-1">
+      <button type="button" aria-label="Zoom in" title="Zoom in (+)" className={`${smallButton} h-7 w-7`} onClick={() => zoomAt(1.25, size.w / 2, size.h / 2)}><Plus size={14} /></button>
+      <button type="button" aria-label="Zoom out" title="Zoom out (-)" className={`${smallButton} h-7 w-7`} onClick={() => zoomAt(0.8, size.w / 2, size.h / 2)}><Minus size={14} /></button>
+      <button type="button" aria-label="Fit the whole tree" title="Fit (0)" className={`${smallButton} h-7 w-7`} onClick={() => { lastUser.current = Date.now(); panTo(fitAll(), !reduced); }}><Maximize2 size={14} /></button>
+    </div>
+    {tooTall && <Minimap layout={layout} tree={tree} view={view} size={size}
+      onMove={(cx, cy) => { lastUser.current = Date.now(); setView(v => ({ ...v, tx: size.w / 2 - cx * v.k, ty: size.h / 2 - cy * v.k })); }} />}
+    {shownBranch && shownLayout && <HoverCard branch={shownBranch} duration={duration(shownBranch)} width={size.w} side={shownLayout.side}
+      x={view.tx + shownLayout.tip.x * view.k} y={view.ty + shownLayout.tip.y * view.k} />}
+    {shownBranch && shown === trunk.id && <HoverCard branch={trunk} duration={duration(trunk)} width={size.w} side={1} x={view.tx} y={view.ty + (layout.trunk.top + PAD_TOP) * view.k} />}
+  </div>;
 }
