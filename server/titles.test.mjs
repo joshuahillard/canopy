@@ -47,16 +47,20 @@ test("titler writes titles once per change and persists them", async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("a failed title call waits before the next try", async () => {
+test("a failed title call is saved and tried again after the wait without a new prompt", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
   let calls = 0;
-  const t = createTitler({ file: path.join(dir, "titles.json"), run: async () => { calls++; throw new Error("title timeout"); } });
+  const t = createTitler({ file, retryMs: 30, run: async () => { if (++calls === 1) throw new Error("title timeout"); return "Folder support"; } });
   const state = { sessions: { a: session("add folders") } };
   t.scan(state);
   while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
   t.scan(state);
+  assert.equal(calls, 1, "no retry before the wait");
+  assert.ok(JSON.parse(fs.readFileSync(file, "utf8")).a.retryAt, "the retry time survives a restart");
+  await new Promise((r) => setTimeout(r, 150));
   while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
-  assert.equal(calls, 1);
-  assert.deepEqual(t.titles(), {});
+  assert.equal(calls, 2);
+  assert.deepEqual(t.titles(), { a: "Folder support" });
   fs.rmSync(dir, { recursive: true, force: true });
 });
