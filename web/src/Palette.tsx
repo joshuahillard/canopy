@@ -225,7 +225,7 @@ export function Palette({
                   </div>
                 ) : r.note ? (
                   <div className="flex items-center gap-2.5">
-                    {r.note.group === 'Cards' ? <KanbanSquare size={14} className="shrink-0 text-text-3" aria-hidden /> : <FileText size={14} className="shrink-0 text-text-3" aria-hidden />}
+                    {r.note.group === 'Cards' || r.note.kanban ? <KanbanSquare size={14} className="shrink-0 text-text-3" aria-hidden /> : <FileText size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[14px] text-text" title={r.note.path}>{r.note.title}</div>
                       <div className="truncate text-[12px] text-text-2">{r.note.snippet || r.note.path}</div>

@@ -278,6 +278,17 @@ test('palette finds a board card and choosing it opens the card drawer', async (
   await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
 });
 
+test('palette shows a Kanban board note by its lists and opens it in Canopy', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('e2e board');
+  const hit = page.getByRole('option', { name: /E2E Board/ });
+  await expect(hit).toContainText('Kanban board: Backlog, Done');
+  await hit.click();
+  await expect(page).toHaveURL(/view=board&board=Canopy%2FBoards%2FE2E%20Board\.md/);
+  await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
+});
+
 test('a card hit still opens the right card after Obsidian adds a card above it', async ({ page }) => {
   await page.goto(base);
   await page.getByRole('button', { name: /^Search/ }).click();

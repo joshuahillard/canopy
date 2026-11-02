@@ -143,3 +143,10 @@ Verified: root npm test 180 pass 0 fail; web unit tests 146 pass 0 fail; tsc cle
 Reviews: Grok 4.7 FAIL 4 (index drift opens the wrong card, search reads every file per query, Cards rows can be cut by the 50-row cap, oklch fallback), Codex (header said gpt-6.1-sol) FAIL 3 (index drift, uncached walk, stale rows selectable during the next search). Fixed: index drift (text match), walk cached by mtime, stale rows filtered to ones that still match. Not fixed: see open items. Not re-reviewed after fixes.
 Open items for the next session: (1) Palette.tsx (shared) caps rows at 50 with notes and cards last, so a query that matches many chats or message hits can push the Cards group out; the lead could reserve vault rows. (2) Group headings in the palette are role=presentation, so a screen reader does not hear "Cards" (shared palette pattern). (3) A Kanban board file also shows in Notes with its raw markdown as the snippet; a board note could open the board in Canopy instead. (4) Light tag color uses CSS relative color syntax (Chromium 119+); older engines fall back to --tag-l 34%, below 4.5:1 for some hues. (5) Lead items still open: 1024 chat list clips the third board list; useShortcuts picks the first binding by keys before scope; undo toast far in Tab order. (6) Feature freeze 04:15: after that, bug fixes and tests only.
 READY 81bd762 Board and vault on the light theme (tag chips 5:1), palette finds Kanban cards and opens the card drawer, e2e/board.spec.mjs 26 tests
+
+### Slice B9 plan (03:40)
+1. Merge canopy-night (lead slice 6c shell) into night-board; clean merge.
+2. A Kanban board in the palette Notes group opens the board in Canopy, with "Kanban board: <list names>" as its snippet instead of raw markdown (B8 open item 3). Before the 04:15 freeze.
+3. Persona complainers (Haiku: Obsidian user, keyboard and screen reader with more turns, principal designer) on board, drawer, palette cards and Settings vault at port 8791, light and dark; fix high ones as bug fixes.
+4. Verify tests, tsc, build, e2e/board.spec.mjs extended, screenshots 1600, 1024, 768.
+5. Grok and Codex review; fix confirmed findings; READY.

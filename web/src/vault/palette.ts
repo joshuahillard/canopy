@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { obsidianUrl, useVault } from './store.ts';
 import { openBoard } from '../board/route';
 
-export type VaultHit = { path: string; title: string; snippet: string; href: string; run?: () => void; group?: 'Cards' };
+export type VaultHit = { path: string; title: string; snippet: string; href: string; run?: () => void; group?: 'Cards'; kanban?: boolean };
 type CardResult = { path: string; board: string; list: string; listIndex: number; cardIndex: number; text: string; title: string };
 
 const WORDS = ['note', 'notes', 'vault', 'obsidian'];
@@ -29,12 +29,16 @@ export function useVaultSearch(query: string, open: boolean): VaultHit[] {
           const r = await fetch(`/api/${api}/search?q=${encodeURIComponent(q)}&limit=20`, { signal: ctl.signal });
           return r.ok ? ((await r.json()) as { results?: T[] }).results ?? [] : [];
         };
-        const [notes, cards] = await Promise.all([get<{ path: string; title: string; snippet: string }>('vault'), get<CardResult>('boards')]);
+        const [notes, cards] = await Promise.all([get<{ path: string; title: string; snippet: string; kanban?: boolean }>('vault'), get<CardResult>('boards')]);
         const cardHits = cards.slice(0, 4).map((x): VaultHit => ({
           path: x.path, title: x.title, snippet: `${x.board} · ${x.list}`, href: '', group: 'Cards',
           run: () => openBoard(x.path, { list: x.listIndex, card: x.cardIndex, text: x.text }),
         }));
-        const noteHits = notes.slice(0, 8 - cardHits.length).map((x) => ({ path: x.path, title: x.title, snippet: x.snippet, href: obsidianUrl(vault, x.path) ?? '' }));
+        // A Kanban board note opens the board in Canopy; other notes open in Obsidian.
+        const noteHits = notes.slice(0, 8 - cardHits.length).map((x): VaultHit => ({
+          path: x.path, title: x.title, snippet: x.snippet, href: obsidianUrl(vault, x.path) ?? '',
+          ...(x.kanban && { kanban: true, run: () => openBoard(x.path) }),
+        }));
         setFound({ q, hits: [...noteHits, ...cardHits] });
       } catch { if (!ctl.signal.aborted) setFound({ q, hits: [] }); }
     }, 150);

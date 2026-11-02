@@ -77,6 +77,12 @@ test("search ranks title over body and skips .obsidian", async () => {
   assert.ok((await call("GET", "/api/vault/search?q=")).body.results.length >= 4);
 });
 
+test("search marks a Kanban board and names its lists instead of raw markdown", async () => {
+  const [hit] = (await call("GET", "/api/vault/search?q=old")).body.results;
+  assert.deepEqual(hit, { ...hit, path: "Boards/Old.md", kanban: true, snippet: "Kanban board: A" });
+  assert.equal((await call("GET", "/api/vault/search?q=deploy%20guide")).body.results[0].kanban, undefined);
+});
+
 test("mentions match key link and session id", async () => {
   assert.deepEqual((await call("GET", "/api/vault/mentions?key=proj%2Fabc")).body.notes.map((n) => n.path), ["Notes/Chat Log.md"]);
   assert.deepEqual((await call("GET", "/api/vault/mentions?key=zzz&id=sess-123")).body.notes.map((n) => n.path), ["Notes/Chat Log.md"]);
