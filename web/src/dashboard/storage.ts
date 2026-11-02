@@ -109,8 +109,16 @@ export function loadSaved(): SavedLayouts {
   try {
     const raw = JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as Partial<SavedLayouts> | null;
     const saved: Record<string, DashboardItem[]> = {};
-    for (const [name, items] of Object.entries(raw?.saved ?? {})) if (!PRESETS[name]) saved[name] = normalize(items);
-    const active = typeof raw?.active === 'string' && (PRESETS[raw.active] || saved[raw.active]) ? raw.active : DEFAULT_PRESET;
+    const renamed: Record<string, string> = {};
+    // A saved layout whose name a newer preset now uses (for example "Everything") keeps its items under "<name> (mine)".
+    for (const [name, items] of Object.entries(raw?.saved ?? {})) {
+      let key = name;
+      for (let i = 2; PRESETS[key] || saved[key]; i++) key = i === 2 ? `${name} (mine)` : `${name} (mine ${i})`;
+      if (key !== name) renamed[name] = key;
+      saved[key] = normalize(items);
+    }
+    const wanted = typeof raw?.active === 'string' ? renamed[raw.active] ?? raw.active : '';
+    const active = PRESETS[wanted] || saved[wanted] ? wanted : DEFAULT_PRESET;
     return { active, saved };
   } catch {
     return { active: DEFAULT_PRESET, saved: {} };

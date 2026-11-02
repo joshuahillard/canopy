@@ -221,8 +221,11 @@ function WeekStrip({ days, now, label }: { days: Record<string, number>; now: nu
   }, [days, now]);
   const max = Math.max(1, ...weeks.map(w => w.n));
   const level = (n: number) => (n === 0 ? 0 : Math.min(4, Math.ceil((n / max) * 4)));
+  const active = weeks.filter(w => w.n > 0).length;
+  const busiest = weeks.reduce((b, w) => (w.n > b.n ? w : b), weeks[0]);
+  const spoken = `${label}: ${active} active week${active === 1 ? '' : 's'}${busiest?.n ? `, busiest the week of ${prettyDay(busiest.start)} with ${busiest.n}` : ''}`;
   return (
-    <svg className="dg-week-strip" role="img" aria-label={label} viewBox={`0 0 ${53 * 12} 12`} preserveAspectRatio="none">
+    <svg className="dg-week-strip" role="img" aria-label={spoken} viewBox={`0 0 ${53 * 12} 12`} preserveAspectRatio="none">
       {weeks.map((w, i) => (
         <rect key={w.start} x={i * 12} y={0} width={10} height={12} rx={2} className={`dg-wk dg-wk-${level(w.n)}`}>
           <title>{`Week of ${prettyDay(w.start)}: ${w.n} commit${w.n === 1 ? '' : 's'}`}</title>
@@ -268,7 +271,11 @@ export function RepoGraphsWidget({ repos, now, tall = false }: { repos: ReposRes
                 <li key={r.path} data-repo-row={r.path}>
                   <div className="dg-strip">
                     <button type="button" className="dg-strip-name" aria-expanded={open} title={`${r.path}. Show the daily calendar.`}
-                      onClick={() => setExpanded(e => { const n = new Set(e); if (n.has(r.path)) n.delete(r.path); else n.add(r.path); return n; })}>
+                      onClick={() => {
+                        // Collapsing also closes that repo's day list, so focus stays on this button.
+                        if (open && picked?.path === r.path) setPicked(null);
+                        setExpanded(e => { const n = new Set(e); if (n.has(r.path)) n.delete(r.path); else n.add(r.path); return n; });
+                      }}>
                       <b>{r.name}</b>
                     </button>
                     <WeekStrip days={r.days} now={now} label={`Commits per week in ${r.name}, past year`} />
