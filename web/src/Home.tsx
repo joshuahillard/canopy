@@ -1,4 +1,4 @@
-import { memo, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
 import { HostActivityChart, type HomeBucket } from './Charts';
@@ -17,6 +17,8 @@ import { dailySeries, inRange, modelRows, RANGE_LABEL, totals, type UsageRange }
 import { Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
+import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidgets';
+import { moreCss } from './dashboard/moreCss';
 import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
@@ -157,6 +159,12 @@ export function Home(props: HomeProps) {
     return mergeLive(state, lives, titles).map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));
   }, [state, lives, titles, activity]);
   const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, 5);
+  // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
+  const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
+  const resolveChat = useCallback((id: string) => {
+    const chat = chatById.get(id);
+    return chat ? { key: chat.key, title: chat.title } : null;
+  }, [chatById]);
   const attention = chats.filter(chat => chat.status === 'waiting' || chat.status === 'stale')
     .sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting') || b.last - a.last);
   const waitingChats = attention.filter(chat => chat.status === 'waiting');
@@ -285,7 +293,7 @@ export function Home(props: HomeProps) {
       case 'liveStrip':
         return wrap(<LiveStripWidget activity={act} now={now} />);
       case 'usageGraph':
-        return wrap(<UsageGraphWidget usage={usage} now={now} />);
+        return wrap(<UsageGraphWidget usage={usage} now={now} resolve={resolveChat} onOpen={onOpen} />);
       case 'repoGraphs':
         return wrap(<RepoGraphsWidget repos={repos} now={now} />);
       case 'costByDay':
@@ -296,6 +304,12 @@ export function Home(props: HomeProps) {
         return wrap(<AgentsWidget usage={usage} now={now} range={rangeOf(id)} />);
       case 'folders':
         return wrap(<FoldersWidget usage={usage} now={now} range={rangeOf(id)} />);
+      case 'month':
+        return wrap(<MonthWidget usage={usage} now={now} budget={budget} />);
+      case 'topChats':
+        return wrap(<TopChatsWidget usage={usage} now={now} range={rangeOf(id)} resolve={resolveChat} onOpen={onOpen} />);
+      case 'hours':
+        return wrap(<HoursWidget usage={usage} now={now} range={rangeOf(id)} />);
       case 'agentTime':
         return wrap(<AgentTimeWidget usage={usage} now={now} range={rangeOf(id)} />);
       default:
@@ -320,7 +334,7 @@ export function Home(props: HomeProps) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <style>{homeCss + dashCss}</style>
+      <style>{homeCss + dashCss + moreCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{dash.announce}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0)} subtitle={date} actions={headerActions} />

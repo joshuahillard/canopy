@@ -103,6 +103,20 @@ export const dashCss = `
 .dg-link:hover { text-decoration: underline; }
 .dg-budget input { width: 96px; height: 26px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-budget input[aria-invalid="true"] { border-color: var(--waiting); }
+.dg-day { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); }
+.dg-day-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
+.dg-day-head b { font-size: 13px; font-weight: 500; color: var(--text); }
+.dg-day-head .dg-link { margin-left: auto; }
+.dg-day-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 10px; }
+.dg-day-cols h3 { margin: 0 0 4px; font-size: 11px; font-weight: 500; color: var(--text-3); }
+.dg-day-row { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 3px 0; border: 0; background: none; font-size: 12px; line-height: 16px; color: var(--text-2); text-align: left; }
+.dg-day-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-day-row b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dg-day-open { cursor: pointer; border-radius: var(--radius-s); padding: 3px 4px; margin: 0 -4px; width: calc(100% + 8px); }
+.dg-day-open:hover { background: var(--hover); color: var(--text); }
+.dg-day-open:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
+@container (max-width: 640px) { .dg-day-cols { grid-template-columns: minmax(0, 1fr); } }
+.dm-month-stats { margin-top: 12px; padding: 0; }
 .dg-summary { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .dg-summary b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-scanning { color: var(--text-3); }

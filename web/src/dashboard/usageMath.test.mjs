@@ -48,3 +48,22 @@ test('streaks count consecutive days', () => {
   assert.deepEqual(streaks(dayValues(days, 'tokens'), now), { longest: 3, current: 3 });
   assert.deepEqual(streaks({ '2026-10-01': 1 }, now), { longest: 1, current: 0 });
 });
+
+test('hour cells, top sessions and month to date', async () => {
+  const { hourCells, sessionRows, monthToDate } = await import('./usageMath.ts');
+  const hours = new Array(24).fill(0); hours[14] = 30;
+  const ds = [
+    day('2026-11-01', { 'claude-opus-5-5': { tokens: 10, cost: 2, msgs: 1 } }, { hours, bySession: { a: { tokens: 10, cost: 2, engine: 'claude', folder: 'x' } } }),
+    day('2026-11-02', { 'claude-opus-5-5': { tokens: 5, cost: 1, msgs: 1 } }, { bySession: { a: { tokens: 5, cost: 1, engine: 'claude', folder: 'x' }, b: { tokens: 50, cost: 0, engine: 'codex', folder: 'y' } } }),
+  ];
+  assert.equal(hourCells(ds)[0][14], 30, 'Nov 1 2026 is a Sunday');
+  const top = sessionRows(ds);
+  assert.deepEqual(top.map(r => [r.id, r.cost, r.lastDay]), [['a', 3, '2026-11-02'], ['b', 0, '2026-11-02']]);
+  const mtd = monthToDate(ds, now);
+  assert.deepEqual(mtd.series, [2, 1]);
+  assert.equal(mtd.spent, 3);
+  assert.equal(mtd.daysInMonth, 30);
+  assert.equal(mtd.dailyAverage, 2 / 30, 'average of the 30 days before today');
+  assert.equal(mtd.projected, 3 + (2 / 30) * 28);
+  assert.equal(mtd.lastMonth, 0);
+});

@@ -5,6 +5,7 @@ import { fmtCost, fmtTokens } from '../components/homeParts';
 import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { ReposResponse, UsageDay, UsageResponse } from './usageTypes';
 import { useRangeSlot } from './rangeSlot';
+import type { ChatResolver } from './MoreWidgets';
 
 const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const prettyDay = (day: string) => {
@@ -39,8 +40,37 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
   );
 }
 
-export function UsageGraphWidget({ usage, now }: { usage: UsageResponse | null; now: number }) {
+function DayDetail({ day, onClose, resolve, onOpen }: { day: UsageDay; onClose: () => void; resolve: ChatResolver; onOpen: (key: string) => void }) {
+  const models = Object.entries(day.byModel).sort((a, b) => b[1].tokens - a[1].tokens);
+  const folders = Object.entries(day.byFolder).sort((a, b) => b[1].tokens - a[1].tokens).slice(0, 4);
+  const chats = Object.entries(day.bySession ?? {}).sort((a, b) => b[1].cost - a[1].cost || b[1].tokens - a[1].tokens).slice(0, 6);
+  const cost = models.reduce((s, [, x]) => s + x.cost, 0), tokens = models.reduce((s, [, x]) => s + x.tokens, 0);
+  const tail = (p: string) => p.split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
+  return (
+    <div className="dg-day" role="region" aria-label={`Usage on ${prettyDay(day.day)}`}>
+      <div className="dg-day-head">
+        <b>{prettyDay(day.day)}</b>
+        <span>{fmtTokens(tokens)} tokens, {fmtCost(cost)}, {fmtMinutes(day.activeMinutes)} of agent time</span>
+        <button type="button" className="dg-link" onClick={onClose}>Close</button>
+      </div>
+      <div className="dg-day-cols">
+        <div><h3>Models</h3>{models.map(([m, x]) => <div key={m} className="dg-day-row"><span>{modelLabel(m)}</span><b>{fmtTokens(x.tokens)}</b><b>{fmtCost(x.cost)}</b></div>)}</div>
+        <div><h3>Folders</h3>{folders.map(([f, x]) => <div key={f} className="dg-day-row" title={f}><span>{tail(f)}</span><b>{fmtTokens(x.tokens)}</b></div>)}</div>
+        <div><h3>Chats</h3>{chats.length ? chats.map(([id, x]) => {
+          const chat = resolve(id);
+          const label = chat?.title ?? `${x.engine === 'codex' ? 'Codex' : 'Claude'} chat in ${tail(x.folder)}`;
+          return chat
+            ? <button key={id} type="button" className="dg-day-row dg-day-open" onClick={() => onOpen(chat.key)} title={`Open ${label}`}><span>{label}</span><b>{fmtCost(x.cost)}</b></button>
+            : <div key={id} className="dg-day-row" title={label}><span>{label}</span><b>{fmtCost(x.cost)}</b></div>;
+        }) : <p className="hm-empty">No chat detail for this day</p>}</div>
+      </div>
+    </div>
+  );
+}
+
+export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: UsageResponse | null; now: number; resolve: ChatResolver; onOpen: (key: string) => void }) {
   const [metric, setMetric] = useState<'tokens' | 'cost'>('tokens');
+  const [picked, setPicked] = useState<string | null>(null);
   const [model, setModel] = useState<string>('');
   const days = useMemo(() => inRange(usage?.days ?? [], 'year', now), [usage, now]);
   const models = useMemo(() => modelRows(days), [days]);
@@ -75,7 +105,8 @@ export function UsageGraphWidget({ usage, now }: { usage: UsageResponse | null; 
       </span>
     }>
       {days.length === 0 ? <Pending usage={usage} /> : (
-        <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, past year`} detail={detail}
+        <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, past year. Press Enter or click a day for detail.`} detail={detail}
+          onSelect={(day) => setPicked(day === picked ? null : day)}
           summary={
             <span className="dg-summary">
               <span><b>{fmt(sum)}</b> {metric === 'cost' ? 'estimated' : 'tokens'} in the past year</span>
@@ -86,6 +117,7 @@ export function UsageGraphWidget({ usage, now }: { usage: UsageResponse | null; 
             </span>
           } />
       )}
+      {picked && byDay.get(picked) && <DayDetail day={byDay.get(picked)!} onClose={() => setPicked(null)} resolve={resolve} onOpen={onOpen} />}
     </Panel>
   );
 }

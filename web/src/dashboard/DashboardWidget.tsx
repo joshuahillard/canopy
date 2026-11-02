@@ -10,7 +10,7 @@ const SIZE_LABEL: Record<WidgetSize, string> = { 1: 'Small', 2: 'Medium', 3: 'La
 const MIN_HEIGHT: Record<WidgetId, number> = {
   agentsWorking: 240, waitingOnYou: 240, costToday: 240, tokensToday: 240,
   stats: 20, activity: 205, recent: 490, today: 300,
-  liveStrip: 20, usageGraph: 200, costByDay: 280, models: 280, agentOutcomes: 240, folders: 240, agentTime: 160, repoGraphs: 120,
+  liveStrip: 20, usageGraph: 200, costByDay: 280, models: 280, agentOutcomes: 240, folders: 240, agentTime: 160, repoGraphs: 120, month: 240, topChats: 240, hours: 240,
 };
 
 const isWidgetId = (id: string): id is WidgetId => (WIDGET_IDS as readonly string[]).includes(id);

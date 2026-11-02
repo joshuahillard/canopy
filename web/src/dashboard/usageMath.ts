@@ -112,3 +112,50 @@ export function streaks(values: Record<string, number>, now: number) {
   const current = prev === today || prev === yesterday ? run : 0;
   return { longest, current };
 }
+
+/** Active minutes by weekday (0 = Sunday) and local hour, from per-day hour arrays. */
+export function hourCells(days: UsageDay[]): number[][] {
+  const cells = Array.from({ length: 7 }, () => new Array<number>(24).fill(0));
+  for (const d of days) {
+    if (!d.hours) continue;
+    const [y, m, dd] = d.day.split('-').map(Number);
+    const row = cells[new Date(y, m - 1, dd).getDay()];
+    d.hours.forEach((v, h) => { row[h] += v; });
+  }
+  return cells;
+}
+
+export function sessionRows(days: UsageDay[], limit = 8) {
+  const by = new Map<string, { id: string; engine: 'claude' | 'codex'; folder: string; tokens: number; cost: number; lastDay: string }>();
+  for (const d of days) for (const [id, x] of Object.entries(d.bySession ?? {})) {
+    const r = by.get(id) ?? { id, engine: x.engine, folder: x.folder, tokens: 0, cost: 0, lastDay: d.day };
+    r.tokens += x.tokens; r.cost += x.cost;
+    if (d.day >= r.lastDay) r.lastDay = d.day;
+    by.set(id, r);
+  }
+  return [...by.values()].sort((a, b) => b.cost - a.cost || b.tokens - a.tokens).slice(0, limit);
+}
+
+/** Calendar month to date: spent, a straight-line projection, and daily cost so far. */
+export function monthToDate(days: UsageDay[], now: number) {
+  const d = new Date(now);
+  const prefix = dayKey(now).slice(0, 8);
+  const daysInMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  const daysElapsed = d.getDate();
+  const byDay = new Map(days.filter(x => x.day.startsWith(prefix)).map(x => [x.day, x]));
+  const series: number[] = [];
+  for (let i = 1; i <= daysElapsed; i++) {
+    const x = byDay.get(`${prefix}${String(i).padStart(2, '0')}`);
+    series.push(x ? Object.values(x.byModel).reduce((s, m) => s + m.cost, 0) : 0);
+  }
+  const spent = series.reduce((a, b) => a + b, 0);
+  // Remaining days at the average of the 30 finished days before today, so one busy day early in the month does not set the pace.
+  const today = dayKey(now);
+  const from = dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 30).getTime());
+  const cost = (x: UsageDay) => Object.values(x.byModel).reduce((s, m) => s + m.cost, 0);
+  const dailyAverage = days.filter(x => x.day >= from && x.day < today).reduce((s, x) => s + cost(x), 0) / 30;
+  const projected = spent + dailyAverage * (daysInMonth - daysElapsed);
+  const lastPrefix = dayKey(new Date(d.getFullYear(), d.getMonth() - 1, 1).getTime()).slice(0, 8);
+  const lastMonth = days.filter(x => x.day.startsWith(lastPrefix)).reduce((s, x) => s + cost(x), 0);
+  return { spent, projected, dailyAverage, lastMonth, daysElapsed, daysInMonth, series };
+}
