@@ -8,19 +8,20 @@ const leaves = [
   { path: 'M21.5 7.5C15.5 7 12 10.5 12 16.5C18 17 21.5 13.5 21.5 7.5Z', viewBox: '12 7 10 10' },
 ];
 
+// Ambient: five small, faint leaves. It should read as weather, not as a scene.
 export function LeafDrift({ busy }: { busy: boolean }) {
   const reduced = useReducedMotion();
   const [motionReduced, setMotionReduced] = useState(reduced);
   const [visible, setVisible] = useState(() => !document.hidden);
-  const [drifters] = useState(() => Array.from({ length: 7 }, (_, i) => ({
+  const [drifters] = useState(() => Array.from({ length: 5 }, (_, i) => ({
     ...leaves[i % leaves.length],
     color: colors[i % colors.length],
-    size: 10 + Math.random() * 12,
-    top: 8 + i * 12 + Math.random() * 5,
-    duration: 9 + Math.random() * 7,
-    delay: i * 0.55 + Math.random() * 0.7,
-    opacity: 0.2 + Math.random() * 0.25,
-    bob: 8 + Math.random() * 12,
+    size: 8 + Math.random() * 8,
+    top: 10 + i * 17 + Math.random() * 6,
+    duration: 14 + Math.random() * 8,
+    delay: i * 1.1 + Math.random() * 0.9,
+    opacity: 0.15 + Math.random() * 0.15,
+    bob: 6 + Math.random() * 8,
     rotation: -55 + Math.random() * 110,
   })));
   useEffect(() => {

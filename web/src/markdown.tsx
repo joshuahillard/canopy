@@ -54,7 +54,7 @@ function CodeBlock({ text, language, streaming }: { text: string; language?: str
     catch { setError(true); }
   };
   return <div className="my-3 overflow-hidden rounded-[var(--radius-s)] border border-border bg-bg">
-    <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-1 text-xs text-text-2">
+    <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-1 text-[12px] text-text-2">
       <span>{language?.split(/\s/)[0] || 'Code'}</span>
       <button type="button" aria-label="Copy code" onClick={() => void copy()} className="flex min-h-8 items-center gap-1 rounded px-2 hover:bg-hover">
         {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{copied ? 'Copied' : 'Copy'}
@@ -112,12 +112,13 @@ export const markdownStyles = `
       }
       .canopy-reply-actions[data-reduced-motion] { transform: none; transition: none; }
       @media (prefers-reduced-motion: reduce) { .canopy-reply-actions { transform: none; transition: none; } }
-      .canopy-markdown { line-height: 1.6; overflow-wrap: anywhere; }
-      .canopy-markdown p { margin: .75em 0; }
+      .canopy-markdown { line-height: var(--leading-body, 1.65); overflow-wrap: anywhere; font-optical-sizing: auto; }
+      .canopy-markdown p { margin: .8em 0; }
       .canopy-markdown > :first-child { margin-top: 0; }
       .canopy-markdown > :last-child { margin-bottom: 0; }
-      .canopy-markdown h1,.canopy-markdown h2,.canopy-markdown h3,.canopy-markdown h4,.canopy-markdown h5,.canopy-markdown h6 { font-weight: 600; line-height: 1.3; margin: 1.5em 0 .5em; }
-      .canopy-markdown h1 { font-size: 1.5em; } .canopy-markdown h2 { font-size: 1.3em; } .canopy-markdown h3 { font-size: 1.15em; }
+      .canopy-markdown h1,.canopy-markdown h2,.canopy-markdown h3,.canopy-markdown h4,.canopy-markdown h5,.canopy-markdown h6 { font-weight: var(--weight-heading, 500); line-height: 1.3; letter-spacing: -0.01em; margin: 1.6em 0 .5em; }
+      .canopy-markdown h1 { font-size: 1.35em; } .canopy-markdown h2 { font-size: 1.2em; } .canopy-markdown h3 { font-size: 1.08em; }
+      .canopy-markdown strong { font-weight: 500; color: #ededef; }
       .canopy-markdown ul,.canopy-markdown ol { list-style-position: outside; padding-left: 1.25em; margin: .75em 0; }
       .canopy-markdown ul { list-style: disc; } .canopy-markdown ol { list-style: decimal; }
       .canopy-markdown li { padding-left: .125em; margin: .25em 0; }
@@ -127,7 +128,8 @@ export const markdownStyles = `
       .canopy-markdown li > ul,.canopy-markdown li > ol { padding-left: 1.25em; margin: .25em 0; }
       .canopy-markdown li input { margin-right: var(--space-2); }
       .canopy-markdown a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
-      .canopy-markdown code,.canopy-markdown pre { font-family: ui-monospace, monospace; font-size: .9em; }
+      .canopy-markdown code,.canopy-markdown pre { font-family: ui-monospace, monospace; font-size: .88em; }
+      .canopy-markdown pre { line-height: 1.55; }
       .canopy-markdown :not(pre) > code { background: var(--raised); border-radius: var(--radius-s); padding: 2px var(--space-1); }
       .canopy-markdown pre { margin: 0; white-space: pre; overflow-wrap: normal; }
       .canopy-markdown pre code { font-size: inherit; background: none; border: 0; border-radius: 0; padding: 0; }

@@ -1,9 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowDown, Bot, ChevronRight, FileText, Leaf, Network, Pencil, Search, Send, Square, Terminal, Wrench, X } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
-import { breathe, leafEase, leafIn, leafSpring } from './ui/motion';
+import { breathe, edgeDraw, leafEase, leafSpring } from './ui/motion';
 import { liveIdFromKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
 import { COMMAND_EVENT } from './useShortcuts';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
@@ -130,9 +130,33 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
   return rows;
 }
 
+// Turns rise into place: a short lift and fade, settling on the leaf spring.
+const rise: Variants = {
+  hidden: { opacity: 0, y: 10, scale: 0.992 },
+  shown: { opacity: 1, y: 0, scale: 1, transition: { ...leafSpring, opacity: { duration: 0.4, ease: leafEase } } },
+};
+
 function Settle({ children, className }: { children: ReactNode; className?: string }) {
   const reduced = useReducedMotion();
-  return <motion.div variants={leafIn} initial={reduced ? false : 'hidden'} animate={reduced ? { opacity: 1, y: 0, rotate: 0, scale: 1, transition: { duration: 0 } } : 'shown'} className={className}>{children}</motion.div>;
+  return <motion.div variants={rise} initial={reduced ? false : 'hidden'} animate={reduced ? { opacity: 1, y: 0, scale: 1, transition: { duration: 0 } } : 'shown'} className={className}>{children}</motion.div>;
+}
+
+// While a reply streams, its box follows the text height smoothly instead of jumping per chunk.
+function Grow({ streaming, children }: { streaming: boolean; children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const inner = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const element = inner.current;
+    if (!streaming || reduced || !element) { setHeight(null); return; }
+    const observer = new ResizeObserver(() => setHeight(element.offsetHeight));
+    observer.observe(element);
+    setHeight(element.offsetHeight);
+    return () => observer.disconnect();
+  }, [streaming, reduced]);
+  return <motion.div animate={{ height: height ?? 'auto' }} transition={{ duration: 0.3, ease: leafEase }} className={height === null ? undefined : 'overflow-hidden'}>
+    <div ref={inner}>{children}</div>
+  </motion.div>;
 }
 
 function WorkingIndicator() {
@@ -162,56 +186,73 @@ function Disclosure({ label, children, className, anchor = false }: { label: Rea
   </div>;
 }
 
-function VineNode({ icon: Icon, running = false, failed = false }: { icon: typeof Wrench; running?: boolean; failed?: boolean }) {
+// The vine: a soft green-teal stem beside the run, a 10 px node per step, a leaf unfurling from each node.
+const STEM = 'color-mix(in srgb, var(--done) 62%, var(--stream))';
+const STEM_X = 8;
+const LEAF = { path: 'M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z', viewBox: '2 7 10 10' };
+
+function VineNode({ index, running = false, failed = false }: { index: number; running?: boolean; failed?: boolean }) {
   const reduced = useReducedMotion();
-  return <span aria-hidden data-vine-node className="pointer-events-none absolute -left-[18px] top-1/2 flex h-[14px] w-[14px] -translate-y-1/2 items-center justify-center"
-    style={{ borderRadius: '3px 9px 3px 9px', background: running ? 'var(--surface)' : failed ? 'var(--stale)' : 'color-mix(in srgb, var(--done) 70%, var(--accent-text))', color: 'var(--bg)' }}>
-    {running ? <CanopyMark size={16} blooming={!reduced} /> : <Icon size={9} strokeWidth={2.25} />}
+  const left = index % 2 === 0;
+  const sway = running && !reduced;
+  return <span aria-hidden data-vine-node className="pointer-events-none absolute -left-[17px] top-1/2 h-[10px] w-[10px] -translate-y-1/2">
+    {running
+      ? <CanopyMark size={14} blooming={!reduced} className="absolute -left-[2px] -top-[2px]" />
+      : <motion.span className="absolute inset-0 rounded-full" style={{ background: failed ? 'var(--stale)' : STEM, opacity: failed ? 0.9 : 0.8 }}
+          initial={reduced ? false : { scale: 0 }} animate={{ scale: 1 }} transition={reduced ? { duration: 0 } : { ...leafSpring, delay: 0.12 }} />}
+    <motion.svg data-vine-leaf width={9} height={9} viewBox={LEAF.viewBox} focusable="false" className="absolute bottom-[4px]"
+      style={{ [left ? 'right' : 'left']: 4, originX: left ? 1 : 0, originY: 1, scaleX: left ? 1 : -1, color: STEM }}
+      initial={reduced ? false : { scale: 0, rotate: left ? -40 : 40 }}
+      animate={{ scale: 1, rotate: sway ? (left ? [-7, 5, -7] : [7, -5, 7]) : 0 }}
+      transition={reduced ? { duration: 0 } : sway
+        ? { scale: { ...leafSpring, delay: 0.2 }, rotate: { duration: 3.2, ease: 'easeInOut', repeat: Infinity } }
+        : { ...leafSpring, delay: 0.2 + Math.min(index, 6) * 0.07 }}>
+      <path d={LEAF.path} fill="currentColor" opacity={0.75} />
+    </motion.svg>
   </span>;
 }
 
-function ToolSteps({ steps, busy }: { steps: Step[]; busy: boolean }) {
-  const reduced = useReducedMotion();
+function ToolSteps({ steps, busy, index }: { steps: Step[]; busy: boolean; index: number }) {
   const label = groupLabel(steps);
   const failed = steps.filter((s) => s.isError).length;
   const running = busy && steps.some(s => s.output === null);
   const noun = stepLabel(steps[0]).noun;
   const Icon = noun === 'command' ? Terminal : noun === 'file' ? FileText : noun === 'search' ? Search : noun === 'message' ? Bot : Wrench;
   return <Disclosure anchor label={<>
-    <VineNode icon={Icon} running={running} failed={failed > 0} />
+    <VineNode index={index} running={running} failed={failed > 0} />
+    <Icon size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" />
     <span className="min-w-0 flex-1 break-words">{label}</span>
     {failed > 0 && <span className="shrink-0 text-stale">{failed} failed</span>}
     {running && <span className="inline-flex shrink-0 items-center gap-1.5"><WorkingIndicator /><span className="sr-only sm:not-sr-only">Working</span></span>}
   </>}>
-    <div className="-ml-[20px] max-h-80 overflow-auto pb-2 pl-[20px] text-[12px] text-text-2">
-      {steps.map((step, i) => <div key={i} className="relative pl-[16px]">
-        {i < 3 && <motion.svg aria-hidden focusable="false" data-vine-bud width={7} height={7} viewBox="2 7 10 10" className="pointer-events-none absolute -left-[11px] top-[14px] text-done"
-          initial={reduced ? false : { scale: 0, rotate: -35 }} animate={{ scale: 1, rotate: i % 2 ? 35 : -35 }} transition={reduced ? { duration: 0 } : { ...leafSpring, delay: i * 0.06 }} style={{ originX: 0, originY: 1 }}>
-          <path d="M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z" fill="currentColor" />
-        </motion.svg>}
+    <div className="-ml-[20px] max-h-80 overflow-auto pb-2 pl-[20px] text-[var(--text-meta)] text-text-2">
+      {steps.map((step, i) => <div key={i} className="relative pl-[18px]">
         <Disclosure className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
           label={<span className="min-w-0 break-words">{stepLabel(step).label}{step.isError ? ' · Failed' : ''}</span>}>
-          <pre className={`whitespace-pre-wrap break-words pb-3 text-[12px] [font-family:ui-monospace,monospace] ${step.isError ? 'text-stale' : ''}`}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
+          <pre className={`whitespace-pre-wrap break-words pb-3 text-[var(--text-meta)] leading-[1.55] [font-family:ui-monospace,monospace] ${step.isError ? 'text-stale' : ''}`}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
         </Disclosure>
       </div>)}
     </div>
   </Disclosure>;
 }
 
-function DispatchLine({ row }: { row: Extract<Row, { kind: 'dispatch' }> }) {
+function DispatchLine({ row, index }: { row: Extract<Row, { kind: 'dispatch' }>; index: number }) {
   const highlight = (agentId: string | null) => window.dispatchEvent(new CustomEvent('canopy:highlight', { detail: { agentId } }));
   return <button type="button" data-rail-anchor className="relative flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text" title={`Sent ${row.agentType}: ${row.reason}`}
       onMouseEnter={() => highlight(row.agentId ?? null)} onMouseLeave={() => highlight(null)} onFocus={() => highlight(row.agentId ?? null)} onBlur={() => highlight(null)} onClick={() => highlight(row.agentId ?? null)}>
-      <VineNode icon={Bot} /><span className="min-w-0 break-words">Sent {row.agentType}: {row.reason}</span>
+      <VineNode index={index} /><Bot size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" /><span className="min-w-0 break-words">Sent {row.agentType}: {row.reason}</span>
     </button>;
 }
 
 type ToolRow = Extract<Row, { kind: 'tools' | 'dispatch' }>;
 
 function ToolRun({ rows, busy }: { rows: ToolRow[]; busy: boolean }) {
+  const reduced = useReducedMotion();
   const container = useRef<HTMLDivElement>(null);
   const rail = useRef<SVGSVGElement>(null);
   const vine = useRef<SVGPathElement>(null);
+  const drawn = useRef(0);
+  const progress = useMotionValue(reduced ? 1 : 0);
   useLayoutEffect(() => {
     const element = container.current!;
     const measure = () => {
@@ -223,27 +264,34 @@ function ToolRun({ rows, busy }: { rows: ToolRow[]; busy: boolean }) {
         const box = anchor.getBoundingClientRect();
         return (box.top - bounds.top + box.height / 2) / scale;
       });
-      const top = centers[0] - 9;
-      const height = Math.max(18, element.offsetHeight - 8 - top);
+      const top = centers[0] - 10;
+      const height = Math.max(20, element.offsetHeight - 6 - top);
       rail.current.style.top = `${top}px`;
       rail.current.style.height = `${height}px`;
-      vine.current?.setAttribute('d', `M9 0 ${centers.map((center, i) => {
+      // A hand-drawn stem: it leans a little toward each leaf and straightens between nodes.
+      vine.current?.setAttribute('d', `M${STEM_X} 0 ${centers.map((center, i) => {
         const y = center - top;
-        return `L9 ${y - 7} Q${i % 2 ? 14 : 4} ${y} 9 ${y + 7}`;
-      }).join(' ')} L9 ${height}`);
+        const lean = STEM_X + (i % 2 ? 1.6 : -1.6);
+        return `C${lean} ${y - 10} ${lean} ${y - 4} ${STEM_X} ${y} C${lean} ${y + 4} ${lean} ${y + 10} ${STEM_X} ${y + 14}`;
+      }).join(' ')} L${STEM_X} ${height}`);
+      // Draw only the new growth: continue from where the stem already reached.
+      if (reduced) progress.set(1);
+      else if (height > drawn.current + 2) animate(progress, [Math.min(drawn.current / height, 1), 1], { ...edgeDraw, duration: drawn.current ? 0.55 : 0.8 });
+      else progress.set(1);
+      drawn.current = height;
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     element.querySelectorAll<HTMLElement>('[data-rail-anchor]').forEach(anchor => observer.observe(anchor));
     return () => observer.disconnect();
-  }, [rows]);
-  return <Settle className="my-3">
-    <div ref={container} className="relative ml-[20px] text-[12.5px] leading-[1.5] text-text-2">
+  }, [rows, reduced, progress]);
+  return <Settle className="my-4">
+    <div ref={container} className="relative ml-[20px] text-[var(--text-tool)] leading-[1.5] text-text-2">
       <svg ref={rail} aria-hidden focusable="false" data-tool-rail width={20} className="pointer-events-none absolute -left-[20px] overflow-visible">
-        <path ref={vine} fill="none" stroke="color-mix(in srgb, var(--done) 60%, var(--accent-text))" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" opacity={0.6} />
+        <motion.path ref={vine} fill="none" stroke={STEM} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" opacity={0.5} style={{ pathLength: progress }} />
       </svg>
-      {rows.map(row => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} /> : <DispatchLine key={row.key} row={row} />)}
+      {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} />)}
     </div>
   </Settle>;
 }
@@ -358,11 +406,11 @@ function Header({ title, host, elapsed, tokens, cost, estimated, liveId, onOpenT
       {editing ? <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
         <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
-      </form> : <h1 className="min-w-0 flex-1 truncate text-lg font-semibold text-text">{savedTitle}</h1>}
+      </form> : <h1 className="min-w-0 flex-1 truncate text-[17px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
       {liveId && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-text-2" aria-label="Chat totals">
+    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: host === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)' }} />{host}</span>
       <span>{duration(elapsed)}</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
       <span title={cost === null ? undefined : estimated ? 'Estimated from token usage' : 'Reported cost'}>{cost === null ? 'Cost unavailable' : `${estimated ? '~' : ''}$${cost.toFixed(2)}`}</span>
@@ -451,23 +499,23 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     <div className="relative isolate min-h-0 flex-1">
       <LeafDrift busy={!!busy && active} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto px-6 pb-5">
-      <div className="mx-auto max-w-[72ch] text-[14px] leading-[1.6]">
+      <div className="mx-auto max-w-[68ch] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
         {!rows.length && <p className="py-8 text-[13px] text-text-2">{handle.connected || !liveId ? 'No messages yet.' : 'Connecting to this chat…'}</p>}
         {blocks.map((row) => {
           if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.mine) previousUser = row.text;
           const retryText = previousUser;
-          return <Settle key={row.key} className={`group/reply relative ${row.mine && row !== rows[0] ? 'mt-8 mb-5' : 'my-5'}`}>
-            <div aria-live={row.mine ? undefined : 'off'} className={row.mine ? '-ml-3 w-fit max-w-[calc(100%+0.75rem)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-3 py-2 text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
+          return <Settle key={row.key} className={`group/reply relative ${row.mine && row !== rows[0] ? 'mt-10 mb-6' : 'my-6'}`}>
+            <div aria-live={row.mine ? undefined : 'off'} className={row.mine ? '-ml-[14px] w-fit max-w-[calc(100%+14px)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
               <span className="sr-only">{row.mine ? 'You: ' : 'Assistant: '}</span>
-              {row.mine ? row.text : <Markdown text={row.text} streaming={row.streaming} />}
+              {row.mine ? row.text : <Grow streaming={!!row.streaming}><Markdown text={row.text} streaming={row.streaming} /></Grow>}
             </div>
             {!row.mine && !row.streaming && <ChatActions text={row.text} onQuote={liveId ? quote : undefined}
               onRetry={liveId && retryText !== undefined ? () => handle.send(retryText) : undefined} onOpenTree={onOpenTree} />}
           </Settle>;
         })}
-        {busy && <div role="status" className="my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-xs text-text-2">
+        {busy && <div role="status" className="my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
           {!handle.pending && <WorkingIndicator />}{handle.pending ? 'Waiting on you' : 'Working…'}
         </div>}
       </div>
