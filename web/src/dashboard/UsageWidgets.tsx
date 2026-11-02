@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BlockGraph } from './BlockGraph';
 import { AgentOutcomes, CostByDayChart, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline } from './UsageCharts';
 import { fmtCost, fmtTokens } from '../components/homeParts';
-import { agentRows, changeText, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, previousRange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
+import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { RepoGraph, ReposResponse, UsageDay, UsageResponse } from './usageTypes';
 import { useRangeSlot } from './rangeSlot';
 import type { ChatResolver } from './MoreWidgets';
@@ -323,7 +323,7 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
     <div className="hm-tile" role="group" aria-label={`Agent working time, ${RANGE_LABEL[range]}: ${fmtMinutes(t.activeMinutes)}`}>
       <div className="dg-tile-head"><p className="hm-label">Agent working time, {RANGE_LABEL[range].toLowerCase()}</p>{slot}</div>
       <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
-      <p className="hm-context">{(range !== 'today' && usage ? changeText(t.activeMinutes, totals(previousRange(usage.days, range, now)).activeMinutes, range) : null) ?? RANGE_LABEL[range]}{days.length > 1 ? `, about ${fmtMinutes(perDay)} per active day` : ''}</p>
+      <p className="hm-context">{(usage ? periodChange(usage.days, range, now, 'activeMinutes') : null) ?? RANGE_LABEL[range]}{days.length > 1 ? `, about ${fmtMinutes(perDay)} per active day` : ''}</p>
       {range === 'year' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} format={fmtMinutes} label="Agent minutes per day" compact />}
       {range !== 'today' && range !== 'year' && <Sparkline values={series} label={`Agent minutes per day, ${RANGE_LABEL[range]}`} height={44} />}
       <p className="hm-context dg-basis">Minutes in which an agent wrote a message, summed across chats. A rough measure of the time agents worked for you.</p>

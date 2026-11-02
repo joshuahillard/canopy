@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { WIDGET_LABELS, WIDGET_RANGES, type DashboardItem, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
-import { DEFAULT_PRESET, PRESETS, defaultLayout, loadLayout, loadSaved, saveLayout, storeSaved, type SavedLayouts } from './storage';
+import { DEFAULT_PRESET, PRESETS, normalize, defaultLayout, loadLayout, loadSaved, saveLayout, storeSaved, type SavedLayouts } from './storage';
 
 const RANGE_ORDER: TileTimeRange[] = ['today', 'days7', 'days30', 'days90', 'year'];
 const nearestRange = (id: WidgetId, range: TileTimeRange): TileTimeRange => {
@@ -55,6 +55,24 @@ export function useDashboardLayout() {
     setAnnounce(`Saved layout ${name}`);
     return true;
   }, [items]);
+
+  /** The current layout as text a teammate can paste. */
+  const exportLayout = useCallback(() => JSON.stringify({ canopyLayout: 1, name: layouts.active, items }), [items, layouts.active]);
+
+  /** Saves a pasted layout under a free name and switches to it. Returns an error message or null. */
+  const importLayout = useCallback((text: string): string | null => {
+    let raw: { canopyLayout?: unknown; name?: unknown; items?: unknown };
+    try { raw = JSON.parse(text); } catch { return 'That is not a Canopy layout.'; }
+    if (raw?.canopyLayout !== 1 || !Array.isArray(raw.items)) return 'That is not a Canopy layout.';
+    const next = normalize(raw.items);
+    const base = (typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Imported').slice(0, 34);
+    let name = PRESETS[base] || layouts.saved[base] ? `${base} (shared)` : base;
+    for (let i = 2; PRESETS[name] || layouts.saved[name]; i++) name = `${base} (shared ${i})`;
+    setLayouts((l) => ({ active: name, saved: { ...l.saved, [name]: next } }));
+    setItems(next);
+    setAnnounce(`Added layout ${name}`);
+    return null;
+  }, [layouts.saved]);
 
   const remove = useCallback((name: string) => {
     if (!layouts.saved[name]) return;
@@ -162,5 +180,7 @@ export function useDashboardLayout() {
     applyLayout,
     saveAs,
     removeLayout: remove,
+    exportLayout,
+    importLayout,
   };
 }

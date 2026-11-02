@@ -80,13 +80,12 @@ test('tool rows, cache totals and CSV', async () => {
   assert.ok(usageCsv([day('2026-11-01', { '=cmd,"x"': { tokens: 1, cost: 0, msgs: 1 } })]).includes('2026-11-01,"\'=cmd,""x""",1,'));
 });
 
-test('previous range and change text', async () => {
-  const { previousRange, changeText } = await import('./usageMath.ts');
-  assert.deepEqual(previousRange(days, 'today', now).map(d => d.day), ['2026-11-01']);
-  assert.deepEqual(previousRange(days, 'days7', now).map(d => d.day), []);
-  assert.deepEqual(previousRange(days, 'days30', now).map(d => d.day), ['2026-10-01']);
-  assert.equal(changeText(150, 100, 'days30'), 'Up 50% from the previous 30 days');
-  assert.equal(changeText(50, 100, 'today'), 'Down 50% from yesterday');
-  assert.equal(changeText(5, 0, 'days7'), null);
-  assert.equal(changeText(2, 2, 'year'), 'Same as the previous year');
+test('period change compares full days only', async () => {
+  const { periodChange } = await import('./usageMath.ts');
+  // now is Nov 2: the last 1 full day is Nov 1 (10 tokens), the day before is Oct 31 (80 tokens).
+  assert.equal(periodChange(days, 'today', now, 'tokens'), null);
+  assert.equal(periodChange(days, 'year', now, 'tokens'), null);
+  assert.equal(periodChange(days, 'days7', now, 'tokens'), null, 'no baseline in Oct 19 to 25');
+  // 30 full days: Oct 3 to Nov 1 = 80 + 10 = 90; the 30 before: Sep 3 to Oct 2 includes Oct 1 = 100.
+  assert.equal(periodChange(days, 'days30', now, 'tokens'), 'Last 30 full days down 10% on the 30 before');
 });

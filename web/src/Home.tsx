@@ -13,7 +13,7 @@ import { useDashboardLayout } from './dashboard/useDashboardLayout';
 import { WIDGET_RANGES, type HomeRangeMetrics, type WidgetId } from './dashboard/types';
 import { dashCss } from './dashboard/dashCss';
 import { useBudget, useRepos, useUsage } from './dashboard/useUsage';
-import { changeText, dailySeries, inRange, modelRows, previousRange, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
+import { dailySeries, inRange, modelRows, periodChange, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
 import { Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
@@ -199,7 +199,7 @@ export function Home(props: HomeProps) {
   const overBudget = budget != null && todayCost != null && todayCost > budget;
   /** "Up 12% from the previous 30 days" for a range, against the same-length period before it. */
   const change = (r: UsageRange, metric: 'cost' | 'tokens', current: number | null) =>
-    r !== 'today' && usage && current != null ? changeText(current, totals(previousRange(usage.days, r, now))[metric], r) : null;
+    usage && current != null ? periodChange(usage.days, r, now, metric) : null;
 
   const renderWidget = (id: WidgetId, index: number) => {
     const item = dash.items.find((i) => i.id === id)!;
@@ -338,7 +338,7 @@ export function Home(props: HomeProps) {
   };
 
   const picker = <LayoutPicker names={dash.layoutNames} active={dash.activeLayout} custom={dash.isCustom} editing={dash.editing}
-    onPick={dash.applyLayout} onSaveAs={dash.saveAs} onDelete={dash.removeLayout} />;
+    onPick={dash.applyLayout} onSaveAs={dash.saveAs} onDelete={dash.removeLayout} onExport={dash.exportLayout} onImport={dash.importLayout} />;
   const rangePicker = (
     <label className="dg-layout">
       <span className="dg-layout-label">Range</span>

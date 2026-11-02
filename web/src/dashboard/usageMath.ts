@@ -192,19 +192,23 @@ export function usageCsv(days: UsageDay[]): string {
   return rows.join('\n') + '\n';
 }
 
-/** The same-length period just before the range: the 30 days before the last 30, and so on. Today compares with yesterday. */
-export function previousRange(days: UsageDay[], range: UsageRange, now: number): UsageDay[] {
-  const n = RANGE_DAYS[range];
+/** Days in [today - from, today - to], counted back from today (0 = today). */
+function daysBack(days: UsageDay[], now: number, from: number, to: number): UsageDay[] {
   const d = new Date(now);
-  const to = dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n).getTime());
-  const from = dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 2 * n + 1).getTime());
-  return days.filter(x => x.day >= from && x.day <= to);
+  const key = (n: number) => dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n).getTime());
+  return days.filter(x => x.day >= key(from) && x.day <= key(to));
 }
 
-/** "up 12% from the previous 30 days", or null when there is nothing to compare. */
-export function changeText(current: number, previous: number, range: UsageRange): string | null {
+/**
+ * Compares the last n full days with the n days before them, so a day still in progress never reads as a drop.
+ * "Last 7 full days up 12% on the 7 before", or null for today, the year (history keeps one year only) or no baseline.
+ */
+export function periodChange(days: UsageDay[], range: UsageRange, now: number, metric: 'cost' | 'tokens' | 'activeMinutes'): string | null {
+  if (range === 'today' || range === 'year') return null;
+  const n = RANGE_DAYS[range];
+  const current = totals(daysBack(days, now, n, 1))[metric];
+  const previous = totals(daysBack(days, now, 2 * n, n + 1))[metric];
   if (!(previous > 0)) return null;
   const pct = Math.round(((current - previous) / previous) * 100);
-  const span = range === 'today' ? 'yesterday' : `the previous ${RANGE_LABEL[range].replace('1 year', 'year')}`;
-  return pct === 0 ? `Same as ${span}` : `${pct > 0 ? 'Up' : 'Down'} ${Math.abs(pct)}% from ${span}`;
+  return `Last ${n} full days ${pct === 0 ? 'same as' : `${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on`} the ${n} before`;
 }
