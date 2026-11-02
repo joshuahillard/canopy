@@ -12,6 +12,11 @@ export const WIDGET_IDS = [
   'agentOutcomes',
   'folders',
   'agentTime',
+  'month',
+  'topChats',
+  'hours',
+  'tools',
+  'cache',
   'repoGraphs',
   'stats',
   'activity',
@@ -45,6 +50,11 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   agentOutcomes: 'Agent results',
   folders: 'Busiest folders',
   agentTime: 'Agent working time',
+  month: 'This month',
+  topChats: 'Most expensive chats',
+  hours: 'When agents work',
+  tools: 'Tools agents use',
+  cache: 'Prompt cache savings',
   repoGraphs: 'Commits per repo',
   stats: 'Chats finished and first reply',
   activity: 'Activity, last 2 hours',
@@ -64,6 +74,11 @@ export const DEFAULT_SIZE: Record<WidgetId, WidgetSize> = {
   agentOutcomes: 2,
   folders: 2,
   agentTime: 1,
+  month: 2,
+  topChats: 2,
+  hours: 2,
+  tools: 2,
+  cache: 2,
   repoGraphs: 3,
   stats: 3,
   activity: 3,
@@ -80,6 +95,10 @@ export const WIDGET_RANGES: Partial<Record<WidgetId, TileTimeRange[]>> = {
   agentOutcomes: ['today', 'days7', 'days30', 'days90', 'year'],
   folders: ['today', 'days7', 'days30', 'days90', 'year'],
   agentTime: ['today', 'days7', 'days30', 'days90', 'year'],
+  topChats: ['today', 'days7', 'days30', 'days90', 'year'],
+  hours: ['days7', 'days30', 'days90', 'year'],
+  tools: ['today', 'days7', 'days30', 'days90', 'year'],
+  cache: ['today', 'days7', 'days30', 'days90', 'year'],
 };
 
 export const DEFAULT_RANGE: Partial<Record<WidgetId, TileTimeRange>> = {
@@ -88,6 +107,10 @@ export const DEFAULT_RANGE: Partial<Record<WidgetId, TileTimeRange>> = {
   agentOutcomes: 'days30',
   folders: 'days30',
   agentTime: 'days7',
+  topChats: 'days7',
+  hours: 'days30',
+  tools: 'days7',
+  cache: 'days30',
 };
 
 export type Days7Metric = number | { total: number; byModel?: Record<string, number> };

@@ -1,5 +1,5 @@
 # Registers the "Agent Watch Watch" scheduled task (live-reload watcher for web\). Idempotent.
-# Run on MAIN-PC: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-watch.ps1
+# Run on the machine that hosts Canopy: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-watch.ps1
 $ErrorActionPreference = 'Stop'
 $taskName = 'Agent Watch Watch'
 $repo     = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

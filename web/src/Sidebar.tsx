@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Archive, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -16,8 +16,11 @@ import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
+import { openHealth, useHealthRoute } from './healthRoute';
+import { hostColor, hostLabel, hostNames, useMachines } from './machines';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
+import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -99,10 +102,6 @@ function ModelLogo({ model }: { model: string | null }) {
 }
 
 interface Project { id: string; name: string; host?: string; match?: string }
-const DEFAULT_PROJECTS: Project[] = [
-  { id: 'MAIN-PC', name: 'Main-PC', host: 'MAIN-PC' },
-  { id: 'STREAM-PC', name: 'Stream-PC', host: 'STREAM-PC' },
-];
 const PROJECTS_KEY = 'canopy.projects';
 const FOLDERS_KEY = 'canopy.folders';
 const ARCHIVED_KEY = 'canopy.archived';
@@ -113,16 +112,13 @@ const readJson = <T,>(key: string, fallback: T): T => {
 };
 const FILTER_KEY = 'canopy.filter';
 const loadProjects = (): Project[] => {
-  try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return DEFAULT_PROJECTS; }
+  try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
 };
 const inProject = (r: Row, p: Project) =>
   p.host ? r.host === p.host : `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
 
 const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
-const hostColor = (h: string) => (h === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)');
-
-const hostDisplayName = (h: string) => (h === 'STREAM-PC' ? 'Stream-PC' : h === 'MAIN-PC' ? 'Main-PC' : h);
 
 const statusColor = (status: SessionStatus) => {
   if (status === 'working') return 'var(--working)';
@@ -341,15 +337,16 @@ export function Sidebar(p: {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
   const marks = useChatMarks();
+  const seen = useSeen();
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
     for (const live of lives) {
       const from = liveKey(live.id);
-      if (!marks[from] || !live.claudeSessionId) continue;
+      if ((!marks[from] && seen.at[from] === undefined) || !live.claudeSessionId) continue;
       const hookKey = Object.values(p.state.sessions).find((s) => s.host === live.host && s.session_id === live.claudeSessionId)?.key;
-      if (hookKey) moveMark(from, hookKey);
+      if (hookKey) { moveMark(from, hookKey); moveSeen(from, hookKey); }
     }
-  }, [lives, p.state.sessions, marks]);
+  }, [lives, p.state.sessions, marks, seen]);
   const [draft, setDraft] = useState('');
   const [folders, setFolders] = useState<ChatFolder[]>(() => readJson(FOLDERS_KEY, []));
   const [folderOf, setFolderOf] = useState<Record<string, string>>(() => readJson(FOLDER_OF_KEY, {}));
@@ -375,6 +372,11 @@ export function Sidebar(p: {
     .filter((r) => !deletedKeys[r.key] && (!r.empty || r.status === 'working' || r.status === 'waiting'))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys]);
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
+  useEffect(() => {
+    const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));
+    window.addEventListener(MARK_ALL_EVENT, markAll);
+    return () => window.removeEventListener(MARK_ALL_EVENT, markAll);
+  }, [all]);
   const archived = useMemo(() => all.filter((r) => r.archived), [all]);
   const setArchived = (r: Row, on: boolean) => {
     setArchivedKeys((m) => {
@@ -386,7 +388,11 @@ export function Sidebar(p: {
   };
   const working = rows.filter((r) => isWorking(rowWorker(r)));
   const waiting = rows.filter((r) => r.status === 'waiting');
-  const project = projects.find((x) => x.id === filter);
+  useMachines();
+  // Machine entries come from the config; a stored entry for the same host keeps its custom name.
+  const machineProjects = hostNames().map((h) => projects.find((x) => x.host === h) ?? { id: h, name: hostLabel(h), host: h });
+  const customProjects = projects.filter((x) => !x.host);
+  const project = [...machineProjects, ...customProjects].find((x) => x.id === filter);
   const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : markFilter(filter, rows, marks) ?? rows;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -396,13 +402,12 @@ export function Sidebar(p: {
   }, [scoped, query, marks]);
   const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
 
-  const machineProjects = projects.filter((x) => x.host);
-  const customProjects = projects.filter((x) => !x.host);
-  const machinesLegend = 'Main-PC (violet) and Stream-PC (teal) host dots on chat tiles.';
+  const machinesLegend = `Host dots on chat tiles: ${hostNames().map(hostLabel).join(', ')}.`;
 
   const rowVariants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
   const navCompact = !!p.navRail;
   const boardOpen = useBoardRoute().open; // board lane
+  const healthOpen = useHealthRoute() && !boardOpen;
 
   const closeMenu = (refocus = true) => {
     const key = menuKey;
@@ -442,7 +447,7 @@ export function Sidebar(p: {
         setProjects((ps) => [...ps, { id, name, match: name }]);
         setFilter(id);
       } else if (renamingProject) {
-        setProjects((ps) => ps.map((x) => (x.id === renamingProject ? { ...x, name } : x)));
+        setProjects((ps) => ps.some((x) => x.id === renamingProject) ? ps.map((x) => (x.id === renamingProject ? { ...x, name } : x)) : [...ps, { id: renamingProject, name, host: renamingProject }]);
       }
     }
     setAdding(false);
@@ -504,6 +509,7 @@ export function Sidebar(p: {
   const tile = (r: Row) => {
     const active = r.key === p.activeKey && !p.home;
     const isWorkingRow = isWorking(rowWorker(r));
+    const unread = !active && isUnread(seen, r.key, r.last, r.status);
     const showHost = filter === 'all';
     const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
     return (
@@ -561,12 +567,14 @@ export function Sidebar(p: {
                 )}
               </span>
             </span>
-            <span className={`line-clamp-2 text-[13.5px] font-medium leading-snug ${active || isWorkingRow ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
+            <span className={`line-clamp-2 text-[13.5px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread ? 'text-text' : 'text-text-2'}`}>
+              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{r.title}
+            </span>
             <MarkBadges chatKey={r.key} />
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
               <span className="truncate">{pathLabel}</span>
-              {showHost && <span className="shrink-0 text-text-3">{hostDisplayName(r.host)}</span>}
+              {showHost && <span className="shrink-0 text-text-3">{hostLabel(r.host)}</span>}
               <span className="ml-auto flex shrink-0 items-center gap-1.5">
                 <span
                   className="aw-nav-machine-dot"
@@ -577,8 +585,8 @@ export function Sidebar(p: {
                 <span
                   className="aw-nav-machine-dot"
                   style={{ background: hostColor(r.host) }}
-                  title={hostDisplayName(r.host)}
-                  aria-label={hostDisplayName(r.host)}
+                  title={hostLabel(r.host)}
+                  aria-label={hostLabel(r.host)}
                   role="img"
                 />
               </span>
@@ -645,7 +653,7 @@ export function Sidebar(p: {
             <Search size={16} />
             {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
           </button>
-          <button type="button" data-nav aria-current={p.home && !boardOpen ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={p.home && !boardOpen && !healthOpen ? 'page' : undefined} title="Home" onClick={p.onHome} className={`${navCls} ${p.home && !boardOpen && !healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Home size={16} />
             {!navCompact && 'Home'}
           </button>
@@ -653,6 +661,10 @@ export function Sidebar(p: {
           <button type="button" data-nav aria-current={boardOpen ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <KanbanSquare size={16} />
             {!navCompact && 'Board'}
+          </button>
+          <button type="button" data-nav aria-current={healthOpen ? 'page' : undefined} title="Health" onClick={openHealth} className={`${navCls} ${healthOpen ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <Activity size={16} />
+            {!navCompact && 'Health'}
           </button>
           <button type="button" data-nav aria-pressed={filter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${filter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
@@ -806,7 +818,7 @@ export function Sidebar(p: {
                   {r.tool && <span className="truncate pl-5 font-mono text-[12px] text-text-3">{r.tool.summary || r.tool.name}</span>}
                   <span className="flex items-center gap-1.5 pl-5 text-[12px] text-text-3">
                     <span className="size-1.5 rounded-full" style={{ background: hostColor(r.host) }} aria-hidden />
-                    {r.host === 'STREAM-PC' ? 'Stream-PC' : 'Main-PC'}
+                    {hostLabel(r.host)}
                     <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
                   </span>
                 </button>
@@ -834,6 +846,7 @@ export function Sidebar(p: {
         <div className="aw-list-head">
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
           <span className="aw-list-head-actions">
+            {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
             {p.onCollapseList && !p.listDrawer && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}

@@ -20,6 +20,7 @@ export function Scrubber({ start, end, moments, at, onChange }: {
   useEffect(() => {
     if (!playing) return;
     const timer = setInterval(() => {
+      if (document.hidden) return;
       const current = atRef.current ?? start;
       const next = moments.find(m => m > current);
       if (next === undefined || next >= end) { setPlaying(false); onChange(undefined); return; }

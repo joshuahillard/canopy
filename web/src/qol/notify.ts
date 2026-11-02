@@ -7,6 +7,7 @@ export interface NotifyPrefs {
   onWaiting: boolean;
   onFinished: boolean;
   onAgent: boolean;
+  onBudget: boolean;
   onlyHidden: boolean;
   quiet: boolean;
   quietFrom: string;
@@ -14,7 +15,7 @@ export interface NotifyPrefs {
 }
 
 export const DEFAULT_NOTIFY: NotifyPrefs = {
-  desktop: false, onWaiting: true, onFinished: true, onAgent: false, onlyHidden: true, quiet: false, quietFrom: '22:00', quietTo: '07:00',
+  desktop: false, onWaiting: true, onFinished: true, onAgent: false, onBudget: true, onlyHidden: true, quiet: false, quietFrom: '22:00', quietTo: '07:00',
 };
 
 const KEY = 'canopy.notify';

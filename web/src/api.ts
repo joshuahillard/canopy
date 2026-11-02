@@ -1,5 +1,6 @@
 import * as mock from './mock/sessionMock';
 import type { HookEvent } from './shared';
+import { localHost } from './machines';
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'bypassPermissions';
 export const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
@@ -12,7 +13,7 @@ export interface SessionTokens { input: number; output: number; cacheRead: numbe
 export interface LiveSessionInfo {
   id: string;
   cwd: string;
-  host: string;            // defaults to 'MAIN-PC' when the server omits it
+  host: string;            // defaults to the local machine when the server omits it
   model: string | null;
   mode: PermissionMode | null;
   title: string | null;
@@ -240,7 +241,7 @@ function toInfo(j: Rec): LiveSessionInfo {
   return {
     id: String(j.id),
     cwd: str(j.cwd) ?? '',
-    host: str(j.host) ?? 'MAIN-PC',
+    host: str(j.host) ?? localHost(),
     model: str(j.model) ?? null,
     mode: (str(j.mode) as PermissionMode | undefined) ?? null,
     title: str(j.title) ?? null,

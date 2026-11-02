@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createEngines, normalize, probeArgs } from "./engines.mjs";
+import { createEngines, hostsFrom, normalize, probeArgs } from "./engines.mjs";
 
 test("normalize keeps Cursor to Composer and Grok, fills Claude, wraps single models", () => {
   const n = normalize({
@@ -19,6 +19,19 @@ test("normalize keeps Cursor to Composer and Grok, fills Claude, wraps single mo
 test("probe runs locally on this PC and over ssh for the other", () => {
   assert.equal(probeArgs({ name: "MAIN-PC", ssh: "joshb@main-pc" }, "MAIN-PC")[0], "powershell");
   assert.deepEqual(probeArgs({ name: "STREAM-PC", ssh: "josh@stream-pc" }, "MAIN-PC").slice(0, 1), ["ssh"]);
+  assert.equal(probeArgs({ name: "BOX", local: true }, "OTHER")[0], "powershell");
+});
+
+test("hosts come from config: the local machine and machines with ssh", async () => {
+  const config = { machines: [{ name: "A", local: true }, { name: "B", local: false, ssh: "me@b" }, { name: "C", local: false, ip: "192.168.1.9" }] };
+  assert.deepEqual(hostsFrom(config).map((h) => h.name), ["A", "B"]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "engines-"));
+  const seen = [];
+  const e = createEngines({ file: path.join(dir, "engines.json"), hosts: () => hostsFrom(config), probe: async (h) => { seen.push(h.name); return JSON.stringify({ claude: { version: "2", path: "C:/bin/claude.exe" } }); } });
+  const d = await e.refresh();
+  assert.deepEqual(seen, ["A", "B"]);
+  assert.equal(d.hosts.A.engines.claude.path, "C:/bin/claude.exe");
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("a failed PC keeps its last known engines and reports the error", async () => {

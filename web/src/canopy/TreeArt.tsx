@@ -1,5 +1,5 @@
 import { Maximize2, Minus, Plus } from 'lucide-react';
-import { animate, motion } from 'motion/react';
+import { animate, motion, type AnimationPlaybackControls } from 'motion/react';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { leafEase } from '../ui/motion';
 import { ENGINE_COLOR } from './Legend';
@@ -22,7 +22,9 @@ const leafFill = (engine: string, kind: LeafKind) => `color-mix(in srgb, ${engin
 const LEAF_PATH = 'M0 0C0.9 -1.1 2.6 -1.25 4 0C2.6 1.25 0.9 1.1 0 0Z';
 const CONTROLS: Rect = { w: 108, h: 44, x: 0, y: 0 };
 const MINIMAP = { w: 96, h: 120, pad: 8 };
-const MIN_ZOOM = 0.4, MAX_ZOOM = 3;
+const MIN_ZOOM = 0.4, MAX_ZOOM = 3, MIN_FIT = 0.08;
+const KEY_PAN = 64;
+const REVEAL_MARGIN = 56;
 const USER_HOLD_MS = 8000;
 
 interface View { k: number; tx: number; ty: number }
@@ -89,24 +91,26 @@ interface BranchViewProps {
   onFocus: (id: string | null) => void;
   onSelect: (id: string | null) => void;
   onOpen: (id: string) => void;
-  onArrow: (id: string, dir: 1 | -1) => void;
+  describedBy?: string;
 }
 
-const BranchView = memo(function BranchView({ branch, layout, selected, focused, pulse, fresh, growLeaves, duration, onSettle, onHover, onFocus, onSelect, onOpen, onArrow }: BranchViewProps) {
+const leavesSig = (b: Branch) => b.leaves.map(g => `${g.kind}:${g.count}:${g.first}:${g.last}`).join(',');
+/** buildTree returns fresh objects every tick; two branches are the same for drawing when these fields match. */
+const sameBranch = (a: Branch, b: Branch) => a === b || (a.id === b.id && a.name === b.name && a.agentType === b.agentType && a.engine === b.engine
+  && a.modelLabel === b.modelLabel && a.start === b.start && a.end === b.end && a.tokens === b.tokens && a.status === b.status
+  && a.step === b.step && a.result === b.result && a.children.length === b.children.length && leavesSig(a) === leavesSig(b));
+
+const BranchView = memo(function BranchView({ branch, layout, selected, focused, pulse, fresh, growLeaves, duration, onSettle, onHover, onFocus, onSelect, onOpen, describedBy }: BranchViewProps) {
   const maskId = useId();
   const engine = ENGINE_COLOR[branch.engine];
   const { label } = layout;
   const aria = `${branch.name}, ${branch.modelLabel}, ${STATUS_WORD[branch.status].toLowerCase()}, ${shortAge(duration)}, ${tokensLabel(branch.tokens)}`;
-  const onKey = (e: KeyboardEvent<SVGGElement>) => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(branch.id); }
-    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); onArrow(branch.id, e.key === 'ArrowUp' ? -1 : 1); }
-    else if (e.key === 'Escape') { e.preventDefault(); onSelect(null); }
-  };
   const fill = selected ? `color-mix(in srgb, ${engine} 78%, var(--text))` : engine;
   const textX = label.anchor === 'start' ? LABEL_PAD : label.w - LABEL_PAD;
-  return <g data-branch-id={branch.id} tabIndex={0} role="button" aria-label={aria} className="cursor-pointer" style={{ outline: 'none' }}
+  // tabIndex -1: the canvas is the one Tab stop and walks branches with the arrow keys (roving focus).
+  return <g data-branch-id={branch.id} tabIndex={-1} role="button" aria-label={aria} aria-describedby={describedBy} className="cursor-pointer" style={{ outline: 'none' }}
     onPointerEnter={() => onHover(branch.id)} onPointerLeave={() => onHover(null)} onFocus={() => onFocus(branch.id)} onBlur={() => onFocus(null)}
-    onClick={e => { e.stopPropagation(); onSelect(branch.id); onOpen(branch.id); }} onKeyDown={onKey}>
+    onClick={e => { e.stopPropagation(); onSelect(branch.id); onOpen(branch.id); }}>
     {fresh && <mask id={maskId} maskUnits="userSpaceOnUse" x={layout.box.x - 20} y={layout.box.y - 20} width={layout.box.w + 40} height={layout.box.h + 40}>
       <motion.path d={layout.centre} fill="none" stroke="#fff" strokeWidth={layout.thick + 18} strokeLinecap="round"
         initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.7, ease: leafEase }} onAnimationComplete={() => onSettle(branch.id)} />
@@ -129,11 +133,15 @@ const BranchView = memo(function BranchView({ branch, layout, selected, focused,
       </text>
     </g>
   </g>;
-});
+}, (a, b) => sameBranch(a.branch, b.branch) && a.layout === b.layout && a.selected === b.selected && a.focused === b.focused && a.pulse === b.pulse
+  && a.fresh === b.fresh && a.growLeaves === b.growLeaves && a.duration === b.duration && a.onSettle === b.onSettle && a.onHover === b.onHover
+  && a.onFocus === b.onFocus && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.describedBy === b.describedBy);
 
-function HoverCard({ branch, duration, x, y, width, side }: { branch: Branch; duration: number; x: number; y: number; width: number; side: 1 | -1 }) {
+interface HoverCardProps { id: string; branch: Branch; duration: number; x: number; y: number; width: number; side: 1 | -1; onHover: (id: string | null) => void }
+
+function HoverCard({ id, branch, duration, x, y, width, side, onHover }: HoverCardProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: 0, top: 0 });
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const cw = Math.min(240, width - 16);
   useLayoutEffect(() => {
     const h = ref.current?.offsetHeight ?? 120;
@@ -144,9 +152,11 @@ function HoverCard({ branch, duration, x, y, width, side }: { branch: Branch; du
     setPos({ left, top });
   }, [x, y, width, cw, side, branch.id]);
   const detail = branch.status === 'done' || branch.status === 'failed' ? branch.result?.slice(0, 140) : branch.step;
-  return <motion.div ref={ref} role="tooltip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}
-    className="pointer-events-none absolute z-10 rounded-[8px] border border-border bg-raised px-3 py-2 text-[12px] leading-4 text-text-2 shadow-[var(--shadow)]"
-    style={{ left: pos.left, top: pos.top, width: cw, borderLeft: `2px solid ${ENGINE_COLOR[branch.engine]}` }}>
+  // Hoverable so the pointer can travel onto the card and read it (WCAG 1.4.13); Escape dismisses it from the canvas.
+  return <motion.div ref={ref} id={id} role="tooltip" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.12 }}
+    onPointerEnter={() => onHover(branch.id)} onPointerLeave={() => onHover(null)}
+    className="absolute z-10 rounded-[8px] border border-border bg-raised px-3 py-2 text-[12px] leading-4 text-text-2 shadow-[var(--shadow)]"
+    style={{ left: pos?.left ?? 0, top: pos?.top ?? 0, visibility: pos ? 'visible' : 'hidden', width: cw, borderLeft: `2px solid ${ENGINE_COLOR[branch.engine]}` }}>
     <div className="flex items-baseline justify-between gap-2">
       <span className="font-medium text-[13px] leading-[18px] text-text">{branch.name}</span>
       <span className="shrink-0 tabular-nums text-text-3">{shortAge(duration)}</span>
@@ -158,7 +168,7 @@ function HoverCard({ branch, duration, x, y, width, side }: { branch: Branch; du
   </motion.div>;
 }
 
-function Minimap({ layout, tree, view, size, onMove }: { layout: TreeLayout; tree: CanopyTree; view: View; size: { w: number; h: number }; onMove: (cx: number, cy: number) => void }) {
+function Minimap({ layout, tree, view, size, faded, onMove }: { layout: TreeLayout; tree: CanopyTree; view: View; size: { w: number; h: number }; faded: boolean; onMove: (cx: number, cy: number) => void }) {
   const inner = { w: MINIMAP.w - 8, h: MINIMAP.h - 8 };
   const m = Math.min(inner.w / layout.width, inner.h / layout.height);
   const ox = 4 + (inner.w - layout.width * m) / 2, oy = 4 + (inner.h - layout.height * m) / 2;
@@ -166,12 +176,15 @@ function Minimap({ layout, tree, view, size, onMove }: { layout: TreeLayout; tre
   const vx = (-view.tx) / view.k, vy = (-view.ty) / view.k;
   const [rx, ry] = toMini(vx, vy);
   const dragging = useRef(false);
+  const [over, setOver] = useState(false);
   const moveTo = (e: ReactPointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     onMove((e.clientX - r.left - ox) / m - layout.width / 2, (e.clientY - r.top - oy) / m);
   };
+  // Fades while the pointer works the canvas beneath it, so panned labels stay readable through it; hovering it brings it back.
   return <svg width={MINIMAP.w} height={MINIMAP.h} aria-hidden="true"
-    className="absolute bottom-2 right-2 cursor-pointer rounded-[6px] border border-border bg-[var(--bg)] touch-none"
+    className="absolute bottom-2 right-2 cursor-pointer rounded-[6px] border border-border bg-[var(--bg)] touch-none transition-opacity duration-200"
+    style={{ opacity: over ? 1 : faded ? 0.28 : 0.92 }} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)}
     onPointerDown={e => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); moveTo(e); }}
     onPointerMove={e => { if (dragging.current) moveTo(e); }} onPointerUp={() => { dragging.current = false; }}>
     <line x1={toMini(0, layout.trunk.top)[0]} y1={toMini(0, layout.trunk.top)[1]} x2={toMini(0, layout.trunk.bottom)[0]} y2={toMini(0, layout.trunk.bottom)[1]} stroke="var(--text-3)" strokeWidth="1" />
@@ -189,11 +202,30 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   const gradientId = useId();
   const measure = useMeasure();
   const [size, setSize] = useState({ w: 400, h: 600 });
+  const sized = useRef(false); // the size above is a placeholder until the host is measured; follow waits for it
   const [view, setView] = useState<View>({ k: 1, tx: 200, ty: 0 });
   const viewRef = useRef(view);
   viewRef.current = view;
-  const [hover, setHover] = useState<string | null>(null);
+  const [hover, setHoverNow] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [nearMinimap, setNearMinimap] = useState(false);
+  const cardId = useId();
+  const hoverTimer = useRef(0);
+  const hoverRef = useRef<string | null>(null);
+  // Leaving a branch waits a beat so the pointer can cross onto the hover card, and crossing another branch on the
+  // way only switches the card if the pointer stays there; the first hover and the card itself react at once.
+  const setHover = useCallback((id: string | null) => {
+    window.clearTimeout(hoverTimer.current);
+    const commit = () => { hoverRef.current = id; setHoverNow(id); if (id) setDismissed(null); };
+    if (id === null) hoverTimer.current = window.setTimeout(commit, 160);
+    else if (hoverRef.current && hoverRef.current !== id) hoverTimer.current = window.setTimeout(commit, 120);
+    else commit();
+  }, []);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  const anim = useRef<AnimationPlaybackControls | null>(null);
+  const stopAnim = useCallback(() => { anim.current?.stop(); anim.current = null; }, []);
+  useEffect(() => stopAnim, [stopAnim]);
   const lastUser = useRef(0);
   const mounted = useRef(false);
   const settled = useRef<Set<string>>(new Set());
@@ -205,23 +237,32 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     if (!el) return;
     const ro = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
-      if (width > 0 && height > 0) setSize(s => (s.w === Math.round(width) && s.h === Math.round(height) ? s : { w: Math.round(width), h: Math.round(height) }));
+      if (width > 0 && height > 0) { sized.current = true; setSize(s => (s.w === Math.round(width) && s.h === Math.round(height) ? s : { w: Math.round(width), h: Math.round(height) })); }
     });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
+  // buildTree returns new objects every tick, so the layout is keyed on the geometry that feeds it; a live tree
+  // (something still running) grows its open branches, which is only worth relaying out every few seconds.
+  const live = tree.trunk.status === 'running' || tree.branches.some(b => b.end === null);
+  const geometry = [tree.sessionKey, tree.start, tree.end, live ? Math.floor(tree.at / 5000) : 0, tree.maxTokens, tree.trunk.status, leavesSig(tree.trunk),
+    ...tree.branches.map(b => `${b.id}|${b.name}|${b.modelLabel}|${b.start}|${b.end}|${b.tokens}|${b.status}|${b.depth}|${b.children.join(' ')}|${leavesSig(b)}`)].join('\n');
+  const treeRef = useRef(tree);
+  treeRef.current = tree;
   const layout = useMemo(() => {
+    const t = treeRef.current;
     const controls: Rect = { ...CONTROLS, x: size.w / 2 - CONTROLS.w };
-    const first = layoutTree(tree, { width: size.w, viewHeight: size.h, measure, reserved: [controls] });
+    const first = layoutTree(t, { width: size.w, viewHeight: size.h, measure, reserved: [controls] });
     if (first.height <= size.h) return first;
     const minimap: Rect = { x: size.w / 2 - MINIMAP.w - MINIMAP.pad * 2, y: size.h - MINIMAP.h - MINIMAP.pad * 2, w: MINIMAP.w + MINIMAP.pad * 2, h: MINIMAP.h + MINIMAP.pad * 2 };
-    return layoutTree(tree, { width: size.w, viewHeight: size.h, measure, reserved: [controls, minimap] });
-  }, [tree, size, measure]);
+    return layoutTree(t, { width: size.w, viewHeight: size.h, measure, reserved: [controls, minimap] });
+  }, [geometry, size, measure]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fitTop = useCallback((): View => ({ k: 1, tx: size.w / 2, ty: 0 }), [size.w]);
+  // Fit shows the whole tree, so it may go below the manual zoom floor; zooming back in then starts from where it is.
   const fitAll = useCallback((): View => {
-    const k = Math.max(MIN_ZOOM, Math.min(1, size.w / layout.width, size.h / layout.height));
+    const k = Math.max(MIN_FIT, Math.min(1, size.w / layout.width, size.h / layout.height));
     return { k, tx: size.w / 2, ty: Math.max(0, (size.h - layout.height * k) / 2) };
   }, [size, layout.width, layout.height]);
 
@@ -232,14 +273,16 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   }, [tree.sessionKey, fitTop]);
   useEffect(() => { mounted.current = true; for (const b of tree.branches) settled.current.add(b.id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const clampZoom = (k: number, current: number) => Math.max(Math.min(MIN_ZOOM, current), Math.min(MAX_ZOOM, k));
   const zoomAt = useCallback((factor: number, px: number, py: number) => {
     lastUser.current = Date.now();
+    stopAnim();
     setView(v => {
-      const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.k * factor));
+      const k = clampZoom(v.k * factor, v.k);
       const r = k / v.k;
       return { k, tx: px - (px - v.tx) * r, ty: py - (py - v.ty) * r };
     });
-  }, []);
+  }, [stopAnim]);
 
   useEffect(() => {
     const el = host.current;
@@ -254,17 +297,30 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   }, [zoomAt]);
 
   const pointers = useRef(new Map<number, { x: number; y: number }>());
-  const drag = useRef<{ x: number; y: number; tx: number; ty: number; dist: number; k: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; tx: number; ty: number; dist: number; k: number; tap: boolean } | null>(null);
+  // The drag baseline is the view and pointer positions at the last change in pointer count, so a finger lifting
+  // after a pinch (or a second finger landing) continues from where the view is instead of snapping.
+  const rebase = (tap: boolean) => {
+    const pts = [...pointers.current.values()];
+    const v = viewRef.current;
+    const mid = pts.length === 2 ? { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 } : pts[0];
+    drag.current = { x: mid.x, y: mid.y, tx: v.tx, ty: v.ty, k: v.k, tap, dist: pts.length === 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0 };
+  };
+  const minimapZone = (px: number, py: number) => {
+    const m = 32;
+    return px >= size.w - MINIMAP.w - MINIMAP.pad - m && py >= size.h - MINIMAP.h - MINIMAP.pad - m;
+  };
   const onPointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     const target = e.target as Element;
     if (target.closest('[data-branch-id]')) return;
+    stopAnim();
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     e.currentTarget.setPointerCapture(e.pointerId);
-    const pts = [...pointers.current.values()];
-    const v = viewRef.current;
-    drag.current = { x: e.clientX, y: e.clientY, tx: v.tx, ty: v.ty, k: v.k, dist: pts.length === 2 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0 };
+    rebase(pointers.current.size === 1);
   };
   const onPointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setNearMinimap(minimapZone(e.clientX - r.left, e.clientY - r.top));
     if (!drag.current || !pointers.current.has(e.pointerId)) return;
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const d = drag.current;
@@ -272,58 +328,103 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     lastUser.current = Date.now();
     if (pts.length === 2 && d.dist) {
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      const r = e.currentTarget.getBoundingClientRect();
       const cx = (pts[0].x + pts[1].x) / 2 - r.left, cy = (pts[0].y + pts[1].y) / 2 - r.top;
-      const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, d.k * dist / d.dist));
+      const k = clampZoom(d.k * dist / d.dist, d.k);
       setView({ k, tx: cx - (cx - d.tx) * (k / d.k), ty: cy - (cy - d.ty) * (k / d.k) });
       return;
     }
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) >= 3) d.tap = false;
     setView({ k: d.k, tx: d.tx + e.clientX - d.x, ty: d.ty + e.clientY - d.y });
   };
   const onPointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
     const d = drag.current;
     pointers.current.delete(e.pointerId);
-    if (pointers.current.size) return;
+    if (pointers.current.size) { rebase(false); return; }
     drag.current = null;
-    // A tap on empty space (no drag) clears the selection.
-    if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) onSelect(null);
+    bump(n => n + 1); // re-render so the minimap stops fading once the drag ends
+    // A tap on empty space (no drag at any point) clears the selection.
+    if (d?.tap && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) onSelect(null);
   };
 
   const panTo = useCallback((target: Partial<View>, smooth: boolean) => {
+    stopAnim();
     const from = viewRef.current;
     const to = { ...from, ...target };
     if (!smooth) { setView(to); return; }
-    animate(0, 1, { duration: 0.6, ease: leafEase, onUpdate: t => setView({ k: from.k + (to.k - from.k) * t, tx: from.tx + (to.tx - from.tx) * t, ty: from.ty + (to.ty - from.ty) * t }) });
-  }, []);
+    anim.current = animate(0, 1, {
+      duration: 0.6, ease: leafEase,
+      onUpdate: t => setView({ k: from.k + (to.k - from.k) * t, tx: from.tx + (to.tx - from.tx) * t, ty: from.ty + (to.ty - from.ty) * t }),
+      onComplete: () => { anim.current = null; },
+    });
+  }, [stopAnim]);
+
+  /** Pans the view the least amount that brings a world point inside the margin, keeping the zoom. */
+  const reveal = useCallback((p: { x: number; y: number }, smooth: boolean) => {
+    const v = viewRef.current;
+    const sx = v.tx + p.x * v.k, sy = v.ty + p.y * v.k;
+    const m = REVEAL_MARGIN, dx = sx < m ? m - sx : sx > size.w - m ? size.w - m - sx : 0, dy = sy < m ? m - sy : sy > size.h - m ? size.h - m - sy : 0;
+    if (dx || dy) panTo({ tx: v.tx + dx, ty: v.ty + dy }, smooth);
+  }, [size, panTo]);
 
   // Follow: keep the newest running tip in view unless the user just moved the view.
   const newestRunning = useMemo(() => tree.branches.filter(b => b.status === 'running' || b.status === 'waiting' || b.status === 'quiet').sort((a, b) => b.start - a.start)[0]?.id ?? null, [tree]);
+  const followed = useRef('');
   useEffect(() => {
-    if (!follow || !newestRunning || replaying) return;
-    if (Date.now() - lastUser.current < USER_HOLD_MS) return;
+    if (!follow || !newestRunning || replaying || !sized.current) return;
     const tip = layout.byId.get(newestRunning)?.tip;
     if (!tip) return;
+    const key = `${newestRunning}:${tip.x.toFixed(1)}:${tip.y.toFixed(1)}`;
+    if (key === followed.current) return; // the tip did not move; a tick alone never pans
+    followed.current = key;
+    if (Date.now() - lastUser.current < USER_HOLD_MS) return;
     const v = viewRef.current;
     const sy = v.ty + tip.y * v.k, sx = v.tx + tip.x * v.k;
-    const margin = 56;
-    if (sy >= margin && sy <= size.h - margin && sx >= 0 && sx <= size.w) return;
-    panTo({ ty: size.h * 0.4 - tip.y * v.k, tx: size.w / 2 - 0 * v.k }, !reduced);
+    const margin = REVEAL_MARGIN;
+    if (sy >= margin && sy <= size.h - margin && sx >= margin && sx <= size.w - margin) return;
+    // Centre on the tip itself, so a tip far from the trunk stays on screen at high zoom.
+    panTo({ ty: size.h * 0.4 - tip.y * v.k, tx: size.w / 2 - tip.x * v.k }, !reduced);
   }, [follow, newestRunning, layout, size, replaying, reduced, panTo]);
 
-  const focusBranch = useCallback((id: string) => {
-    svgRef.current?.querySelector<SVGGElement>(`[data-branch-id="${CSS.escape(id)}"]`)?.focus();
-  }, []);
-  const onArrow = useCallback((id: string, dir: 1 | -1) => {
-    const i = layout.order.indexOf(id);
-    const next = layout.order[i + dir];
-    if (next) focusBranch(next);
-  }, [layout.order, focusBranch]);
+  // Roving focus: the canvas is the tree's one Tab stop; Enter steps into the last active branch and Up/Down walk
+  // the branches from there. Keyboard focus pans the view so focus never lands offscreen.
+  const active = useRef(tree.trunk.id);
+  const onBranchFocus = useCallback((id: string | null) => {
+    setFocused(id);
+    setDismissed(null);
+    if (!id) return;
+    active.current = id;
+    lastUser.current = Date.now(); // moving focus is navigation; follow must not pull the view away
+    const l = layout.byId.get(id);
+    reveal(l ? { x: l.tip.x, y: l.tip.y } : { x: 0, y: layout.trunk.top + REVEAL_MARGIN }, !reduced);
+  }, [layout, reveal, reduced]);
+  const panBy = (dx: number, dy: number, smooth: boolean) => {
+    lastUser.current = Date.now();
+    const v = viewRef.current;
+    panTo({ tx: v.tx + dx, ty: v.ty + dy }, smooth && !reduced);
+  };
+  const shownId = hover ?? focused;
+  const shown = shownId && shownId !== dismissed ? shownId : null;
   const onCanvasKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (e.target !== e.currentTarget) return;
-    if (e.key === '+' || e.key === '=') zoomAt(1.25, size.w / 2, size.h / 2);
+    const branchId = (e.target as Element).closest('[data-branch-id]')?.getAttribute('data-branch-id') ?? null;
+    if (!branchId && e.target !== e.currentTarget) return; // the zoom buttons keep their own keys
+    const step = (dir: 1 | -1) => {
+      const next = branchId ? layout.order[layout.order.indexOf(branchId) + dir] : layout.order.includes(active.current) ? active.current : layout.order[0];
+      if (next) svgRef.current?.querySelector<SVGGElement>(`[data-branch-id="${CSS.escape(next)}"]`)?.focus();
+    };
+    if (e.key === 'Escape') {
+      if (shown) setDismissed(shown);
+      else { onSelect(null); if (branchId) host.current?.focus(); }
+    }
+    else if (e.key === '+' || e.key === '=') zoomAt(1.25, size.w / 2, size.h / 2);
     else if (e.key === '-') zoomAt(0.8, size.w / 2, size.h / 2);
-    else if (e.key === '0') { lastUser.current = Date.now(); setView(fitAll()); }
-    else if (e.key === 'Escape') onSelect(null);
+    else if (e.key === '0') { lastUser.current = Date.now(); panTo(fitAll(), !reduced); }
+    else if (e.key === 'Enter' || e.key === ' ') { if (branchId) onOpen(branchId); else step(1); }
+    else if (e.key === 'ArrowDown') { if (branchId) step(1); else panBy(0, -KEY_PAN, false); }
+    else if (e.key === 'ArrowUp') { if (branchId) step(-1); else panBy(0, KEY_PAN, false); }
+    else if (e.key === 'ArrowLeft') panBy(KEY_PAN, 0, false);
+    else if (e.key === 'ArrowRight') panBy(-KEY_PAN, 0, false);
+    else if (e.key === 'PageUp') panBy(0, size.h * 0.8, true);
+    else if (e.key === 'PageDown') panBy(0, -size.h * 0.8, true);
     else return;
     e.preventDefault();
   };
@@ -331,7 +432,6 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   const settle = useCallback((id: string) => { settled.current.add(id); bump(n => n + 1); }, []);
   const animated = !reduced && !replaying;
   const duration = (b: Branch) => Math.max(0, (b.end ?? Math.min(now, tree.at)) - b.start);
-  const shown = hover ?? focused;
   const shownBranch = shown ? tree.byId.get(shown) : undefined;
   const shownLayout = shown ? layout.byId.get(shown) : undefined;
   const tooTall = layout.height * view.k > size.h || layout.width * view.k > size.w;
@@ -339,11 +439,16 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   const trunkAria = `${trunk.name}, ${trunk.modelLabel}, ${STATUS_WORD[trunk.status].toLowerCase()}, ${shortAge(duration(trunk))}, ${tokensLabel(trunk.tokens)}`;
   const trunkFocused = focused === trunk.id;
 
-  return <div ref={host} tabIndex={0} aria-label="Worker tree. Plus and minus zoom, 0 fits, arrow keys move between workers."
+  return <div ref={host} tabIndex={0} role="group" aria-label="Worker tree. Enter steps into the workers and arrow keys walk them; from the canvas arrows and Page Up or Page Down pan, plus and minus zoom, 0 fits."
     className="relative h-full w-full select-none overflow-hidden bg-[var(--bg)] outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
     onKeyDown={onCanvasKey}>
+    <div className="absolute right-2 top-2 z-[1] flex gap-1">
+      <button type="button" aria-label="Zoom in" title="Zoom in (+)" className={`${smallButton} h-7 w-7`} onClick={() => zoomAt(1.25, size.w / 2, size.h / 2)}><Plus size={14} /></button>
+      <button type="button" aria-label="Zoom out" title="Zoom out (-)" className={`${smallButton} h-7 w-7`} onClick={() => zoomAt(0.8, size.w / 2, size.h / 2)}><Minus size={14} /></button>
+      <button type="button" aria-label="Fit the whole tree" title="Fit (0)" className={`${smallButton} h-7 w-7`} onClick={() => { lastUser.current = Date.now(); panTo(fitAll(), !reduced); }}><Maximize2 size={14} /></button>
+    </div>
     <svg ref={svgRef} width={size.w} height={size.h} className="block touch-none" style={{ cursor: drag.current ? 'grabbing' : 'default' }}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={() => setNearMinimap(false)}>
       <defs>
         <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" style={{ stopColor: 'color-mix(in srgb, var(--text-3) 85%, var(--bg))' }} />
@@ -351,14 +456,9 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
         </linearGradient>
       </defs>
       <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
-        <g data-branch-id={trunk.id} tabIndex={0} role="button" aria-label={trunkAria} className="cursor-pointer" style={{ outline: 'none' }}
-          onPointerEnter={() => setHover(trunk.id)} onPointerLeave={() => setHover(null)} onFocus={() => setFocused(trunk.id)} onBlur={() => setFocused(null)}
-          onClick={e => { e.stopPropagation(); onSelect(trunk.id); onOpen(trunk.id); }}
-          onKeyDown={e => {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(trunk.id); }
-            else if (e.key === 'ArrowDown') { e.preventDefault(); onArrow(trunk.id, 1); }
-            else if (e.key === 'Escape') { e.preventDefault(); onSelect(null); }
-          }}>
+        <g data-branch-id={trunk.id} tabIndex={-1} role="button" aria-label={trunkAria} aria-describedby={shown === trunk.id ? cardId : undefined} className="cursor-pointer" style={{ outline: 'none' }}
+          onPointerEnter={() => setHover(trunk.id)} onPointerLeave={() => setHover(null)} onFocus={() => onBranchFocus(trunk.id)} onBlur={() => onBranchFocus(null)}
+          onClick={e => { e.stopPropagation(); onSelect(trunk.id); onOpen(trunk.id); }}>
           <path d={`M-1.6 ${layout.trunk.top + 4} L1.6 ${layout.trunk.top + 4} L3.4 ${layout.trunk.bottom} L-3.4 ${layout.trunk.bottom} Z`} fill={`url(#${gradientId})`} />
           <path d={`M-1.6 ${layout.trunk.top + 4} L1.6 ${layout.trunk.top + 4} L3.4 ${layout.trunk.bottom} L-3.4 ${layout.trunk.bottom} Z`} fill="none" stroke="var(--text-3)" strokeOpacity="0.12" strokeWidth="6" />
           <path d={`M0 ${layout.trunk.top} V${layout.trunk.bottom}`} stroke="transparent" strokeWidth="16" fill="none" />
@@ -371,22 +471,17 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
           const fresh = animated && mounted.current && !settled.current.has(l.id);
           return <BranchView key={l.id} branch={b} layout={l} selected={selected === l.id} focused={focused === l.id} pulse={animated}
             fresh={fresh} growLeaves={animated && mounted.current} duration={duration(b)} onSettle={settle}
-            onHover={setHover} onFocus={setFocused} onSelect={onSelect} onOpen={onOpen} onArrow={onArrow} />;
+            onHover={setHover} onFocus={onBranchFocus} onSelect={onSelect} onOpen={onOpen} describedBy={shown === l.id ? cardId : undefined} />;
         })}
       </g>
     </svg>
     {!tree.branches.length && <p className="pointer-events-none absolute inset-x-6 top-1/2 m-0 -translate-y-1/2 text-center text-[13px] leading-[18px] text-text-3">
       No workers yet. Branches grow here when this chat sends one.
     </p>}
-    <div className="absolute right-2 top-2 flex gap-1">
-      <button type="button" aria-label="Zoom in" title="Zoom in (+)" className={`${smallButton} h-7 w-7`} onClick={() => zoomAt(1.25, size.w / 2, size.h / 2)}><Plus size={14} /></button>
-      <button type="button" aria-label="Zoom out" title="Zoom out (-)" className={`${smallButton} h-7 w-7`} onClick={() => zoomAt(0.8, size.w / 2, size.h / 2)}><Minus size={14} /></button>
-      <button type="button" aria-label="Fit the whole tree" title="Fit (0)" className={`${smallButton} h-7 w-7`} onClick={() => { lastUser.current = Date.now(); panTo(fitAll(), !reduced); }}><Maximize2 size={14} /></button>
-    </div>
-    {tooTall && <Minimap layout={layout} tree={tree} view={view} size={size}
-      onMove={(cx, cy) => { lastUser.current = Date.now(); setView(v => ({ ...v, tx: size.w / 2 - cx * v.k, ty: size.h / 2 - cy * v.k })); }} />}
-    {shownBranch && shownLayout && <HoverCard branch={shownBranch} duration={duration(shownBranch)} width={size.w} side={shownLayout.side}
+    {tooTall && <Minimap layout={layout} tree={tree} view={view} size={size} faded={nearMinimap || !!drag.current}
+      onMove={(cx, cy) => { lastUser.current = Date.now(); stopAnim(); setView(v => ({ ...v, tx: size.w / 2 - cx * v.k, ty: size.h / 2 - cy * v.k })); }} />}
+    {shownBranch && shownLayout && <HoverCard id={cardId} branch={shownBranch} duration={duration(shownBranch)} width={size.w} side={shownLayout.side} onHover={setHover}
       x={view.tx + shownLayout.tip.x * view.k} y={view.ty + shownLayout.tip.y * view.k} />}
-    {shownBranch && shown === trunk.id && <HoverCard branch={trunk} duration={duration(trunk)} width={size.w} side={1} x={view.tx} y={view.ty + (layout.trunk.top + PAD_TOP) * view.k} />}
+    {shownBranch && shown === trunk.id && <HoverCard id={cardId} branch={trunk} duration={duration(trunk)} width={size.w} side={1} onHover={setHover} x={view.tx} y={view.ty + (layout.trunk.top + PAD_TOP) * view.k} />}
   </div>;
 }

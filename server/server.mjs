@@ -7,16 +7,16 @@ import { emptyState, reduce, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createTitler } from "./titles.mjs";
-import { createEngines } from "./engines.mjs";
+import { createEngines, hostsFrom } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { searchEvents } from "./search.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createVault } from "./vault.mjs"; // board lane
+import { configPathFor, createSetup, detect, detectHooks } from "./setup.mjs"; // slice 5
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
 const LESSONS = path.join(HERE, "..", "lessons.md");
-const HOSTS = { "10.0.0.248": "MAIN-PC", "10.0.0.48": "STREAM-PC" };
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
@@ -24,9 +24,10 @@ const MIME = {
 };
 
 const normIp = (a = "") => a.replace(/^::ffff:/, "");
+// slice 5: loopback plus private LAN ranges; the firewall rule narrows this to the local subnet.
 const defaultAllow = (addr) => {
   const ip = normIp(addr);
-  return ip === "127.0.0.1" || ip === "::1" || /^10\.0\.0\.\d{1,3}$/.test(ip);
+  return ip === "127.0.0.1" || ip === "::1" || /^(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})$/.test(ip);
 };
 
 const crossSite = (req) => {
@@ -59,12 +60,25 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
+  // slice 5: last event per host, and [host, ts] for the last 24 h, for /api/health
+  const lastByHost = new Map();
+  const recent = [];
+  const prune = () => {
+    const cut = new Date(Date.now() - 86_400_000).toISOString();
+    const i = recent.findIndex(([, ts]) => ts >= cut);
+    recent.splice(0, i < 0 ? recent.length : i);
+    return cut;
+  };
+  const note = (ev) => {
+    lastByHost.set(ev.host, { ts: ev.ts, event: ev.event });
+    if (recent.push([ev.host, ev.ts]) % 5000 === 0) prune();
+  };
   // Day files are UTC, so an evening restart in Boston starts a new file; replay yesterday's too.
-  for (const ev of [...readLines(dayFile(dataDir, new Date(Date.now() - 86_400_000))), ...readLines(dayFile(dataDir))]) state = reduce(state, ev);
+  for (const ev of [...readLines(dayFile(dataDir, new Date(Date.now() - 86_400_000))), ...readLines(dayFile(dataDir))]) { state = reduce(state, ev); note(ev); }
   titler?.scan(state);
   let todayKey = new Date().toDateString();
   let today = readLines(dayFile(dataDir));
@@ -119,6 +133,24 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       if (since && out.length === limit) break;
     }
     return since ? out : out.slice(-limit);
+  }
+
+  // slice 5
+  function health() {
+    const cut = prune();
+    const counts = {};
+    for (const [h] of recent) counts[h] = (counts[h] ?? 0) + 1;
+    const { machines } = setup.get();
+    const hooks = detectHooks(claudeSettings);
+    return {
+      now: new Date().toISOString(),
+      server: { uptime: Math.round((Date.now() - started) / 1000), port: server.address()?.port ?? null, dataDir, configPath: setup.file },
+      hooks: { installed: hooks.installed, url: hooks.url },
+      machines: machines.map(({ name, label, local }) => ({
+        name, label, local, lastEvent: lastByHost.get(name)?.ts ?? null, lastEventName: lastByHost.get(name)?.event ?? null, events24h: counts[name] ?? 0,
+      })),
+      unknownHosts: [...lastByHost].filter(([h, l]) => l.ts >= cut && !machines.some((m) => m.name === h)).map(([name, l]) => ({ name, lastEvent: l.ts })),
+    };
   }
 
   function serveStatic(req, res, pathname) {
@@ -243,7 +275,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
         const ev = {
           ...body,
           ts: new Date().toISOString(),
-          host: req.headers["x-agent-host"] || HOSTS[ip] || ip,
+          host: req.headers["x-agent-host"] || setup.get().machines.find((m) => m.ip === ip)?.name || ip, // slice 5
           event,
         };
         if (ev.tool_input !== undefined) ev.tool_input = clipJson(ev.tool_input, 4096);
@@ -256,10 +288,17 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
         eventVersion++;
         eventQueries.clear();
         state = reduce(state, ev);
+        note(ev); // slice 5
         if (event === "UserPromptSubmit") titler?.scan(state);
         for (const c of clients) send(c, "event", ev);
       });
       return;
+    }
+
+    // slice 5: Canopy's own config; /api/config/ belongs to the Claude config routes
+    if (pathname === "/api/setup" && req.method === "PUT") {
+      if (crossSite(req)) { res.writeHead(403); return res.end(); }
+      return readBody(req, res, (b) => { try { json(res, 200, setup.put(b)); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
 
     if (pathname.startsWith("/api/config/")) {
@@ -281,6 +320,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
     if (pathname === "/api/models") return json(res, 200, MODELS);
+    // slice 5
+    if (pathname === "/api/setup") return json(res, 200, setup.view());
+    if (pathname === "/api/setup/detect") return json(res, 200, detect({ engines, local: setup.view().localMachine, claudeSettings }));
+    if (pathname === "/api/health") return json(res, 200, health());
     if (pathname === "/api/state") {
       const memo = stateBody();
       return cachedJson(req, res, memo.body, `"state-${memo.version}"`);
@@ -300,7 +343,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
           if (!metricsMemo || Date.now() - metricsMemo.at >= 10_000) {
             metricsPending ??= (async () => {
               const { computeMetrics } = await loadModule("./metrics.mjs");
-              metricsMemo = { at: Date.now(), body: pack(computeMetrics(state, sessions.list(), Date.now())), version: ++queryVersion };
+              metricsMemo = { at: Date.now(), body: pack(computeMetrics(state, sessions.list(), Date.now(), { machines: setup.get().machines, correctionsQueue: setup.get().correctionsQueue })), version: ++queryVersion };
             })().finally(() => { metricsPending = null; });
             await metricsPending;
           }
@@ -426,10 +469,11 @@ export function main() {
   const dataDir = process.env.AGENT_WATCH_DATA ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "events");
   const sessionsDir = process.env.AGENT_WATCH_SESSIONS ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "sessions");
   const titler = createTitler({ file: path.join(dataDir, "..", "titles.json") });
-  const engines = createEngines({ file: path.join(dataDir, "..", "engines.json") });
+  const setup = createSetup({ file: configPathFor(dataDir) }); // slice 5
+  const engines = createEngines({ file: path.join(dataDir, "..", "engines.json"), hosts: () => hostsFrom(setup.get()) });
   void engines.refresh();
   setInterval(() => void engines.refresh(), 30 * 60_000).unref();
-  const server = createServer({ dataDir, sessionsDir, titler, engines, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
+  const server = createServer({ dataDir, sessionsDir, setup, titler, engines, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   server.listen(port, "0.0.0.0", () => console.log(`agent-watch listening on ${port}, data ${dataDir}`));
 }
 

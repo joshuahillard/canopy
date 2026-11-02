@@ -4,6 +4,7 @@ import { Button } from '../ui';
 import { Hint, Row, Switch } from '../settings/ui';
 import { askPermission, inQuietHours, permission, setNotify, showNotification, useNotify, type Permission } from './notify';
 import { playTone } from '../sound';
+import { setBudget, useBudget } from './budget';
 
 const BLOCKED = 'The browser blocks notifications for this site. Allow them in the site settings (the icon left of the address), then turn this on again.';
 
@@ -26,6 +27,7 @@ export function NotifySettings({ sound, onSound }: { sound: boolean; onSound: (o
     setNotify({ desktop: next === 'granted' });
   };
   const quietNow = inQuietHours(p);
+  const budget = useBudget();
   return <>
     <Row label="Desktop notifications" hint={perm === 'unsupported' ? 'This browser has no desktop notifications.' : perm === 'denied' ? BLOCKED : 'A system notification when a chat needs you or finishes.'}>
       <Switch on={p.desktop && perm === 'granted'} label="Desktop notifications" busy={perm === 'unsupported'} onChange={(on) => void turnOn(on)} />
@@ -37,6 +39,17 @@ export function NotifySettings({ sound, onSound }: { sound: boolean; onSound: (o
       <Row label="A dispatched agent returns" hint="Can be busy during big runs."><Switch on={p.onAgent} label="Notify when an agent returns" onChange={(v) => setNotify({ onAgent: v })} /></Row>
       <Row label="Only when Canopy is in the background"><Switch on={p.onlyHidden} label="Only notify when Canopy is in the background" onChange={(v) => setNotify({ onlyHidden: v })} /></Row>
     </fieldset>
+    <Row label="Daily budget warning" hint={budget ? `Warns at 80% and 100% of $${budget.toFixed(2)} a day, in Canopy and on the desktop when that is on.` : 'Set a daily budget to get a warning at 80% and 100% of it.'}>
+      <span className="flex items-center gap-2">
+        <label className="flex h-[30px] items-center gap-1 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-[13px] text-text-2">$
+          <input type="number" min="0" step="1" inputMode="decimal" aria-label="Daily budget in US dollars" placeholder="off" defaultValue={budget ?? ''} key={budget ?? 'none'}
+            onBlur={(e) => setBudget(e.target.value ? Number(e.target.value) : null)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+            className="w-14 bg-transparent text-text tabular-nums outline-none" />
+          <span className="text-text-3">a day</span>
+        </label>
+        <Switch on={p.onBudget && !!budget} label="Daily budget warning" busy={!budget} onChange={(v) => setNotify({ onBudget: v })} />
+      </span>
+    </Row>
     <Row label="Sound" hint="A soft tone when a chat waits or an agent returns.">
       <Segmented value={sound ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onChange={(v) => onSound(v === 'on')} />
     </Row>

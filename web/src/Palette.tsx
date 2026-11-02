@@ -10,6 +10,7 @@ import { statusColor, type Status } from './StatusBadge';
 import { useVaultSearch, type VaultHit } from './vault/palette'; // board lane
 import { requestJump, searchTranscripts, type SearchChat, type SearchHit } from './qol/search';
 import { shortAge } from './canopy/live';
+import { qolCommands } from './qol/commands';
 
 interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit; hit?: { chat: SearchChat; hit: SearchHit } }
 
@@ -90,7 +91,7 @@ export function Palette({
   const notes = useVaultSearch(q, open);
   const shown = useMemo<Row[]>(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const cmds: Row[] = commands
+    const cmds: Row[] = [...commands, ...qolCommands()]
       .filter((c) => terms.every((t) => c.label.toLowerCase().includes(t)))
       .map((c) => ({ cmd: c }));
     const chats: Row[] = all
@@ -103,7 +104,7 @@ export function Palette({
   const [searching, setSearching] = useState(false);
   useEffect(() => {
     const query = q.trim();
-    if (!open || query.length < 2) { setFound(null); setSearching(false); return; }
+    if (!open || query.length < 3) { setFound(null); setSearching(false); return; }
     const controller = new AbortController();
     setSearching(true);
     const timer = setTimeout(() => {
@@ -117,7 +118,9 @@ export function Palette({
   const rows = useMemo<Row[]>(() => {
     if (!found || found.q !== q.trim()) return shown;
     // Two copies of one reply can share a preview; show each preview once per chat.
-    const hits: Row[] = found.chats.filter((c) => sessions[c.key]).flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, 14);
+    // When the words name a command, the command is the answer; keep message hits to a few below it.
+    const commandHit = shown.some((r) => r.cmd);
+    const hits: Row[] = found.chats.filter((c) => sessions[c.key]).flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, commandHit ? 4 : 14);
     return [...shown.slice(0, 50 - hits.length), ...hits];
   }, [found, shown, q, sessions]);
 

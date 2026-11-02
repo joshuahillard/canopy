@@ -73,3 +73,18 @@ test('moments are sorted and unique', () => {
   assert.deepEqual(m, [...new Set(m)].sort((a, b) => a - b));
   assert.equal(m[0], Date.parse(T(0)));
 });
+
+test('replaying an idle chat after its last event shows it finished', () => {
+  const s = { ...session([worker('a', { status: 'done', ended: T(30), last_message: 'ok', trail: [{ ts: T(20), kind: 'tool', tool_name: 'Read', text: 'a.ts', iteration: 0 }] })]), status: 'idle', last_seen: T(40) };
+  const tree = buildTree(s, { at: Date.parse(T(60)), now: Date.parse(T(100)) });
+  assert.equal(tree.trunk.status, 'done');
+  assert.ok(tree.trunk.end !== null);
+  assert.ok(treeMoments(s).includes(Date.parse(T(20))), 'worker tool calls are replay moments');
+});
+
+test('a quiet worker ends at its last activity so it does not stretch the trunk', () => {
+  const s = { ...session([worker('a', { trail: [{ ts: T(20), kind: 'tool', tool_name: 'Read', text: 'a.ts', iteration: 0 }] })]), status: 'idle' };
+  const b = buildTree(s, { at: Date.parse('2026-11-01T02:00:00Z') }).byId.get('a');
+  assert.equal(b.status, 'quiet');
+  assert.equal(b.end, Date.parse(T(20)));
+});
