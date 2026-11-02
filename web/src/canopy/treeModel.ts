@@ -53,6 +53,7 @@ export interface CanopyTree {
 }
 
 const WRAPPERS: Record<string, TreeEngine> = { codex: 'codex', cursor: 'cursor', grok: 'grok' };
+const WRAPPER_LABEL: Record<TreeEngine, string> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', grok: 'Grok Build' };
 
 export function leafKind(tool: string | undefined): LeafKind {
   if (!tool) return 'other';
@@ -76,7 +77,7 @@ export function workerModel(worker: Session | Subagent): { id: string | null; la
   const wrapper = type ? WRAPPERS[type] : undefined;
   const named = 'prompt' in worker ? worker.prompt?.match(/^Model:\s*([\w.\-\[\]]+)/m)?.[1]?.replace(/\.+$/, '') : undefined;
   const id = wrapper ? named ?? null : worker.model;
-  const label = id ? modelInfo(id)?.label ?? prettyModel(id) : wrapper ? { codex: 'Codex', cursor: 'Cursor', grok: 'Grok Build' }[wrapper]! : 'Model unknown';
+  const label = id ? modelInfo(id)?.label ?? prettyModel(id) : wrapper ? WRAPPER_LABEL[wrapper] : 'Model unknown';
   let engine: TreeEngine = wrapper ?? engineOf(id);
   if (/grok/i.test(id ?? '')) engine = 'grok';
   return { id, label, engine };
