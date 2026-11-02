@@ -18,7 +18,9 @@ test("normalize keeps Cursor to Composer and Grok, fills Claude, wraps single mo
 
 test("probe runs locally on this PC and over ssh for the other", () => {
   assert.equal(probeArgs({ name: "MAIN-PC", ssh: "joshb@main-pc" }, "MAIN-PC")[0], "powershell");
-  assert.deepEqual(probeArgs({ name: "STREAM-PC", ssh: "josh@stream-pc" }, "MAIN-PC").slice(0, 1), ["ssh"]);
+  const ssh = probeArgs({ name: "STREAM-PC", ssh: "josh@stream-pc" }, "MAIN-PC");
+  assert.equal(ssh[0], "ssh");
+  assert.deepEqual(ssh.slice(ssh.indexOf("--"), ssh.indexOf("--") + 3), ["--", "josh@stream-pc", "powershell"]);
   assert.equal(probeArgs({ name: "BOX", local: true }, "OTHER")[0], "powershell");
 });
 

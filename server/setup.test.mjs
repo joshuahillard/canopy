@@ -19,13 +19,22 @@ test("defaults name the local machine and leave setup open", () => {
 
 test("validation rejects empty, duplicate and non-local machine lists", () => {
   const c = defaultConfig();
-  for (const machines of [[], [{ name: "" }], [{ name: "A", local: true }, { name: "a" }], [{ name: "A" }]]) {
+  for (const machines of [[], [{ name: "" }], [{ name: "A", local: true }, { name: "B" }, { name: "b" }], [{ name: "A" }], [{ local: true }, { name: localName() }]]) {
     assert.throws(() => applySetup(c, { machines }), (e) => e.status === 400);
   }
   assert.throws(() => applySetup(c, { setupDone: "yes" }), (e) => e.status === 400);
-  const next = applySetup(c, { machines: [{ name: "box", local: true, ip: " ", ssh: "me@box" }], correctionsQueue: "" });
-  assert.deepEqual(next.machines, [{ name: "BOX", label: "BOX", local: true, ssh: "me@box" }]);
+  const next = applySetup(c, { machines: [{ name: "box", label: "Box", local: true, ip: " ", ssh: "me@box" }], correctionsQueue: "" });
+  assert.deepEqual(next.machines, [{ name: localName(), label: "Box", local: true, ssh: "me@box" }]);
   assert.equal(next.correctionsQueue, null);
+});
+
+test("ssh accepts only user@host or host", () => {
+  const c = defaultConfig();
+  const withSsh = (ssh) => applySetup(c, { machines: [{ local: true }, { name: "B", ssh }] });
+  for (const ok of ["b", "me@b-2.lan", "my_user@B.local"]) assert.equal(withSsh(ok).machines[1].ssh, ok);
+  for (const ssh of ["-oProxyCommand=calc", "me@-oProxyCommand=calc", "-x@b", "me@b c", "me@b;calc", "a@b@c", "me@$(calc)"]) {
+    assert.throws(() => withSsh(ssh), (e) => e.status === 400, ssh);
+  }
 });
 
 test("put writes the file and a new instance reads it back", () => {
@@ -35,13 +44,40 @@ test("put writes the file and a new instance reads it back", () => {
     const s = createSetup({ file });
     assert.equal(fs.existsSync(file), false);
     const v = s.put({ user: "Sam", setupDone: true, machines: [{ name: "A", local: true }, { name: "B", ip: "192.168.1.9" }] });
-    assert.equal(v.localMachine, "A");
+    assert.equal(v.localMachine, localName());
     assert.equal(v.configPath, file);
     const again = createSetup({ file }).view();
     assert.equal(again.user, "Sam");
     assert.equal(again.setupDone, true);
-    assert.deepEqual(again.machines.map((m) => m.name), ["A", "B"]);
+    assert.deepEqual(again.machines.map((m) => m.name), [localName(), "B"]);
     assert.deepEqual(fs.readdirSync(dir), ["canopy.json"]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a BOM is skipped and a broken file is never overwritten", () => {
+  const dir = tmp();
+  const file = path.join(dir, "canopy.json");
+  try {
+    fs.writeFileSync(file, "﻿" + JSON.stringify({ user: "Bo", setupDone: true }));
+    assert.equal(createSetup({ file }).view().user, "Bo");
+    const broken = '{ "user": "Bo", ';
+    fs.writeFileSync(file, broken);
+    const s = createSetup({ file });
+    assert.equal(s.view().setupDone, false);
+    assert.throws(() => s.put({ setupDone: true }), (e) => e.status === 409 && e.message.includes(file));
+    assert.equal(fs.readFileSync(file, "utf8"), broken);
+    assert.equal(s.view().setupDone, false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a failed write leaves the config in memory unchanged", () => {
+  const dir = tmp();
+  const file = path.join(dir, "blocker", "canopy.json");
+  try {
+    const s = createSetup({ file });
+    fs.writeFileSync(path.dirname(file), ""); // a file where the folder should be makes the write fail
+    assert.throws(() => s.put({ user: "Zed" }));
+    assert.notEqual(s.view().user, "Zed");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -76,14 +112,15 @@ test("setup and health routes: read, write, refuse cross-site, map ip to machine
   const dir = tmp();
   const setup = createSetup({ file: path.join(dir, "canopy.json") });
   setup.put({ machines: [{ name: "A", local: true }, { name: "B", ip: "127.0.0.1" }] });
+  const here = localName();
   const server = createServer({ dataDir: path.join(dir, "events"), setup, claudeSettings: path.join(dir, "settings.json") });
   const port = await listen(server);
   const url = (p) => `http://127.0.0.1:${port}${p}`;
   const put = (body, headers = {}) => fetch(url("/api/setup"), { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
   try {
-    assert.equal((await (await fetch(url("/api/setup"))).json()).localMachine, "A");
+    assert.equal((await (await fetch(url("/api/setup"))).json()).localMachine, here);
     assert.equal((await put({ setupDone: true }, { origin: "http://evil.example" })).status, 403);
-    const bad = await put({ machines: [{ name: "A", local: true }, { name: "A" }] });
+    const bad = await put({ machines: [{ name: "A", local: true }, { name: "C" }, { name: "c" }] });
     assert.equal(bad.status, 400);
     assert.match((await bad.json()).error, /twice/);
     assert.equal((await (await put({ setupDone: true })).json()).setupDone, true);
@@ -97,13 +134,38 @@ test("setup and health routes: read, write, refuse cross-site, map ip to machine
     const b = h.machines.find((m) => m.name === "B");
     assert.equal(b.events24h, 1);
     assert.equal(b.lastEventName, "Stop");
-    assert.equal(h.machines.find((m) => m.name === "A").lastEvent, null);
+    assert.equal(h.machines.find((m) => m.name === here).lastEvent, null);
     assert.deepEqual(h.unknownHosts.map((u) => u.name), ["GHOST"]);
 
     const d = await (await fetch(url("/api/setup/detect"))).json();
     assert.equal(d.engines.length, 4);
+    assert.equal(d.probing, false);
   } finally {
     await close(server);
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("only loopback and configured machine ips reach the server", async (t) => {
+  const lan = Object.values(os.networkInterfaces()).flat().find((i) => i.family === "IPv4" && !i.internal)?.address;
+  if (!lan) return t.skip("no LAN address on this machine");
+  const dir = tmp();
+  const setup = createSetup({ file: path.join(dir, "canopy.json") });
+  const server = createServer({ dataDir: path.join(dir, "events"), setup, claudeSettings: path.join(dir, "settings.json") });
+  const port = await new Promise((r) => server.listen(0, "0.0.0.0", () => r(server.address().port)));
+  const viaLan = () => fetch(`http://${lan}:${port}/healthz`).then((r) => r.status);
+  try {
+    assert.equal(await viaLan(), 403);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`)).status, 200);
+    setup.put({ machines: [{ local: true }, { name: "PEER", ip: lan }] });
+    assert.equal(await viaLan(), 200);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("detect reports probing while the engine probe runs", () => {
+  const engines = { get: () => ({ hosts: {} }), busy: () => true };
+  assert.equal(detect({ engines, local: "BOX", claudeSettings: "none", obsidian: "none" }).probing, true);
 });
