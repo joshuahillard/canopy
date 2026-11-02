@@ -5,8 +5,8 @@ import { cacheTotals, dailySeries, inRange, RANGE_LABEL, toolRows, usageCsv, typ
 import type { UsageResponse } from './usageTypes';
 
 
-export function ToolsWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
-  const rows = useMemo(() => toolRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
+export function ToolsWidget({ usage, now, range, tall = false }: { usage: UsageResponse | null; now: number; range: UsageRange; tall?: boolean }) {
+  const rows = useMemo(() => toolRows(inRange(usage?.days ?? [], range, now), tall ? 20 : 10), [usage, range, now, tall]);
   const calls = rows.reduce((s, r) => s + r.calls, 0);
   return (
     <Panel id="dt-tools" title={`Tools agents use, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning) && rows.length > 0}

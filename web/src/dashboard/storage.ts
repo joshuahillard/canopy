@@ -66,13 +66,14 @@ export function normalize(raw: unknown): DashboardItem[] {
   const byId = new Map<WidgetId, DashboardItem>();
   for (const row of items) {
     if (!row || typeof row !== 'object') continue;
-    const { id, size, hidden, range } = row as Record<string, unknown>;
+    const { id, size, hidden, range, tall } = row as Record<string, unknown>;
     if (!isId(id) || byId.has(id)) continue;
     const ranges = WIDGET_RANGES[id];
     byId.set(id, {
       id,
       size: isSize(size) ? size : DEFAULT_SIZE[id],
       hidden: hidden === true,
+      ...(tall === true ? { tall: true } : {}),
       range: ranges?.includes(range as TileTimeRange) ? range as TileTimeRange : DEFAULT_RANGE[id] ?? 'today',
     });
   }

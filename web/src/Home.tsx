@@ -203,6 +203,7 @@ export function Home(props: HomeProps) {
 
   const renderWidget = (id: WidgetId, index: number) => {
     const item = dash.items.find((i) => i.id === id)!;
+    const tall = Boolean(item.tall);
     const wrap = (body: ReactNode) => (
       <DashboardWidget
         key={id}
@@ -213,6 +214,7 @@ export function Home(props: HomeProps) {
         canRange={Boolean(WIDGET_RANGES[id])}
         onSize={(s) => dash.setSize(id, s)}
         onHide={() => dash.hide(id)}
+        onTall={(tall) => dash.setTall(id, tall)}
         onRange={(r) => dash.setRange(id, r)}
         onDrop={dash.dropOn}
         onMoveKey={(wid, d) => dash.moveByKey(wid as WidgetId, d)}
@@ -294,7 +296,7 @@ export function Home(props: HomeProps) {
                 : <p className="hm-empty">{statusText ?? 'No chats need attention'}</p>}</div>
             </Section>
             <Section id="hm-recent" title="Recent chats">
-              <div style={{ height: 260, overflowY: 'auto' }}>{recent.length
+              <div style={{ height: tall ? 520 : 260, overflowY: 'auto' }}>{recent.length
                 ? <RecentChats chats={recent} now={now} onOpen={onOpen} />
                 : <p className="hm-empty">{statusText ?? 'No chats yet'}</p>}</div>
             </Section>
@@ -311,7 +313,7 @@ export function Home(props: HomeProps) {
       case 'usageGraph':
         return wrap(<UsageGraphWidget usage={usage} now={now} resolve={resolveChat} onOpen={onOpen} />);
       case 'repoGraphs':
-        return wrap(<RepoGraphsWidget repos={repos} now={now} />);
+        return wrap(<RepoGraphsWidget repos={repos} now={now} tall={tall} />);
       case 'costByDay':
         return wrap(<CostByDayWidget usage={usage} now={now} range={rangeOf(id)} budget={budget} onBudget={setBudget} />);
       case 'models':
@@ -319,15 +321,15 @@ export function Home(props: HomeProps) {
       case 'agentOutcomes':
         return wrap(<AgentsWidget usage={usage} now={now} range={rangeOf(id)} />);
       case 'folders':
-        return wrap(<FoldersWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<FoldersWidget usage={usage} now={now} range={rangeOf(id)} tall={tall} />);
       case 'month':
         return wrap(<MonthWidget usage={usage} now={now} budget={budget} />);
       case 'topChats':
-        return wrap(<TopChatsWidget usage={usage} now={now} range={rangeOf(id)} resolve={resolveChat} onOpen={onOpen} />);
+        return wrap(<TopChatsWidget usage={usage} now={now} range={rangeOf(id)} resolve={resolveChat} onOpen={onOpen} tall={tall} />);
       case 'hours':
         return wrap(<HoursWidget usage={usage} now={now} range={rangeOf(id)} />);
       case 'tools':
-        return wrap(<ToolsWidget usage={usage} now={now} range={rangeOf(id)} />);
+        return wrap(<ToolsWidget usage={usage} now={now} range={rangeOf(id)} tall={tall} />);
       case 'cache':
         return wrap(<CacheWidget usage={usage} now={now} range={rangeOf(id)} />);
       case 'agentTime':

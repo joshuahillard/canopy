@@ -196,7 +196,7 @@ function RepoDay({ day, repos, onClose }: { day: string; repos: RepoGraph[]; onC
   );
 }
 
-export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; now: number }) {
+export function RepoGraphsWidget({ repos, now, tall = false }: { repos: ReposResponse | null; now: number; tall?: boolean }) {
   const [all, setAll] = useState(false);
   const [picked, setPicked] = useState<{ day: string; path: string | null } | null>(null);
   const pick = (path: string | null) => (day: string) => setPicked(p => (p?.day === day && p.path === path ? null : { day, path }));
@@ -212,7 +212,8 @@ export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; 
     return out;
   }, [list]);
   const commits = (n: number) => `${n} commit${n === 1 ? '' : 's'}`;
-  const shown = all ? list : list.slice(0, 4);
+  const fold = tall ? 8 : 4;
+  const shown = all ? list : list.slice(0, fold);
   const total = list.reduce((s, r) => s + r.total, 0);
   return (
     <Panel id="dg-repos" title="Commits per repo" meta={repos ? `${commits(total)} across ${list.length} repo${list.length === 1 ? '' : 's'}, past year` : undefined}>
@@ -230,7 +231,7 @@ export function RepoGraphsWidget({ repos, now }: { repos: ReposResponse | null; 
               {picked?.path === r.path && <div className="dg-repo-day"><RepoDay day={picked.day} repos={[r]} onClose={() => close(r.path)} /></div>}
             </div>
           ))}
-          {list.length > 4 && (
+          {list.length > fold && (
             <button type="button" className="dg-more" aria-expanded={all} onClick={() => setAll(!all)}>
               {all ? 'Show fewer' : `Show all ${list.length} repos`}
             </button>
@@ -303,8 +304,8 @@ export function AgentsWidget({ usage, now, range }: { usage: UsageResponse | nul
   );
 }
 
-export function FoldersWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
-  const rows = useMemo(() => folderRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
+export function FoldersWidget({ usage, now, range, tall = false }: { usage: UsageResponse | null; now: number; range: UsageRange; tall?: boolean }) {
+  const rows = useMemo(() => folderRows(inRange(usage?.days ?? [], range, now), tall ? 16 : 8), [usage, range, now, tall]);
   return (
     <Panel id="dg-folders" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`Busiest folders, ${RANGE_LABEL[range].toLowerCase()}`}>
       {rows.length ? <FolderList rows={rows} /> : <Pending usage={usage} />}

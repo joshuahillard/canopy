@@ -4,7 +4,7 @@ import { GripVertical, X } from 'lucide-react';
 import { leafSpring } from '../ui/motion';
 import { RANGE_LABEL } from './usageMath';
 import { RangeSlot } from './rangeSlot';
-import { WIDGET_IDS, WIDGET_LABELS, WIDGET_RANGES, type DashboardItem, type IndicatorTileId, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
+import { TALL_WIDGETS, WIDGET_IDS, WIDGET_LABELS, WIDGET_RANGES, type DashboardItem, type IndicatorTileId, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
 
 const SIZE_LABEL: Record<WidgetSize, string> = { 1: 'Small', 2: 'Medium', 3: 'Large' };
 const MIN_HEIGHT: Record<WidgetId, number> = {
@@ -23,6 +23,7 @@ type Props = {
   canRange: boolean;
   onSize: (size: WidgetSize) => void;
   onHide: () => void;
+  onTall?: (tall: boolean) => void;
   onRange: (range: TileTimeRange) => void;
   onDrop: (dragId: WidgetId, targetId: WidgetId) => void;
   onMoveKey: (id: IndicatorTileId | DashboardItem['id'], delta: number) => void;
@@ -31,7 +32,7 @@ type Props = {
 };
 
 export function DashboardWidget({
-  item, index, total, editing, canRange, onSize, onHide, onRange, onDrop, onMoveKey, children, className = '',
+  item, index, total, editing, canRange, onSize, onHide, onTall, onRange, onDrop, onMoveKey, children, className = '',
 }: Props) {
   const reduce = useReducedMotion();
   const label = WIDGET_LABELS[item.id];
@@ -89,6 +90,10 @@ export function DashboardWidget({
                 {SIZE_LABEL[s][0]}
               </button>
             ))}
+            {onTall && TALL_WIDGETS.has(item.id) && (
+              <button type="button" className={item.tall ? 'hm-dash-pill is-on' : 'hm-dash-pill'} aria-pressed={Boolean(item.tall)}
+                aria-label={`${label}: show more rows`} title="Show twice as many rows" onClick={() => onTall(!item.tall)}>Tall</button>
+            )}
           </div>
           <button type="button" className="hm-dash-remove" aria-label={`Remove ${label} from dashboard`} onClick={(e) => {
             const handles = Array.from(document.querySelectorAll<HTMLElement>('.hm-dash-handle'));

@@ -36,7 +36,12 @@ export type DashboardItem = {
   size: WidgetSize;
   hidden: boolean;
   range?: TileTimeRange;
+  /** List widgets show twice as many rows. */
+  tall?: boolean;
 };
+
+/** Widgets that offer the Tall option. */
+export const TALL_WIDGETS: ReadonlySet<WidgetId> = new Set(['topChats', 'folders', 'tools', 'repoGraphs', 'recent']);
 
 export const WIDGET_LABELS: Record<WidgetId, string> = {
   agentsWorking: 'Working now',

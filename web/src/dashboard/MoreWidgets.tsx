@@ -32,17 +32,17 @@ export function HoursWidget({ usage, now, range }: { usage: UsageResponse | null
   );
 }
 
-export function TopChatsWidget({ usage, now, range, resolve, onOpen }: {
-  usage: UsageResponse | null; now: number; range: UsageRange; resolve: ChatResolver; onOpen: (key: string) => void;
+export function TopChatsWidget({ usage, now, range, resolve, onOpen, tall = false }: {
+  usage: UsageResponse | null; now: number; range: UsageRange; resolve: ChatResolver; onOpen: (key: string) => void; tall?: boolean;
 }) {
-  const rows = useMemo(() => sessionRows(inRange(usage?.days ?? [], range, now)).map(r => {
+  const rows = useMemo(() => sessionRows(inRange(usage?.days ?? [], range, now), tall ? 16 : 8).map(r => {
     const chat = resolve(r.id);
     return {
       ...r,
       title: chat?.title ?? `${r.engine === 'codex' ? 'Codex' : 'Claude'} chat in ${lastTwo(r.folder) || 'unknown folder'}`,
       openable: Boolean(chat),
     };
-  }), [usage, range, now, resolve]);
+  }), [usage, range, now, resolve, tall]);
   const keys = useMemo(() => new Map(rows.map(r => [r.id, resolve(r.id)?.key])), [rows, resolve]);
   return (
     <Panel id="dm-chats" title={`Most expensive chats, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning && rows.length)}>
