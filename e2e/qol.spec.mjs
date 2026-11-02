@@ -266,6 +266,16 @@ test('an older chat picked while live events arrive, or while a missed link answ
   await hook('Notification', { session_id: 'qol-b', cwd: 'C:/work/other', message: 'still here' });
   await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD)));
   await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
+  // Picked, left for another chat, picked again before the first lookup answers: the second pick opens it.
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  const pickOld = () => page.evaluate((k) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: k })), OLD);
+  await pickOld();
+  await page.locator(`[data-chat="${A}"]`).click();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(A)));
+  await pickOld();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD)));
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
 });
 
 test('an older chat the server cannot read offers Try again; deleted chats never show as message hits', async ({ page }) => {

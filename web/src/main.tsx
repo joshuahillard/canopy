@@ -188,7 +188,7 @@ function App() {
   tabKeysRef.current = tabKeys;
   const routeRef = useRef<Route>({ ...initialRoute, active: initialRoute.active });
   // qol lane: an older chat that is still loading, and a count that changes only when the user navigates.
-  const opening = useRef<string | null>(null);
+  const opening = useRef<{ key: string } | null>(null);
   const navGen = useRef(0);
   const applyingHistory = useRef(false);
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== '0');
@@ -257,7 +257,7 @@ function App() {
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
     const chat = new URLSearchParams(location.search).get('chat');
-    if (!chat || (opening.current && opening.current !== chat)) return;
+    if (!chat || (opening.current && opening.current.key !== chat)) return;
     if (chatKnown(chat, state, lives)) {
       setLinkChat(null);
       setChatNotFound(null);
@@ -315,11 +315,12 @@ function App() {
       pushRoute({ active: key, settingsOpen: false, settingsSection: null });
     };
     if (chatKnown(key, state, lives)) { opening.current = null; return show(); }
-    opening.current = key;
+    const pick = { key };
+    opening.current = pick;
     const gen = navGen.current;
     void loadOldChat(key).then((r) => {
       // Only act if nothing else navigated or was picked while the older chat loaded.
-      if (opening.current !== key) return;
+      if (opening.current !== pick) return;
       opening.current = null;
       if (navGen.current !== gen) return;
       if (r === 'ok') return show();
