@@ -208,3 +208,14 @@ test("a prose slot with no card left or a bad value writes the line at the end o
   delete board.lists[0].extraAt;
   assert.deepEqual(parseBoard(serializeBoard(board)).lists[0].extra, ["keep me"]);
 });
+
+test("a prose **Complete** line moved above the first card stays prose and the list stays open", () => {
+  const b = parseBoard(["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", "**Complete**", "", "- [ ] two", "", ""].join("\n"));
+  assert.equal(b.lists[0].complete, false);
+  assert.deepEqual(b.lists[0].extra, ["**Complete**"]);
+  b.lists[0].extraAt = [0];
+  const again = parseBoard(serializeBoard(b));
+  assert.equal(again.lists[0].complete, false);
+  assert.deepEqual(again.lists[0].extra, ["**Complete**"]);
+  assert.deepEqual(again.lists[0].cards.map((c) => c.text), ["one", "two"]);
+});

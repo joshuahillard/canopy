@@ -131,6 +131,8 @@ export function serializeBoard(board) {
     const extra = list.extra ?? [];
     const slot = (i) => {
       const at = list.extraAt?.[i];
+      // Obsidian reads **Complete** above the first card as the list's marker, so that prose line goes below the first card.
+      if (at === 0 && !list.complete && extra[i] === "**Complete**" && list.cards.length) return 1;
       return Number.isInteger(at) && at >= 0 ? Math.min(at, list.cards.length) : list.cards.length;
     };
     const prose = (n) => {

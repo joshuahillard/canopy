@@ -178,7 +178,7 @@ test('undo puts archived cards back in their list', async ({ page }) => {
   await card.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
   await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
-  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) &&!/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
 });
 
@@ -222,7 +222,7 @@ test('the undo toast stays while focused and Ctrl+Z undoes the archive', async (
   await page.getByRole('listitem').filter({ hasText: 'Second card' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
   await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
-  const undo = page.getByRole('status').getByRole('button', { name: 'Undo' });
+  const undo = page.locator('.bd-notice').getByRole('button', { name: 'Undo' });
   await undo.focus();
   await page.waitForTimeout(9000);
   await expect(undo).toBeVisible();
@@ -237,7 +237,9 @@ test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ p
   await page.keyboard.press('Delete');
   await expect.poll(() => fileText().includes('Second card')).toBe(false);
   await expect(page.getByRole('listitem').filter({ hasText: 'Tagged card' })).toBeFocused();
-  await expect(page.getByRole('status').filter({ hasText: 'Deleted 1 card.' })).toBeVisible();
+  await expect(page.locator('.bd-notice').filter({ hasText: 'Deleted 1 card.' })).toBeVisible();
+  // One announcement: the board live region names the card; the toast is not a second live region.
+  await expect(page.locator('[aria-live], [role=status]').filter({ hasText: /Deleted/ })).toHaveCount(1);
   await page.keyboard.press('Control+z');
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText())).toBe(true);
 });
@@ -317,6 +319,41 @@ test('chat header shows mentions and saves the chat to a note', async ({ page })
   await page.getByRole('button', { name: 'Save to vault' }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect.poll(() => fs.readdirSync(path.join(dir, 'vault', 'Canopy', 'Chats')).length).toBe(1);
+});
+
+test('with no vault linked, the chat header shows no vault or board button at all', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`${base}/?chat=${encodeURIComponent(KEY)}`);
+  await expect(page.getByRole('button', { name: 'Add to board' })).toBeEnabled();
+  const r = await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
+  expect(r.ok).toBe(true);
+  try {
+    const vaultRead = page.waitForResponse((res) => res.url().endsWith('/api/vault'));
+    await page.goto(`${base}/?chat=${encodeURIComponent(KEY)}`);
+    await vaultRead;
+    await expect(page.getByRole('log', { name: 'Conversation' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Add to board|Link a vault|Save to vault/ })).toHaveCount(0);
+  } finally {
+    await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: path.join(dir, 'vault') }) });
+  }
+});
+
+test('palette rows for two boards with the same title show where each board lives', async ({ page }) => {
+  const twin = path.join(dir, 'vault', 'Twins');
+  fs.mkdirSync(path.join(twin, 'Home'), { recursive: true });
+  fs.mkdirSync(path.join(twin, 'Work'), { recursive: true });
+  for (const f of ['Home', 'Work']) fs.writeFileSync(path.join(twin, f, 'Plans.md'), ['---', 'title: Plans', 'kanban-plugin: basic', '---', '', '## Ideas', '', `- [ ] Zebra ${f.toLowerCase()} idea`, '', ''].join('\n'));
+  try {
+    await page.goto(base);
+    await page.getByRole('button', { name: /^Search/ }).click();
+    await page.getByRole('combobox', { name: 'Command palette' }).fill('zebra');
+    const cards = page.getByRole('option').filter({ hasText: /Zebra .* idea/ });
+    await expect(cards).toHaveCount(2);
+    await expect(cards.filter({ hasText: 'Twins/Home/Plans · Ideas' })).toHaveCount(1);
+    await expect(cards.filter({ hasText: 'Twins/Work/Plans · Ideas' })).toHaveCount(1);
+  } finally {
+    fs.rmSync(twin, { recursive: true, force: true });
+  }
 });
 
 test('the card with an open drawer is marked current until the drawer closes', async ({ page }) => {
@@ -551,7 +588,7 @@ test('live text names a link card by its label, toast Undo puts focus on the res
     }
     await page.getByRole('button', { name: 'Delete Second' }).click();
     await expect(live).toHaveText('Deleted Second. Ctrl+Z undoes it.');
-    await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+    await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
     await expect(page.locator('[data-card-id]').filter({ hasText: 'Second' })).toBeFocused();
   } finally {
     fs.rmSync(path.join(dir, 'vault', notes));
@@ -567,7 +604,7 @@ test('deleting the card below some prose can be undone, and after the delete a n
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
     await page.getByRole('button', { name: 'Delete Two' }).click();
     await expect.poll(read).not.toContain('Two');
-    await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+    await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
     await expect.poll(read).toContain('- [ ] One\n\nKeep me\n\n- [ ] Two\n');
     await page.getByRole('button', { name: 'Delete Two' }).click();
     await expect.poll(read).toContain('- [ ] One\n\nKeep me\n');

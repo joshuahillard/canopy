@@ -91,6 +91,12 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [addReq, setAddReq] = useState<{ listId: string; n: number } | null>(null);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [announce, setAnnounce] = useState('');
+  // Clear the live text after a while so a stale line such as "Move cancelled." is not read again later.
+  useEffect(() => {
+    if (!announce) return;
+    const t = window.setTimeout(() => setAnnounce(''), 7000);
+    return () => window.clearTimeout(t);
+  }, [announce]);
   const focusHeading = useRef(false);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
@@ -607,7 +613,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
       {/* On body, so a dialog that makes #root inert never leaves a dead Undo button. */}
       {createPortal(notice ? <div className="bd-notice glass" role="status">{notice}</div>
-        : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass" role="status">{undo.text}
+        : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass">{undo.text}
           <button type="button" className="bd-notice-btn" aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
           {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>, document.body)}
     </div>
