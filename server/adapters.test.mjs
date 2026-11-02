@@ -1,0 +1,103 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildCodexArgs, createCodexParser } from "./codexAdapter.mjs";
+import { buildCursorArgs, createCursorParser } from "./cursorAdapter.mjs";
+import { engineOf, validModel } from "./claudeAdapter.mjs";
+import { createSessionManager } from "./sessions.mjs";
+
+const fx = (name) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", name), "utf8").split("\n").filter(Boolean);
+
+test("engineOf routes by prefix", () => {
+  assert.equal(engineOf("claude-opus-5-5"), "claude");
+  assert.equal(engineOf(undefined), "claude");
+  assert.equal(engineOf("claude-future-9[1m]"), "claude");
+  for (const m of ["gpt-6-luna", "o4-mini", "codex-mini"]) assert.equal(engineOf(m), "codex", m);
+  for (const m of ["composer-2.5", "grok-4.7-high", "cursor-grok-5"]) assert.equal(engineOf(m), "cursor", m);
+  assert.equal(engineOf("llama-3"), null);
+});
+
+test("validModel accepts discovered ids and rejects bad ones", () => {
+  for (const ok of ["gpt-7", "o3", "composer-3", "grok-5-fast", "claude-opus-9[1m]"]) assert.equal(validModel(ok), true, ok);
+  for (const bad of ["", 5, null, undefined, "gpt 6", "gpt-6;rm", "gpt-6/x", "llama-3", "claude-$x"]) assert.equal(validModel(bad), false, String(bad));
+});
+
+test("codex args per mode and resume", () => {
+  const a = { model: "gpt-6-luna", cwd: "C:/w" };
+  assert.deepEqual(buildCodexArgs({ ...a, mode: "plan" }), ["exec", "--json", "-m", "gpt-6-luna", "--skip-git-repo-check", "-C", "C:/w", "-s", "read-only"]);
+  assert.deepEqual(buildCodexArgs({ ...a, mode: "default" }).slice(-2), ["-s", "workspace-write"]);
+  assert.deepEqual(buildCodexArgs({ ...a, mode: "acceptEdits" }).slice(-2), ["-s", "workspace-write"]);
+  assert.equal(buildCodexArgs({ ...a, mode: "bypassPermissions" }).at(-1), "--dangerously-bypass-approvals-and-sandbox");
+  const r = buildCodexArgs({ ...a, mode: "plan", resume: "T1" });
+  assert.deepEqual(r.slice(0, 3), ["exec", "resume", "T1"]);
+  assert.ok(!r.includes("-C"));
+});
+
+test("codex events map to normalized events", () => {
+  const parse = createCodexParser({ model: "gpt-6-luna" });
+  const evs = fx("codex-turn.jsonl").flatMap(parse);
+  assert.deepEqual(evs.map((e) => e.type), ["init", "assistant_text", "tool_use", "tool_result", "assistant_text", "result"]);
+  assert.equal(evs[0].claudeSessionId, "01a1998d-97f1-7b60-b823-3c7c0e7483f9");
+  assert.equal(evs[0].model, "gpt-6-luna");
+  assert.deepEqual(evs[2], { type: "tool_use", messageId: null, id: "item_1", name: "Bash", input: { command: "pwsh -Command echo hi" } });
+  assert.equal(evs[3].content, "hi\r\n");
+  assert.equal(evs[3].isError, false);
+  assert.equal(evs[5].text, "done");
+  assert.deepEqual(evs[5].usage, { input_tokens: 41642 - 27904, output_tokens: 78, cache_read_input_tokens: 27904, cache_creation_input_tokens: 0 });
+});
+
+test("codex failed command and turn failure", () => {
+  const parse = createCodexParser({ model: "m" });
+  const [use, res] = parse('{"type":"item.completed","item":{"id":"i","type":"command_execution","command":"x","aggregated_output":"bad","exit_code":2,"status":"failed"}}');
+  assert.equal(use.type, "tool_use");
+  assert.equal(res.isError, true);
+  assert.equal(parse('{"type":"turn.failed","error":{"message":"nope"}}')[0].isError, true);
+  assert.deepEqual(parse("not json"), []);
+});
+
+test("cursor args per mode and resume", () => {
+  const a = { model: "composer-2.5", cwd: "C:/w", prompt: "hi" };
+  assert.deepEqual(buildCursorArgs({ ...a, mode: "default" }), ["-p", "--trust", "--workspace", "C:/w", "--model", "composer-2.5", "--output-format", "stream-json", "hi"]);
+  assert.ok(buildCursorArgs({ ...a, mode: "bypassPermissions" }).includes("--force"));
+  assert.ok(buildCursorArgs({ ...a, mode: "acceptEdits" }).includes("--force"));
+  const plan = buildCursorArgs({ ...a, mode: "plan", resume: "C1" });
+  assert.ok(plan.includes("--mode=ask") && !plan.includes("--force"));
+  assert.deepEqual(plan.slice(-3), ["--resume", "C1", "hi"]);
+});
+
+test("cursor events map to normalized events", () => {
+  const parse = createCursorParser({ model: "composer-2.5" });
+  const evs = fx("cursor-turn.jsonl").flatMap(parse);
+  assert.deepEqual(evs.map((e) => e.type), ["init", "tool_use", "tool_result", "tool_result", "assistant_text", "result"]);
+  assert.equal(evs[0].model, "composer-2.5");
+  assert.equal(evs[1].name, "Read");
+  assert.equal(evs[2].content, "hello");
+  assert.equal(evs[3].isError, true);
+  assert.equal(evs[5].text, "hello");
+  assert.equal(evs[5].durationMs, 1670);
+  assert.equal(evs[5].claudeSessionId, "96be5974-deff-49e9-9dbc-dff9b52db6f7");
+  assert.deepEqual(evs[5].usage, { input_tokens: 9155, output_tokens: 51, cache_read_input_tokens: 3296, cache_creation_input_tokens: 0 });
+});
+
+test("a chat cannot change to another engine and bad ids are rejected", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-eng-"));
+  try {
+    const dir = path.join(root, "s");
+    fs.mkdirSync(dir);
+    const meta = (id, model) => JSON.stringify({ id, cwd: root, model, mode: "plan", title: "t", status: "stopped", created: "x", last: "x" });
+    fs.writeFileSync(path.join(dir, "a.json"), meta("a", "gpt-6-luna"));
+    fs.writeFileSync(path.join(dir, "b.json"), meta("b", "claude-opus-5-5"));
+    const m = createSessionManager({ dir });
+    assert.throws(() => m.update("a", { model: "composer-2.5" }), (e) => e.status === 400 && e.message === "model belongs to another engine");
+    assert.throws(() => m.update("b", { model: "gpt-6-luna" }), (e) => e.status === 400);
+    assert.throws(() => m.update("a", { model: "" }), (e) => e.status === 400);
+    assert.throws(() => m.update("a", { model: "gpt 6" }), (e) => e.status === 400);
+    assert.equal(m.update("a", { model: "gpt-9-new" }).model, "gpt-9-new");
+    assert.equal(m.update("b", { model: "claude-haiku-5-5" }).model, "claude-haiku-5-5");
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

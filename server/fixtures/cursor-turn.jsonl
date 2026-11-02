@@ -1,0 +1,8 @@
+{"type":"system","subtype":"init","apiKeySource":"login","cwd":"C:\\tmp","session_id":"96be5974-deff-49e9-9dbc-dff9b52db6f7","model":"Composer 2.5","permissionMode":"default"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"Read a.txt"}]},"session_id":"96be5974"}
+{"type":"thinking","subtype":"delta","text":"The","session_id":"96be5974"}
+{"type":"tool_call","subtype":"started","call_id":"tool_1","tool_call":{"readToolCall":{"args":{"path":"C:\\tmp\\a.txt"}}},"session_id":"96be5974"}
+{"type":"tool_call","subtype":"completed","call_id":"tool_1","tool_call":{"readToolCall":{"args":{"path":"C:\\tmp\\a.txt"},"result":{"success":{"content":"hello"}}}},"session_id":"96be5974"}
+{"type":"tool_call","subtype":"completed","call_id":"tool_2","tool_call":{"grepToolCall":{"args":{},"result":{"error":{"error":"blocked"}}}},"session_id":"96be5974"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hello"}]},"session_id":"96be5974","model_call_id":"m1"}
+{"type":"result","subtype":"success","duration_ms":1670,"is_error":false,"result":"hello","session_id":"96be5974-deff-49e9-9dbc-dff9b52db6f7","usage":{"inputTokens":9155,"outputTokens":51,"cacheReadTokens":3296,"cacheWriteTokens":0}}

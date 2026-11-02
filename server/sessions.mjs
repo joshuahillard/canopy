@@ -3,8 +3,10 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, MODELS, SESSION_MODES,
+  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, engineOf,
 } from "./claudeAdapter.mjs";
+import { buildCodexArgs, codexCommand, createCodexParser } from "./codexAdapter.mjs";
+import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
 
 const LIVE = new Set(["starting", "running", "waiting", "idle"]);
 
@@ -18,7 +20,15 @@ function defaultTitle(prompt) {
   return line.slice(0, 60);
 }
 
-export function createSessionManager({ dir, command, env } = {}) {
+function killTree(child) {
+  if (!child?.pid) return;
+  if (process.platform === "win32") {
+    const k = spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    k.on("error", () => child.kill());
+  } else child.kill();
+}
+
+export function createSessionManager({ dir, command, env, engineCommands = {} } = {}) {
   const cmd = command?.length ? command : [process.env.AGENT_WATCH_CLAUDE || "claude"];
   const sessions = new Map();
   let ctl = 0;
@@ -206,6 +216,86 @@ export function createSessionManager({ dir, command, env } = {}) {
     setStatus(s, s.meta.status === "starting" ? "starting" : "running", true);
   }
 
+  const turnEngine = (s) => engineOf(s.meta.model) !== "claude";
+
+  // Codex and Cursor run one process per turn and resume by the id their first turn reports.
+  function runTurn(s, text) {
+    const engine = engineOf(s.meta.model);
+    const { model, mode, cwd } = s.meta;
+    const resume = s.meta.claudeSessionId || undefined;
+    const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
+    const args = engine === "codex" ? buildCodexArgs({ model, mode, cwd, resume }) : buildCursorArgs({ model, mode, cwd, resume, prompt: text });
+    const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
+    const childEnv = { ...process.env, ...env };
+    delete childEnv.CLAUDECODE;
+    if (engine === "cursor") { delete childEnv.MSYSTEM; delete childEnv.SHELL; }
+    s.stopping = false;
+    s.stdoutBuf = "";
+    s.stderrTail = "";
+    emit(s, { type: "user", text });
+    setStatus(s, "running", true);
+    const t0 = Date.now();
+    let child;
+    try {
+      child = spawn(base[0], [...base.slice(1), ...args], { cwd, env: childEnv, stdio: "pipe", windowsHide: true });
+    } catch (err) {
+      s.queue = [];
+      emit(s, { type: "error", message: String(err.message || err) });
+      setStatus(s, "error", false);
+      return;
+    }
+    s.child = child;
+    let sawResult = false;
+    let finished = false;
+    let done;
+    s.exited = new Promise((r) => { done = r; });
+    const handle = (line) => {
+      for (const ev of parse(line)) {
+        if (ev.type === "result") { sawResult = true; ev.durationMs ??= Date.now() - t0; }
+        if (ev.type === "init" && ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
+        if (ev.type === "result" && ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
+        emit(s, ev);
+      }
+    };
+    const finish = (code, signal) => {
+      if (finished) return;
+      finished = true;
+      if (s.stdoutBuf.trim()) handle(s.stdoutBuf);
+      s.stdoutBuf = "";
+      if (s.child === child) s.child = null;
+      if (s.stopping || s.removed) {
+        emit(s, { type: "end", code, signal });
+        s.queue = [];
+        setStatus(s, "stopped", false);
+      } else if (!sawResult) {
+        emit(s, { type: "error", message: s.stderrTail || `${engine} exited with code ${code}` });
+        s.queue = [];
+        setStatus(s, "error", false);
+      } else {
+        setStatus(s, "idle", false);
+        const next = s.queue.shift();
+        if (next !== undefined) runTurn(s, next);
+      }
+      done();
+    };
+    child.stdin.on("error", () => {});
+    if (engine === "codex") child.stdin.end(text); else child.stdin.end();
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      s.stdoutBuf += chunk;
+      let i;
+      while ((i = s.stdoutBuf.indexOf("\n")) >= 0) {
+        const line = s.stdoutBuf.slice(0, i);
+        s.stdoutBuf = s.stdoutBuf.slice(i + 1);
+        handle(line);
+      }
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => { s.stderrTail = (s.stderrTail + chunk).slice(-4096); });
+    child.on("error", (err) => { emit(s, { type: "error", message: String(err.message || err) }); finish(null, null); });
+    child.on("close", (code, signal) => finish(code, signal));
+  }
+
   function need(id) {
     const s = sessions.get(id);
     if (!s) throw fail(404, "unknown session");
@@ -226,6 +316,7 @@ export function createSessionManager({ dir, command, env } = {}) {
     s.stopping = true;
     s.restarting = false;
     if (!alive(s)) return;
+    if (turnEngine(s)) { killTree(s.child); return; }
     write(s, controlRequest(`stop-${++ctl}`, { subtype: "interrupt" }));
     endInput(s, force);
   }
@@ -248,7 +339,7 @@ export function createSessionManager({ dir, command, env } = {}) {
     create({ cwd, model, mode = "default", prompt, title } = {}) {
       if (typeof cwd !== "string" || !cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw fail(400, "cwd must be an existing directory");
       if (typeof prompt !== "string" || !prompt.trim()) throw fail(400, "prompt is required");
-      if (model !== undefined && !MODELS.includes(model)) throw fail(400, "invalid model");
+      if (model !== undefined && !validModel(model)) throw fail(400, "invalid model");
       if (!SESSION_MODES.includes(mode)) throw fail(400, "invalid mode");
       const now = new Date().toISOString();
       const s = newState({
@@ -259,6 +350,7 @@ export function createSessionManager({ dir, command, env } = {}) {
       sessions.set(s.meta.id, s);
       s.log = [];
       save(s);
+      if (turnEngine(s)) { runTurn(s, prompt); return view(s); }
       spawnChild(s);
       if (alive(s)) sendTurn(s, prompt);
       return view(s);
@@ -272,6 +364,17 @@ export function createSessionManager({ dir, command, env } = {}) {
         emit(s, { type: "queued", text });
         save(s);
         return { queued: true };
+      }
+      if (turnEngine(s)) {
+        if (s.busy) {
+          s.queue.push(text);
+          emit(s, { type: "queued", text });
+          save(s);
+          return { queued: true };
+        }
+        s.meta.note = null;
+        runTurn(s, text);
+        return { queued: false };
       }
       if (!alive(s)) {
         if (!s.meta.claudeSessionId) throw fail(409, "session has ended and cannot be resumed");
@@ -332,7 +435,8 @@ export function createSessionManager({ dir, command, env } = {}) {
     update(id, patch) {
       const s = need(id);
       if (Object.keys(patch).some((key) => !["title", "model", "mode"].includes(key))) throw fail(400, "unknown session field");
-      if (Object.hasOwn(patch, "model") && !MODELS.includes(patch.model)) throw fail(400, "invalid model");
+      if (Object.hasOwn(patch, "model") && !validModel(patch.model)) throw fail(400, "invalid model");
+      if (Object.hasOwn(patch, "model") && engineOf(patch.model) !== engineOf(s.meta.model)) throw fail(400, "model belongs to another engine");
       if (Object.hasOwn(patch, "mode") && !SESSION_MODES.includes(patch.mode)) throw fail(400, "invalid mode");
       if (Object.hasOwn(patch, "title") && (typeof patch.title !== "string" || !patch.title.trim())) throw fail(400, "title is required");
       if (Object.hasOwn(patch, "model")) s.meta.model = patch.model;
@@ -375,7 +479,7 @@ export function createSessionManager({ dir, command, env } = {}) {
         s.queue = [];
         if (!s.child) continue;
         waits.push(s.exited);
-        if (alive(s)) s.child.kill();
+        if (alive(s)) { if (turnEngine(s)) killTree(s.child); else s.child.kill(); }
       }
       return Promise.all(waits).then(() => undefined);
     },

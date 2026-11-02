@@ -1,5 +1,25 @@
 export const MODES = ["default", "acceptEdits", "plan", "bypassPermissions"];
-export const MODELS = ["claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5", "claude-haiku-5-5"];
+export const MODELS = [
+  "claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5", "claude-haiku-5-5",
+  "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna",
+  "composer-2.5", "grok-4.7-high", "grok-4.7-xhigh",
+];
+
+const MODEL_ID = /^[A-Za-z0-9._\-\[\]]+$/;
+
+// Routes by prefix; returns null for an unknown prefix.
+export function engineOf(model) {
+  if (!model) return "claude";
+  if (model.startsWith("claude-")) return "claude";
+  if (/^(gpt-|o\d|codex-)/.test(model)) return "codex";
+  if (/^(composer|grok|cursor-grok)/.test(model)) return "cursor";
+  return null;
+}
+
+export function validModel(model) {
+  return typeof model === "string" && model.length > 0 && MODEL_ID.test(model) && engineOf(model) !== null;
+}
+
 export const SESSION_MODES = ["bypassPermissions", "default", "acceptEdits", "plan"];
 
 export function buildSpawnArgs({ model, mode = "default", resume } = {}) {

@@ -1,0 +1,7 @@
+{"type":"thread.started","thread_id":"01a1998d-97f1-7b60-b823-3c7c0e7483f9"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Running echo hi now."}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"pwsh -Command echo hi","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"pwsh -Command echo hi","aggregated_output":"hi\r\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":"done"}}
+{"type":"turn.completed","usage":{"input_tokens":41642,"cached_input_tokens":27904,"cache_write_input_tokens":0,"output_tokens":78,"reasoning_output_tokens":0}}
