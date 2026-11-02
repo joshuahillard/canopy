@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 export type BlockGraphProps = {
   /** Day 'YYYY-MM-DD' -> value. Missing days count as 0. */
@@ -75,7 +75,7 @@ export function BlockGraph({
   const step = (() => {
     if (width <= 0) return (compact ? 8 : 11) + gap;
     const cell = Math.floor((width - gutter) / weeks) - gap;
-    return Math.max(8, Math.min(14, cell)) + gap;
+    return Math.max(compact ? 6 : 8, Math.min(compact ? 10 : 14, cell)) + gap;
   })();
   const cell = step - gap;
   const gridW = gutter + weeks * step - gap;
@@ -131,7 +131,8 @@ export function BlockGraph({
   };
   const hideTip = () => setTip(null);
 
-  const cellId = (day: string) => `dg-${label.replace(/\W+/g, '-')}-${day}`;
+  const uid = useId();
+  const cellId = (day: string) => `dg${uid.replace(/:/g, '')}-${day}`;
 
   // Show the tooltip for the active day while the grid has focus.
   useEffect(() => {
@@ -222,11 +223,11 @@ export function BlockGraph({
       </div>
       <div className="dg-bg-foot">
         <div className="dg-bg-summary">{summary}</div>
-        <div className="dg-bg-legend" aria-hidden>
+        {!compact && <div className="dg-bg-legend" aria-hidden>
           <span>Less</span>
           {[0, 1, 2, 3, 4].map((l) => <i key={l} style={{ background: shade(color, l) }} />)}
           <span>More</span>
-        </div>
+        </div>}
       </div>
       {tip && (
         <div className="dg-tip" role="tooltip" style={{ left: tipLeft, top: tip.y }}>

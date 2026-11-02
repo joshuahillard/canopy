@@ -39,7 +39,7 @@ test("scanUsage rolls up Claude and Codex transcripts per local day", async () =
   const opusCost = estimatedCost("claude-opus-4-8", { input: 100, output: 50, cacheRead: 1000, cacheWrite: 200, cacheWrite1h: 0 })
     + estimatedCost("claude-opus-4-8", { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
   // msg_1 appears on two lines and counts once; cache reads are not tokens.
-  assert.deepEqual(days[D1].byModel["claude-opus-4-8"], { tokens: 365, cost: round(opusCost), msgs: 2 });
+  assert.deepEqual(days[D1].byModel["claude-opus-4-8"], { tokens: 365, cost: opusCost, msgs: 2 });
   assert.deepEqual(days[D1].byModel["gpt-5.5"], { tokens: 1170, cost: 0, msgs: 2 });
   assert.deepEqual(days[D1].byFolder["C:/proj/b"], { tokens: 1170, cost: 0 });
   assert.equal(days[D1].byFolder["C:/proj/a"].tokens, 365);
@@ -86,7 +86,8 @@ test("appended lines resume from the cached offset and count once", async () => 
 
   fs.rmSync(path.join(opts.codexRoot, "2026"), { recursive: true });
   const gone = byDay(await scanUsage(opts));
-  assert.equal(gone[D1].byModel["gpt-5.5"], undefined);
+  // Claude Code deletes old transcripts; their history stays in the year view.
+  assert.equal(gone[D1].byModel["gpt-5.5"].tokens, 1170);
 });
 
 test("getUsage returns at once with scanning true, then serves the finished scan", async () => {

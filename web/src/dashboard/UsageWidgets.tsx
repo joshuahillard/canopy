@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { BlockGraph } from './BlockGraph';
-import { AgentOutcomes, CostByDayChart, FolderList, LiveStrip, ModelTable, modelLabel } from './UsageCharts';
+import { AgentOutcomes, CostByDayChart, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline } from './UsageCharts';
 import { fmtCost, fmtTokens } from '../components/homeParts';
 import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { ReposResponse, UsageDay, UsageResponse } from './usageTypes';
@@ -136,8 +136,9 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
   const any = series.some(d => d.value > 0);
   const commit = () => {
     if (draft == null) return;
-    const v = parseFloat(draft.replace(/[$,\s]/g, ''));
-    onBudget(Number.isFinite(v) && v > 0 ? v : null);
+    const text = draft.replace(/[$,\s]/g, '');
+    if (text && !/^\d+(\.\d+)?$/.test(text)) return; // keep the draft open until it is a plain amount
+    onBudget(text ? Number(text) : null);
     setDraft(null);
   };
   return (
@@ -152,6 +153,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
             <label>
               <span className="sr-only">Daily budget in dollars, empty to clear</span>
               <input autoFocus inputMode="decimal" placeholder="$ per day" value={draft} onChange={e => setDraft(e.target.value)}
+                aria-invalid={/^\$?\s*(\d[\d,]*(\.\d+)?)?\s*$/.test(draft) ? undefined : true}
                 onBlur={commit} onKeyDown={e => { if (e.key === 'Escape') setDraft(null); }} />
             </label>
           </form>
@@ -160,6 +162,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
       </span>
     }>
       {any ? <CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} /> : <Pending usage={usage} />}
+      {metric === 'cost' && <p className="hm-context dg-basis">Claude models at list prices. Codex and Cursor models run on plans and count as $0 here.</p>}
     </Panel>
   );
 }
@@ -197,6 +200,7 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
   const days: UsageDay[] = useMemo(() => inRange(usage?.days ?? [], range, now), [usage, range, now]);
   const t = totals(days);
   const values = useMemo(() => Object.fromEntries(days.map(d => [d.day, d.activeMinutes])), [days]);
+  const series = useMemo(() => dailySeries(days, range, now, 'tokens').map(d => values[d.day] ?? 0), [days, range, now, values]);
   const perDay = days.length ? t.activeMinutes / days.length : 0;
   const slot = useRangeSlot();
   return (
@@ -204,7 +208,8 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
       <div className="dg-tile-head"><p className="hm-label">Agent working time</p>{slot}</div>
       <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
       <p className="hm-context">{RANGE_LABEL[range]}{days.length > 1 ? `, about ${fmtMinutes(perDay)} per active day` : ''}</p>
-      {range !== 'today' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} weeks={range === 'year' ? 53 : range === 'days90' ? 13 : 5} format={fmtMinutes} label="Agent minutes per day" compact />}
+      {range === 'year' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} format={fmtMinutes} label="Agent minutes per day" compact />}
+      {range !== 'today' && range !== 'year' && <Sparkline values={series} label={`Agent minutes per day, ${RANGE_LABEL[range]}`} height={44} />}
       <p className="hm-context dg-basis">Minutes in which an agent wrote a message, summed across chats. A rough measure of the time agents worked for you.</p>
     </div>
   );

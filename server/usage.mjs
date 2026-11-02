@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
 
-export const CACHE_VERSION = 1;
+export const CACHE_VERSION = 2;
 const DAY_MS = 86_400_000;
 const RESCAN_MS = 60_000;
 const FIRST_SCAN_WRITE_MS = 30_000;
@@ -129,7 +129,8 @@ function codexLine(fs_, buf) {
   const ms = Date.parse(line.timestamp);
   if (!Number.isFinite(ms)) return;
   const u = p.info.last_token_usage;
-  const key = JSON.stringify(u);
+  // Codex re-emits the same token_count; the cumulative total only repeats on a re-emit.
+  const key = JSON.stringify(p.info.total_token_usage ?? u);
   if (key === c.last) return;
   c.last = key;
   const tokens = Math.max(0, num(u.input_tokens) - num(u.cached_input_tokens)) + num(u.output_tokens);
@@ -191,14 +192,21 @@ async function runScan(st) {
   const [claude, codex] = await Promise.all([listJsonl(claudeRoot), listJsonl(codexRoot)]);
   const found = [...claude.map((p) => [p, "claude"]), ...codex.map((p) => [p, "codex"])];
   const live = new Set(found.map(([p]) => p));
-  for (const p of st.files.keys()) if (!live.has(p)) st.files.delete(p);
+  // Claude Code deletes old transcripts; keep their rollups so the year view keeps its history.
+  for (const [p, f] of st.files) if (!live.has(p)) f.gone = true;
+  const oldest = dayKey(Date.now() - 400 * DAY_MS);
+  for (const [p, f] of st.files) {
+    for (const key of Object.keys(f.days)) if (key < oldest) delete f.days[key];
+    if (f.gone && !Object.keys(f.days).length) st.files.delete(p);
+  }
   const counts = { claude: { files: claude.length, scanned: 0 }, codex: { files: codex.length, scanned: 0 } };
   st.sources = [{ engine: "claude", ...counts.claude }, { engine: "codex", ...counts.codex }];
   const tally = () => { st.sources = Object.entries(counts).map(([engine, c]) => ({ engine, ...c })); };
   for (const [file, engine] of found) {
     let stat;
-    try { stat = await fs.promises.stat(file); } catch { st.files.delete(file); continue; }
+    try { stat = await fs.promises.stat(file); } catch { continue; }
     let fs_ = st.files.get(file);
+    if (fs_?.gone) delete fs_.gone;
     const unchanged = fs_ && fs_.size === stat.size && fs_.mtimeMs === stat.mtimeMs;
     if (!unchanged) {
       // Appended files resume from their offset; shrunk or rewritten files are read again.
@@ -232,8 +240,6 @@ function startScan(st) {
   return st.scan;
 }
 
-const round = (n) => Math.round(n * 100) / 100;
-
 function respond(st, now) {
   const cutoff = dayKey(now - 365 * DAY_MS);
   const days = new Map();
@@ -258,10 +264,6 @@ function respond(st, now) {
     }
   }
   const list = [...days.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
-  for (const d of list) {
-    for (const v of Object.values(d.byModel)) v.cost = round(v.cost);
-    for (const v of Object.values(d.byFolder)) v.cost = round(v.cost);
-  }
   return { generatedAt: now, scanning: !st.firstDone, sources: st.sources, days: list };
 }
 

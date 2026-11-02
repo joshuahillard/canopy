@@ -53,8 +53,8 @@ export const dashCss = `
 .dg-empty { display: flex; align-items: center; justify-content: center; min-height: 64px; color: var(--text-3); font-size: 12px; }
 
 /* Agent outcomes */
-.dg-agents { display: flex; flex-direction: column; gap: 8px; font-size: 12px; line-height: 16px; }
-.dg-agent { display: grid; grid-template-columns: minmax(64px, 120px) 1fr 44px minmax(64px, auto); gap: 10px; align-items: center; min-width: 0; }
+.dg-agents { display: grid; grid-template-columns: minmax(64px, 132px) minmax(32px, 1fr) 40px max-content; gap: 8px 10px; align-items: center; font-size: 12px; line-height: 16px; }
+.dg-agent { display: contents; }
 .dg-agent-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dg-agent-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--text-3) 18%, transparent); gap: 1px; }
 .dg-agent-bar i { display: block; height: 100%; }
@@ -102,6 +102,7 @@ export const dashCss = `
 .dg-link { border: 0; background: none; padding: 0; color: var(--accent-text); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .dg-link:hover { text-decoration: underline; }
 .dg-budget input { width: 96px; height: 26px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); font-variant-numeric: tabular-nums; }
+.dg-budget input[aria-invalid="true"] { border-color: var(--waiting); }
 .dg-summary { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .dg-summary b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-scanning { color: var(--text-3); }

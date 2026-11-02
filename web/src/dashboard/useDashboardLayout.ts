@@ -50,13 +50,14 @@ export function useDashboardLayout() {
 
   const remove = useCallback((name: string) => {
     if (!layouts.saved[name]) return;
+    if (layouts.active === name) setItems(PRESETS[DEFAULT_PRESET]());
     setLayouts((l) => {
       const saved = { ...l.saved };
       delete saved[name];
       return { active: l.active === name ? DEFAULT_PRESET : l.active, saved };
     });
     setAnnounce(`Deleted layout ${name}`);
-  }, [layouts.saved]);
+  }, [layouts.saved, layouts.active]);
 
   const visible = useMemo(() => items.filter((i) => !i.hidden), [items]);
   const hidden = useMemo(() => items.filter((i) => i.hidden), [items]);
