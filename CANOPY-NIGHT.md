@@ -260,3 +260,13 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 3. Item 7: a Codex card with no Model line shows a GPT model from the Codex config, never a bare "Codex" (treeModel.ts).
 4. Item 11: each chat row shows a one-line synopsis.
 5. Grok and Codex review; fix; commit, push, log. Fresh install re-run if time allows.
+
+### Lead session 10 result, 06:58
+- Merged board READY bd2ad5e (log a5219cf) as the merge after 5102f3d. Board B14 (06:10 plan) not READY; dash and qol had nothing new.
+- Shipped: `dbbef07` Codex wrapper cards take the model from the codex exec header in their transcript (served as `engine_model`), else read "Codex GPT"; titles retry 10 minutes after a failed Haiku call. `c871948` review fixes (header taken only from the first tool result that starts a codex exec header, only on codex wrappers; retry time saved; a timer scans again without a new prompt). `1ca1e81` tab strip New chat shows only when the chat list column is closed; titles at most 36 characters on whole words. `475df1b` review fixes (long stored titles are written again instead of cut when served, so search keeps every word; tab plus hides while the list drawer is open; fitTitle edge cases).
+- Checks at 475df1b: root 194 pass 0 fail; web unit 172 pass 0 fail; tsc clean; build OK; e2e 72 pass 0 fail. Server restarted on 8790 at 06:50 (about 4.5 minutes to listen). Live: 0 of 37 titles over 36 characters.
+- Reviews: dbbef07 Grok 2 findings, Codex 2 (same two); 1ca1e81 Grok 3, Codex 1. All fixed in c871948 and 475df1b. Not re-reviewed. Codex noted its first run failed with "Access is denied" at app-server startup and the answer came from a retry.
+- Pass list in NIGHT-SENTIMENT.md: 9 of 15 PASS (1, 2, 3, 4, 5, 8, 9, 10, 12). 7 and 11 still FAIL with reasons logged.
+- Backup: `~/Backups-local/titles-json-20261102-0630.json` (titles cache before the retry change). Undo: stop the server by PID, copy it back over `%LOCALAPPDATA%/AgentWatch/titles.json`, start the task.
+- Not done: fresh install re-run; Sentiment panel 6; items 6, 13, 14, 15. Home and Board with the chat list closed have no New chat button (pre-existing, Grok low).
+- Next lead session: merge board B14 when READY; item 7 for Cursor wrappers (read the model from the cursor-agent output or the wrapper's Model line default); item 11 "New session" rows get a synopsis from their first tool activity; re-run the fresh install from the README; then Sentiment panel 6. Delete %TEMP%/canopy-night/lead9 and lead10 at the end of the night.
