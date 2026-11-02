@@ -255,7 +255,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
   usage: UsageResponse | null; now: number; range: UsageRange; budget: number | null; onBudget: (v: number | null) => void;
 }) {
   const [metric, setMetric] = useState<'cost' | 'tokens'>('cost');
-  const [fit, setFit] = useState<'all' | 'typical'>('all');
+  const [fit, setFit] = useState<'all' | 'typical'>('typical');
   const [draft, setDraft] = useState<string | null>(null);
   const series = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric), [usage, range, now, metric]);
   const costs = useMemo(() => dailySeries(usage?.days ?? [], range, now, 'cost'), [usage, range, now]);

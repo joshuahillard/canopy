@@ -142,13 +142,13 @@ test('a copied layout pastes back under a free name and bad text is refused', as
   await expect(page.getByRole('combobox', { name: 'Layout' })).toHaveValue(/\(shared\)$/);
 });
 
-test('Typical days scale cuts the spike and lists it under the cost chart', async ({ page }) => {
+test('the default Typical days scale cuts the spike and lists it; All days shows it whole', async ({ page }) => {
   await open(page);
   const chart = page.locator('[data-widget="costByDay"]');
   await expect(chart.locator('.recharts-surface').first()).toBeVisible();
-  await expect(chart).not.toContainText('Above the scale');
-  await chart.getByRole('radio', { name: 'Typical days' }).click();
   await expect(chart).toContainText('Above the scale:');
+  await chart.getByRole('radio', { name: 'All days' }).click();
+  await expect(chart).not.toContainText('Above the scale');
 });
 
 test('a chart chunk that fails to load leaves Home up with a reload link', async ({ page }) => {
