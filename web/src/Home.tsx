@@ -13,9 +13,11 @@ import { useDashboardLayout } from './dashboard/useDashboardLayout';
 import { WIDGET_RANGES, type HomeRangeMetrics, type WidgetId } from './dashboard/types';
 import { dashCss } from './dashboard/dashCss';
 import { useBudget, useRepos, useUsage } from './dashboard/useUsage';
-import { inRange, modelRows, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
+import { dailySeries, inRange, modelRows, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
+import { Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
+import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
 
@@ -95,9 +97,10 @@ function Tile({ value, label, context, tone, extra, ariaValue, title, basis }: {
   value: string; label: string; context: string; tone?: 'waiting'; extra?: ReactNode; ariaValue: string; title?: string; basis?: string;
 }) {
   const color = tone === 'waiting' ? 'var(--waiting)' : undefined;
+  const range = useRangeSlot();
   return (
     <div className="hm-tile" role="group" title={title} aria-label={`${label}: ${ariaValue}`}>
-      <p className="hm-label" style={{ whiteSpace: 'normal' }}>{label}</p>
+      <div className="dg-tile-head"><p className="hm-label" style={{ whiteSpace: 'normal' }}>{label}</p>{range}</div>
       <MetricNumber value={value} color={color} />
       {extra}
       <p className="hm-context" style={{ color }}>{context}</p>
@@ -214,9 +217,12 @@ export function Home(props: HomeProps) {
         const n = usageFor(r)?.cost ?? null;
         const warn = r === 'today' && overBudget;
         const share = budget && cost != null ? Math.round((cost / budget) * 100) : null;
+        const spark = usage ? dailySeries(usage.days, 'days30', now, 'cost').slice(-14).map((d) => d.value) : [];
+        if (spark.length && cost != null) spark[spark.length - 1] = Math.max(spark[spark.length - 1], cost);
         return wrap(
           <Tile value={n == null ? DASH : fmtCost(n)} label="Estimated cost" title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
             tone={warn ? 'waiting' : undefined}
+            extra={spark.length > 0 && <Sparkline values={spark} budget={budget} label={`Estimated cost, last ${spark.length} days`} />}
             context={statusText && r === 'today' ? statusText
               : n == null ? 'Reading usage history...'
               : warn ? `Over the ${fmtCost(budget!)} daily budget`

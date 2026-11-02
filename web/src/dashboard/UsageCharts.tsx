@@ -27,7 +27,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function modelLabel(id: string): string {
   const known = modelInfo(id);
   if (known) return known.label;
-  const bare = id.replace(/\[.*\]$/, '');
+  const bare = id.replace(/\[.*\]$/, '').replace(/-\d{8}$/, '');
   const claude = /^claude-([a-z]+)-(\d+)-(\d+)$/i.exec(bare);
   if (claude) return `${cap(claude[1])} ${claude[2]}.${claude[3]}`;
   const claude1 = /^claude-([a-z]+)-(\d+)$/i.exec(bare);
@@ -66,6 +66,7 @@ function CostTip({ active, payload, label, metric, budget }: {
 }) {
   if (!active || !payload?.length) return null;
   const f = fmtMetric(metric);
+  const axis = (v: number) => (metric === 'cost' ? `$${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(v >= 1 ? 1 : 2)}` : f(v));
   const rows = payload.filter((p) => p.dataKey !== OVER && Number(p.value) > 0).reverse();
   const total = rows.reduce((a, p) => a + Number(p.value), 0);
   const over = metric === 'cost' && budget != null && total > budget;
@@ -104,19 +105,24 @@ export function CostByDayChart({ days, metric, budget = null, height = 160 }: {
       row[OVER] = showBudget && d.value > budget! ? capSize : 0;
       return row;
     });
-    return { data, keys, yMax: peak * 1.04 };
+    // Round the axis top to 1, 2, 2.5 or 5 times a power of ten so the 4 ticks read cleanly.
+    const raw = peak * 1.04 || 1;
+    const mag = 10 ** Math.floor(Math.log10(raw));
+    const yMax = ([1, 2, 2.5, 5, 10].find((k) => k * mag >= raw) ?? 10) * mag;
+    return { data, keys, yMax };
   }, [days, showBudget, budget]);
 
   if (!days.length) return <Empty height={height} />;
   const f = fmtMetric(metric);
+  const axis = (v: number) => (metric === 'cost' ? `$${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(v >= 1 ? 1 : 2)}` : f(v));
   const label = `${metric === 'cost' ? 'Cost' : 'Tokens'} per day, ${days.length} days, total ${f(days.reduce((a, d) => a + d.value, 0))}`;
   return (
     <div role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} accessibilityLayer={false} margin={{ top: 12, right: 4, bottom: 0, left: -4 }} barCategoryGap="28%">
+        <BarChart data={data} accessibilityLayer={false} margin={{ top: 12, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
           <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
           <XAxis dataKey="day" tickFormatter={shortDay} tick={TICK} axisLine={false} tickLine={false} minTickGap={28} />
-          <YAxis tickFormatter={(v: number) => f(v)} tick={TICK} axisLine={false} tickLine={false} width={44} tickCount={4} domain={[0, yMax]} />
+          <YAxis tickFormatter={axis} tick={TICK} axisLine={false} tickLine={false} width={Math.max(32, axis(yMax).length * 7 + 6)} ticks={[0, yMax / 4, yMax / 2, (yMax * 3) / 4, yMax]} domain={[0, yMax]} />
           <Tooltip content={<CostTip metric={metric} budget={showBudget ? budget! : null} />} cursor={{ fill: 'color-mix(in srgb, var(--text-3) 10%, transparent)' }} />
           {keys.map((k, i) => (
             <Bar key={k} dataKey={k} stackId="m" fill={modelColor(k)} isAnimationActive={false}
@@ -246,5 +252,25 @@ export function LiveStrip({ buckets }: { buckets: LiveBucket[] }) {
       {live && <span className="dg-live-dot" aria-hidden style={{ left: `${(lastX / W) * 100}%` }} />}
       <div className="dg-live-labels" aria-hidden><span>{n} min ago</span><span>now</span></div>
     </div>
+  );
+}
+
+// ---- Sparkline ------------------------------------------------------------
+
+/** Tiny daily bars for a tile; the last bar is today. An optional dashed budget line. */
+export function Sparkline({ values, budget, label, height = 36 }: { values: number[]; budget?: number | null; label: string; height?: number }) {
+  const n = values.length;
+  if (!n) return null;
+  const max = Math.max(...values, budget ?? 0) || 1;
+  const w = 100 / n;
+  const y = (v: number) => height - (v / max) * (height - 2);
+  return (
+    <svg className="dg-spark" role="img" aria-label={label} width="100%" height={height} viewBox={`0 0 100 ${height}`} preserveAspectRatio="none">
+      {values.map((v, i) => (
+        <rect key={i} x={i * w + w * 0.15} width={w * 0.7} y={Math.min(y(v), height - 1)} height={Math.max(1, height - y(v))}
+          fill={budget && v > budget ? 'var(--waiting)' : i === n - 1 ? 'var(--accent-text)' : 'var(--text-3)'} opacity={i === n - 1 ? 1 : 0.55} />
+      ))}
+      {budget ? <line x1={0} x2={100} y1={y(budget)} y2={y(budget)} stroke="var(--waiting)" strokeDasharray="2 2" strokeWidth={1} vectorEffect="non-scaling-stroke" /> : null}
+    </svg>
   );
 }

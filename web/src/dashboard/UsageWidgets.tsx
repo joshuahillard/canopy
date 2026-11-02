@@ -4,6 +4,7 @@ import { AgentOutcomes, CostByDayChart, FolderList, LiveStrip, ModelTable, model
 import { fmtCost, fmtTokens } from '../components/homeParts';
 import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { ReposResponse, UsageDay, UsageResponse } from './usageTypes';
+import { useRangeSlot } from './rangeSlot';
 
 const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const prettyDay = (day: string) => {
@@ -12,11 +13,12 @@ const prettyDay = (day: string) => {
 };
 
 export function Panel({ id, title, meta, children }: { id: string; title: string; meta?: ReactNode; children: ReactNode }) {
+  const range = useRangeSlot();
   return (
     <section className="hm-section dg-panel" aria-labelledby={id}>
-      <div className="hm-section-head">
+      <div className="hm-section-head dg-panel-head">
         <h2 id={id}>{title}</h2>
-        {meta && <span className="hm-section-meta dg-panel-meta">{meta}</span>}
+        {(meta || range) && <span className="hm-section-meta dg-panel-meta">{meta}{range}</span>}
       </div>
       {children}
     </section>
@@ -196,9 +198,10 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
   const t = totals(days);
   const values = useMemo(() => Object.fromEntries(days.map(d => [d.day, d.activeMinutes])), [days]);
   const perDay = days.length ? t.activeMinutes / days.length : 0;
+  const slot = useRangeSlot();
   return (
     <div className="hm-tile" role="group" aria-label={`Agent working time, ${RANGE_LABEL[range]}: ${fmtMinutes(t.activeMinutes)}`}>
-      <p className="hm-label">Agent working time</p>
+      <div className="dg-tile-head"><p className="hm-label">Agent working time</p>{slot}</div>
       <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
       <p className="hm-context">{RANGE_LABEL[range]}{days.length > 1 ? `, about ${fmtMinutes(perDay)} per active day` : ''}</p>
       {range !== 'today' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} weeks={range === 'year' ? 53 : range === 'days90' ? 13 : 5} format={fmtMinutes} label="Agent minutes per day" compact />}

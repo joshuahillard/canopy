@@ -111,23 +111,17 @@ export function BlockGraph({
   }, [start, weeks, endMs, gutter, step]);
 
   const months = useMemo(() => {
+    // A month label sits on the column holding its 1st day. The partial first month gets a
+    // label only when the next month starts at least 3 columns later.
+    const firsts = columns.map((c) => c.days.map((d) => parseDay(d.day)).find((d) => d.getDate() === 1));
     const out: { x: number; text: string }[] = [];
-    let lastMonth = -1, lastCol = -10;
     columns.forEach((c, i) => {
-      if (!c.days.length) return;
-      const first = parseDay(c.days[0].day);
-      const m = first.getMonth();
-      if (m === lastMonth) return;
-      // Label a column when it is the first, or when it contains the 1st of a month.
-      const hasFirst = c.days.some((d) => parseDay(d.day).getDate() === 1);
-      if ((i === 0 || hasFirst) && i - lastCol >= 3 && (weeks - i) >= 2) {
-        out.push({ x: c.x, text: MONTHS[m] });
-        lastCol = i;
-      }
-      lastMonth = m;
+      const first = firsts[i];
+      if (first && c.x + 22 <= gridW) out.push({ x: c.x, text: MONTHS[first.getMonth()] });
+      else if (i === 0 && c.days.length && firsts.findIndex(Boolean) >= 3) out.push({ x: c.x, text: MONTHS[parseDay(c.days[0].day).getMonth()] });
     });
     return out;
-  }, [columns, weeks]);
+  }, [columns, gridW]);
 
   const showTip = (day: string, el: Element) => {
     const w = wrapRef.current;

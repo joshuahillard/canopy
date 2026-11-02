@@ -85,7 +85,15 @@ export const dashCss = `
 .dg-live-labels { display: flex; justify-content: space-between; font-size: 10px; line-height: 12px; color: var(--text-3); margin-top: 3px; }
 
 /* Widget chrome: panels, controls, layout picker, repo rows. */
-.dg-panel-meta { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dg-tile-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 8px; min-width: 0; }
+.dg-tile-head .hm-label { flex: 1 1 6em; min-width: 0; padding-top: 4px; }
+.dg-panel-head { align-items: center; flex-wrap: wrap; row-gap: 6px; }
+.dg-panel-meta { gap: 6px 10px; }
+.dg-spark { display: block; margin-top: 6px; }
+.dg-panel { container-type: inline-size; }
+@container (max-width: 420px) { .dg-table th:nth-child(2), .dg-table .dg-share-cell, .dg-table th:nth-child(5), .dg-table td:nth-child(5) { display: none; } }
+.dg-range { height: 24px; font-size: 11px; padding: 0 4px; color: var(--text-2); flex: none; }
+.dg-panel-meta { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; min-width: 0; margin-left: auto; white-space: normal; text-align: right; }
 .dg-controls { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .dg-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); }
 .dg-seg button { height: 22px; padding: 0 8px; border: 0; border-radius: calc(var(--radius-s) - 2px); background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; }
