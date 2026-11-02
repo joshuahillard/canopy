@@ -45,6 +45,9 @@ function useMeasure() {
   }, [fontsReady]);
 }
 
+const fullName = (b: Branch) => (b.task ? `${b.name}: ${b.task}` : b.name);
+const treeItemLabel = (b: Branch, duration: number) => `${fullName(b)}, ${STATUS_WORD[b.status].toLowerCase()}, ${shortAge(duration)}, ${metaText(b)}`;
+
 const leafCount = (b: Branch) => b.leaves.map(g => {
   const word = LEAF_LABEL[g.kind].toLowerCase();
   return `${g.count} ${g.count === 1 ? word.replace(/(ch|sh)es$/, '$1').replace(/s$/, '') : word}`;
@@ -92,24 +95,29 @@ interface BranchViewProps {
   onSelect: (id: string | null) => void;
   onOpen: (id: string) => void;
   describedBy?: string;
+  /** The tree's one Tab stop (roving tabindex). */
+  tabStop: boolean;
+  pos: number;
+  size: number;
 }
 
 const leavesSig = (b: Branch) => b.leaves.map(g => `${g.kind}:${g.count}:${g.first}:${g.last}`).join(',');
 /** buildTree returns fresh objects every tick; two branches are the same for drawing when these fields match. */
-const sameBranch = (a: Branch, b: Branch) => a === b || (a.id === b.id && a.name === b.name && a.agentType === b.agentType && a.engine === b.engine
+const sameBranch = (a: Branch, b: Branch) => a === b || (a.id === b.id && a.name === b.name && a.task === b.task && a.agentType === b.agentType && a.engine === b.engine
   && a.modelLabel === b.modelLabel && a.start === b.start && a.end === b.end && a.tokens === b.tokens && a.status === b.status
   && a.step === b.step && a.result === b.result && a.children.length === b.children.length && leavesSig(a) === leavesSig(b));
 
-const BranchView = memo(function BranchView({ branch, layout, selected, focused, pulse, fresh, growLeaves, duration, onSettle, onHover, onFocus, onSelect, onOpen, describedBy }: BranchViewProps) {
+const BranchView = memo(function BranchView({ branch, layout, selected, focused, pulse, fresh, growLeaves, duration, onSettle, onHover, onFocus, onSelect, onOpen, describedBy, tabStop, pos, size }: BranchViewProps) {
   const maskId = useId();
   const engine = ENGINE_COLOR[branch.engine];
   const { label } = layout;
   const meta = metaText(branch);
-  const aria = `${branch.name}, ${STATUS_WORD[branch.status].toLowerCase()}, ${shortAge(duration)}, ${meta}`;
   const fill = selected ? `color-mix(in srgb, ${engine} 78%, var(--text))` : engine;
   const textX = label.anchor === 'start' ? LABEL_PAD : label.w - LABEL_PAD;
-  // tabIndex -1: the canvas is the one Tab stop and walks branches with the arrow keys (roving focus).
-  return <g data-branch-id={branch.id} tabIndex={-1} role="button" aria-label={aria} aria-describedby={describedBy} className="cursor-pointer" style={{ outline: 'none' }}
+  const smallY = LABEL_PAD + label.name.length * NAME_LH + META_LH - 3;
+  return <g data-branch-id={branch.id} tabIndex={tabStop ? 0 : -1} role="treeitem" aria-label={treeItemLabel(branch, duration)} aria-describedby={describedBy}
+    aria-level={branch.depth + 1} aria-posinset={pos} aria-setsize={size} aria-selected={selected} aria-expanded={branch.children.length ? true : undefined}
+    className="cursor-pointer" style={{ outline: 'none' }}
     onPointerEnter={() => onHover(branch.id)} onPointerLeave={() => onHover(null)} onFocus={() => onFocus(branch.id)} onBlur={() => onFocus(null)}
     onClick={e => { e.stopPropagation(); onSelect(branch.id); onOpen(branch.id); }}>
     {fresh && <mask id={maskId} maskUnits="userSpaceOnUse" x={layout.box.x - 20} y={layout.box.y - 20} width={layout.box.w + 40} height={layout.box.h + 40}>
@@ -130,14 +138,16 @@ const BranchView = memo(function BranchView({ branch, layout, selected, focused,
       <text x={textX} y={LABEL_PAD + NAME_LH - 3} textAnchor={label.anchor} fontSize={NAME_PX} fontWeight={500} fill={selected ? 'var(--text)' : 'var(--text-2)'}>
         {label.name.map((line, i) => <tspan key={i} x={textX} dy={i ? NAME_LH : 0}>{line}</tspan>)}
       </text>
-      <text x={textX} y={LABEL_PAD + label.name.length * NAME_LH + META_LH - 3} textAnchor={label.anchor} fontSize={META_PX} fill="var(--text-3)">
+      {label.task.length > 0 && <text x={textX} y={smallY} textAnchor={label.anchor} fontSize={META_PX} fill="var(--text-2)">{label.task[0]}</text>}
+      <text x={textX} y={smallY + label.task.length * META_LH} textAnchor={label.anchor} fontSize={META_PX} fill="var(--text-3)">
         {label.meta.map((line, i) => <tspan key={i} x={textX} dy={i ? META_LH : 0}>{line}</tspan>)}
       </text>
     </g>
   </g>;
 }, (a, b) => sameBranch(a.branch, b.branch) && a.layout === b.layout && a.selected === b.selected && a.focused === b.focused && a.pulse === b.pulse
   && a.fresh === b.fresh && a.growLeaves === b.growLeaves && a.duration === b.duration && a.onSettle === b.onSettle && a.onHover === b.onHover
-  && a.onFocus === b.onFocus && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.describedBy === b.describedBy);
+  && a.onFocus === b.onFocus && a.onSelect === b.onSelect && a.onOpen === b.onOpen && a.describedBy === b.describedBy
+  && a.tabStop === b.tabStop && a.pos === b.pos && a.size === b.size);
 
 interface HoverCardProps { id: string; branch: Branch; duration: number; x: number; y: number; width: number; side: 1 | -1; onHover: (id: string | null) => void }
 
@@ -164,6 +174,7 @@ function HoverCard({ id, branch, duration, x, y, width, side, onHover }: HoverCa
       <span className="font-medium text-[13px] leading-[18px] text-text">{branch.name}</span>
       <span className="shrink-0 tabular-nums text-text-3">{shortAge(duration)}</span>
     </div>
+    {branch.task && <div className="text-text">{branch.task}</div>}
     <div style={{ color: ENGINE_COLOR[branch.engine] }}>{meta} <span className="text-text-3">· {branch.agentType}</span></div>
     <div className="mt-1" title={meta.includes(USAGE_MISSING) ? USAGE_MISSING_WHY : undefined}>{STATUS_WORD[branch.status]}</div>
     {branch.leaves.length > 0 && <div className="text-text-3">{leafCount(branch)}</div>}
@@ -246,7 +257,7 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   // (something still running) grows its open branches, which is only worth relaying out every few seconds.
   const live = tree.trunk.status === 'running' || tree.branches.some(b => b.end === null);
   const geometry = [tree.sessionKey, tree.start, tree.end, live ? Math.floor(tree.at / 5000) : 0, tree.maxTokens, tree.trunk.status, leavesSig(tree.trunk),
-    ...tree.branches.map(b => `${b.id}|${b.name}|${b.modelLabel}|${b.start}|${b.end}|${b.tokens}|${b.status}|${b.depth}|${b.children.join(' ')}|${leavesSig(b)}`)].join('\n');
+    ...tree.branches.map(b => `${b.id}|${b.name}|${b.task}|${b.modelLabel}|${b.start}|${b.end}|${b.tokens}|${b.status}|${b.depth}|${b.children.join(' ')}|${leavesSig(b)}`)].join('\n');
   const treeRef = useRef(tree);
   treeRef.current = tree;
   const layout = useMemo(() => layoutTree(treeRef.current, { width: size.w, viewHeight: size.h, measure }), [geometry, size, measure]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -375,14 +386,16 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     panTo({ ty: size.h * 0.4 - tip.y * v.k, tx: layout.width * v.k <= size.w ? size.w / 2 : size.w / 2 - tip.x * v.k }, !reduced);
   }, [follow, newestRunning, layout, size, replaying, reduced, panTo]);
 
-  // Roving focus: the canvas is the tree's one Tab stop; Enter steps into the last active branch and Up/Down walk
-  // the branches from there. Keyboard focus pans the view so focus never lands offscreen.
-  const active = useRef(tree.trunk.id);
+  // Roving tabindex: the last focused branch is the tree's one Tab stop (the trunk until then). From the canvas, Enter
+  // steps into it; in the tree, Up/Down walk tree order, Right goes to the first child, Left to the parent, Home/End to the ends.
+  // Keyboard focus pans the view so focus never lands offscreen.
+  const [active, setActive] = useState(tree.trunk.id);
+  const tabStop = layout.byId.has(active) ? active : tree.trunk.id;
   const onBranchFocus = useCallback((id: string | null) => {
     setFocused(id);
     setDismissed(null);
     if (!id) return;
-    active.current = id;
+    setActive(id);
     lastUser.current = Date.now(); // moving focus is navigation; follow must not pull the view away
     const l = layout.byId.get(id);
     const ring = 4; // the focus ring's outset around the label
@@ -399,10 +412,9 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   const onCanvasKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const branchId = (e.target as Element).closest('[data-branch-id]')?.getAttribute('data-branch-id') ?? null;
     if (!branchId && e.target !== e.currentTarget) return; // the zoom buttons keep their own keys
-    const step = (dir: 1 | -1) => {
-      const next = branchId ? layout.order[layout.order.indexOf(branchId) + dir] : layout.order.includes(active.current) ? active.current : layout.order[0];
-      if (next) svgRef.current?.querySelector<SVGGElement>(`[data-branch-id="${CSS.escape(next)}"]`)?.focus();
-    };
+    const focusItem = (id: string | null | undefined) => { if (id) svgRef.current?.querySelector<SVGGElement>(`[data-branch-id="${CSS.escape(id)}"]`)?.focus(); };
+    const at = branchId ? layout.order.indexOf(branchId) : -1;
+    const branch = branchId ? tree.byId.get(branchId) : undefined;
     if (e.key === 'Escape') {
       // Only an Escape that closed something stops here; otherwise it travels on and closes the sheet.
       if (shown) setDismissed(shown);
@@ -412,9 +424,14 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     else if (e.key === '+' || e.key === '=') zoomAt(1.25, size.w / 2, size.h / 2);
     else if (e.key === '-') zoomAt(0.8, size.w / 2, size.h / 2);
     else if (e.key === '0') { lastUser.current = Date.now(); panTo(fitAll(), !reduced); }
-    else if (e.key === 'Enter' || e.key === ' ') { if (branchId) onOpen(branchId); else step(1); }
-    else if (e.key === 'ArrowDown') { if (branchId) step(1); else panBy(0, -KEY_PAN, false); }
-    else if (e.key === 'ArrowUp') { if (branchId) step(-1); else panBy(0, KEY_PAN, false); }
+    else if (e.key === 'Enter' || e.key === ' ') { if (branchId) { onSelect(branchId); onOpen(branchId); } else focusItem(tabStop); }
+    else if (branch && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) focusItem(layout.order[at + (e.key === 'ArrowDown' ? 1 : -1)]);
+    else if (branch && e.key === 'ArrowRight') { if (branch.children.length) focusItem(layout.order[at + 1]); }
+    else if (branch && e.key === 'ArrowLeft') focusItem(branch.parentId);
+    else if (branch && e.key === 'Home') focusItem(layout.order[0]);
+    else if (branch && e.key === 'End') focusItem(layout.order.at(-1));
+    else if (e.key === 'ArrowDown') panBy(0, -KEY_PAN, false);
+    else if (e.key === 'ArrowUp') panBy(0, KEY_PAN, false);
     else if (e.key === 'ArrowLeft') panBy(KEY_PAN, 0, false);
     else if (e.key === 'ArrowRight') panBy(-KEY_PAN, 0, false);
     else if (e.key === 'PageUp') panBy(0, size.h * 0.8, true);
@@ -430,7 +447,6 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   const shownLayout = shown ? layout.byId.get(shown) : undefined;
   const tooTall = layout.height * view.k > size.h || layout.width * view.k > size.w;
   const trunk = tree.trunk;
-  const trunkAria = `${trunk.name}, ${STATUS_WORD[trunk.status].toLowerCase()}, ${shortAge(duration(trunk))}, ${metaText(trunk)}`;
   const trunkFocused = focused === trunk.id;
   // A chat with no workers is a sapling: a short trunk from the base with a bud, and the message in the clear air above it.
   const sapling = !tree.branches.length;
@@ -440,11 +456,11 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   const trunkLeafY = (y: number) => trunkTop + (y - layout.trunk.top) * trunkScale;
   const trunkLive = trunk.status === 'running' || trunk.status === 'waiting' || trunk.status === 'quiet';
 
-  return <div ref={host} tabIndex={0} role="group" aria-label="Worker tree. Enter steps into the workers and arrow keys walk them; from the canvas arrows and Page Up or Page Down pan, plus and minus zoom, 0 fits."
+  return <div ref={host} tabIndex={0} role="group" aria-label="Worker tree canvas. Arrow keys and Page Up or Page Down pan, plus and minus zoom, 0 fits. Enter or Tab moves into the workers."
     className="flex h-full w-full select-none overflow-hidden bg-[var(--bg)] outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
     onKeyDown={onCanvasKey}>
     <div ref={canvas} className="relative min-w-0 flex-1 overflow-hidden">
-      <svg ref={svgRef} width={size.w} height={size.h} className="block touch-none" style={{ cursor: drag.current ? 'grabbing' : 'default' }}
+      <svg ref={svgRef} role="tree" aria-label="Workers" width={size.w} height={size.h} className="block touch-none" style={{ cursor: drag.current ? 'grabbing' : 'default' }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -452,8 +468,10 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
             <stop offset="1" style={{ stopColor: 'color-mix(in srgb, var(--text-3) 38%, var(--bg))' }} />
           </linearGradient>
         </defs>
-        <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
-          <g data-branch-id={trunk.id} tabIndex={-1} role="button" aria-label={trunkAria} aria-describedby={shown === trunk.id ? cardId : undefined} className="cursor-pointer" style={{ outline: 'none' }}
+        <g role="none" transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
+          <g data-branch-id={trunk.id} tabIndex={tabStop === trunk.id ? 0 : -1} role="treeitem" aria-label={treeItemLabel(trunk, duration(trunk))} aria-describedby={shown === trunk.id ? cardId : undefined}
+            aria-level={1} aria-posinset={1} aria-setsize={1} aria-selected={selected === trunk.id} aria-expanded={trunk.children.length ? true : undefined}
+            className="cursor-pointer" style={{ outline: 'none' }}
             onPointerEnter={() => setHover(trunk.id)} onPointerLeave={() => setHover(null)} onFocus={() => onBranchFocus(trunk.id)} onBlur={() => onBranchFocus(null)}
             onClick={e => { e.stopPropagation(); onSelect(trunk.id); onOpen(trunk.id); }}>
             <path d={`M-1.6 ${trunkTop + 4} L1.6 ${trunkTop + 4} L3.4 ${trunkBottom} L-3.4 ${trunkBottom} Z`} fill={`url(#${gradientId})`} />
@@ -470,7 +488,8 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
           {layout.branches.map(l => {
             const b = tree.byId.get(l.id)!;
             const fresh = animated && mounted.current && !settled.current.has(l.id);
-            return <BranchView key={l.id} branch={b} layout={l} selected={selected === l.id} focused={focused === l.id} pulse={animated}
+            const sib = layout.siblings.get(l.id);
+            return <BranchView tabStop={tabStop === l.id} pos={sib?.pos ?? 1} size={sib?.size ?? 1} key={l.id} branch={b} layout={l} selected={selected === l.id} focused={focused === l.id} pulse={animated}
               fresh={fresh} growLeaves={animated && mounted.current} duration={duration(b)} onSettle={settle}
               onHover={setHover} onFocus={onBranchFocus} onSelect={onSelect} onOpen={onOpen} describedBy={shown === l.id ? cardId : undefined} />;
           })}

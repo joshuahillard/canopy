@@ -96,10 +96,12 @@ test('workers that share a name show their task, then a number', () => {
     worker('c', { agent_type: 'foreman-builder', description: null, prompt: null }),
     worker('d', { agent_type: 'foreman-builder', description: null, prompt: null }),
   ]), { at: Date.parse(T(100)) });
-  const names = tree.branches.map(b => b.name);
-  assert.equal(new Set(names).size, names.length);
-  assert.equal(tree.byId.get('a').name, 'Foreman builder: Build the tree layout fix');
+  const labels = tree.branches.map(b => `${b.name}|${b.task}`);
+  assert.equal(new Set(labels).size, labels.length);
+  assert.equal(tree.byId.get('a').name, 'Foreman builder');
+  assert.equal(tree.byId.get('a').task, 'Build the tree layout fix');
   assert.equal(tree.byId.get('c').name, 'Foreman builder (1)');
+  assert.equal(tree.byId.get('c').task, null);
 });
 
 test('workers with the same description are told apart by their prompt task before a number', () => {
@@ -107,6 +109,14 @@ test('workers with the same description are told apart by their prompt task befo
     worker('a', { description: 'Fix review', prompt: 'Reason: x\nFix the tree pan' }),
     worker('b', { description: 'Fix review', prompt: 'Reason: x\nFix the home count' }),
   ]), { at: Date.parse(T(100)) });
-  assert.match(tree.byId.get('a').name, /: Fix the tree pan$/);
-  assert.match(tree.byId.get('b').name, /: Fix the home count$/);
+  assert.equal(tree.byId.get('a').name, 'Fix review');
+  assert.equal(tree.byId.get('a').task, 'Fix the tree pan');
+  assert.equal(tree.byId.get('b').task, 'Fix the home count');
+});
+
+test('a long worker name is kept whole', () => {
+  const long = 'Rework the canopy tree label layout so that long worker names wrap onto several lines instead of ending in an ellipsis';
+  const tree = buildTree(session([worker('a', { description: long })]), { at: Date.parse(T(100)) });
+  assert.equal(tree.byId.get('a').name, long);
+  assert.equal(tree.byId.get('a').task, null);
 });

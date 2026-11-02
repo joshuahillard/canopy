@@ -104,10 +104,16 @@ export const dashCss = `
 .dg-range { height: 24px; font-size: 11px; padding: 0 4px; color: var(--text-2); flex: none; }
 .dg-panel-meta { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; min-width: 0; margin-left: auto; white-space: normal; text-align: right; }
 .dg-controls { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-.dg-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); }
-.dg-seg button { height: 22px; padding: 0 8px; border: 0; border-radius: calc(var(--radius-s) - 2px); background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; }
-.dg-seg button.is-on { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
-.dg-seg button:focus-visible, .dg-link:focus-visible, .dg-more:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
+/* Segment track and pill mirror .nk-seg: an accent pill with --on-accent text reads at 3:1 or better against the track in both themes.
+   Each segment box is the 32 px hit target; the negative margin keeps the 22 px row in the flow and ::before draws the pill. */
+.dg-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--raised); }
+.dg-seg button { position: relative; isolation: isolate; height: 32px; margin: -5px 0; padding: 0 8px; border: 0; background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; }
+.dg-seg button::before { content: ""; position: absolute; inset: 5px 0; z-index: -1; border-radius: calc(var(--radius-s) - 2px); }
+.dg-seg button:hover { color: var(--text); }
+.dg-seg button.is-on { color: var(--on-accent); }
+.dg-seg button.is-on::before { background: var(--accent-fill); }
+.dg-seg button:focus-visible { outline: none; }
+.dg-seg button:focus-visible::before, .dg-link:focus-visible, .dg-more:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .dg-link { border: 0; background: none; padding: 0; color: var(--accent-text); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .dg-link:hover { text-decoration: underline; }
 .dg-budget input { width: 96px; height: 26px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); font-variant-numeric: tabular-nums; }
