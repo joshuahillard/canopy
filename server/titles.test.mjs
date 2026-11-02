@@ -113,7 +113,7 @@ test("a vague reply keeps the previous title, or the first ask cut at a word", a
   t.scan({ sessions: { a: session("x", "y"), b: session("rework the whole Canopy sidebar and search panel") } });
   while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
   assert.equal(t.titles().a, "Canopy sidebar");
-  assert.equal(t.titles().b, "rework the whole Canopy sidebar and");
+  assert.equal(t.titles().b, "rework the whole Canopy sidebar");
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -134,4 +134,10 @@ test("old-version titles are retitled once, two calls at a time", async () => {
   assert.equal(calls, 6, "no second pass");
   assert.equal(Object.values(t.titles()).every((x) => x === "New title"), true);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("fitTitle never leaves a joining word at the cut", async () => {
+  const { fitTitle } = await import("./titles.mjs");
+  assert.equal(fitTitle("Building agents pilot: steps 1-2 of the plan for today"), "Building agents pilot");
+  assert.equal(fitTitle("Running the FLOW-BRIEF night crew on overnight builds"), "Running the FLOW-BRIEF night crew");
 });
