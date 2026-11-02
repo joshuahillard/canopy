@@ -529,7 +529,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   });
 
   const actions = vaultReady && boards && boards.length > 0 && <>
-    <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden /><span className="max-w-[200px] truncate">{title}</span></span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
+    <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden />Switch board</span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
     {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
     {archived.length > 0 && <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-haspopup="dialog" aria-expanded={archiveOpen}>Archived cards ({archived.length})</Button>}
     <Button icon={Plus} onClick={() => setCreating(true)}>New board</Button>
