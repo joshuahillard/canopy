@@ -2,8 +2,8 @@ import { motion } from 'motion/react';
 import { useReducedMotionLive } from './ui/motion';
 import { usePageVisible } from './LeafDrift';
 
-// Sprout: the stem grows up, a leaf opens on each side, then the bud rises.
-// `blooming` loops it while a chat works; `sprout` plays it once (the wordmark on load).
+// `sprout` plays once on load: the stem grows up, a leaf opens on each side, then the bud rises.
+// `blooming` loops a sway of the full plant while a chat works, so the mark never shrinks to a dot.
 const EASE = [0.22, 1, 0.36, 1] as const;
 const CYCLE = 3.6;
 const T = [0, 0.18, 0.42, 0.62, 0.86, 1];
@@ -21,16 +21,20 @@ export function CanopyMark({ size = 20, className, blooming = false, sprout = fa
   const timing = loop
     ? { duration: CYCLE, times: T, ease: EASE, repeat: Infinity, repeatDelay: 0.3 }
     : { duration: 1.4, times: T.slice(0, 4).map((t) => t / 0.62), ease: EASE };
-  // Each keyframe list lines up with T: seed, stem up, leaves open, bud up, hold, fold back.
-  const frames = (full: number[]) => (loop ? full : full.slice(0, 4));
-  const animate = loop || once;
-  const stem = animate ? { animate: { scaleY: frames([0.15, 1, 1, 1, 1, 0.15]) }, transition: timing } : { animate: { scaleY: 1 }, transition: { duration: 0 } };
-  const leaf = (side: 1 | -1) => animate
-    ? { animate: { scale: frames([0, 0, 1, 1, 1, 0]), rotate: frames([side * 55, side * 55, 0, 0, 0, side * 55]) }, transition: timing }
-    : { animate: { scale: 1, rotate: 0 }, transition: { duration: 0 } };
-  const bud = animate
-    ? { animate: { scale: frames([0, 0, 0.4, 1, 1, 0]), y: frames([3, 3, 2, 0, 0, 3]) }, transition: timing }
-    : { animate: { scale: 1, y: 0 }, transition: { duration: 0 } };
+  // Sprout keyframes line up with T[0..3]: seed, stem up, leaves open, bud up.
+  // Loop keyframes line up with all of T and keep every part at full size.
+  const still = { duration: 0 };
+  const stem = once ? { animate: { scaleY: [0.15, 1, 1, 1] }, transition: timing } : { animate: { scaleY: 1 }, transition: still };
+  const leaf = (side: 1 | -1) => loop
+    ? { animate: { scale: 1, rotate: [0, side * 14, 0, side * -6, 0, 0] }, transition: timing }
+    : once
+      ? { animate: { scale: [0, 0, 1, 1], rotate: [side * 55, side * 55, 0, 0] }, transition: timing }
+      : { animate: { scale: 1, rotate: 0 }, transition: still };
+  const bud = loop
+    ? { animate: { scale: [1, 0.9, 1, 1, 1, 1], y: [0, -1.5, 0, -0.75, 0, 0] }, transition: timing }
+    : once
+      ? { animate: { scale: [0, 0, 0.4, 1], y: [3, 3, 2, 0] }, transition: timing }
+      : { animate: { scale: 1, y: 0 }, transition: still };
   return (
     <motion.svg
       width={size}
