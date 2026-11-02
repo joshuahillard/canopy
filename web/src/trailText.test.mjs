@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { completeTrail, fullTrailText, savedTrail } from './trailText.ts';
+import { completeTrail, dispatchTask, fullTrailText, savedTrail } from './trailText.ts';
 
 test('say uses full text and the clipped Stop message is dropped', () => {
   const long = 'x'.repeat(900);
@@ -80,4 +80,10 @@ test('chat and panel merge full saved text with arriving trail entries without d
   ];
   const out = completeTrail(trail, events, new Map());
   assert.deepEqual(out.map(entry => entry.text), ['The first saved ask', text, 'A new arriving ask']);
+});
+
+test('dispatch label never shows a raw tool id', () => {
+  assert.equal(dispatchTask([undefined, '', 'toolu_01TpXyz']), 'Worker task');
+  assert.equal(dispatchTask(['', 'Fix the header'], 'ignored'), 'Fix the header');
+  assert.equal(dispatchTask(['toolu_01Tp', 'Agent'], 'Reason: speed\nAudit the sidebar'), 'Audit the sidebar');
 });

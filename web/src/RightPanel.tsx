@@ -33,7 +33,7 @@ export function RightPanel({ session, open, modal, onClose }: { session: Session
       // The chat's open button remounts after the panel closes, so look for it on the next frame.
       requestAnimationFrame(() => {
         if (prev && prev !== document.body && prev.isConnected && !root?.contains(prev)) prev.focus();
-        else document.querySelector<HTMLElement>('[aria-label="Open Canopy panel"]')?.focus();
+        else document.querySelector<HTMLElement>('.aw-canopy-opener')?.focus();
       });
     };
   }, [open]);

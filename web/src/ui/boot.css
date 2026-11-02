@@ -1,0 +1,50 @@
+/* Boot skeleton: index.html draws the shell (menu, chat list, tab bar, page) before app.js runs, so the swap to React does not move anything.
+   Colors come from the theme tokens; the head script sets data-theme before this paints. main.tsx reuses .aw-boot-home and .aw-boot-chat. */
+.aw-boot { display: grid; grid-template-columns: var(--aw-boot-cols, 216px 300px minmax(0, 1fr)); height: 100%; background: var(--bg); color: var(--text); overflow: hidden; }
+.aw-boot-nav, .aw-boot-list { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow: hidden; padding: 0 12px; }
+/* The menu rail (56px) shows icons only. */
+.aw-boot-nav { container-type: inline-size; }
+@container (max-width: 80px) { .aw-boot-nav .aw-boot-label { display: none; } }
+.aw-boot-list { border-left: 1px solid var(--border); border-right: 1px solid var(--border); padding: 0 12px; }
+.aw-boot-head { display: flex; align-items: center; gap: 8px; height: var(--aw-shell-head, 44px); flex: none; }
+.aw-boot-mark { width: 20px; height: 20px; border-radius: 6px; background: linear-gradient(135deg, var(--accent-fill), var(--accent-text)); opacity: 0.85; flex: none; }
+.aw-boot-center { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+.aw-boot-tabs { flex: 0 0 var(--aw-shell-head, 44px); display: flex; align-items: center; padding: 0 12px; border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent); }
+
+.aw-sk { display: block; height: 12px; border-radius: 4px; background: color-mix(in srgb, var(--text) 9%, transparent); animation: aw-sk-pulse 1.6s ease-in-out infinite; }
+.aw-boot-label { height: 14px; }
+.aw-boot-row { height: 22px; margin: 2px 0; width: 80%; }
+.aw-boot-search { height: 28px; border-radius: var(--radius-s); flex: none; }
+.aw-boot-card { display: flex; flex-direction: column; gap: 8px; padding: 12px 4px; flex: none; }
+
+/* Home: header (title, date, toolbar) then the tile grid. Matches .hm-page padding and the 4-column grid. */
+.aw-boot-home { container-type: inline-size; width: 100%; max-width: 1400px; margin: 0 auto; padding: 24px 32px; display: flex; flex-direction: column; gap: 10px; }
+.aw-boot-title { height: 29px; width: min(640px, 80%); }
+.aw-boot-sub { width: 120px; }
+.aw-boot-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 64px; }
+.aw-boot-tiles > span { height: 112px; border-top: 1px solid var(--border); }
+.aw-boot-panel { height: 160px; margin-top: 16px; border-radius: var(--radius); }
+@container (max-width: 975px) { .aw-boot-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Chat: header block, message column at the 68ch measure, composer at the bottom. */
+.aw-boot-chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.aw-boot-chat-head { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 10px; height: 76px; padding: 12px 24px 12px; }
+.aw-boot-chat-title { height: 20px; width: min(320px, 60%); }
+.aw-boot-chat-meta { width: min(220px, 40%); }
+.aw-boot-chat-log { flex: 1; min-height: 0; overflow: hidden; width: 100%; max-width: calc(68ch + 48px); margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
+.aw-boot-bubble { height: 40px; width: 55%; border-radius: var(--radius-m); margin: 16px 0; }
+.aw-boot-composer { flex: none; height: 88px; margin: 0 24px 16px; border-radius: var(--radius-m); }
+.aw-boot .aw-boot-chat, html[data-boot="chat"] .aw-boot .aw-boot-home { display: none; }
+html[data-boot-tabs="none"] .aw-boot-tabs { display: none; }
+html[data-boot="chat"] .aw-boot .aw-boot-chat { display: flex; }
+
+@keyframes aw-sk-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .aw-sk { animation: none; } }
+.nk-reduce-motion .aw-sk { animation: none; }
+
+/* Home keeps its toolbar on its own row so the headline swap from "Loading server data..." does not move the tile grid. */
+.hm-page .nk-page-header-row > :first-child { flex-basis: 100%; }
+
+/* The chat header's labeled Canopy button: pressed look while the panel or sheet is open. */
+.aw-canopy-opener { flex: none; height: 28px; padding: 0 10px; gap: 6px; }
+.aw-canopy-opener[aria-expanded="true"] { background: var(--hover); color: var(--text); }
