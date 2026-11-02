@@ -216,4 +216,12 @@ test('matchSnippet shows the words around a term the title does not show', () =>
   const t = matchSnippet('x', long, ['target']);
   assert.ok(t.text.startsWith('…') && t.text.endsWith('…'));
   assert.equal(t.text.slice(t.match[0], t.match[1]), 'target');
+  // A path with no spaces before the term still keeps the mark near the start.
+  const path = matchSnippet('x', `${'segment/'.repeat(30)}needle in a path`, ['needle']);
+  assert.ok(path.match[0] <= 41);
+  assert.equal(path.text.slice(...path.match), 'needle');
+  // Offsets stay on the original text when lowercasing changes its length.
+  const dotted = matchSnippet('x', 'İstanbul İzmir target here', ['target']);
+  assert.equal(dotted.text.slice(...dotted.match), 'target');
+  assert.equal(matchSnippet('x', 'a (b) c', ['(b)']).text, 'a (b) c');
 });

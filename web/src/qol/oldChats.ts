@@ -108,7 +108,7 @@ export function useOldChats(live: State): [State, (key: string) => Promise<OldLo
             const next = await foldFrom(key, f);
             if (oldsRef.current.has(key)) { oldsRef.current = new Map(oldsRef.current).set(key, next); put(key, next); }
           } while (again.current.has(key));
-        } catch { /* the next live event for this chat tries again */ }
+        } catch { seen.current.delete(key); /* the next live update tries this chat again */ }
         finally { syncing.current.delete(key); }
       })();
     }
