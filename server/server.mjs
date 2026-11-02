@@ -10,6 +10,7 @@ import { createTitler } from "./titles.mjs";
 import { createEngines } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { searchEvents } from "./search.mjs";
+import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createVault } from "./vault.mjs"; // board lane
 
@@ -70,6 +71,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
   let today = readLines(dayFile(dataDir));
   const clients = new Set();
   const wsClients = new Set();
+  const listFiles = createFileLister();
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv });
   let writeChain = Promise.resolve();
   let stateMemo = null;
@@ -339,6 +341,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       const mtime = (f) => { try { return fs.statSync(path.join(distDir, f)).mtimeMs; } catch { return 0; } };
       const version = Math.max(mtime("app.js"), mtime("app.css"), mtime("live.js"));
       return json(res, 200, { version, builtAt: version ? new Date(version).toISOString() : null }, { "cache-control": "no-store" });
+    }
+    if (pathname === "/api/files") {
+      // Only folders a chat already runs in, so the endpoint never lists an arbitrary directory.
+      const cwd = url.searchParams.get("cwd") ?? "";
+      const norm = (p) => path.resolve(p).toLowerCase();
+      const known = new Set([...Object.values(state.sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].filter(Boolean).map(norm));
+      if (!cwd || !known.has(norm(cwd))) return json(res, 404, { error: "unknown folder" });
+      try { return json(res, 200, { files: rankFiles(await listFiles(cwd), url.searchParams.get("q") ?? "", 20) }); }
+      catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/search") {
       if (!eventIndex) await writeChain;

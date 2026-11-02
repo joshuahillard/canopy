@@ -27,6 +27,7 @@ import { loadDraft, saveDraft } from './qol/drafts';
 import { MarkBadges } from './qol/MarkUI';
 import { ExportMenu } from './qol/ExportMenu';
 import { useSlashPrompts } from './qol/SlashPrompts';
+import { useFileMentions } from './qol/FileMentions';
 import { FilesPanel } from './qol/FilesPanel';
 import { FindBar } from './qol/FindBar';
 import { stepTurn } from './qol/turns';
@@ -341,6 +342,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
     if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 192)}px`; }
   }, [text]);
   const slash = useSlashPrompts(text, setText, textarea);
+  const mentions = useFileMentions(text, setText, textarea, info?.cwd ?? cwd);
   const submit = () => {
     if (!liveId || !text.trim() || saving) return;
     handle.send(text);
@@ -385,9 +387,9 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
       <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
-        {slash.menu}
-        <textarea ref={textarea} data-composer rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy, or type / for saved prompts" {...slash.aria}
-          onKeyDown={(e) => { if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
+        {slash.menu}{mentions.menu}
+        <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. Type / for saved prompts, @ for files" {...slash.aria}
+          onKeyDown={(e) => { if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <SessionPickers lockEngine model={model} mode={mode} disabled={saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />

@@ -166,3 +166,11 @@ test('budget warns once at 80% and once at 100%, highest first when both are cro
   assert.equal(nextWarning(12, 10, []), 1);
   assert.equal(nextWarning(12, 10, [0.8, 1]), null);
 });
+
+test('mentionAt finds the @word right before the caret only', async () => {
+  const { mentionAt } = await import('./qol/FileMentions.tsx');
+  assert.deepEqual(mentionAt('look at @src/ap', 15), { start: 8, query: 'src/ap' });
+  assert.deepEqual(mentionAt('@', 1), { start: 0, query: '' });
+  assert.equal(mentionAt('mail me@example.com', 19), null);
+  assert.equal(mentionAt('look at @src now', 16), null);
+});
