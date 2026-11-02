@@ -49,3 +49,9 @@ test("a failed PC keeps its last known engines and reports the error", async () 
   assert.equal(d.hosts.A.engines.grok.models[0].id, "grok-4.7");
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("CANOPY_STANDALONE=1 limits hosts to the local machine", () => {
+  const config = { machines: [{ name: "A", local: true }, { name: "B", ssh: "b" }] };
+  process.env.CANOPY_STANDALONE = "1";
+  try { assert.deepEqual(hostsFrom(config).map((h) => h.name), ["A"]); } finally { delete process.env.CANOPY_STANDALONE; }
+});

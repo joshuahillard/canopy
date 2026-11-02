@@ -16,7 +16,6 @@ export interface Detect {
   hostname: string;
   user: string;
   engines: { id: EngineId; installed: boolean; version: string | null; path: string | null }[];
-  hooks: { installed: boolean; url: string | null; settingsPath: string };
   vaults: { name: string; path: string }[];
   /** True while the local engine probe has not finished; engines may still show as not installed. */
   probing?: boolean;
@@ -25,12 +24,9 @@ export interface Detect {
 export interface Health {
   now: string;
   server: { uptime: number; port: number; dataDir: string; configPath: string };
-  hooks: { installed: boolean; url: string | null };
   machines: { name: string; label: string; local: boolean; lastEvent: string | null; lastEventName: string | null; events24h: number }[];
   unknownHosts: { name: string; lastEvent: string }[];
 }
-
-export const HOOK_INSTALL_COMMAND = 'python -I tools/install_hooks.py';
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init);

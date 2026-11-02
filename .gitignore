@@ -2,3 +2,5 @@ node_modules/
 web/dist/
 *.log
 test-results/
+src-tauri/target/
+src-tauri/gen/

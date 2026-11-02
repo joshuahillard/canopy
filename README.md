@@ -131,3 +131,37 @@ The `deploy/` folder holds the Windows scripts. Each runs with `powershell -NoPr
 ## What it cannot show
 
 Claude's private reasoning is empty in transcripts and hook streams as of 2026-11-01. Canopy cannot show why a session chose a step. The decision trail is made of what it can see: the user asks, tool calls, subagent dispatch prompts, and the `Reason:` line at the start of a dispatch prompt when the agent writes one.
+
+## Desktop app
+
+Canopy has a desktop app: a window over the live Canopy server. The UI still updates live from the server, and the shell updates itself.
+
+### Install on Windows
+
+On MAIN-PC, run `Canopy_x.y.z_x64-setup.exe` from the GitHub release. The app uses the Agent Watch Server task. On STREAM-PC, also set `%APPDATA%\com.joshuahillard.canopy\server.json` to `{"url":"http://MAIN-PC:8790"}`.
+
+### Install on Mac
+
+The Mac runs standalone only. The app refuses non-loopback addresses on macOS and runs its own server bound to 127.0.0.1 with `CANOPY_STANDALONE=1`. It reads only that Mac's `~/.claude` and never points at the home PCs.
+
+1. Run `brew install node`.
+2. Install the `.dmg` from the release.
+3. On macOS 15 and later, open the app once. Then go to System Settings > Privacy & Security and choose Open Anyway. Or run `xattr -dr com.apple.quarantine /Applications/Canopy.app`.
+
+### Updates
+
+The app checks on start and every 4 hours through `<server>/api/shell-update`. The server reads the private release with the server machine's `gh auth login` or `GH_TOKEN`. A native prompt asks Restart to update. Signatures are checked with the bundled public key. The private key lives outside the repo at `C:\Users\joshb\Backups-local\canopy-updater\` and in the repo secrets.
+
+On the Mac, updates need `gh auth login` or `GH_TOKEN` set to a read-only fine-grained token for `joshuahillard/agent-watch`. Without it the app still runs.
+
+### Releasing
+
+Bump the version in `src-tauri/tauri.conf.json`, then push the tag `vX.Y.Z`. The workflow takes about 10 minutes on Windows (2x billing) and about 18 minutes on macOS universal (10x billing). That is roughly 130 to 200 billed minutes per release.
+
+### Building locally
+
+```
+npm install
+npm --prefix web ci
+npm run tauri build
+```

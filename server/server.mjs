@@ -12,6 +12,7 @@ import { createLimits } from "./limits.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler } from "./titles.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
+import { createShellUpdate } from "./shellUpdate.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { searchEvents } from "./search.mjs";
 import { createFileLister, rankFiles } from "./files.mjs";
@@ -61,7 +62,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // slice 5: loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -389,6 +390,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         return json(res, err.code === "ERR_MODULE_NOT_FOUND" ? 503 : 500, { error: err.code === "ERR_MODULE_NOT_FOUND" ? "dashboard module unavailable" : err.message });
       }
     }
+    if (req.method === "GET" && pathname.startsWith("/api/shell-update/")) return shellUpdate.handle(req, res, pathname);
     if (pathname === "/healthz") {
       return json(res, 200, { ok: true, sessions: Object.keys(state.sessions).length, uptime: Math.round((Date.now() - started) / 1000) });
     }
@@ -526,7 +528,7 @@ export function main() {
   setInterval(() => void engines.refresh(), 30 * 60_000).unref();
   const server = createServer({ dataDir, sessionsDir, setup, titler, engines, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
-  server.listen(port, "0.0.0.0", () => {
+  server.listen(port, process.env.HOST || "0.0.0.0", () => {
     console.log(`agent-watch listening on ${port}, data ${dataDir}`);
     void engines.refresh();
   });

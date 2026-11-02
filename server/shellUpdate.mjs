@@ -1,0 +1,57 @@
+// Serves Tauri shell updates from the private GitHub release, using this machine's token, so clients never need one.
+import { execFile } from "node:child_process";
+import { Readable } from "node:stream";
+
+const REPO = () => process.env.CANOPY_UPDATE_REPO || "joshuahillard/agent-watch";
+
+function ghToken() {
+  return new Promise((resolve) => {
+    execFile("gh", ["auth", "token"], { windowsHide: true, timeout: 10_000 }, (err, out) => resolve(err ? "" : String(out).trim()));
+  });
+}
+
+export function createShellUpdate({ fetchImpl = fetch, getToken = async () => process.env.GH_TOKEN || process.env.GITHUB_TOKEN || ghToken() } = {}) {
+  let cached;
+  const token = async () => (cached ||= await getToken());
+  const gh = async (url, accept) => {
+    const t = await token();
+    return fetchImpl(url, { headers: { Authorization: `Bearer ${t}`, Accept: accept, "User-Agent": "canopy" } });
+  };
+  const latest = async () => {
+    const r = await gh(`https://api.github.com/repos/${REPO()}/releases/latest`, "application/vnd.github+json");
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`github ${r.status}`);
+    return r.json();
+  };
+  const end = (res, code, body, type = "text/plain") => { res.writeHead(code, { "content-type": type }); res.end(body); };
+
+  async function handle(req, res, pathname) {
+    if (!(await token())) return end(res, 503, "no GitHub token available for updates");
+    try {
+      const rel = await latest();
+      if (pathname === "/api/shell-update/latest.json") {
+        const meta = rel?.assets?.find((a) => a.name === "latest.json");
+        if (!meta) { res.writeHead(204); return res.end(); }
+        const r = await gh(meta.url, "application/octet-stream");
+        if (!r.ok) throw new Error(`github ${r.status}`);
+        const doc = await r.json();
+        const origin = `http://${req.headers.host}`;
+        for (const p of Object.values(doc.platforms ?? {})) {
+          const name = String(p.url).split("/").pop();
+          p.url = `${origin}/api/shell-update/asset/${encodeURIComponent(name)}`;
+        }
+        return end(res, 200, JSON.stringify(doc), "application/json");
+      }
+      const name = decodeURIComponent(pathname.slice("/api/shell-update/asset/".length));
+      const meta = rel?.assets?.find((a) => a.name === name);
+      if (!meta) return end(res, 404, "unknown asset");
+      const r = await gh(meta.url, "application/octet-stream");
+      if (!r.ok || !r.body) throw new Error(`github ${r.status}`);
+      res.writeHead(200, { "content-type": "application/octet-stream" });
+      Readable.fromWeb(r.body).on("error", () => res.destroy()).pipe(res);
+    } catch (err) {
+      end(res, 502, err.message);
+    }
+  }
+  return { handle };
+}
