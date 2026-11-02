@@ -17,6 +17,7 @@ write("Notes/Deploy Guide.md", "---\ntitle: Deploy Guide\naliases: [Ship It]\n--
 write("Notes/Random.md", "Talks about the deploy guide in the body only.");
 write("Notes/Chat Log.md", "See [chat](http://x/?chat=" + encodeURIComponent("proj/abc") + ") and sess-123.");
 write("Boards/Old.md", "---\nkanban-plugin: basic\n---\n\n## A\n\n- [ ] one\n\n");
+write("Notes/Ruled Board.md", "---\r\nkanban-plugin: basic\r\n---\r\n\r\n***\r\n\r\n## Doing\r\n\r\n## Done\r\n\r\n\r\n***\r\n\r\n## Archive\r\n\r\n- [x] gone\r\n");
 
 const vault = createVault({ configFile: path.join(root, "cfg", "vault.json"), obsidianConfig: path.join(root, "obsidian.json") });
 const server = http.createServer(async (req, res) => {
@@ -77,6 +78,14 @@ test("search ranks title over body and skips .obsidian", async () => {
   assert.ok((await call("GET", "/api/vault/search?q=")).body.results.length >= 4);
 });
 
+test("search marks a Kanban board and names its lists instead of raw markdown", async () => {
+  const [hit] = (await call("GET", "/api/vault/search?q=old")).body.results;
+  assert.deepEqual(hit, { ...hit, path: "Boards/Old.md", kanban: true, snippet: "Kanban board: A" });
+  assert.equal((await call("GET", "/api/vault/search?q=deploy%20guide")).body.results[0].kanban, undefined);
+  // A rule before the first list and the archive are not lists.
+  assert.equal((await call("GET", "/api/vault/search?q=ruled")).body.results[0].snippet, "Kanban board: Doing, Done");
+});
+
 test("mentions match key link and session id", async () => {
   assert.deepEqual((await call("GET", "/api/vault/mentions?key=proj%2Fabc")).body.notes.map((n) => n.path), ["Notes/Chat Log.md"]);
   assert.deepEqual((await call("GET", "/api/vault/mentions?key=zzz&id=sess-123")).body.notes.map((n) => n.path), ["Notes/Chat Log.md"]);
@@ -110,7 +119,7 @@ test("boards: list, create, get, stale put 409, put", async () => {
   assert.equal((await call("POST", "/api/boards", { title: "Lane" })).status, 409);
 
   const list = (await call("GET", "/api/boards")).body.boards;
-  assert.deepEqual(list.map((b) => b.path).sort(), ["Boards/Lane.md", "Boards/Old.md"]);
+  assert.deepEqual(list.map((b) => b.path).sort(), ["Boards/Lane.md", "Boards/Old.md", "Notes/Ruled Board.md"]);
   assert.equal(list.find((b) => b.path === "Boards/Old.md").cards, 1);
 
   assert.equal((await call("GET", "/api/boards/file?path=Notes/Random.md")).status, 400);

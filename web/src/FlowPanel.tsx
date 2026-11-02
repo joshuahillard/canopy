@@ -11,15 +11,11 @@ import { cleanTitle } from './sessions';
 import { completeTrail } from './trailText';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
-import { useServerStatus } from './useLive';
 
-let workersLoaded = false;
-/** True until the hook history or stream first answers; a tab coming back into view does not count as loading again, and an unreachable server keeps it loading rather than claiming the chat is empty. */
-export function useWorkersLoading(): boolean {
-  const status = useServerStatus();
-  if (status === 'live' || status === 'polling') workersLoaded = true;
-  return !workersLoaded;
-}
+/** Where this chat's own worker data stands: not here yet, or its load failed. Absent once it has arrived. */
+export type WorkersLoad = 'loading' | 'failed';
+
+export const WORKERS_FAILED = "Could not load this chat's workers";
 
 /** Placeholder while the chat's workers load, so an empty tree never stands in for data that has not arrived. */
 export function WorkersLoading() {
@@ -40,7 +36,7 @@ export function workingAgents(session: Session | null, now = Date.now()): number
     + branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet')).length;
 }
 
-export function FlowPanel({ session, onClose }: { session: Session; onClose: () => void }) {
+export function FlowPanel({ session, load, onClose }: { session: Session; load?: WorkersLoad; onClose: () => void }) {
   const [now, setNow] = useState(Date.now);
   const { sessions } = useLiveSessions();
   const managed = sessions.find(s => session.key === `live:${s.id}` || (s.claudeSessionId === session.session_id && s.host === session.host));
@@ -50,7 +46,7 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
     trail: history && !history.loading ? completeTrail(session.trail, history.events, history.texts) : session.trail,
   }), [session, managed?.model, history]);
   const visible = usePageVisible();
-  const loading = useWorkersLoading() && Object.keys(session.subagents).length === 0;
+  const loading = load === 'loading';
   useEffect(() => {
     if (!visible) return;
     setNow(Date.now());
@@ -63,7 +59,7 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
   const { tokens, cost, estimated } = chatTotals(session, transcript.items.filter(item => item.kind === 'result'));
   const notShown = Math.max(0, (tokens ?? 0) - countTokens(session) - workers.reduce((sum, worker) => sum + countTokens(worker), 0));
   const stoppable = managed && managed.status !== 'ended' && managed.status !== 'error' ? managed.id : null;
-  const crew = loading ? 'Loading workers' : `${workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`}${active ? `, ${active} ${active === 1 ? 'agent' : 'agents'} working` : ''}`;
+  const crew = loading ? 'Loading workers' : load === 'failed' ? WORKERS_FAILED : `${workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`}${active ? `, ${active} ${active === 1 ? 'agent' : 'agents'} working` : ''}`;
   return <section aria-label="Canopy" aria-busy={loading || undefined} className="flex h-full min-h-0 flex-col">
     <div className="flex shrink-0 items-start gap-2 border-b border-border py-1.5 pl-3 pr-1">
       <div className="flex min-w-0 flex-1 flex-col" aria-label="Chat totals"
@@ -78,6 +74,6 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
     </div>
-    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
+    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
   </section>;
 }

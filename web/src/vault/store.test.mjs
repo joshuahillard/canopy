@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { samePath, vaultState } from './store.ts';
+import { loadKnown, samePath, vaultState } from './store.ts';
 
 const nook = { path: String.raw`C:\Users\joshb\Documents\Library Nook`, name: 'Library Nook', open: true };
 const other = { path: 'C:/Vaults/Other', name: 'Other', open: false };
@@ -26,4 +26,29 @@ test('a linked vault wins over detection', () => {
 test('samePath ignores slash direction and case', () => {
   assert.ok(samePath(nook.path, 'c:/users/joshb/documents/library nook'));
   assert.ok(!samePath(null, nook.path));
+});
+
+test('detected-vault lookups share one request, revalidate on the next call, and recover from a failure', async () => {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  const replies = [];
+  globalThis.fetch = (url) => { calls.push(url); return replies.shift()(); };
+  try {
+    replies.push(() => Promise.reject(new Error('offline')));
+    const [a, b] = [loadKnown(), loadKnown()];
+    assert.equal(a, b);
+    assert.equal(await a, 'error');
+    assert.equal(calls.length, 1);
+
+    replies.push(async () => ({ ok: true, json: async () => ({ vaults: [nook] }) }));
+    assert.deepEqual(await loadKnown(), [nook]);
+    assert.equal(calls.length, 2);
+
+    replies.push(async () => ({ ok: false, status: 500 }));
+    assert.deepEqual(await loadKnown(), [nook], 'a failed revalidation keeps the last good list');
+
+    replies.push(async () => ({ ok: true, json: async () => ({ vaults: [nook, other] }) }));
+    assert.deepEqual(await loadKnown(), [nook, other]);
+    assert.equal(calls.length, 4);
+  } finally { globalThis.fetch = realFetch; }
 });
