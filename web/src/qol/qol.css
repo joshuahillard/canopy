@@ -45,3 +45,6 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 .aw-diff-del .aw-diff-sign { color: var(--stale); }
 .aw-diff-same { color: var(--text-2); }
 .aw-diff-gap { padding-left: 22px !important; color: var(--text-3); background: var(--raised); font-size: 11px; }
+/* Long paths keep their end (the file name) and cut from the start. */
+.aw-path-start { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.aw-diff > div { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; padding-left: 22px; text-indent: -22px; }

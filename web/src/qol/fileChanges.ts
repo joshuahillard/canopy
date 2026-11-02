@@ -1,10 +1,12 @@
 /** Collect the file edits a chat made from its saved tool events, and diff them line by line. */
 
-export interface FileEdit { id: string; ts: string; tool: string; agentId?: string; agentType?: string; old: string; new: string; truncated: boolean; failed: boolean }
-export interface FileChange { path: string; edits: FileEdit[]; last: string; added: number; removed: number; created: boolean }
+/** known=false: the text before the edit was not saved, so the edit shows as plain text and stays out of the totals. */
+export interface FileEdit { id: string; ts: string; tool: string; agentId?: string; agentType?: string; old: string; new: string; truncated: boolean; failed: boolean; known: boolean }
+/** counted is false when no edit to the file had a known before and after, so its totals mean nothing. */
+export interface FileChange { path: string; edits: FileEdit[]; last: string; added: number; removed: number; created: boolean; counted: boolean }
 export type DiffLine = { type: 'same' | 'add' | 'del' | 'gap'; text: string };
 
-type Ev = { ts: string; event?: string; tool_name?: string; tool_use_id?: string; tool_input?: unknown; agent_id?: string; agent_type?: string };
+type Ev = { ts: string; event?: string; tool_name?: string; tool_use_id?: string; tool_input?: unknown; tool_response?: unknown; agent_id?: string; agent_type?: string };
 
 const EDIT_TOOLS = /^(Edit|Write|MultiEdit|NotebookEdit)$/;
 
@@ -38,24 +40,33 @@ export function collectChanges(events: Ev[]): FileChange[] {
   const files = new Map<string, FileChange>();
   for (const [id, { ev, failed }] of calls) {
     const { input, truncated, text } = inputOf(ev.tool_input);
+    const has = (n: string) => typeof input[n] === 'string' || (!!text && partialField(text, n) !== null);
     const field = (n: string) => str(input[n]) || (text ? partialField(text, n) ?? '' : '');
+    // Write reports create or update; an update's earlier text is saved only when it fit under the cap.
+    const response = inputOf(ev.tool_response).input;
+    const kind = str(response.type);
+    const original = typeof response.originalFile === 'string' ? response.originalFile : null;
     const path = field('file_path') || field('notebook_path') || field('path');
     if (!path) continue;
     const base = { id, ts: ev.ts, tool: ev.tool_name!, agentId: ev.agent_id, agentType: ev.agent_type, truncated, failed };
+    const write = ev.tool_name === 'Write';
     const edits: FileEdit[] = ev.tool_name === 'MultiEdit' && Array.isArray(input.edits)
-      ? (input.edits as Record<string, unknown>[]).map((e, i) => ({ ...base, id: `${id}:${i}`, old: str(e.old_string), new: str(e.new_string) }))
-      : [{ ...base, old: ev.tool_name === 'Write' ? '' : field('old_string'), new: ev.tool_name === 'Write' ? field('content') : field('new_string') || field('new_source') }];
+      ? (input.edits as Record<string, unknown>[]).map((e, i) => ({ ...base, id: `${id}:${i}`, old: str(e.old_string), new: str(e.new_string), known: true }))
+      : write
+        ? [{ ...base, old: original ?? '', new: field('content'), known: kind === 'create' || (!truncated && original !== null) }]
+        : [{ ...base, old: field('old_string'), new: field('new_string') || field('new_source'), known: !truncated || (has('old_string') && has('new_string')) }];
     const key = normPath(path);
-    const file = files.get(key) ?? { path: key, edits: [], last: '', added: 0, removed: 0, created: false };
+    const file = files.get(key) ?? { path: key, edits: [], last: '', added: 0, removed: 0, created: false, counted: false };
     for (const e of edits) {
       file.edits.push(e);
-      if (!failed) {
+      if (!failed && e.known) {
+        file.counted = true;
         const d = lineDiff(e.old, e.new);
         file.added += d.filter((l) => l.type === 'add').length;
         file.removed += d.filter((l) => l.type === 'del').length;
       }
     }
-    if (ev.tool_name === 'Write' && file.edits.length === edits.length) file.created = true;
+    if (write && kind === 'create' && file.edits.length === edits.length) file.created = true;
     if (ev.ts > file.last) file.last = ev.ts;
     files.set(key, file);
   }

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Keyboard } from 'lucide-react';
 import { GlassOverlay } from '../ui';
-import { DEFAULT_BINDINGS, formatKeys, resolveBindings, type Overrides } from '../shortcuts';
+import { DEFAULT_BINDINGS, eventToKeys, formatKeys, resolveBindings, type Overrides } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 
 const MOD = formatKeys('Mod');
@@ -30,7 +30,9 @@ function stepChat(delta: number) {
 
 /** Mod+1 to 8 picks that tab, Mod+9 the last one. Alt+digit works too, since browser tabs keep Ctrl+digit for themselves. */
 function digitTab(e: KeyboardEvent) {
+  // AltGr arrives as Ctrl+Alt on Windows and types characters on many layouts; leave it alone.
   if (!/^Digit[1-9]$/.test(e.code) || e.shiftKey || !(e.ctrlKey || e.metaKey || e.altKey)) return;
+  if (e.getModifierState('AltGraph') || (e.ctrlKey && e.altKey)) return;
   if (document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
   const tabs = [...document.querySelectorAll<HTMLElement>('.aw-tabbar button.aw-tab[role="tab"]')];
   const n = Number(e.code.slice(5));
@@ -44,7 +46,19 @@ function digitTab(e: KeyboardEvent) {
 /** The ? sheet plus the j, k and digit-tab keys. Mount once. */
 export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
   const [open, setOpen] = useState(false);
+  const helpKeys = useRef('');
+  helpKeys.current = resolveBindings(bindings)['app.help'];
   useEffect(() => {
+    // Some layouts type ? without Shift+/; the character itself opens the sheet too.
+    const onQuestion = (e: KeyboardEvent) => {
+      if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || eventToKeys(e) === helpKeys.current) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName ?? '')) return;
+      if (document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
+      e.preventDefault();
+      setOpen(true);
+    };
+    window.addEventListener('keydown', onQuestion, true);
     const onCommand = (event: Event) => {
       const id = (event as CustomEvent<{ id?: string }>).detail?.id;
       if (id === 'app.help') setOpen((o) => !o);
@@ -53,7 +67,7 @@ export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
     };
     window.addEventListener(COMMAND_EVENT, onCommand);
     window.addEventListener('keydown', digitTab, true);
-    return () => { window.removeEventListener(COMMAND_EVENT, onCommand); window.removeEventListener('keydown', digitTab, true); };
+    return () => { window.removeEventListener(COMMAND_EVENT, onCommand); window.removeEventListener('keydown', digitTab, true); window.removeEventListener('keydown', onQuestion, true); };
   }, []);
   const keys = resolveBindings(bindings);
   const rows = [...DEFAULT_BINDINGS.map((b) => ({ group: b.group, label: b.label, keys: formatKeys(keys[b.id]) })), ...FIXED];

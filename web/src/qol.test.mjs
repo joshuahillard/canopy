@@ -112,11 +112,14 @@ test('file changes: Post replaces Pre, failures stay marked, MultiEdit splits, c
     { ts: '2', event: 'PostToolUse', tool_name: 'Edit', tool_use_id: 'e1', tool_input: { file_path: String.raw`C:\r\a.ts`, old_string: 'x\ny', new_string: 'x\nz' } },
     { ts: '3', event: 'PostToolUseFailure', tool_name: 'Edit', tool_use_id: 'e2', tool_input: { file_path: 'C:/r/a.ts', old_string: 'q', new_string: 'w' } },
     { ts: '4', event: 'PostToolUse', tool_name: 'MultiEdit', tool_use_id: 'm1', agent_type: 'codex', tool_input: { file_path: 'C:/r/b.ts', edits: [{ old_string: 'a', new_string: 'b' }, { old_string: 'c', new_string: 'd' }] } },
-    { ts: '5', event: 'PostToolUse', tool_name: 'Write', tool_use_id: 'w1', tool_input: { _truncated: true, text: '{"file_path":"C:\\r\\c.md","content":"line one\nline tw' } },
+    { ts: '5', event: 'PostToolUse', tool_name: 'Write', tool_use_id: 'w1', tool_response: { type: 'create' }, tool_input: { _truncated: true, text: '{"file_path":"C:\\r\\c.md","content":"line one\nline tw' } },
+    { ts: '7', event: 'PostToolUse', tool_name: 'Write', tool_use_id: 'w2', tool_response: { type: 'update' }, tool_input: { file_path: 'C:/r/d.md', content: 'a\nb' } },
     { ts: '6', event: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'b1', tool_input: { command: 'ls' } },
   ];
   const files = collectChanges(events);
-  assert.deepEqual(files.map((f) => f.path), ['C:/r/c.md', 'C:/r/b.ts', 'C:/r/a.ts']);
+  assert.deepEqual(files.map((f) => f.path), ['C:/r/d.md', 'C:/r/c.md', 'C:/r/b.ts', 'C:/r/a.ts']);
+  const d = files[0];
+  assert.deepEqual([d.created, d.added, d.removed, d.edits[0].known], [false, 0, 0, false]);
   const a = files.find((f) => f.path === 'C:/r/a.ts');
   assert.equal(a.edits.length, 2);
   assert.deepEqual([a.added, a.removed], [1, 1]);

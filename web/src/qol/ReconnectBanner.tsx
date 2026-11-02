@@ -28,12 +28,19 @@ export function ReconnectBanner({ connected }: { connected: boolean }) {
 
   useEffect(() => {
     if (!down) {
-      if (shown) { setBack(true); const t = setTimeout(() => setBack(false), 2500); setShown(false); attempt.current = 0; return () => clearTimeout(t); }
+      // Paused (hidden tab) is not a recovery; only a live stream earns "Back online".
+      if (shown) { setShown(false); attempt.current = 0; if (connected) setBack(true); }
       return;
     }
+    setBack(false);
     const t = setTimeout(() => setShown(true), SHOW_AFTER_MS);
     return () => clearTimeout(t);
   }, [down]);
+  useEffect(() => {
+    if (!back) return;
+    const t = setTimeout(() => setBack(false), 2500);
+    return () => clearTimeout(t);
+  }, [back]);
 
   useEffect(() => {
     if (!shown) return;
