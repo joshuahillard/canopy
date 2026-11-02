@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PRESETS } from './storage';
+import { LayoutMenu } from './HomeControls';
 
 type Props = {
   names: string[];
@@ -83,12 +84,7 @@ export function LayoutPicker({ names, active, custom, editing, onPick, onSaveAs,
 
   return (
     <span className="dg-layout">
-      <label>
-        <span className="dg-layout-label">Layout</span>
-        <select className="hm-dash-range dg-layout-select" value={active} onChange={(e) => onPick(e.target.value)}>
-          {names.map((n) => <option key={n} value={n}>{n}</option>)}
-        </select>
-      </label>
+      <LayoutMenu names={names} active={active} onPick={onPick} label="Layout" />
       {editing && <button type="button" className="dg-layout-action" onClick={() => setNaming('')}>Save as new</button>}
       {editing && custom && <button type="button" className="dg-layout-action" onClick={() => onDelete(active)}>Delete layout</button>}
       {editing && (

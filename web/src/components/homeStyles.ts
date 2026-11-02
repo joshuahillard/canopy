@@ -1,7 +1,7 @@
 // Scoped Home styles, rendered as a <style> tag: a CSS import would make esbuild overwrite dist/app.css.
 export const homeCss = `
 .hm-page { container-type: inline-size; }
-.hm-dash-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); align-items: stretch; }
+.hm-dash-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-6) var(--space-5); align-items: stretch; }
 .hm-dash-widget { min-width: 0; display: flex; flex-direction: column; }
 .hm-dash-widget[data-size="1"] { grid-column: span 1; }
 .hm-dash-widget[data-size="2"] { grid-column: span 2; }
@@ -16,9 +16,9 @@ export const homeCss = `
   .hm-dash-widget { grid-column: span 1 !important; }
 }
 
-.hm-tile { background: transparent; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 14px 0 16px; display: flex; flex-direction: column; gap: 6px; min-height: 112px; height: 100%; min-width: 0; }
+.hm-tile { background: transparent; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 16px 0 12px; display: flex; flex-direction: column; gap: 8px; min-height: 148px; height: 100%; min-width: 0; }
 .hm-label { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-num { font-size: 28px; font-weight: 500; line-height: 32px; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-num { font-size: 44px; font-weight: 500; line-height: 48px; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-context { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-tokenbar { display: flex; gap: 2px; height: 4px; margin-top: 4px; border-radius: 2px; overflow: hidden; }
 .hm-tokenbar > div { min-width: 3px; }
@@ -31,8 +31,8 @@ export const homeCss = `
 .hm-stats b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 
 .hm-section { display: flex; flex-direction: column; min-width: 0; padding-top: 2px; border-top: 1px solid var(--border); }
-.hm-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0 6px; }
-.hm-section h2 { margin: 0; font-size: 13px; font-weight: 500; line-height: 18px; color: var(--text); }
+.hm-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 0 12px; }
+.hm-section h2 { margin: 0; font-size: 14px; font-weight: 500; line-height: 18px; color: var(--text); }
 .hm-section-meta { font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .hm-empty { margin: 0; padding: 10px 0; font-size: 13px; color: var(--text-3); }
 

@@ -401,9 +401,8 @@ export function LiveStripWidget({ activity, now }: { activity: { t: number; byHo
   const lastActive = [...buckets].reverse().find(b => b.count > 0);
   const quiet = lastActive ? Math.round((now - lastActive.t) / 60_000) : null;
   return (
-    <Panel id="dg-live" title="Live activity, last 60 minutes" meta={!activity ? undefined : events ? `${events} event${events === 1 ? '' : 's'}${quiet != null && quiet > 1 ? `, last ${quiet} min ago` : ', active now'}` : 'Quiet'}>
-      <LiveStrip buckets={buckets} />
-      <p className="hm-context dg-basis">Each bar counts hook events in one minute: prompts, tool calls and replies, across your PCs.</p>
+    <Panel id="dg-live" title="Activity, last hour" meta={!activity ? undefined : events ? `${events} event${events === 1 ? '' : 's'}${quiet != null && quiet > 1 ? `, last ${quiet} min ago` : ', active now'}` : 'Quiet'}>
+      <LiveStrip buckets={buckets} title="Each bar counts hook events in one minute: prompts, tool calls and replies, across your PCs." />
     </Panel>
   );
 }

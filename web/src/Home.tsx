@@ -1,4 +1,4 @@
-import { lazy, memo, Suspense, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
 import type { HomeBucket } from './Charts';
@@ -19,6 +19,7 @@ import { dailySeries, inRange, modelRows, periodChange, RANGE_LABEL, totals, typ
 import { modelLabel, Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { LayoutPicker } from './dashboard/LayoutPicker';
+import { LayoutMenu, RangeSegment } from './dashboard/HomeControls';
 import { ChartBoundary } from './dashboard/ChartBoundary';
 import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidgets';
 import { moreCss } from './dashboard/moreCss';
@@ -121,8 +122,6 @@ function situation(m: Metrics | null, hosts: string[], working: number, chats: n
 
 /* Sentiment panel 3: the Edit dashboard border reads at 3:1 (--border-strong), and narrow layouts let tile text wrap instead of clipping. */
 const homeFixCss = `
-.hm-dash-actions button.hm-dash-edit { border-color: var(--border-strong); }
-.hm-dash-actions button.hm-dash-edit:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 @container (max-width: 975px) {
   .hm-tile { min-height: 0; }
   .hm-tile .hm-context, .hm-tile .hm-num { white-space: normal; overflow: visible; text-overflow: clip; }
@@ -182,6 +181,7 @@ export function Home(props: HomeProps) {
   const pr = usePoll<{ pulls: Pull[] }>('/api/pulls', 300_000, P_KEYS);
   const { sessions: lives } = useLiveSessions();
   const titles = useTitles();
+  const [allAttention, setAllAttention] = useState(false);
 
   const activity = useMemo(() => dashboardActivity(state, lives, now), [state, lives, now]);
   const waiting = m?.waitingOnYou ?? null;
@@ -216,7 +216,7 @@ export function Home(props: HomeProps) {
   }, [activity, merged, now]);
   const workingChats = workingNow.chats;
   const working = m ? workingNow.agents : null;
-  const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, dash.items.find((i) => i.id === 'recent')?.tall ? 10 : 5);
+  const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, 5);
   // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
   const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
   const resolveChat = useCallback((id: string) => {
@@ -287,7 +287,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Tile value={int(waiting)} label="Waiting on you" title="Chats where the agent stopped and needs your reply or approval." tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
             context={statusText ?? (wait > 0 ? 'Needs a reply' : m ? 'Nothing waiting' : 'No data yet')}
-            extra={waitingChats.length > 0 && <div style={{ maxHeight: 112, overflowY: 'auto' }}><RecentChats chats={waitingChats} now={now} onOpen={onOpen} /></div>} />,
+            extra={waitingChats.length > 0 && <RecentChats chats={waitingChats.slice(0, 3)} now={now} onOpen={onOpen} showHost={hosts.length > 1} />} />,
         );
       }
       case 'costToday': {
@@ -338,21 +338,25 @@ export function Home(props: HomeProps) {
               {hosts.map((host, i) => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${i ? 'dashed' : 'solid'} ${hostColor(host)}` }} />{host} ({i ? 'dashed' : 'solid'}){statusText || data.some(b => b[host] > 0) ? '' : ': No activity'}</span>)}
             </span>
           }>
-            {data.length ? <ChartBoundary height={160}><Suspense fallback={<div style={{ height: 160 }} />}><ActivityChart data={data} hosts={hosts} /></Suspense></ChartBoundary> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
+            {data.length ? <ChartBoundary height={240}><Suspense fallback={<div style={{ height: 240 }} />}><ActivityChart data={data} hosts={hosts} /></Suspense></ChartBoundary> : <p className="hm-empty" style={{ height: 240, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
           </Section>,
         );
       case 'recent':
         return wrap(
           <div>
             <Section id="hm-attention" title="Needs attention">
-              <div style={{ height: 160, overflowY: 'auto' }}>{attention.length > 0
-                ? <RecentChats chats={attention} now={now} onOpen={onOpen} />
-                : <p className="hm-empty">{statusText ?? 'No chats need attention'}</p>}</div>
+              {attention.length > 0
+                ? <>
+                  <RecentChats chats={allAttention ? attention : attention.slice(0, 5)} now={now} onOpen={onOpen} showHost={hosts.length > 1} />
+                  {attention.length > 5 && <button type="button" className="hm-more dg-link" onClick={() => setAllAttention((v) => !v)}>{allAttention ? 'Show fewer' : `Show all ${attention.length}`}</button>}
+                </>
+                : <p className="hm-empty">{statusText ?? 'No chats need attention'}</p>}
             </Section>
+            <div style={{ height: 'var(--space-5)' }} aria-hidden />
             <Section id="hm-recent" title="Recent chats">
-              <div style={{ height: tall ? 520 : 260, overflowY: 'auto' }}>{recent.length
-                ? <RecentChats chats={recent} now={now} onOpen={onOpen} />
-                : <p className="hm-empty">{statusText ?? 'No chats yet'}</p>}</div>
+              {recent.length
+                ? <RecentChats chats={recent} now={now} onOpen={onOpen} showHost={hosts.length > 1} />
+                : <p className="hm-empty">{statusText ?? 'No chats yet'}</p>}
             </Section>
           </div>,
         );
@@ -395,16 +399,6 @@ export function Home(props: HomeProps) {
 
   const picker = <LayoutPicker names={dash.layoutNames} active={dash.activeLayout} custom={dash.isCustom} editing={dash.editing}
     onPick={dash.applyLayout} onSaveAs={dash.saveAs} onDelete={dash.removeLayout} onExport={dash.exportLayout} onImport={dash.importLayout} />;
-  const rangePicker = (
-    <label className="dg-layout">
-      <span className="dg-layout-label">Range</span>
-      <select className="hm-dash-range dg-layout-select" value={dash.commonRange ?? 'mixed'} onChange={(e) => dash.setAllRanges(e.target.value as UsageRange)}
-        title="Sets the range of every widget that has one. The past-year graphs and the month card keep their own periods. Change one widget in Edit dashboard.">
-        {!dash.commonRange && <option value="mixed" disabled>Per widget</option>}
-        {(['today', 'days7', 'days30', 'days90', 'year'] as const).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
-      </select>
-    </label>
-  );
   const headerActions = dash.editing ? (
     <div className="hm-dash-actions">
       {picker}
@@ -413,9 +407,8 @@ export function Home(props: HomeProps) {
     </div>
   ) : (
     <div className="hm-dash-actions">
-      {rangePicker}
-      {picker}
-      <button type="button" className="hm-dash-edit" onClick={() => dash.setEditing(true)}>Edit dashboard</button>
+      <RangeSegment value={dash.commonRange} onChange={dash.setAllRanges} />
+      <LayoutMenu names={dash.layoutNames} active={dash.activeLayout} onPick={dash.applyLayout} onEdit={() => dash.setEditing(true)} label="Layout and edit" />
     </div>
   );
 
@@ -427,7 +420,7 @@ export function Home(props: HomeProps) {
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0, workingChats)} subtitle={date} actions={headerActions} />
         <div
           className="hm-dash-grid"
-          style={{ marginTop: 20 }}
+          style={{ marginTop: 32 }}
         >
           {dash.visible.map((row, index) => renderWidget(row.id, index))}
         </div>

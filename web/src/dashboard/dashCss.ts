@@ -77,14 +77,18 @@ export const dashCss = `
 
 /* Live strip */
 .dg-live { min-width: 0; position: relative; }
-.dg-live-svg { display: block; width: 100%; height: 28px; }
+.dg-live-svg { display: block; width: 100%; height: 150px; }
+.dg-live-plot { display: flex; gap: 10px; padding: var(--space-3); background: var(--surface); border-radius: var(--radius-m); box-shadow: var(--shadow-1); }
+.dg-live-area { position: relative; flex: 1; min-width: 0; }
+.dg-live-y { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right; min-width: 24px; }
+.dg-live-grid { stroke: var(--border); stroke-dasharray: 3 4; }
 .dg-live-bar { fill: var(--accent-text); }
 .dg-live-bar.is-zero { fill: color-mix(in srgb, var(--text-3) 22%, transparent); }
 .dg-live-dot { position: absolute; top: 0; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--accent-text); }
 .dg-live-dot::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent-text); opacity: 0.45; animation: dg-pulse 1.8s ease-out infinite; }
 @keyframes dg-pulse { 0% { transform: scale(0.6); opacity: 0.5; } 100% { transform: scale(2.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dg-live-dot::before { animation: none; opacity: 0.25; transform: scale(1.8); } }
-.dg-live-labels { display: flex; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--text-3); margin-top: 3px; }
+.dg-live-labels { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; color: var(--text-3); margin: 6px 0 0 calc(var(--space-3) + 34px); }
 
 /* night-dash: data type. Inter Tight for figures, JetBrains Mono for tabular data, scoped to the dashboard. */
 @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-tight.woff2) format("woff2-variations"); }
@@ -187,4 +191,23 @@ export const dashCss = `
 .dg-layout-form input[aria-invalid="true"] { border-color: var(--waiting); }
 .dg-layout-form button:disabled { opacity: 0.5; cursor: not-allowed; }
 @container (max-width: 560px) { .dg-repo-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } .dg-repo-name { padding-top: 0; flex-direction: row; gap: 8px; align-items: baseline; } }
+
+/* Home controls: range segments and the layout menu. */
+.hm-range-seg { flex: none; }
+.hm-menu { position: relative; display: inline-flex; }
+.hm-menu > button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-2); font-size: 13px; cursor: pointer; }
+.hm-menu > button:hover { background: var(--hover); color: var(--text); }
+.hm-menu > .hm-menu-icon { width: 34px; padding: 0; justify-content: center; }
+.hm-menu > button:focus-visible, .hm-menu-pop button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
+.hm-menu-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 200px; padding: 6px; display: flex; flex-direction: column; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); box-shadow: var(--shadow-2); }
+.hm-menu-pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text); font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
+.hm-menu-pop button:hover { background: var(--hover); }
+.hm-menu-check { width: 14px; display: inline-flex; color: var(--accent-text); }
+.hm-menu-pop .hm-menu-edit { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-s) var(--radius-s); padding-top: 10px; }
+.hm-more { margin-top: var(--space-2); }
+.hm-dash-actions .dg-seg button { border: 0; background: transparent; padding: 0 10px; font-size: 12px; color: var(--text-2); }
+.hm-dash-actions .dg-seg button.is-on { color: var(--on-accent); }
+.hm-dash-actions .dg-seg button:hover { background: transparent; }
+.hm-dash-actions .hm-menu-pop button { border: 0; background: transparent; padding: 8px 10px; }
+.hm-dash-actions .hm-menu-pop button:hover { background: var(--hover); }
 `;

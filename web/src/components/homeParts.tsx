@@ -86,7 +86,7 @@ const STATUS_COLOR: Record<SessionStatus, string> = {
 
 export interface RecentChat { key: string; title: string; host: string; project: string; status: SessionStatus; last: number }
 
-export function RecentChats({ chats, now, onOpen }: { chats: RecentChat[]; now: number; onOpen: (key: string) => void }) {
+export function RecentChats({ chats, now, onOpen, showHost = false }: { chats: RecentChat[]; now: number; onOpen: (key: string) => void; showHost?: boolean }) {
   if (chats.length === 0) return <p className="hm-empty">No chats yet</p>;
   return (
     <ul className="hm-list">
@@ -96,9 +96,9 @@ export function RecentChats({ chats, now, onOpen }: { chats: RecentChat[]; now: 
             <i className="hm-dot" style={{ background: STATUS_COLOR[c.status] ?? 'var(--idle)' }} aria-hidden />
             <span className="hm-row-main">
               <span className="hm-row-title">{c.title}</span>
-              <span className="hm-row-sub">{c.host} · {c.project} · {c.status === 'waiting' ? 'Waiting on you' : c.status === 'stale' ? 'Stale' : c.status}</span>
+              <span className="hm-row-sub">{c.status === 'waiting' ? 'Waiting on you' : c.status === 'stale' ? 'Stale' : c.project || c.status}</span>
             </span>
-            <span className="hm-row-r">{ago(c.last, now)}</span>
+            <span className="hm-row-r">{showHost && c.host ? `${c.host} ` : ''}{ago(c.last, now)}</span>
           </button>
         </li>
       ))}

@@ -63,9 +63,17 @@ test.afterAll(async () => {
 });
 
 // Most tests need every widget, so they use the Everything layout; Overview is the lean default.
+const pickLayout = async (page, name) => {
+  await page.getByRole('button', { name: /^Layout/ }).first().click();
+  await page.getByRole('menuitemradio', { name }).click();
+};
+const edit = async (page) => {
+  await page.getByRole('button', { name: 'Layout and edit' }).click();
+  await page.getByRole('menuitem', { name: 'Edit dashboard' }).click();
+};
 const open = async (page, layout = 'Everything') => {
   await page.goto(base);
-  await page.getByRole('combobox', { name: 'Layout' }).selectOption(layout);
+  await pickLayout(page, layout);
   await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
 };
 
@@ -96,20 +104,20 @@ test('cost chart, model table, agent results and tools reflect the transcripts',
 
 test('header range sets every widget and Mixed returns after one changes', async ({ page }) => {
   await open(page);
-  const range = page.locator('select[title^="Sets the range"]');
-  await range.selectOption('days7');
-  await expect(range).toHaveValue('days7');
+  const seven = page.getByRole('radio', { name: '7 days' });
+  await seven.click();
+  await expect(seven).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('[data-widget="models"]')).toContainText('By model, 7 days');
   await expect(page.locator('[data-widget="costToday"]')).toContainText('Estimated cost, 7 days');
-  await page.getByRole('button', { name: 'Edit dashboard' }).click();
+  await edit(page);
   await page.getByRole('combobox', { name: 'By model time range' }).selectOption('days90');
   await page.getByRole('button', { name: 'Done' }).last().click();
-  await expect(range).toHaveValue('mixed');
+  await expect(seven).toHaveAttribute('aria-checked', 'false');
 });
 
 test('edit mode resizes, makes a list Tall, removes and re-adds a widget, and saves a layout that survives reload', async ({ page }) => {
   await open(page);
-  await page.getByRole('button', { name: 'Edit dashboard' }).click();
+  await edit(page);
   await page.getByRole('button', { name: 'By model size Large' }).click();
   await expect(page.locator('[data-widget="models"]')).toHaveAttribute('data-size', '3');
   await page.getByRole('button', { name: 'Tall Busiest folders' }).click();
@@ -123,14 +131,16 @@ test('edit mode resizes, makes a list Tall, removes and re-adds a widget, and sa
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByRole('button', { name: 'Done' }).last().click();
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Layout' })).toHaveValue('E2E layout');
+  await page.getByRole('button', { name: 'Layout and edit' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'E2E layout' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
   await expect(page.locator('[data-widget="models"]')).toHaveAttribute('data-size', '3');
 });
 
 test('a copied layout pastes back under a free name and bad text is refused', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page);
-  await page.getByRole('button', { name: 'Edit dashboard' }).click();
+  await edit(page);
   await page.getByRole('button', { name: 'Copy layout' }).click();
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(JSON.parse(text).canopyLayout).toBe(1);
@@ -141,7 +151,7 @@ test('a copied layout pastes back under a free name and bad text is refused', as
   await expect(page.getByRole('alert')).toContainText('That is not a Canopy layout.');
   await input.fill(text);
   await page.getByRole('button', { name: 'Add layout' }).click();
-  await expect(page.getByRole('combobox', { name: 'Layout' })).toHaveValue(/\(shared\)$/);
+  await expect(page.getByRole('button', { name: /^Layout: .*\(shared\)$/ })).toBeVisible();
 });
 
 test('the default Typical days scale cuts the spike and lists it; All days shows it whole', async ({ page }) => {
@@ -202,7 +212,7 @@ test('dashboard and edit mode have no serious or critical axe violations', async
   const scan = async () => (await new AxeBuilder({ page }).include('.hm-page').analyze()).violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
   expect(await scan()).toEqual([]);
-  await page.getByRole('button', { name: 'Edit dashboard' }).click();
+  await edit(page);
   expect(await scan()).toEqual([]);
 });
 
@@ -223,7 +233,7 @@ test('a machine with no agent history says so', async ({ page }) => {
   process.env.CODEX_SESSIONS = empty;
   process.env.AGENT_WATCH_USAGE_CACHE = path.join(empty, 'cache.json');
   await page.goto(base);
-  await page.getByRole('combobox', { name: 'Layout' }).selectOption('Everything');
+  await pickLayout(page, 'Everything');
   await expect(page.locator('[data-widget="usageGraph"]')).toContainText('No agent history on this computer yet', { timeout: 15_000 });
   await expect(page.locator('[data-widget="models"]')).toContainText('No agent history on this computer yet');
 });

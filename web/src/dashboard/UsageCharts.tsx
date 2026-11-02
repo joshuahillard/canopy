@@ -133,9 +133,9 @@ export function FolderList({ rows }: { rows: FolderRow[] }) {
 
 export type LiveBucket = { t: number; count: number };
 
-export function LiveStrip({ buckets }: { buckets: LiveBucket[] }) {
+export function LiveStrip({ buckets, title }: { buckets: LiveBucket[]; title?: string }) {
   const n = buckets.length;
-  const H = 28, W = 600;
+  const H = 120, W = 600;
   const step = n ? W / n : W;
   const bw = Math.max(1.5, step * 0.6);
   const max = Math.max(1, ...buckets.map((b) => b.count));
@@ -143,17 +143,24 @@ export function LiveStrip({ buckets }: { buckets: LiveBucket[] }) {
   const total = buckets.reduce((a, b) => a + b.count, 0);
   const live = !!last && last.count > 0;
   const lastX = (n - 0.5) * step;
+  const mid = Math.round(n / 2);
   return (
-    <div className="dg-live">
-      <svg className="dg-live-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
-        aria-label={`Messages in the last ${n} minutes: ${total}${live ? ', active now' : ''}`}>
-        {buckets.map((b, i) => {
-          const h = b.count > 0 ? Math.max(3, (b.count / max) * (H - 6)) : 2;
-          return <rect key={b.t} className={`dg-live-bar${b.count > 0 ? '' : ' is-zero'}`} x={i * step + (step - bw) / 2} y={H - h} width={bw} height={h} rx={1} />;
-        })}
-      </svg>
-      {live && <span className="dg-live-dot" aria-hidden style={{ left: `${(lastX / W) * 100}%` }} />}
-      <div className="dg-live-labels" aria-hidden><span>{`${n} min ago`}</span><span>now</span></div>
+    <div className="dg-live" title={title}>
+      <div className="dg-live-plot">
+        <div className="dg-live-y" aria-hidden><span>{max}</span><span>0</span></div>
+        <div className="dg-live-area">
+          <svg className="dg-live-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
+            aria-label={`Messages in the last ${n} minutes: ${total}${live ? ', active now' : ''}`}>
+            <line x1={0} x2={W} y1={H / 2} y2={H / 2} className="dg-live-grid" vectorEffect="non-scaling-stroke" />
+            {buckets.map((b, i) => {
+              const h = b.count > 0 ? Math.max(4, (b.count / max) * (H - 6)) : 2;
+              return <rect key={b.t} className={`dg-live-bar${b.count > 0 ? '' : ' is-zero'}`} x={i * step + (step - bw) / 2} y={H - h} width={bw} height={h} rx={1} />;
+            })}
+          </svg>
+          {live && <span className="dg-live-dot" aria-hidden style={{ left: `${(lastX / W) * 100}%` }} />}
+        </div>
+      </div>
+      <div className="dg-live-labels" aria-hidden><span>{`${n} min ago`}</span><span>{`${mid} min ago`}</span><span>now</span></div>
     </div>
   );
 }
