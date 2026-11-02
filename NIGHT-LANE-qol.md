@@ -222,3 +222,10 @@ READY f496251 Legibility at Josh's window: wider palette that shows why a row ma
 - Next session: bug fixes only. Composer icon buttons (save prompt bookmark, send) and the find bar arrows have no words; check them at 1712 on a Canopy-run chat.
 
 READY ce82eaa Header Files and Share show their words, chat title wraps instead of cutting, bulk bar actions labeled, review fixes
+
+### Fresh session 5, 11:40: composer and find bar icon controls, QoL surfaces after the lead's 11:14 layout (freeze on)
+1. Merged canopy-night 8cff743 (lighter dark theme, center min 640, panel sheet under 1800 px, right-click menu) as 95fbdc4, no conflicts.
+2. Screenshot at 1712 x 1000 dark on a chat: composer icon buttons (save prompt bookmark, send, stop), find bar arrows and close, header Files and Share, bulk bar in the new list width; read each.
+3. Give icon-only composer and find controls a visible word or a clear tooltip and accessible name; 32 px targets; fix anything the new layout broke in QoL surfaces.
+4. Codex and Grok on the diff; fix confirmed findings.
+5. Full checks, e2e qol, commit, push, READY line.
