@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeBoards } from './merge.ts';
+import { adoptIds, mergeBoards } from './merge.ts';
 
 let n = 0;
 const card = (text, checked = false) => ({ id: `c${n++}`, text, checked });
@@ -110,4 +110,34 @@ test('local list delete keeps a list holding unseen server cards', () => {
   const kept = reparse(base); kept.lists[1].cards.push(card('fresh'));
   assert.equal(mergeBoards(base, local, kept).dropped, 1);
   assert.deepEqual(shape(mergeBoards(base, local, reparse(base)).board), [['Todo', false, 'a']]);
+});
+
+test('a second conflict after a merge keeps both sides when the base adopts merged ids', () => {
+  const base = board([list('Todo', ['a', 'b'])]);
+  const local = clone(base); local.lists[0].cards.push(card('mine'));
+  const server = reparse(base); server.lists[0].cards[1].text = 'b2';
+  const first = mergeBoards(base, local, server).board;
+  const base2 = adoptIds(server, first);
+  const local2 = clone(first); local2.lists[0].cards[0].checked = true;
+  const server2 = reparse(server); server2.lists[0].cards.push(card('theirs'));
+  const { board: r, dropped } = mergeBoards(base2, local2, server2);
+  assert.deepEqual(shape(r), [['Todo', false, '[x]a', 'b2', 'mine', 'theirs']]);
+  assert.equal(dropped, 0);
+});
+
+test('local list delete keeps the list when Obsidian moved a card into it', () => {
+  const base = board([list('A', ['a']), list('B', ['b'])]);
+  const local = clone(base); local.lists.splice(0, 1);
+  const server = reparse(base); server.lists[0].cards.push(server.lists[1].cards.pop());
+  const { board: r, dropped } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['A', false, 'b'], ['B', false]]);
+  assert.equal(dropped, 1);
+});
+
+test('an Obsidian list reorder survives a local card edit', () => {
+  const base = board([list('A', ['a']), list('B', ['b'])]);
+  const local = clone(base); local.lists[0].cards[0].text = 'a2';
+  const server = reparse(base); server.lists.reverse();
+  const { board: r } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['B', false, 'b'], ['A', false, 'a2']]);
 });

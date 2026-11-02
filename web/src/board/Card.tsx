@@ -72,7 +72,8 @@ function AgentChip({ sessionKey, agentId, label, state, onOpen, showTitle }: { s
 export function Card(p: CardProps) {
   const { card, state, vault, grabbed, editing } = p;
   const links = useMemo(() => parseCardLinks(card.text), [card.text]);
-  const meta = useMemo(() => parseCardMeta(card.text, localToday()), [card.text]);
+  const today = localToday();
+  const meta = useMemo(() => parseCardMeta(card.text, today), [card.text, today]);
   const [first, ...rest] = card.text.split('\n');
   const title = stripCardMeta(first);
   const body = stripCardMeta(rest.join('\n'));

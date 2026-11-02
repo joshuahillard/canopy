@@ -62,3 +62,8 @@ test('tagHue is stable, case-insensitive and in range', () => {
   assert.ok(tagHue('design') >= 0 && tagHue('design') < 360);
   assert.notEqual(tagHue('docs'), tagHue('design'));
 });
+
+test('tags need whitespace before them and a time before the date is stripped', () => {
+  assert.deepEqual(parseCardMeta('Fix (#docs) café#x #ok', '2026-11-02').tags, ['ok']);
+  assert.equal(stripCardMeta('Call @@{09:30} @{2026-11-05}'), 'Call');
+});

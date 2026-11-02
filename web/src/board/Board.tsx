@@ -8,7 +8,7 @@ import { useReducedMotionLive } from '../ui/motion';
 import { obsidianUrl, useVault } from '../vault/store';
 import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
 import { parseCardLinks, parseCardMeta } from './cardText';
-import { mergeBoards } from './merge';
+import { adoptIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { Column, type DropTarget } from './Column';
 import { openBoard, useBoardRoute } from './route';
@@ -135,7 +135,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       retries.current = 0;
       const cur = fileRef.current;
       if (cur && cur.path === res.path && pathRef.current === res.path) {
-        base.current = res.board;
+        base.current = board;
         const keepLocal = dirty.current || grabRef.current || drag.current || contentKey(cur.board) === contentKey(res.board);
         const next = { ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) };
         fileRef.current = next;
@@ -148,7 +148,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         // Rebase the newest local edits onto the Obsidian copy.
         const local = fileRef.current?.board ?? board;
         const { board: merged, dropped } = mergeBoards(base.current ?? e.current.board, local, e.current.board);
-        base.current = e.current.board;
+        base.current = adoptIds(e.current.board, merged);
         dirty.current = contentKey(merged) === contentKey(e.current.board) ? null : merged;
         const next = { ...e.current, board: merged };
         fileRef.current = next;
@@ -189,7 +189,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         if (pathRef.current !== path || res.path !== path || !cur || cur.path !== path) return;
         if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {
           const next = { ...res, board: keepIds(cur.board, res.board) };
-          base.current = res.board;
+          base.current = next.board;
           fileRef.current = next;
           setFile(next);
         }
@@ -309,7 +309,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   useEffect(() => {
     if (!grab) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || (document.activeElement as HTMLElement | null)?.dataset?.cardId !== grab.cardId) return;
       e.preventDefault();
       setFile((cur) => (cur ? { ...cur, board: grab.origin } : cur));
       setGrab(null);

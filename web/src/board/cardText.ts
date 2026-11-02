@@ -55,8 +55,9 @@ export type DueState = 'overdue' | 'today' | 'soon' | 'later';
 export interface CardMeta { tags: string[]; due: string | null; dueState: DueState | null }
 
 const URL_TOKEN = /\bhttps?:\/\/\S+/g;
-const TAG = /(^|[^\w#/&])#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu;
-const DATE = /@\{(\d{4}-\d{2}-\d{2})\}(?:\s*@@\{\d{1,2}:\d{2}\})?/g;
+const TAG = /(^|\s)#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gu;
+const DATE = /@\{(\d{4}-\d{2}-\d{2})\}/g;
+const TIME = /@@\{\d{1,2}:\d{2}\}/g;
 
 const dayNumber = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
 
@@ -76,7 +77,7 @@ export function parseCardMeta(text: string, today: string): CardMeta {
 
 /** Card text without links, tags or date tokens, for display. */
 export function stripCardMeta(text: string): string {
-  return stripCardLinks(text.replace(DATE, '').replace(TAG, '$1').replace(/[ \t]+$/gm, ''));
+  return stripCardLinks(text.replace(DATE, '').replace(TIME, '').replace(TAG, '$1').replace(/[ \t]+$/gm, ''));
 }
 
 /** Stable hue (0-359) for a tag so the same tag always gets the same color. */
