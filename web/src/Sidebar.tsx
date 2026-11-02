@@ -65,6 +65,9 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       empty: hook?.empty ?? false,
     });
   }
+  // A chat whose stop event never arrived stays "working"; treat it as idle after 30 quiet minutes.
+  const quiet = Date.now() - 30 * 60_000;
+  for (const r of rows.values()) if (r.status === 'working' && r.last < quiet) r.status = 'idle';
   return [...rows.values()].sort((a, b) => b.last - a.last);
 }
 
