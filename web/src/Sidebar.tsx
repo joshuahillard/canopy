@@ -20,6 +20,7 @@ import { openHealth, useHealthRoute } from './healthRoute';
 import { hostColor, hostLabel, hostNames, useMachines } from './machines';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
+import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
 export { NewSession as NewSessionDialog } from './NewSession';
@@ -338,6 +339,7 @@ export function Sidebar(p: {
   const [tagging, setTagging] = useState<string | null>(null);
   const marks = useChatMarks();
   const seen = useSeen();
+  const bulk = useChatSelection();
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
     for (const live of lives) {
@@ -540,10 +542,11 @@ export function Sidebar(p: {
             type="button"
             data-nav
             data-chat={r.key}
+            data-selected={bulk.has(r.key) || undefined}
             draggable
             onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
             aria-current={active ? 'true' : undefined}
-            onClick={() => p.onOpen(r.key)}
+            onClick={(e) => { if (!bulk.click(e, r.key, shown.map((x) => x.key))) p.onOpen(r.key); }}
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
           >
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
@@ -938,6 +941,8 @@ export function Sidebar(p: {
             </AnimatePresence>
           </motion.div>
         </div>
+        <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
+          onArchive={(keys) => { for (const r of all) if (keys.includes(r.key)) setArchived(r, true); }} />
       </section>
     </>
   );
