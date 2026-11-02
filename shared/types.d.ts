@@ -130,4 +130,5 @@ export interface HookEvent {
 
 export function emptyState(): State;
 export function reduce(state: State, event: HookEvent): State;
+export function reduceAll(state: State, events: Iterable<HookEvent>): State;
 export function markStale(state: State, nowIso: string): State;

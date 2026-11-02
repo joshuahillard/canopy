@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { listEvents, type EventCursor } from '../api';
-import { emptyState, markStale, reduce, type Session, type State } from '../shared';
+import { emptyState, markStale, reduceAll, type Session, type State } from '../shared';
 
 const PAGES = 10;
 const loads = new Map<string, Promise<Session | null>>();
@@ -17,7 +17,7 @@ function loadOldChat(key: string): Promise<Session | null> {
       let state = emptyState();
       for (let page = 0; page < PAGES; page++) {
         const { events, cursor: next } = await listEvents(cursor, filters);
-        for (const ev of events) state = reduce(state, ev);
+        state = reduceAll(state, events);
         if (events.length < 2000) break;
         cursor = next;
       }

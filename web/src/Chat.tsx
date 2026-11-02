@@ -463,7 +463,7 @@ function Header({ title, working, host, elapsed, lastActive, loading, tokens, co
       {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
       <span>{working ? `${working} ${working === 1 ? 'agent' : 'agents'} working` : 'Nothing running'}</span>
       {/* The totals show while history loads (the log below has the loading status), so the row does not rewrap and push the conversation down. */}
-      <span>ran {shortAge(elapsed)}</span><span>last active {shortAge(lastActive)} ago</span>{/* Show what is known; a chat with no saved usage says so once instead of two "unavailable" labels. */}
+      <span>ran {shortAge(elapsed)}</span><span>last active {lastActive >= 172_800_000 ? `${Math.floor(lastActive / 86_400_000)} days` : shortAge(lastActive)} ago</span>{/* Show what is known; a chat with no saved usage says so once instead of two "unavailable" labels. */}
       {tokens !== undefined && <span>{formatTokens(tokens)} tokens</span>}
       {cost !== null && <span title={estimated ? ESTIMATED_COST_BASIS : undefined}>{`${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>}
       {tokens === undefined && cost === null && !loading && <span className="text-text-3" title="Usage comes from the transcript tailer; chats it has not read have none.">No usage saved</span>}

@@ -263,7 +263,8 @@ function App() {
       syncUrl({ ...routeRef.current, active: chat }, false);
       return;
     }
-    if (!linkSettled || Object.keys(state.sessions).length === 0) return;
+    // The stream's first state holds every live chat, so an unknown link can look further back as soon as it lands.
+    if (!(linkSettled || ready) || Object.keys(state.sessions).length === 0) return;
     let stale = false;
     void loadOldChat(chat).then((ok) => {
       // Found: the state change runs this effect again and opens the chat.
@@ -276,7 +277,7 @@ function App() {
       syncUrl(routeRef.current, false);
     });
     return () => { stale = true; };
-  }, [state, lives, linkSettled]);
+  }, [state, lives, linkSettled, ready]);
   useEffect(() => { void fetchEvents(); }, [fetchEvents]);
   useEffect(() => applyAppearance(settings), [settings]);
   useEffect(() => {
