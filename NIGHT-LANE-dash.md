@@ -88,3 +88,10 @@ READY 398b56e Dashboard slice 8: Tall widgets, loading skeletons, review fixes, 
 - Tests: server 169/169, web 81/81 plus dashboard 13/13, e2e dashboard 9/9, tsc and build clean.
 READY 8b81bc6 Dashboard slice 9: axe clean, flat tiles, merged folders, cost legend, e2e with accessibility check
 - Light readiness (02:20): with a light palette injected over the tokens (no app light theme exists yet), Home, block graphs, heatmap, charts and tables read correctly; the activity tooltip now uses the overlay tokens (a731893). Model colors already go through --model-* variables.
+
+### Slice 10 result (02:23): speed, typical scale, review fixes
+- Charts in their own chunk (CostChart.tsx and the activity chart lazy-loaded with Suspense and a ChartBoundary): Home chunk 492 KB to 107 KB; usage graph on Slow 4G 5.0 s to 3.6 s; with the chart chunk blocked, Home stays up and the chart offers a reload.
+- Cost chart "Typical days" scale (3 times the median non-zero day) with spikes listed under the chart. Activity tooltip uses overlay tokens. Merged lead slice 6a Home header.
+- Grok s9 (5 found, 5 fixed), Codex s10 (2 found, 1 fixed). For the lead: Home.tsx workingChats counts only working parent chats while the agent count includes subagents, so the headline can read "2 agents working in 1 chat" when two chats are active; count distinct chats with any working agent.
+- Tests: server 174/174, web 85/85, e2e dashboard 9/9, axe 0, tsc and build clean.
+READY dff1237 Dashboard slice 10: chart code split, chart boundary, typical scale, review fixes
