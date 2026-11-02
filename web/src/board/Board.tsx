@@ -1,0 +1,484 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { ExternalLink, KanbanSquare, Plus, Search, X } from 'lucide-react';
+import type { State } from '../shared';
+import { Button } from '../ui/buttons';
+import { Menu, type MenuEntry } from '../ui/Menu';
+import { PageHeader } from '../ui/PageHeader';
+import { useReducedMotionLive } from '../ui/motion';
+import { obsidianUrl, useVault } from '../vault/store';
+import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
+import { parseCardLinks } from './cardText';
+import { modelLabel } from './Card';
+import { Column, type DropTarget } from './Column';
+import { openBoard, useBoardRoute } from './route';
+
+type Drag = { kind: 'card'; cardId: string; fromList: string } | { kind: 'column'; listId: string };
+type ColDrop = { listId: string; side: 'before' | 'after' };
+const NONE = '__none';
+const POLL_MS = 5000;
+const RETRY_MS = [2000, 5000, 10000];
+
+const contentKey = (b: BoardJson) => JSON.stringify(b.lists.map((l) => [l.title, l.complete, l.cards.map((c) => [c.text, c.checked])]));
+const folderOf = (cwd: string | null) => cwd?.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null;
+
+function moveCard(board: BoardJson, cardId: string, to: DropTarget): BoardJson {
+  const from = board.lists.find((l) => l.cards.some((c) => c.id === cardId));
+  const card = from?.cards.find((c) => c.id === cardId);
+  if (!from || !card) return board;
+  let index = to.index;
+  if (from.id === to.listId && from.cards.indexOf(card) < index) index -= 1;
+  const lists = board.lists.map((l) => {
+    const cards = l.id === from.id ? l.cards.filter((c) => c.id !== cardId) : [...l.cards];
+    if (l.id === to.listId) cards.splice(Math.max(0, Math.min(index, cards.length)), 0, from.id === to.listId ? card : { ...card, checked: l.complete });
+    return { ...l, cards };
+  });
+  return { ...board, lists };
+}
+
+/** Server board with local ids kept by position, so React keys and focus stay stable. */
+function keepIds(local: BoardJson, server: BoardJson): BoardJson {
+  return { ...server, lists: server.lists.map((l, i) => {
+    const ll = local.lists[i];
+    return ll ? { ...l, id: ll.id, cards: l.cards.map((c, j) => (ll.cards[j] ? { ...c, id: ll.cards[j].id } : c)) } : l;
+  }) };
+}
+
+function moveList(board: BoardJson, listId: string, drop: ColDrop): BoardJson {
+  const from = board.lists.findIndex((l) => l.id === listId);
+  let at = board.lists.findIndex((l) => l.id === drop.listId);
+  if (from < 0 || at < 0 || listId === drop.listId) return board;
+  if (drop.side === 'after') at += 1;
+  if (from < at) at -= 1;
+  const lists = [...board.lists];
+  const [l] = lists.splice(from, 1);
+  lists.splice(at, 0, l);
+  return { ...board, lists };
+}
+
+export function Board({ state, now, onOpenChat }: { state: State; now: number; onOpenChat: (key: string) => void }) {
+  const vault = useVault();
+  const route = useBoardRoute();
+  const reduced = useReducedMotionLive();
+  const [boards, setBoards] = useState<BoardSummary[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+  const [file, setFile] = useState<BoardFile | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  const [announce, setAnnounce] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [grab, setGrab] = useState<{ cardId: string; origin: BoardJson } | null>(null);
+  const [dropAt, setDropAt] = useState<DropTarget | null>(null);
+  const [colDrop, setColDrop] = useState<ColDrop | null>(null);
+  const [colBusy, setColBusy] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState({ machine: '', model: '', folder: '', q: '' });
+  const drag = useRef<Drag | null>(null);
+  const dirty = useRef<BoardJson | null>(null);
+  const inflight = useRef(false);
+  const retries = useRef(0);
+  const retryTimer = useRef<number | undefined>(undefined);
+  const fileRef = useRef<BoardFile | null>(null);
+  fileRef.current = file;
+  const grabRef = useRef(grab);
+  grabRef.current = grab;
+  const pathRef = useRef<string | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
+
+  const vaultReady = Boolean(vault.path) && vault.ok;
+  const path = useMemo(() => {
+    if (!boards) return null;
+    if (route.path) return route.path;
+    if (shown && boards.some((b) => b.path === shown)) return shown;
+    if (vault.defaultBoard && boards.some((b) => b.path === vault.defaultBoard)) return vault.defaultBoard;
+    return boards[0]?.path ?? null;
+  }, [boards, route.path, vault.defaultBoard, shown]);
+  pathRef.current = path;
+  useEffect(() => { if (file) setShown(file.path); }, [file?.path]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const refreshBoards = useCallback(async () => {
+    try { setBoards(await listBoards()); setListError(null); } catch (e) { setListError((e as Error).message); setBoards([]); }
+  }, []);
+
+  useEffect(() => { if (vaultReady) void refreshBoards(); else setBoards(null); }, [vaultReady, refreshBoards]);
+
+  useEffect(() => {
+    if (!path) { setFile(null); return; }
+    let live = true;
+    setFile(null); setFileError(null); setGrab(null); setEditingId(null); dirty.current = null;
+    const ac = new AbortController();
+    getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) setFile(f); }, (e: Error) => { if (live) setFileError(e.message); });
+    return () => { live = false; ac.abort(); };
+  }, [path]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(t);
+  }, [notice]);
+
+  const flush = useCallback(async () => {
+    const f = fileRef.current;
+    if (inflight.current || !dirty.current || !f) return;
+    window.clearTimeout(retryTimer.current);
+    inflight.current = true;
+    const board = dirty.current;
+    dirty.current = null;
+    setSaving('saving');
+    let again = true;
+    try {
+      const res = await putBoardFile(f.path, f.version, board);
+      retries.current = 0;
+      const cur = fileRef.current;
+      if (cur && cur.path === res.path && pathRef.current === res.path) {
+        const keepLocal = dirty.current || grabRef.current || drag.current || contentKey(cur.board) === contentKey(res.board);
+        const next = { ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) };
+        fileRef.current = next;
+        setFile(next);
+      }
+      setSaving('saved');
+    } catch (e) {
+      if (pathRef.current !== f.path) { dirty.current = null; setSaving('idle'); }
+      else if (e instanceof BoardConflict) {
+        // Keep the newest local edit and write it over the server version.
+        dirty.current = dirty.current ?? board;
+        const cur = fileRef.current;
+        const next = { ...e.current, board: cur?.board ?? board };
+        fileRef.current = next;
+        setFile(next);
+        setNotice('Board changed in Obsidian, kept your edit');
+      } else {
+        dirty.current = dirty.current ?? board;
+        const wait = RETRY_MS[Math.min(retries.current, RETRY_MS.length - 1)];
+        retries.current += 1;
+        again = false;
+        retryTimer.current = window.setTimeout(() => void flush(), wait);
+        setSaving('failed');
+      }
+    } finally {
+      inflight.current = false;
+      if (again && dirty.current) void flush();
+    }
+  }, []);
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
+  const retryNow = () => { retries.current = 0; void flush(); };
+
+  /** Optimistic local update plus queued save. */
+  const commit = useCallback((next: BoardJson) => {
+    setFile((cur) => (cur ? { ...cur, board: next } : cur));
+    dirty.current = next;
+    void flush();
+  }, [flush]);
+
+  const busy = Boolean(editingId || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
+  useEffect(() => {
+    if (!path || !file) return;
+    const ac = new AbortController();
+    const tick = async () => {
+      if (document.visibilityState !== 'visible' || busy || inflight.current || dirty.current) return;
+      try {
+        const res = await getBoardFile(path, ac.signal);
+        const cur = fileRef.current;
+        if (pathRef.current !== path || res.path !== path || !cur || cur.path !== path) return;
+        if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {
+          const next = { ...res, board: keepIds(cur.board, res.board) };
+          fileRef.current = next;
+          setFile(next);
+        }
+        void refreshBoards();
+      } catch { /* aborted, or next tick retries */ }
+    };
+    const id = window.setInterval(tick, POLL_MS);
+    return () => { window.clearInterval(id); ac.abort(); };
+  }, [path, file !== null, busy, refreshBoards]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const board = file?.board ?? null;
+
+  // Filters: sessions linked from cards.
+  const cardLinks = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const l of board?.lists ?? []) for (const c of l.cards) {
+      const links = parseCardLinks(c.text);
+      m.set(c.id, [...links.chats.map((x) => x.key), ...links.agents.map((x) => x.key)]);
+    }
+    return m;
+  }, [board]);
+  const options = useMemo(() => {
+    const machines = new Set<string>(), models = new Set<string>(), folders = new Set<string>();
+    for (const keys of cardLinks.values()) for (const k of keys) {
+      const s = state.sessions[k];
+      if (!s) continue;
+      machines.add(s.host);
+      const ml = modelLabel(s.model); if (ml) models.add(ml);
+      const f = folderOf(s.cwd); if (f) folders.add(f);
+    }
+    const sorted = (s: Set<string>) => [...s].sort((a, b) => a.localeCompare(b));
+    return { machines: sorted(machines), models: sorted(models), folders: sorted(folders) };
+  }, [cardLinks, state]);
+  const visible = useMemo(() => {
+    const out = new Set<string>();
+    const q = filter.q.trim().toLowerCase();
+    const want = (v: string, get: (k: string) => string | null, keys: string[]) => {
+      if (!v) return true;
+      if (v === NONE) return keys.length === 0;
+      return keys.some((k) => get(k) === v);
+    };
+    for (const l of board?.lists ?? []) for (const c of l.cards) {
+      const keys = (cardLinks.get(c.id) ?? []).filter((k) => state.sessions[k]);
+      const linked = cardLinks.get(c.id) ?? [];
+      const text = `${c.text} ${keys.map((k) => state.sessions[k].ask ?? '').join(' ')}`.toLowerCase();
+      if (q && !text.includes(q)) continue;
+      if (!want(filter.machine, (k) => state.sessions[k].host, filter.machine === NONE ? linked : keys)) continue;
+      if (!want(filter.model, (k) => modelLabel(state.sessions[k].model), filter.model === NONE ? linked : keys)) continue;
+      if (!want(filter.folder, (k) => folderOf(state.sessions[k].cwd), filter.folder === NONE ? linked : keys)) continue;
+      out.add(c.id);
+    }
+    return out;
+  }, [board, cardLinks, filter, state]);
+
+  // Card edits.
+  const updateList = (listId: string, fn: (l: BoardList) => BoardList | null) => {
+    if (!board) return;
+    commit({ ...board, lists: board.lists.flatMap((l) => { if (l.id !== listId) return [l]; const n = fn(l); return n ? [n] : []; }) });
+  };
+  const addCard = (listId: string, text: string) => updateList(listId, (l) => ({ ...l, cards: [...l.cards, { id: newId(), text, checked: l.complete }] }));
+  const editEnd = (listId: string, cardId: string, text: string | null) => {
+    setEditingId(null);
+    if (text === null) return;
+    if (!text) updateList(listId, (l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) }));
+    else updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
+  };
+  const toggleCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
+  const deleteCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) }));
+  const addList = () => {
+    if (!board) return;
+    const n = board.lists.length + 1;
+    commit({ ...board, lists: [...board.lists, { id: newId(), title: `List ${n}`, complete: false, cards: [] }] });
+  };
+
+  // Keyboard drag.
+  useEffect(() => {
+    if (!grab) return;
+    document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(grab.cardId)}"]`)?.focus();
+  }, [grab, board]);
+
+  const cardKey = (listId: string, cardId: string, e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!board) return;
+    const li = board.lists.findIndex((l) => l.id === listId);
+    const list = board.lists[li];
+    const ci = list.cards.findIndex((c) => c.id === cardId);
+    const title = list.cards[ci]?.text.split('\n')[0] ?? 'Card';
+    if (e.key === ' ') {
+      e.preventDefault();
+      if (!grab) { setGrab({ cardId, origin: board }); setAnnounce(`Picked up ${title}. Arrow keys move it, Space drops, Escape cancels.`); }
+      else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
+      return;
+    }
+    if (e.key === 'Escape' && grab) {
+      e.preventDefault();
+      setFile((cur) => (cur ? { ...cur, board: grab.origin } : cur));
+      setGrab(null);
+      setAnnounce('Move cancelled.');
+      return;
+    }
+    if (e.key === 'Enter' && !grab) { e.preventDefault(); setEditingId(cardId); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !grab) { e.preventDefault(); deleteCard(listId, cardId); setAnnounce(`Deleted ${title}.`); return; }
+    if (!grab || !e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    // Positions count only visible cards, then map back to full-list indexes.
+    const seen = (l: BoardList) => l.cards.filter((c) => visible.has(c.id) || c.id === cardId);
+    const vis = seen(list);
+    const vi = vis.findIndex((c) => c.id === cardId);
+    const at = (l: BoardList, v: number) => { const s = seen(l).filter((c) => c.id !== cardId); return v < s.length ? l.cards.indexOf(s[v]) : l.cards.length; };
+    let to: DropTarget | null = null;
+    if (e.key === 'ArrowUp' && vi > 0) to = { listId, index: list.cards.indexOf(vis[vi - 1]) };
+    if (e.key === 'ArrowDown' && vi < vis.length - 1) to = { listId, index: list.cards.indexOf(vis[vi + 1]) + 1 };
+    if (e.key === 'ArrowLeft' && li > 0) to = { listId: board.lists[li - 1].id, index: at(board.lists[li - 1], vi) };
+    if (e.key === 'ArrowRight' && li < board.lists.length - 1) to = { listId: board.lists[li + 1].id, index: at(board.lists[li + 1], vi) };
+    if (!to) return;
+    const next = moveCard(board, cardId, to);
+    setFile((cur) => (cur ? { ...cur, board: next } : cur));
+    const tl = next.lists.find((l) => l.id === to!.listId)!;
+    setAnnounce(`${title} moved to ${tl.title}, position ${tl.cards.findIndex((c) => c.id === cardId) + 1} of ${tl.cards.length}.`);
+  };
+
+  // Pointer drag.
+  const clearDrag = () => { drag.current = null; setDropAt(null); setColDrop(null); };
+  const cardDragStart = (listId: string, cardId: string, e: DragEvent) => {
+    drag.current = { kind: 'card', cardId, fromList: listId };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', cardId);
+  };
+  const columnDragStart = (listId: string, e: DragEvent) => {
+    drag.current = { kind: 'column', listId };
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', listId);
+    e.stopPropagation();
+  };
+  const dragOverCards = (listId: string, e: DragEvent, el: HTMLDivElement) => {
+    const d = drag.current;
+    if (!d || d.kind !== 'card' || !board) return;
+    e.preventDefault(); e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    const list = board.lists.find((l) => l.id === listId)!;
+    let index = list.cards.length;
+    for (const slot of el.querySelectorAll<HTMLElement>('.bd-slot')) {
+      const r = slot.getBoundingClientRect();
+      if (e.clientY < r.top + r.height / 2) { index = list.cards.findIndex((c) => c.id === slot.querySelector<HTMLElement>('[data-card-id]')?.dataset.cardId); break; }
+    }
+    if (index < 0) index = list.cards.length;
+    setDropAt((cur) => (cur && cur.listId === listId && cur.index === index ? cur : { listId, index }));
+  };
+  const columnDragOver = (listId: string, e: DragEvent, el: HTMLElement) => {
+    const d = drag.current;
+    if (!d || !board) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (d.kind === 'card') {
+      const n = board.lists.find((l) => l.id === listId)!.cards.length;
+      setDropAt((cur) => (cur && cur.listId === listId ? cur : { listId, index: n }));
+    } else {
+      const r = el.getBoundingClientRect();
+      const side = e.clientX < r.left + r.width / 2 ? 'before' : 'after';
+      setColDrop((cur) => (cur && cur.listId === listId && cur.side === side ? cur : { listId, side }));
+    }
+  };
+  const drop = (e: DragEvent) => {
+    e.preventDefault();
+    const d = drag.current;
+    if (board && d?.kind === 'card' && dropAt) {
+      const next = moveCard(board, d.cardId, dropAt);
+      if (contentKey(next) !== contentKey(board)) commit(next);
+    } else if (board && d?.kind === 'column' && colDrop) {
+      const next = moveList(board, d.listId, colDrop);
+      if (next !== board) commit(next);
+    }
+    clearDrag();
+  };
+
+  const submitNew = async () => {
+    const t = newTitle.trim();
+    if (!t) return;
+    try {
+      const f = await createBoard(t);
+      setCreating(false); setNewTitle('');
+      await refreshBoards();
+      openBoard(f.path);
+    } catch (e) { setNotice((e as Error).message); }
+  };
+
+  const title = file ? boardTitle(file.path, file.board.frontmatter) : boards?.find((b) => b.path === path)?.title ?? 'Board';
+  const obsidian = path ? obsidianUrl(vault, path) : null;
+  const counts = board ? { cards: board.lists.reduce((n, l) => n + l.cards.length, 0), lists: board.lists.length } : null;
+  const subtitle = notice ?? (counts ? `${counts.cards} card${counts.cards === 1 ? '' : 's'} in ${counts.lists} list${counts.lists === 1 ? '' : 's'}${saving === 'saving' ? ' · Saving' : saving === 'failed' ? ' · Not saved, retrying' : ''}` : undefined);
+  const switcherEntries: MenuEntry[] = (boards ?? []).map((b) => ({ value: b.path, label: b.title, secondary: `${b.cards} card${b.cards === 1 ? '' : 's'} · ${b.path}` }));
+
+  const actions = vaultReady && boards && boards.length > 0 && <>
+    <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden /><span className="max-w-[200px] truncate">{title}</span></span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
+    {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
+    <Button icon={Plus} onClick={() => setCreating(true)}>New board</Button>
+    {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
+  </>;
+
+  let content;
+  if (!vaultReady) {
+    content = <Empty icon={<KanbanSquare size={28} aria-hidden />} title="No vault linked" text="Boards are Obsidian Kanban files. Link a vault to see and edit them here.">
+      <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'vault' }))}>Link a vault</Button>
+    </Empty>;
+  } else if (boards === null || (path && !file && !fileError)) {
+    content = <Skeleton />;
+  } else if (listError) {
+    content = <Empty title="Could not list boards" text={listError}><Button onClick={() => void refreshBoards()}>Retry</Button></Empty>;
+  } else if (boards.length === 0) {
+    content = <Empty icon={<KanbanSquare size={28} aria-hidden />} title="No boards yet" text={`A board is a Kanban note in ${vault.boardsFolder}. Create one to start.`}>
+      <Button variant="primary" icon={Plus} onClick={async () => { try { const f = await createBoard('Canopy Board'); await refreshBoards(); openBoard(f.path); } catch (e) { setNotice((e as Error).message); } }}>Create Canopy Board</Button>
+    </Empty>;
+  } else if (fileError) {
+    content = <Empty title="Could not open this board" text={fileError}><Button onClick={() => openBoard(boards[0].path)}>Open {boards[0].title}</Button></Empty>;
+  } else if (board) {
+    content = <>
+      <div className="bd-filters" role="search">
+        <label className="bd-search">
+          <Search size={13} aria-hidden />
+          <input value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} placeholder="Search cards" aria-label="Search cards" />
+          {filter.q && <button type="button" className="nk-icon-btn" aria-label="Clear search" onClick={() => setFilter({ ...filter, q: '' })}><X size={13} aria-hidden /></button>}
+        </label>
+        <FilterMenu label="Machine" value={filter.machine} options={options.machines} onChange={(v) => setFilter({ ...filter, machine: v })} />
+        <FilterMenu label="Model" value={filter.model} options={options.models} onChange={(v) => setFilter({ ...filter, model: v })} />
+        <FilterMenu label="Folder" value={filter.folder} options={options.folders} onChange={(v) => setFilter({ ...filter, folder: v })} />
+        {(filter.machine || filter.model || filter.folder || filter.q) && <Button variant="ghost" onClick={() => setFilter({ machine: '', model: '', folder: '', q: '' })}>Clear</Button>}
+      </div>
+      <div className={`bd-columns ${reduced ? 'is-still' : ''}`} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } }}>
+        {board.lists.map((l, i) => (
+          <Column key={l.id} list={l} listIndex={i} listCount={board.lists.length} visible={visible} state={state} vault={vault}
+            grabbedId={grab?.cardId ?? null} editingId={editingId} dropAt={dropAt}
+            columnDropBefore={colDrop?.listId === l.id && colDrop.side === 'before'} columnDropAfter={colDrop?.listId === l.id && colDrop.side === 'after'}
+            onOpenChat={onOpenChat}
+            onRename={(t) => updateList(l.id, (x) => ({ ...x, title: t }))}
+            onToggleComplete={() => updateList(l.id, (x) => ({ ...x, complete: !x.complete }))}
+            onDelete={() => { setColBusy((cur) => ({ ...cur, [l.id]: false })); updateList(l.id, () => null); }}
+            onMoveList={(dir) => { const t = board.lists[i + dir]; if (t) commit(moveList(board, l.id, { listId: t.id, side: dir < 0 ? 'before' : 'after' })); }}
+            moveTargets={board.lists.filter((x) => x.id !== l.id).map((x) => ({ id: x.id, title: x.title }))}
+            onMoveCard={(id, to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
+            onAddCard={(t) => addCard(l.id, t)}
+            onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(l.id, id, t)}
+            onToggleCard={(id) => toggleCard(l.id, id)} onDeleteCard={(id) => deleteCard(l.id, id)}
+            onCardKeyDown={(id, e) => cardKey(l.id, id, e)}
+            onCardDragStart={(id, e) => cardDragStart(l.id, id, e)} onDragEnd={clearDrag}
+            onDragOverCards={dragOverCards} onDrop={drop}
+            onColumnDragStart={(e) => columnDragStart(l.id, e)} onColumnDragOver={(e, el) => columnDragOver(l.id, e, el)}
+            onBusy={(b) => setColBusy((cur) => (cur[l.id] === b ? cur : { ...cur, [l.id]: b }))} />
+        ))}
+        <button type="button" className="bd-col-new" onClick={addList}><Plus size={14} aria-hidden />Add list</button>
+      </div>
+    </>;
+  }
+
+  return (
+    <div className="bd-page" data-now={now}>
+      <PageHeader title={title} subtitle={subtitle} actions={actions || undefined} />
+      {creating && (
+        <form className="bd-newboard" onSubmit={(e) => { e.preventDefault(); void submitNew(); }}>
+          <input autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Board title" aria-label="New board title"
+            onKeyDown={(e) => { if (e.key === 'Escape') { setCreating(false); setNewTitle(''); } }} />
+          <Button type="submit" variant="primary" disabled={!newTitle.trim()}>Create</Button>
+          <Button variant="ghost" onClick={() => { setCreating(false); setNewTitle(''); }}>Cancel</Button>
+        </form>
+      )}
+      {content}
+      <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
+      {notice && <div className="bd-notice glass" role="status">{notice}</div>}
+    </div>
+  );
+}
+
+function FilterMenu({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+  const entries: MenuEntry[] = [{ value: '', label: `All ${label.toLowerCase()}s` }, ...options.map((o) => ({ value: o, label: o })), { value: NONE, label: 'Not linked' }];
+  const shown = value === NONE ? 'Not linked' : value || label;
+  return <Menu label={`Filter by ${label.toLowerCase()}`} trigger={<span className={`max-w-[160px] truncate ${value ? '' : 'text-text-2'}`}>{shown}</span>} entries={entries} value={value} onSelect={onChange} width={220} className={value ? 'is-set' : ''} />;
+}
+
+function Empty({ icon, title, text, children }: { icon?: React.ReactNode; title: string; text: string; children?: React.ReactNode }) {
+  return (
+    <div className="bd-empty">
+      {icon && <div className="bd-empty-icon">{icon}</div>}
+      <h2>{title}</h2>
+      <p>{text}</p>
+      {children && <div className="mt-3 flex gap-2">{children}</div>}
+    </div>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div className="bd-columns bd-skeleton" aria-busy="true" aria-label="Loading board">
+      {[3, 2, 4].map((n, i) => (
+        <div key={i} className="bd-col">
+          <div className="bd-col-head"><span className="bd-sk" style={{ width: 90 + i * 20, height: 14 }} /></div>
+          <div className="bd-cards">{Array.from({ length: n }, (_, k) => <div key={k} className="bd-sk bd-sk-card" style={{ height: 44 + ((k + i) % 3) * 14 }} />)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -1,0 +1,191 @@
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+
+let seq = 0;
+const nextId = (p) => `${p}${(++seq).toString(36)}`;
+
+const CARD = /^- \[([ xX])\] ?(.*)$/;
+
+function splitFrontmatter(lines) {
+  let i = 0;
+  while (i < lines.length && lines[i].trim() === "") i++;
+  if (lines[i] !== "---") return null;
+  const end = lines.indexOf("---", i + 1);
+  if (end < 0) return null;
+  return { fm: lines.slice(i + 1, end), rest: lines.slice(end + 1) };
+}
+
+export function isKanban(text) {
+  const parts = splitFrontmatter(text.replace(/^﻿/, "").split(/\r?\n/));
+  return !!parts && parts.fm.some((l) => /^kanban-plugin\s*:/.test(l));
+}
+
+export function parseBoard(text) {
+  const bom = text.startsWith("﻿");
+  if (bom) text = text.slice(1);
+  const eol = /^[^\n]*\r\n/.test(text) ? "\r\n" : "\n";
+  const parts = splitFrontmatter(text.split(/\r?\n/));
+  const frontmatter = parts ? parts.fm.join("\n") : "";
+  const body = parts ? parts.rest : text.split(/\r?\n/);
+
+  let settings = null;
+  let end = body.length;
+  const s = body.findIndex((l) => l.trim() === "%% kanban:settings");
+  if (s >= 0) {
+    const open = body.findIndex((l, i) => i > s && l.trim().startsWith("```"));
+    const close = open < 0 ? -1 : body.findIndex((l, i) => i > open && l.trim().startsWith("```"));
+    // A settings block without both fences stays in the body as prose, so a save never drops it.
+    if (close > open) { end = s; settings = body.slice(open + 1, close).join("\n"); }
+  }
+
+  let archive = null;
+  const a = body.findIndex((l, i) => i < end && l.trim() === "***" && body.slice(i + 1, end).find((x) => x.trim() !== "")?.trim() === "## Archive");
+  if (a >= 0) {
+    const arch = body.slice(a, end);
+    while (arch.length && arch[arch.length - 1].trim() === "") arch.pop();
+    archive = arch.join("\n");
+    end = a;
+  }
+
+  const lists = [];
+  const preamble = [];
+  let list = null;
+  let card = null;
+  const lines = body.slice(0, end);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("## ")) {
+      list = { id: nextId("l"), title: line.slice(3).trim(), complete: false, cards: [], extra: [] };
+      lists.push(list);
+      card = null;
+      continue;
+    }
+    const m = list && CARD.exec(line);
+    if (m) {
+      card = { id: nextId("c"), text: m[2], checked: m[1] !== " " };
+      list.cards.push(card);
+    } else if (line.trim() === "") {
+      const next = lines.slice(i + 1).find((x) => x.trim() !== "");
+      if (card && next && /^\s/.test(next)) card.text += "\n";
+      else card = null;
+    } else if (card && /^\s/.test(line)) {
+      card.text += "\n" + line.replace(/^( {1,4}|\t)/, "");
+    } else if (list && line === "**Complete**" && !list.cards.length && !list.extra.length) {
+      list.complete = true;
+    } else {
+      (list ? list.extra : preamble).push(line);
+      card = null;
+    }
+  }
+  return { frontmatter, preamble, lists, archive, settings, eol, bom };
+}
+
+function resizeCollapse(settings, count) {
+  try {
+    const obj = JSON.parse(settings);
+    const lc = obj?.["list-collapse"];
+    if (!Array.isArray(lc) || lc.length === count) return settings;
+    obj["list-collapse"] = Array.from({ length: count }, (_, i) => lc[i] ?? false);
+    return JSON.stringify(obj);
+  } catch {
+    return settings;
+  }
+}
+
+export function serializeBoard(board) {
+  const out = ["---", ...(board.frontmatter ? board.frontmatter.split("\n") : []), "---", ""];
+  if (board.preamble?.length) out.push(...board.preamble, "");
+  for (const list of board.lists) {
+    out.push(`## ${list.title}`, "");
+    if (list.complete) out.push("**Complete**", "");
+    for (const c of list.cards) {
+      const [first, ...more] = String(c.text).split("\n");
+      out.push(`- [${c.checked ? "x" : " "}] ${first}`, ...more.map((l) => (l ? "    " + l : "")));
+    }
+    if (list.extra?.length) out.push("", ...list.extra);
+    if (!list.cards.length) out.push("");
+    out.push("");
+  }
+  if (board.archive != null) out.push(...board.archive.split("\n"), "");
+  if (board.settings != null) {
+    out.push("%% kanban:settings", "```", ...resizeCollapse(board.settings, board.lists.length).split("\n"), "```", "%%", "");
+  }
+  const eol = board.eol === "\r\n" ? "\r\n" : "\n";
+  return (board.bom ? "﻿" : "") + out.join(eol);
+}
+
+export const sha1 = (buf) => createHash("sha1").update(buf).digest("hex");
+
+const DEFAULT_LISTS = ["Backlog", "Doing", "Review", "Done"];
+
+// ctx: { json, readBody, vaultPath, boardsFolder, resolve(rel) -> abs (throws {status}), allMarkdown() -> [{ path, abs, mtime }], writeAtomic(abs, text), invalidate() }
+export async function boardRoute(req, res, url, ctx) {
+  const { json } = ctx;
+  const p = url.pathname;
+  const load = (rel) => {
+    const abs = ctx.resolve(rel);
+    const buf = fs.readFileSync(abs);
+    return { path: rel, version: sha1(buf), mtime: fs.statSync(abs).mtimeMs, board: parseBoard(buf.toString("utf8")) };
+  };
+
+  if (p === "/api/boards" && req.method === "GET") {
+    const boards = [];
+    for (const f of ctx.allMarkdown()) {
+      let text;
+      try { text = fs.readFileSync(f.abs, "utf8"); } catch { continue; }
+      if (!isKanban(text)) continue;
+      const b = parseBoard(text);
+      const title = /^title:\s*(.+)$/m.exec(b.frontmatter)?.[1].trim().replace(/^["']|["']$/g, "") || path.basename(f.path, ".md");
+      boards.push({ path: f.path, title, lists: b.lists.length, cards: b.lists.reduce((n, l) => n + l.cards.length, 0), mtime: f.mtime });
+    }
+    boards.sort((x, y) => y.mtime - x.mtime);
+    return json(res, 200, { boards });
+  }
+
+  if (p === "/api/boards" && req.method === "POST") {
+    const body = await ctx.readBody(req, res);
+    if (!body) return;
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    if (!title || /[\\/:*?"<>|#^[\]]/.test(title) || title.startsWith(".")) return json(res, 400, { error: "Board title is empty or has characters a file name cannot use." });
+    const names = Array.isArray(body.lists) && body.lists.length ? body.lists.map(String) : DEFAULT_LISTS;
+    const rel = `${ctx.boardsFolder}/${title}.md`;
+    const abs = ctx.resolve(rel);
+    if (fs.existsSync(abs)) return json(res, 409, { error: "A board with that name already exists." });
+    const board = {
+      frontmatter: `title: ${title}\naliases: [${title}]\nkanban-plugin: basic`,
+      lists: names.map((t) => ({ id: nextId("l"), title: t, complete: t === "Done", cards: [] })),
+      archive: null,
+      settings: JSON.stringify({ "kanban-plugin": "basic", "list-collapse": names.map(() => false), "new-card-insertion-method": "append" }),
+      eol: "\n",
+      bom: false,
+    };
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    ctx.writeAtomic(abs, serializeBoard(board));
+    ctx.invalidate();
+    return json(res, 201, load(rel));
+  }
+
+  if (p === "/api/boards/file") {
+    const rel = url.searchParams.get("path") ?? "";
+    const abs = ctx.resolve(rel);
+    if (req.method === "GET") {
+      if (!fs.existsSync(abs)) return json(res, 404, { error: "That board file does not exist." });
+      const cur = load(rel);
+      if (!isKanban(fs.readFileSync(abs, "utf8"))) return json(res, 400, { error: "That file is not a Kanban board." });
+      return json(res, 200, cur);
+    }
+    if (req.method === "PUT") {
+      const body = await ctx.readBody(req, res);
+      if (!body) return;
+      if (!body.board || !Array.isArray(body.board.lists)) return json(res, 400, { error: "The board is missing." });
+      if (!fs.existsSync(abs)) return json(res, 404, { error: "That board file does not exist." });
+      const cur = load(rel);
+      if (cur.version !== body.version) return json(res, 409, { error: "The board changed on disk. Reload it.", current: cur });
+      if (!ctx.writeAtomic(abs, serializeBoard(body.board), cur.version)) return json(res, 409, { error: "The board changed on disk. Reload it.", current: load(rel) });
+      ctx.invalidate();
+      return json(res, 200, load(rel));
+    }
+  }
+  return json(res, 404, { error: "Not found." });
+}

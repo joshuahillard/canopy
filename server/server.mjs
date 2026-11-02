@@ -10,6 +10,7 @@ import { createTitler } from "./titles.mjs";
 import { createEngines } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
+import { createVault } from "./vault.mjs"; // board lane
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -57,7 +58,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, loadModule = (specifier) => import(specifier) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
@@ -272,6 +273,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       if (sessionRoute(req, res, pathname)) return;
     }
 
+    if (vault && /^\/api\/(vault|boards)(\/|$)/.test(pathname) && await vault.route(req, res, url)) return; // board lane
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
     if (pathname === "/api/models") return json(res, 200, MODELS);
@@ -411,7 +413,7 @@ export function main() {
   const engines = createEngines({ file: path.join(dataDir, "..", "engines.json") });
   void engines.refresh();
   setInterval(() => void engines.refresh(), 30 * 60_000).unref();
-  const server = createServer({ dataDir, sessionsDir, titler, engines, claudeConfig: createClaudeConfig() });
+  const server = createServer({ dataDir, sessionsDir, titler, engines, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   server.listen(port, "0.0.0.0", () => console.log(`agent-watch listening on ${port}, data ${dataDir}`));
 }
 
