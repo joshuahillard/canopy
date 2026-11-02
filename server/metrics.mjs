@@ -1,10 +1,12 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { dashboardActivity, estimatedCost, tokenCount } from "../web/src/numbers.ts";
 
 const LESSONS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "lessons.md");
-export const CORRECTIONS_QUEUE_PATH = "C:/Users/joshb/Documents/Library Nook/Operations/Corrections/Corrections Queue.md";
+export const CORRECTIONS_QUEUE_PATH = process.env.CANOPY_CORRECTIONS_QUEUE
+  ?? path.join(os.homedir(), "Documents", "Library Nook", "Operations", "Corrections", "Corrections Queue.md");
 const MIN = 60000;
 const BUCKETS = 120;
 
@@ -171,7 +173,7 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
 
   const gaps = [];
   const start = Math.floor(now / MIN) * MIN - (BUCKETS - 1) * MIN;
-  const activity = Array.from({ length: BUCKETS }, (_, i) => ({ t: start + i * MIN, byHost: { "MAIN-PC": 0, "STREAM-PC": 0 } }));
+  const activity = Array.from({ length: BUCKETS }, (_, i) => ({ t: start + i * MIN, byHost: {} }));
   for (const { host, trail } of trails(state)) {
     trail.forEach((e, i) => {
       const ts = toMs(e.ts);

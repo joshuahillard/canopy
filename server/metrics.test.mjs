@@ -138,8 +138,15 @@ test("activity buckets", () => {
   const m = computeMetrics(state, sessions, now, opts);
   assert.equal(m.activity.length, 120);
   assert.equal(m.activity[0].t, now - 119 * 60000);
-  assert.equal(m.activity.reduce((n, b) => n + b.byHost["MAIN-PC"], 0), 5); // mirrored session entry skipped
-  assert.equal(m.activity.reduce((n, b) => n + b.byHost["STREAM-PC"], 0), 0); // outside window
+  assert.equal(m.activity.reduce((n, b) => n + (b.byHost["MAIN-PC"] ?? 0), 0), 5); // mirrored session entry skipped
+  assert.equal(m.activity.reduce((n, b) => n + (b.byHost["STREAM-PC"] ?? 0), 0), 0); // outside window
+  assert.deepEqual(computeMetrics({ sessions: {} }, [], now, opts).activity[0].byHost, {});
+});
+
+test("activity buckets count any host name", () => {
+  const laptop = { sessions: { l: { host: "LAPTOP-X", status: "done", subagents: {}, trail: [{ ts: at(5), kind: "tool" }, { ts: at(6), kind: "say" }] } } };
+  const m = computeMetrics(laptop, [], now, opts);
+  assert.equal(m.activity.reduce((n, b) => n + (b.byHost["LAPTOP-X"] ?? 0), 0), 2);
 });
 
 test("idle activity buckets stay stable within a minute and include current activity", () => {

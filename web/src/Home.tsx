@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
-import { HostActivityChart, type HomeBucket } from './Charts';
+import { HostActivityChart, hostColor, hostTotals, type HomeBucket } from './Charts';
 import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
 import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
@@ -26,13 +26,16 @@ import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
 
 const P_KEYS = ['pulls'];
-const HOSTS = ['MAIN-PC', 'STREAM-PC'] as const;
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const total = (b: { byHost: Record<string, number> }) => sum(Object.values(b.byHost ?? {}));
 const DASH = '-';
 const ActivityChart = memo(HostActivityChart, (prev, next) => prev.data.length === next.data.length
   && prev.data.every((bucket, i) => bucket.t === next.data[i].t
-    && bucket['MAIN-PC'] === next.data[i]['MAIN-PC'] && bucket['STREAM-PC'] === next.data[i]['STREAM-PC']));
+    && sameCounts(bucket.byHost, next.data[i].byHost)));
+function sameCounts(a: Record<string, number>, b: Record<string, number>) {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(h => a[h] === b[h]);
+}
 
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const numeric = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -82,7 +85,7 @@ export type HomeProps = {
   rangeMetrics?: HomeRangeMetrics;
 };
 
-/** "2 agents working on MAIN-PC. Nothing is waiting on you." */
+/** "2 agents working on this PC. Nothing is waiting on you." */
 function situation(m: Metrics | null, hosts: string[], working: number): string {
   if (!m) return 'Waiting for the first metrics.';
   const n = working;
@@ -150,8 +153,9 @@ export function Home(props: HomeProps) {
 
   const act = m?.activity;
   const data: HomeBucket[] = useMemo(
-    () => (act ?? []).map((b) => ({ t: b.t, 'MAIN-PC': b.byHost?.['MAIN-PC'] ?? 0, 'STREAM-PC': b.byHost?.['STREAM-PC'] ?? 0 })), [act]);
-  const online = HOSTS.filter((h) => data.slice(-15).some((b) => b[h] > 0));
+    () => (act ?? []).map((b) => ({ t: b.t, byHost: b.byHost ?? {} })), [act]);
+  const hosts = useMemo(() => hostTotals(data).filter(([, n]) => n > 0).map(([h]) => h), [data]);
+  const online = hosts.filter((h) => data.slice(-15).some((b) => (b.byHost[h] ?? 0) > 0));
   const last = sum((act ?? []).slice(-60).map(total)), prev = sum((act ?? []).slice(-120, -60).map(total));
   const agentTrend = !act || act.length === 0 ? 'No data yet' : last > prev * 1.2 ? 'Busier than last hour' : last < prev * 0.8 ? 'Quieter than last hour' : 'Steady this hour';
 
@@ -272,7 +276,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Section id="hm-act" title="Activity, last 2 hours" meta={
             <span className="hm-legend">
-              {HOSTS.map(host => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${host === 'MAIN-PC' ? 'solid var(--main)' : 'dashed var(--stream)'}` }} />{host} ({host === 'MAIN-PC' ? 'solid' : 'dashed'}){statusText || data.some(b => b[host] > 0) ? '' : ': No activity'}</span>)}
+              {hosts.map((host, rank) => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${rank === 0 ? 'solid' : 'dashed'} ${hostColor(rank)}` }} />{host} ({rank === 0 ? 'solid' : 'dashed'})</span>)}
             </span>
           }>
             {data.length ? <ActivityChart data={data} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
