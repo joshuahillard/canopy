@@ -16,7 +16,7 @@ export const moreCss = `
 /* Top chats */
 .dm-chats { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; min-width: 0; }
 .dm-chat { min-width: 0; }
-.dm-chat-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 56px 52px; align-items: center; column-gap: 10px; width: calc(100% + 12px); padding: 6px 6px; margin: 0 -6px; border: 0; border-radius: var(--radius-s); background: transparent; color: inherit; text-align: left; font: inherit; font-size: 12px; line-height: 16px; min-width: 0; box-sizing: border-box; }
+.dm-chat-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 56px 52px; align-items: center; column-gap: 10px; width: 100%; padding: 6px 6px; margin: 0; border: 0; border-radius: var(--radius-s); background: transparent; color: inherit; text-align: left; font: inherit; font-size: 12px; line-height: 16px; min-width: 0; box-sizing: border-box; }
 .dm-chat-btn { cursor: pointer; }
 .dm-chat-btn:hover { background: var(--hover); }
 .dm-chat-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }
