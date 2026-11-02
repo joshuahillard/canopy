@@ -591,9 +591,10 @@ export function Sidebar(p: {
             <MarkBadges chatKey={r.key} />
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
-              <span className="flex min-w-0 items-center" title={pathLabel}>
-                <span className="min-w-0 truncate">{r.project}</span>
-                {r.branch && <><span className="shrink-0">/</span><span className="max-w-[60%] shrink-0 truncate text-left [direction:rtl] [unicode-bidi:isolate]">{'‎'}{r.branch}{'‎'}</span></>}
+              {/* The branch wraps out of the one visible line when it does not fit, so no name is cut mid-word. */}
+              <span className="flex h-[1lh] min-w-0 flex-wrap items-center overflow-hidden" title={pathLabel}>
+                <span className="min-w-0 max-w-full truncate">{r.project}</span>
+                {r.branch && <span className="shrink-0 whitespace-nowrap">/{r.branch}</span>}
               </span>
               {showHost && <span className="shrink-0 text-text-3">{hostLabel(r.host)}</span>}
               <span className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -726,7 +727,7 @@ export function Sidebar(p: {
                             <span className="aw-nav-machine-dot" style={{ background: dot }} aria-hidden />
                             <span className="min-w-0 flex-1 truncate">{x.name}</span>
                             {busy === 0 && <span className="aw-nav-machine-status">{reach}</span>}
-                            {busy > 0 && <span className="text-[12px] tabular-nums" style={{ color: 'var(--working)' }}>{busy} chat{busy === 1 ? '' : 's'} working</span>}
+                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}>Working <span className="sr-only">chats: </span>{busy}</span>}
                             {!busy && <Count n={mine.length} />}
                           </>
                         )}
@@ -767,7 +768,7 @@ export function Sidebar(p: {
                         {!navCompact && (
                           <>
                             <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                            {busy > 0 && <span className="text-[12px] tabular-nums" style={{ color: 'var(--working)' }}>{busy} chat{busy === 1 ? '' : 's'} working</span>}
+                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}>Working <span className="sr-only">chats: </span>{busy}</span>}
                             {!busy && <Count n={mine.length} />}
                           </>
                         )}
