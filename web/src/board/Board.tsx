@@ -165,23 +165,27 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (!req || file?.board !== req.board) return;
     afterRender.current = null; req.run();
   }, [file]);
-  /** Puts a server copy on screen. If it no longer holds the focused card, focus moves to that card's neighbor once it renders. */
+  /** Puts a server copy on screen. If that drops focus from a card (Obsidian edited, moved or deleted it), focus goes back to
+   * the same card, else the card shown at its place in its list, else the one above, else the list's Add card, once it renders. */
   const replaceFile = useCallback((next: BoardFile) => {
-    const prev = fileRef.current?.board;
+    const el = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-card-id]');
+    const col = el?.closest<HTMLElement>('.bd-col[data-list-id]');
+    const shown = (c: Element | null | undefined) => [...(c?.querySelectorAll<HTMLElement>('[data-card-id]') ?? [])];
+    const at = el ? shown(col).indexOf(el) : -1;
     fileRef.current = next;
     setFile(next);
-    const id = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-card-id]')?.dataset.cardId;
-    const kept = new Set(next.board.lists.flatMap((l) => l.cards.map((c) => c.id)));
-    if (!prev || !id || kept.has(id)) return;
-    const listId = prev.lists.find((l) => l.cards.some((c) => c.id === id))?.id;
-    const to = focusAfterRemove(prev.lists.map((l) => l.cards.map((c) => c.id).filter((c) => c === id || kept.has(c))), id);
+    if (!el) return;
+    const { cardId } = el.dataset;
     afterRender.current = { board: next.board, run: () => {
       const a = document.activeElement;
       if (a && a !== document.body && a.isConnected) return;
-      const card = to && document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(to)}"]`);
-      const el = card || document.querySelector<HTMLElement>(`.bd-col[data-list-id="${CSS.escape(listId ?? '')}"] .bd-col-add`) || document.querySelector<HTMLElement>('.bd-page h1');
-      if (el?.tagName === 'H1') el.tabIndex = -1;
-      el?.focus();
+      const sel = (id: string) => `[data-list-id="${CSS.escape(id)}"]`;
+      const list = col?.dataset.listId ? document.querySelector<HTMLElement>(`.bd-col${sel(col.dataset.listId)}`) : null;
+      const cards = shown(list);
+      const to = document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(cardId ?? '')}"]`) ?? cards[at] ?? cards[at - 1]
+        ?? list?.querySelector<HTMLElement>('.bd-col-add') ?? document.querySelector<HTMLElement>('.bd-page h1');
+      if (to?.tagName === 'H1') to.tabIndex = -1;
+      to?.focus();
     } };
   }, []);
 

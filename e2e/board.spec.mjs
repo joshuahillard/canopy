@@ -773,22 +773,26 @@ test('toast Undo waits while a card is grabbed, then Ctrl+Z restores and focuses
   }
 });
 
-test('a focused card stays itself when Obsidian inserts a card above it, and focus moves to its neighbor when Obsidian deletes it', async ({ page }) => {
+test('a focused card keeps focus when Obsidian inserts above it, moves it or edits it, and focus goes to its neighbor when Obsidian deletes it', async ({ page }) => {
   const notes = 'Canopy/Boards/Reload Board.md';
   const abs = path.join(dir, 'vault', notes);
-  const write = (cards) => fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', ...cards.map((c) => `- [ ] ${c}`), '', ''].join('\n'));
-  write(['One', 'Two', 'Three']);
+  const write = (next, done) => fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', ...next.map((c) => `- [ ] ${c}`), '', '## Later', '', ...done.map((c) => `- [ ] ${c}`), '', ''].join('\n'));
+  write(['One', 'Two', 'Three'], ['Shipped']);
   try {
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
     const card = (t) => page.locator('[data-card-id]').filter({ hasText: new RegExp(`^${t}$`) });
     await card('Two').focus();
-    write(['Zero', 'One', 'Two', 'Three']);
+    write(['Zero', 'One', 'Two', 'Three'], ['Shipped']);
     await expect(card('Zero')).toBeVisible({ timeout: 12000 });
     // The node that holds focus still shows Two; a positional id would hand it to One.
     await expect(card('Two')).toBeFocused();
-    write(['Zero', 'One', 'Three']);
-    await expect(card('Two')).toHaveCount(0, { timeout: 12000 });
-    await expect(card('Three')).toBeFocused();
+    write(['Zero', 'One', 'Three'], ['Two', 'Shipped']);
+    await expect(page.getByRole('list', { name: 'Later' }).locator('[data-card-id]').filter({ hasText: 'Two' })).toBeFocused({ timeout: 12000 });
+    write(['Zero', 'One', 'Three'], ['Two edited', 'Shipped']);
+    await expect(card('Two edited')).toBeFocused({ timeout: 12000 });
+    write(['Zero', 'One', 'Three'], ['Shipped']);
+    await expect(card('Two edited')).toHaveCount(0, { timeout: 12000 });
+    await expect(card('Shipped')).toBeFocused();
   } finally {
     fs.rmSync(abs, { force: true });
   }

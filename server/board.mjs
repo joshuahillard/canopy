@@ -3,7 +3,9 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 
 let seq = 0;
-const nextId = (p) => `${p}${(++seq).toString(36)}`;
+// Ids carry this process start, so a restarted server never repeats an id an open board already holds.
+const RUN = Date.now().toString(36);
+const nextId = (p) => `${p}${RUN}-${(++seq).toString(36)}`;
 
 const CARD = /^- \[([ xX])\] ?(.*)$/;
 
