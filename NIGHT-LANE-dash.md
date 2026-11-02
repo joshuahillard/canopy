@@ -81,3 +81,9 @@ READY 398b56e Dashboard slice 8: Tall widgets, loading skeletons, review fixes, 
 - axe-core on Home and edit mode: 0 violations after fixes in 433000e; e2e/dashboard.spec.mjs now asserts zero serious or critical.
 - Cold load on Slow 4G (150 ms, 1.6 Mbps) against 8792: usage graph visible after 5.0 s; Home chunk 491 KB, 145 KB gzipped (mostly recharts), static files gzipped with immutable caching; no console errors.
 - Idle 30 s on Home: main thread TaskDuration about 3.2 s, JS self time about 0.4 s per 15 s, dashboard code a few tens of ms; the rest is style, layout and paint across the app (not traced further). JS heap about 40 MB.
+
+### Slice 9 result (02:12): accessibility, release checks, design review
+- Axe: 0 violations on Home and edit mode; e2e asserts it. Codex review of that commit: 3 found, 3 fixed (legend shows three models plus a named rest, top chat rank announced, repo e2e skips cleanly with no history).
+- Fable design review (Anthropic product design role): 6/10, mixed. Fixed: tiles flattened onto a hairline per the no-cards rule (high), stats row removed from Overview (high), one folder across PCs and user names via ~/ paths (high), short widgets paired (month with cache, top chats with tools), cost chart model legend, two repos by default. Not done: narrow-width hero wraps (PageHeader is shared), edit header button weight, log or clipped y axis, single-hue token bar.
+- Tests: server 169/169, web 81/81 plus dashboard 13/13, e2e dashboard 9/9, tsc and build clean.
+READY 8b81bc6 Dashboard slice 9: axe clean, flat tiles, merged folders, cost legend, e2e with accessibility check
