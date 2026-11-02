@@ -1,0 +1,109 @@
+// Finds the agent CLIs (Claude, Codex, Cursor, Grok) on each home PC and the models each one offers.
+// Runs one PowerShell probe per PC: locally, or over ssh for the other PC. Results are cached on disk.
+import fs from "node:fs";
+import os from "node:os";
+import { spawn } from "node:child_process";
+
+export const HOSTS = [
+  { name: "MAIN-PC", ssh: "joshb@main-pc" },
+  { name: "STREAM-PC", ssh: "josh@stream-pc" },
+];
+
+// Cursor bills Claude, GPT and Gemini at API list price, so Canopy only offers its own Composer and Grok models.
+export const cursorAllowed = (id) => /^(composer|grok|cursor-grok)/i.test(id);
+
+const PROBE = String.raw`
+$ErrorActionPreference = 'SilentlyContinue'
+$r = [ordered]@{}
+$c = Get-Command claude
+if ($c) { $r.claude = [ordered]@{ path = $c.Source; version = ((& claude --version) | Select-Object -First 1) } }
+$c = Get-Command codex
+if ($c) {
+  $models = @()
+  try { $j = & codex debug models | Out-String | ConvertFrom-Json; $list = if ($j.models) { $j.models } else { $j }; $models = @($list | Where-Object { $_.visibility -ne 'hide' } | ForEach-Object { [ordered]@{ id = $_.slug; label = $_.display_name; blurb = $_.description } }) } catch {}
+  $r.codex = [ordered]@{ path = $c.Source; version = ((& codex --version) | Select-Object -First 1); models = $models }
+}
+$agent = Join-Path $env:LOCALAPPDATA 'cursor-agent\agent.ps1'
+if (Test-Path $agent) {
+  Remove-Item Env:MSYSTEM, Env:SHELL
+  $lines = & powershell -NoProfile -ExecutionPolicy Bypass -File $agent models
+  $models = @($lines | ForEach-Object { if ($_ -match '^\s*([\w.\-]+) - (.+?)\s*$') { [ordered]@{ id = $Matches[1]; label = ($Matches[2] -replace '\s*\(current\)|\s*\(default\)', '' -replace '[^\x20-\x7E]', '' -replace '\s+', ' ').Trim() } } })
+  $r.cursor = [ordered]@{ path = $agent; version = ((& powershell -NoProfile -ExecutionPolicy Bypass -File $agent --version) | Select-Object -First 1); models = $models }
+}
+$c = Get-Command grok
+if ($c) {
+  $models = @((& grok models) | ForEach-Object { if ($_ -match '^\s*[*-]\s+([\w.\-]+)') { [ordered]@{ id = $Matches[1]; label = $Matches[1] } } })
+  $r.grok = [ordered]@{ path = $c.Source; version = ((& grok --version) | Select-Object -First 1); models = $models }
+}
+$r | ConvertTo-Json -Depth 6 -Compress
+`;
+
+const encoded = Buffer.from(PROBE, "utf16le").toString("base64");
+
+export function probeArgs(host, local = os.hostname().toUpperCase()) {
+  const ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded];
+  return host.name === local ? ps : ["ssh", "-o", "ConnectTimeout=6", "-o", "BatchMode=yes", host.ssh, ...ps];
+}
+
+function run([cmd, ...args], timeoutMs = 120_000) {
+  return new Promise((resolve, reject) => {
+    const env = { ...process.env };
+    delete env.MSYSTEM;
+    delete env.SHELL;
+    const child = spawn(cmd, args, { windowsHide: true, env, stdio: ["ignore", "pipe", "pipe"] });
+    let out = "", err = "";
+    const timer = setTimeout(() => { child.kill(); reject(new Error("probe timed out")); }, timeoutMs);
+    child.stdout.on("data", (d) => { out += d; });
+    child.stderr.on("data", (d) => { err += d; });
+    child.on("error", (e) => { clearTimeout(timer); reject(e); });
+    child.on("close", () => {
+      clearTimeout(timer);
+      const line = out.split(/\r?\n/).reverse().find((l) => l.trim().startsWith("{"));
+      if (!line) return reject(new Error(err.trim().split(/\r?\n/).pop() || "no probe output"));
+      resolve(line);
+    });
+  });
+}
+
+/** Normalize one PC's probe: arrays stay arrays, Cursor keeps only Composer and Grok. */
+// The Claude CLI has no model list command, so Canopy offers the current Claude lineup when the CLI is installed.
+export const CLAUDE_MODELS = [
+  { id: "claude-opus-5-5", label: "Opus 5.5" },
+  { id: "claude-fable-5-1", label: "Fable 5.1" },
+  { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },
+  { id: "claude-haiku-5-5", label: "Haiku 5.5" },
+];
+
+export function normalize(raw) {
+  const out = {};
+  for (const [engine, v] of Object.entries(raw ?? {})) {
+    if (!v) continue;
+    let models = Array.isArray(v.models) ? v.models : v.models ? [v.models] : [];
+    if (engine === "cursor") models = models.filter((m) => cursorAllowed(m.id));
+    if (engine === "claude" && !models.length) models = CLAUDE_MODELS;
+    out[engine] = { version: String(v.version ?? "").trim(), models: models.map((m) => ({ id: m.id, label: m.label || m.id, ...(m.blurb ? { blurb: m.blurb } : {}) })) };
+  }
+  return out;
+}
+
+export function createEngines({ file, hosts = HOSTS, probe = (h) => run(probeArgs(h)) } = {}) {
+  let data = { updated: null, hosts: {} };
+  try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
+  let running = null;
+
+  async function refresh() {
+    if (running) return running;
+    running = (async () => {
+      const results = await Promise.all(hosts.map(async (h) => {
+        try { return [h.name, { ok: true, engines: normalize(JSON.parse(await probe(h))) }]; }
+        catch (e) { return [h.name, { ok: false, error: e.message, engines: data.hosts[h.name]?.engines ?? {} }]; }
+      }));
+      data = { updated: new Date().toISOString(), hosts: Object.fromEntries(results) };
+      try { fs.writeFileSync(file, JSON.stringify(data)); } catch {}
+      return data;
+    })().finally(() => { running = null; });
+    return running;
+  }
+
+  return { get: () => data, refresh, busy: () => !!running };
+}

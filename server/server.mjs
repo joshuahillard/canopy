@@ -6,6 +6,7 @@ import { emptyState, reduce, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createTitler } from "./titles.mjs";
+import { createEngines } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 
@@ -55,7 +56,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, claudeConfig, loadModule = (specifier) => import(specifier) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, loadModule = (specifier) => import(specifier) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
@@ -212,6 +213,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       if (configRoute(req, res, pathname)) return;
     }
 
+    if (pathname === "/api/engines/refresh" && req.method === "POST") {
+      if (crossSite(req) || !engines) { res.writeHead(crossSite(req) ? 403 : 404); return res.end(); }
+      return json(res, 200, await engines.refresh());
+    }
+
     if (pathname.startsWith("/api/sessions")) {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       if (sessionRoute(req, res, pathname)) return;
@@ -221,6 +227,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
 
     if (pathname === "/api/models") return json(res, 200, MODELS);
     if (pathname === "/api/state") return json(res, 200, state);
+    if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
     if (pathname === "/api/metrics" || pathname === "/api/pulls") {
       try {
@@ -324,7 +331,10 @@ export function main() {
   const dataDir = process.env.AGENT_WATCH_DATA ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "events");
   const sessionsDir = process.env.AGENT_WATCH_SESSIONS ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "sessions");
   const titler = createTitler({ file: path.join(dataDir, "..", "titles.json") });
-  const server = createServer({ dataDir, sessionsDir, titler, claudeConfig: createClaudeConfig() });
+  const engines = createEngines({ file: path.join(dataDir, "..", "engines.json") });
+  void engines.refresh();
+  setInterval(() => void engines.refresh(), 30 * 60_000).unref();
+  const server = createServer({ dataDir, sessionsDir, titler, engines, claudeConfig: createClaudeConfig() });
   server.listen(port, "0.0.0.0", () => console.log(`agent-watch listening on ${port}, data ${dataDir}`));
 }
 
