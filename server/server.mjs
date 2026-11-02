@@ -346,9 +346,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       // Only folders a chat already runs in, so the endpoint never lists an arbitrary directory.
       const cwd = url.searchParams.get("cwd") ?? "";
       const norm = (p) => path.resolve(p).toLowerCase();
-      const known = new Set([...Object.values(state.sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].filter(Boolean).map(norm));
-      if (!cwd || !known.has(norm(cwd))) return json(res, 404, { error: "unknown folder" });
-      try { return json(res, 200, { files: rankFiles(await listFiles(cwd), url.searchParams.get("q") ?? "", 20) }); }
+      // List the folder exactly as a chat recorded it, never the spelling the request sent.
+      const folder = cwd && [...Object.values(state.sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(c => c && norm(c) === norm(cwd));
+      if (!folder) return json(res, 404, { error: "unknown folder" });
+      try { return json(res, 200, { files: rankFiles(await listFiles(folder), url.searchParams.get("q") ?? "", 20) }); }
       catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/search") {

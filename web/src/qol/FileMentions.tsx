@@ -9,20 +9,23 @@ import { mentionAt } from './mention';
  */
 export function useFileMentions(text: string, setText: (t: string) => void, textarea: RefObject<HTMLTextAreaElement | null>, cwd: string | undefined) {
   const [caret, setCaret] = useState(0);
-  const [files, setFiles] = useState<string[]>([]);
+  // Results remember the folder and words they answer, so a slow reply never offers files for older text.
+  const [result, setResult] = useState<{ key: string; files: string[] }>({ key: '', files: [] });
   const [idx, setIdx] = useState(0);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const listId = useId();
   const mention = cwd ? mentionAt(text, caret) : null;
+  const key = mention && cwd ? `${cwd}|${mention.query}` : '';
+  const files = result.key === key ? result.files : [];
   const open = !!mention && files.length > 0 && dismissed !== text;
   useEffect(() => {
-    if (!mention || !cwd) { setFiles([]); return; }
+    if (!mention || !cwd) return;
     const controller = new AbortController();
     const t = setTimeout(() => {
       fetch(`/api/files?cwd=${encodeURIComponent(cwd)}&q=${encodeURIComponent(mention.query)}`, { signal: controller.signal })
         .then((r) => (r.ok ? r.json() : { files: [] }))
-        .then((d) => { setFiles(Array.isArray(d.files) ? d.files : []); setIdx(0); })
-        .catch(() => { if (!controller.signal.aborted) setFiles([]); });
+        .then((d) => { setResult({ key, files: Array.isArray(d.files) ? d.files : [] }); setIdx(0); })
+        .catch(() => { if (!controller.signal.aborted) setResult({ key, files: [] }); });
     }, 120);
     return () => { clearTimeout(t); controller.abort(); };
   }, [mention?.query, mention?.start, cwd]);
