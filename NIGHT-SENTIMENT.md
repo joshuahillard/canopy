@@ -138,3 +138,66 @@ High complaints, grouped (fix next):
 Medium, worth folding in: Home raw ids "days30" and "claude-haiku-4-5-20251001" in Range 30 days (team lead); headline agent count moves between loads while chats stay 2 (team lead); Settings has no skip link and its first Tab stop is an unnamed button (keyboard); 768 nav rail has no visible names (Fable); code chip splits "codex exec" across lines (Grok); Health event counts lack thousands separators (Fable).
 
 Pass list: not checked item by item this panel. All 15 stay FAIL until each is checked with evidence.
+
+## Panel 5, 2026-11-02 05:05, release build (canopy-night f9786e7 plus the e2e spec, live on 8790)
+
+Screens: home, chat (94-worker session 72ac59e7), board, settings, health at 1600, 1024, 768, dark and light. 30 lead screenshots: no horizontal overflow, one main, 0 page errors on all 30. Panel ran at the same time as the release test workers, so the machine was loaded.
+
+| Reviewer | Model | Score | Verdict |
+|---|---|---|---|
+| First-time teammate | Haiku 5.5 | 6 | mixed |
+| Daily power user | Haiku 5.5 | 7 | positive |
+| Team lead, dashboards | Haiku 5.5 | 7 | mixed |
+| Obsidian user | Haiku 5.5 | 5 | mixed |
+| Keyboard and screen reader | Haiku 5.5 | 7 | positive |
+| Cost watcher | Haiku 5.5 | 6 | mixed |
+| Slow laptop | Haiku 5.5 | 5 | mixed |
+| Principal designer | Grok 4.7 High | 7 | mixed |
+| Material and HIG | Codex (gpt-6-astra) | 7 | mixed |
+| Anthropic product design | Fable 5.1 | 7 | mixed |
+
+Average 6.4 (panel 4: 6.0). Positive 2 of 10. Result: FAIL.
+
+High complaints, grouped (fix next):
+1. Chat loads slowly or sticks on skeletons: 94-worker chat still skeleton at 1.2 to 5 s at 1024 and throttled (teammate, Obsidian, cost watcher, slow laptop; power user and team lead saw it at medium). Throttled chat FCP 5.9 s in one persona run, 2.5 s in the release worker run.
+2. Tree hidden below 1600 with only a small Canopy button and no hint (Fable, teammate, Grok medium).
+3. Chat titles clamp mid-word after two lines ("Read NIGHT-LANE-...") and the working glyph renders as a stray dot or comma before Working and tray titles (Grok, Fable).
+4. 1024 and 768 nav rail has no visible words (Grok).
+5. Cost: 94-worker tree header and some cards say "Usage not reported"; GPT models show $0.00 instead of "price unknown" (cost watcher).
+6. Board shows only the link prompt on Josh's config (Obsidian user): expected, the vault is unlinked on purpose.
+
+Medium, worth folding in: three personas saw some loads with "All chats 1" and both machines Offline (state before the first snapshot, cause not found); code block command still hidden past "C:\Users\j"; chat header facts without separators; Health prints raw hook names; segmented targets 26 px inside a 32 px track, accent swatches and tree zoom 28 px; 10 px calendar labels; unnamed fourth focus stop on chat; palette `#palette-list` aria-required-children (critical in axe, both themes).
+
+## Release tests, 2026-11-02 04:58 to 05:26 (canopy-night 0b0c5f0)
+
+| Suite | Result | Counts | Evidence |
+|---|---|---|---|
+| Root unit (npm test) | PASS | 185 pass, 0 fail | lead run 04:58 |
+| Web unit (web/src and subfolders) | PASS | 160 pass, 0 fail | lead run 04:58 |
+| tools and tailer Python | PASS | 13 and 11 OK | lead run 04:58 |
+| tsc --noEmit, build | PASS | clean, built | lead run 04:58 |
+| e2e (board, dashboard, qol, canopy) | PASS | 65 pass, 0 fail | lead run 05:25; canopy.spec.mjs 13 new, passed twice in a row in the worker with retries off |
+| Fresh teammate install | FAIL | setup and every screen worked, no page errors | README says npm ci at root (no root lockfile); README omits AGENT_WATCH_SESSIONS; Home reads this PC's real ~/.claude transcripts and hooks URL under a scratch config; setup prefills the OS user and computer name (detected, not hard-coded); no STREAM-PC hits; New chat route not found by the worker |
+| Axe (6 routes, 1600 and 1024, both themes, plus palette, shortcut sheet, Canopy sheet) | FAIL | 0 serious or critical except 1 critical on the open palette in both themes | aria-required-children on #palette-list |
+| Performance | PASS with notes | throttled FCP Home 2.40 s, chat 2.48 s; LCP 3.62 and 3.38 s; CLS 0.008 and 0.009; tree 61.8 fps, 0 frames over 25 ms; 0 console errors | idle 10 min: heap 92 to 101 MB, CPU 20.5 percent while other tests loaded the machine (not a clean idle number) |
+| Sentiment panel 5 | FAIL | average 6.4, 2 of 10 positive | table above |
+
+## Pass list, 2026-11-02 05:15 (Opus checker, evidence in %TEMP%/canopy-night/evidence-0505/passlist)
+
+1 PASS: Desktop and Start Menu Canopy.lnk open Edge --app=localhost:8790 with its own profile; MonoCode untouched.
+2 FAIL: Home at 1600 scrolls (1599 px content in 900 px); a load during startup said "No agents working" with both PCs offline.
+3 FAIL: the Canopy wordmark is not a button, and a Home nav entry remains.
+4 FAIL: two New chat buttons on the top row; a disabled "Link a vault" button in the chat header does nothing.
+5 PASS: e2e/canopy.spec.mjs checks label boxes at 1600, 1024, 768 on the 94-worker session: no overlaps, inside the canvas, no cut names.
+6 FAIL: "Main chat" and "Model and permission pickers" cards show "Usage not reported"; Codex and Cursor cards show no tokens.
+7 FAIL: a Codex card in chat a2e63df9 reads "Codex", not a GPT model, because its prompt had no Model line (treeModel.ts:82).
+8 FAIL: no lines between ordinary messages, but the "Continued automatically" marker (Chat.tsx:657) draws a line.
+9 FAIL: working session e42bf6a9 with no prompt yet lists as "New session" (isListed keeps working sessions).
+10 PASS: e2e archive and unarchive survive two server restarts (archive of a hook-only chat is stored in the browser, not the server).
+11 FAIL: folders work; the list shows the first prompt clamped to two lines, not a one-line synopsis.
+12 FAIL: bloom runs and both stop under reduced motion, but leaves stop after about 21 s while the chat still works (20 s timer in LeafDrift.tsx).
+13 FAIL: tree 61.8 fps with 0 frames over 25 ms passes, but CLS is 0.008 to 0.036, not 0 (release performance run).
+14 FAIL: tokens match NOOK-BRIEF, but no Library Nook screenshot was found for the side-by-side, so unverified.
+15 FAIL: models listed (Claude 4, Codex 8, Cursor 24, Grok 4) but detection shows "probe timed out" on both PCs.
+
+Pass list: 3 of 15 PASS (1, 5, 10). Gate not passed.

@@ -66,16 +66,22 @@ export function parseBoard(text) {
   const preamble = [];
   let list = null;
   let card = null;
+  // A prose line in a list keeps its slot, the number of cards above it, so a save puts it back between the same cards.
+  const keep = (line) => {
+    if (!list) return preamble.push(line);
+    list.extra.push(line);
+    list.extraAt.push(list.cards.length);
+  };
   const lines = body.slice(0, end);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (fenced[i]) {
-      (list ? list.extra : preamble).push(line);
+      keep(line);
       card = null;
       continue;
     }
     if (line.startsWith("## ")) {
-      list = { id: nextId("l"), title: line.slice(3).trim(), complete: false, cards: [], extra: [] };
+      list = { id: nextId("l"), title: line.slice(3).trim(), complete: false, cards: [], extra: [], extraAt: [] };
       lists.push(list);
       card = null;
       continue;
@@ -93,10 +99,12 @@ export function parseBoard(text) {
     } else if (list && line === "**Complete**" && !list.cards.length && !list.extra.length) {
       list.complete = true;
     } else {
-      (list ? list.extra : preamble).push(line);
+      keep(line);
       card = null;
     }
   }
+  // Prose after the last card has no slot, so it stays at the end of the list when cards are added.
+  for (const l of lists) l.extraAt = l.extraAt.map((n) => (n < l.cards.length ? n : null));
   return { frontmatter, preamble, lists, archive, settings, eol, bom };
 }
 
@@ -119,11 +127,23 @@ export function serializeBoard(board) {
   for (const list of board.lists) {
     out.push(`## ${list.title}`, "");
     if (list.complete) out.push("**Complete**");
-    for (const c of list.cards) {
+    // A prose line goes back to its slot (cards above it); no slot, or a slot past the last card, means the end of the list.
+    const extra = list.extra ?? [];
+    const slot = (i) => {
+      const at = list.extraAt?.[i];
+      return Number.isInteger(at) && at >= 0 ? Math.min(at, list.cards.length) : list.cards.length;
+    };
+    const prose = (n) => {
+      const lines = extra.filter((_, i) => slot(i) === n);
+      const last = n === list.cards.length;
+      if (lines.length) out.push(...(n || last ? [""] : []), ...lines, ...(last ? [] : [""]));
+    };
+    list.cards.forEach((c, n) => {
+      prose(n);
       const [first, ...more] = String(c.text).split("\n");
       out.push(`- [${c.checked ? "x" : " "}] ${first}`, ...more.map((l) => (l ? "    " + l : "")));
-    }
-    if (list.extra?.length) out.push("", ...list.extra);
+    });
+    prose(list.cards.length);
     out.push("", "");
   }
   if (board.archive != null) out.push(...board.archive.split("\n"), "");

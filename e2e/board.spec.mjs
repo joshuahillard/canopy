@@ -495,3 +495,37 @@ test('a three-list board fits at 1600 px with Add list in full and no scroll cue
     fs.rmSync(path.join(dir, 'vault', wide));
   }
 });
+
+test('prose between cards stays between the same cards after a card moves', async ({ page }) => {
+  const notes = 'Canopy/Boards/Notes Board.md';
+  const src = ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Alpha', '', 'Waiting on Sam below', '', '- [ ] Beta', '', '', '## Done', '', '- [x] Gamma', '', ''].join('\n');
+  fs.writeFileSync(path.join(dir, 'vault', notes), src);
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    await page.getByRole('button', { name: 'Card actions for Gamma' }).click();
+    await page.getByRole('menuitem', { name: 'Next' }).click();
+    await expect(page.getByRole('list', { name: 'Next' }).getByRole('listitem')).toHaveCount(3);
+    await expect.poll(() => fs.readFileSync(path.join(dir, 'vault', notes), 'utf8')).toContain('- [ ] Alpha\n\nWaiting on Sam below\n\n- [ ] Beta\n- [ ] Gamma\n');
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', notes));
+  }
+});
+
+test('after the card below some prose is deleted, a new card goes above that prose, as a reload shows it', async ({ page }) => {
+  const notes = 'Canopy/Boards/Tail Board.md';
+  const src = ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', 'Keep me', '', '- [ ] Two', '', ''].join('\n');
+  const read = () => fs.readFileSync(path.join(dir, 'vault', notes), 'utf8');
+  fs.writeFileSync(path.join(dir, 'vault', notes), src);
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    await page.getByRole('button', { name: 'Delete Two' }).click();
+    await expect.poll(read).toContain('- [ ] One\n\nKeep me\n');
+    await expect.poll(read).not.toContain('Two');
+    await page.getByRole('region', { name: /^Next/ }).getByRole('button', { name: 'Add card' }).first().click();
+    await page.getByLabel('New card text').fill('Three');
+    await page.keyboard.press('Enter');
+    await expect.poll(read).toContain('- [ ] One\n- [ ] Three\n\nKeep me\n');
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', notes));
+  }
+});

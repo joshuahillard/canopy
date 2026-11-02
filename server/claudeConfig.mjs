@@ -1,3 +1,4 @@
+import { claudeJsonPath } from "./homes.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -20,7 +21,7 @@ function defaultRun(args) {
 
 export function createClaudeConfig({
   run = defaultRun,
-  claudeJson = path.join(os.homedir(), ".claude.json"),
+  claudeJson = claudeJsonPath(),
   backupDir = path.join(os.homedir(), "Backups-local", "canopy-config"),
 } = {}) {
   let cache = null;

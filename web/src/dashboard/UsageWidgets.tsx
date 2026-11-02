@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 const CostByDayChart = lazy(() => import('./CostChart').then((m) => ({ default: m.CostByDayChart })));
 import { BlockGraph } from './BlockGraph';
 import { AgentOutcomes, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline } from './UsageCharts';
-import { fmtCost, fmtTokens } from '../components/homeParts';
+import { fmtCost, fmtModelCost, fmtTokens } from '../components/homeParts';
 import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { RepoGraph, ReposResponse, UsageDay, UsageResponse } from './usageTypes';
 import { useRangeSlot } from './rangeSlot';
@@ -68,7 +68,7 @@ function DayDetail({ day, model, onClose, resolve, onOpen }: { day: UsageDay; mo
         <button type="button" className="dg-link" onClick={onClose}>Close</button>
       </div>
       <div className="dg-day-cols">
-        <div><h3>{model ? `${modelLabel(model)} only` : 'Models'}</h3>{models.map(([m, x]) => <div key={m} className="dg-day-row"><span>{modelLabel(m)}</span><b>{fmtTokens(x.tokens)}</b><b>{fmtCost(x.cost)}</b></div>)}</div>
+        <div><h3>{model ? `${modelLabel(model)} only` : 'Models'}</h3>{models.map(([m, x]) => <div key={m} className="dg-day-row"><span>{modelLabel(m)}</span><b>{fmtTokens(x.tokens)}</b><b>{fmtModelCost(m, x.cost)}</b></div>)}</div>
         <div><h3>{model ? 'Folders, all models' : 'Folders'}</h3>{folders.map(([f, x]) => <div key={f} className="dg-day-row" title={f}><span>{tail(f)}</span><b>{fmtTokens(x.tokens)}</b></div>)}</div>
         <div><h3>{model ? 'Chats, all models' : 'Chats'}</h3>{chats.length ? chats.map(([id, x]) => {
           const chat = resolve(id);

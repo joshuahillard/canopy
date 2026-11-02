@@ -68,7 +68,7 @@ export function mergeBoards(base: BoardJson, local: BoardJson, server: BoardJson
     const l = localLists.get(b.id);
     if (!l) {
       if (!r) continue;
-      if (r.cards.every((c) => baseCard.get(c.id)?.list === b)) lists.splice(lists.indexOf(r), 1), listById.delete(b.id);
+      if (r.cards.every((c) => baseCard.get(c.id)?.list === b) && JSON.stringify(r.extra ?? []) === JSON.stringify(b.extra ?? [])) lists.splice(lists.indexOf(r), 1), listById.delete(b.id);
       else dropped++;
       continue;
     }
@@ -120,7 +120,7 @@ export function mergeBoards(base: BoardJson, local: BoardJson, server: BoardJson
     slots.forEach((s, k) => { lists[s] = tracked[k]; });
   }
 
-  return { board: { ...server, lists, archive: mergeArchive(base, local, server) }, dropped };
+  return { board: settleProse({ ...server, lists, archive: mergeArchive(base, local, server) }), dropped };
 }
 
 /** Target board with ids taken from source wherever a list title or card text matches by occurrence, so a later merge sees shared ids. */
@@ -137,4 +137,11 @@ export function adoptIds(target: BoardJson, source: BoardJson): BoardJson {
     const n = seenL.get(l.title) ?? 0; seenL.set(l.title, n + 1);
     return { ...l, id: listIds.get(`${n}0000${l.title}`) ?? l.id, cards: l.cards.map((c) => ({ ...c, id: cardIds.get(tgtKeys.get(c)!) ?? c.id })) };
   }) };
+}
+
+/** A prose slot at or past the last card means the end of the list, as the server reads it back, so a later added card goes above that prose. */
+export function settleProse(board: BoardJson): BoardJson {
+  const stale = (l: BoardList) => l.extraAt?.some((n) => n != null && n >= l.cards.length);
+  if (!board.lists.some(stale)) return board;
+  return { ...board, lists: board.lists.map((l) => (stale(l) ? { ...l, extraAt: l.extraAt!.map((n) => (n != null && n >= l.cards.length ? null : n)) } : l)) };
 }

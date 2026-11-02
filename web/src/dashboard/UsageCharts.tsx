@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { fmtCost, fmtTokens } from '../components/homeParts';
+import { fmtCost, fmtModelCost, fmtTokens } from '../components/homeParts';
 import { modelInfo } from '../models';
 
 // ---- Model helpers ---------------------------------------------------------
@@ -54,7 +54,7 @@ export function ModelTable({ rows }: { rows: ModelRow[] }) {
   if (!rows.length) return <Empty />;
   return (
     <table className="dg-table" aria-label="Usage by model">
-      <colgroup><col /><col style={{ width: 72 }} /><col style={{ width: 56 }} /><col style={{ width: 64 }} /><col style={{ width: 48 }} /></colgroup>
+      <colgroup><col /><col style={{ width: 64 }} /><col style={{ width: 56 }} /><col style={{ width: 74 }} /><col style={{ width: 48 }} /></colgroup>
       <thead><tr><th>Model</th><th>Share</th><th>Tokens</th><th>Cost</th><th>Msgs</th></tr></thead>
       <tbody>
         {rows.map((r) => (
@@ -62,7 +62,7 @@ export function ModelTable({ rows }: { rows: ModelRow[] }) {
             <td className="dg-name"><span className="dg-cell-name" title={r.model}><i style={{ background: modelColor(r.model) }} /><span>{modelLabel(r.model)}</span></span></td>
             <td className="dg-share-cell" title={`${(r.share * 100).toFixed(1)}%`}><ShareBar share={r.share} color={modelColor(r.model)} /></td>
             <td>{fmtTokens(r.tokens)}</td>
-            <td>{fmtCost(r.cost)}</td>
+            <td>{fmtModelCost(r.model, r.cost)}</td>
             <td>{r.msgs.toLocaleString()}</td>
           </tr>
         ))}
