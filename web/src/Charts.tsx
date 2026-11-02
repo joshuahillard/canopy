@@ -71,7 +71,11 @@ export function hostTotals(data: HomeBucket[]): [string, number][] {
 }
 
 /** Stroke color for the host at `rank` in hostTotals order. Rank 0 draws solid, the rest dashed. */
-export const hostColor = (rank: number) => rank === 0 ? 'var(--main)' : rank === 1 ? 'var(--stream)' : 'var(--text-3)';
+const HOST_COLORS = ['var(--main)', 'var(--stream)', 'var(--waiting)', 'var(--done)', 'var(--text-2)'];
+const HOST_DASHES = [undefined, '5 4', '2 3', '8 3 2 3', '1 3'];
+export const hostColor = (rank: number) => HOST_COLORS[rank % HOST_COLORS.length];
+/** Line pattern per host; the first host is solid. */
+export const hostDash = (rank: number) => HOST_DASHES[rank % HOST_DASHES.length];
 
 /** Sums one-minute buckets into `size`-minute buckets. */
 function rebucket(data: HomeBucket[], size: number): HomeBucket[] {
@@ -106,7 +110,7 @@ export function HostActivityChart({ data, height = 160 }: { data: HomeBucket[]; 
       <ResponsiveContainer width="100%" height={height}>
         <AreaChart data={d} accessibilityLayer={false} tabIndex={-1} margin={{ top: 20, right: 4, bottom: 0, left: 4 }}>
           <defs>
-            {[0, 1, 2].map(rank => (
+            {hosts.map((_, rank) => (
               <linearGradient key={rank} id={`hmHost${rank}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={hostColor(rank)} stopOpacity={0.22} /><stop offset="100%" stopColor={hostColor(rank)} stopOpacity={0} /></linearGradient>
             ))}
           </defs>
@@ -118,7 +122,7 @@ export function HostActivityChart({ data, height = 160 }: { data: HomeBucket[]; 
             itemStyle={{ color: 'var(--text)', padding: 0 }} cursor={{ stroke: 'var(--border)' }} />
           {hosts.map(([host], rank) => (
             <Area key={host} type="monotone" name={host} dataKey={(b: HomeBucket) => b.byHost[host] ?? 0} stroke={hostColor(rank)}
-              strokeDasharray={rank === 0 ? undefined : '5 4'} strokeWidth={1.5} fill={`url(#hmHost${Math.min(rank, 2)})`} isAnimationActive={false} />
+              strokeDasharray={hostDash(rank)} strokeWidth={1.5} fill={`url(#hmHost${rank})`} isAnimationActive={false} />
           ))}
         </AreaChart>
       </ResponsiveContainer>

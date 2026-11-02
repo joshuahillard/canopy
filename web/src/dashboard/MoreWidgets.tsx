@@ -58,7 +58,7 @@ export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | nul
   const overDays = budget ? m.series.filter((v) => v > budget).length : 0;
   return (
     <Panel id="dm-month" title={`${month} so far`} scanning={Boolean(usage?.scanning && usage.days.length)} meta={budget ? `Budget ${fmtCost(budget * m.daysInMonth)} (${fmtCost(budget)} a day)` : 'Set a daily budget on the cost chart'}>
-      {usage && !(usage.scanning && !usage.days.length) ? (
+      {usage && usage.days.length > 0 ? (
         <>
           <MonthForecast spent={m.spent} projected={m.projected} daysElapsed={m.daysElapsed} daysInMonth={m.daysInMonth} series={m.series} budget={budget ? budget * m.daysInMonth : null} />
           <div className="hm-stats dm-month-stats">

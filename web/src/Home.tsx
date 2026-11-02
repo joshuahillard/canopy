@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
-import { HostActivityChart, hostColor, hostTotals, type HomeBucket } from './Charts';
+import { HostActivityChart, hostColor, hostDash, hostTotals, type HomeBucket } from './Charts';
 import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
 import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
@@ -85,11 +85,14 @@ export type HomeProps = {
   rangeMetrics?: HomeRangeMetrics;
 };
 
-/** "2 agents working on this PC. Nothing is waiting on you." */
+/** "MAIN-PC", "MAIN-PC and LAPTOP", "A, B and C". */
+const hostList = (hosts: string[]) => hosts.length < 2 ? hosts[0] ?? '' : `${hosts.slice(0, -1).join(', ')} and ${hosts[hosts.length - 1]}`;
+
+/** "2 agents working on MAIN-PC. Nothing is waiting on you." */
 function situation(m: Metrics | null, hosts: string[], working: number): string {
   if (!m) return 'Waiting for the first metrics.';
   const n = working;
-  const where = hosts.length === 2 ? 'both PCs' : hosts[0] ?? '';
+  const where = hostList(hosts);
   const first = n === 0 ? 'No agents working.' : `${n} agent${n === 1 ? '' : 's'} working${where ? ` on ${where}` : ''}.`;
   const w = m.waitingOnYou;
   const second = w === 0 ? 'Nothing is waiting on you.' : `${w} chat${w === 1 ? ' is' : 's are'} waiting on you.`;
@@ -220,7 +223,7 @@ export function Home(props: HomeProps) {
 
     switch (id) {
       case 'agentsWorking': {
-        const where = workingHosts.length === 2 ? 'Both PCs' : workingHosts[0];
+        const where = hostList(workingHosts);
         return wrap(
           <Tile value={int(working)} label="Working now" title="Chats with an agent that did something in the last 30 minutes, on any PC." ariaValue={working != null ? String(Math.round(working)) : 'no data'}
             context={statusText ?? (working && where ? `${where}, ${agentTrend.toLowerCase()}` : agentTrend)} />,
@@ -276,10 +279,10 @@ export function Home(props: HomeProps) {
         return wrap(
           <Section id="hm-act" title="Activity, last 2 hours" meta={
             <span className="hm-legend">
-              {hosts.map((host, rank) => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${rank === 0 ? 'solid' : 'dashed'} ${hostColor(rank)}` }} />{host} ({rank === 0 ? 'solid' : 'dashed'})</span>)}
+              {hosts.map((host, rank) => <span key={host}><svg aria-hidden width={16} height={4}><line x1={0} y1={2} x2={16} y2={2} stroke={hostColor(rank)} strokeWidth={2} strokeDasharray={hostDash(rank)} /></svg>{host}</span>)}
             </span>
           }>
-            {data.length ? <ActivityChart data={data} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
+            {hosts.length ? <ActivityChart data={data} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
           </Section>,
         );
       case 'recent':
