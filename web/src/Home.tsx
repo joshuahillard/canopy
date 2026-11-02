@@ -21,6 +21,7 @@ import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidget
 import { moreCss } from './dashboard/moreCss';
 import { CacheWidget, ToolsWidget } from './dashboard/ToolWidgets';
 import { toolCss } from './dashboard/toolCss';
+import { skeletonCss } from './dashboard/skeletonCss';
 import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
@@ -367,7 +368,7 @@ export function Home(props: HomeProps) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <style>{homeCss + dashCss + moreCss + toolCss}</style>
+      <style>{homeCss + dashCss + moreCss + toolCss + skeletonCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{dash.announce}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0)} subtitle={date} actions={headerActions} />

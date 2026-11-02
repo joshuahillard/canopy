@@ -8,6 +8,8 @@ export const skeletonCss = `
   transform: translateX(-60%); animation: dk-sheen 1.6s ease-in-out infinite;
 }
 @keyframes dk-sheen { to { transform: translateX(60%); } }
+/* The aria-hidden wrapper must not break each skeleton's own grid or flex layout. */
+.dk > [aria-hidden] { display: contents; }
 @media (prefers-reduced-motion: reduce) { .dk::after { display: none; } }
 .dk-shape, .dk-line { display: block; background: var(--dk-shape); border-radius: 3px; }
 .dk-line { height: 10px; }

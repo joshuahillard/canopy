@@ -27,7 +27,7 @@ export function HoursWidget({ usage, now, range }: { usage: UsageResponse | null
   return (
     <Panel id="dm-hours" title={`When agents work, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning && any)}>
       {any ? <HourHeatmap cells={cells} format={fmtMinutes} summary={<span className="dg-summary"><span>Busiest hour: <b>{dayName}, {hourName(peak.h)}</b></span></span>} />
-        : <Pending usage={usage} empty="No agent activity in this range" />}
+        : <Pending usage={usage} kind="heat" empty="No agent activity in this range" />}
     </Panel>
   );
 }
@@ -68,7 +68,7 @@ export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | nul
           </div>
           <p className="hm-context dg-basis">The projection adds the rest of the month at your 30-day daily average.</p>
         </>
-      ) : <Pending usage={usage} empty="" />}
+      ) : <Pending usage={usage} kind="tile" empty="No cost this month yet" />}
     </Panel>
   );
 }

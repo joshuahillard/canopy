@@ -5,6 +5,7 @@ import { fmtCost, fmtTokens } from '../components/homeParts';
 import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { RepoGraph, ReposResponse, UsageDay, UsageResponse } from './usageTypes';
 import { useRangeSlot } from './rangeSlot';
+import { BarsSkeleton, BlockGraphSkeleton, HeatmapSkeleton, RowsSkeleton, TileSkeleton } from './Skeletons';
 import type { ChatResolver } from './MoreWidgets';
 import { ExportCsv } from './ToolWidgets';
 
@@ -28,9 +29,13 @@ export function Panel({ id, title, meta, children, scanning }: { id: string; tit
   );
 }
 
-export function Pending({ usage, empty = 'No usage in this range' }: { usage: UsageResponse | null; empty?: string }) {
-  const none = usage && !usage.scanning && usage.sources.every(x => x.files === 0);
-  return <p className="hm-empty dg-pending">{!usage ? 'Reading usage history...' : usage.scanning ? 'Reading usage history. Numbers fill in as the scan runs.' : none ? 'No agent history on this computer yet' : empty}</p>;
+const SKELETONS = { graph: () => <BlockGraphSkeleton />, bars: () => <BarsSkeleton />, rows: () => <RowsSkeleton />, heat: () => <HeatmapSkeleton />, tile: () => <TileSkeleton /> };
+
+/** A skeleton while history loads or the first scan runs, then a plain message when the widget has nothing to show. */
+export function Pending({ usage, empty = 'No usage in this range', kind = 'rows' }: { usage: UsageResponse | null; empty?: string; kind?: keyof typeof SKELETONS }) {
+  if (!usage || usage.scanning) return SKELETONS[kind]();
+  const none = usage.sources.every(x => x.files === 0);
+  return <p className="hm-empty dg-pending">{none ? 'No agent history on this computer yet' : empty}</p>;
 }
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
@@ -129,7 +134,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
         <Seg label="Shade by" value={metric} onChange={setMetric} options={[['tokens', 'Tokens'], ['cost', 'Cost']]} />
       </span>
     }>
-      {days.length === 0 ? (usage && !usage.scanning && usage.sources.every(x => x.files === 0) ? <NoSources /> : <Pending usage={usage} />) : (
+      {days.length === 0 ? (usage && !usage.scanning && usage.sources.every(x => x.files === 0) ? <NoSources /> : <Pending usage={usage} kind="graph" />) : (
         <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, past year. Press Enter or click a day for detail.`} detail={detail}
           onSelect={(day) => setPicked(day === picked ? null : day)}
           summary={
@@ -217,7 +222,7 @@ export function RepoGraphsWidget({ repos, now, tall = false }: { repos: ReposRes
   const total = list.reduce((s, r) => s + r.total, 0);
   return (
     <Panel id="dg-repos" title="Commits per repo" meta={repos ? `${commits(total)} across ${list.length} repo${list.length === 1 ? '' : 's'}, past year` : undefined}>
-      {!repos ? <p className="hm-empty">Reading git history...</p> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
+      {!repos ? <div className="dg-repo-list">{[0, 1, 2].map(i => <BlockGraphSkeleton key={i} compact />)}</div> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
         <div className="dg-repo-list">
           <div className="dg-repo-row" data-repo-row="all">
             <div className="dg-repo-name"><b>All repos</b><span>{commits(total)}</span></div>
@@ -278,7 +283,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
         <Seg label="Show" value={metric} onChange={setMetric} options={[['cost', 'Cost'], ['tokens', 'Tokens']]} />
       </span>
     }>
-      {any ? <CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} /> : <Pending usage={usage} />}
+      {any ? <CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} /> : <Pending usage={usage} kind="bars" />}
       {metric === 'cost' && <p className="hm-context dg-basis">Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on plans and count as $0 here.</p>}
     </Panel>
   );
