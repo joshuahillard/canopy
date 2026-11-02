@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { LiveSessionInfo, SessionEvent, SessionTokens } from './api';
 import { answerPermission, listEvents, listSessions, listTitles, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession, sharedPollStore } from './api';
 import type { HookEvent, Session } from './shared';
+import { useChatMarks, withMarkTitles } from './qol/chatMarks';
 
 export interface SessionHistory {
   loading: boolean;
@@ -461,5 +462,7 @@ export function useLiveSessions(): { sessions: LiveSessionInfo[]; refresh: () =>
 }
 
 export function useTitles(): Record<string, string> {
-  return useSyncExternalStore(titlesStore.subscribe, titlesStore.getSnapshot) ?? NO_TITLES;
+  const titles = useSyncExternalStore(titlesStore.subscribe, titlesStore.getSnapshot) ?? NO_TITLES;
+  const marks = useChatMarks();
+  return useMemo(() => withMarkTitles(titles, marks), [titles, marks]);
 }

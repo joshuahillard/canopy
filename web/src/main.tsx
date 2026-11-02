@@ -13,6 +13,10 @@ import { useShortcuts } from './useShortcuts';
 import type { Handlers } from './useShortcuts';
 import { leafSpring } from './ui/motion';
 import { useAgentSounds } from './sound';
+import { useNotifications } from './qol/useNotifications';
+import { KeyboardHelp } from './qol/Keyboard';
+import { ReconnectBanner } from './qol/ReconnectBanner';
+import { Tour } from './qol/Tour';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
@@ -170,6 +174,7 @@ function App() {
   const [listDrawerOpen, setListDrawerOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   useAgentSounds(state, live && settings.sound);
+  useNotifications(state, live);
 
   useEffect(() => {
     const id = setInterval(() => setWall(Date.now()), 1000);
@@ -522,6 +527,9 @@ function App() {
           <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />
         </div>
       </motion.aside>
+      <KeyboardHelp bindings={settings.bindings} />
+      {!MOCK && <ReconnectBanner connected={connected} />}
+      {!MOCK && <Tour />}
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <Suspense fallback={null}>

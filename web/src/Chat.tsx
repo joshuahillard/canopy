@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, Bot, ChevronRight, FileText, Leaf, Network, Pencil, Search, Send, Square, Terminal, Wrench, X } from 'lucide-react';
+import { ArrowDown, Bot, ChevronRight, FileDiff, FileText, Leaf, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
@@ -19,6 +19,13 @@ import { ChatActions, isAutomaticContinuation } from './chatActions';
 import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
+import { useMessageJump } from './qol/useJump';
+import { setMark, useChatMarks } from './qol/chatMarks';
+import { MarkBadges } from './qol/MarkUI';
+import { ExportMenu } from './qol/ExportMenu';
+import { useSlashPrompts } from './qol/SlashPrompts';
+import { FilesPanel } from './qol/FilesPanel';
+import type { ExportMeta, ExportRow } from './qol/exportChat';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -76,7 +83,7 @@ function groupLabel(steps: Step[]): string {
   return [...counts.values()].map(({ verb, noun, count }, i) => `${i ? verb.toLowerCase() : verb} ${count} ${noun}${count === 1 ? '' : noun === 'search' ? 'es' : 's'}`).join(', ');
 }
 type Row =
-  | { kind: 'message'; key: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
+  | { kind: 'message'; key: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
   | { kind: 'continuation'; key: string }
   | { kind: 'tools'; key: string; steps: Step[] }
   | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string }
@@ -96,17 +103,17 @@ function matchAgent(agents: Subagent[], prompt: string): Subagent | undefined {
 
 function conversationRows(items: ChatItem[] | null, session: Session | null, history: SessionHistory): Row[] {
   const rows: Row[] = [];
-  const message = (key: string, text: string, mine: boolean, streaming = false, captureLimited = false) => {
+  const message = (key: string, text: string, mine: boolean, streaming = false, captureLimited = false, ts?: string) => {
     if (!text.trim() || /^(?:assistant|user|you):\s*$/i.test(text.trim())) return;
     if (mine && isAutomaticContinuation(text)) {
       if (rows.at(-1)?.kind !== 'continuation') rows.push({ kind: 'continuation', key });
-    } else rows.push({ kind: 'message', key, text, mine, streaming, captureLimited });
+    } else rows.push({ kind: 'message', key, ts, text, mine, streaming, captureLimited });
   };
   const agents = Object.values(session?.subagents ?? {}).sort((a, b) => a.started.localeCompare(b.started));
   const dispatches = new Set<string>();
   if (items) {
     for (const item of items) {
-      if (item.kind === 'user' || item.kind === 'assistant') message(item.key, item.text, item.kind === 'user', item.kind === 'assistant' && item.streaming);
+      if (item.kind === 'user' || item.kind === 'assistant') message(item.key, item.text, item.kind === 'user', item.kind === 'assistant' && item.streaming, false, item.ts);
       else if (item.kind === 'tool') {
         if (item.name === 'Agent' || item.name === 'Task') {
           const dispatchId = item.id || `${item.ts}:${JSON.stringify(item.input)}`;
@@ -125,7 +132,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
   const results = new Map(trail.filter((t) => t.kind === 'tool_done' && t.tool_use_id).map((t) => [t.tool_use_id, t.text]));
   trail.forEach((item, index) => {
     const key = `${index}-${item.ts}`;
-    if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask', false, 'captureLimited' in item && !!item.captureLimited);
+    if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask', false, 'captureLimited' in item && !!item.captureLimited, item.ts);
     else if (item.kind === 'dispatch') {
       const dispatchId = item.tool_use_id || `${item.ts}:${item.text}`;
       if (dispatches.has(dispatchId)) return;
@@ -328,6 +335,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
     const el = textarea.current;
     if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 192)}px`; }
   }, [text]);
+  const slash = useSlashPrompts(text, setText, textarea);
   const submit = () => {
     if (!liveId || !text.trim() || saving) return;
     handle.send(text);
@@ -371,27 +379,33 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
-      <div className="rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
-        <textarea ref={textarea} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy"
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+      <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
+        {slash.menu}
+        <textarea ref={textarea} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy, or type / for saved prompts" {...slash.aria}
+          onKeyDown={(e) => { if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <SessionPickers lockEngine model={model} mode={mode} disabled={saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />
           <div className="ml-auto flex items-center gap-2">
+            {slash.saveButton}
             {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>Stop</Button>}
             <Button icon={Send} variant="primary" disabled={!text.trim() || saving} onClick={submit}>Send</Button>
           </div>
         </div>
       </div>
+      {slash.dialog}
       {(saving || saved) && <p role="status" className="mt-2 text-xs text-text-2">{saving ? 'Saving choice…' : 'Applies to the next turn.'}</p>}
       {(error || handle.error) && <p role="alert" className="mt-2 text-[13px] text-stale">{error || handle.error}</p>}
     </div>
   </div>;
 }
 
-function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, onOpenTree, onUpdated, extra }: {
-  extra?: ReactNode; title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; onOpenTree?: () => void; onUpdated: () => void;
+function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated, exportData, onFiles, extra }: {
+  extra?: ReactNode;
+  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; onOpenTree?: () => void; onUpdated: () => void;
+  exportData: () => { meta: ExportMeta; rows: ExportRow[] }; onFiles?: () => void;
 }) {
+  const mark = useChatMarks()[chatKey ?? ''] ?? {};
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
   const [savedTitle, setSavedTitle] = useState(title);
@@ -399,9 +413,12 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
   const [saving, setSaving] = useState(false);
   useEffect(() => { setSavedTitle(title); }, [title]);
   const rename = async () => {
-    if (!liveId || !draft.trim() || saving) return;
+    if ((!liveId && !chatKey) || !draft.trim() || saving) return;
     setSaving(true); setError('');
-    try { await updateSession(liveId, { title: draft.trim() }); setSavedTitle(draft.trim()); setEditing(false); onUpdated(); }
+    try {
+      if (liveId) { await updateSession(liveId, { title: draft.trim() }); if (chatKey) setMark(chatKey, { title: undefined }); onUpdated(); } else setMark(chatKey!, { title: draft.trim() });
+      setSavedTitle(draft.trim()); setEditing(false);
+    }
     catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
@@ -411,12 +428,17 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
         <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
       </form> : <h1 className="min-w-0 flex-1 truncate text-[17px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
-      {liveId && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
+      {(liveId || chatKey) && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
+      {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
+      {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
+      {!editing && onFiles && <IconButton icon={FileDiff} label="Files changed" onClick={onFiles} />}
+      {!editing && !loading && <ExportMenu data={exportData} />}
       {!editing && extra}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: host === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)' }} />{host}</span>
+      {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
       {loading ? <span role="status">Loading history…</span> : <><span>ran {shortAge(elapsed)}</span><span>last active {shortAge(lastActive)} ago</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
       <span title={cost === null || !estimated ? undefined : ESTIMATED_COST_BASIS}>{cost === null ? 'Cost unavailable' : `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>
       </>}
@@ -459,6 +481,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const [away, setAway] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [draft, setDraft] = useState('');
+  const [filesOpen, setFilesOpen] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const quote = useCallback((text: string) => {
     const quoted = text.split('\n').map(line => `> ${line}`).join('\n');
@@ -493,6 +516,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
     row.focus({ preventScroll: true });
   }, [dispatchTarget, visibleCount, rows, reduced]);
+  useMessageJump({ sessionKey: session?.key, rows, loading: loading || handle.loadingEarlier, scroller, reduced, hasEarlier: !!liveId && handle.hasEarlier, loadEarlier: handle.loadEarlier, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
   const visible = usePageVisible();
   useEffect(() => {
     if (!visible) return;
@@ -539,7 +563,10 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh}
+    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh}
+      onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
+      exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? 'MAIN-PC', cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
+        started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}
       extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /><ChatBoardButton sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
@@ -572,6 +599,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     </div>
     </div>
     {away && <div className="flex shrink-0 justify-end border-t border-border px-6 py-2"><Button icon={ArrowDown} onClick={jump}>Jump to latest</Button></div>}
+    <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? 'MAIN-PC'} sessionId={session?.session_id} title={title} />
     <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} />
   </section>;
 }
