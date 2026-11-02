@@ -51,7 +51,7 @@ export function Tour() {
   return createPortal(<>
     {rect && <div aria-hidden className="aw-tour-ring" style={{ top: rect.top + 4, left: rect.left + 4, width: rect.width - 8, height: rect.height - 8 }} />}
     <section role="region" aria-label="Canopy tour" className="aw-tour">
-      <div className="flex items-center gap-2 text-[11.5px] tabular-nums text-text-3">
+      <div className="flex items-center gap-2 text-[12px] tabular-nums text-text-3">
         {STEPS.map((_, i) => <span key={i} aria-hidden className={`h-1 w-5 rounded-full ${i <= step ? 'bg-[var(--accent-fill)]' : 'bg-[var(--hover)]'}`} />)}
         <span className="ml-1">Step {step + 1} of {STEPS.length}</span>
       </div>

@@ -50,13 +50,13 @@ function FoundOnPcs() {
       </div>
       {hosts.filter((h) => !data!.hosts[h].ok).map((h) => <Hint key={h}>{h} could not be reached, so its column shows the last check that worked. ({data!.hosts[h].error})</Hint>)}
       <table className="w-full text-left text-[13px]">
-        <thead className="text-[11px] uppercase tracking-wide text-text-3">
+        <thead className="text-[12px] uppercase tracking-wide text-text-3">
           <tr><th className="py-1 font-medium">Engine</th>{hosts.map((h) => <th key={h} className="py-1 font-medium">{h}</th>)}<th className="py-1 font-medium">Models</th></tr>
         </thead>
         <tbody>
           {engines.map((e) => (
             <tr key={e.id} className="text-text-2">
-              <td className="py-1.5 text-text"><span className="mr-2 inline-block size-2 rounded-full" style={{ background: e.color }} />{e.label}{!e.runnable && <span className="ml-2 text-[11px] text-text-3">list only</span>}</td>
+              <td className="py-1.5 text-text"><span className="mr-2 inline-block size-2 rounded-full" style={{ background: e.color }} />{e.label}{!e.runnable && <span className="ml-2 text-[12px] text-text-3">list only</span>}</td>
               {hosts.map((h) => <td key={h} className="py-1.5">{e.versions[h] ? e.versions[h].replace(/\s*\(.*$/, '') : <span className="text-text-3">Not installed</span>}</td>)}
               <td className="py-1.5 tabular-nums">{e.models.length}</td>
             </tr>
