@@ -74,14 +74,14 @@ const openChat = async (page, key) => {
 };
 /** Shows the Canopy tree for the open chat: docked at desktop width, or the sheet opened from the Canopy button. */
 const showTree = async (page) => {
-  const tree = page.getByRole('tree', { name: 'Workers' });
-  if (!(await tree.isVisible())) {
+  const list = page.getByLabel('Agents', { exact: true });
+  if (!(await list.isVisible())) {
     const opener = page.getByRole('button', { name: 'Canopy', exact: true });
     if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click();
   }
-  await expect(tree).toBeVisible({ timeout: 20_000 });
-  await expect.poll(() => tree.getByRole('treeitem').count(), { timeout: 20_000 }).toBeGreaterThan(10);
-  return tree;
+  await expect(list).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => list.getByRole('listitem').count(), { timeout: 20_000 }).toBeGreaterThan(10);
+  return list;
 };
 
 test('home at 1600 shows its headline in one main without horizontal overflow', async ({ page }) => {
@@ -107,34 +107,25 @@ test('the 94-worker chat shows its title and messages, and Load earlier adds ear
   }
 });
 
-test('Canopy lanes at 1600: one lane list, Follow toggles with a plain sentence, Lanes and List switch', async ({ page }) => {
+test('Agents panel at 1600: one row per worker with a status word, a plain sentence on top, no lanes', async ({ page }) => {
   await openChat(page, BIG);
-  const tree = await showTree(page);
-  await expect(page.getByRole('tree')).toHaveCount(1);
-  expect(await tree.getByRole('treeitem').count()).toBeGreaterThan(20);
+  const list = await showTree(page);
+  expect(await list.getByRole('listitem').count()).toBeGreaterThan(20);
+  await expect(list.getByRole('listitem').first()).toContainText(/Running|Waiting on you|Quiet|Failed|Done/);
   const panel = page.getByRole('complementary', { name: 'Canopy panel' });
-  const follow = panel.getByRole('button', { name: 'Follow' });
-  const was = await follow.getAttribute('aria-pressed');
-  await follow.click();
-  await expect(follow).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true');
-  await follow.click();
-  await expect(follow).toHaveAttribute('aria-pressed', was);
-  await expect(panel.locator('[title] > span.line-clamp-2')).toHaveText(/^[A-Z][^<>{}]*\.?$/);
-  await panel.getByRole('radio', { name: 'List' }).or(panel.getByRole('button', { name: 'List', exact: true })).click();
+  await expect(panel.locator('[title] > span.line-clamp-2').first()).toHaveText(/^[A-Z][^<>{}]*\.?$/);
+  await expect(panel.getByRole('radio', { name: 'Lanes' })).toHaveCount(0);
   await expect(page.getByRole('tree', { name: 'Workers' })).toHaveCount(0);
-  await expect(panel.getByLabel('Canopy worker tree')).toBeVisible();
-  await panel.getByRole('radio', { name: 'Lanes' }).or(panel.getByRole('button', { name: 'Lanes', exact: true })).click();
-  await expect(page.getByRole('tree', { name: 'Workers' })).toBeVisible();
 });
 
 for (const width of [1600, 1024, 768]) {
-  test(`lane worker names at ${width} do not overlap, stay in the panel and are not cut`, async ({ page }) => {
+  test(`agent names at ${width} do not overlap, stay in the panel and are not cut`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await openChat(page, BIG);
     const tree = await showTree(page);
     const report = await tree.evaluate((list) => {
       const box = list.getBoundingClientRect();
-      const names = [...list.querySelectorAll('[data-lane-name]')]
+      const names = [...list.querySelectorAll('[data-agent-name]')]
         .map((el) => ({ text: el.textContent, box: el.getBoundingClientRect(), wide: el.scrollWidth > el.clientWidth + 0.5 }))
         .filter((n) => n.box.width > 0 && n.box.bottom > box.top && n.box.top < box.bottom);
       const overlaps = [];

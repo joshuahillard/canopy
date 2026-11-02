@@ -154,7 +154,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
             className="glass overflow-y-auto rounded-[var(--radius-s)] border border-border p-1 shadow-xl outline-none"
           >
             {entries.map((en, k) => {
-              if (!isItem(en)) return <div key={`h${k}`} role="separator" aria-label={en.heading} className="px-2.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-text-3">{en.heading}</div>;
+              if (!isItem(en)) return <div key={`h${k}`} role="separator" aria-label={en.heading} className="px-2.5 pb-1 pt-2 text-[12px] font-medium uppercase tracking-wide text-text-3">{en.heading}</div>;
               const i = ++n;
               const sel = en.value === value;
               return <div

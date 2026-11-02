@@ -329,3 +329,25 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - No Grok or Codex review this session: the merge holds only board lane code that the lane already reviewed (Grok PASS, Codex 1 low, fixed in 1e02dcb).
 - Josh has not approved the timeline lanes yet; no Canopy panel work was done.
 - Next lead session: merge board B19, dash 5326c25 and qol 644b195 when each has a READY line; restart 8790 after the qol merge; keep Canopy work on hold until Josh approves the lanes. Delete %TEMP%/canopy-night/lead9 to lead13 at the end of the night.
+
+### Lead session 15, 09:15: fresh teammate install re-run (freeze on, Canopy on hold for Josh)
+- No lane has a new READY line: board B19 (d0735a1, e1d8271), dash 5326c25 and qol 644b195 (plus uncommitted qol edits) are still in progress. Josh has not approved the timeline lanes, so no Canopy panel work.
+- Fresh install from the README in a scratch clone with a scratch config, user Sam, one machine: PASS with notes. Setup, Home, Health, Board, Settings and New chat at 1600, 1024, 768 load with 0 overflow and 0 page errors, and read no real transcripts or hooks. install.ps1 not run (it would register real tasks on this PC). Details in NIGHT-SENTIMENT.md.
+- Fixed: Home's "No agent history" text now names CLAUDE_CONFIG_DIR and CODEX_HOME like the README (web/src/dashboard/UsageWidgets.tsx). One-line text change, so no Grok or Codex review.
+- Checks: root 196 pass 0 fail; web unit 181 pass 0 fail; tsc clean; build OK; e2e 82 pass 0 fail. Web only, so 8790 serves it without a restart.
+- Next lead session: merge board B19, dash 5326c25 and qol 644b195 when each has a READY line; restart 8790 after the qol merge; keep Canopy work on hold until Josh approves the lanes. Delete %TEMP%/canopy-night/lead9 to lead13 at the end of the night.
+
+### Lead session 16, 10:05: merge qol READY d8bb153 (freeze on, Canopy on hold for Josh)
+1. Merge qol READY d8bb153 through its log c6791de (old chats from links and search, reduceAll fast startup replay). Board B19 and dash session 2 have no READY line and stay out.
+2. Full checks: root npm test, web unit, tsc, build, e2e.
+3. Restart 8790 with deploy/restart-server.ps1 (server/server.mjs and shared/reduce.mjs changed); time how long it takes to listen.
+4. Screenshots of Home and a chat at 1600, 1024, 768; open an old chat link.
+5. Commit, push, log.
+
+## Josh 09:20: everything is impossible to read; lanes rejected
+Josh compared Canopy with MonoCode and said he cannot make out anything in the app, and that no reviewer flagged legibility. Lead supervisor and lead session 16 stopped by PID (its plan above was not run past the qol merge; 8790 not restarted for the qol server change). Fix by the main session:
+- Text tokens raised to Nook's real values: --text #ededef (was #d6d6db), --text-2 #b8b8c0, --text-3 #9a9aa2; tool text 13px, meta 12.5px; nothing under 12px anywhere (was 10.5 to 11.5px in 30+ places).
+- Lanes and the tree are gone from the panel. The panel is "Agents": one plain row per worker (name 14px, status word in colour, model, time and tokens, then what it is doing or what it returned), grouped Running now, Needs a look, Done. No bars, legend, Follow, toggle or "Usage not reported".
+- Checks: root 197 pass, web unit 181 pass, tsc clean, build OK, e2e 84 pass (canopy 13, board, dashboard, qol 71).
+- Reviews must judge legibility at Josh's real window: 1712 x 1000 at 100 percent scale on a 2560 x 1440 monitor, dark theme, read from a screenshot at that size.
+- Open: the chat still shows tool rows with vine marks and "Continued automatically" dividers; one chat repeats its last assistant message twice.

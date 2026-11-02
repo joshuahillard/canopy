@@ -633,7 +633,7 @@ export function Sidebar(p: {
                   style={{ background: statusColor(r.status) }}
                   aria-hidden
                 />
-                <span className="text-[11px] tabular-nums">{statusLabel(r.status)}</span>
+                <span className="text-[12px] tabular-nums">{statusLabel(r.status)}</span>
                 <span
                   className="aw-nav-machine-dot"
                   style={{ background: hostColor(r.host) }}
@@ -856,7 +856,7 @@ export function Sidebar(p: {
               exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
               className="mx-3 mb-2 rounded-[var(--radius-m)] border border-border bg-[var(--raised)] p-1.5"
             >
-              <div className="flex items-center gap-2 px-2 py-1 text-[11.5px] text-text-2">
+              <div className="flex items-center gap-2 px-2 py-1 text-[12px] text-text-2">
                 <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
                 <span className="tabular-nums">{working.length} chat{working.length === 1 ? '' : 's'} working</span>
               </div>

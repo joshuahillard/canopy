@@ -93,7 +93,7 @@ export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
     </div>
     <div className="grid max-h-[70vh] gap-x-8 gap-y-5 overflow-y-auto px-5 py-4 sm:grid-cols-2">
       {groups.map((g) => <section key={g} aria-label={g} className={g === 'Navigate' ? 'sm:row-span-2' : ''}>
-        <h3 className="pb-1.5 text-[11px] font-medium uppercase tracking-wide text-text-3">{g}</h3>
+        <h3 className="pb-1.5 text-[12px] font-medium uppercase tracking-wide text-text-3">{g}</h3>
         <dl className="flex flex-col">
           {rows.filter((r) => r.group === g).map((r) => <div key={r.label} className="flex items-baseline justify-between gap-4 border-b border-border/60 py-1.5 last:border-0">
             <dt className="text-[13px] text-text-2">{r.label}</dt>

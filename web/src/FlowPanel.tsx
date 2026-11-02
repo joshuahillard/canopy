@@ -3,11 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Session } from './shared';
 import { CanopyTree } from './canopy/CanopyTree';
 import { buildTree } from './canopy/treeModel';
-import { countTokens, shortAge, tokensLabel } from './canopy/live';
-import { USAGE_MISSING, USAGE_MISSING_WHY, problemCounts, problemSummary } from './canopy/lanes';
+import { shortAge, tokensLabel } from './canopy/live';
 import { IconButton } from './ui';
-import { useLiveSessions, useSavedSessionHistory, useSessionTranscript, useTitles } from './useSession';
-import { cleanTitle } from './sessions';
+import { useLiveSessions, useSavedSessionHistory, useSessionTranscript } from './useSession';
 import { completeTrail } from './trailText';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
@@ -55,30 +53,17 @@ export function FlowPanel({ session, load, onClose }: { session: Session; load?:
   }, [visible]);
   const workers = Object.values(session.subagents);
   const active = workingAgents(session, now);
-  const title = useTitles()[session.key] ?? managed?.title ?? cleanTitle(session.ask || session.project || 'Chat');
   const { tokens, cost, estimated } = chatTotals(session, transcript.items.filter(item => item.kind === 'result'));
-  const notShown = Math.max(0, (tokens ?? 0) - countTokens(session) - workers.reduce((sum, worker) => sum + countTokens(worker), 0));
   const stoppable = managed && managed.status !== 'ended' && managed.status !== 'error' ? managed.id : null;
-  const counts = loading || load === 'failed' ? null : problemCounts(buildTree(session, { now }));
-  const problems = counts && problemSummary(counts) ? counts : null;
   const crew = loading ?'Loading workers' : load === 'failed' ? WORKERS_FAILED : `${workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`}${active ? `, ${active} ${active === 1 ? 'agent' : 'agents'} working` : ''}`;
   return <section aria-label="Canopy" aria-busy={loading || undefined} className="flex h-full min-h-0 flex-col">
-    <div className="flex shrink-0 items-start gap-2 border-b border-border py-1.5 pl-3 pr-1">
+    <div className="flex shrink-0 items-start gap-2 border-b border-border py-2.5 pl-4 pr-1">
       <div className="flex min-w-0 flex-1 flex-col" aria-label="Chat totals"
         title={`Tokens are input plus output across the chat and its workers. ${ESTIMATED_COST_BASIS}.`}>
-        <span className="text-[13px] font-medium leading-[18px] text-text">Canopy</span>
-        <span className="aw-sheet-title truncate text-[13px] leading-[18px] text-text-2" title={title}>{title}</span>
-        <span className="text-[12px] leading-4 tabular-nums text-text-3">{crew} · ran {shortAge(sessionDuration(session, now))}</span>
-        {problems && <span className="text-[12px] font-medium leading-4 tabular-nums text-text-2">Needs a look:{' '}
-          {[problems.failed && <span key="f" className="text-[var(--stale)]">{problems.failed} failed</span>,
-            problems.quiet && <span key="q" className="text-[var(--waiting)]">{problems.quiet} quiet</span>,
-            problems.waiting && <span key="w" className="text-[var(--waiting)]">{problems.waiting} waiting on you</span>]
-            .filter(Boolean).flatMap((part, i) => (i ? [' · ', part] : [part]))}
-        </span>}
-        <span className="truncate text-[12px] leading-4 tabular-nums text-text-3" title={tokens === undefined ? USAGE_MISSING_WHY : undefined}>
-          {[tokens === undefined ? USAGE_MISSING : tokensLabel(tokens), cost !== null && `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`].filter(Boolean).join(' · ')}
+        <span className="text-[15px] font-medium leading-6 text-text">Agents</span>
+        <span className="text-[13px] leading-5 tabular-nums text-text-2">
+          {[`${crew} · ran ${shortAge(sessionDuration(session, now))}`, tokens !== undefined && tokensLabel(tokens), cost !== null && `$${cost.toFixed(2)}`].filter(Boolean).join(' · ')}
         </span>
-        {notShown > 0 && <span className="text-[12px] leading-4 text-text-3">Main session includes {tokensLabel(notShown)} not shown on nodes.</span>}
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
     </div>

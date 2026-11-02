@@ -69,7 +69,7 @@ export function ChatPicker({ state, onPick, onClose }: { state: State; onPick: (
             {r.kind === 'agent' ? <Bot size={12} style={{ color: statusColor(r.status) }} aria-hidden /> : <span className="bd-chip-dot" style={{ background: statusColor(r.status) }} aria-hidden />}
             <span className="min-w-0 flex-1">
               <span className="block truncate" title={r.title}>{r.title}</span>
-              <span className="block truncate text-[11px] text-text-3" title={r.sub}>{r.sub}</span>
+              <span className="block truncate text-[12px] text-text-3" title={r.sub}>{r.sub}</span>
             </span>
           </div>
         ))}

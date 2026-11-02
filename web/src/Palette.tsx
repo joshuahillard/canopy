@@ -208,7 +208,7 @@ export function Palette({
           const statusRow = !!r.cmd?.status;
           return (
             <Fragment key={key}>
-              {heading && <li role="presentation" className="flex items-baseline px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-text-3">{group}
+              {heading && <li role="presentation" className="flex items-baseline px-3 pb-1 pt-2 text-[12px] font-medium uppercase tracking-wide text-text-3">{group}
                 {r.hit && found && <span className="ml-auto normal-case tracking-normal">{found.total} {found.total === 1 ? 'match' : 'matches'}</span>}</li>}
               <motion.li
                 id={`palette-opt-${i}`}
@@ -227,7 +227,7 @@ export function Palette({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 text-[13px] text-text-2">
                         <span className="min-w-0 truncate text-text">{r.hit.chat.title}</span>
-                        <span className="ml-auto shrink-0 text-[11.5px] tabular-nums text-text-2">{r.hit.hit.kind === 'you' ? 'You' : r.hit.hit.kind === 'agent' ? (r.hit.hit.agent_type ?? 'Agent') : 'Reply'} · {shortAge(Math.max(0, Date.now() - Date.parse(r.hit.hit.ts)))} ago</span>
+                        <span className="ml-auto shrink-0 text-[12px] tabular-nums text-text-2">{r.hit.hit.kind === 'you' ? 'You' : r.hit.hit.kind === 'agent' ? (r.hit.hit.agent_type ?? 'Agent') : 'Reply'} · {shortAge(Math.max(0, Date.now() - Date.parse(r.hit.hit.ts)))} ago</span>
                       </div>
                       <div className="line-clamp-2 break-words text-[12.5px] leading-[1.45] text-text-2"><Snippet hit={r.hit.hit} /></div>
                     </div>

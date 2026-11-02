@@ -84,17 +84,17 @@ export function FilesPanel({ open, onClose, host, sessionId, title }: { open: bo
         </label>}
         <ul aria-label="Files" className="m-0 list-none p-0">
           {shown.map((f, i) => <li key={f.path}>
-            {isScratch(f.path) && !isScratch(shown[i - 1]?.path ?? '') && <div className="px-2.5 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-text-3">Temp and scratch files</div>}
+            {isScratch(f.path) && !isScratch(shown[i - 1]?.path ?? '') && <div className="px-2.5 pb-1 pt-3 text-[12px] font-medium uppercase tracking-wide text-text-3">Temp and scratch files</div>}
             <button type="button" aria-current={f.path === pick || undefined} onClick={() => setPick(f.path)} title={f.path}
               className={`flex w-full flex-col gap-0.5 rounded-[6px] px-2.5 py-1.5 text-left hover:bg-hover ${f.path === pick ? 'bg-hover' : ''}`}>
               <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-text">
                 {f.created && <FilePlus2 size={12} aria-hidden className="shrink-0 text-[var(--done)]" />}
                 <span className="truncate">{base(f.path)}</span>
-                {f.created && <span className="shrink-0 text-[11px] text-[var(--done)]">new</span>}
-                {f.edits.some((e) => e.truncated) && <span className="shrink-0 text-[11px] text-text-2" title="Some edits were saved only in part">partial</span>}
-                {f.counted && <span className="ml-auto shrink-0 text-[11.5px] tabular-nums"><span className="text-[var(--done)]">+{f.added}</span> <span className="text-stale">-{f.removed}</span></span>}
+                {f.created && <span className="shrink-0 text-[12px] text-[var(--done)]">new</span>}
+                {f.edits.some((e) => e.truncated) && <span className="shrink-0 text-[12px] text-text-2" title="Some edits were saved only in part">partial</span>}
+                {f.counted && <span className="ml-auto shrink-0 text-[12px] tabular-nums"><span className="text-[var(--done)]">+{f.added}</span> <span className="text-stale">-{f.removed}</span></span>}
               </span>
-              <span className="truncate text-[11.5px] text-text-2">{dir(f.path)}</span>
+              <span className="truncate text-[12px] text-text-2">{dir(f.path)}</span>
             </button>
           </li>)}
           {!shown.length && <li className="px-2.5 py-2 text-[12.5px] text-text-3">No file matches.</li>}
