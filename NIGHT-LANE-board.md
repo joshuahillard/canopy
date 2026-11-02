@@ -48,3 +48,11 @@ READY 51b2f96 Kanban board in Obsidian Kanban markdown, Obsidian vault link, sav
 3. Persona complainers (4 Haiku personas) on the board and vault screens at port 8791, fix the high ones.
 4. Verify: tests, tsc, build, e2e/board.spec.mjs extended, screenshots at 1600, 1024, 768.
 5. Grok and Codex Astra review the slice diff; fix confirmed findings; READY line.
+
+### Slice B2 result (01:10)
+Shipped: three-way merge on save conflict (web/src/board/merge.ts, Board.tsx keeps a base that shares local ids; Obsidian edits and local edits both survive, clashes are skipped and counted in the notice). Obsidian Kanban #tags and @{date} due dates as chips (Overdue, Today, soon), tag chip click and a Tag menu filter the board. Escape cancels a keyboard move. Mark done and Delete buttons are named per card.
+Verified: root npm test 133 pass; web unit tests 74 pass; tsc clean; build ok; e2e/board.spec.mjs 10 pass (new: tags and tag filter, Escape cancels a move, a save after an Obsidian edit merges both). Screenshots at 1600, 1024, 768 on port 8791 with a scratch vault looked right.
+Personas (Haiku, run on the B1 build): Obsidian user 5 mixed, keyboard and screen reader 4 negative, first-time teammate 5 mixed, principal designer 6 mixed. Fixed: raw tag syntax in titles, Escape not cancelling a grabbed card, duplicate Delete card and Mark done names.
+Reviews: Grok 4.7 4 findings, Codex Astra 4 findings (both found the merge base id mismatch, high). All fixed except Grok's duplicate list titles plus an Obsidian rename pairing the wrong list (medium, open).
+Open items for the next session: (1) 72 Tab stops before the board; the app needs a skip link in the shell (lead's file). (2) Columns past the right edge have no scroll cue at 1600 and 768. (3) Duplicate list title pairing in merge.ts. (4) Light theme not checked, app has none yet. (5) Persona complainers not yet rerun on the B2 build or on Settings vault and chat header in depth.
+READY d7b0257 Board merges Obsidian edits on save conflict, tags and due dates with tag filter, Escape cancels moves, per-card button names, e2e/board.spec.mjs 10 tests
