@@ -83,3 +83,12 @@ test('result phrases drop markdown marks', async () => {
   const { shortResult } = await import('./lanes.ts');
   assert.equal(shortResult('**Verified gaps:** I found `npx tsc` [docs](http://x). More.'), 'Verified gaps: I found npx tsc docs');
 });
+
+test('quiet workers are not pinned as running; a running child keeps its indent under a running dispatcher', () => {
+  const later = Date.parse(T(59)) + 3 * 60_000;
+  const busy = { trail: [{ ts: new Date(later - 1000).toISOString(), kind: 'tool', tool_name: 'Read', text: 'a.ts' }] };
+  const s = session([worker('q', { trail: [] }), worker('p', busy), worker('c', { ...busy, parent: 'p', started: T(20) })]);
+  const { now: pinned, rest } = laneSections(buildTree(s, { now: later }));
+  assert.deepEqual(pinned.map(l => [l.branch.id, l.indent]), [['p', 0], ['c', 1]]);
+  assert.deepEqual(rest.map(l => l.branch.id), ['q']);
+});
