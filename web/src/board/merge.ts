@@ -187,10 +187,13 @@ export function keepIds(local: BoardJson, next: BoardJson): BoardJson {
   const localLists = byId(local.lists);
   const texts = (l: BoardList) => l.cards.map((c) => c.text);
   const shared = (a: BoardList, b: BoardList) => texts(a).length - minus(texts(a), texts(b)).length;
+  // Ties on shared cards go to the local list nearest the new list's place.
+  const dist = (l: BoardList, n: BoardList) => Math.abs(local.lists.indexOf(l) - next.lists.indexOf(n));
+  const best = (n: BoardList, ls: BoardList[]) => ls.map((l) => [shared(l, n), l] as const).sort((x, y) => y[0] - x[0] || dist(x[1], n) - dist(y[1], n));
   const listIds = claim(local.lists, next.lists, [
     (n, free) => { const l = localLists.get(n.id); return l && free.has(l) && l.title === n.title ? l : undefined; },
-    (n, free) => [...free].filter((l) => l.title === n.title).sort((x, y) => shared(y, n) - shared(x, n))[0],
-    (n, free) => [...free].map((l) => [shared(l, n), l] as const).filter(([k]) => k > 0).sort((x, y) => y[0] - x[0])[0]?.[1],
+    (n, free) => best(n, [...free].filter((l) => l.title === n.title))[0]?.[1],
+    (n, free) => best(n, [...free]).filter(([k]) => k > 0)[0]?.[1],
   ]);
   const localCards = local.lists.flatMap((l) => l.cards);
   const cardsById = byId(localCards);

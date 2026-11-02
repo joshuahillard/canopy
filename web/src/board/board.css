@@ -243,7 +243,7 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 }
 
 /* Board header: the title keeps one line; actions drop below it when the row is too narrow. */
-.bd-page .nk-page-header-row { flex-wrap: wrap; row-gap: 12px; }
+.bd-page .nk-page-header-row { flex-wrap: wrap; row-gap: 12px; padding-inline: 0; }
 .bd-page .nk-page-header-row > :first-child { flex: 0 0 auto; }
 
 /* Open card marker: the card whose drawer is open */

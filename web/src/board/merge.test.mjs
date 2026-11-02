@@ -387,3 +387,11 @@ test('keepIds: two lists with the same title keep their own ids by shared cards 
   assert.equal(out.lists[1].id, local.lists[0].id);
   assert.equal(find(out, 'gamma').id, find(local, 'gamma').id);
 });
+
+test('keepIds: a renamed list that ties two local lists on shared cards keeps the id of the list at its own place', () => {
+  const local = board([list('P', ['a']), list('Q', ['b'])]);
+  const server = board([list('New', ['z']), list('Merged', ['a', 'b'])]);
+  const out = keepIds(local, server);
+  assert.equal(out.lists[1].id, local.lists[1].id);
+  assert.notEqual(out.lists[0].id, local.lists[0].id);
+});
