@@ -25,6 +25,7 @@ export const PRESETS: Record<string, () => DashboardItem[]> = {
     ['recent'], ['today'],
     ['agentOutcomes'], ['folders'],
     ['hours'], ['agentTime', 2],
+    ['tools'], ['cache'],
     ['repoGraphs'],
     ['stats'],
   ]),
@@ -34,6 +35,7 @@ export const PRESETS: Record<string, () => DashboardItem[]> = {
     ['month'], ['topChats', 2, 'days30'],
     ['costByDay', 3, 'days90'],
     ['models', 2, 'days90'], ['folders', 2, 'days90'],
+    ['cache', 2, 'days90'], ['tools', 2, 'days90'],
     ['hours', 3, 'days90'],
   ]),
   Live: () => preset([
@@ -45,6 +47,7 @@ export const PRESETS: Record<string, () => DashboardItem[]> = {
     ['repoGraphs'],
     ['agentOutcomes', 2, 'days90'], ['folders', 2, 'days90'],
     ['agentTime', 2, 'days30'], ['models', 2, 'days30'],
+    ['tools', 2, 'days30'],
   ]),
 };
 export const DEFAULT_PRESET = 'Overview';

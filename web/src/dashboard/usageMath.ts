@@ -159,3 +159,33 @@ export function monthToDate(days: UsageDay[], now: number) {
   const lastMonth = days.filter(x => x.day.startsWith(lastPrefix)).reduce((s, x) => s + cost(x), 0);
   return { spent, projected, dailyAverage, lastMonth, daysElapsed, daysInMonth, series };
 }
+
+export function toolRows(days: UsageDay[], limit = 10) {
+  const by = new Map<string, { name: string; calls: number; errors: number }>();
+  for (const d of days) for (const [name, x] of Object.entries(d.tools ?? {})) {
+    const r = by.get(name) ?? { name, calls: 0, errors: 0 };
+    r.calls += x.calls; r.errors += x.errors;
+    by.set(name, r);
+  }
+  return [...by.values()].sort((a, b) => b.calls - a.calls).slice(0, limit);
+}
+
+export function cacheTotals(days: UsageDay[]) {
+  let reads = 0, saved = 0, cost = 0;
+  const series: number[] = [];
+  for (const d of days) {
+    let daySaved = 0;
+    for (const x of Object.values(d.cache ?? {})) { reads += x.reads; daySaved += x.saved; }
+    for (const x of Object.values(d.byModel)) cost += x.cost;
+    saved += daySaved;
+    series.push(daySaved);
+  }
+  return { reads, saved, cost, series };
+}
+
+/** Daily usage as CSV: one row per day and model. */
+export function usageCsv(days: UsageDay[]): string {
+  const rows = ['day,model,tokens,cost_usd,messages'];
+  for (const d of days) for (const [m, x] of Object.entries(d.byModel)) rows.push(`${d.day},${m},${x.tokens},${x.cost.toFixed(4)},${x.msgs}`);
+  return rows.join('\n') + '\n';
+}

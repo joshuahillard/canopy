@@ -119,6 +119,7 @@ export const dashCss = `
 .dg-day-open:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
 @container (max-width: 640px) { .dg-day-cols { grid-template-columns: minmax(0, 1fr); } }
 .dm-month-stats { margin-top: 12px; padding: 0; }
+.hm-dash-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
 .dg-summary { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .dg-summary b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-scanning { color: var(--text-3); }

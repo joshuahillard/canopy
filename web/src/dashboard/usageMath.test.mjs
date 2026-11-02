@@ -67,3 +67,14 @@ test('hour cells, top sessions and month to date', async () => {
   assert.equal(mtd.projected, 3 + (2 / 30) * 28);
   assert.equal(mtd.lastMonth, 0);
 });
+
+test('tool rows, cache totals and CSV', async () => {
+  const { toolRows, cacheTotals, usageCsv } = await import('./usageMath.ts');
+  const ds = [
+    day('2026-11-01', { m: { tokens: 1, cost: 2, msgs: 1 } }, { tools: { Bash: { calls: 3, errors: 1 } }, cache: { m: { reads: 100, saved: 0.5 } } }),
+    day('2026-11-02', { m: { tokens: 1, cost: 1, msgs: 1 } }, { tools: { Bash: { calls: 1, errors: 0 }, Read: { calls: 9, errors: 0 } } }),
+  ];
+  assert.deepEqual(toolRows(ds), [{ name: 'Read', calls: 9, errors: 0 }, { name: 'Bash', calls: 4, errors: 1 }]);
+  assert.deepEqual(cacheTotals(ds), { reads: 100, saved: 0.5, cost: 3, series: [0.5, 0] });
+  assert.equal(usageCsv(ds), 'day,model,tokens,cost_usd,messages\n2026-11-01,m,1,2.0000,1\n2026-11-02,m,1,1.0000,1\n');
+});
