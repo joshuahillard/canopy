@@ -37,6 +37,7 @@ import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthR
 import { hostNames, useMachines } from './machines';
 import { HealthPage, SetupScreen } from './setup/Setup';
 import { StatusBar } from './statusbar/StatusBar';
+import { UpdateBubbles } from './updates/UpdateBubbles';
 import { TerminalHost } from './terminal/TerminalHost';
 import { useOldChats } from './qol/oldChats'; // qol lane
 import TitleBar, { inDesktopApp } from './TitleBar';
@@ -642,6 +643,7 @@ function App() {
     </div>
     </TerminalHost>
     <StatusBar session={session} state={state} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
+    <UpdateBubbles />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, Fo
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
+import { trayStep } from './workingTray';
 import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
@@ -438,7 +439,9 @@ export function Sidebar(p: {
   };
   // Chats with any working agent, parent or subagent, in the last 30 minutes: the same rule Home uses for "N agents in M chats".
   const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
-  const working = rows.filter((r) => workingKeys.has(r.key));
+  // A chat stays in the working tray until its turn ends (its own status), not only while recent activity counts it.
+  const working = rows.filter((r) => workingKeys.has(r.key) || r.status === 'working');
+  const sessionsByKey = useMemo(() => new Map(Object.values(p.state.sessions).map((s) => [s.key, s])), [p.state]);
   const waiting = rows.filter((r) => r.status === 'waiting');
   // Machine entries come from the config; a stored entry for the same host keeps its custom name.
   const machineProjects = ready ? hostNames().map((h) => projects.find((x) => x.host === h) ?? { id: h, name: hostLabel(h), host: h }) : [];
@@ -982,27 +985,28 @@ export function Sidebar(p: {
         <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
           onArchive={(keys) => { for (const r of all) if (keys.includes(r.key)) setArchived(r, true); }} />
         <AttentionBubble chats={rows.filter((r) => r.status === 'waiting')} onOpen={p.onOpen} now={p.now} hasWork={working.length > 0}>
-<div role="group" aria-label="Chats working">
+<div role="group" aria-label="Chats working" className="aw-working-tray">
               <div className="flex items-center gap-2 px-2 py-1 text-[12px] text-text-2">
                 <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
                 <span className="tabular-nums">{working.length} chat{working.length === 1 ? '' : 's'} working</span>
               </div>
-              {working.slice(0, 4).map((r) => {
-                const step = r.tool ? r.tool.summary || r.tool.name : '';
+              {working.map((r) => {
+                const step = trayStep(r.tool, sessionsByKey.get(r.key));
                 return (
                 <button
                   key={r.key}
                   type="button"
-                  title={step ? `${r.title}\n${step}` : r.title}
+                  title={step ? `${r.title}
+${step}` : r.title}
                   onClick={() => p.onOpen(r.key)}
                   className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
                 >
-                  <span className="flex items-start gap-1.5 text-[12.5px] font-medium leading-4 text-text">
-                    {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
-                    <span className="line-clamp-2 min-w-0 flex-1 break-words"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span>
-                    <CanopyMark size={12} blooming className="mt-0.5 shrink-0" />
+                  {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
+                  <span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span>
+                  <span className="flex items-start gap-1.5 text-[12px] leading-4 text-text-2">
+                    <CanopyMark size={14} blooming className="shrink-0" />
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words">{step ? breakable(wordCut(step, 44)) : 'Thinking'}</span>
                   </span>
-                  {step && <span className="line-clamp-2 break-words font-mono text-[12px] leading-4 text-text-3">{breakable(wordCut(step, 44))}</span>}
                   <span className="flex items-center gap-1.5 text-[12px] text-text-3">
                     <span className="size-1.5 rounded-full" style={{ background: hostColor(r.host) }} aria-hidden />
                     {hostLabel(r.host)}
