@@ -5,9 +5,9 @@ import type { HomeBucket } from './Charts';
 // recharts loads in its own chunk so the dashboard paints before the charts arrive.
 const HostActivityChart = lazy(() => import('./Charts').then((m) => ({ default: m.HostActivityChart })));
 import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
-import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS, isWorking } from './numbers';
+import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
-import { mergeLive } from './Sidebar';
+import { mergeLive, workingChats as busyChats } from './Sidebar';
 import { useLiveSessions, useTitles } from './useSession';
 import { AddWidgetTray } from './dashboard/AddWidgetTray';
 import { DashboardWidget } from './dashboard/DashboardWidget';
@@ -96,18 +96,30 @@ const storedKeys = (key: string): Set<string> => {
   } catch { return new Set(); }
 };
 
-/** "10 agents working in 4 chats on MAIN-PC. Nothing is waiting on you." */
+/** "10 agents in 4 chats on MAIN-PC. Nothing is waiting on you." Agents are parents plus subagents; chats are the distinct chats they belong to, the same count the sidebar shows. */
 function situation(m: Metrics | null, hosts: string[], working: number, chats: number): string {
   if (!m) return 'Waiting for the first metrics.';
   const n = working;
   // Non-breaking hyphens keep a host name such as MAIN-PC on one line.
   const where = hostList(hosts).replace(/-/g, '‑');
-  const inChats = chats > 0 ? ` in ${chats} chat${chats === 1 ? '' : 's'}` : '';
-  const first = n === 0 ? 'No agents working.' : `${n} agent${n === 1 ? '' : 's'} working${inChats}${where ? ` on ${where}` : ''}.`;
+  const inChats = ` in ${chats} chat${chats === 1 ? '' : 's'}`;
+  const first = n === 0 ? 'No agents working.' : `${n} agent${n === 1 ? '' : 's'}${inChats}${where ? ` on ${where}` : ''}.`;
   const w = m.waitingOnYou;
   const second = w === 0 ? 'Nothing is waiting on you.' : `${w} chat${w === 1 ? ' is' : 's are'} waiting on you.`;
   return `${first} ${second}`;
 }
+
+/* Sentiment panel 3: the Edit dashboard border reads at 3:1 (--border-strong), and narrow layouts let tile text wrap instead of clipping. */
+const homeFixCss = `
+.hm-dash-actions button.hm-dash-edit { border-color: var(--border-strong); }
+.hm-dash-actions button.hm-dash-edit:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+@container (max-width: 975px) {
+  .hm-tile { min-height: 0; }
+  .hm-tile .hm-context, .hm-tile .hm-num { white-space: normal; overflow: visible; text-overflow: clip; }
+  .dg-summary { flex-wrap: wrap; row-gap: 4px; }
+  .dg-summary > span { white-space: normal; }
+}
+`;
 
 const MetricNumber = memo(function MetricNumber({ value, color }: { value: string; color?: string }) {
   return <div className="hm-num" style={{ color }}>{value}</div>;
@@ -160,7 +172,6 @@ export function Home(props: HomeProps) {
   const titles = useTitles();
 
   const activity = useMemo(() => dashboardActivity(state, lives, now), [state, lives, now]);
-  const working = m?.agentsWorking ?? null;
   const waiting = m?.waitingOnYou ?? null;
   const cost = m?.costToday ?? null;
   const done = m?.chatsFinished ?? null;
@@ -184,12 +195,15 @@ export function Home(props: HomeProps) {
     const statuses = new Map(activity.chats.map(chat => [chat.key, chat.status]));
     return merged.map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));
   }, [merged, activity]);
-  // Distinct chats with any working agent, parent or subagent, so it matches the agent count. Archived and deleted chats do not count.
-  const workingChats = useMemo(() => {
+  // Working agents (parent or subagent, active in the last 30 minutes) and the distinct chats they belong to, counted from the same
+  // chat set the sidebar lists. Archived and deleted chats do not count.
+  const workingNow = useMemo(() => {
     const hidden = new Set([...storedKeys('canopy.archived'), ...storedKeys('canopy.deleted'), ...merged.filter(r => r.archived).map(r => r.key)]);
-    return activity.chats.filter(c => !hidden.has(c.key)
-      && [{ status: c.status, last_seen: new Date(c.last).toISOString() }, ...c.subagents].some(w => isWorking(w, now))).length;
+    const busy = busyChats(merged.filter(r => !hidden.has(r.key)), activity.chats, now);
+    return { agents: busy.reduce((n, c) => n + c.agents, 0), chats: busy.length };
   }, [activity, merged, now]);
+  const workingChats = workingNow.chats;
+  const working = m ? workingNow.agents : null;
   const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, dash.items.find((i) => i.id === 'recent')?.tall ? 10 : 5);
   // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
   const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
@@ -253,7 +267,7 @@ export function Home(props: HomeProps) {
       case 'agentsWorking': {
         const where = hostList(workingHosts);
         return wrap(
-          <Tile value={int(working)} label="Working now" title="Chats with an agent that did something in the last 30 minutes, on any PC." ariaValue={working != null ? String(Math.round(working)) : 'no data'}
+          <Tile value={int(working)} label="Agents working" title={`Agents, parent or subagent, that did something in the last 30 minutes, on any PC. In ${workingChats} chat${workingChats === 1 ? '' : 's'}.`} ariaValue={working != null ? String(Math.round(working)) : 'no data'}
             context={statusText ?? (working && where ? `${where}, ${agentTrend.toLowerCase()}` : agentTrend)} />,
         );
       }
@@ -387,13 +401,13 @@ export function Home(props: HomeProps) {
     <div className="hm-dash-actions">
       {rangePicker}
       {picker}
-      <button type="button" onClick={() => dash.setEditing(true)}>Edit dashboard</button>
+      <button type="button" className="hm-dash-edit" onClick={() => dash.setEditing(true)}>Edit dashboard</button>
     </div>
   );
 
   return (
     <div className="h-full overflow-y-auto">
-      <style>{homeCss + dashCss + moreCss + toolCss + skeletonCss}</style>
+      <style>{homeCss + dashCss + moreCss + toolCss + skeletonCss + homeFixCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{dash.announce}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0, workingChats)} subtitle={date} actions={headerActions} />

@@ -2,6 +2,7 @@ import { PanelRightClose } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Session } from './shared';
 import { CanopyTree } from './canopy/CanopyTree';
+import { buildTree } from './canopy/treeModel';
 import { countTokens, shortAge, tokensLabel } from './canopy/live';
 import { USAGE_MISSING, USAGE_MISSING_WHY } from './canopy/treeArtLayout';
 import { IconButton } from './ui';
@@ -11,10 +12,13 @@ import { completeTrail } from './trailText';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
 
-/** Agents still working in a chat: the main session plus every worker with status working and no end, the same source the tree draws. */
-export function workingAgents(session: Session | null): number {
+/** Agents working in a chat, counted from the tree exactly as its Follow line reads them as running. */
+export function workingAgents(session: Session | null, now = Date.now()): number {
   if (!session) return 0;
-  return (session.status === 'working' ? 1 : 0) + Object.values(session.subagents).filter(w => w.status === 'working' && !w.ended).length;
+  const { trunk, branches } = buildTree(session, { now });
+  const chatActive = trunk.status !== 'done';
+  return (trunk.status === 'running' || trunk.status === 'waiting' ? 1 : 0)
+    + branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet')).length;
 }
 
 export function FlowPanel({ session, onClose }: { session: Session; onClose: () => void }) {
@@ -34,7 +38,7 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
     return () => clearInterval(timer);
   }, [visible]);
   const workers = Object.values(session.subagents);
-  const active = workingAgents(session);
+  const active = workingAgents(session, now);
   const title = useTitles()[session.key] ?? managed?.title ?? cleanTitle(session.ask || session.project || 'Chat');
   const { tokens, cost, estimated } = chatTotals(session, transcript.items.filter(item => item.kind === 'result'));
   const notShown = Math.max(0, (tokens ?? 0) - countTokens(session) - workers.reduce((sum, worker) => sum + countTokens(worker), 0));

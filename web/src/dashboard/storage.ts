@@ -113,7 +113,7 @@ export function loadSaved(): SavedLayouts {
     // A saved layout whose name a newer preset now uses (for example "Everything") keeps its items under "<name> (mine)".
     for (const [name, items] of Object.entries(raw?.saved ?? {})) {
       let key = name;
-      for (let i = 2; PRESETS[key] || saved[key]; i++) key = i === 2 ? `${name} (mine)` : `${name} (mine ${i})`;
+      for (let i = 1; PRESETS[key] || saved[key] || raw?.saved?.[key] && key !== name; i++) key = i === 1 ? `${name} (mine)` : `${name} (mine ${i})`;
       if (key !== name) renamed[name] = key;
       saved[key] = normalize(items);
     }

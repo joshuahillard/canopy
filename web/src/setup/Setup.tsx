@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Check, Copy, Plus, RefreshCw, X } from 'lucide-react';
 import { Button, IconButton, PageHeader, Panel } from '../ui';
 import { CanopyMark } from '../CanopyMark';
@@ -284,6 +284,13 @@ export function HealthPage() {
   );
 }
 
+const PATH_STYLE = { overflowWrap: 'normal', wordBreak: 'keep-all' } as const;
+/** A path wraps only after a separator (a <wbr> after each slash), never mid-word. */
+function breakablePath(path: string): ReactNode {
+  const parts = path.split(/(?<=[\\/])/);
+  return parts.map((part, i) => <Fragment key={i}>{part}{i < parts.length - 1 && <wbr />}</Fragment>);
+}
+
 function HealthBody({ h, now, stale, adding, addErr, onAdd }: { h: Health; now: number; stale: string; adding: string | null; addErr: string; onAdd: (name: string) => void }) {
   return (
     <>
@@ -293,8 +300,8 @@ function HealthBody({ h, now, stale, adding, addErr, onAdd }: { h: Health; now: 
           <dl className="hl-dl">
             <dt>Uptime</dt><dd>{uptime(h.server.uptime)}</dd>
             <dt>Port</dt><dd>{h.server.port}</dd>
-            <dt>Data folder</dt><dd>{h.server.dataDir}</dd>
-            <dt>Config</dt><dd>{h.server.configPath}</dd>
+            <dt>Data folder</dt><dd className="hl-path" style={PATH_STYLE} title={h.server.dataDir}>{breakablePath(h.server.dataDir)}</dd>
+            <dt>Config</dt><dd className="hl-path" style={PATH_STYLE} title={h.server.configPath}>{breakablePath(h.server.configPath)}</dd>
           </dl>
         </Panel>
         <Panel title="Hooks"><HooksStatus hooks={h.hooks} /></Panel>

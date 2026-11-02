@@ -36,6 +36,7 @@ const ACCENTS = [
 ];
 /* Settings saved before the fills were darkened for white text keep their swatch. */
 const ACCENT_ALIASES: Record<string, string> = { '#1d8a8a': '#167676', '#2c8a55': '#24764a', '#b57a1a': '#9a6410', '#c0405a': '#b83a53' };
+const THEME_HINTS: Record<Theme, string> = { system: 'System follows your OS.', light: 'Light stays light, whatever your OS uses.', dark: 'Dark stays dark, whatever your OS uses.' };
 const THEMES: { value: Theme; label: string }[] = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
@@ -134,7 +135,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
   const set = (p: Partial<AppSettings>) => { onChange(p); applyAppearance({ ...settings, ...p }); };
   return (
     <>
-      <Row label="Theme" hint="System follows your OS."><Segmented label="Theme" value={settings.theme ?? 'system'} options={THEMES} onChange={(theme) => set({ theme })} /></Row>
+      <Row label="Theme" hint={THEME_HINTS[settings.theme ?? 'system']}><Segmented label="Theme" value={settings.theme ?? 'system'} options={THEMES} onChange={(theme) => set({ theme })} /></Row>
       <Field label="Accent color">
         <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
           {ACCENTS.map((a) => (
