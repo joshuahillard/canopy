@@ -19,7 +19,7 @@ export interface AppSettings {
 }
 
 export const SETTINGS_KEY = 'agentwatch.settings';
-export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true, bindings: {}, sessions: { model: 'claude-opus-5-5', permissionMode: 'bypassPermissions', cwd: '' } };
+export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true, bindings: {}, sessions: { model: 'claude-opus-5-5', permissionMode: 'acceptEdits', cwd: '' } };
 
 const ACCENTS = [
   { name: 'Blue', fill: '#215ed7', text: '#6d91e6' },

@@ -64,7 +64,7 @@ export function NewChatPage({ initialCwd, initialHost = 'MAIN-PC', onStarted, on
   const [host, setHost] = useState<NewChatHost>(initialHost);
   const [cwd, setCwd] = useState(() => initialCwd ?? (defaults.cwd || load('aw.newSession.cwd')));
   const [model, setModel] = useState(() => [defaults.model, load('aw.newSession.model')].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
-  const [mode, setMode] = useState<PermissionMode>(() => ([defaults.permissionMode, load('aw.newSession.mode')].find(m => PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'default');
+  const [mode, setMode] = useState<PermissionMode>(() => ([defaults.permissionMode, load('aw.newSession.mode')].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const starting = useRef(false);
