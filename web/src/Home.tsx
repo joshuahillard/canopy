@@ -1,7 +1,9 @@
-import { memo, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
-import { HostActivityChart, type HomeBucket } from './Charts';
+import type { HomeBucket } from './Charts';
+// recharts loads in its own chunk so the dashboard paints before the charts arrive.
+const HostActivityChart = lazy(() => import('./Charts').then((m) => ({ default: m.HostActivityChart })));
 import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
 import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS, isWorking } from './numbers';
 import { homeCss } from './components/homeStyles';
@@ -306,7 +308,7 @@ export function Home(props: HomeProps) {
               {hosts.map((host, i) => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${i ? 'dashed' : 'solid'} ${hostColor(host)}` }} />{host} ({i ? 'dashed' : 'solid'}){statusText || data.some(b => b[host] > 0) ? '' : ': No activity'}</span>)}
             </span>
           }>
-            {data.length ? <ActivityChart data={data} hosts={hosts} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
+            {data.length ? <Suspense fallback={<div style={{ height: 160 }} />}><ActivityChart data={data} hosts={hosts} /></Suspense> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
           </Section>,
         );
       case 'recent':
