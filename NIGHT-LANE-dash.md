@@ -118,3 +118,6 @@ READY 7c29276 Commits per repo as weekly strips per repo under the combined cale
 READY 3a63cf8 Codex slice 12 fixes: preset name collisions kept as (mine), collapse closes the day list, weekly strip summary for screen readers
 
 READY fbc3fcd Grok slice 12 fixes (2 low): collision names, weekly strips stop at today
+
+Final persona sweep (03:45): no console or page errors across every layout, range, Tall toggle and repo strip, dark and light, 1440 and 768; one 6 px overflow in top chats, fixed.
+READY dae0b5c Top chats overflow fix
