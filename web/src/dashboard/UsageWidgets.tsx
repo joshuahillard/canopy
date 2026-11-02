@@ -208,13 +208,17 @@ function RepoDay({ day, repos, onClose }: { day: string; repos: RepoGraph[]; onC
 /** One row of 53 weekly squares, newest on the right: a compact year for one repo. */
 function WeekStrip({ days, now, label }: { days: Record<string, number>; now: number; label: string }) {
   const weeks = useMemo(() => {
+    const today = dayKey(now);
     const d = new Date(now);
     const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay() + 6);
     const out: { start: string; n: number }[] = [];
     for (let w = 52; w >= 0; w--) {
       let n = 0;
       const first = new Date(end.getFullYear(), end.getMonth(), end.getDate() - w * 7 - 6);
-      for (let i = 0; i < 7; i++) n += days[dayKey(new Date(first.getFullYear(), first.getMonth(), first.getDate() + i).getTime())] ?? 0;
+      for (let i = 0; i < 7; i++) {
+        const key = dayKey(new Date(first.getFullYear(), first.getMonth(), first.getDate() + i).getTime());
+        if (key <= today) n += days[key] ?? 0; // the daily calendar stops at today, so the strip does too
+      }
       out.push({ start: dayKey(first.getTime()), n });
     }
     return out;
