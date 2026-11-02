@@ -43,6 +43,7 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
     if (e.key === 'Escape') { stop(); setOpen(false); btn.current?.focus(); }
     else if (e.key === 'ArrowDown') { stop(); setActive((a) => (a + 1) % entries.length); }
     else if (e.key === 'ArrowUp') { stop(); setActive((a) => (a - 1 + entries.length) % entries.length); }
+    else if (e.key === 'Home' || e.key === 'End') { stop(); setActive(e.key === 'Home' ? 0 : entries.length - 1); }
     else if (e.key === 'Enter' || e.key === ' ') { stop(); choose(active); }
     else if (e.key === 'Tab') setOpen(false);
   };

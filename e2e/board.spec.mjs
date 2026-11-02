@@ -110,6 +110,7 @@ test('Escape cancels a keyboard move and leaves the file alone', async ({ page }
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem').filter({ hasText: 'Tagged card' })).toHaveCount(1);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Tagged card' })).toBeFocused();
   await page.waitForTimeout(800);
   expect(fileText()).toBe(before);
 });
@@ -276,6 +277,19 @@ test('palette finds a board card and choosing it opens the card drawer', async (
   await hit.click();
   await expect(page).toHaveURL(/view=board/);
   await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Tagged card' })).toBeFocused();
+});
+
+test('palette shows a Kanban board note by its lists and opens it in Canopy', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('e2e board');
+  const hit = page.getByRole('option', { name: /E2E Board/ });
+  await expect(hit).toContainText('Kanban board: Backlog, Done');
+  await hit.click();
+  await expect(page).toHaveURL(/view=board&board=Canopy%2FBoards%2FE2E%20Board\.md/);
+  await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeFocused();
 });
 
 test('a card hit still opens the right card after Obsidian adds a card above it', async ({ page }) => {
@@ -414,4 +428,70 @@ test('settings Detected vaults links a vault with a visible Link action', async 
   await expect(page.getByRole('status').filter({ hasText: 'Linked to vault' })).toBeVisible();
   await expect(row).toContainText('Linked');
   await expect(row).toHaveAttribute('aria-current', 'true');
+});
+
+test('the card menu moves a card by keyboard and focus follows the card; End reaches Archive', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = () => page.getByRole('listitem').filter({ hasText: 'Tagged card' });
+  await page.getByRole('button', { name: 'Card actions for Tagged card' }).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  await expect(page.getByRole('menu').getByRole('menuitem').last()).toHaveText('Archive');
+  const last = await page.getByRole('menu').getByRole('menuitem').last().getAttribute('id');
+  await expect(page.getByRole('menu')).toHaveAttribute('aria-activedescendant', last);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('list', { name: 'Done' }).getByRole('listitem').filter({ hasText: 'Tagged card' })).toHaveCount(1);
+  await expect(card()).toBeFocused();
+  await expect.poll(fileText).toMatch(/## Done[\s\S]*- \[[ x]\] Tagged card/);
+});
+
+test('Notes and Cards stay in the palette when many chats match', async ({ page }) => {
+  for (let i = 0; i < 55; i++) {
+    await fetch(`${base}/hooks/UserPromptSubmit`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': KEY_HOST },
+      body: JSON.stringify({ session_id: `e2e-many-${i}`, cwd: 'C:/work/demo', prompt: `Release plan draft ${i}` }),
+    });
+  }
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('release plan');
+  await expect(page.getByRole('option', { name: /Team Notes/ })).toBeAttached();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(50);
+});
+
+test('the palette highlight stays on a note when message hits arrive above it', async ({ page }) => {
+  const hit = { ts: '2026-11-02T00:00:00.000Z', kind: 'you', snippet: 'Plan the team release', match: [0, 4] };
+  const chat = { key: KEY, host: KEY_HOST, session_id: SID, cwd: 'C:/work/demo', title: 'Plan the team release', last: hit.ts, count: 1, hits: [hit] };
+  await page.route('**/api/search?**', async (route) => {
+    await new Promise((r) => setTimeout(r, 4000));
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ q: 'team release', chats: [chat], total: 1 }) });
+  });
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('team release');
+  const note = page.getByRole('option', { name: /^Team Notes Release/ });
+  await expect(note).toBeAttached();
+  await note.hover();
+  await expect(note).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('listbox').getByText(/^In messages/)).toBeVisible();
+  await expect(note).toHaveAttribute('aria-selected', 'true');
+});
+
+test('a three-list board fits at 1600 px with Add list in full and no scroll cue', async ({ page }) => {
+  const wide = 'Canopy/Boards/Wide Board.md';
+  const lists = ['Next', 'In progress', 'Done'].flatMap((t) => [`## ${t}`, '', `- [ ] ${t} card`, '', '']);
+  fs.writeFileSync(path.join(dir, 'vault', wide), ['---', 'kanban-plugin: basic', '---', '', ...lists].join('\n'));
+  try {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(wide)}`);
+    await expect(page.getByRole('list', { name: 'Done' })).toBeVisible();
+    const [add, cols] = await Promise.all([page.locator('.bd-col-new').boundingBox(), page.locator('.bd-columns').boundingBox()]);
+    expect(add.x + add.width).toBeLessThanOrEqual(cols.x + cols.width);
+    await expect(page.getByRole('button', { name: 'Scroll lists right' })).toHaveCount(0);
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await expect(page.getByRole('button', { name: 'Scroll lists right' })).toBeVisible();
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', wide));
+  }
 });
