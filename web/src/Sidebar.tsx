@@ -91,12 +91,13 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
   return [...rows.values()].sort((a, b) => b.last - a.last);
 }
 
-/** Cuts a working-tray line at the last space or path separator before `max`, so no word is split; the line clamp is only a backstop. */
+/** Cuts a working-tray line at the last space or path separator at or before `max`; a word is split only when the head has no break.
+ * The line clamp is only a backstop. */
 function wordCut(text: string, max: number): string {
   if (text.length <= max) return text;
   const head = text.slice(0, max + 1);
   const at = Math.max(head.lastIndexOf(' '), head.lastIndexOf('\\'), head.lastIndexOf('/'));
-  return `${text.slice(0, at > max / 2 ? at : max).trimEnd()}…`;
+  return `${text.slice(0, at > 0 ? at : max).trimEnd()}…`;
 }
 
 /** A path wraps after a separator, never inside a folder name. */

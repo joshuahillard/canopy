@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../ui';
 import { Field, Hint, Row, call } from '../settings/ui';
-import { samePath as same, saveVault, useKnownVaults, useVault, vaultState } from './store.ts';
+import { loadKnown, samePath as same, saveVault, useKnownVaults, useVault, vaultState } from './store.ts';
 import type { VaultConfig } from './store.ts';
 
 interface BoardRow { path: string; title: string }
@@ -50,7 +50,12 @@ export function VaultSection() {
 
       <Field label="Detected vaults">
         {known === null && <Hint>Looking for vaults...</Hint>}
-        {known === 'error' && <Hint>Could not look for Obsidian vaults on this PC. Enter a path below.</Hint>}
+        {known === 'error' && (
+          <div className="flex items-center gap-2" role="alert">
+            <Hint>Could not look for Obsidian vaults on this PC. Enter a path below.</Hint>
+            <Button onClick={() => void loadKnown()}>Look again</Button>
+          </div>
+        )}
         {Array.isArray(known) && known.length === 0 && <Hint>Obsidian has no vaults on this PC. Enter a path below.</Hint>}
         {Array.isArray(known) && known.length > 0 && (
           <ul className="vt-list" aria-label="Detected vaults">

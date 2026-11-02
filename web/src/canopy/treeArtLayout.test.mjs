@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree } from './treeModel.ts';
-import { layoutTree, wrapText, fitLine, overlaps, MIN_GAP, CROSS_GAP, alongPath, taperedOutline, metaText, USAGE_MISSING, NAME_LH, META_LH, LABEL_PAD } from './treeArtLayout.ts';
+import { ancestorsOf, focusFallback, layoutTree, wrapText, fitLine, overlaps, MIN_GAP, CROSS_GAP, alongPath, taperedOutline, metaText, USAGE_MISSING, NAME_LH, META_LH, LABEL_PAD } from './treeArtLayout.ts';
 
 const T = s => new Date(Date.UTC(2026, 10, 1, 0, 0, 0) + s * 1000).toISOString();
 const tok = n => ({ input: n, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
@@ -196,4 +196,26 @@ test('empty session lays out a trunk alone', () => {
   const layout = layoutTree(buildTree(session([]), { at }), { width: 320, viewHeight: 500, measure });
   assert.equal(layout.branches.length, 0);
   assert.ok(layout.height >= 420);
+});
+
+test('order is a preorder: every parent comes before its crew and a subtree stays together', () => {
+  const tree = buildTree(session([
+    worker('a', { started: T(10) }), worker('b', { started: T(20) }),
+    worker('a1', { parent: 'a', started: T(30) }), worker('a1x', { parent: 'a1', started: T(35) }), worker('b1', { parent: 'b', started: T(40) }),
+  ]), { at });
+  const { order, byId } = layoutTree(tree, { width: 400, viewHeight: 600, measure });
+  assert.deepEqual(order, ['H:s', 'a', 'a1', 'a1x', 'b', 'b1']);
+  assert.deepEqual(new Set(order.slice(1)), new Set(byId.keys()), 'every drawn branch is a treeitem exactly once');
+});
+
+test('focus falls back to the nearest ancestor still drawn, else the trunk', () => {
+  const tree = buildTree(session([
+    worker('a', { started: T(10) }), worker('a1', { parent: 'a', started: T(30) }), worker('a1x', { parent: 'a1', started: T(35) }),
+  ]), { at });
+  const path = ancestorsOf(tree, 'a1x');
+  assert.deepEqual(path, ['a1', 'a', 'H:s']);
+  assert.equal(focusFallback(path, new Map([['a', 1], ['a1', 1]]), 'H:s'), 'a1');
+  assert.equal(focusFallback(path, new Map([['a', 1]]), 'H:s'), 'a');
+  assert.equal(focusFallback(path, new Map(), 'H:s'), 'H:s');
+  assert.equal(focusFallback([], new Map([['a', 1]]), 'H:s'), 'H:s');
 });

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 /** Server vault config, GET and PUT /api/vault. Paths inside the vault use forward slashes. */
 export interface VaultConfig {
@@ -47,26 +47,32 @@ export interface KnownVault { path: string; name: string; open: boolean }
 export type Known = KnownVault[] | null | 'error';
 
 let known: Known = null;
-let knownRequested = false;
+let inflight: Promise<Known> | null = null;
 const knownSubs = new Set<() => void>();
 const setKnown = (k: Known) => { known = k; knownSubs.forEach((f) => f()); };
 
-export async function loadKnown(): Promise<void> {
-  setKnown(null);
-  try {
-    const r = await fetch('/api/vault/known');
-    if (!r.ok) throw new Error(String(r.status));
-    setKnown(((await r.json()) as { vaults?: KnownVault[] }).vaults ?? []);
-  } catch { setKnown('error'); }
+/** Looks up detected vaults again. Concurrent calls share one request. A list already shown stays up while
+ * the lookup runs and when it fails; 'error' only replaces a missing list. */
+export function loadKnown(): Promise<Known> {
+  if (inflight) return inflight;
+  if (known === 'error') setKnown(null);
+  inflight = (async () => {
+    try {
+      const r = await fetch('/api/vault/known');
+      if (!r.ok) throw new Error(String(r.status));
+      setKnown(((await r.json()) as { vaults?: KnownVault[] }).vaults ?? []);
+    } catch { if (!Array.isArray(known)) setKnown('error'); }
+    inflight = null;
+    return known;
+  })();
+  return inflight;
 }
 
-const subscribeKnown = (f: () => void) => {
-  knownSubs.add(f);
-  if (!knownRequested) { knownRequested = true; void loadKnown(); }
-  return () => knownSubs.delete(f);
-};
+const subscribeKnown = (f: () => void) => { knownSubs.add(f); return () => { knownSubs.delete(f); }; };
 
-export function useKnownVaults(): Known {
+/** Shared detected-vault list. Each surface revalidates when it mounts, or when `active` turns true. */
+export function useKnownVaults(active = true): Known {
+  useEffect(() => { if (active) void loadKnown(); }, [active]);
   return useSyncExternalStore(subscribeKnown, () => known);
 }
 
