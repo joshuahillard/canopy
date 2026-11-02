@@ -858,47 +858,6 @@ export function Sidebar(p: {
           </div>
         )}
 
-        {!navCompact && <AttentionBubble chats={rows.filter((r) => r.status === 'waiting' || r.status === 'stale')} onOpen={p.onOpen} now={p.now} />}
-        <AnimatePresence initial={false}>
-          {working.length > 0 && !navCompact && (
-            <motion.section
-              aria-label="Chats working"
-              initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}
-              className="mx-3 mb-2 rounded-[var(--radius-m)] border border-border bg-[var(--raised)] p-1.5"
-            >
-              <div className="flex items-center gap-2 px-2 py-1 text-[12px] text-text-2">
-                <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
-                <span className="tabular-nums">{working.length} chat{working.length === 1 ? '' : 's'} working</span>
-              </div>
-              {working.slice(0, 4).map((r) => {
-                const step = r.tool ? r.tool.summary || r.tool.name : '';
-                return (
-                <button
-                  key={r.key}
-                  type="button"
-                  title={step ? `${r.title}\n${step}` : r.title}
-                  onClick={() => p.onOpen(r.key)}
-                  className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
-                >
-                  <span className="flex items-start gap-1.5 text-[12.5px] font-medium leading-4 text-text">
-                    {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
-                    <span className="line-clamp-2 min-w-0 flex-1 break-words"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span>
-                    <CanopyMark size={12} blooming className="mt-0.5 shrink-0" />
-                  </span>
-                  {step && <span className="line-clamp-2 break-words font-mono text-[12px] leading-4 text-text-3">{breakable(wordCut(step, 44))}</span>}
-                  <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-                    <span className="size-1.5 rounded-full" style={{ background: hostColor(r.host) }} aria-hidden />
-                    {hostLabel(r.host)}
-                    <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
-                  </span>
-                </button>
-                );
-              })}
-            </motion.section>
-          )}
-        </AnimatePresence>
 
         {/* mt-auto pins the footer to the bottom before the machine list (the flex-1 block) is drawn. */}
         <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
@@ -1022,6 +981,38 @@ export function Sidebar(p: {
         </div>
         <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
           onArchive={(keys) => { for (const r of all) if (keys.includes(r.key)) setArchived(r, true); }} />
+        <AttentionBubble chats={rows.filter((r) => r.status === 'waiting' || r.status === 'stale')} onOpen={p.onOpen} now={p.now} hasWork={working.length > 0}>
+<div role="group" aria-label="Chats working">
+              <div className="flex items-center gap-2 px-2 py-1 text-[12px] text-text-2">
+                <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
+                <span className="tabular-nums">{working.length} chat{working.length === 1 ? '' : 's'} working</span>
+              </div>
+              {working.slice(0, 4).map((r) => {
+                const step = r.tool ? r.tool.summary || r.tool.name : '';
+                return (
+                <button
+                  key={r.key}
+                  type="button"
+                  title={step ? `${r.title}\n${step}` : r.title}
+                  onClick={() => p.onOpen(r.key)}
+                  className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
+                >
+                  <span className="flex items-start gap-1.5 text-[12.5px] font-medium leading-4 text-text">
+                    {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span>
+                    <CanopyMark size={12} blooming className="mt-0.5 shrink-0" />
+                  </span>
+                  {step && <span className="line-clamp-2 break-words font-mono text-[12px] leading-4 text-text-3">{breakable(wordCut(step, 44))}</span>}
+                  <span className="flex items-center gap-1.5 text-[12px] text-text-3">
+                    <span className="size-1.5 rounded-full" style={{ background: hostColor(r.host) }} aria-hidden />
+                    {hostLabel(r.host)}
+                    <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
+                  </span>
+                </button>
+                );
+              })}
+</div>
+        </AttentionBubble>
       </section>
     </>
   );
