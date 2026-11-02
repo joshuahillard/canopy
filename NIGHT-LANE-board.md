@@ -114,3 +114,10 @@ Verified: root npm test 174 pass 0 fail; web unit tests 138 pass 0 fail; tsc cle
 Reviews: Grok 4.7 FAIL 6 findings, Codex Astra FAIL 3 findings (both: focus lost after Link, failed lookup shown as no vaults, layout shift when the list loads). Fixed all three plus Grok's unreachable-vault badges and Settings focus from the palette. Not fixed: Grok low, aria-current is not heard while the drawer is open (drawer name does not carry the card title). Not re-reviewed after fixes.
 Open items for the next session: (1) Drawer dialog name could include the card title (Grok low). (2) Lead items from B5 still open: useShortcuts picks the first binding by keys before scope; 1024 chat list clips the third board list. (3) Light theme not checked; the app has none yet. (4) Keyboard persona rerun with more turns (B5 open item 6) not done this slice. (5) Feature freeze at 04:15: after that, bug fixes and tests only.
 READY 734e03e No-vault board links a detected Obsidian vault in one click, palette offers to link a vault, open card marker, dialogs take focus from an inert opener, e2e/board.spec.mjs 21 tests
+
+### Slice B7 plan (02:50)
+1. Merge canopy-night (lead 6a and lane merges) into night-board; Keyboard.tsx conflict took canopy-night's order (2e2c2b3).
+2. Settings Detected vaults (Sentiment panel 2 high 7): each row shows a visible Link or Linked action like the Board empty state, plain buttons instead of a radiogroup with no arrow keys, the link is announced.
+3. Control contrast (panel 2 high 9): board and vault inputs, selects, search and tag field get a 3:1 border derived from tokens, so it also follows a future light theme.
+4. Drawer dialog name carries the card title (B6 open item 1).
+5. Verify tests, tsc, build, e2e/board.spec.mjs extended, screenshots 1600, 1024, 768; keyboard and Obsidian personas; Grok and Codex review; READY.

@@ -280,11 +280,29 @@ test('the card with an open drawer is marked current until the drawer closes', a
   const card = page.getByRole('listitem').filter({ hasText: 'Tagged card' });
   await card.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog', { name: 'Card details' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
   await expect(card).toHaveAttribute('aria-current', 'true');
   await expect(card).toHaveClass(/is-open/);
   await page.keyboard.press('Escape');
   await expect(card).not.toHaveAttribute('aria-current', 'true');
+});
+
+test('board search and drawer fields have a border at 3:1 or more against the page', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const ratio = (sel) => page.evaluate((s) => {
+    const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return c.startsWith('color(') ? m.slice(0, 3).map((v) => v * 255) : m.slice(0, 3); };
+    const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const a = lum(getComputedStyle(document.querySelector(s)).borderTopColor);
+    const b = lum(getComputedStyle(document.body).backgroundColor);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  }, sel);
+  await expect(page.locator('.bd-search')).toBeVisible();
+  expect(await ratio('.bd-search')).toBeGreaterThanOrEqual(3);
+  await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: /Card details/ })).toBeVisible();
+  expect(await ratio('.bd-detail-area')).toBeGreaterThanOrEqual(3);
+  expect(await ratio('.bd-detail-select')).toBeGreaterThanOrEqual(3);
 });
 
 // Runs last: it unlinks the vault.
@@ -316,4 +334,16 @@ test('a failed vault lookup says so and offers to look again', async ({ page }) 
   fail = false;
   await page.getByRole('button', { name: 'Look again' }).click();
   await expect(page.getByRole('list', { name: 'Vaults Obsidian knows on this PC' })).toBeVisible();
+});
+
+test('settings Detected vaults links a vault with a visible Link action', async ({ page }) => {
+  await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
+  await page.goto(`${base}/?view=settings&section=vault`);
+  await expect(page.getByText('No vault linked.')).toBeVisible();
+  const row = page.getByRole('list', { name: 'Detected vaults' }).getByRole('button', { name: /vault/ });
+  await expect(row).toContainText('Link');
+  await row.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Linked to vault' })).toBeVisible();
+  await expect(row).toContainText('Linked');
+  await expect(row).toHaveAttribute('aria-current', 'true');
 });
