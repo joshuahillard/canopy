@@ -68,3 +68,7 @@ fieldset:disabled .st-sw { filter: grayscale(1); opacity: 0.55; }
 /* Chat header facts: a dot in the gap between two facts; a dot that would start a wrapped line is clipped. */
 .aw-facts { overflow-x: clip; }
 .aw-facts > * + *::before { content: "·" / ""; display: inline-block; width: 12px; margin-left: -12px; text-align: center; color: var(--text-3); }
+/* Dialog widths: .nk-overlay sits outside Tailwind's layers, so width utilities on these dialogs never applied. */
+.nk-overlay.aw-palette { width: min(720px, calc(100vw - 24px)); }
+.nk-overlay.aw-keys-sheet { width: min(800px, calc(100vw - 24px)); }
+.nk-overlay.aw-prompts-dialog { width: min(640px, calc(100vw - 24px)); }

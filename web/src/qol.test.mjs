@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { changes, inQuietHours, snapshot, DEFAULT_NOTIFY } from './qol/notify.ts';
 import { markFilter, normTag, withMarkTitles } from './qol/chatMarks.ts';
-import { pickRow } from './qol/search.ts';
+import { matchSnippet, pickRow } from './qol/search.ts';
 
 const at = (hh, mm = 0) => new Date(2026, 10, 2, hh, mm);
 
@@ -203,4 +203,17 @@ test('runaway: spend inside a ten-minute window, old samples dropped', async () 
   assert.deepEqual(runaway(s, { a: 6 }, 18 * m, 5), [{ key: 'a', spent: 6 }]);
   runaway(s, {}, 40 * m, 5);
   assert.equal(s.size, 0, 'stopped chats age out of the map');
+});
+
+test('matchSnippet shows the words around a term the title does not show', () => {
+  const body = 'Read NIGHT-LANE-board.md and run a read-only\n pass on the Obsidian Kanban view for the board lane.';
+  const s = matchSnippet('persona complainer', body, ['obsidian']);
+  assert.equal(s.text.slice(s.match[0], s.match[1]), 'Obsidian');
+  assert.ok(s.text.includes('read-only pass'));
+  assert.equal(matchSnippet('Obsidian persona', body, ['obsidian']), null);
+  assert.equal(matchSnippet('persona', body, ['vault']), null);
+  const long = `${'word '.repeat(40)}target ${'tail '.repeat(40)}`;
+  const t = matchSnippet('x', long, ['target']);
+  assert.ok(t.text.startsWith('…') && t.text.endsWith('…'));
+  assert.equal(t.text.slice(t.match[0], t.match[1]), 'target');
 });

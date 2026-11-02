@@ -49,3 +49,17 @@ export function pickRow<T extends { ts?: string; text: string }>(rows: T[], targ
   const matching = rows.filter((row) => terms.every((t) => row.text.toLowerCase().includes(t)));
   return matching.reduce<T | undefined>((best, row) => (!best || distance(row) < distance(best) ? row : best), undefined);
 }
+
+/** The words around the first search term that the title does not show, so a palette row can say why it matched. */
+export function matchSnippet(title: string, body: string, terms: string[]): { text: string; match: [number, number] } | null {
+  const lowTitle = title.toLowerCase(), lowBody = body.toLowerCase();
+  const term = terms.find((t) => !lowTitle.includes(t) && lowBody.includes(t));
+  if (!term) return null;
+  const at = lowBody.indexOf(term);
+  const from = Math.max(0, body.lastIndexOf(' ', Math.max(0, at - 40)) + 1);
+  const to = Math.min(body.length, at + term.length + 90);
+  const lead = from > 0 ? '…' : '';
+  const text = `${lead}${body.slice(from, to).replace(/\s+/g, ' ')}${to < body.length ? '…' : ''}`;
+  const start = lead.length + body.slice(from, at).replace(/\s+/g, ' ').length;
+  return { text, match: [start, start + term.length] };
+}

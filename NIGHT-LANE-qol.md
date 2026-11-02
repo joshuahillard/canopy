@@ -186,3 +186,10 @@ READY d8bb153 Old chats open from search and links (da5acab), replay folds event
 - Next session: Grok on deb7e81..fc716ef if wanted; otherwise bug fixes from the newest Sentiment panel that fall in this lane.
 
 READY fc716ef Old chat re-review fixes (picks survive live events and repeat picks, resumed old chats keep history, Try again on server errors, deleted chats out of hits, bounded memory), chat header dot separators; supersedes d8bb153
+
+### Fresh session 3, 10:55: legibility at Josh's window (freeze on)
+1. Merged canopy-night 971cfa3 (Josh 09:20: everything impossible to read; brighter text tokens, nothing under 12px) as 0104fcf, no conflicts.
+2. Screenshot the QoL surfaces at 1712 x 1000 dark (Josh's real window): palette hits, shortcut sheet, files changed, export menu, find bar, slash and @ menus, notification settings, tag editor, bulk bar, reconnect banner, While you were away. Read each for legibility.
+3. Fix faint, dimmed or cramped text found on screen (opacity on labels, text-3 on primary info, tight line height).
+4. Grok on deb7e81..fc716ef (left open by session 2) plus this slice's diff; fix confirmed findings.
+5. Full checks, e2e qol, commit, push, READY line.

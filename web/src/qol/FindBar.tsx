@@ -72,8 +72,8 @@ export function FindBar({ scroller, onClose, version, reduced }: { scroller: Ref
         if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
       }}
-      className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3" />
-    <span role="status" className="shrink-0 text-[12px] tabular-nums text-text-3">{q.trim() ? (ranges.length ? `${current + 1} of ${ranges.length}` : 'No matches') : ''}</span>
+      className="min-w-0 flex-1 bg-transparent text-[14px] text-text outline-none placeholder:text-text-3" />
+    <span role="status" className="shrink-0 pl-2 pr-1 text-[12.5px] tabular-nums text-text-2">{q.trim() ? (ranges.length ? `${current + 1} of ${ranges.length}` : 'No matches') : ''}</span>
     <IconButton icon={ChevronUp} label="Previous match" disabled={!ranges.length} onClick={() => step(-1)} />
     <IconButton icon={ChevronDown} label="Next match" disabled={!ranges.length} onClick={() => step(1)} />
     <IconButton icon={X} label="Close find" onClick={onClose} />

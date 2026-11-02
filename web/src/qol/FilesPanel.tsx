@@ -64,12 +64,13 @@ export function FilesPanel({ open, onClose, host, sessionId, title }: { open: bo
     return () => controller.abort();
   }, [open, host, sessionId]);
   const file = files?.find((f) => f.path === pick) ?? null;
-  const totals = files ? files.reduce((t, f) => ({ add: t.add + f.added, del: t.del + f.removed }), { add: 0, del: 0 }) : null;
+  const counted = files?.filter((f) => f.counted) ?? [];
+  const totals = files ? counted.reduce((t, f) => ({ add: t.add + f.added, del: t.del + f.removed }), { add: 0, del: 0 }) : null;
   return <GlassOverlay open={open} onClose={onClose} label="Files changed" className="aw-files">
     <div className="flex items-center gap-2 border-b border-border px-4 py-3">
       <FileDiff size={16} className="shrink-0 text-text-3" aria-hidden />
       <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-text">Files changed <span className="font-normal text-text-3">in {title}</span></h2>
-      {totals && files!.length > 0 && <span className="shrink-0 text-[12.5px] tabular-nums text-text-3">{files!.length} {files!.length === 1 ? 'file' : 'files'} <span className="text-[var(--done)]">+{totals.add}</span> <span className="text-stale">-{totals.del}</span></span>}
+      {totals && files!.length > 0 && <span className="shrink-0 text-[12.5px] tabular-nums text-text-3">{files!.length} {files!.length === 1 ? 'file' : 'files'}{counted.length > 0 && <> <span className="text-[var(--done)]">+{totals.add}</span> <span className="text-stale">-{totals.del}</span></>}</span>}
       <IconButton icon={X} label="Close" onClick={onClose} />
     </div>
     {!sessionId ? <p className="p-6 text-[13px] text-text-2">This chat has no saved tool history yet.</p>
