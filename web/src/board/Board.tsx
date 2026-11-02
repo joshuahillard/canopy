@@ -89,7 +89,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [addReq, setAddReq] = useState<{ listId: string; n: number } | null>(null);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [announce, setAnnounce] = useState('');
-  const focusAfterLink = useRef(false);
+  const focusHeading = useRef(false);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -404,6 +404,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     setAnnounce(`${title} moved to ${tl.title}, position ${tl.cards.findIndex((c) => c.id === cardId) + 1} of ${tl.cards.length}.`);
   };
 
+  /** After an action re-renders a card in another list, focus falls to the page; put it back on the card.
+   * `always` also overrides a restored opener, for a drawer that the palette opened. */
+  const refocusCard = (id: string, always = false) => setTimeout(() => {
+    const a = document.activeElement;
+    if (always || !a || a === document.body) document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(id)}"]`)?.focus();
+  });
+
   // The app shortcut layer takes Escape at window capture, so cancel a keyboard move there too.
   useEffect(() => {
     if (!grab) return;
@@ -413,6 +420,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       setFile((cur) => (cur ? { ...cur, board: grab.origin } : cur));
       setGrab(null);
       setAnnounce('Move cancelled.');
+      refocusCard(grab.cardId);
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -497,16 +505,18 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
   </>;
 
-  useEffect(() => { // after a link from the empty state, land on the board heading once it renders
-    if (!focusAfterLink.current || !vaultReady || boards === null || (path && !file && !fileError)) return;
-    focusAfterLink.current = false;
+  // An in-app open (palette, sidebar, chat header) lands on the heading too, unless it opens a card drawer.
+  useEffect(() => { if (route.seq && !route.card) focusHeading.current = true; }, [route.seq]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // after a link from the empty state or an in-app open, land on the board heading once it renders
+    if (!focusHeading.current || !vaultReady || boards === null || (path && !file && !fileError)) return;
+    focusHeading.current = false;
     const h = document.querySelector<HTMLElement>('.bd-page h1');
     if (h) { h.tabIndex = -1; h.focus(); }
-  }, [vaultReady, boards, path, file, fileError]);
+  }, [vaultReady, boards, path, file, fileError, route.seq]);
 
   let content;
   if (!vaultReady) {
-    content = <LinkVault vault={vault} onLinked={(name) => { focusAfterLink.current = true; setAnnounce(`Linked ${name}.`); }} />;
+    content = <LinkVault vault={vault} onLinked={(name) => { focusHeading.current = true; setAnnounce(`Linked ${name}.`); }} />;
   } else if (boards === null || (path && !file && !fileError)) {
     content = <Skeleton />;
   } else if (listError) {
@@ -542,7 +552,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
             onDelete={() => { setColBusy((cur) => ({ ...cur, [l.id]: false })); updateList(l.id, () => null); }}
             onMoveList={(dir) => { const t = board.lists[i + dir]; if (t) commit(moveList(board, l.id, { listId: t.id, side: dir < 0 ? 'before' : 'after' })); }}
             moveTargets={board.lists.filter((x) => x.id !== l.id).map((x) => ({ id: x.id, title: x.title }))}
-            onMoveCard={(id, to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
+            onMoveCard={(id, to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); refocusCard(id); }}
             onAddCard={(t) => addCard(l.id, t)} addSignal={addReq?.listId === l.id ? addReq.n : 0}
             onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(l.id, id, t)}
             onToggleCard={(id) => toggleCard(l.id, id)} onDeleteCard={(id) => deleteCard(l.id, id)}
@@ -562,7 +572,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
           onMove={(to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, detail.card.id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
           onArchive={() => { setDetailId(null); archive([detail.card.id], detail.card.text.split('\n')[0]); }}
           onDelete={() => { setDetailId(null); deleteCard(detail.listId, detail.card.id); }}
-          onOpenChat={onOpenChat} onClose={() => setDetailId(null)} />
+          onOpenChat={onOpenChat} onClose={() => { setDetailId(null); refocusCard(detail.card.id, true); }} />
       )}
       {archiveOpen && (
         <ArchivePanel cards={archived} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} onClose={() => setArchiveOpen(false)}
