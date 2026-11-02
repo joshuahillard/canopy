@@ -32,10 +32,15 @@ export async function getRepos({ folders = [], now = Date.now() } = {}) {
   const hit = cache.get(key);
   if (hit && now - hit.at < CACHE_MS) return hit.value;
 
-  const tops = await mapLimit([HERE, ...folders].filter((dir) => fs.existsSync(dir)),
-    async (dir) => (await git(["-C", dir, "rev-parse", "--show-toplevel"]))?.trim() || null);
+  // Worktrees share one common git dir; count each repo once, under its main checkout.
+  const found = await mapLimit([HERE, ...folders].filter((dir) => fs.existsSync(dir)), async (dir) => {
+    const [top, common] = ((await git(["-C", dir, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"])) ?? "").trim().split(/\r?\n/);
+    if (!top || !common) return null;
+    const main = path.basename(common) === ".git" ? path.dirname(common) : top;
+    return { key: path.resolve(common).toLowerCase(), top: path.resolve(fs.existsSync(main) ? main : top) };
+  });
   const unique = new Map();
-  for (const top of tops) if (top) unique.set(path.resolve(top).toLowerCase(), path.resolve(top));
+  for (const f of found) if (f && !unique.has(f.key)) unique.set(f.key, f.top);
 
   const since = sinceDate(now);
   const repos = await mapLimit([...unique.values()], async (top) => {

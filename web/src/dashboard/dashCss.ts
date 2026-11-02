@@ -83,4 +83,40 @@ export const dashCss = `
 @keyframes dg-pulse { 0% { transform: scale(0.6); opacity: 0.5; } 100% { transform: scale(2.8); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dg-live-dot::before { animation: none; opacity: 0.25; transform: scale(1.8); } }
 .dg-live-labels { display: flex; justify-content: space-between; font-size: 10px; line-height: 12px; color: var(--text-3); margin-top: 3px; }
+
+/* Widget chrome: panels, controls, layout picker, repo rows. */
+.dg-panel-meta { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dg-controls { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.dg-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); }
+.dg-seg button { height: 22px; padding: 0 8px; border: 0; border-radius: calc(var(--radius-s) - 2px); background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; }
+.dg-seg button.is-on { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+.dg-seg button:focus-visible, .dg-link:focus-visible, .dg-more:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
+.dg-link { border: 0; background: none; padding: 0; color: var(--accent-text); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.dg-link:hover { text-decoration: underline; }
+.dg-budget input { width: 96px; height: 26px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); font-variant-numeric: tabular-nums; }
+.dg-summary { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.dg-summary b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.dg-scanning { color: var(--text-3); }
+.dg-detail { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; min-width: 160px; }
+.dg-detail > div { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; line-height: 15px; color: var(--text-2); }
+.dg-detail b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.dg-detail-sub { border-top: 1px solid var(--border); padding-top: 3px; margin-top: 2px; }
+.dg-pending { min-height: 96px; display: flex; align-items: center; justify-content: center; text-align: center; }
+.dg-basis { white-space: normal; color: var(--text-3); margin-top: auto; }
+.dg-repo-list { display: flex; flex-direction: column; gap: 10px; }
+.dg-repo-row { display: grid; grid-template-columns: 148px minmax(0, 1fr); align-items: start; gap: 12px; }
+.dg-repo-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-top: 14px; }
+.dg-repo-name b { font-size: 13px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-repo-name span { font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dg-more { align-self: flex-start; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-2); font-size: 12px; padding: 5px 10px; cursor: pointer; }
+.dg-more:hover { background: var(--hover); color: var(--text); }
+.dg-layout { display: inline-flex; align-items: center; gap: 8px; }
+.dg-layout label { display: inline-flex; align-items: center; gap: 6px; }
+.dg-layout-label { font-size: 12px; color: var(--text-3); }
+.dg-layout-select { height: 34px; font-size: 13px; }
+.dg-layout-form { display: inline-flex; align-items: center; gap: 6px; }
+.dg-layout-form input { height: 34px; width: 180px; padding: 0 10px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); }
+.dg-layout-form input[aria-invalid="true"] { border-color: var(--waiting); }
+.dg-layout-form button:disabled { opacity: 0.5; cursor: not-allowed; }
+@container (max-width: 560px) { .dg-repo-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } .dg-repo-name { padding-top: 0; flex-direction: row; gap: 8px; align-items: baseline; } }
 `;
