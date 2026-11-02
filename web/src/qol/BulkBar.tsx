@@ -18,7 +18,7 @@ export function useChatSelection(eligible: string[]) {
   }, [eligibleKey]);
   useEffect(() => {
     if (!selected.length) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="dialog"],[role="menu"]')) setSelected([]); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[role="dialog"],[role="menu"]')) { setSelected([]); anchor.current = null; } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [selected.length]);
@@ -41,7 +41,7 @@ export function useChatSelection(eligible: string[]) {
     anchor.current = key;
     return false;
   };
-  return { selected, has: (key: string) => selected.includes(key), click, clear: () => setSelected([]) };
+  return { selected, has: (key: string) => selected.includes(key), click, clear: () => { setSelected([]); anchor.current = null; } };
 }
 
 const btn = 'inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12.5px] text-text-2 hover:bg-hover hover:text-text';

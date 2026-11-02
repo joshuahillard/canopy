@@ -184,6 +184,9 @@ test('away digest counts a turn that started and ended while away', async () => 
     c: { key: 'c', last_seen: '04', status: 'waiting', waiting_reason: 'Allow Bash?', subagents: {} },
   } };
   assert.deepEqual(awayChanges(before, after).map((c) => `${c.key}:${c.kind}`), ['a:finished', 'a:agent', 'c:waiting']);
+  // A worker event moves last_seen, but the chat itself did nothing new.
+  const quiet = look({ sessions: { e: { key: 'e', last_seen: '05', status: 'idle', trail: [{ ts: '03', kind: 'say' }], subagents: { z: { agent_id: 'z', status: 'running' } } } } });
+  assert.deepEqual(awayChanges(quiet, { sessions: { e: { key: 'e', last_seen: '07', status: 'idle', trail: [{ ts: '03', kind: 'say' }, { ts: '07', kind: 'end', agent_id: 'z' }], subagents: { z: { agent_id: 'z', status: 'done' } } } } }).map((c) => c.kind), ['agent']);
   const late = look({ sessions: { d: { key: 'd', last_seen: '09', status: 'idle', subagents: { y: { agent_id: 'y', status: 'running' } } } } });
   assert.deepEqual(awayChanges(late, { sessions: { d: { key: 'd', last_seen: '09', status: 'idle', subagents: { y: { agent_id: 'y', status: 'done' } } } } }).map((c) => c.kind), ['agent']);
 });

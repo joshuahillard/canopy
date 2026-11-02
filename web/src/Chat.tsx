@@ -394,6 +394,8 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
             if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
             // Up in an empty box brings back your last message to edit and send again, like a terminal.
             if (e.key === 'ArrowUp' && !text && !e.altKey && !e.ctrlKey && !e.metaKey) {
+              // A queued message is the newest one you wrote; take it back out of the queue to edit it.
+              if (handle.queue.length) { e.preventDefault(); setText(handle.queue[handle.queue.length - 1]); handle.unqueue(handle.queue.length - 1); return; }
               const last = [...handle.items].reverse().find((i) => i.kind === 'user');
               if (last?.kind === 'user' && last.text) { e.preventDefault(); setText(last.text); return; }
             } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
@@ -446,7 +448,8 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
       {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
       {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
       {!editing && onFiles && <IconButton icon={FileDiff} label="Files changed" onClick={onFiles} />}
-      {!editing && !loading && <ExportMenu data={exportData} />}
+      {/* Kept mounted while loading or renaming so palette export commands always have a listener. */}
+      <ExportMenu data={exportData} hidden={editing || loading} />
       {!editing && extra}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>

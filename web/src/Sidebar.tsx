@@ -875,7 +875,9 @@ export function Sidebar(p: {
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape' && query) {
+                  // Clearing the search is all this Escape does; a chat selection stays.
                   e.preventDefault();
+                  e.stopPropagation();
                   setQuery('');
                 }
               }}
