@@ -21,10 +21,11 @@ export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; o
   </>;
 }
 
-export function TagChip({ tag, onClick, pressed }: { tag: string; onClick?: () => void; pressed?: boolean }) {
+export function TagChip({ tag, onClick, pressed, count }: { tag: string; onClick?: () => void; pressed?: boolean; count?: number }) {
   const style = { '--tag-h': tagHue(tag) } as React.CSSProperties;
+  const label = `Show chats tagged ${tag}${count ? ` (${count})` : ''}`;
   return onClick
-    ? <button type="button" className="aw-tag" data-pressed={pressed || undefined} aria-pressed={pressed} style={style} onClick={onClick}>#{tag}</button>
+    ? <button type="button" className="aw-tag" data-pressed={pressed || undefined} aria-pressed={pressed} aria-label={label} title={label} style={style} onClick={onClick}>#{tag}{count ? <span className="ml-1 opacity-70 tabular-nums">{count}</span> : null}</button>
     : <span className="aw-tag" style={style}>#{tag}</span>;
 }
 
@@ -104,7 +105,7 @@ export function MarksNav({ filter, setFilter, compact, navCls, starredCount }: {
       {!compact && <>Starred{starredCount > 0 && <span className="ml-auto text-[12px] tabular-nums text-text-3">{starredCount}</span>}</>}
     </button>
     {!compact && tags.length > 0 && <div className="flex flex-wrap gap-1 px-2 pb-1 pt-1.5" aria-label="Tags" role="group">
-      {tags.slice(0, 12).map(({ tag }) => <TagChip key={tag} tag={tag} pressed={on(TAG_FILTER + tag)}
+      {tags.slice(0, 12).map(({ tag, count }) => <TagChip key={tag} tag={tag} count={count} pressed={on(TAG_FILTER + tag)}
         onClick={() => setFilter(on(TAG_FILTER + tag) ? 'all' : TAG_FILTER + tag)} />)}
     </div>}
   </>;

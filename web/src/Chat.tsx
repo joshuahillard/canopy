@@ -21,6 +21,7 @@ import { useMessageJump } from './qol/useJump';
 import { setMark, useChatMarks } from './qol/chatMarks';
 import { MarkBadges } from './qol/MarkUI';
 import { ExportMenu } from './qol/ExportMenu';
+import { useSlashPrompts } from './qol/SlashPrompts';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -331,6 +332,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
     const el = textarea.current;
     if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 192)}px`; }
   }, [text]);
+  const slash = useSlashPrompts(text, setText, textarea);
   const submit = () => {
     if (!liveId || !text.trim() || saving) return;
     handle.send(text);
@@ -374,18 +376,21 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
-      <div className="rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
-        <textarea ref={textarea} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy"
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
+      <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
+        {slash.menu}
+        <textarea ref={textarea} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy, or type / for saved prompts" {...slash.aria}
+          onKeyDown={(e) => { if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <SessionPickers lockEngine model={model} mode={mode} disabled={saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />
           <div className="ml-auto flex items-center gap-2">
+            {slash.saveButton}
             {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>Stop</Button>}
             <Button icon={Send} variant="primary" disabled={!text.trim() || saving} onClick={submit}>Send</Button>
           </div>
         </div>
       </div>
+      {slash.dialog}
       {(saving || saved) && <p role="status" className="mt-2 text-xs text-text-2">{saving ? 'Saving choice…' : 'Applies to the next turn.'}</p>}
       {(error || handle.error) && <p role="alert" className="mt-2 text-[13px] text-stale">{error || handle.error}</p>}
     </div>

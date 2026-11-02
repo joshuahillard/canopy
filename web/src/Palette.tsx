@@ -33,7 +33,7 @@ function buildItems(sessions: Record<string, Session>): Item[] {
   const sorted = [...list].sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen));
   const items: Item[] = [];
   for (const s of sorted) {
-    const folder = s.cwd?.split(/[\/]/).filter(Boolean).pop() ?? s.project ?? 'unknown';
+    const folder = s.cwd?.split(/[\\/]/).filter(Boolean).pop() ?? s.project ?? 'unknown';
     const title = cleanTitle(s.ask);
     items.push({
       sessionKey: s.key,
@@ -48,7 +48,7 @@ function buildItems(sessions: Record<string, Session>): Item[] {
         sessionKey: s.key,
         subagentId: a.agent_id,
         title: reason,
-        sub: `${folder}  ${s.host}  subagent`,
+        sub: `${a.agent_type ?? 'Agent'} in ${title}`,
         hay: [folder, s.host, a.reason, a.description, a.agent_type, s.ask].filter(Boolean).join(' ').toLowerCase(),
       });
     }
@@ -114,7 +114,8 @@ export function Palette({
   }, [q, open]);
   const rows = useMemo<Row[]>(() => {
     if (!found || found.q !== q.trim()) return shown;
-    const hits: Row[] = found.chats.filter((c) => sessions[c.key]).flatMap((chat) => chat.hits.slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, 14);
+    // Two copies of one reply can share a preview; show each preview once per chat.
+    const hits: Row[] = found.chats.filter((c) => sessions[c.key]).flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, 14);
     return [...shown.slice(0, 50 - hits.length), ...hits];
   }, [found, shown, q, sessions]);
 

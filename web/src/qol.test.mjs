@@ -77,3 +77,15 @@ test('export: markdown keeps turns and tools in order, summary names ask, latest
   assert.match(sum, /Files changed: `login\.ts`/);
   assert.equal(fileName('Fix: the Login bug!', new Date('2026-11-02T05:00:00Z')), '2026-11-02-fix-the-login-bug.md');
 });
+
+test('slash prompts: only a lone /word opens the menu, names are slugs, prefix matches come first', async () => {
+  const { matchPrompts, slashName, slashQuery } = await import('./qol/prompts.ts');
+  assert.equal(slashQuery('/'), '');
+  assert.equal(slashQuery('/rev'), 'rev');
+  assert.equal(slashQuery('/rev now'), null);
+  assert.equal(slashQuery('see /rev'), null);
+  assert.equal(slashName(' /Code Review! '), 'code-review');
+  const list = [{ id: '1', name: 'preview', body: 'x' }, { id: '2', name: 'review', body: 'y' }, { id: '3', name: 'tests', body: 'review the tests' }];
+  assert.deepEqual(matchPrompts(list, 'rev').map((p) => p.name), ['review', 'preview', 'tests']);
+  assert.equal(matchPrompts(list, '').length, 3);
+});

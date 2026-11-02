@@ -251,7 +251,7 @@ function Menu(p: {
   const live = p.live;
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-48 rounded-[8px] p-1">
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-56 rounded-[8px] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
       <MarkMenuItems chatKey={p.chatKey} onClose={() => p.onClose()} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />
@@ -532,7 +532,7 @@ export function Sidebar(p: {
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
               <ModelLogo model={r.model} />
               <span className="truncate">{modelLabel(r.model)}</span>
-              <span className={`ml-auto flex shrink-0 items-center gap-1 tabular-nums ${r.live ? 'group-hover:invisible group-focus-within:invisible' : ''}`}>
+              <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums group-hover:invisible group-focus-within:invisible">
                 {isWorkingRow ? (
                   <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
                     <CanopyMark size={12} blooming />
