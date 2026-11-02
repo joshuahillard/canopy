@@ -325,7 +325,7 @@ const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, cap
   onQuote?: (text: string) => void; onSend?: (text: string) => void; onOpenTree?: () => void;
 }) {
   return <Settle enter={enter} className={`group/reply relative ${mine && !first ? 'mt-10 mb-6' : 'my-6'}`}>
-    <div data-message-id={id} data-mine={mine || undefined} title={ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : undefined} aria-live={mine ? undefined : 'off'} className={mine ? '-ml-[14px] w-fit max-w-[calc(100%+14px)] whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
+    <div data-message-id={id} data-mine={mine || undefined} title={ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : undefined} aria-live={mine ? undefined : 'off'} className={mine ? 'ml-auto w-fit max-w-[80%] text-left whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
       <span className="sr-only">{mine ? 'You: ' : 'Assistant: '}</span>
       {mine ? text : streaming ? <Grow><Markdown text={text} streaming /></Grow> : <Markdown text={text} />}
       {captureLimited && <p className="mt-2 text-[13px] text-text-2">Saved excerpt. Capture was limited to 2,000 characters.</p>}

@@ -4,5 +4,5 @@ import type { CSSProperties, ReactNode } from 'react';
 // band width follows the label length.
 export function Shimmer({ children, text, className = '' }: { children: ReactNode; text?: string; className?: string }) {
   const length = (text ?? (typeof children === 'string' ? children : '')).length || 20;
-  return <span data-shimmer className={`shimmer-text ${className}`.trim()} style={{ '--spread': `${length * 2}px` } as CSSProperties}>{children}</span>;
+  return <span data-shimmer className={`shimmer-text ${className}`.trim()} style={{ '--spread': `${length * 3}px` } as CSSProperties}>{children}</span>;
 }

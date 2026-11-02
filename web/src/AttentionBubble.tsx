@@ -6,7 +6,7 @@ export interface AttentionChat { key: string; title: string; status: string; las
 
 const KEY = 'canopy.attentionSeen';
 const read = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } };
-const REASON: Record<string, string> = { waiting: 'Waiting on you', stale: 'Went quiet' };
+const REASON: Record<string, string> = { waiting: 'Waiting on you' };
 
 /** Chats that need Josh, as a card pinned at the bottom of the chat list. A note stays until he clicks it, which opens the chat;
  *  the same chat comes back only when it needs him again later. */
@@ -22,6 +22,7 @@ export function AttentionBubble({ chats, onOpen, now, hasWork = false, children 
     onOpen(c.key);
   };
   return <section aria-label="Needs you and working" className="aw-attention mx-3 mb-2 mt-1 shrink-0">
+    {hasWork && <div className={open.length ? 'mb-1 border-b border-border p-1.5' : 'p-1.5'}>{children}</div>}
     {open.length > 0 && <>
     <div className="flex items-center gap-2 px-2.5 pb-1 pt-2 text-[13px] font-medium text-text">
       <CanopyMark size={16} blooming={!reduce} />
@@ -37,7 +38,6 @@ export function AttentionBubble({ chats, onOpen, now, hasWork = false, children 
     </motion.button>)}
     {open.length > 4 && <p className="px-2.5 pb-1.5 text-[12px] text-text-3">and {open.length - 4} more</p>}
     </>}
-    {hasWork && <div className={open.length ? 'mt-1 border-t border-border p-1.5' : 'p-1.5'}>{children}</div>}
   </section>;
 }
 

@@ -39,6 +39,7 @@ export function CanopyMark({ size = 20, className, blooming = false, sprout = fa
       className={className}
       aria-hidden="true"
       focusable="false"
+      style={{ overflow: 'visible' }}
       initial={false}
       animate={{ opacity: 1 }}
       transition={{ duration: 0 }}

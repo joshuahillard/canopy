@@ -363,3 +363,13 @@ test('an older chat that resumes keeps its earlier history', async ({ page }) =>
   await expect(page.getByText('Add a fourth box of invoices').first()).toBeVisible();
   await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
 });
+
+test('a user bubble sits at the right edge of the text column', async ({ page }) => {
+  await openChat(page, A);
+  const bubble = page.locator('[data-message-id][data-mine]').first();
+  await expect(bubble).toBeVisible();
+  const b = await bubble.boundingBox();
+  const col = await bubble.evaluate((el) => { const r = el.parentElement.parentElement.getBoundingClientRect(); return { x: r.x, right: r.right }; });
+  expect(Math.abs(b.x + b.width - col.right)).toBeLessThanOrEqual(2);
+  expect(b.x).toBeGreaterThan(col.x);
+});

@@ -981,7 +981,7 @@ export function Sidebar(p: {
         </div>
         <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
           onArchive={(keys) => { for (const r of all) if (keys.includes(r.key)) setArchived(r, true); }} />
-        <AttentionBubble chats={rows.filter((r) => r.status === 'waiting' || r.status === 'stale')} onOpen={p.onOpen} now={p.now} hasWork={working.length > 0}>
+        <AttentionBubble chats={rows.filter((r) => r.status === 'waiting')} onOpen={p.onOpen} now={p.now} hasWork={working.length > 0}>
 <div role="group" aria-label="Chats working">
               <div className="flex items-center gap-2 px-2 py-1 text-[12px] text-text-2">
                 <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
