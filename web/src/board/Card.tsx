@@ -1,6 +1,6 @@
 import { useEscape } from './useEscape';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { ArrowRightLeft, Bot, CalendarDays, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Archive, ArrowRightLeft, Bot, CalendarDays, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { statusColor, type Status } from '../StatusBadge';
@@ -9,7 +9,7 @@ import { modelInfo } from '../models';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
 import { ActionMenu } from './ActionMenu';
-import { parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type DueState } from './cardText';
+import { cardLabel, parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type DueState } from './cardText';
 
 export interface CardProps {
   card: BoardCard;
@@ -21,6 +21,8 @@ export interface CardProps {
   editing: boolean;
   onOpenChat: (key: string) => void;
   onEditStart: () => void;
+  onOpen: () => void;
+  onArchive: () => void;
   onEditEnd: (text: string | null) => void;
   onToggle: () => void;
   onDelete: () => void;
@@ -69,6 +71,10 @@ function AgentChip({ sessionKey, agentId, label, state, onOpen, showTitle }: { s
   );
 }
 
+/** One pending single-click open shared by all cards, so a keypress, blur or unmount elsewhere cancels it. */
+let pendingOpen: number | undefined;
+const cancelPendingOpen = () => { window.clearTimeout(pendingOpen); pendingOpen = undefined; };
+
 export function Card(p: CardProps) {
   const { card, state, vault, grabbed, editing } = p;
   const links = useMemo(() => parseCardLinks(card.text), [card.text]);
@@ -81,6 +87,7 @@ export function Card(p: CardProps) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(card.text);
   const ended = useRef(false);
+  useEffect(() => cancelPendingOpen, []);
 
   useEffect(() => {
     if (!editing) return;
@@ -97,7 +104,7 @@ export function Card(p: CardProps) {
     window.setTimeout(() => window.dispatchEvent(new CustomEvent('canopy:show-agent', { detail: { agentId, sessionKey: key } })), 300);
   };
 
-  const label = title || links.chats[0]?.label || links.agents[0]?.label || links.notes[0]?.label || 'Untitled card';
+  const label = cardLabel(card.text) || 'Untitled card';
 
   if (editing) {
     const finish = (save: boolean) => {
@@ -106,7 +113,7 @@ export function Card(p: CardProps) {
       p.onEditEnd(save ? draft.trim() : null);
     };
     return (
-      <div className="bd-card is-editing" data-card-id={card.id}>
+      <div className="bd-card is-editing" data-card-id={card.id} role="listitem">
         <textarea ref={ta} className="bd-card-input" value={draft} aria-label="Card text" rows={1}
           onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
           onKeyDown={(e) => {
@@ -123,12 +130,18 @@ export function Card(p: CardProps) {
       data-card-id={card.id}
       role="listitem"
       tabIndex={0}
-      aria-label={`${label}${card.checked ? ', done' : ''}. ${p.position}${grabbed ? '. Grabbed, use arrow keys to move, Space to drop, Escape to cancel' : '. Press Space to pick up, Enter to edit'}`}
+      aria-label={`${label}${card.checked ? ', done' : ''}. ${p.position}${grabbed ? '. Grabbed, use arrow keys to move, Space to drop, Escape to cancel' : '. Press Space to pick up, Enter for details'}`}
       draggable={!editing}
       onDragStart={p.onDragStart}
       onDragEnd={p.onDragEnd}
-      onKeyDown={(e) => { if (e.target === e.currentTarget) p.onKeyDown(e); }}
-      onDoubleClick={p.onEditStart}
+      onKeyDown={(e) => { cancelPendingOpen(); if (e.target === e.currentTarget) p.onKeyDown(e); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) cancelPendingOpen(); }}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button, a, textarea')) return;
+        cancelPendingOpen();
+        pendingOpen = window.setTimeout(p.onOpen, 220);
+      }}
+      onDoubleClick={() => { cancelPendingOpen(); p.onEditStart(); }}
     >
       <div className="bd-card-row">
         <button type="button" className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-label={card.checked ? `Mark ${label} not done` : `Mark ${label} done`} aria-pressed={card.checked}
@@ -163,8 +176,8 @@ export function Card(p: CardProps) {
           ) : null}
           {body && <div className="bd-card-body" title={body}>{body}</div>}
         </div>
-        {p.moves.length > 0 && <ActionMenu label={`Card actions for ${label}`} className="bd-card-more" trigger={<MoreHorizontal size={13} aria-hidden />}
-          entries={p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove }))} />}
+        <ActionMenu label={`Card actions for ${label}`} className="bd-card-more" trigger={<MoreHorizontal size={13} aria-hidden />}
+          entries={[...p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove })), { label: 'Archive', icon: Archive, onSelect: p.onArchive }]} />
         <button type="button" className="bd-card-x nk-icon-btn" aria-label={`Delete ${label}`} title="Delete card"
           onClick={(e) => { e.stopPropagation(); p.onDelete(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
           <Trash2 size={13} aria-hidden />

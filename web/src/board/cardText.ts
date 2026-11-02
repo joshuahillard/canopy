@@ -86,3 +86,77 @@ export function tagHue(tag: string): number {
   for (const ch of tag.toLowerCase()) h = Math.imul(h ^ ch.codePointAt(0)!, 16777619);
   return (h >>> 0) % 360;
 }
+
+// Setters. Each edits one part of the card text and keeps every other token in place.
+const splitFirst = (text: string) => { const i = text.indexOf('\n'); return i < 0 ? [text, ''] : [text.slice(0, i), text.slice(i)]; };
+const tidy = (line: string) => line.replace(/[ \t]{2,}/g, ' ').trim();
+// A link or URL (kept), a tag at line start (dropped with one following space), or a tag after a space or tab (dropped with it).
+const LINK_OR_TAG = /(\[\[[^\]]*\]\]|\[[^\]]*\]\([^)\s]+\)|\bhttps?:\/\/\S+)|^#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)[ \t]?|[ \t]#([\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*)/gmu;
+
+export const cardTitle = (text: string) => stripCardMeta(splitFirst(text)[0]);
+
+// The link a link-only card is named after: chat, then agent, then note, as the board shows it.
+function namingLink(first: string): { token: string; label: string; relabel: (l: string) => string } | null {
+  const md = [...first.matchAll(MD_LINK)].filter((m) => /[?&]chat=/.test(m[2]));
+  const m = md.find((x) => !/[?&]agent=/.test(x[2])) ?? md[0];
+  if (m) return { token: m[0], label: m[1].trim(), relabel: (l) => `[${l.replace(/[[\]]/g, '')}](${m[2]})` };
+  WIKI_LINK.lastIndex = 0;
+  const w = WIKI_LINK.exec(first);
+  WIKI_LINK.lastIndex = 0;
+  if (w) return { token: w[0], label: (w[2] ?? '').trim() || w[1].trim(), relabel: (l) => `[[${w[1]}|${l.replace(/[[\]|]/g, '')}]]` };
+  return null;
+}
+
+/** The name a card shows: its plain title, or the label of the link it is made of. */
+export const cardLabel = (text: string) => cardTitle(text) || (namingLink(splitFirst(text)[0])?.label ?? '');
+
+export function setCardTitle(text: string, title: string): string {
+  title = title.replace(/[\r\n]+/g, ' ').trim();
+  if (title === cardTitle(text)) return text;
+  const [first, rest] = splitFirst(text);
+  // A link-only card is renamed by relabelling its link, so the card stays one link.
+  const naming = cardTitle(text) ? null : namingLink(first);
+  if (naming) return title === naming.label || !title ? text : first.replace(naming.token, () => naming.relabel(title)) + rest;
+  // Every link token stays. One whose visible text (non-chat label or bare URL) is in the new title takes that text's place.
+  const tokens: [string, string][] = [
+    ...[...first.matchAll(MD_LINK)].map((m): [string, string] => [m[0], /[?&]chat=/.test(m[2]) ? '' : m[1].trim()]),
+    ...[...first.matchAll(WIKI_LINK)].map((m): [string, string] => [m[0], '']),
+    ...(first.replace(MD_LINK, '').replace(WIKI_LINK, '').match(URL_TOKEN) ?? []).map((u): [string, string] => [u, u]),
+  ];
+  const links: string[] = [];
+  for (const [token, shown] of tokens) {
+    if (shown && title.includes(shown)) title = title.replace(shown, () => token);
+    else links.push(token);
+  }
+  const tags = parseCardMeta(first, '1970-01-01').tags.map((t) => `#${t}`);
+  const dates = [...first.matchAll(DATE), ...first.matchAll(TIME)].map((m) => m[0]);
+  return tidy([...links, title, ...tags, ...dates].join(' ')) + rest;
+}
+
+export function setCardBody(text: string, body: string): string {
+  body = body.replace(/\s+$/, '');
+  return splitFirst(text)[0] + (body ? `\n${body}` : '');
+}
+
+export function setCardTags(text: string, tags: string[]): string {
+  const want = [...new Set(tags.map((t) => t.replace(/[^\p{L}\p{N}_/-]/gu, '')).filter((t) => /[\p{L}_/-]/u.test(t)))];
+  const out = text.replace(LINK_OR_TAG, (all, link, startTag, tag) => (link || want.includes(startTag ?? tag) ? all : ''));
+  const have = parseCardMeta(out, '1970-01-01').tags;
+  const add = want.filter((t) => !have.includes(t)).map((t) => `#${t}`).join(' ');
+  let [first, rest] = splitFirst(out);
+  if (add) {
+    const d = first.search(/@\{\d{4}-\d{2}-\d{2}\}|@@\{\d{1,2}:\d{2}\}/);
+    first = d < 0 ? `${first} ${add}` : `${first.slice(0, d)} ${add} ${first.slice(d)}`;
+  }
+  return tidy(first) + rest;
+}
+
+export function setCardDue(text: string, due: string | null): string {
+  if (due === null) {
+    const [first, rest] = splitFirst(text.replace(/[ \t]*(@\{\d{4}-\d{2}-\d{2}\}|@@\{\d{1,2}:\d{2}\})/g, ''));
+    return tidy(first) + rest;
+  }
+  if (/@\{\d{4}-\d{2}-\d{2}\}/.test(text)) return text.replace(/@\{\d{4}-\d{2}-\d{2}\}/, `@{${due}}`);
+  const [first, rest] = splitFirst(text);
+  return tidy(`${first} @{${due}}`) + rest;
+}

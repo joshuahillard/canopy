@@ -7,7 +7,7 @@ export const homeCss = `
 .hm-dash-widget[data-size="2"] { grid-column: span 2; }
 .hm-dash-widget[data-size="3"] { grid-column: span 4; }
 .hm-dash-widget > :last-child { flex: 1; }
-@container (max-width: 560px) {
+@container (max-width: 975px) {
   .hm-dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hm-dash-widget[data-size="2"], .hm-dash-widget[data-size="3"] { grid-column: span 2; }
 }

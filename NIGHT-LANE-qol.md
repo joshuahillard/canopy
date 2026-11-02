@@ -72,3 +72,34 @@ READY 1b32d3f Export and copy summary, saved prompts and slash menu, keyboard j/
 - For the lead, layout bug at 1280 px: menu 216 + list 300 + chat minimum 480 + panel 400 = 1396 px, so the grid is wider than the window, the panel ends about 116 px off screen and its resize handle (left = 100% minus 400 px) sits on the chat header buttons. Measured: center column ends at 996 px, splitter at 877 px, Files changed button at 865 to 897 px. Switching the panel to overlay mode when it does not fit fixes the overflow but covers the chat, so I left web/src/layout.tsx alone; shrinking the panel or the chat minimum is a layout call for the lead.
 
 READY 13fbd95 Unread markers, message links, find in chat, palette commands, budget warning, drafts, turn keys, e2e/qol.spec.mjs
+- Codex on 12 and 13: 5 findings, 4 fixed in 15a40db (budget follows the dashboard's edits in the same tab and drops yesterday's warning, drafts flush on leave, Alt+Up and Down stay with text boxes). Not fixed: the budget day uses the browser's date while costToday uses the server's; they match when a teammate runs their own Canopy.
+- Persona pass 3: 16 complaints; fixed the 6 in this lane. For the lead: at 768 px Home clips "Hand...", "Quieter than last h..." and the rail label "Machine"; three chats share the title "Night lane slice run" with only the repo tag to tell them apart.
+
+READY 14bb8c4 Budget, draft and turn-key fixes from Codex, persona pass 3 fixes
+- Slice 15: @ file mentions in the chat composer and New chat box. GET /api/files lists files only for folders a chat already runs in (404 for any other folder, checked with C:\Windows). Codex: 5 findings, all fixed in 5aef590, including two P1s: git now runs with core.fsmonitor and core.untrackedCache off so a repo's config cannot start a command, and the fallback walk is async with budgets so a huge tree cannot stall the server.
+
+READY 5aef590 @ file mentions with server-side folder allow list and safe git listing
+- The first e2e run after 5aef590 failed once in the star and pin test (37 s run while the PC was busy); three reruns of both suites passed 15 of 15. Raised the QoL spec's expect timeout to 10 s in b2178a4.
+
+READY b2178a4 @ file mentions (supersedes 5aef590), e2e timeout
+- Slice 16: palette commands for the open chat (copy summary, copy or download markdown, files changed); Up in an empty composer recalls your last message.
+- Grok on 12 to 15: 4 findings, all fixed in f3d730e (git errors other than no repo or no git list nothing, so the walk never skips .gitignore inside a repo; Ctrl+Enter is not taken by the @ or / menus; turn keys jump at once and page back past the oldest shown turn).
+
+READY f3d730e Palette chat commands, Up to recall, Grok fixes for slices 12 to 15
+- Merged canopy-night fb34f2d. npm test 163 pass, web tests 53 pass, e2e qol 8 of 8. For the lead: e2e/board.spec.mjs 'chat header shows mentions and saves the chat to a note' now fails at Playwright's default 1280 px, because the new panel rule (room under 320 px makes the panel an overlay) puts the open panel over the chat header, and the overlay intercepts the click on Save to vault. Running the board spec at 1600 px or closing the panel first would pass it; the layout choice is yours.
+- Slice 17: While you were away card. After 5 minutes or more in the background it lists chats whose activity moved and that now wait, finished or ended, plus agents that returned; each opens its chat. Codex: 2 findings, both fixed in c9d747a.
+
+READY c9d747a While you were away card
+- Slice 18: select several chats with Ctrl or Shift click, then star, pin, tag, mark read or archive them from a bar at the bottom of the list; Esc clears. Also fixed a real race found by e2e: Enter in the tag editor right after typing could add nothing. e2e/qol now retries once (other lanes load this PC at night).
+
+READY 34aa677 Multi-select with bulk actions, tag editor Enter race fix
+- Codex on 18: 5 findings, all fixed in 7de36ee.
+
+READY 7de36ee Multi-select review fixes
+- Incident 01:43: the persona pass 4 agent (Haiku) ran rm -rf on %TEMP%/canopy-night instead of its own qol-personas4 folder. Only lead/panel/slow-laptop and qol-data logs survived. Lost: my test data copy and scratch scripts, and any lead, board or dash scratch kept there. Real state in %LOCALAPPDATA%/AgentWatch and the vault was not touched. I rebuilt qol-data from a fresh copy, restarted 8793, and messaged the lead and board sessions; the dash session was not listed, so this entry is its notice. Lesson added to lessons.md.
+- Persona pass 4: 13 complaints; fixed the ones in this lane in 7c23408 (bulk bar one row, tag box Add button and hint, shortcut labels, @ menu hint). For the lead: Home at 1024 px still truncates the waiting card (Hand..., MAIN...) and wraps the headline to five lines.
+
+READY 7c23408 Persona pass 4 fixes
+- Grok on 16 to 18: 5 findings, all fixed in a621026.
+
+READY a621026 Grok fixes for slices 16 to 18

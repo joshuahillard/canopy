@@ -1,0 +1,37 @@
+# Canopy night Sentiment panels
+
+Gate: every reviewer 7 or more, average 8 or more, no high complaints, at least 8 of 10 positive, on two panels in a row with a slice merged between them, plus every item on Josh's pass list.
+
+## Panel 1, 2026-11-02 01:40, build after slice 5 review fixes (canopy-night, live on 8790)
+
+Screens: home, chat-tree, board, health, settings, setup at 1600, 1024, 768, color scheme dark and light (light requests render dark; the app has no light theme). Screenshots were in %TEMP%/canopy-night/lead/panel; a qol lane persona deleted most of %TEMP%/canopy-night at 01:44, so they are gone.
+
+| Reviewer | Model | Score | Verdict |
+|---|---|---|---|
+| First-time teammate | Haiku 5.5 | 6 | mixed |
+| Daily power user | Haiku 5.5 | 6 | mixed |
+| Team lead, dashboards | Haiku 5.5 | 6 | mixed |
+| Obsidian user | Haiku 5.5 | 4 | negative |
+| Keyboard and screen reader | Haiku 5.5 | 4 | negative |
+| Cost watcher | Haiku 5.5 | 4 | negative |
+| Slow laptop | Haiku 5.5 | none | hit its 20-turn limit with no report |
+| Principal designer | Grok 4.7 High | 5 | mixed |
+| Material and HIG | Codex (gpt-6-astra) | 5 | negative |
+| Anthropic product design | Fable 5.1 | 6 | mixed |
+
+Average of the 9 scores: 5.1. Positive: 0 of 10. Result: FAIL.
+
+High complaints, grouped (fix in the next lead slices):
+1. No light theme (Grok, Codex, Fable). Slice 6.
+2. Chat list rows overlap while the list reorders (Codex at health 1600 and chat-tree 1024; also seen by the lead in a chat-tree capture). Layout shift, pass list item 13.
+3. Home at 1024 and 768: the headline wraps to 4 to 6 lines beside the toolbar, four metric cards stay on one row and truncate ("busier t...", "Hand..."), rail label clips to "Machine" (Grok, Codex, Fable, qol persona pass 3).
+4. Chat with the Canopy panel at 768: the panel overlays the transcript and clips message text mid-word (Grok, Fable).
+5. Accessibility: the skip link targets #main but no element has id main on Home or setup; 57 to 76 Tab stops before main content; setup has no main landmark; the tree panel aside exposes nothing to keyboard or screen reader at 1024 (keyboard persona).
+6. Truncated chat titles in the list and Working tray (power user, teammate).
+7. Home says "18 agents working" while the sidebar says "3 working" with no unit label (team lead).
+8. Busiest folders lists a Work Vault folder from transcripts on this PC (team lead). Needs a folder exclude list; personal device rule.
+9. Chat headers show "Tokens unavailable, Cost unavailable" on older chats; no runaway-cost signal on Home (cost watcher).
+10. Palette search for "vault" shows no Notes group and no hint when no vault is linked; Board with no vault shows only an empty state (Obsidian user).
+11. Tree panel has no visible legend or caption for a first-time user (teammate).
+
+Pass list: not checked item by item in this panel. All 15 items stay unverified (FAIL until checked).

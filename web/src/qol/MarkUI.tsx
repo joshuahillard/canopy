@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Hash, Pin, Plus, Star, Tag } from 'lucide-react';
-import { allTags, normTag, setMark, STARRED_FILTER, TAG_FILTER, tagHue, toggleTag, useChatMarks } from './chatMarks';
+import { allTags, getMarks, normTag, setMark, STARRED_FILTER, TAG_FILTER, tagHue, toggleTag, useChatMarks } from './chatMarks';
 
 const itemCls = 'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 
@@ -76,12 +76,18 @@ export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: () =
   const q = normTag(draft);
   const options = [...new Set([...mine, ...known])].filter((t) => !q || t.includes(q));
   // Enter only adds; removing is a click on a checked tag.
-  const add = () => { if (q) { if (!mine.includes(q)) toggleTag(chatKey, q); setDraft(''); } };
+  // Read the box itself: Enter can arrive before React re-renders with the newest text.
+  const add = (text = draft) => {
+    const t = normTag(text);
+    if (!t) return;
+    if (!(getMarks()[chatKey]?.tags ?? []).includes(t)) toggleTag(chatKey, t);
+    setDraft('');
+  };
   return <span ref={anchor} hidden>{pos && createPortal(<div ref={ref} role="dialog" aria-label="Tags" style={{ top: pos.top, right: pos.right }} className="glass fixed z-50 w-56 rounded-[8px] p-2">
     <label className="flex h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3">
       <Hash size={13} aria-hidden />
       <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add or find a tag" aria-label="Tag name"
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(e.currentTarget.value); } }}
         className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3" />
     </label>
     <div className="mt-1.5 max-h-48 overflow-y-auto">
@@ -90,7 +96,7 @@ export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: () =
         <span className="min-w-0 flex-1 truncate">{t}</span>
         {mine.includes(t) && <Check size={13} aria-hidden className="text-accent-text" />}
       </button>)}
-      {q && !options.includes(q) && <button type="button" className={itemCls} onClick={add}><Plus size={13} aria-hidden />Create “{q}”</button>}
+      {q && !options.includes(q) && <button type="button" className={itemCls} onClick={() => add()}><Plus size={13} aria-hidden />Create “{q}”</button>}
       {!options.length && !q && <p className="px-2 py-1.5 text-[12px] text-text-3">Type a name and press Enter.</p>}
     </div>
     <div className="mt-1 flex justify-end border-t border-border pt-1.5">

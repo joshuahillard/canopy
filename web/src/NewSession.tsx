@@ -10,6 +10,7 @@ import type { PermissionMode } from './api';
 import { readSettings } from './Settings';
 import { useLiveSessions } from './useSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
+import { useFileMentions } from './qol/FileMentions';
 import { hostLabel, hostNames, localHost, useMachines } from './machines';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
@@ -72,6 +73,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   const [prompt, setPrompt] = useState('');
   const promptBox = useRef<HTMLTextAreaElement>(null);
   const slash = useSlashPrompts(prompt, setPrompt, promptBox);
+  const mentions = useFileMentions(prompt, setPrompt, promptBox, cwd || undefined);
   const [busy, setBusy] = useState(false);
   const starting = useRef(false);
   const [error, setError] = useState('');
@@ -103,7 +105,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
     <div className="mx-auto w-full max-w-[880px] pb-16 pt-[34vh]">
       <h1 className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel(host)}?</h1>
       <form onSubmit={e => { e.preventDefault(); void start(); }} className="relative rounded-[12px] border border-border bg-raised px-3 pb-2.5 pt-2 transition-colors focus-within:border-[var(--accent-text)]">
-        {slash.menu}
+        {slash.menu}{mentions.menu}
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
           <label className="flex min-w-0 max-w-[60%] items-center gap-1.5 rounded-[var(--radius-s)] px-1 py-1 hover:bg-hover">
             <Folder size={13} aria-hidden className="shrink-0" />
@@ -115,8 +117,8 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
             <GitBranch size={13} aria-hidden className="shrink-0" /><span className="truncate">{branch || 'current branch'}</span>
           </span>
         </div>
-        <textarea ref={promptBox} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask, build, or describe a task. Type / for saved prompts." {...slash.aria}
-          onKeyDown={e => { if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
+        <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask, build, or describe a task. Type / for saved prompts, @ for files." {...slash.aria}
+          onKeyDown={e => { if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block max-h-64 min-h-12 w-full resize-none border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
           <Menu label="Machine" title="Which PC runs this chat" disabled={busy} value={host} entries={hostMenuEntries}
