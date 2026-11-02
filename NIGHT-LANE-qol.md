@@ -86,3 +86,4 @@ READY b2178a4 @ file mentions (supersedes 5aef590), e2e timeout
 - Grok on 12 to 15: 4 findings, all fixed in f3d730e (git errors other than no repo or no git list nothing, so the walk never skips .gitignore inside a repo; Ctrl+Enter is not taken by the @ or / menus; turn keys jump at once and page back past the oldest shown turn).
 
 READY f3d730e Palette chat commands, Up to recall, Grok fixes for slices 12 to 15
+- Merged canopy-night fb34f2d. npm test 163 pass, web tests 53 pass, e2e qol 8 of 8. For the lead: e2e/board.spec.mjs 'chat header shows mentions and saves the chat to a note' now fails at Playwright's default 1280 px, because the new panel rule (room under 320 px makes the panel an overlay) puts the open panel over the chat header, and the overlay intercepts the click on Save to vault. Running the board spec at 1600 px or closing the panel first would pass it; the layout choice is yours.
