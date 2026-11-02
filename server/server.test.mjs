@@ -381,3 +381,32 @@ test("remote clients must prove a secret; loopback is unchanged", async () => {
     fs.rmSync(secretsDir, { recursive: true, force: true });
   }
 });
+
+test("usage facts route passes the range through and rejects bad dates", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-facts-"));
+  const calls = [];
+  const server = createServer({
+    dataDir: dir,
+    loadModule: async (specifier) => {
+      assert.equal(specifier, "./usage.mjs");
+      return { getFacts: (opts) => { calls.push(opts); return { generatedAt: 1, rows: [] }; }, getUsage: async () => ({ days: [] }), sessionProjects: () => ({}), usageVersion: () => 1 };
+    },
+  });
+  const port = await listen(server);
+  try {
+    const ok = await fetch(`http://127.0.0.1:${port}/api/usage/facts?from=2026-11-01&to=2026-11-02`);
+    assert.equal(ok.status, 200);
+    assert.ok(ok.headers.get("etag"));
+    assert.deepEqual(await ok.json(), { generatedAt: 1, rows: [] });
+    const last = calls.at(-1);
+    assert.equal(last.from, "2026-11-01");
+    assert.equal(last.to, "2026-11-02");
+    assert.deepEqual(last.names, { "agent-watch": "Canopy" });
+    for (const q of ["from=yesterday", "to=2026-13-45", "from=2026-1-1"]) {
+      assert.equal((await fetch(`http://127.0.0.1:${port}/api/usage/facts?${q}`)).status, 400, q);
+    }
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

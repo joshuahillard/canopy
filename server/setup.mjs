@@ -19,6 +19,7 @@ export function defaultConfig() {
     setupDone: false,
     machines: [{ name: localName(), label: os.hostname(), local: true }],
     correctionsQueue: null,
+    contentNames: { "agent-watch": "Canopy" },
   };
 }
 
@@ -64,6 +65,11 @@ export function applySetup(config, patch) {
     if (!Array.isArray(patch.hiddenFolders) || !patch.hiddenFolders.every(optStr)) throw bad("hiddenFolders must be a list of non-empty folder names.");
     next.hiddenFolders = patch.hiddenFolders.map(optStr);
   }
+  if ("contentNames" in patch) {
+    const n = patch.contentNames;
+    if (!n || typeof n !== "object" || Array.isArray(n) || !Object.entries(n).every(([k, v]) => optStr(k) && optStr(v))) throw bad("contentNames must map project names to non-empty display names.");
+    next.contentNames = Object.fromEntries(Object.entries(n).map(([k, v]) => [k.trim(), v.trim()]));
+  }
   if ("historySince" in patch) {
     const v = patch.historySince;
     if (v === null) delete next.historySince;
@@ -86,7 +92,7 @@ export function createSetup({ file }) {
 
   const view = () => ({
     user: config.user, setupDone: config.setupDone, localMachine: config.machines.find((m) => m.local).name,
-    machines: config.machines, correctionsQueue: config.correctionsQueue, historySince: config.historySince ?? null, configPath: file,
+    machines: config.machines, correctionsQueue: config.correctionsQueue, historySince: config.historySince ?? null, contentNames: config.contentNames, configPath: file,
   });
 
   function put(patch) {
