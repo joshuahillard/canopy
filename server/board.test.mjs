@@ -121,6 +121,22 @@ test("a heading or task inside a code fence is not a list or a card", () => {
   assert.deepEqual(strip(parseBoard(out)), strip(b));
 });
 
+test("an archive rule or settings block inside a code fence does not cut the board", () => {
+  const fenced = ["~~~md", "***", "", "## Archive", "", "%% kanban:settings", "```", "{}", "```", "%%", "~~~"];
+  const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", ...fenced, "", "## B", "", "- [ ] two", "", ""].join("\n");
+  const b = parseBoard(src);
+  assert.deepEqual(b.lists.map((l) => l.title), ["A", "B"]);
+  assert.equal(b.archive, null);
+  assert.equal(b.settings, null);
+  assert.deepEqual(b.lists[0].extra, fenced);
+  assert.deepEqual(strip(parseBoard(serializeBoard(b))), strip(b));
+});
+
+test("an inline triple-backtick span does not open a fence", () => {
+  const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "```x``` note", "", "## B", "", "- [ ] two", ""].join("\n");
+  assert.deepEqual(parseBoard(src).lists.map((l) => [l.title, l.cards.length]), [["A", 0], ["B", 1]]);
+});
+
 test("a settings block without its code fences stays in the file after a save", () => {
   const text = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", "%% kanban:settings", "{\"kanban-plugin\":\"basic\"}", "%%", ""].join("\n");
   const out = serializeBoard(parseBoard(text));
