@@ -205,3 +205,10 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - A cost-watcher persona wrote outside its scratch to C:/tmp/canopy-night/p4-cost (its own screenshots only); the lead deleted that folder.
 - Lanes not merged after this session's merges: board B8 (690bbe0..c2f9213, palette finds Kanban cards, light theme chips; not READY at 03:27), dash none new after 3a63cf8, qol none new.
 - Next lead session (feature freeze is 04:15, bug fixes only): merge new READY lane commits by 04:45, then fix panel 4 highs that are bugs: code block scroll cue, Settings vault status disagreeing with Board, tree role tree and treeitem, "No workers in this chat" before data loads, tree label truncation (pass list item 5), controls under 32 px. Then release testing from 04:45 (CANOPY-NIGHT.md "Release testing before 06:00"), and check the 15 pass-list items one by one with evidence.
+
+### Lead session 6, 04:12: lane merges and slice 6d plan (panel 4 high bugs, freeze applies)
+- Merged READY board 81bd762 as fe4d221 and dash dae0b5c as c5e938b. Board c91b9af and 4f9a376 are not READY yet; qol has nothing new.
+1. Tree (Opus): canopy/*, FlowPanel.tsx, RightPanel.tsx: role tree and treeitem on the tree, a loading state in place of "No workers in this chat" before data arrives, worker names never cut (task text may wrap or cut, never the name).
+2. Shell and content (Fable 5.1): Home.tsx, Sidebar.tsx, sidebar.css, markdown.tsx, ui/buttons.css, ui/segmented.css, dashboard dashCss.ts, Health: code block scroll cue, controls at 32 px, Home segment fill 3:1, no raw ids in Home, working tray preview not cut mid-word, thousands separators on Health.
+3. Vault (Opus): vault/*, Settings.tsx vault section: Settings, Board and palette agree on the vault state.
+4. Verify tests, tsc, build, restart, screenshots 1600, 1024, 768 light and dark; Grok and Codex review; fix; commit, push, log.
