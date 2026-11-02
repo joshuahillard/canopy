@@ -34,6 +34,8 @@ export function FindBar({ scroller, onClose, version, reduced }: { scroller: Ref
   const [q, setQ] = useState('');
   const [ranges, setRanges] = useState<Range[]>([]);
   const [current, setCurrent] = useState(0);
+  // Scroll only when Josh moves through matches or edits the query, not when new turns re-render the chat.
+  const scrollWanted = useRef(true);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   useEffect(() => () => { registry()?.delete('canopy-find'); registry()?.delete('canopy-find-current'); }, []);
@@ -50,6 +52,8 @@ export function FindBar({ scroller, onClose, version, reduced }: { scroller: Ref
     reg.set('canopy-find', new H(...ranges));
     if (ranges[current]) {
       reg.set('canopy-find-current', new H(ranges[current]));
+      if (!scrollWanted.current) return;
+      scrollWanted.current = false;
       const box = ranges[current].getBoundingClientRect();
       const view = scroller.current?.getBoundingClientRect();
       if (view && (box.top < view.top + 40 || box.bottom > view.bottom - 40)) {
@@ -57,9 +61,9 @@ export function FindBar({ scroller, onClose, version, reduced }: { scroller: Ref
       }
     } else reg.delete('canopy-find-current');
   }, [ranges, current, reduced, scroller]);
-  const step = (d: number) => { if (ranges.length) setCurrent((c) => (c + d + ranges.length) % ranges.length); };
+  const step = (d: number) => { if (ranges.length) { scrollWanted.current = true; setCurrent((c) => (c + d + ranges.length) % ranges.length); } };
   return <div role="search" aria-label="Find in this chat" className="aw-findbar">
-    <input ref={input} value={q} onChange={(e) => { setQ(e.target.value); setCurrent(0); }} placeholder="Find in this chat" aria-label="Find in this chat"
+    <input ref={input} value={q} onChange={(e) => { scrollWanted.current = true; setQ(e.target.value); setCurrent(0); }} placeholder="Find in this chat" aria-label="Find in this chat"
       onKeyDown={(e) => {
         if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }

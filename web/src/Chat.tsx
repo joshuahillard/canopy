@@ -382,7 +382,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
       </div>}
       <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
         {slash.menu}
-        <textarea ref={textarea} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy, or type / for saved prompts" {...slash.aria}
+        <textarea ref={textarea} data-composer rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy, or type / for saved prompts" {...slash.aria}
           onKeyDown={(e) => { if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -444,6 +444,12 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
     </div>
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;
+}
+
+/** While Find is open, page in earlier history of a live chat so every turn is searchable. */
+function LoadAll({ load }: { load: () => Promise<void> }) {
+  useEffect(() => { void load(); }, [load]);
+  return null;
 }
 
 function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: {
@@ -580,6 +586,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
     <div className="relative isolate min-h-0 flex-1">
+      {findOpen && liveId && handle.hasEarlier && !handle.loadingEarlier && <LoadAll load={handle.loadEarlier} />}
       {findOpen && <FindBar scroller={scroller} version={rows} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
       <LeafDrift busy={!!busy} active={active} turnKey={lastTurn?.key ?? session?.trail.filter(t => t.kind === 'ask' && !t.agent_id).at(-1)?.ts} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">

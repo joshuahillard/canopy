@@ -41,8 +41,13 @@ export function markSeen(key: string, at = Date.now()) {
 
 /** Takes each chat's own last-activity time, so the server's clock is the only clock that matters. */
 export function markAllSeen(lastByKey: Record<string, number>) {
-  publish({ ...seen, at: { ...seen.at, ...lastByKey } });
+  const at = { ...seen.at };
+  for (const [k, t] of Object.entries(lastByKey)) at[k] = Math.max(at[k] ?? 0, t);
+  publish({ ...seen, at });
 }
+
+/** The sidebar knows every chat, live ones included, so the palette asks it to mark all read. */
+export const MARK_ALL_EVENT = 'canopy:mark-all-read';
 
 /** Unread: the chat stopped (idle, waiting or ended) after Josh last opened it. A running chat is not unread yet. */
 export function isUnread(s: Seen, key: string, last: number, status: string): boolean {

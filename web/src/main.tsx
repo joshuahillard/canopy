@@ -17,6 +17,7 @@ import { useNotifications } from './qol/useNotifications';
 import { KeyboardHelp } from './qol/Keyboard';
 import { ReconnectBanner } from './qol/ReconnectBanner';
 import { Tour } from './qol/Tour';
+import { BudgetWatch } from './qol/BudgetWatch';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
@@ -514,6 +515,7 @@ function App() {
       <KeyboardHelp bindings={settings.bindings} />
       {!MOCK && <ReconnectBanner connected={connected} />}
       {!MOCK && <Tour />}
+      {!MOCK && <BudgetWatch />}
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <Suspense fallback={null}>

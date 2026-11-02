@@ -89,7 +89,7 @@ export function Palette({
   const all = useMemo(() => buildItems(sessions), [sessions]);
   const shown = useMemo<Row[]>(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const cmds: Row[] = [...commands, ...qolCommands(sessions)]
+    const cmds: Row[] = [...commands, ...qolCommands()]
       .filter((c) => terms.every((t) => c.label.toLowerCase().includes(t)))
       .map((c) => ({ cmd: c }));
     const chats: Row[] = all

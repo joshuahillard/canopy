@@ -44,6 +44,8 @@ export function useShortcuts(handlers: Handlers, overrides: Overrides): void {
       // An open menu or list owns Enter, Escape and single keys; Send and j/k wait until it closes.
       if (document.querySelector('[role="menu"],[role="listbox"]') && (/Enter$/.test(keys) || !keys.includes('+'))) return;
       if (isEditable(document.activeElement) && keys !== 'Escape' && !/^(Mod|Alt)[+]/.test(keys)) return;
+      // In a text box, Escape belongs to that box (clear, close find); only the composer's Escape stops a turn.
+      if (keys === 'Escape' && isEditable(document.activeElement) && !(document.activeElement as HTMLElement).matches('[data-composer]')) return;
 
       // Escape also closes menus, popovers and pages, so it runs the action and keeps travelling.
       if (keys !== 'Escape') {

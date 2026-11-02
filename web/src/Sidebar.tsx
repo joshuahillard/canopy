@@ -17,7 +17,7 @@ import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
-import { isUnread, markAllSeen, useSeen } from './qol/unread';
+import { isUnread, MARK_ALL_EVENT, markAllSeen, useSeen } from './qol/unread';
 
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -376,6 +376,11 @@ export function Sidebar(p: {
     .filter((r) => !deletedKeys[r.key] && (!r.empty || r.status === 'working' || r.status === 'waiting'))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys]);
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
+  useEffect(() => {
+    const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));
+    window.addEventListener(MARK_ALL_EVENT, markAll);
+    return () => window.removeEventListener(MARK_ALL_EVENT, markAll);
+  }, [all]);
   const archived = useMemo(() => all.filter((r) => r.archived), [all]);
   const setArchived = (r: Row, on: boolean) => {
     setArchivedKeys((m) => {
