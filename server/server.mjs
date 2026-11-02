@@ -8,6 +8,8 @@ import { emptyState, reduce, reduceAll, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { createHeadless } from "./headless.mjs";
 import { acceptWebSocket } from "./ws.mjs";
+import { createLimits } from "./limits.mjs";
+import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler } from "./titles.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
@@ -59,7 +61,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage() } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // slice 5: loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -351,6 +353,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
+    if (pathname === "/api/limits" && req.method === "GET") {
+      const refresh = url.searchParams.get("refresh") === "1";
+      if (refresh && crossSite(req)) { res.writeHead(403); return res.end(); }
+      return json(res, 200, await limits.get({ refresh }));
+    }
+
     if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/repos" || pathname === "/api/repos/day") {
       try {
         // night-dash: usage and repo block graphs
@@ -474,6 +482,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   usageTimer.unref();
 
   server.on("upgrade", (req, socket) => {
+    if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty });
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
     if (!allow(req.socket.remoteAddress ?? "") || crossSite(req)) return deny("403 Forbidden");
     const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
@@ -495,10 +504,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     sessions.shutdown();
   });
   server.sessions = sessions;
+  server.terminals = new Set();
   server.closeClients = () => {
     for (const c of clients) c.end();
     clients.clear();
     for (const w of wsClients) w.close();
+    for (const t of [...server.terminals]) t.kill();
   };
   server.flush = () => writeChain;
   server.scanAgentUsage = scanAgentUsage;

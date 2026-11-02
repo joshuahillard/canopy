@@ -57,7 +57,7 @@
 }
 .aw-tab-add:hover { background: var(--hover); color: var(--text); }
 .aw-panel { min-height: 0; overflow: hidden; background: var(--surface); border-left: 1px solid var(--border); }
-.aw-panel-inner { width: var(--panel-w, 400px); height: 100%; }
+.aw-panel-inner { width: var(--panel-w, 300px); height: 100%; }
 .aw-app.is-panel-overlay .aw-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; box-shadow: var(--overlay-shadow); }
 .aw-app.is-panel-overlay:not(.is-panel-overlay-open) .aw-panel { pointer-events: none; }
 .aw-list-drawer { position: fixed; top: 0; bottom: 0; left: var(--aw-list-drawer-left, 0); z-index: 46; width: var(--list-drawer-w, 300px); max-width: min(92vw, 520px); transform: translateX(calc(-100% - var(--aw-list-drawer-left, 0px))); transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1); box-shadow: var(--overlay-shadow); }
@@ -93,3 +93,5 @@ details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1)
 
 /* The Needs you note on the left: a Canopy green glass card that stays until its chat is opened. */
 .aw-attention { border-radius: var(--radius-m); border: 1px solid color-mix(in srgb, var(--accent-text) 40%, var(--glass-edge)); background: color-mix(in srgb, var(--accent-fill) 14%, var(--raised)); box-shadow: var(--glass-highlight), var(--shadow-2); padding: 0 4px 4px; }
+.aw-frame { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.aw-frame > .aw-app { flex: 1 1 auto; min-height: 0; }

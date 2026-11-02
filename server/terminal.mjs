@@ -1,0 +1,47 @@
+import fs from "node:fs";
+import os from "node:os";
+import { acceptWebSocket } from "./ws.mjs";
+
+export const isLoopback = (addr = "") => addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+
+export const terminalGuard = (req, crossSite) =>
+  isLoopback(req.socket?.remoteAddress ?? "") && !!req.headers.origin && !crossSite(req);
+
+export function resolveCwd(cwd) {
+  try { if (cwd && fs.statSync(cwd).isDirectory()) return cwd; } catch {}
+  return os.homedir();
+}
+
+const defaultSpawn = async (file, args, opts) => (await import("@lydell/node-pty")).spawn(file, args, opts);
+
+export function attachTerminal(ws, { cwd, spawnPty = defaultSpawn, terminals }) {
+  const ready = Promise.resolve(spawnPty("powershell.exe", ["-NoLogo"], { name: "xterm-256color", cols: 80, rows: 24, cwd: resolveCwd(cwd), env: process.env }));
+  let pty = null;
+  let closed = false;
+  const kill = () => { try { pty?.kill(); } catch {} };
+  const handle = { kill: () => { closed = true; kill(); ws.close(); } };
+  terminals?.add(handle);
+  ws.on("close", () => { closed = true; terminals?.delete(handle); kill(); });
+  ready.then((p) => {
+    pty = p;
+    if (closed) return kill();
+    p.onData((d) => ws.send(d));
+    p.onExit(() => { terminals?.delete(handle); ws.close(); });
+  }, () => { terminals?.delete(handle); ws.close(1011); });
+  ws.on("message", (text) => {
+    let m;
+    try { m = JSON.parse(text); } catch { return; }
+    if (!pty) return;
+    if (m?.t === "i" && typeof m.d === "string") pty.write(m.d);
+    else if (m?.t === "r" && m.cols > 0 && m.rows > 0) { try { pty.resize(Math.floor(m.cols), Math.floor(m.rows)); } catch {} }
+  });
+  return handle;
+}
+
+export function upgradeTerminal(req, socket, { crossSite, terminals, spawnPty }) {
+  if (!terminalGuard(req, crossSite)) { socket.write("HTTP/1.1 403 Forbidden\r\n\r\n"); socket.destroy(); return; }
+  const ws = acceptWebSocket(req, socket);
+  if (!ws) return;
+  ws.on("close", () => socket.destroy());
+  attachTerminal(ws, { cwd: new URL(req.url, "http://x").searchParams.get("cwd"), spawnPty, terminals });
+}

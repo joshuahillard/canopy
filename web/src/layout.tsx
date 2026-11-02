@@ -9,7 +9,7 @@ export interface Layout {
   nav: number; list: number; panel: number;
   navOpen: boolean; listOpen: boolean; navPinned: boolean;
 }
-export const LIMITS = { nav: [180, 340], list: [240, 520], panel: [320, 720] } as const;
+export const LIMITS = { nav: [180, 340], list: [240, 520], panel: [280, 720] } as const;
 export const BP_NAV = 1280;
 /** Below this window width the Canopy panel opens as an overlay sheet so the chat keeps its room. */
 export const BP_PANEL = 1800;
@@ -18,14 +18,18 @@ export const NAV_RAIL = 56;
 export const CHAT_MIN = 640;
 export const BP_CENTER = 800;
 export const centerColumnMin = (vw: number) => (vw < BP_CENTER ? 0 : Math.min(CHAT_MIN, vw - NAV_RAIL - LIMITS.list[0]));
-const DEFAULT: Layout = { nav: 216, list: 300, panel: 400, navOpen: true, listOpen: true, navPinned: false };
-const KEY = 'canopy.layout.v2';
+const DEFAULT: Layout = { nav: 216, list: 300, panel: 300, navOpen: true, listOpen: true, navPinned: false };
+const KEY = 'canopy.layout.v3';
+/** v2 saved the old 400 px Canopy default; carry its other choices over once with the panel cut to the new default. */
+const OLD_KEY = 'canopy.layout.v2';
 const clamp = (k: keyof typeof LIMITS, v: number) => Math.round(Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)));
 
 export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   const [layout, setLayout] = useState<Layout>(() => {
     try {
-      const parsed = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Layout>;
+      const saved = localStorage.getItem(KEY);
+      const parsed = JSON.parse(saved ?? localStorage.getItem(OLD_KEY) ?? '{}') as Partial<Layout>;
+      if (saved === null && parsed.panel !== undefined) parsed.panel = Math.min(parsed.panel, DEFAULT.panel);
       return { ...DEFAULT, ...parsed, navPinned: !!parsed.navPinned };
     } catch { return DEFAULT; }
   });

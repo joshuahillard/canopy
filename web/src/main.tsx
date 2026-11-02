@@ -36,6 +36,8 @@ import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route
 import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthRoute';
 import { hostNames, useMachines } from './machines';
 import { HealthPage, SetupScreen } from './setup/Setup';
+import { StatusBar } from './statusbar/StatusBar';
+import { TerminalHost } from './terminal/TerminalHost';
 import { useOldChats } from './qol/oldChats'; // qol lane
 
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
@@ -196,6 +198,7 @@ function App() {
   const applyingHistory = useRef(false);
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== '0');
   const [palette, setPalette] = useState(false);
+  const [termOpen, setTermOpen] = useState(false);
   const [newChat, setNewChatPage] = useState<{ cwd?: string } | null>(null);
   const [wall, setWall] = useState(Date.now());
   const [layout, setLayout] = useLayout();
@@ -537,6 +540,8 @@ function App() {
   }
 
   return (
+    <div className="aw-frame">
+    <TerminalHost open={termOpen} onClose={() => setTermOpen(false)} cwd={session?.cwd ?? undefined}>
     <div
       ref={shellRef}
       className={shellCls}
@@ -625,6 +630,9 @@ function App() {
         <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings}
           section={settingsSection} onSection={(id) => { setSettingsSection(id); pushRoute({ settingsSection: id }); }} />
       </Suspense>
+    </div>
+    </TerminalHost>
+    <StatusBar session={session} state={state} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
     </div>
   );
 }
