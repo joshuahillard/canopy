@@ -179,6 +179,65 @@ test('undo puts archived cards back in their list', async ({ page }) => {
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) &&!/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
 });
 
+test('arrow keys move focus between cards and lists, and C adds a card to the focused list', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const backlog = page.getByRole('list', { name: 'Backlog' }).getByRole('listitem');
+  await backlog.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(backlog.nth(1)).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(backlog.last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(backlog.first()).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(backlog.first()).toBeFocused();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Space');
+  const done = page.getByRole('list', { name: 'Done' }).getByRole('listitem');
+  await expect(done.first()).toBeFocused();
+  await page.keyboard.press('ArrowLeft');
+  await expect(backlog.first()).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(done.first()).toBeFocused();
+  await page.keyboard.press('c');
+  const input = page.getByRole('region', { name: /^Done/ }).getByLabel('New card text');
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(input).toHaveCount(0);
+  await expect(done.first()).toBeFocused();
+  await page.keyboard.press('c');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await input.fill('Added with C');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => /## Done[\s\S]*- \[x\] Added with C/.test(fileText())).toBe(true);
+});
+
+test('the undo toast stays while focused and Ctrl+Z undoes the archive', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('listitem').filter({ hasText: 'Second card' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
+  await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
+  const undo = page.getByRole('status').getByRole('button', { name: 'Undo' });
+  await undo.focus();
+  await page.waitForTimeout(9000);
+  await expect(undo).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) && !/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
+});
+
+test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
+  await card.focus();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => fileText().includes('Second card')).toBe(false);
+  await expect(page.getByRole('status').filter({ hasText: 'Deleted 1 card.' })).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText())).toBe(true);
+});
+
 test('a card made of one note link shows and renames through the link label', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
   await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();

@@ -17,6 +17,7 @@ const FIXED: { group: string; label: string; keys: string }[] = [
   { group: 'Navigate', label: 'Close tab', keys: `${MOD}+W` },
   { group: 'Navigate', label: 'Move through a list or menu', keys: '↑ ↓ Home End' },
   { group: 'Navigate', label: 'Select several chats', keys: `${MOD}+click, Shift+click, or x` },
+  { group: 'Navigate', label: 'Move between board cards', keys: '↑ ↓ ← → Home End' },
   { group: 'Session', label: 'New line in a message', keys: 'Shift+Enter' },
   { group: 'Session', label: 'Saved prompts', keys: '/ at the start of a message' },
   { group: 'App', label: 'Close a dialog or menu', keys: 'Esc' },

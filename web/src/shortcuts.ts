@@ -1,7 +1,9 @@
 export type ActionId =
   | 'app.settings' | 'app.palette' | 'app.home' | 'app.toggleCanopy' | 'app.help'
   | 'nav.next' | 'nav.prev'
-  | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest' | 'session.find' | 'session.prevTurn' | 'session.nextTurn';
+  | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest' | 'session.find' | 'session.prevTurn' | 'session.nextTurn'
+  // board lane
+  | 'board.addCard' | 'board.undo';
 
 export interface Binding {
   id: ActionId;
@@ -33,6 +35,9 @@ export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'session.find', label: 'Find in this chat', group: 'Session', keys: 'Mod+F', scope: 'section[aria-label="Chat"]' },
   { id: 'session.prevTurn', label: 'Previous message of yours', group: 'Session', keys: 'Alt+ArrowUp', scope: 'section[aria-label="Chat"]', notInText: true },
   { id: 'session.nextTurn', label: 'Next message of yours', group: 'Session', keys: 'Alt+ArrowDown', scope: 'section[aria-label="Chat"]', notInText: true },
+  // board lane
+  { id: 'board.addCard', label: 'Add a card on the board', group: 'Navigate', keys: 'C', scope: '.bd-page', notInText: true },
+  { id: 'board.undo', label: 'Undo the last board archive or delete', group: 'Navigate', keys: 'Mod+Z', scope: '.bd-page', notInText: true },
 ];
 
 export function resolveBindings(o: Overrides): Record<ActionId, string> {
