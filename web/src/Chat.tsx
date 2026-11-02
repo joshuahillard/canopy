@@ -404,7 +404,7 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
     if ((!liveId && !chatKey) || !draft.trim() || saving) return;
     setSaving(true); setError('');
     try {
-      if (liveId) { await updateSession(liveId, { title: draft.trim() }); onUpdated(); } else setMark(chatKey!, { title: draft.trim() });
+      if (liveId) { await updateSession(liveId, { title: draft.trim() }); if (chatKey) setMark(chatKey, { title: undefined }); onUpdated(); } else setMark(chatKey!, { title: draft.trim() });
       setSavedTitle(draft.trim()); setEditing(false);
     }
     catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }

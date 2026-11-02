@@ -253,7 +253,7 @@ function Menu(p: {
   return (
     <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-48 rounded-[8px] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
-      <MarkMenuItems chatKey={p.chatKey} onClose={() => p.onClose(false)} onTags={p.onTags} />
+      <MarkMenuItems chatKey={p.chatKey} onClose={() => p.onClose()} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />
       {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
         <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
@@ -419,7 +419,8 @@ export function Sidebar(p: {
     setRenaming(null);
     const t = draft.trim();
     if (!save || !t || t === r.title) return;
-    if (r.live) renameSession(r.live.id, t).catch((e) => console.error(e)).finally(refresh);
+    // A live chat keeps its title on the server; drop any older local title so the two never disagree.
+    if (r.live) { setMark(r.key, { title: undefined }); renameSession(r.live.id, t).catch((e) => console.error(e)).finally(refresh); }
     else setMark(r.key, { title: t });
   };
   const finishProject = (save: boolean) => {
@@ -850,6 +851,7 @@ export function Sidebar(p: {
           {shown.length === 0 && (
             <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
+          {grouped && loose.filter((r) => marks[r.key]?.pinned).map(tile)}
           {grouped && folders.map((f) => {
             const inside = shown.filter((r) => folderOf[r.key] === f.id && !marks[r.key]?.pinned);
             const busy = inside.some((r) => r.status === 'working');
@@ -903,7 +905,7 @@ export function Sidebar(p: {
           {folderEdit === 'new' && <div className={navCls}>{folderInput()}</div>}
           <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-0.5">
             <AnimatePresence initial={false}>
-              {loose.map(tile)}
+              {(grouped ? loose.filter((r) => !marks[r.key]?.pinned) : loose).map(tile)}
             </AnimatePresence>
           </motion.div>
         </div>

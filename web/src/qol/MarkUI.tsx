@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Hash, Pin, Plus, Star, Tag } from 'lucide-react';
 import { allTags, normTag, setMark, STARRED_FILTER, TAG_FILTER, tagHue, toggleTag, useChatMarks } from './chatMarks';
 
@@ -45,24 +46,34 @@ export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: () =
   const [draft, setDraft] = useState('');
   const ref = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
+  // The popover lives in a portal so a folder's overflow cannot clip it; it sits under the tile's top-right corner.
+  useLayoutEffect(() => {
+    const tile = anchor.current?.parentElement?.getBoundingClientRect();
+    if (tile) setPos({ top: Math.min(tile.top + 32, window.innerHeight - 300), right: Math.max(8, window.innerWidth - tile.right + 8) });
+  }, []);
   useEffect(() => {
+    if (!pos) return;
     input.current?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close.current(); };
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
-  }, [onClose]);
+  }, [!!pos]);
   const known = allTags(marks).map((t) => t.tag);
   const q = normTag(draft);
   const options = [...new Set([...mine, ...known])].filter((t) => !q || t.includes(q));
   const add = () => { if (q) { toggleTag(chatKey, q); setDraft(''); } };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
-    if (e.key === 'Enter') { e.preventDefault(); add(); }
   };
-  return <div ref={ref} role="dialog" aria-label="Tags" onKeyDown={onKey} className="glass absolute right-2 top-8 z-30 w-56 rounded-[8px] p-2">
+  return <span ref={anchor} hidden>{pos && createPortal(<div ref={ref} role="dialog" aria-label="Tags" onKeyDown={onKey} style={{ top: pos.top, right: pos.right }} className="glass fixed z-50 w-56 rounded-[8px] p-2">
     <label className="flex h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3">
       <Hash size={13} aria-hidden />
       <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add or find a tag" aria-label="Tag name"
+        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }}
         className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3" />
     </label>
     <div className="mt-1.5 max-h-48 overflow-y-auto">
@@ -77,7 +88,7 @@ export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: () =
     <div className="mt-1 flex justify-end border-t border-border pt-1.5">
       <button type="button" className="rounded-[4px] px-2 py-1 text-[12px] text-text-2 hover:bg-hover hover:text-text" onClick={onClose}>Done</button>
     </div>
-  </div>;
+  </div>, document.body)}</span>;
 }
 
 /** Starred and tag filters for the left menu. */

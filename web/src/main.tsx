@@ -13,6 +13,7 @@ import { useShortcuts } from './useShortcuts';
 import type { Handlers } from './useShortcuts';
 import { leafSpring } from './ui/motion';
 import { useAgentSounds } from './sound';
+import { useNotifications } from './qol/useNotifications';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
@@ -168,6 +169,7 @@ function App() {
   const [listDrawerOpen, setListDrawerOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   useAgentSounds(state, live && settings.sound);
+  useNotifications(state, live);
 
   useEffect(() => {
     const id = setInterval(() => setWall(Date.now()), 1000);

@@ -18,3 +18,4 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 .nk-icon-btn.aw-starred svg { fill: currentColor; }
 /* Tailwind does not emit bg-[var(--bg)], so the chat list drawer at tablet width was see-through. */
 .aw-list-drawer { background-color: var(--bg); }
+.aw-time { height: 30px; padding: 0 8px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--raised); color: var(--text); font-variant-numeric: tabular-nums; color-scheme: dark; }

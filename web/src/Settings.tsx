@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Bot, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
+import { Bell, Bot, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
 import { GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
@@ -10,6 +10,7 @@ import { ModelsSection } from './settings/Models';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
 import { ShortcutsSection } from './settings/Shortcuts';
+import { NotifySettings } from './qol/NotifySettings';
 
 export type TextSize = 'small' | 'default' | 'large';
 export interface AppSettings {
@@ -86,13 +87,14 @@ export function applyAppearance(s: AppSettings): void {
   root.classList.toggle('nk-title-1', s.titleLines === 1);
 }
 
-type Section = 'appearance' | 'models' | 'mcp' | 'plugins' | 'shortcuts';
+type Section = 'appearance' | 'notifications' | 'models' | 'mcp' | 'plugins' | 'shortcuts';
 const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'models', label: 'Models', icon: Bot },
   { id: 'mcp', label: 'MCP servers', icon: Plug },
   { id: 'plugins', label: 'Plugins', icon: Puzzle },
-  { id: 'shortcuts', label: 'Shortcuts and sound', icon: Keyboard },
+  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
 ];
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
@@ -113,12 +115,6 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
       <Row label="Chat tile titles"><Segmented value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
       <Hint>Changes apply right away.</Hint>
     </>
-  );
-}
-
-function SoundBlock({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
-  return (
-    <Row label="Sound"><Segmented value={settings.sound ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onChange={(v) => onChange({ sound: v === 'on' })} /></Row>
   );
 }
 
@@ -156,7 +152,8 @@ export function Settings({ open, onClose, settings, onChange, section: requested
           {section === 'models' && <ModelsSection settings={settings} onChange={onChange} />}
           {section === 'mcp' && <McpSection />}
           {section === 'plugins' && <PluginsSection />}
-          {section === 'shortcuts' && (<><SoundBlock settings={settings} onChange={onChange} /><ShortcutsSection settings={settings} onChange={onChange} /></>)}
+          {section === 'notifications' && <NotifySettings sound={settings.sound} onSound={(sound) => onChange({ sound })} />}
+          {section === 'shortcuts' && <ShortcutsSection settings={settings} onChange={onChange} />}
         </div>
       </motion.div>
     </GlassOverlay>

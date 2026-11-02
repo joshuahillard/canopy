@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { State } from './shared';
+import { inQuietHours } from './qol/notify';
 
 export type Kind = 'done' | 'waiting';
 
@@ -26,8 +27,9 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', unlock, true);
 }
 
-export function playTone(kind: Kind) {
-  if (!armed || !ctx) return;
+/** force plays even in quiet hours, for the preview button in Settings. */
+export function playTone(kind: Kind, force = false) {
+  if (!armed || !ctx || (!force && inQuietHours())) return;
   const c = ctx;
   NOTES[kind].forEach((freq, i) => {
     const start = c.currentTime + i * NOTE_GAP;
