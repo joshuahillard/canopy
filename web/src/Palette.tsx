@@ -206,7 +206,6 @@ export function Palette({
                 id={`palette-opt-${i}`}
                 role={statusRow ? 'presentation' : 'option'}
                 aria-selected={statusRow ? undefined : i === idx}
-                aria-disabled={statusRow || undefined}
                 variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 } } : leafIn}
                 initial="hidden"
                 animate="shown"
