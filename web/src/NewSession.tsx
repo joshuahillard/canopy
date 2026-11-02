@@ -114,8 +114,7 @@ export function NewChatPage({ initialCwd, initialHost = 'MAIN-PC', onStarted, on
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void start(); } }}
           className="my-2 block max-h-64 min-h-12 w-full resize-none border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" disabled={busy} title="Run on" aria-label={`Run on ${hostLabel}. Switch machine`}
-            onClick={() => setHost(host === 'MAIN-PC' ? 'STREAM-PC' : 'MAIN-PC')}
+          <button type="button" disabled={busy} title="Runs on Main-PC. Starting chats on Stream-PC from Canopy is not supported yet." aria-label={`Runs on ${hostLabel}`}
             className="flex min-h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border px-2.5 text-[13px] text-text hover:bg-hover">
             <Monitor size={13} aria-hidden className="text-text-3" />{hostLabel}
           </button>

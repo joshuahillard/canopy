@@ -104,8 +104,9 @@ function App() {
   }, []);
   useEffect(() => {
     const onOpen = (e: Event) => {
-      const key = (e as CustomEvent<string>).detail;
-      if (typeof key === 'string' && key) openChat(key);
+      const d = (e as CustomEvent<string | { key?: string }>).detail;
+      const key = typeof d === 'string' ? d : d?.key;
+      if (key) openChat(key);
     };
     window.addEventListener('canopy:open-chat', onOpen);
     return () => window.removeEventListener('canopy:open-chat', onOpen);

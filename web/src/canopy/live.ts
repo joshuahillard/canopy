@@ -1,9 +1,11 @@
 import type { Session, Trail } from '../shared';
 import type { Worker } from '../flowLayout';
+import { tokenCount } from '../numbers';
 
 export interface LiveEvent { id: string; agentId: string; ts: string; text: string }
 export const plainText = (text: string) => text.replace(/[–—]/g, ', ').replace(/\s+/g, ' ').trim();
-export const countTokens = (worker: Worker) => (worker.tokens?.input || 0) + (worker.tokens?.output || 0);
+// Same token rule as Home and the chat header (numbers.ts).
+export const countTokens = (worker: Worker) => tokenCount(worker.tokens);
 export const formatTokens = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}m` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 /** Always with its unit: "365 tokens", "1.9k tokens". */
 export const tokensLabel = (n: number) => `${formatTokens(n)} tokens`;
