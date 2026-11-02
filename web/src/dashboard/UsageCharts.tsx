@@ -54,7 +54,7 @@ export function ModelTable({ rows }: { rows: ModelRow[] }) {
   if (!rows.length) return <Empty />;
   return (
     <table className="dg-table" aria-label="Usage by model">
-      <colgroup><col /><col style={{ width: 72 }} /><col style={{ width: 56 }} /><col style={{ width: 64 }} /><col style={{ width: 48 }} /></colgroup>
+      <colgroup><col /><col style={{ width: 64 }} /><col style={{ width: 56 }} /><col style={{ width: 74 }} /><col style={{ width: 48 }} /></colgroup>
       <thead><tr><th>Model</th><th>Share</th><th>Tokens</th><th>Cost</th><th>Msgs</th></tr></thead>
       <tbody>
         {rows.map((r) => (
