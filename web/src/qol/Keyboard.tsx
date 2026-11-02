@@ -11,11 +11,12 @@ const MOD = formatKeys('Mod');
 
 /** Keys that are fixed in code rather than rebindable, listed so the sheet is complete. */
 const FIXED: { group: string; label: string; keys: string }[] = [
-  { group: 'Navigate', label: 'Go to tab 1 to 8 (Alt works in a browser tab)', keys: `${MOD}+1 to 8` },
+  { group: 'Navigate', label: 'Go to tab 1 to 8 (Alt+1 to 8 in a browser)', keys: `${MOD}+1 to 8` },
   { group: 'Navigate', label: 'Go to the last tab', keys: `${MOD}+9` },
   { group: 'Navigate', label: 'Next or previous tab', keys: `${MOD}+Tab, ${MOD}+Shift+Tab` },
   { group: 'Navigate', label: 'Close tab', keys: `${MOD}+W` },
   { group: 'Navigate', label: 'Move through a list or menu', keys: '↑ ↓ Home End' },
+  { group: 'Navigate', label: 'Select several chats', keys: `${MOD}+click, Shift+click, or x` },
   { group: 'Session', label: 'New line in a message', keys: 'Shift+Enter' },
   { group: 'Session', label: 'Saved prompts', keys: '/ at the start of a message' },
   { group: 'App', label: 'Close a dialog or menu', keys: 'Esc' },

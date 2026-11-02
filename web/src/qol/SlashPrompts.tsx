@@ -31,7 +31,8 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
     else { setDismissed(text); setManaging({}); }
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (!open) return false;
+    // Only plain keys belong to the menu; Ctrl+Enter and other chords keep their usual meaning.
+    if (!open || e.ctrlKey || e.metaKey || e.altKey) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       setIdx((i) => (i + (e.key === 'ArrowDown' ? 1 : count - 1)) % count);

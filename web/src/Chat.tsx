@@ -27,6 +27,7 @@ import { loadDraft, saveDraft } from './qol/drafts';
 import { MarkBadges } from './qol/MarkUI';
 import { ExportMenu } from './qol/ExportMenu';
 import { useSlashPrompts } from './qol/SlashPrompts';
+import { useFileMentions } from './qol/FileMentions';
 import { FilesPanel } from './qol/FilesPanel';
 import { FindBar } from './qol/FindBar';
 import { stepTurn } from './qol/turns';
@@ -342,6 +343,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
     if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 192)}px`; }
   }, [text]);
   const slash = useSlashPrompts(text, setText, textarea);
+  const mentions = useFileMentions(text, setText, textarea, info?.cwd ?? cwd);
   const submit = () => {
     if (!liveId || !text.trim() || saving) return;
     handle.send(text);
@@ -386,9 +388,17 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
       <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
-        {slash.menu}
-        <textarea ref={textarea} data-composer rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy, or type / for saved prompts" {...slash.aria}
-          onKeyDown={(e) => { if (e.nativeEvent.isComposing || slash.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
+        {slash.menu}{mentions.menu}
+        <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. Type / for saved prompts, @ for files" {...slash.aria}
+          onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
+            // Up in an empty box brings back your last message to edit and send again, like a terminal.
+            if (e.key === 'ArrowUp' && !text && !e.altKey && !e.ctrlKey && !e.metaKey) {
+              // A queued message is the newest one you wrote; take it back out of the queue to edit it.
+              if (handle.queue.length) { e.preventDefault(); setText(handle.queue[handle.queue.length - 1]); handle.unqueue(handle.queue.length - 1); return; }
+              const last = [...handle.items].reverse().find((i) => i.kind === 'user');
+              if (last?.kind === 'user' && last.text) { e.preventDefault(); setText(last.text); return; }
+            } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <SessionPickers lockEngine model={model} mode={mode} disabled={saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />
@@ -438,7 +448,8 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
       {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
       {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
       {!editing && onFiles && <IconButton icon={FileDiff} label="Files changed" onClick={onFiles} />}
-      {!editing && !loading && <ExportMenu data={exportData} />}
+      {/* Kept mounted while loading or renaming so palette export commands always have a listener. */}
+      <ExportMenu data={exportData} hidden={editing || loading} />
       {!editing && extra}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
@@ -501,6 +512,12 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   useEffect(() => () => saveDraft(draftKey, latestDraft.current), [draftKey]);
   const [filesOpen, setFilesOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
+  const liveIdRef = useRef(liveId);
+  liveIdRef.current = liveId;
+  const hasEarlierRef = useRef(handle.hasEarlier);
+  hasEarlierRef.current = handle.hasEarlier;
+  const loadEarlierRef = useRef(handle.loadEarlier);
+  loadEarlierRef.current = handle.loadEarlier;
   const textarea = useRef<HTMLTextAreaElement>(null);
   const quote = useCallback((text: string) => {
     const quoted = text.split('\n').map(line => `> ${line}`).join('\n');
@@ -572,8 +589,18 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
       const d = (event as CustomEvent<{ id?: string; action?: string }>).detail;
       if (['session.jumpLatest', 'jumpLatest', 'jumpToLatest'].includes(d?.id ?? d?.action ?? '')) jump();
       // Find needs every turn on the page, so it shows the whole conversation while open.
+      if (d?.id === 'chat.files') setFilesOpen(true);
       if (d?.id === 'session.find') { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); setFindOpen(true); }
-      if (d?.id === 'session.prevTurn' || d?.id === 'session.nextTurn') { pinned.current = false; stepTurn(scroller.current, d.id === 'session.nextTurn' ? 1 : -1, reduced); }
+      if (d?.id === 'session.prevTurn' || d?.id === 'session.nextTurn') {
+        pinned.current = false;
+        const dir = d.id === 'session.nextTurn' ? 1 : -1;
+        // Past the oldest turn on screen, show every turn (and page in older live history), then try again.
+        if (!stepTurn(scroller.current, dir) && dir < 0) {
+          setVisibleCount(Number.MAX_SAFE_INTEGER);
+          if (liveIdRef.current && hasEarlierRef.current) void loadEarlierRef.current();
+          requestAnimationFrame(() => requestAnimationFrame(() => stepTurn(scroller.current, dir)));
+        }
+      }
     };
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);

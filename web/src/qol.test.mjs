@@ -166,3 +166,27 @@ test('budget warns once at 80% and once at 100%, highest first when both are cro
   assert.equal(nextWarning(12, 10, []), 1);
   assert.equal(nextWarning(12, 10, [0.8, 1]), null);
 });
+
+test('mentionAt finds the @word right before the caret only', async () => {
+  const { mentionAt } = await import('./qol/mention.ts');
+  assert.deepEqual(mentionAt('look at @src/ap', 15), { start: 8, query: 'src/ap' });
+  assert.deepEqual(mentionAt('@', 1), { start: 0, query: '' });
+  assert.equal(mentionAt('mail me@example.com', 19), null);
+  assert.equal(mentionAt('look at @src now', 16), null);
+});
+
+test('away digest counts a turn that started and ended while away', async () => {
+  const { awayChanges, look } = await import('./qol/away.ts');
+  const before = look({ sessions: { a: { key: 'a', last_seen: '01', status: 'idle', subagents: {} }, b: { key: 'b', last_seen: '01', status: 'idle', subagents: {} } } });
+  const after = { sessions: {
+    a: { key: 'a', last_seen: '05', status: 'idle', subagents: { x: { agent_id: 'x', status: 'done', description: 'Review' } } },
+    b: { key: 'b', last_seen: '01', status: 'idle', subagents: {} },
+    c: { key: 'c', last_seen: '04', status: 'waiting', waiting_reason: 'Allow Bash?', subagents: {} },
+  } };
+  assert.deepEqual(awayChanges(before, after).map((c) => `${c.key}:${c.kind}`), ['a:finished', 'a:agent', 'c:waiting']);
+  // A worker event moves last_seen, but the chat itself did nothing new.
+  const quiet = look({ sessions: { e: { key: 'e', last_seen: '05', status: 'idle', trail: [{ ts: '03', kind: 'say' }], subagents: { z: { agent_id: 'z', status: 'running' } } } } });
+  assert.deepEqual(awayChanges(quiet, { sessions: { e: { key: 'e', last_seen: '07', status: 'idle', trail: [{ ts: '03', kind: 'say' }, { ts: '07', kind: 'end', agent_id: 'z' }], subagents: { z: { agent_id: 'z', status: 'done' } } } } }).map((c) => c.kind), ['agent']);
+  const late = look({ sessions: { d: { key: 'd', last_seen: '09', status: 'idle', subagents: { y: { agent_id: 'y', status: 'running' } } } } });
+  assert.deepEqual(awayChanges(late, { sessions: { d: { key: 'd', last_seen: '09', status: 'idle', subagents: { y: { agent_id: 'y', status: 'done' } } } } }).map((c) => c.kind), ['agent']);
+});

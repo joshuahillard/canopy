@@ -20,6 +20,7 @@ import { openHealth, useHealthRoute } from './healthRoute';
 import { hostColor, hostLabel, hostNames, useMachines } from './machines';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
+import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
 export { NewSession as NewSessionDialog } from './NewSession';
@@ -338,6 +339,7 @@ export function Sidebar(p: {
   const [tagging, setTagging] = useState<string | null>(null);
   const marks = useChatMarks();
   const seen = useSeen();
+  const tileOrder = () => [...(listRef.current?.querySelectorAll<HTMLElement>('button[data-chat]') ?? [])].map((t) => t.dataset.chat!);
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
     for (const live of lives) {
@@ -400,6 +402,7 @@ export function Sidebar(p: {
     // Pinned chats lead the list; the sort is stable, so recency holds inside each group.
     return [...hit].sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
   }, [scoped, query, marks]);
+  const bulk = useChatSelection(useMemo(() => shown.map((r) => r.key), [shown]));
   const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
 
   const machinesLegend = `Host dots on chat tiles: ${hostNames().map(hostLabel).join(', ')}.`;
@@ -540,10 +543,17 @@ export function Sidebar(p: {
             type="button"
             data-nav
             data-chat={r.key}
+            data-selected={bulk.has(r.key) || undefined}
             draggable
             onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
             aria-current={active ? 'true' : undefined}
-            onClick={() => p.onOpen(r.key)}
+            onClick={(e) => { if (!bulk.click(e, r.key, tileOrder())) p.onOpen(r.key); }}
+            onKeyDown={(e) => {
+              // x selects the focused chat, Shift+x extends the range, as in most mail apps.
+              if (e.key.toLowerCase() !== 'x' || e.ctrlKey || e.metaKey || e.altKey) return;
+              e.preventDefault();
+              bulk.click({ shiftKey: e.shiftKey, ctrlKey: !e.shiftKey, metaKey: false }, r.key, tileOrder());
+            }}
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
           >
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
@@ -568,6 +578,7 @@ export function Sidebar(p: {
               </span>
             </span>
             <span className={`line-clamp-2 text-[13.5px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread ? 'text-text' : 'text-text-2'}`}>
+              {bulk.has(r.key) && <span className="sr-only">Selected: </span>}
               {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{r.title}
             </span>
             <MarkBadges chatKey={r.key} />
@@ -864,7 +875,9 @@ export function Sidebar(p: {
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape' && query) {
+                  // Clearing the search is all this Escape does; a chat selection stays.
                   e.preventDefault();
+                  e.stopPropagation();
                   setQuery('');
                 }
               }}
@@ -938,6 +951,8 @@ export function Sidebar(p: {
             </AnimatePresence>
           </motion.div>
         </div>
+        <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
+          onArchive={(keys) => { for (const r of all) if (keys.includes(r.key)) setArchived(r, true); }} />
       </section>
     </>
   );

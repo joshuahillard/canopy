@@ -12,3 +12,4 @@ Rules the system learned from real runs. One bullet each, newest last. Served at
 - 2026-11-01: Start every subagent dispatch prompt with a `Reason:` line so the board can show the decision trail.
 - 2026-11-01: Use the Write tool, not a shell heredoc, for any file whose content holds quotes or backticks.
 - 2026-11-01: Parallel workers are limited by disjoint file ownership, not by a fixed count. Each worker owns its files and runs no git commands.
+- 2026-11-02: Persona and test agents delete only a scratch folder named by its full path in the prompt, never its parent. A Haiku agent told to delete its scratch folder removed all of %TEMP%/canopy-night, which three lanes shared.
