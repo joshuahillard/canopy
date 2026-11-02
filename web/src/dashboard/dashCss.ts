@@ -210,4 +210,15 @@ export const dashCss = `
 .hm-dash-actions .dg-seg button:hover { background: transparent; }
 .hm-dash-actions .hm-menu-pop button { border: 0; background: transparent; padding: 8px 10px; }
 .hm-dash-actions .hm-menu-pop button:hover { background: var(--hover); }
+
+/* Info icon and its tooltip: opens on hover and keyboard focus, solid surface so it reads in dark and light. */
+.dg-title { display: inline-flex; align-items: baseline; min-width: 0; }
+.dg-title .dg-info { align-self: center; }
+.dg-info { display: inline-flex; align-items: center; margin-left: 6px; vertical-align: middle; }
+.dg-info-btn { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong); background: transparent; color: var(--text-2); font: italic 600 12px/1 serif; cursor: help; display: inline-flex; align-items: center; justify-content: center; }
+.dg-info-btn:hover { color: var(--text); background: var(--hover); }
+.dg-info-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.dg-info-tip { position: fixed; z-index: 60; transform: translateX(-50%); width: max-content; max-width: 280px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--raised); box-shadow: var(--overlay-shadow); color: var(--text); font: 400 12px/17px inherit; font-family: inherit; white-space: normal; text-align: left; pointer-events: none; }
+.dg-info-tip[hidden] { display: none; }
+.dg-scanning { color: var(--text-3); font-size: 12px; }
 `;

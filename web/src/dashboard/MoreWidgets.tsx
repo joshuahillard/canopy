@@ -57,7 +57,7 @@ export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | nul
   const month = new Date(now).toLocaleDateString([], { month: 'long' });
   const overDays = budget ? m.series.filter((v) => v > budget).length : 0;
   return (
-    <Panel id="dm-month" title={`${month} so far`} scanning={Boolean(usage?.scanning && usage.days.length)} meta={budget ? `Budget ${fmtCost(budget * m.daysInMonth)} (${fmtCost(budget)} a day)` : 'No budget set'}>
+    <Panel id="dm-month" info="The projection adds the rest of the month at your 30-day daily average." title={`${month} so far`} scanning={Boolean(usage?.scanning && usage.days.length)} meta={budget ? `Budget ${fmtCost(budget * m.daysInMonth)} (${fmtCost(budget)} a day)` : 'No budget set'}>
       {usage && usage.days.length > 0 ? (
         <>
           <MonthForecast spent={m.spent} projected={m.projected} daysElapsed={m.daysElapsed} daysInMonth={m.daysInMonth} series={m.series} budget={budget ? budget * m.daysInMonth : null} />
@@ -66,7 +66,6 @@ export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | nul
             <span><b>{fmtCost(m.lastMonth)}</b> last month</span>
             {budget != null && <span style={{ color: overDays ? 'var(--waiting)' : undefined }}><b style={{ color: 'inherit' }}>{overDays}</b> day{overDays === 1 ? '' : 's'} over the daily budget</span>}
           </div>
-          <p className="hm-context dg-basis">The projection adds the rest of the month at your 30-day daily average.</p>
         </>
       ) : <Pending usage={usage} kind="tile" empty="No cost this month yet" />}
     </Panel>

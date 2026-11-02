@@ -81,7 +81,8 @@ test('usage block graph shows the scanned days and opens a day with Enter', asyn
   await open(page);
   const graph = page.locator('[data-widget="usageGraph"]');
   await expect(graph).toContainText('7 active days');
-  await expect(graph).toContainText('Read from 3 Claude Code transcripts');
+  await graph.getByRole('button', { name: /^About Usage/ }).focus();
+  await expect(graph.getByRole('tooltip')).toContainText('Read from 3 Claude Code transcripts');
   await expect(graph.locator(`.dg-bg-cell[data-day="${localDay(1)}"]`)).toHaveAttribute('aria-label', /tokens|K|M|\d/);
   const svg = graph.locator('.dg-bg-svg');
   await svg.focus();
@@ -92,6 +93,21 @@ test('usage block graph shows the scanned days and opens a day with Enter', asyn
   await page.keyboard.press('Escape');
   await expect(detail).toHaveCount(0);
   await expect(svg).toBeFocused();
+});
+
+test('explanations live in tooltips that open on hover and focus', async ({ page }) => {
+  await open(page);
+  const tools = page.locator('[data-widget="tools"]');
+  const tip = tools.locator('.dg-info-tip');
+  await expect(tip).toBeHidden();
+  const icon = tools.getByRole('button', { name: /^About Tools/ });
+  await expect(icon).toHaveAttribute('aria-describedby', await tip.getAttribute('id'));
+  await icon.hover();
+  await expect(tip).toContainText('Codex logs do not mark failed calls');
+  await page.mouse.move(0, 0);
+  await expect(tip).toBeHidden();
+  await icon.focus();
+  await expect(tip).toBeVisible();
 });
 
 test('cost chart, model table, agent results and tools reflect the transcripts', async ({ page }) => {

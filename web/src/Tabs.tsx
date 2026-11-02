@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { AnimatePresence, PresenceContext, Reorder, motion, useReducedMotion } from 'motion/react';
 import { MessagesSquare, Plus, X } from 'lucide-react';
@@ -15,12 +15,31 @@ import { cleanTitle } from './sessions';
 import { useTitles } from './useSession';
 import { leafIn } from './ui/motion';
 
-/** Shortens a title at the last word boundary that fits, so a tab never cuts a word in half. */
-export function clipWords(text: string, max = 38): string {
-  if (text.length <= max) return text;
-  // Cut whole words only; a lone over-long first word stays whole and the tab's CSS ellipsis shortens it.
-  const cut = text.slice(0, max + 1).replace(/\s+\S*$/, '').replace(/[\s,.;:-]+$/, '');
-  return cut && cut.length <= max ? `${cut}…` : text;
+/** Only the open chat is a bubble; a long title fades out instead of cutting. Inline so it lands after shell.css and wins. */
+const TAB_CSS = `
+.aw-tab::before { background: transparent; border-color: transparent; box-shadow: none; }
+.aw-tab:not(.is-active):hover::before { background: var(--hover); }
+.aw-tab.is-active::before { background: var(--pill); border-color: color-mix(in srgb, var(--accent-text) 35%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); }
+.aw-tab-title { text-overflow: clip; }
+.aw-tab-title.is-clipped {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+`;
+
+/** The title span; it gets is-clipped (the fade mask) only when the text is wider than the tab leaves room for. */
+function TabTitle({ title, working }: { title: string; working: boolean }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => el.classList.toggle('is-clipped', el.scrollWidth > el.clientWidth + 1);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [title, working]);
+  return <span ref={ref} className="aw-tab-title">{working ? <Shimmer text={title}>{title}</Shimmer> : title}</span>;
 }
 
 // AnimatePresence initial={false} would otherwise hand the mark initial=false and freeze its loop at frame 0.
@@ -179,7 +198,7 @@ export function Tabs(p: {
           onAuxClick={(e) => onAuxClick(key, e)}
         >
           <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 shrink-0" />
-          <span className="aw-tab-title">{working ? <Shimmer text={title}>{clipWords(title)}</Shimmer> : clipWords(title)}</span>
+          <TabTitle title={title} working={working} />
           {working && <TabMark />}
         </button>
         <button
@@ -200,6 +219,7 @@ export function Tabs(p: {
 
   return (
     <div className="aw-tabbar">
+      <style>{TAB_CSS}</style>
       {p.listDrawer && (
         <button type="button" className="aw-tabbar-list-btn" aria-label="Open chat list" title="Open chat list" onClick={p.onOpenListDrawer}>
           <MessagesSquare size={16} aria-hidden />

@@ -9,10 +9,9 @@ export function ToolsWidget({ usage, now, range, tall = false }: { usage: UsageR
   const rows = useMemo(() => toolRows(inRange(usage?.days ?? [], range, now), tall ? 20 : 10), [usage, range, now, tall]);
   const calls = rows.reduce((s, r) => s + r.calls, 0);
   return (
-    <Panel id="dt-tools" title={`Tools agents use, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning) && rows.length > 0}
+    <Panel id="dt-tools" info="The last column is the share of calls that returned an error. Codex logs do not mark failed calls, so Codex tools show none." title={`Tools agents use, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning) && rows.length > 0}
       meta={rows.length ? `Top ${rows.length}, ${calls.toLocaleString()} calls` : undefined}>
       {rows.length ? <ToolTable rows={rows} /> : <Pending usage={usage} rows={tall ? 20 : 10} empty="No tool calls in this range" />}
-      <p className="hm-context dg-basis">The last column is the share of calls that returned an error. Codex logs do not mark failed calls, so Codex tools show none.</p>
     </Panel>
   );
 }
@@ -26,9 +25,8 @@ export function CacheWidget({ usage, now, range }: { usage: UsageResponse | null
     return { ...cacheTotals(days), series };
   }, [usage, range, now]);
   return (
-    <Panel id="dt-cache" title={`Prompt cache savings, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning) && t.reads > 0}>
+    <Panel id="dt-cache" info="Claude list prices; cache writes not subtracted." title={`Prompt cache savings, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning) && t.reads > 0}>
       {t.reads > 0 ? <CacheSavings {...t} /> : <Pending usage={usage} kind="tile" empty="No cache reads in this range" />}
-      <p className="hm-context dg-basis">Claude list prices; cache writes not subtracted.</p>
     </Panel>
   );
 }

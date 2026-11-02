@@ -18,6 +18,7 @@ import { useBudget, useRepos, useUsage, useUsageSettled } from './dashboard/useU
 import { dailySeries, inRange, modelRows, periodChange, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
 import { modelLabel, Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
+import { Info } from './dashboard/Info';
 import { LayoutPicker } from './dashboard/LayoutPicker';
 import { LayoutMenu, RangeSegment } from './dashboard/HomeControls';
 import { ChartBoundary } from './dashboard/ChartBoundary';
@@ -177,7 +178,7 @@ export function Home(props: HomeProps) {
   const server = useServerStatus();
   const unavailable = server === 'offline' || phase === 'error';
   const pending = !unavailable && (server === 'loading' || phase === 'loading');
-  const statusText = unavailable ? 'Server cannot be reached. Retrying automatically.' : pending ? 'Loading server data...' : null;
+  const statusText = unavailable ? 'Offline, retrying' : pending ? 'Loading...' : null;
   const pr = usePoll<{ pulls: Pull[] }>('/api/pulls', 300_000, P_KEYS);
   const { sessions: lives } = useLiveSessions();
   const titles = useTitles();
@@ -390,14 +391,17 @@ export function Home(props: HomeProps) {
 
   const picker = <LayoutPicker names={dash.layoutNames} active={dash.activeLayout} custom={dash.isCustom} editing={dash.editing}
     onPick={dash.applyLayout} onSaveAs={dash.saveAs} onDelete={dash.removeLayout} onExport={dash.exportLayout} onImport={dash.importLayout} />;
+  const offlineInfo = unavailable ? <Info text="Server cannot be reached. Retrying automatically." label="About the connection" /> : null;
   const headerActions = dash.editing ? (
     <div className="hm-dash-actions">
+      {offlineInfo}
       {picker}
       <button type="button" className="dg-layout-action" onClick={dash.reset}>Reset</button>
       <button type="button" className="hm-dash-primary" onClick={() => dash.setEditing(false)}>Done</button>
     </div>
   ) : (
     <div className="hm-dash-actions">
+      {offlineInfo}
       <RangeSegment value={dash.commonRange} onChange={dash.setAllRanges} />
       <LayoutMenu names={dash.layoutNames} active={dash.activeLayout} onPick={dash.applyLayout} onEdit={() => dash.setEditing(true)} label="Layout and edit" />
     </div>

@@ -12,6 +12,7 @@ import { BarsSkeleton, BlockGraphSkeleton, HeatmapSkeleton, RowsSkeleton, TileSk
 import type { ChatResolver } from './MoreWidgets';
 import { ExportCsv } from './ToolWidgets';
 import { ChartBoundary } from './ChartBoundary';
+import { Info } from './Info';
 
 const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const prettyDay = (day: string) => {
@@ -19,16 +20,18 @@ const prettyDay = (day: string) => {
   return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 };
 
-export function Panel({ id, title, meta, children, scanning }: { id: string; title: string; meta?: ReactNode; children: ReactNode; scanning?: boolean }) {
+const COST_INFO = 'Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on plans and count as $0 here.';
+const SCANNING_INFO = 'Still reading usage history. These numbers will grow.';
+
+export function Panel({ id, title, meta, children, scanning, info }: { id: string; title: string; meta?: ReactNode; children: ReactNode; scanning?: boolean; info?: string }) {
   const range = useRangeSlot();
   return (
     <section className="hm-section dg-panel" id={`${id}-panel`} aria-labelledby={id}>
       <div className="hm-section-head dg-panel-head">
-        <h2 id={id}>{title}</h2>
-        {(meta || range) && <span className="hm-section-meta dg-panel-meta">{meta}{range}</span>}
+        <span className="dg-title"><h2 id={id}>{title}</h2>{(info || scanning) && <Info text={[info, scanning ? SCANNING_INFO : ''].filter(Boolean).join(' ')} label={`About ${title}`} />}</span>
+        {(meta || range || scanning) && <span className="hm-section-meta dg-panel-meta">{scanning && <span className="dg-scanning" role="status">Updating</span>}{meta}{range}</span>}
       </div>
       {children}
-      {scanning && <p className="hm-context dg-scanning" role="status">Still reading usage history. These numbers will grow.</p>}
     </section>
   );
 }
@@ -92,8 +95,7 @@ function NoSources() {
   return (
     <div className="hm-empty dg-pending" style={{ flexDirection: 'column', gap: 6 }}>
       <b style={{ color: 'var(--text)', fontWeight: 500 }}>No agent history on this computer yet</b>
-      <span>Canopy reads Claude Code transcripts from ~/.claude/projects and Codex sessions from ~/.codex/sessions.</span>
-      <span>Run a chat in either, or point Canopy elsewhere with the CLAUDE_CONFIG_DIR or CODEX_HOME environment variables.</span>
+      <span>Run a chat to start<Info text="Canopy reads Claude Code transcripts from ~/.claude/projects and Codex sessions from ~/.codex/sessions. Run a chat in either, or point Canopy elsewhere with the CLAUDE_CONFIG_DIR or CODEX_HOME environment variables." label="Where Canopy looks for history" /></span>
     </div>
   );
 }
@@ -129,7 +131,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
   };
 
   return (
-    <Panel id="dg-usage" title="Usage, past year" scanning={Boolean(usage?.scanning && days.length)} meta={
+    <Panel id="dg-usage" title="Usage, past year" info={usage && usage.sources.some(x => x.files > 0) ? sourcesLine(usage) : undefined} scanning={Boolean(usage?.scanning && days.length)} meta={
       <span className="dg-controls">
         <select className="hm-dash-range" aria-label="Model filter" value={model} onChange={e => setModel(e.target.value)}>
           <option value="">All models</option>
@@ -150,8 +152,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
             </span>
           } />
       )}
-      {usage && usage.sources.some(x => x.files > 0) && <p className="hm-context dg-basis">{sourcesLine(usage)}</p>}
-      {picked && byDay.get(picked) && <DayDetail day={byDay.get(picked)!} model={model} onClose={closeDay} resolve={resolve} onOpen={onOpen} />}
+            {picked && byDay.get(picked) && <DayDetail day={byDay.get(picked)!} model={model} onClose={closeDay} resolve={resolve} onOpen={onOpen} />}
     </Panel>
   );
 }
@@ -320,7 +321,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
     setDraft(null);
   };
   return (
-    <Panel id="dg-cost" scanning={Boolean(usage?.scanning) && any} title={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, ${RANGE_LABEL[range].toLowerCase()}`} meta={
+    <Panel id="dg-cost" info={metric === 'cost' ? COST_INFO : undefined} scanning={Boolean(usage?.scanning) && any} title={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, ${RANGE_LABEL[range].toLowerCase()}`} meta={
       <span className="dg-controls">
         {draft == null ? (
           <button type="button" className="dg-link" onClick={() => setDraft(budget ? String(budget) : '')}>
@@ -341,7 +342,6 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
       </span>
     }>
       {any ? <ChartBoundary height={220}><Suspense fallback={<div style={{ minHeight: 248 }}><BarsSkeleton /></div>}><CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} fit={fit} /></Suspense></ChartBoundary> : <Pending usage={usage} kind="bars" />}
-      {metric === 'cost' && <p className="hm-context dg-basis">Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on plans and count as $0 here.</p>}
     </Panel>
   );
 }
@@ -384,13 +384,12 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
   const slot = useRangeSlot();
   return (
     <div className="hm-tile" role="group" aria-label={`Agent working time, ${RANGE_LABEL[range]}: ${fmtMinutes(t.activeMinutes)}`}>
-      <div className="dg-tile-head"><p className="hm-label">Agent working time, {RANGE_LABEL[range].toLowerCase()}</p>{slot}</div>
+      <div className="dg-tile-head"><p className="hm-label">Agent working time, {RANGE_LABEL[range].toLowerCase()}<Info text="Minutes in which an agent wrote a message, summed across chats. A rough measure of the time agents worked for you." label="About agent working time" /></p>{slot}</div>
       <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
       <p className="hm-context">{(usage && !usage.scanning ? periodChange(usage.days, range, now, 'activeMinutes') : null) ?? RANGE_LABEL[range]}</p>
       {days.length > 1 && usage && !usage.scanning && <p className="hm-context">About {fmtMinutes(perDay)} per active day in the {RANGE_LABEL[range].toLowerCase()}</p>}
       {range === 'year' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} format={fmtMinutes} label="Agent minutes per day" compact />}
       {range !== 'today' && range !== 'year' && <Sparkline values={series} label={`Agent minutes per day, ${RANGE_LABEL[range]}`} height={44} />}
-      <p className="hm-context dg-basis">Minutes in which an agent wrote a message, summed across chats. A rough measure of the time agents worked for you.</p>
     </div>
   );
 }
