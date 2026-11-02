@@ -57,8 +57,9 @@ export function stepLabel(step: Step): { label: string; verb: string; noun: stri
   };
   const name = step.name.replace(/^mcp__.*?__/, '');
   if (name === 'Bash') {
-    // Live steps carry the server's summary ("Ran npx tsc"), so strip the verb from every source, not only the description.
-    const text = (field('description') || field('command') || fallback || 'command').replace(/^(?:run|ran)\s+/i, '');
+    // Live steps carry the server's summary ("Ran npx tsc"); a raw command stays as typed.
+    const description = field('description')?.replace(/^(?:run|ran)\s+/i, '');
+    const text = description || field('command') || fallback.replace(/^Ran /, '') || 'command';
     return { label: `Ran ${text}`, verb: 'Ran', noun: 'command' };
   }
   if (['Read', 'Edit', 'Write'].includes(name)) {
