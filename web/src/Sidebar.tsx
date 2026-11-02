@@ -15,6 +15,8 @@ import { dashboardActivity, isWorking } from './numbers';
 import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
+import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
+import { markFilter, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -232,6 +234,7 @@ function DeleteConfirm(p: { title: string; onConfirm: () => void; onCancel: () =
 function Menu(p: {
   live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
   onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
+  chatKey: string; onTags: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => p.onClose(), [p.onClose]);
@@ -249,7 +252,9 @@ function Menu(p: {
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
     <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-48 rounded-[8px] p-1">
-      {live && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>}
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
+      <MarkMenuItems chatKey={p.chatKey} onClose={() => p.onClose(false)} onTags={p.onTags} />
+      <div className="my-1 h-px bg-border" role="separator" />
       {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
         <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
           <Folder size={14} aria-hidden /> <span className="truncate">Move to {f.name}</span>
@@ -333,6 +338,8 @@ export function Sidebar(p: {
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [tagging, setTagging] = useState<string | null>(null);
+  const marks = useChatMarks();
   const [draft, setDraft] = useState('');
   const [folders, setFolders] = useState<ChatFolder[]>(() => readJson(FOLDERS_KEY, []));
   const [folderOf, setFolderOf] = useState<Record<string, string>>(() => readJson(FOLDER_OF_KEY, {}));
@@ -370,12 +377,14 @@ export function Sidebar(p: {
   const working = rows.filter((r) => isWorking(rowWorker(r)));
   const waiting = rows.filter((r) => r.status === 'waiting');
   const project = projects.find((x) => x.id === filter);
-  const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : rows;
+  const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : markFilter(filter, rows, marks) ?? rows;
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''}`.toLowerCase().includes(q)) : scoped;
-  }, [scoped, query]);
-  const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : project?.name ?? 'All chats';
+    const hit = q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`.toLowerCase().includes(q)) : scoped;
+    // Pinned chats lead the list; the sort is stable, so recency holds inside each group.
+    return [...hit].sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
+  }, [scoped, query, marks]);
+  const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
 
   const machineProjects = projects.filter((x) => x.host);
   const customProjects = projects.filter((x) => !x.host);
@@ -409,7 +418,9 @@ export function Sidebar(p: {
   const finishRename = (r: Row, save: boolean) => {
     setRenaming(null);
     const t = draft.trim();
-    if (save && r.live && t && t !== r.title) renameSession(r.live.id, t).catch((e) => console.error(e)).finally(refresh);
+    if (!save || !t || t === r.title) return;
+    if (r.live) renameSession(r.live.id, t).catch((e) => console.error(e)).finally(refresh);
+    else setMark(r.key, { title: t });
   };
   const finishProject = (save: boolean) => {
     const name = draft.trim();
@@ -444,7 +455,7 @@ export function Sidebar(p: {
   );
 
   const grouped = !query.trim() && filter !== 'inbox' && filter !== 'archived';
-  const loose = grouped ? shown.filter((r) => !folders.some((f) => f.id === folderOf[r.key])) : shown;
+  const loose = grouped ? shown.filter((r) => marks[r.key]?.pinned || !folders.some((f) => f.id === folderOf[r.key])) : shown;
   const moveChat = (key: string, id: string | null) => {
     if (!key) return;
     setFolderOf((m) => {
@@ -539,6 +550,7 @@ export function Sidebar(p: {
               </span>
             </span>
             <span className={`line-clamp-2 text-[13.5px] font-medium leading-snug ${active || isWorkingRow ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
+            <MarkBadges chatKey={r.key} />
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
               <span className="truncate">{pathLabel}</span>
@@ -582,6 +594,8 @@ export function Sidebar(p: {
             archived={!!r.archived}
             onArchive={(on) => setArchived(r, on)}
             onRequestDelete={() => setDeleteKey(r.key)}
+            chatKey={r.key}
+            onTags={() => setTagging(r.key)}
             onClose={closeMenu}
             onRename={() => {
               setDraft(r.title);
@@ -589,6 +603,7 @@ export function Sidebar(p: {
             }}
           />
         )}
+        {tagging === r.key && <TagEditor chatKey={r.key} onClose={() => { setTagging(null); refocusTile(r.key); }} />}
         <AnimatePresence>
           {deleteKey === r.key && (
             <DeleteConfirm title={r.title} onCancel={() => cancelDelete(r.key)} onConfirm={() => confirmDelete(r)} />
@@ -630,6 +645,7 @@ export function Sidebar(p: {
             <Archive size={16} />
             {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
+          <MarksNav filter={filter} setFilter={setFilter} compact={navCompact} navCls={navCls} starredCount={rows.filter((r) => marks[r.key]?.starred).length} />
         </div>
 
         {machineProjects.length > 0 && (
@@ -832,10 +848,10 @@ export function Sidebar(p: {
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
           {shown.length === 0 && (
-            <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
+            <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
           {grouped && folders.map((f) => {
-            const inside = shown.filter((r) => folderOf[r.key] === f.id);
+            const inside = shown.filter((r) => folderOf[r.key] === f.id && !marks[r.key]?.pinned);
             const busy = inside.some((r) => r.status === 'working');
             return (
               <div

@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Check, Hash, Pin, Plus, Star, Tag } from 'lucide-react';
+import { allTags, normTag, setMark, STARRED_FILTER, TAG_FILTER, tagHue, toggleTag, useChatMarks } from './chatMarks';
+
+const itemCls = 'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
+
+/** Pin, star and tag entries for a chat's action menu. */
+export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; onClose: () => void; onTags: () => void }) {
+  const mark = useChatMarks()[chatKey] ?? {};
+  return <>
+    <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); setMark(chatKey, { pinned: !mark.pinned }); }}>
+      <Pin size={14} aria-hidden />{mark.pinned ? 'Unpin' : 'Pin to top'}
+    </button>
+    <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); setMark(chatKey, { starred: !mark.starred }); }}>
+      <Star size={14} aria-hidden />{mark.starred ? 'Remove star' : 'Star'}
+    </button>
+    <button type="button" role="menuitem" className={itemCls} onClick={() => { onClose(); onTags(); }}>
+      <Tag size={14} aria-hidden />{mark.tags?.length ? 'Edit tags' : 'Add tags'}
+    </button>
+  </>;
+}
+
+export function TagChip({ tag, onClick, pressed }: { tag: string; onClick?: () => void; pressed?: boolean }) {
+  const style = { '--tag-h': tagHue(tag) } as React.CSSProperties;
+  return onClick
+    ? <button type="button" className="aw-tag" data-pressed={pressed || undefined} aria-pressed={pressed} style={style} onClick={onClick}>#{tag}</button>
+    : <span className="aw-tag" style={style}>#{tag}</span>;
+}
+
+/** Pin and star glyphs plus tag chips on a chat tile. */
+export function MarkBadges({ chatKey, tagsOnly = false }: { chatKey: string; tagsOnly?: boolean }) {
+  const mark = useChatMarks()[chatKey];
+  if (!mark || ((tagsOnly || (!mark.pinned && !mark.starred)) && !mark.tags?.length)) return null;
+  return <span className="flex min-w-0 flex-wrap items-center gap-1">
+    {!tagsOnly && mark.pinned && <Pin size={11} className="shrink-0 text-text-3" aria-label="Pinned" role="img" />}
+    {!tagsOnly && mark.starred && <Star size={11} className="shrink-0 fill-current text-[var(--waiting)]" aria-label="Starred" role="img" />}
+    {mark.tags?.map((t) => <TagChip key={t} tag={t} />)}
+  </span>;
+}
+
+/** Popover to add or remove tags on one chat. */
+export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: () => void }) {
+  const marks = useChatMarks();
+  const mine = marks[chatKey]?.tags ?? [];
+  const [draft, setDraft] = useState('');
+  const ref = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    input.current?.focus();
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    document.addEventListener('mousedown', down);
+    return () => document.removeEventListener('mousedown', down);
+  }, [onClose]);
+  const known = allTags(marks).map((t) => t.tag);
+  const q = normTag(draft);
+  const options = [...new Set([...mine, ...known])].filter((t) => !q || t.includes(q));
+  const add = () => { if (q) { toggleTag(chatKey, q); setDraft(''); } };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
+    if (e.key === 'Enter') { e.preventDefault(); add(); }
+  };
+  return <div ref={ref} role="dialog" aria-label="Tags" onKeyDown={onKey} className="glass absolute right-2 top-8 z-30 w-56 rounded-[8px] p-2">
+    <label className="flex h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3">
+      <Hash size={13} aria-hidden />
+      <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add or find a tag" aria-label="Tag name"
+        className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3" />
+    </label>
+    <div className="mt-1.5 max-h-48 overflow-y-auto">
+      {options.map((t) => <button key={t} type="button" className={itemCls} aria-pressed={mine.includes(t)} onClick={() => toggleTag(chatKey, t)}>
+        <span className="aw-tag-dot" style={{ '--tag-h': tagHue(t) } as React.CSSProperties} aria-hidden />
+        <span className="min-w-0 flex-1 truncate">{t}</span>
+        {mine.includes(t) && <Check size={13} aria-hidden className="text-accent-text" />}
+      </button>)}
+      {q && !options.includes(q) && <button type="button" className={itemCls} onClick={add}><Plus size={13} aria-hidden />Create “{q}”</button>}
+      {!options.length && !q && <p className="px-2 py-1.5 text-[12px] text-text-3">Type a name and press Enter.</p>}
+    </div>
+    <div className="mt-1 flex justify-end border-t border-border pt-1.5">
+      <button type="button" className="rounded-[4px] px-2 py-1 text-[12px] text-text-2 hover:bg-hover hover:text-text" onClick={onClose}>Done</button>
+    </div>
+  </div>;
+}
+
+/** Starred and tag filters for the left menu. */
+export function MarksNav({ filter, setFilter, compact, navCls, starredCount }: {
+  filter: string; setFilter: (f: string) => void; compact: boolean; navCls: string; starredCount: number;
+}) {
+  const tags = allTags(useChatMarks());
+  const on = (f: string) => filter === f;
+  return <>
+    <button type="button" data-nav aria-pressed={on(STARRED_FILTER)} title="Starred" onClick={() => setFilter(STARRED_FILTER)}
+      className={`${navCls} ${on(STARRED_FILTER) ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${compact ? ' aw-nav-icon' : ''}`}>
+      <Star size={16} />
+      {!compact && <>Starred{starredCount > 0 && <span className="ml-auto text-[12px] tabular-nums text-text-3">{starredCount}</span>}</>}
+    </button>
+    {!compact && tags.length > 0 && <div className="flex flex-wrap gap-1 px-2 pb-1 pt-1.5" aria-label="Tags" role="group">
+      {tags.slice(0, 12).map(({ tag }) => <TagChip key={tag} tag={tag} pressed={on(TAG_FILTER + tag)}
+        onClick={() => setFilter(on(TAG_FILTER + tag) ? 'all' : TAG_FILTER + tag)} />)}
+    </div>}
+  </>;
+}

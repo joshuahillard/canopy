@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, Bot, ChevronRight, FileText, Leaf, Network, Pencil, Search, Send, Square, Terminal, Wrench, X } from 'lucide-react';
+import { ArrowDown, Bot, ChevronRight, FileText, Leaf, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
 import { leafEase, useReducedMotionLive } from './ui/motion';
-import { liveIdFromKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
+import { liveIdFromKey, liveKey, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
 import { COMMAND_EVENT } from './useShortcuts';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type SessionHistory, type ChatItem, type PendingPermission, type SessionHandle } from './useSession';
 import { SessionPickers } from './NewSession';
@@ -18,6 +18,8 @@ import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { useMessageJump } from './qol/useJump';
+import { setMark, useChatMarks } from './qol/chatMarks';
+import { MarkBadges } from './qol/MarkUI';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -388,9 +390,10 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
-function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, onOpenTree, onUpdated }: {
-  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; onOpenTree?: () => void; onUpdated: () => void;
+function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated }: {
+  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; onOpenTree?: () => void; onUpdated: () => void;
 }) {
+  const mark = useChatMarks()[chatKey ?? ''] ?? {};
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
   const [savedTitle, setSavedTitle] = useState(title);
@@ -398,9 +401,12 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
   const [saving, setSaving] = useState(false);
   useEffect(() => { setSavedTitle(title); }, [title]);
   const rename = async () => {
-    if (!liveId || !draft.trim() || saving) return;
+    if ((!liveId && !chatKey) || !draft.trim() || saving) return;
     setSaving(true); setError('');
-    try { await updateSession(liveId, { title: draft.trim() }); setSavedTitle(draft.trim()); setEditing(false); onUpdated(); }
+    try {
+      if (liveId) { await updateSession(liveId, { title: draft.trim() }); onUpdated(); } else setMark(chatKey!, { title: draft.trim() });
+      setSavedTitle(draft.trim()); setEditing(false);
+    }
     catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
@@ -410,11 +416,14 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
         <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
       </form> : <h1 className="min-w-0 flex-1 truncate text-[17px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
-      {liveId && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
+      {(liveId || chatKey) && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
+      {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
+      {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: host === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)' }} />{host}</span>
+      {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
       {loading ? <span role="status">Loading history…</span> : <><span>ran {shortAge(elapsed)}</span><span>last active {shortAge(lastActive)} ago</span><span>{tokens !== undefined ? `${formatTokens(tokens)} tokens` : 'Tokens unavailable'}</span>
       <span title={cost === null || !estimated ? undefined : ESTIMATED_COST_BASIS}>{cost === null ? 'Cost unavailable' : `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>
       </>}
@@ -538,7 +547,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} onOpenTree={onOpenTree} onUpdated={refresh} />
+    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
