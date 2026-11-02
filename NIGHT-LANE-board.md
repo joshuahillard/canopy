@@ -215,3 +215,10 @@ Verified: root npm test 190 pass 0 fail; web unit tests 169 pass 0 fail; tsc cle
 Reviews: Grok 4.7 FAIL 5, Codex Astra FAIL 2. Fixed in bd2ad5e: fenced **Complete** moved out of its fence (both), drawer Delete and Archive silent under an inert #root (Grok medium), same words not re-announced (Grok medium), palette path tags applied after the row cap (Grok low). Not fixed: a list with no cards left and a prose **Complete** line reads back as complete (both, medium); Obsidian reads it the same way, so the Kanban format has no place for that line. Not re-reviewed after fixes.
 Open items for the next session: (1) The board switcher menu shows two boards with the same title alike; show the path there too. (2) Card hover buttons over the right end of the first title line (B12 open item 1). (3) Prose lines are kept in the file but not shown in Canopy. (4) Lead items still open: palette group order puts message hits above Notes; 1024 chat list clips the third board list; Tab path to the board; useShortcuts picks the first binding by keys before scope.
 READY bd2ad5e Add to board hides with no vault (pass list 4), board live text on body and announced once, prose **Complete** stays prose, palette shows paths for same-titled boards, e2e/board.spec.mjs 38 tests
+
+### Slice B14 plan (06:10, freeze in effect: bug fixes and tests only)
+1. Merge canopy-night (lead sessions 8 and 9: pass list 2 and 3, review fixes) into night-board; clean.
+2. B13 open item 1: the board switcher menu shows the vault path for boards whose titles repeat, as the palette does.
+3. B12 open item 1: card hover buttons (Delete, card menu) no longer sit over title text; the title wraps clear of them so a click on any title word opens the card.
+4. Verify tests, tsc, build, e2e/board.spec.mjs extended, screenshots 1600, 1024, 768 light and dark.
+5. Grok and Codex review; fix confirmed findings; READY.
