@@ -156,3 +156,14 @@ Open for the lead and the morning:
 5. Not tested live: desktop notifications in a real (non-headless) browser and the fast-spending warning on a real spending chat. Both are covered by unit tests and stubbed headless checks only.
 
 READY 1bdf754 Final: lane work through 5fdc634 plus merges of canopy-night up to 5e6de8e, all checks green
+
+### Fresh session 1, 09:00 to 09:40: old chats from links and search, fast replay
+- Found on start: da5acab (old chats open from search hits and message links, open item 1) committed but not logged, and an uncommitted reduceAll in shared/reduce.mjs. Merged canopy-night b7791d3 (timeline lanes), no conflicts.
+- Built: `reduceAll` folds a list of events into one state copy (reduce cloned the whole state per event, so a replay was quadratic). Used by the server's startup replay, the web Replay checkpoints and qol/oldChats.ts. A ?chat= link to an older chat loads as soon as the stream's first state lands instead of after a 3 s timer. Chat header says "last active 4 days ago" past 48 hours.
+- Measured: reduceAll and per-event reduce give identical JSON on all 32,458 real events (369 s vs 141 ms). Scratch server on a copy of today's 52 MB events listened in 1.0 s with 77 sessions; the lead logged 4 to 5 minutes for 8790. Old chat link opens in 0.6 to 1.5 s (was 3.3 to 3.7 s) at 1600, 1024, 768, 0 page errors; a missing chat shows Chat not found after 545 ms.
+- Reviews: Codex 4 medium, Grok 3 high (overlapping): empty live state left a link on the skeleton, a missed lookup pulled you off the chat you picked next, the first of two quick old-chat picks won, chats over 20,000 events were cut. All fixed in d8bb153; new e2e test fails on the old main.tsx and passes on the fix. Not re-reviewed.
+- Checks at d8bb153: root npm test 197 pass 0 fail; web unit 178 pass 0 fail; tsc clean; build OK; all e2e specs 83 passed (qol 11).
+- For the lead: server/server.mjs startup now uses reduceAll (3 lines). After merging, a restart of 8790 should take seconds instead of minutes.
+- Next session: Codex and Grok re-review of 644b195..d8bb153 if wanted; otherwise bug fixes from the newest Sentiment panel that fall in this lane.
+
+READY d8bb153 Old chats open from search and links (da5acab), replay folds events into one state copy so server startup takes 1 s, review fixes for old-chat races
