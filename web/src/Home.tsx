@@ -153,7 +153,10 @@ export function Home(props: HomeProps) {
 
   const act = m?.activity;
   useMachines();
-  const hosts = hostNames();
+  const configured = hostNames();
+  // Before the machine config loads, or when /api/setup is missing, draw the hosts the activity data names.
+  const seen = useMemo(() => [...new Set((act ?? []).flatMap((b) => Object.keys(b.byHost ?? {})))].sort(), [act]);
+  const hosts = configured.length ? configured : seen;
   const data: HomeBucket[] = useMemo(
     () => (act ?? []).map((b) => Object.assign({ t: b.t }, ...hosts.map(h => ({ [h]: b.byHost?.[h] ?? 0 })))), [act, hosts]);
   const online = hosts.filter((h) => data.slice(-15).some((b) => b[h] > 0));
@@ -200,7 +203,7 @@ export function Home(props: HomeProps) {
   const overBudget = budget != null && todayCost != null && todayCost > budget;
   /** "Up 12% from the previous 30 days" for a range, against the same-length period before it. */
   const change = (r: UsageRange, metric: 'cost' | 'tokens', current: number | null) =>
-    usage && current != null ? periodChange(usage.days, r, now, metric) : null;
+    usage && !usage.scanning && current != null ? periodChange(usage.days, r, now, metric) : null;
 
   const renderWidget = (id: WidgetId, index: number) => {
     const item = dash.items.find((i) => i.id === id)!;
