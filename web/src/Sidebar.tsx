@@ -107,6 +107,7 @@ const PROJECTS_KEY = 'canopy.projects';
 const FOLDERS_KEY = 'canopy.folders';
 const ARCHIVED_KEY = 'canopy.archived';
 const FOLDER_OF_KEY = 'canopy.folderOf';
+const DELETED_KEY = 'canopy.deleted';
 const readJson = <T,>(key: string, fallback: T): T => {
   try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback; } catch { return fallback; }
 };
@@ -144,24 +145,61 @@ function menuKeys(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   };
 }
 
+function DeleteConfirm(p: { title: string; onConfirm: () => void; onCancel: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        p.onCancel();
+      }
+    };
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) p.onCancel();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
+  }, [p.onCancel]);
+  return (
+    <motion.div
+      ref={ref}
+      role="alertdialog"
+      aria-labelledby="delete-chat-label"
+      aria-describedby="delete-chat-title"
+      variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
+      initial="hidden"
+      animate="shown"
+      exit="exit"
+      className="aw-delete-bubble glass"
+    >
+      <p id="delete-chat-label" className="m-0 text-text-2">Delete this chat?</p>
+      <p id="delete-chat-title" className="aw-delete-bubble__title">{p.title}</p>
+      <div className="aw-delete-bubble__actions">
+        <button type="button" data-cancel className="nk-btn nk-btn-ghost" onClick={p.onCancel}>Cancel</button>
+        <button type="button" className="nk-btn nk-btn-danger" onClick={p.onConfirm}>Delete</button>
+      </div>
+    </motion.div>
+  );
+}
+
 interface ChatFolder { id: string; name: string; open: boolean }
 
 function Menu(p: {
   live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
-  onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; refresh: () => void;
+  onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [confirm, setConfirm] = useState(false);
   useOutside(ref, () => p.onClose(false));
-  const live = p.live;
-  const run = (fn: () => Promise<void>) => {
-    p.onClose(false);
-    fn().catch((e) => console.error(e)).finally(p.refresh);
-  };
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
     <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, () => p.onClose())} className="glass absolute right-2 top-8 z-20 w-48 rounded-[8px] p-1">
-      {live && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>}
+      {p.live && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>}
       {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
         <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
           <Folder size={14} aria-hidden /> <span className="truncate">Move to {f.name}</span>
@@ -170,17 +208,7 @@ function Menu(p: {
       {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
       {!p.folders.length && <span className="block px-2 py-1 text-[12px] text-text-3">Make a folder to sort chats</span>}
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? 'Unarchive' : 'Archive'}</button>
-      {live && (
-        <button
-          type="button"
-          role="menuitem"
-          className={itemCls}
-          style={confirm ? { color: 'var(--stale)' } : undefined}
-          onClick={() => (confirm ? run(() => deleteSession(live.id)) : setConfirm(true))}
-        >
-          {confirm ? 'Confirm delete' : 'Delete'}
-        </button>
-      )}
+      <button type="button" role="menuitem" className={`${itemCls} text-stale`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}>Delete</button>
     </div>
   );
 }
@@ -240,6 +268,7 @@ export function Sidebar(p: {
   const [projectMenu, setProjectMenu] = useState<string | null>(null);
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
   const [menuKey, setMenuKey] = useState<string | null>(null);
+  const [deleteKey, setDeleteKey] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [folders, setFolders] = useState<ChatFolder[]>(() => readJson(FOLDERS_KEY, []));
@@ -258,7 +287,19 @@ export function Sidebar(p: {
   useEffect(() => { localStorage.setItem(FOLDER_OF_KEY, JSON.stringify(folderOf)); }, [folderOf]);
   const [archivedKeys, setArchivedKeys] = useState<Record<string, true>>(() => readJson(ARCHIVED_KEY, {}));
   useEffect(() => { localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedKeys)); }, [archivedKeys]);
-  const all = useMemo(() => mergeLive(p.state, lives, titles).map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys]);
+  const [deletedKeys, setDeletedKeys] = useState<Record<string, true>>(() => {
+    const raw = readJson<string[]>(DELETED_KEY, []);
+    return Object.fromEntries(raw.map((k) => [k, true] as const));
+  });
+  useEffect(() => {
+    localStorage.setItem(DELETED_KEY, JSON.stringify(Object.keys(deletedKeys)));
+  }, [deletedKeys]);
+  const all = useMemo(
+    () => mergeLive(p.state, lives, titles)
+      .filter((r) => !deletedKeys[r.key])
+      .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })),
+    [p.state, lives, titles, archivedKeys, deletedKeys],
+  );
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
   const archived = useMemo(() => all.filter((r) => r.archived), [all]);
   const setArchived = (r: Row, on: boolean) => {
@@ -285,6 +326,19 @@ export function Sidebar(p: {
     const key = menuKey;
     setMenuKey(null);
     if (refocus && key) requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-more="${CSS.escape(key)}"]`)?.focus());
+  };
+  const refocusTile = (key: string) => {
+    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(key)}"]`)?.focus());
+  };
+  const cancelDelete = (key: string) => {
+    setDeleteKey(null);
+    refocusTile(key);
+  };
+  const confirmDelete = (r: Row) => {
+    setDeleteKey(null);
+    if (r.live) deleteSession(r.live.id).catch((e) => console.error(e)).finally(refresh);
+    else setDeletedKeys((m) => ({ ...m, [r.key]: true }));
+    refocusTile(r.key);
   };
   const finishRename = (r: Row, save: boolean) => {
     setRenaming(null);
@@ -392,7 +446,8 @@ export function Sidebar(p: {
             onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
             aria-current={active ? 'true' : undefined}
             onClick={() => p.onOpen(r.key)}
-            className={`flex w-full flex-col gap-1.5 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
+            data-chat={r.key}
+            className={`aw-chat-tile flex w-full flex-col gap-1.5 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors ${active ? 'is-active' : ''}`}
           >
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
               <ModelLogo model={r.model} />
@@ -441,26 +496,42 @@ export function Sidebar(p: {
             onMove={(id) => moveChat(r.key, id)}
             archived={!!r.archived}
             onArchive={(on) => setArchived(r, on)}
-            refresh={refresh}
             onClose={closeMenu}
+            onRequestDelete={() => setDeleteKey(r.key)}
             onRename={() => {
               setDraft(r.title);
               setRenaming(r.key);
             }}
           />
         )}
+        <AnimatePresence>
+          {deleteKey === r.key && (
+            <DeleteConfirm
+              title={r.title}
+              onCancel={() => cancelDelete(r.key)}
+              onConfirm={() => confirmDelete(r)}
+            />
+          )}
+        </AnimatePresence>
       </motion.div>
     );
   };
 
   return (
     <>
-      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className="aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
-        <div className="flex items-center justify-between p-4 pb-3 pr-2">
-          <CanopyWordmark blooming={working.length > 0} />
-          {p.onCollapseNav && <IconButton icon={PanelLeftClose} label="Hide menu" onClick={p.onCollapseNav} />}
+      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className="aw-nav glass-plane flex h-full min-h-0 flex-col">
+        <div className="aw-col-head">
+          <div className="aw-col-head__title min-w-0">
+            <CanopyWordmark blooming={working.length > 0} />
+          </div>
+          {p.onCollapseNav && (
+            <div className="aw-head-toolbar">
+              <IconButton icon={PanelLeftClose} label="Hide menu" onClick={p.onCollapseNav} />
+            </div>
+          )}
         </div>
-        <div className="flex flex-col gap-0.5 px-3">
+        <div className="aw-nav-body">
+        <div className="aw-nav-links">
           <button type="button" data-nav onClick={p.onSearch} className={`${navCls} text-text-2`}>
             <Search size={16} />
             Search
@@ -482,11 +553,11 @@ export function Sidebar(p: {
           </button>
         </div>
 
-        <div className="mt-4 flex items-center justify-between px-5 pb-1">
+        <div className="mt-2 flex items-center justify-between px-4 pb-1">
           <span className="text-[11px] font-medium text-text-3">Projects</span>
           <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3">
+        <div className="aw-nav-scroll">
           <button type="button" data-nav aria-pressed={filter === 'all'} onClick={() => setFilter('all')} className={`${navCls} ${filter === 'all' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}`}>
             <CanopyMark size={16} />
             All chats
@@ -529,7 +600,7 @@ export function Sidebar(p: {
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
-              className="mx-3 mb-2 rounded-[var(--radius-m)] border border-border bg-[var(--raised)] p-1.5"
+              className="aw-working-panel glass-plane border border-border p-1.5"
             >
               <div className="flex items-center gap-2 px-2 py-1 text-[12px] text-text-2">
                 <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
@@ -566,17 +637,19 @@ export function Sidebar(p: {
           </button>
           {p.footer}
         </div>
+        </div>
       </nav>
 
-      <section ref={listRef} aria-label="Chats" inert={p.listOpen === false} onKeyDown={arrowNav(listRef)} className="aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
-        <div className="flex h-14 items-center justify-between px-4">
-          <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
-          <span className="flex items-center">
+      <section ref={listRef} aria-label="Chats" inert={p.listOpen === false} onKeyDown={arrowNav(listRef)} className="aw-list glass-plane flex h-full min-h-0 flex-col">
+        <div className="aw-col-head">
+          <h2 className="aw-col-head__title text-[15px] font-semibold text-text">{heading}</h2>
+          <div className="aw-head-toolbar-pill aw-head-toolbar">
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
             {p.onCollapseList && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
-          </span>
+          </div>
         </div>
+        <div className="aw-list-body">
         <div className="px-3 pb-2">
           <label className="flex h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3">
             <Search size={14} aria-hidden />
@@ -597,7 +670,7 @@ export function Sidebar(p: {
           </label>
         </div>
         <div
-          className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
+          className="aw-list-scroll px-1"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
@@ -660,6 +733,7 @@ export function Sidebar(p: {
               {loose.map(tile)}
             </AnimatePresence>
           </motion.div>
+        </div>
         </div>
       </section>
     </>

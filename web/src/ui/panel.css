@@ -1,5 +1,6 @@
-.nk-panel { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-panel); min-width: 0; }
+.nk-panel { background: var(--glass-fill); border: 1px solid var(--border); border-top-color: var(--glass-edge); border-left-color: var(--glass-edge); border-radius: var(--radius-panel); min-width: 0; -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow); }
 .nk-panel.glass { background: var(--overlay); }
+@media (prefers-reduced-transparency: reduce) { .nk-panel { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .nk-panel-padded { padding: 16px; }
 .nk-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .nk-panel-title { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--text); }

@@ -69,7 +69,7 @@ export function Splitter({ left, label, value, min, max, grow = 1, onChange, onD
 export function ReopenRail({ layout, onChange }: { layout: Layout; onChange: (p: Partial<Layout>) => void }) {
   if (layout.navOpen && layout.listOpen) return null;
   return (
-    <div className="absolute left-2 top-2 z-10 flex flex-col gap-1">
+    <div className="absolute left-3 top-3 z-10 flex flex-col gap-1">
       {!layout.navOpen && <IconButton icon={PanelLeftOpen} label="Show menu" onClick={() => onChange({ navOpen: true })} />}
       {!layout.listOpen && <IconButton icon={MessagesSquare} label="Show chats" onClick={() => onChange({ listOpen: true })} />}
     </div>
