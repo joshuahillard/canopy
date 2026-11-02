@@ -1,24 +1,42 @@
 .nk-toolbar { display: flex; align-items: center; gap: 4px; }
 
+/* The button box is the 32 px hit target. A negative margin keeps the 24 px control height in the flow, and ::before draws
+   the control at that height, so the visual and the layout stay as they were while the target meets 32 px. */
 .nk-btn {
+  position: relative; isolation: isolate;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: var(--control-h); padding: 0 8px;
-  border: 1px solid transparent; border-radius: var(--radius-s);
+  height: 32px; margin: calc((var(--control-h) - 32px) / 2) 0; padding: 0 8px;
+  border: 0; background: transparent;
   font: inherit; font-size: 13px; line-height: 1; white-space: nowrap;
   cursor: pointer;
-  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+  transition: color 120ms var(--ease);
+}
+.nk-btn::before {
+  content: ""; position: absolute; z-index: -1;
+  inset: calc((32px - var(--control-h)) / 2) 0;
+  border: 1px solid transparent; border-radius: var(--radius-s);
+  transition: background-color 120ms var(--ease);
 }
 .nk-btn svg { flex: none; }
 .nk-btn:disabled { opacity: 0.5; cursor: default; }
 
-.nk-btn-default { background: var(--raised); border-color: var(--border); color: var(--text); }
-.nk-btn-default:hover:not(:disabled) { background: var(--hover); }
+.nk-btn-default { color: var(--text); }
+.nk-btn-default::before { background: var(--raised); border-color: var(--border); }
+.nk-btn-default:hover:not(:disabled)::before { background: var(--hover); }
 
-.nk-btn-primary { background: var(--accent-fill); color: var(--on-accent); }
-.nk-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-fill), var(--lift) 12%); }
+.nk-btn-primary { color: var(--on-accent); }
+.nk-btn-primary::before { background: var(--accent-fill); }
+.nk-btn-primary:hover:not(:disabled)::before { background: color-mix(in srgb, var(--accent-fill), var(--lift) 12%); }
 
-.nk-btn-ghost { background: transparent; color: var(--text-2); }
-.nk-btn-ghost:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.nk-btn-ghost { color: var(--text-2); }
+.nk-btn-ghost:hover:not(:disabled) { color: var(--text); }
+.nk-btn-ghost:hover:not(:disabled)::before { background: var(--hover); }
+
+/* The chat header's Canopy opener sits with 32 px icon buttons, so its control fills the whole target. */
+.nk-btn.aw-canopy-opener { height: 32px; margin: 0; }
+.nk-btn.aw-canopy-opener::before { inset: 0; }
+.nk-btn.aw-canopy-opener[aria-expanded="true"] { background: transparent; }
+.nk-btn.aw-canopy-opener[aria-expanded="true"]::before { background: var(--hover); }
 
 .nk-icon-btn {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
@@ -38,11 +56,12 @@
   height: var(--icon-btn);
   flex-shrink: 0;
 }
-.nk-btn-danger {
+.nk-btn-danger { color: var(--on-danger); }
+.nk-btn-danger::before {
   background: var(--danger-fill);
   border-color: color-mix(in srgb, var(--stale) 60%, var(--border));
-  color: var(--on-danger);
 }
-.nk-btn-danger:hover:not(:disabled) { background: var(--danger-fill-hover); }
-.nk-btn:focus-visible, .nk-icon-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
-@media (prefers-reduced-motion: reduce) { .nk-btn, .nk-icon-btn { transition: none; } }
+.nk-btn-danger:hover:not(:disabled)::before { background: var(--danger-fill-hover); }
+.nk-btn:focus-visible { outline: none; }
+.nk-btn:focus-visible::before, .nk-icon-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+@media (prefers-reduced-motion: reduce) { .nk-btn, .nk-btn::before, .nk-icon-btn { transition: none; } }

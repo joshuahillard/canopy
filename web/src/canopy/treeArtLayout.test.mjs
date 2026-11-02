@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree } from './treeModel.ts';
-import { layoutTree, wrapText, overlaps, MIN_GAP, CROSS_GAP, alongPath, taperedOutline, metaText, USAGE_MISSING } from './treeArtLayout.ts';
+import { layoutTree, wrapText, fitLine, overlaps, MIN_GAP, CROSS_GAP, alongPath, taperedOutline, metaText, USAGE_MISSING, NAME_LH, META_LH, LABEL_PAD } from './treeArtLayout.ts';
 
 const T = s => new Date(Date.UTC(2026, 10, 1, 0, 0, 0) + s * 1000).toISOString();
 const tok = n => ({ input: n, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
@@ -30,6 +30,56 @@ test('wrapText keeps every character and breaks long words', () => {
   const long = wrapText('abcdefghijklmnopqrstuvwxyz', 40, 11.5, measure);
   assert.equal(long.join(''), 'abcdefghijklmnopqrstuvwxyz');
   for (const l of long) assert.ok(measure(l, 11.5) <= 40);
+});
+
+test('fitLine cuts at a word boundary and fits the line', () => {
+  assert.equal(fitLine('Short task', 200, 10.5, measure), 'Short task');
+  const cut = fitLine('Review the canopy tree renderer and its hover card', 120, 10.5, measure);
+  assert.ok(cut.endsWith('…'));
+  assert.ok(measure(cut, 10.5) <= 120);
+  assert.ok('Review the canopy tree renderer and its hover card'.startsWith(cut.slice(0, -1)));
+  assert.equal('Review the canopy tree renderer and its hover card'[cut.length - 1], ' ', 'cut at a word boundary');
+  assert.ok(measure(fitLine('Supercalifragilisticexpialidocious', 60, 10.5, measure), 10.5) <= 60);
+});
+
+test('long worker names show whole and only the task line is cut', () => {
+  const longName = 'Rework the canopy tree label layout so that long worker names wrap onto several lines instead of ending in an ellipsis';
+  const longTask = 'Measure every label against the panel edge, the trunk and its neighbours and keep the no overlap guarantee at every width';
+  const many = Array.from({ length: 30 }, (_, i) => worker(`w${i}`, {
+    description: i % 2 ? longName : 'Fix review', prompt: i % 2 ? null : `Reason: x\n${longTask} ${i}`, started: T(10 + i * 4), ended: T(30 + i * 4), status: 'done', last_message: 'ok',
+  }));
+  const tree = buildTree(session(many), { at });
+  for (const width of [320, 400, 640]) {
+    const layout = layoutTree(tree, { width, viewHeight: 900, measure });
+    for (const b of layout.branches) {
+      const branch = tree.byId.get(b.id);
+      assert.equal(b.label.name.join(' '), branch.name, 'whole name');
+      assert.ok(!b.label.name.join(' ').includes('…'), 'no ellipsis in a name');
+      assert.equal(b.label.task.length, branch.task ? 1 : 0, 'task takes at most one line');
+      if (branch.task) {
+        const shown = b.label.task[0].replace(/…$/, '');
+        assert.ok(branch.task.startsWith(shown), 'task cut from its start');
+        assert.ok(branch.task.length === shown.length || branch.task[shown.length] === ' ', 'task cut at a word boundary');
+      }
+      assert.equal(b.label.h, b.label.name.length * NAME_LH + (b.label.task.length + b.label.meta.length) * META_LH + LABEL_PAD * 2, 'height counts every line');
+    }
+    const boxes = labelBoxes(layout);
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      assert.ok(!overlaps(boxes[i], boxes[j]), `labels ${boxes[i].id} and ${boxes[j].id} overlap at ${width}`);
+    }
+  }
+});
+
+test('tree order is depth first with sibling positions', () => {
+  const tree = buildTree(session([
+    worker('a', { started: T(10) }), worker('b', { started: T(20) }),
+    worker('a1', { parent: 'a', started: T(30) }), worker('a2', { parent: 'a', started: T(25) }),
+  ]), { at });
+  const layout = layoutTree(tree, { width: 400, viewHeight: 600, measure });
+  assert.deepEqual(layout.order, ['H:s', 'a', 'a2', 'a1', 'b']);
+  assert.deepEqual(layout.siblings.get('a1'), { pos: 2, size: 2 });
+  assert.deepEqual(layout.siblings.get('b'), { pos: 2, size: 2 });
+  assert.deepEqual(layout.siblings.get('H:s'), { pos: 1, size: 1 });
 });
 
 test('origins on one side keep the minimum gap and the trunk grows to fit', () => {

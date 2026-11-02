@@ -1,6 +1,6 @@
 import type { Session, Subagent, Trail } from '../shared';
 import { modelInfo, engineOf } from '../models.ts';
-import { countTokens, failed, lastActivity, QUIET_AFTER_MS, shortAge, toolPhraseNow, workerName, plainText, cleanType, clampWords } from './live.ts';
+import { countTokens, failed, lastActivity, QUIET_AFTER_MS, shortAge, toolPhraseNow, fullWorkerName, plainText, cleanType } from './live.ts';
 
 /** Colour family for a branch. Grok is its own family even though it runs inside Cursor. */
 export type TreeEngine = 'claude' | 'codex' | 'cursor' | 'grok';
@@ -16,7 +16,10 @@ export interface Branch {
   /** null for the trunk (the chat itself). */
   parentId: string | null;
   depth: number;
+  /** The worker's name, whole. */
   name: string;
+  /** Task text that tells workers with the same name apart; the tree may cut it at a word boundary. */
+  task: string | null;
   agentType: string;
   engine: TreeEngine;
   /** Model doing the work, for wrappers the model named on the prompt's Model: line. */
@@ -126,7 +129,7 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
   const chatActive = session.status === 'working' || session.status === 'waiting';
   const lastMain = Math.min(at, lastActivity(session));
   const trunk: Branch = {
-    id: session.key, parentId: null, depth: 0, name: 'Main chat', agentType: session.host, engine: trunkModel.engine,
+    id: session.key, parentId: null, depth: 0, name: 'Main chat', task: null, agentType: session.host, engine: trunkModel.engine,
     modelId: trunkModel.id, modelLabel: trunkModel.label, reason: session.ask ? plainText(session.ask) : null,
     start, end: (live && !chatActive) || (!live && lastActivity(session) <= at) ? lastMain : null,
     // Past moments scale tokens by how many of the chat's tool calls had happened by then.
@@ -154,7 +157,7 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
     const end = finished ? ended : quiet ? lastActivity(worker) : null;
     latest = Math.max(latest, end ?? begun, ...tools.map(t => t.ts));
     byId.set(worker.agent_id, {
-      id: worker.agent_id, parentId: session.key, depth: 1, name: workerName(worker), agentType: cleanType(worker.agent_type),
+      id: worker.agent_id, parentId: session.key, depth: 1, name: fullWorkerName(worker), task: null, agentType: cleanType(worker.agent_type),
       engine: model.engine, modelId: model.id, modelLabel: model.label, reason: worker.reason, start: begun, end,
       tokens: finished || live ? countTokens(worker) : Math.round(countTokens(worker) * tools.length / Math.max(1, worker.tool_count || tools.length)),
       status, tools, leaves: groupLeaves(tools),
@@ -187,12 +190,12 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
 
 /** What could tell a worker apart, in order: its description, the prompt's task line (past Reason and Model headers), its last sentence. */
 function taskCandidates(w: Subagent): string[] {
-  const clean = (t?: string) => { const s = plainText(t ?? ''); return s ? clampWords(s.replace(/[.\s]+$/, ''), 56) : ''; };
+  const clean = (t?: string) => plainText(t ?? '').replace(/[.\s]+$/, '');
   const task = (w.prompt ?? '').split('\n').map(t => plainText(t)).find(t => t && !/^(Reason|Model):/i.test(t));
   return [clean(w.description ?? undefined), clean(task), clean(w.last_message?.split(/(?<=[.!?])\s/)[0])];
 }
 
-/** Workers that share a display name get their task after it, then a number if the tasks match too, so every label is distinct. */
+/** Workers that share a name get the task that tells them apart, then a number on the name if the tasks match too, so every label is distinct. */
 export function distinctNames(session: Session, branches: Branch[]) {
   const groups = new Map<string, Branch[]>();
   for (const b of branches) groups.set(b.name, [...(groups.get(b.name) ?? []), b]);
@@ -201,12 +204,13 @@ export function distinctNames(session: Session, branches: Branch[]) {
     // The first candidate that differs among the workers wins; a number is added only where they all match.
     const cands = same.map(b => taskCandidates(session.subagents[b.id]).map(t => (t && t !== name ? t : '')));
     const pick = [0, 1, 2].find(i => new Set(cands.map(c => c[i])).size > 1) ?? cands[0].findIndex(Boolean);
-    const named = cands.map(c => (pick >= 0 && c[pick] ? `${name}: ${c[pick]}` : name));
-    const seen = new Map<string, number>();
+    const tasks = cands.map(c => (pick >= 0 && c[pick] ? c[pick] : null));
+    const seen = new Map<string | null, number>();
     same.forEach((b, i) => {
-      const n = (seen.get(named[i]) ?? 0) + 1;
-      seen.set(named[i], n);
-      b.name = named.filter(x => x === named[i]).length > 1 ? `${named[i]} (${n})` : named[i];
+      const n = (seen.get(tasks[i]) ?? 0) + 1;
+      seen.set(tasks[i], n);
+      b.task = tasks[i];
+      if (tasks.filter(x => x === tasks[i]).length > 1) b.name = `${name} (${n})`;
     });
   }
 }

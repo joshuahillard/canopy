@@ -387,19 +387,20 @@ test('in the light theme, tag and due chips read at 4.5:1 and fields keep a 3:1 
 });
 
 // Runs last: it unlinks the vault.
-test('with no vault linked, the palette offers to link one and the board links a detected vault in one click', async ({ page }) => {
+test('with no vault linked, palette, settings and board name the detected vault and the board links it in one click', async ({ page }) => {
   const r = await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
   expect(r.ok).toBe(true);
+  await page.goto(`${base}/?view=settings&section=vault`);
+  await expect(page.getByRole('status').filter({ hasText: 'vault detected, not linked.' })).toBeVisible();
+  await expect(page.getByText('Open in Obsidian')).toHaveCount(0);
   await page.goto(base);
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('vault');
-  await page.getByRole('option', { name: /Link an Obsidian vault to search notes/ }).click();
-  await expect(page).toHaveURL(/view=settings/);
-  await expect(page.getByText('No vault linked.')).toBeVisible();
-  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
+  await expect(page.getByRole('option', { name: /Link vault to search notes/ })).toContainText('vault detected, not linked');
 
   await page.goto(`${base}/?view=board`);
-  await expect(page.getByRole('heading', { name: 'Link an Obsidian vault' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'vault detected, not linked' })).toBeVisible();
+  await expect(page.getByText('Open in Obsidian')).toHaveCount(0);
   const vaults = page.getByRole('list', { name: 'Vaults Obsidian knows on this PC' });
   await vaults.getByRole('button', { name: /vault/ }).click();
   await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeFocused();
@@ -420,7 +421,7 @@ test('a failed vault lookup says so and offers to look again', async ({ page }) 
 test('settings Detected vaults links a vault with a visible Link action', async ({ page }) => {
   await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
   await page.goto(`${base}/?view=settings&section=vault`);
-  await expect(page.getByText('No vault linked.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'vault detected, not linked.' })).toBeVisible();
   const row = page.getByRole('list', { name: 'Detected vaults' }).getByRole('button', { name: /vault/ });
   await expect(row).toContainText('Link');
   await row.click();

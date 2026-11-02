@@ -11,6 +11,25 @@ import { cleanTitle } from './sessions';
 import { completeTrail } from './trailText';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
+import { useServerStatus } from './useLive';
+
+let workersLoaded = false;
+/** True until the hook history or stream first answers; a tab coming back into view does not count as loading again, and an unreachable server keeps it loading rather than claiming the chat is empty. */
+export function useWorkersLoading(): boolean {
+  const status = useServerStatus();
+  if (status === 'live' || status === 'polling') workersLoaded = true;
+  return !workersLoaded;
+}
+
+/** Placeholder while the chat's workers load, so an empty tree never stands in for data that has not arrived. */
+export function WorkersLoading() {
+  return <div role="status" aria-busy="true" className="flex flex-col gap-3 p-4">
+    <span className="text-[13px] text-text-2">Loading workers</span>
+    <div aria-hidden="true" className="flex flex-col gap-2 motion-safe:animate-pulse">
+      {['w-2/3', 'w-1/2', 'w-3/5'].map(w => <div key={w} className={`h-3 ${w} rounded-[4px] bg-raised`} />)}
+    </div>
+  </div>;
+}
 
 /** Agents working in a chat, counted from the tree exactly as its Follow line reads them as running. */
 export function workingAgents(session: Session | null, now = Date.now()): number {
@@ -31,6 +50,7 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
     trail: history && !history.loading ? completeTrail(session.trail, history.events, history.texts) : session.trail,
   }), [session, managed?.model, history]);
   const visible = usePageVisible();
+  const loading = useWorkersLoading() && Object.keys(session.subagents).length === 0;
   useEffect(() => {
     if (!visible) return;
     setNow(Date.now());
@@ -43,8 +63,8 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
   const { tokens, cost, estimated } = chatTotals(session, transcript.items.filter(item => item.kind === 'result'));
   const notShown = Math.max(0, (tokens ?? 0) - countTokens(session) - workers.reduce((sum, worker) => sum + countTokens(worker), 0));
   const stoppable = managed && managed.status !== 'ended' && managed.status !== 'error' ? managed.id : null;
-  const crew = `${workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`}${active ? `, ${active} ${active === 1 ? 'agent' : 'agents'} working` : ''}`;
-  return <section aria-label="Canopy" className="flex h-full min-h-0 flex-col">
+  const crew = loading ? 'Loading workers' : `${workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`}${active ? `, ${active} ${active === 1 ? 'agent' : 'agents'} working` : ''}`;
+  return <section aria-label="Canopy" aria-busy={loading || undefined} className="flex h-full min-h-0 flex-col">
     <div className="flex shrink-0 items-start gap-2 border-b border-border py-1.5 pl-3 pr-1">
       <div className="flex min-w-0 flex-1 flex-col" aria-label="Chat totals"
         title={`Tokens are input plus output across the chat and its workers. ${ESTIMATED_COST_BASIS}.`}>
@@ -58,6 +78,6 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
     </div>
-    <div className="min-h-0 flex-1"><CanopyTree session={flowSession} liveId={stoppable} /></div>
+    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
   </section>;
 }

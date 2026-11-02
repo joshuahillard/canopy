@@ -1,4 +1,4 @@
-import { Fragment, memo, useState, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { marked, type Token } from 'marked';
 import { Check, Copy } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -51,6 +51,19 @@ function CodeBlock({ text, language, streaming }: { text: string; language?: str
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const copied = copiedText === text;
   const [error, setError] = useState(false);
+  const pre = useRef<HTMLPreElement>(null);
+  // A fade on the right edge says more code lies past the card edge; it goes once the block is scrolled to its end.
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = pre.current;
+    if (!el) return;
+    const update = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 1);
+    update();
+    const sizes = new ResizeObserver(update);
+    sizes.observe(el);
+    el.addEventListener('scroll', update, { passive: true });
+    return () => { sizes.disconnect(); el.removeEventListener('scroll', update); };
+  }, [text]);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setCopiedText(text); setError(false); }
     catch { setError(true); }
@@ -62,7 +75,10 @@ function CodeBlock({ text, language, streaming }: { text: string; language?: str
         {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}{copied ? 'Copied' : 'Copy'}
       </button>
     </div>
-    <pre tabIndex={0} aria-label="Code, scroll horizontally for long lines" className="max-w-full overflow-x-scroll p-3 [scrollbar-color:var(--text-2)_var(--bg)] [scrollbar-width:auto]"><code><StreamingText text={text} streaming={streaming} /></code></pre>
+    <div className="relative">
+      <pre ref={pre} tabIndex={0} aria-label="Code, scroll horizontally for long lines" className="canopy-code max-w-full overflow-x-auto p-3"><code><StreamingText text={text} streaming={streaming} /></code></pre>
+      {more && <span aria-hidden className="canopy-code-more" />}
+    </div>
     {error && <p role="status" className="px-3 pb-2 text-xs text-stale">Copy failed. Select the code to copy it.</p>}
   </div>;
 }
@@ -84,7 +100,8 @@ function renderTokens(tokens: Token[], streaming: boolean): ReactNode[] {
       case 'del': return <del key={key}>{children}</del>;
       case 'br': return <br key={key} />;
       case 'hr': return <hr key={key} />;
-      case 'codespan': return <code key={key}><StreamingText text={token.text} streaming={streaming} /></code>;
+      // A short chip such as `codex exec` stays on one line; a long one breaks at its spaces.
+      case 'codespan': return <code key={key} className={token.text.length <= 32 ? 'canopy-chip' : undefined}><StreamingText text={token.text} streaming={streaming} /></code>;
       case 'code': return <CodeBlock key={key} text={token.text} language={token.lang} streaming={streaming} />;
       case 'blockquote': return <blockquote key={key}>{children}</blockquote>;
       case 'link': {
@@ -133,7 +150,12 @@ export const markdownStyles = `
       .canopy-markdown code,.canopy-markdown pre { font-family: ui-monospace, monospace; font-size: .88em; }
       .canopy-markdown pre { line-height: 1.55; }
       .canopy-markdown :not(pre) > code { background: var(--raised); border-radius: var(--radius-s); padding: 2px var(--space-1); }
+      .canopy-markdown code.canopy-chip { white-space: nowrap; }
       .canopy-markdown pre { margin: 0; white-space: pre; overflow-wrap: normal; }
+      .canopy-markdown .canopy-code { scrollbar-width: thin; scrollbar-color: var(--text-2) var(--bg); }
+      .canopy-markdown .canopy-code::-webkit-scrollbar { height: 8px; }
+      .canopy-markdown .canopy-code::-webkit-scrollbar-thumb { background: var(--text-2); border-radius: 4px; }
+      .canopy-markdown .canopy-code-more { position: absolute; top: 0; right: 0; bottom: 12px; width: 48px; pointer-events: none; background: linear-gradient(to right, transparent, var(--bg) 70%); }
       .canopy-markdown pre code { font-size: inherit; background: none; border: 0; border-radius: 0; padding: 0; }
       .canopy-markdown blockquote { margin: .75em 0; border-left: 1px solid var(--border); padding-left: var(--space-4); color: var(--text-2); }
       .canopy-markdown table { width: 100%; border-collapse: collapse; }

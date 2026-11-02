@@ -16,7 +16,10 @@ export interface LayoutOptions {
 }
 
 export interface LabelLayout {
+  /** The worker's whole name, wrapped. */
   name: string[];
+  /** At most one line of task text, cut at a word boundary. */
+  task: string[];
   meta: string[];
   /** Top-left corner and size of the label box. */
   x: number; y: number; w: number; h: number;
@@ -54,8 +57,10 @@ export interface TreeLayout {
   trunk: { top: number; bottom: number; leaves: LeafLayout[] };
   branches: BranchLayout[];
   byId: Map<string, BranchLayout>;
-  /** Branches in focus order: trunk first, then start order. */
+  /** Branches in tree order (depth first, siblings by start), trunk first: the order arrow keys walk. */
   order: string[];
+  /** Position among siblings, for aria-posinset and aria-setsize. */
+  siblings: Map<string, { pos: number; size: number }>;
 }
 
 export const PAD_TOP = 12;
@@ -92,6 +97,19 @@ export function wrapText(text: string, maxW: number, px: number, measure: Measur
   return lines.length ? lines : [''];
 }
 
+/** One line of `text` cut after its last whole word that fits, with an ellipsis; a first word too wide for the line is cut by character. */
+export function fitLine(text: string, maxW: number, px: number, measure: Measure): string {
+  if (measure(text, px) <= maxW) return text;
+  const words = text.split(/\s+/).filter(Boolean);
+  for (let n = words.length - 1; n > 0; n--) {
+    const cut = `${words.slice(0, n).join(' ').replace(/[,.;:]+$/, '')}…`;
+    if (measure(cut, px) <= maxW) return cut;
+  }
+  let piece = '';
+  for (const ch of words[0] ?? '') { if (measure(`${piece}${ch}…`, px) > maxW) break; piece += ch; }
+  return `${piece}…`;
+}
+
 /** One phrasing wherever a worker's usage is missing, with the reason for a tooltip. */
 export const USAGE_MISSING = 'Usage not reported';
 export const USAGE_MISSING_WHY = "The engine's hooks did not send a model or token count.";
@@ -105,9 +123,11 @@ export function metaText(b: Branch) {
 
 function labelFor(b: Branch, maxW: number, measure: Measure) {
   const name = wrapText(b.name, maxW, NAME_PX, measure);
+  const task = b.task ? [fitLine(b.task, maxW, META_PX, measure)] : [];
   const meta = wrapText(metaText(b), maxW, META_PX, measure);
-  const widest = Math.max(...name.map(l => measure(l, NAME_PX)), ...meta.map(l => measure(l, META_PX)));
-  return { name, meta, w: Math.min(maxW, Math.ceil(widest) + 3) + LABEL_PAD * 2, h: name.length * NAME_LH + meta.length * META_LH + LABEL_PAD * 2 };
+  const small = [...task, ...meta];
+  const widest = Math.max(...name.map(l => measure(l, NAME_PX)), ...small.map(l => measure(l, META_PX)));
+  return { name, task, meta, w: Math.min(maxW, Math.ceil(widest) + 3) + LABEL_PAD * 2, h: name.length * NAME_LH + small.length * META_LH + LABEL_PAD * 2 };
 }
 
 function cubic(p0: Point, p1: Point, p2: Point, p3: Point, n: number, from = 0): Point[] {
@@ -349,9 +369,16 @@ export function layoutTree(tree: CanopyTree, opts: LayoutOptions): TreeLayout {
   for (const l of ctx.out) l.leaves = leafPlan(tree.byId.get(l.id)!, l.points, budget);
 
   const byId = new Map(ctx.out.map(l => [l.id, l]));
+  const order: string[] = [];
+  const siblings = new Map([[tree.trunk.id, { pos: 1, size: 1 }]]);
+  const walk = (b: Branch) => {
+    order.push(b.id);
+    const kids = b.children.map(id => tree.byId.get(id)!).filter(Boolean).sort((a, c) => a.start - c.start || a.id.localeCompare(c.id));
+    kids.forEach((k, i) => { siblings.set(k.id, { pos: i + 1, size: kids.length }); walk(k); });
+  };
+  walk(tree.trunk);
   return {
-    width, height: bottom, trunk: { top: PAD_TOP, bottom: bottom - 6, leaves: trunkLeaves }, branches: ctx.out, byId,
-    order: [tree.trunk.id, ...tree.branches.map(b => b.id)],
+    width, height: bottom, trunk: { top: PAD_TOP, bottom: bottom - 6, leaves: trunkLeaves }, branches: ctx.out, byId, order, siblings,
   };
 }
 
