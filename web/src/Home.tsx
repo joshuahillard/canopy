@@ -340,7 +340,7 @@ export function Home(props: HomeProps) {
     <label className="dg-layout">
       <span className="dg-layout-label">Range</span>
       <select className="hm-dash-range dg-layout-select" value={dash.commonRange ?? 'mixed'} onChange={(e) => dash.setAllRanges(e.target.value as UsageRange)}
-        title="Sets every widget's time range. Change one widget's range in Edit dashboard.">
+        title="Sets the range of every widget that has one. The past-year graphs and the month card keep their own periods. Change one widget in Edit dashboard.">
         {!dash.commonRange && <option value="mixed" disabled>Mixed</option>}
         {(['today', 'days7', 'days30', 'days90', 'year'] as const).map((r) => <option key={r} value={r}>{RANGE_LABEL[r]}</option>)}
       </select>

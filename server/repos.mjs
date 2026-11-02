@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DAY_MS = 86_400_000;
-const CACHE_MS = 10 * 60_000;
+const CACHE_MS = 2 * 60_000;
 const CONCURRENCY = 4;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
