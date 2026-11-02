@@ -10,17 +10,33 @@ export async function searchTranscripts(q: string, signal?: AbortSignal): Promis
 
 export interface JumpTarget { sessionKey: string; ts: string; q: string; agentId?: string }
 export const JUMP_EVENT = 'canopy:jump-message';
-let pending: JumpTarget | null = null;
+let pending: (JumpTarget & { at: number }) | null = null;
+/** A jump nobody took in this long belongs to a chat Josh navigated away from. */
+const PENDING_MS = 20_000;
 
 /** The chat may mount after the open, so the target waits here until the chat takes it. */
 export function requestJump(target: JumpTarget) {
-  pending = target;
+  pending = { ...target, at: Date.now() };
   window.dispatchEvent(new CustomEvent(JUMP_EVENT, { detail: target }));
 }
 
-export function takeJump(sessionKey: string | undefined): JumpTarget | null {
-  if (!pending || !sessionKey || pending.sessionKey !== sessionKey) return null;
-  const target = pending;
+/** A link that opens this chat and scrolls to the message at that time. */
+export const messageLink = (sessionKey: string, ts: string) =>
+  `${location.origin}${location.pathname}?chat=${encodeURIComponent(sessionKey)}&at=${encodeURIComponent(ts)}`;
+
+// The app rewrites the URL on start, so read a message link's target once, as the module loads.
+if (typeof location !== 'undefined') {
+  const p = new URLSearchParams(location.search);
+  const chat = p.get('chat');
+  const at = p.get('at');
+  if (chat && at && !Number.isNaN(Date.parse(at))) pending = { sessionKey: chat, ts: at, q: '', at: Date.now() };
+}
+
+/** The chat pane passes every key it answers to (hook key and live:<id>). */
+export function takeJump(sessionKeys: (string | undefined)[]): JumpTarget | null {
+  if (pending && Date.now() - pending.at > PENDING_MS) pending = null;
+  if (!pending || !sessionKeys.includes(pending.sessionKey)) return null;
+  const { at: _, ...target } = pending;
   pending = null;
   return target;
 }

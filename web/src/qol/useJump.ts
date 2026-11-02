@@ -31,14 +31,14 @@ function highlightTerms(element: HTMLElement, q: string) {
 type MessageLike = { kind: string; key: string; ts?: string; text?: string };
 
 /** Scroll to the message a transcript search picked, once its history has loaded. */
-export function useMessageJump({ sessionKey, rows, loading, scroller, onReveal, reduced, hasEarlier, loadEarlier }: {
-  sessionKey: string | undefined; rows: MessageLike[]; loading: boolean; scroller: RefObject<HTMLDivElement | null>; onReveal: () => void; reduced: boolean;
+export function useMessageJump({ sessionKeys, rows, loading, scroller, onReveal, reduced, hasEarlier, loadEarlier }: {
+  sessionKeys: (string | undefined)[]; rows: MessageLike[]; loading: boolean; scroller: RefObject<HTMLDivElement | null>; onReveal: () => void; reduced: boolean;
   hasEarlier: boolean; loadEarlier: () => Promise<void>;
 }) {
   const [target, setTarget] = useState<JumpTarget | null>(null);
   useEffect(() => {
     const take = () => {
-      const next = takeJump(sessionKey);
+      const next = takeJump(sessionKeys);
       if (!next) return;
       onReveal();
       setTarget(next);
@@ -46,13 +46,13 @@ export function useMessageJump({ sessionKey, rows, loading, scroller, onReveal, 
     take();
     window.addEventListener(JUMP_EVENT, take);
     return () => window.removeEventListener(JUMP_EVENT, take);
-  }, [sessionKey]);
+  }, [sessionKeys.join('|')]);
   useLayoutEffect(() => {
     if (!target || loading) return;
     if (target.agentId) {
       // Subagent messages are not in the parent history; land on the dispatch line instead.
       setTarget(null);
-      window.dispatchEvent(new CustomEvent('canopy:show-agent', { detail: { agentId: target.agentId, sessionKey } }));
+      window.dispatchEvent(new CustomEvent('canopy:show-agent', { detail: { agentId: target.agentId, sessionKey: target.sessionKey } }));
       return;
     }
     const messages = rows.filter((r): r is MessageLike & { text: string } => r.kind === 'message' && typeof r.text === 'string');

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Archive, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -18,6 +18,7 @@ import { BrandLogo, logoFor } from './logos';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
+import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -341,15 +342,16 @@ export function Sidebar(p: {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
   const marks = useChatMarks();
+  const seen = useSeen();
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
     for (const live of lives) {
       const from = liveKey(live.id);
-      if (!marks[from] || !live.claudeSessionId) continue;
+      if ((!marks[from] && seen.at[from] === undefined) || !live.claudeSessionId) continue;
       const hookKey = Object.values(p.state.sessions).find((s) => s.host === live.host && s.session_id === live.claudeSessionId)?.key;
-      if (hookKey) moveMark(from, hookKey);
+      if (hookKey) { moveMark(from, hookKey); moveSeen(from, hookKey); }
     }
-  }, [lives, p.state.sessions, marks]);
+  }, [lives, p.state.sessions, marks, seen]);
   const [draft, setDraft] = useState('');
   const [folders, setFolders] = useState<ChatFolder[]>(() => readJson(FOLDERS_KEY, []));
   const [folderOf, setFolderOf] = useState<Record<string, string>>(() => readJson(FOLDER_OF_KEY, {}));
@@ -375,6 +377,11 @@ export function Sidebar(p: {
     .filter((r) => !deletedKeys[r.key] && (!r.empty || r.status === 'working' || r.status === 'waiting'))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys]);
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
+  useEffect(() => {
+    const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));
+    window.addEventListener(MARK_ALL_EVENT, markAll);
+    return () => window.removeEventListener(MARK_ALL_EVENT, markAll);
+  }, [all]);
   const archived = useMemo(() => all.filter((r) => r.archived), [all]);
   const setArchived = (r: Row, on: boolean) => {
     setArchivedKeys((m) => {
@@ -504,6 +511,7 @@ export function Sidebar(p: {
   const tile = (r: Row) => {
     const active = r.key === p.activeKey && !p.home;
     const isWorkingRow = isWorking(rowWorker(r));
+    const unread = !active && isUnread(seen, r.key, r.last, r.status);
     const showHost = filter === 'all';
     const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
     return (
@@ -561,7 +569,9 @@ export function Sidebar(p: {
                 )}
               </span>
             </span>
-            <span className={`line-clamp-2 text-[13.5px] font-medium leading-snug ${active || isWorkingRow ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
+            <span className={`line-clamp-2 text-[13.5px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread ? 'text-text' : 'text-text-2'}`}>
+              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{r.title}
+            </span>
             <MarkBadges chatKey={r.key} />
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
@@ -834,6 +844,7 @@ export function Sidebar(p: {
         <div className="aw-list-head">
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
           <span className="aw-list-head-actions">
+            {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
             {p.onCollapseList && !p.listDrawer && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}

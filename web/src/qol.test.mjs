@@ -146,3 +146,23 @@ test('marks move from a live key to the hook key and merge', async () => {
   assert.equal(getMarks()['MAIN-PC:s'].starred, true);
   assert.equal(getMarks()['MAIN-PC:s'].title, 'Kept');
 });
+
+test('unread: only stopped chats newer than the last look or the first-run baseline', async () => {
+  const { isUnread } = await import('./qol/unread.ts');
+  const s = { since: 100, at: { a: 500 } };
+  assert.equal(isUnread(s, 'a', 600, 'idle'), true);
+  assert.equal(isUnread(s, 'a', 400, 'idle'), false);
+  assert.equal(isUnread(s, 'a', 600, 'working'), false);
+  assert.equal(isUnread(s, 'b', 50, 'waiting'), false, 'older than the baseline');
+  assert.equal(isUnread(s, 'b', 150, 'waiting'), true);
+});
+
+test('budget warns once at 80% and once at 100%, highest first when both are crossed', async () => {
+  const { nextWarning } = await import('./qol/budget.ts');
+  assert.equal(nextWarning(7, 10, []), null);
+  assert.equal(nextWarning(8, 10, []), 0.8);
+  assert.equal(nextWarning(9, 10, [0.8]), null);
+  assert.equal(nextWarning(10, 10, [0.8]), 1);
+  assert.equal(nextWarning(12, 10, []), 1);
+  assert.equal(nextWarning(12, 10, [0.8, 1]), null);
+});

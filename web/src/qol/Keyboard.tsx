@@ -4,6 +4,8 @@ import { GlassOverlay } from '../ui';
 import { DEFAULT_BINDINGS, eventToKeys, formatKeys, resolveBindings, type Overrides } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { startTour } from './Tour';
+import { PromptsDialog } from './SlashPrompts';
+import { PROMPTS_EVENT } from './commands';
 
 const MOD = formatKeys('Mod');
 
@@ -47,6 +49,12 @@ function digitTab(e: KeyboardEvent) {
 /** The ? sheet plus the j, k and digit-tab keys. Mount once. */
 export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
   const [open, setOpen] = useState(false);
+  const [prompts, setPrompts] = useState(false);
+  useEffect(() => {
+    const show = () => setPrompts(true);
+    window.addEventListener(PROMPTS_EVENT, show);
+    return () => window.removeEventListener(PROMPTS_EVENT, show);
+  }, []);
   const helpKeys = useRef('');
   helpKeys.current = resolveBindings(bindings)['app.help'];
   useEffect(() => {
@@ -73,7 +81,9 @@ export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
   const keys = resolveBindings(bindings);
   const rows = [...DEFAULT_BINDINGS.map((b) => ({ group: b.group, label: b.label, keys: formatKeys(keys[b.id]) })), ...FIXED];
   const groups = ['Navigate', 'Session', 'App'];
-  return <GlassOverlay open={open} onClose={() => setOpen(false)} label="Keyboard shortcuts" className="w-[min(760px,94vw)]">
+  return <>
+  <PromptsDialog open={prompts} onClose={() => setPrompts(false)} />
+  <GlassOverlay open={open} onClose={() => setOpen(false)} label="Keyboard shortcuts" className="w-[min(760px,94vw)]">
     <div className="flex items-center gap-2 border-b border-border px-5 py-3.5">
       <Keyboard size={16} className="text-text-3" aria-hidden />
       <h2 className="flex-1 text-[15px] font-semibold text-text">Keyboard shortcuts</h2>
@@ -94,5 +104,6 @@ export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
       <p className="flex-1">Change keys in Settings, Shortcuts. Single-letter keys work when no text box has focus.</p>
       <button type="button" className="nk-btn nk-btn-ghost" onClick={() => { setOpen(false); startTour(); }}>Take the tour</button>
     </div>
-  </GlassOverlay>;
+  </GlassOverlay>
+  </>;
 }

@@ -1,21 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, FileText, Network, Quote, RotateCcw } from 'lucide-react';
+import { Check, Copy, FileText, Link, Network, Quote, RotateCcw } from 'lucide-react';
 import { useReducedMotionLive } from './ui/motion';
 import { markdownToPlainText } from './markdown';
 
 export const isAutomaticContinuation = (text: string) => /^Continuing[.!…]*$/i.test(text.trim());
 
-export function ChatActions({ text, onQuote, onRetry, onOpenTree }: {
-  text: string; onQuote?: (text: string) => void; onRetry?: () => void; onOpenTree?: () => void;
+export function ChatActions({ text, onQuote, onRetry, onOpenTree, link }: {
+  text: string; onQuote?: (text: string) => void; onRetry?: () => void; onOpenTree?: () => void; link?: string;
 }) {
   const reduced = useReducedMotionLive();
-  const [copied, setCopied] = useState<'markdown' | 'plain' | null>(null);
+  const [copied, setCopied] = useState<'markdown' | 'plain' | 'link' | null>(null);
   const [error, setError] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = async (format: 'markdown' | 'plain') => {
+  const copy = async (format: 'markdown' | 'plain' | 'link') => {
     try {
-      await navigator.clipboard.writeText(format === 'plain' ? markdownToPlainText(text) : text);
+      await navigator.clipboard.writeText(format === 'link' ? link! : format === 'plain' ? markdownToPlainText(text) : text);
       clearTimeout(timer.current);
       setCopied(format); setError(false);
       timer.current = setTimeout(() => setCopied(null), 1500);
@@ -24,6 +24,7 @@ export function ChatActions({ text, onQuote, onRetry, onOpenTree }: {
   const actions = [
     { label: copied === 'markdown' ? 'Copied' : 'Copy', icon: copied === 'markdown' ? Check : Copy, run: () => void copy('markdown') },
     { label: copied === 'plain' ? 'Copied' : 'Copy as plain text', icon: copied === 'plain' ? Check : FileText, run: () => void copy('plain') },
+    ...(link ? [{ label: copied === 'link' ? 'Link copied' : 'Copy link to this reply', icon: copied === 'link' ? Check : Link, run: () => void copy('link') }] : []),
     ...(onQuote ? [{ label: 'Quote in reply', icon: Quote, run: () => onQuote(text) }] : []),
     ...(onRetry ? [{ label: 'Retry', icon: RotateCcw, run: onRetry }] : []),
     ...(onOpenTree ? [{ label: 'Show in tree', icon: Network, run: onOpenTree }] : []),
