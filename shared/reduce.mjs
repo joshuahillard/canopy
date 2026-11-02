@@ -12,11 +12,28 @@ const push = (arr, item) => {
 
 export const emptyState = () => ({ sessions: {}, updated: new Date(0).toISOString() });
 
+// "task=\"$(cat x)\" MSYSTEM= powershell -File agent.ps1 ..." -> "Ran powershell agent.ps1"
+export function plainCommand(command) {
+  if (typeof command !== "string" || !command.trim()) return "";
+  let c = command.trim().split(/\r?\n/)[0];
+  c = c.replace(/^(cd\s+("[^"]*"|'[^']*'|\S+)\s*&&\s*)+/, "");
+  c = c.replace(/^(\w+="\$\([^)]*\)"\s*)+/, "");
+  c = c.replace(/^(\w+=("([^"\\]|\\.)*"|'[^']*'|\S*)\s*)+/, "");
+  const words = c.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  const base = (w) => w.replace(/^["']|["']$/g, "").split(/[\\/]/).pop();
+  const prog = words[0] ? base(words[0]) : "";
+  if (!prog) return "";
+  const rest = words.slice(1);
+  const sub = rest[0] && /^[a-z][\w-]*$/i.test(rest[0]) ? rest[0] : undefined;
+  const target = sub ?? rest.find((w) => !w.startsWith("-") && /[./\\]/.test(w));
+  return `Ran ${prog}${target ? ` ${base(target)}` : ""}`;
+}
+
 function toolSummary(name, input) {
   const i = input && typeof input === "object" ? input : {};
   switch (name) {
     case "Bash":
-      return clip(i.command ?? name, 120);
+      return clip(i.description || plainCommand(i.command) || name, 120);
     case "Read":
     case "Edit":
     case "Write":

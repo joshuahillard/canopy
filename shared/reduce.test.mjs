@@ -42,7 +42,7 @@ test("main-pc fixture reduces to the expected session", () => {
 
 test("summary per tool type", () => {
   const st = run(load("main-pc-session.jsonl").slice(0, 4));
-  assert.equal(st.sessions["MAIN-PC:s-main-1"].current_tool.summary, "git status --short");
+  assert.equal(st.sessions["MAIN-PC:s-main-1"].current_tool.summary, "Show working tree status");
   assert.equal(st.sessions["MAIN-PC:s-main-1"].status, "working");
 });
 

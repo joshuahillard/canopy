@@ -75,7 +75,7 @@ test("structured tool_input survives for summary and agent dispatch", async () =
     await post(port, "PreToolUse", { ...base, tool_name: "Bash", tool_input: { command: "echo hello" }, tool_use_id: "t1" });
     await server.flush();
     let state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
-    assert.ok(state.sessions["MAIN-PC:s2"].current_tool.summary.startsWith("echo hello"));
+    assert.ok(state.sessions["MAIN-PC:s2"].current_tool.summary.startsWith("Ran echo"));
 
     const prompt = "Reason: bounded fix\ndo it";
     await post(port, "PreToolUse", { ...base, tool_name: "Agent", tool_use_id: "t2", tool_input: { prompt, description: "desc", subagent_type: "general" } });
