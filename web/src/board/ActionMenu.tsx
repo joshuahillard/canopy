@@ -33,8 +33,12 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
       const t = e.target as Node;
       if (!list.current?.contains(t) && !btn.current?.contains(t)) setOpen(false);
     };
+    // The menu is placed once at open, so any scroll that can move its button closes it.
+    const scroll = (e: Event) => { if (!list.current?.contains(e.target as Node)) setOpen(false); };
     document.addEventListener('mousedown', down);
-    return () => document.removeEventListener('mousedown', down);
+    document.addEventListener('scroll', scroll, true);
+    window.addEventListener('resize', scroll);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', scroll); };
   }, [open]);
 
   const choose = (i: number) => { setOpen(false); btn.current?.focus(); entries[i]?.onSelect(); };

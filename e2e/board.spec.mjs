@@ -851,3 +851,40 @@ test('focus on a list control or card stays at its place when Obsidian renames t
     fs.rmSync(abs, { force: true });
   }
 });
+
+test('Mark done keeps one name, reports its state with aria-pressed and is announced both ways', async ({ page }) => {
+  const notes = 'Canopy/Boards/Done Toggle Board.md';
+  const abs = path.join(dir, 'vault', notes);
+  fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Alpha', '', ''].join('\n'));
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    const check = page.getByRole('button', { name: 'Mark Alpha done' });
+    await check.focus();
+    await page.keyboard.press('Space');
+    await expect(check).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.bd-live')).toHaveText('Marked Alpha done.');
+    await expect.poll(() => fs.readFileSync(abs, 'utf8')).toContain('- [x] Alpha');
+    await page.keyboard.press('Space');
+    await expect(check).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('.bd-live')).toHaveText('Marked Alpha not done.');
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});
+
+test('an open card menu closes when the lists scroll under it, so it never floats away from its card', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  const notes = 'Canopy/Boards/Scroll Menu Board.md';
+  const abs = path.join(dir, 'vault', notes);
+  fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', ...['One', 'Two', 'Three', 'Four'].flatMap((t) => [`## ${t}`, '', `- [ ] Card ${t}`, '', '']), ''].join('\n'));
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    await page.getByRole('button', { name: 'Card actions for Card One' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    await page.locator('.bd-columns').evaluate((el) => { el.scrollLeft = 200; });
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});

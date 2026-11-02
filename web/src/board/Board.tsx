@@ -332,7 +332,11 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (!text) updateList(listId, (l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) }));
     else updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
   };
-  const toggleCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
+  const toggleCard = (listId: string, cardId: string) => {
+    const card = board?.lists.find((l) => l.id === listId)?.cards.find((c) => c.id === cardId);
+    updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
+    if (card) setAnnounce(`Marked ${nameOf(card)} ${card.checked ? 'not done' : 'done'}.`);
+  };
   /** Commits a change the toast and the board.undo key can take back. */
   const undoable = (toast: string, said: string, before: BoardJson, next: BoardJson) => {
     const after = commit(next);

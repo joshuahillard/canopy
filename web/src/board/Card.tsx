@@ -146,7 +146,7 @@ export function Card(p: CardProps) {
       onDoubleClick={() => { cancelPendingOpen(); p.onEditStart(); }}
     >
       <div className="bd-card-row">
-        <button type="button" className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-label={card.checked ? `Mark ${label} not done` : `Mark ${label} done`} aria-pressed={card.checked}
+        <button type="button" className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-label={`Mark ${label} done`} aria-pressed={card.checked}
           onClick={(e) => { e.stopPropagation(); p.onToggle(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
           <Check size={10} strokeWidth={3} aria-hidden />
         </button>
