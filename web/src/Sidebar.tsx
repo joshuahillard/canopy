@@ -735,7 +735,6 @@ export function Sidebar(p: {
             />
           )}
           <span className="flex items-center gap-0.5">
-            {!navCompact && <IconButton icon={Settings} label="Settings" onClick={p.onSettings} />}
             {p.onCollapseNav && <IconButton icon={PanelLeftClose} label={navCompact ? 'Hide menu' : 'Collapse menu'} onClick={p.onCollapseNav} />}
           </span>
           </>}

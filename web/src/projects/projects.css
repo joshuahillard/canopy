@@ -4,6 +4,7 @@
 .aw-proj-more:hover { color: var(--text); background: var(--hover); }
 .aw-proj-btn { height: auto !important; min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
 .aw-proj-icon { position: relative; width: 18px; height: 18px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.aw-nav.is-compact .aw-nav-icon .aw-proj-icon { display: flex; }
 .aw-proj-icon img { width: 18px; height: 18px; border-radius: 4px; object-fit: cover; }
 .aw-proj-folder { display: block; font-size: 11px; line-height: 14px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aw-proj-globe { position: relative; display: inline-flex; flex-shrink: 0; color: var(--text-3); }
