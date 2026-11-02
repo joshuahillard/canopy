@@ -283,8 +283,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
-    if (pathname === "/api/metrics" || pathname === "/api/pulls") {
+    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/repos") {
       try {
+        // night-dash: usage and repo block graphs
+        if (pathname === "/api/usage" || pathname === "/api/repos") {
+          const usage = await (await loadModule("./usage.mjs")).getUsage();
+          if (pathname === "/api/usage") return json(res, 200, usage);
+          const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+          return json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
+        }
         if (pathname === "/api/metrics") {
           if (!metricsMemo || Date.now() - metricsMemo.at >= 10_000) {
             metricsPending ??= (async () => {

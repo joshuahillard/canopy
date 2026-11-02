@@ -1,38 +1,72 @@
-import { DEFAULT_SIZE, WIDGET_IDS, type DashboardItem, type WidgetId } from './types';
+import { DEFAULT_RANGE, DEFAULT_SIZE, WIDGET_IDS, WIDGET_RANGES, type DashboardItem, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
 
 // v2: widget set changed with the Home redesign; old layouts are dropped.
 export const STORAGE_KEY = 'canopy.dashboard.v2';
+export const LAYOUTS_KEY = 'canopy.dashboard.layouts.v1';
 
-export function defaultLayout(): DashboardItem[] {
-  return WIDGET_IDS.map((id) => ({
-    id,
-    size: DEFAULT_SIZE[id],
-    hidden: false,
-    range: 'today' as const,
-  }));
+type Spec = [WidgetId, WidgetSize?, TileTimeRange?];
+
+const item = (id: WidgetId, size?: WidgetSize, range?: TileTimeRange, hidden = false): DashboardItem =>
+  ({ id, size: size ?? DEFAULT_SIZE[id], hidden, range: range ?? DEFAULT_RANGE[id] ?? 'today' });
+
+/** Listed widgets in order, every other widget hidden after them. */
+function preset(specs: Spec[]): DashboardItem[] {
+  const shown = specs.map(([id, size, range]) => item(id, size, range));
+  const ids = new Set(specs.map(s => s[0]));
+  return [...shown, ...WIDGET_IDS.filter(id => !ids.has(id)).map(id => item(id, undefined, undefined, true))];
 }
 
-const isSize = (n: unknown): n is 1 | 2 | 3 => n === 1 || n === 2 || n === 3;
+export const PRESETS: Record<string, () => DashboardItem[]> = {
+  Overview: () => preset([
+    ['agentsWorking'], ['waitingOnYou'], ['costToday'], ['tokensToday'],
+    ['liveStrip'], ['usageGraph'],
+    ['costByDay'], ['models'],
+    ['recent'], ['today'],
+    ['agentOutcomes'], ['folders'],
+    ['repoGraphs'],
+    ['agentTime', 2], ['stats', 2],
+  ]),
+  Usage: () => preset([
+    ['costToday', 1, 'days30'], ['tokensToday', 1, 'days30'], ['agentTime', 2, 'days30'],
+    ['usageGraph'],
+    ['costByDay', 3, 'days90'],
+    ['models', 2, 'days90'], ['folders', 2, 'days90'],
+  ]),
+  Live: () => preset([
+    ['agentsWorking'], ['waitingOnYou'], ['costToday'], ['tokensToday'],
+    ['liveStrip'], ['activity'],
+    ['recent'], ['today'], ['stats'],
+  ]),
+  'Repos and agents': () => preset([
+    ['repoGraphs'],
+    ['agentOutcomes', 2, 'days90'], ['folders', 2, 'days90'],
+    ['agentTime', 2, 'days30'], ['models', 2, 'days30'],
+  ]),
+};
+export const DEFAULT_PRESET = 'Overview';
+
+export function defaultLayout(): DashboardItem[] {
+  return PRESETS[DEFAULT_PRESET]();
+}
+
+const isSize = (n: unknown): n is WidgetSize => n === 1 || n === 2 || n === 3;
 const isId = (id: unknown): id is WidgetId => typeof id === 'string' && (WIDGET_IDS as readonly string[]).includes(id);
 
-function normalize(raw: unknown): DashboardItem[] {
+export function normalize(raw: unknown): DashboardItem[] {
   const base = defaultLayout();
-  if (!raw || typeof raw !== 'object') return base;
-  const items = (raw as { items?: unknown }).items;
+  const items = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? (raw as { items?: unknown }).items : null;
   if (!Array.isArray(items)) return base;
   const byId = new Map<WidgetId, DashboardItem>();
   for (const row of items) {
     if (!row || typeof row !== 'object') continue;
-    const id = (row as { id?: unknown }).id;
-    if (!isId(id)) continue;
-    const size = (row as { size?: unknown }).size;
-    const hidden = (row as { hidden?: unknown }).hidden;
-    const range = (row as { range?: unknown }).range;
+    const { id, size, hidden, range } = row as Record<string, unknown>;
+    if (!isId(id) || byId.has(id)) continue;
+    const ranges = WIDGET_RANGES[id];
     byId.set(id, {
       id,
       size: isSize(size) ? size : DEFAULT_SIZE[id],
       hidden: hidden === true,
-      range: range === 'days7' ? 'days7' : 'today',
+      range: ranges?.includes(range as TileTimeRange) ? range as TileTimeRange : DEFAULT_RANGE[id] ?? 'today',
     });
   }
   // Saved order first, then any widget added since the layout was saved.
@@ -52,5 +86,25 @@ export function loadLayout(): DashboardItem[] {
 export function saveLayout(items: DashboardItem[]) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, items }));
+  } catch { /* quota */ }
+}
+
+export type SavedLayouts = { active: string; saved: Record<string, DashboardItem[]> };
+
+export function loadSaved(): SavedLayouts {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAYOUTS_KEY) ?? 'null') as Partial<SavedLayouts> | null;
+    const saved: Record<string, DashboardItem[]> = {};
+    for (const [name, items] of Object.entries(raw?.saved ?? {})) if (!PRESETS[name]) saved[name] = normalize(items);
+    const active = typeof raw?.active === 'string' && (PRESETS[raw.active] || saved[raw.active]) ? raw.active : DEFAULT_PRESET;
+    return { active, saved };
+  } catch {
+    return { active: DEFAULT_PRESET, saved: {} };
+  }
+}
+
+export function storeSaved(layouts: SavedLayouts) {
+  try {
+    localStorage.setItem(LAYOUTS_KEY, JSON.stringify(layouts));
   } catch { /* quota */ }
 }

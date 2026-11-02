@@ -1,0 +1,114 @@
+import type { UsageDay } from './usageTypes';
+
+export type UsageRange = 'today' | 'days7' | 'days30' | 'days90' | 'year';
+export const RANGE_LABEL: Record<UsageRange, string> = {
+  today: 'Today', days7: '7 days', days30: '30 days', days90: '90 days', year: '1 year',
+};
+const RANGE_DAYS: Record<UsageRange, number> = { today: 1, days7: 7, days30: 30, days90: 90, year: 365 };
+
+export const dayKey = (ms: number) => {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** First local day key inside the range that ends today. */
+export function rangeStart(range: UsageRange, now: number): string {
+  const d = new Date(now);
+  return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - (RANGE_DAYS[range] - 1)).getTime());
+}
+
+export function inRange(days: UsageDay[], range: UsageRange, now: number): UsageDay[] {
+  const from = rangeStart(range, now), to = dayKey(now);
+  return days.filter(d => d.day >= from && d.day <= to);
+}
+
+const matches = (model: string, filter: string | null) => !filter || model === filter;
+
+/** Per-day value for the block graph, optionally for one model. */
+export function dayValues(days: UsageDay[], metric: 'tokens' | 'cost', model: string | null = null): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const d of days) {
+    let v = 0;
+    for (const [m, x] of Object.entries(d.byModel)) if (matches(m, model)) v += x[metric];
+    if (v > 0) out[d.day] = v;
+  }
+  return out;
+}
+
+export function totals(days: UsageDay[]) {
+  let tokens = 0, cost = 0, msgs = 0, activeMinutes = 0;
+  for (const d of days) {
+    activeMinutes += d.activeMinutes;
+    for (const x of Object.values(d.byModel)) { tokens += x.tokens; cost += x.cost; msgs += x.msgs; }
+  }
+  return { tokens, cost, msgs, activeMinutes };
+}
+
+export function modelRows(days: UsageDay[]) {
+  const by = new Map<string, { model: string; tokens: number; cost: number; msgs: number }>();
+  for (const d of days) for (const [model, x] of Object.entries(d.byModel)) {
+    const r = by.get(model) ?? { model, tokens: 0, cost: 0, msgs: 0 };
+    r.tokens += x.tokens; r.cost += x.cost; r.msgs += x.msgs;
+    by.set(model, r);
+  }
+  const rows = [...by.values()].sort((a, b) => b.tokens - a.tokens);
+  const all = rows.reduce((s, r) => s + r.tokens, 0) || 1;
+  return rows.map(r => ({ ...r, share: r.tokens / all }));
+}
+
+export function folderRows(days: UsageDay[], limit = 8) {
+  const by = new Map<string, { path: string; tokens: number; cost: number }>();
+  for (const d of days) for (const [path, x] of Object.entries(d.byFolder)) {
+    const key = path.replace(/[\\/]+$/, '').toLowerCase();
+    const r = by.get(key) ?? { path, tokens: 0, cost: 0 };
+    r.tokens += x.tokens; r.cost += x.cost;
+    by.set(key, r);
+  }
+  const rows = [...by.values()].sort((a, b) => b.tokens - a.tokens);
+  const all = rows.reduce((s, r) => s + r.tokens, 0) || 1;
+  return rows.slice(0, limit).map(r => ({ ...r, share: r.tokens / all }));
+}
+
+export function agentRows(days: UsageDay[]) {
+  const by = new Map<string, { type: string; ok: number; failed: number }>();
+  for (const d of days) for (const [type, x] of Object.entries(d.agents)) {
+    const r = by.get(type) ?? { type, ok: 0, failed: 0 };
+    r.ok += x.ok; r.failed += x.failed;
+    by.set(type, r);
+  }
+  return [...by.values()].sort((a, b) => b.ok + b.failed - (a.ok + a.failed));
+}
+
+/** One entry per calendar day in the range, zero-filled, for bar charts. */
+export function dailySeries(days: UsageDay[], range: UsageRange, now: number, metric: 'tokens' | 'cost') {
+  const byDay = new Map(days.map(d => [d.day, d]));
+  const n = RANGE_DAYS[range];
+  const d0 = new Date(now);
+  const out: { day: string; value: number; byModel: Record<string, number> }[] = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const day = dayKey(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - i).getTime());
+    const src = byDay.get(day);
+    const byModel: Record<string, number> = {};
+    let value = 0;
+    for (const [m, x] of Object.entries(src?.byModel ?? {})) { byModel[m] = x[metric]; value += x[metric]; }
+    out.push({ day, value, byModel });
+  }
+  return out;
+}
+
+/** Longest run of consecutive days with any usage, and the run ending today or yesterday. */
+export function streaks(values: Record<string, number>, now: number) {
+  const keys = Object.keys(values).filter(k => values[k] > 0).sort();
+  let longest = 0, run = 0, prev = '';
+  const next = (k: string) => { const [y, m, d] = k.split('-').map(Number); return dayKey(new Date(y, m - 1, d + 1).getTime()); };
+  for (const k of keys) {
+    run = prev && next(prev) === k ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    prev = k;
+  }
+  const today = dayKey(now);
+  const d = new Date(now);
+  const yesterday = dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime());
+  const current = prev === today || prev === yesterday ? run : 0;
+  return { longest, current };
+}

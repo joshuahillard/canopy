@@ -10,7 +10,14 @@ import { useLiveSessions, useTitles } from './useSession';
 import { AddWidgetTray } from './dashboard/AddWidgetTray';
 import { DashboardWidget } from './dashboard/DashboardWidget';
 import { useDashboardLayout } from './dashboard/useDashboardLayout';
-import type { Days7Metric, HomeRangeMetrics, IndicatorTileId, WidgetId } from './dashboard/types';
+import { WIDGET_RANGES, type HomeRangeMetrics, type WidgetId } from './dashboard/types';
+import { dashCss } from './dashboard/dashCss';
+import { useBudget, useRepos, useUsage } from './dashboard/useUsage';
+import { dailySeries, inRange, modelRows, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
+import { Sparkline } from './dashboard/UsageCharts';
+import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
+import { LayoutPicker } from './dashboard/LayoutPicker';
+import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
 
@@ -71,21 +78,6 @@ export type HomeProps = {
   rangeMetrics?: HomeRangeMetrics;
 };
 
-function numFromDays7(v: Days7Metric | undefined): number | null {
-  if (v == null) return null;
-  return typeof v === 'number' ? v : v.total;
-}
-
-function tokensFromDays7(v: Days7Metric | undefined): { total: number; byModel: Record<string, number> } | null {
-  if (v == null) return null;
-  if (typeof v === 'number') return { total: v, byModel: {} };
-  return { total: v.total, byModel: v.byModel ?? {} };
-}
-
-function hasDays7(rangeMetrics: HomeRangeMetrics | undefined, id: IndicatorTileId) {
-  return rangeMetrics?.[id]?.days7 != null;
-}
-
 /** "2 agents working on MAIN-PC. Nothing is waiting on you." */
 function situation(m: Metrics | null, hosts: string[], working: number): string {
   if (!m) return 'Waiting for the first metrics.';
@@ -105,9 +97,10 @@ function Tile({ value, label, context, tone, extra, ariaValue, title, basis }: {
   value: string; label: string; context: string; tone?: 'waiting'; extra?: ReactNode; ariaValue: string; title?: string; basis?: string;
 }) {
   const color = tone === 'waiting' ? 'var(--waiting)' : undefined;
+  const range = useRangeSlot();
   return (
     <div className="hm-tile" role="group" title={title} aria-label={`${label}: ${ariaValue}`}>
-      <p className="hm-label" style={{ whiteSpace: 'normal' }}>{label}</p>
+      <div className="dg-tile-head"><p className="hm-label" style={{ whiteSpace: 'normal' }}>{label}</p>{range}</div>
       <MetricNumber value={value} color={color} />
       {extra}
       <p className="hm-context" style={{ color }}>{context}</p>
@@ -129,8 +122,11 @@ function Section({ id, title, meta, children }: { id: string; title: string; met
 }
 
 export function Home(props: HomeProps) {
-  const { state, now, rangeMetrics, onOpen } = props;
+  const { state, now, onOpen } = props;
   const dash = useDashboardLayout();
+  const usage = useUsage();
+  const repos = useRepos();
+  const [budget, setBudget] = useBudget();
   const m = useSyncExternalStore(metricsStore.subscribe, metricsStore.getSnapshot);
   const phase = useSyncExternalStore(subscribeMetrics, () => metricsPhase);
   const server = useServerStatus();
@@ -144,7 +140,6 @@ export function Home(props: HomeProps) {
   const activity = useMemo(() => dashboardActivity(state, lives, now), [state, lives, now]);
   const working = m?.agentsWorking ?? null;
   const waiting = m?.waitingOnYou ?? null;
-  const tokens = m?.tokensToday.total ?? null;
   const cost = m?.costToday ?? null;
   const done = m?.chatsFinished ?? null;
   const reply = m && m.medianFirstReplyMs > 0 ? m.medianFirstReplyMs : null;
@@ -171,14 +166,19 @@ export function Home(props: HomeProps) {
   const failed = m?.chatsFailed ?? 0;
   const date = new Date(now).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
 
-  const tileRange = (id: IndicatorTileId) => {
-    const item = dash.items.find((i) => i.id === id);
-    return item?.range === 'days7' && hasDays7(rangeMetrics, id) ? 'days7' as const : 'today' as const;
+  const rangeOf = (id: WidgetId): UsageRange => dash.items.find((i) => i.id === id)?.range ?? 'today';
+  /** Cost and tokens for a range: live metrics for today, the usage history otherwise. */
+  const usageFor = (r: UsageRange) => {
+    if (r === 'today') return m ? { cost: m.costToday, tokens: m.tokensToday.total, byModel: m.tokensToday.byModel } : null;
+    if (!usage) return null;
+    const days = inRange(usage.days, r, now);
+    const t = totals(days);
+    return { cost: t.cost, tokens: t.tokens, byModel: Object.fromEntries(modelRows(days).map((x) => [x.model, x.tokens])) };
   };
+  const overBudget = budget != null && cost != null && cost > budget;
 
   const renderWidget = (id: WidgetId, index: number) => {
     const item = dash.items.find((i) => i.id === id)!;
-    const isTile = id === 'agentsWorking' || id === 'waitingOnYou' || id === 'costToday' || id === 'tokensToday';
     const wrap = (body: ReactNode) => (
       <DashboardWidget
         key={id}
@@ -186,7 +186,7 @@ export function Home(props: HomeProps) {
         index={index}
         total={dash.visible.length}
         editing={dash.editing}
-        canRange={isTile && hasDays7(rangeMetrics, id as IndicatorTileId)}
+        canRange={Boolean(WIDGET_RANGES[id])}
         onSize={(s) => dash.setSize(id, s)}
         onHide={() => dash.hide(id)}
         onRange={(r) => dash.setRange(id, r)}
@@ -199,41 +199,46 @@ export function Home(props: HomeProps) {
 
     switch (id) {
       case 'agentsWorking': {
-        const r = tileRange('agentsWorking');
-        const n = r === 'days7' ? numFromDays7(rangeMetrics?.agentsWorking?.days7) : working;
         const where = workingHosts.length === 2 ? 'Both PCs' : workingHosts[0];
         return wrap(
-          <Tile value={int(n)} label="Working now" ariaValue={n != null ? String(Math.round(n)) : 'no data'}
-            context={statusText ?? (r === 'days7' ? 'Last 7 days' : working && where ? `${where}, ${agentTrend.toLowerCase()}` : agentTrend)} />,
+          <Tile value={int(working)} label="Working now" ariaValue={working != null ? String(Math.round(working)) : 'no data'}
+            context={statusText ?? (working && where ? `${where}, ${agentTrend.toLowerCase()}` : agentTrend)} />,
         );
       }
       case 'waitingOnYou': {
-        const r = tileRange('waitingOnYou');
-        const n = r === 'days7' ? numFromDays7(rangeMetrics?.waitingOnYou?.days7) : waiting;
-        const w = r === 'days7' ? (n ?? 0) : wait;
         return wrap(
-          <Tile value={int(n)} label="Waiting on you" tone={w > 0 ? 'waiting' : undefined} ariaValue={m || r === 'days7' ? String(w) : 'no data'}
-            context={statusText ?? (r === 'days7' ? 'Last 7 days' : w > 0 ? 'Needs a reply' : m ? 'Nothing waiting' : 'No data yet')}
-            extra={<div style={{ height: 112, overflowY: 'auto' }}>{r === 'today' && waitingChats.length > 0 && <RecentChats chats={waitingChats} now={now} onOpen={onOpen} />}</div>} />,
+          <Tile value={int(waiting)} label="Waiting on you" tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
+            context={statusText ?? (wait > 0 ? 'Needs a reply' : m ? 'Nothing waiting' : 'No data yet')}
+            extra={<div style={{ height: 112, overflowY: 'auto' }}>{waitingChats.length > 0 && <RecentChats chats={waitingChats} now={now} onOpen={onOpen} />}</div>} />,
         );
       }
       case 'costToday': {
-        const r = tileRange('costToday');
-        const n = r === 'days7' ? numFromDays7(rangeMetrics?.costToday?.days7) : cost;
+        const r = rangeOf('costToday');
+        const n = usageFor(r)?.cost ?? null;
+        const warn = r === 'today' && overBudget;
+        const share = budget && cost != null ? Math.round((cost / budget) * 100) : null;
+        const spark = usage ? dailySeries(usage.days, 'days30', now, 'cost').slice(-14).map((d) => d.value) : [];
+        if (spark.length && cost != null) spark[spark.length - 1] = Math.max(spark[spark.length - 1], cost);
         return wrap(
           <Tile value={n == null ? DASH : fmtCost(n)} label="Estimated cost" title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
-            context={statusText ?? (r === 'days7' ? 'Last 7 days' : m ? 'Today' : 'No data yet')} />,
+            tone={warn ? 'waiting' : undefined}
+            extra={spark.length > 0 && <Sparkline values={spark} budget={budget} label={`Estimated cost, last ${spark.length} days`} />}
+            context={statusText && r === 'today' ? statusText
+              : n == null ? 'Reading usage history...'
+              : warn ? `Over the ${fmtCost(budget!)} daily budget`
+              : r === 'today' && share != null ? `Today, ${share}% of the ${fmtCost(budget!)} budget`
+              : RANGE_LABEL[r]} />,
         );
       }
       case 'tokensToday': {
-        const r = tileRange('tokensToday');
-        const tok7 = tokensFromDays7(rangeMetrics?.tokensToday?.days7);
-        const val = r === 'days7' ? tok7?.total ?? null : tokens;
-        const byModel = r === 'days7' ? tok7?.byModel : m?.tokensToday.byModel;
+        const r = rangeOf('tokensToday');
+        const u = usageFor(r);
+        const val = u?.tokens ?? null;
+        const byModel = u?.byModel;
         const count = byModel ? Object.keys(byModel).length : 0;
         return wrap(
-          <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens ${r === 'days7' ? 'last 7 days' : 'today'}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} basis={HOME_USAGE_BASIS}
-            context={statusText ?? (r === 'days7' ? 'Last 7 days' : m ? `Across ${count} model${count === 1 ? '' : 's'}` : 'No data yet')}
+          <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${RANGE_LABEL[r].toLowerCase()}`} ariaValue={val != null ? fmtTokens(val) : 'no data'} basis={HOME_USAGE_BASIS}
+            context={statusText && r === 'today' ? statusText : u ? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
             extra={<div style={{ height: 64, overflowY: 'auto' }}>{byModel && <TokenBar byModel={byModel} />}</div>} />,
         );
       }
@@ -277,25 +282,45 @@ export function Home(props: HomeProps) {
             {statusText && !m?.changes.length && !pr?.pulls.length ? <p className="hm-empty">{statusText}</p> : <TodayList changes={m?.changes ?? []} pulls={pr?.pulls ?? []} />}
           </Section>,
         );
+      case 'liveStrip':
+        return wrap(<LiveStripWidget activity={act} now={now} />);
+      case 'usageGraph':
+        return wrap(<UsageGraphWidget usage={usage} now={now} />);
+      case 'repoGraphs':
+        return wrap(<RepoGraphsWidget repos={repos} now={now} />);
+      case 'costByDay':
+        return wrap(<CostByDayWidget usage={usage} now={now} range={rangeOf(id)} budget={budget} onBudget={setBudget} />);
+      case 'models':
+        return wrap(<ModelsWidget usage={usage} now={now} range={rangeOf(id)} />);
+      case 'agentOutcomes':
+        return wrap(<AgentsWidget usage={usage} now={now} range={rangeOf(id)} />);
+      case 'folders':
+        return wrap(<FoldersWidget usage={usage} now={now} range={rangeOf(id)} />);
+      case 'agentTime':
+        return wrap(<AgentTimeWidget usage={usage} now={now} range={rangeOf(id)} />);
       default:
         return null;
     }
   };
 
+  const picker = <LayoutPicker names={dash.layoutNames} active={dash.activeLayout} custom={dash.isCustom} editing={dash.editing}
+    onPick={dash.applyLayout} onSaveAs={dash.saveAs} onDelete={dash.removeLayout} />;
   const headerActions = dash.editing ? (
     <div className="hm-dash-actions">
+      {picker}
+      <button type="button" onClick={dash.reset}>Reset</button>
       <button type="button" className="hm-dash-primary" onClick={() => dash.setEditing(false)}>Done</button>
-      <button type="button" onClick={dash.reset}>Reset to default</button>
     </div>
   ) : (
     <div className="hm-dash-actions">
+      {picker}
       <button type="button" onClick={() => dash.setEditing(true)}>Edit dashboard</button>
     </div>
   );
 
   return (
     <div className="h-full overflow-y-auto">
-      <style>{homeCss}</style>
+      <style>{homeCss + dashCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{dash.announce}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0)} subtitle={date} actions={headerActions} />
