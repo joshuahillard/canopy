@@ -216,3 +216,13 @@ test('cost estimates include input, output and both cache categories', () => {
   assert.equal(costOf('unknown', tokens), 14.6);
   assert.equal(costOf(null), 0);
 });
+
+test('sessionDuration freezes finished turns and runs working ones to now', async () => {
+  const { sessionDuration } = await import('./numbers.ts');
+  const started = '2026-11-01T10:00:00Z';
+  const now = Date.parse('2026-11-01T14:00:00Z');
+  assert.equal(sessionDuration({ status: 'done', started, last_seen: '2026-11-01T10:38:00Z' }, now), 38 * 60000);
+  assert.equal(sessionDuration({ status: 'working', started, last_seen: '2026-11-01T10:38:00Z' }, now), 4 * 3600000);
+  assert.equal(sessionDuration({ status: 'done', started, ended: '2026-11-01T10:05:00Z', last_seen: '2026-11-01T11:00:00Z' }, now), 5 * 60000);
+  assert.equal(sessionDuration({ status: 'done' }, now), 0);
+});
