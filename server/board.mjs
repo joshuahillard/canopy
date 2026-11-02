@@ -117,6 +117,34 @@ export function serializeBoard(board) {
 
 export const sha1 = (buf) => createHash("sha1").update(buf).digest("hex");
 
+/** One line of card text as the board shows it: links by label, tags and dates removed. */
+export function plainCardText(line) {
+  return line
+    .replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, target, label) => (label ?? "").trim() || target.trim())
+    .replace(/\[([^\]]*)\]\([^)\s]+\)/g, "$1")
+    .replace(/@@?\{[^}]*\}/g, "")
+    .replace(/(^|\s)#[\p{L}\p{N}_/-]*[\p{L}_/-][\p{L}\p{N}_/-]*/gu, "$1")
+    .replace(/\s+/g, " ")
+    .replace(/^\s*[·•\-:]\s*|\s*[·•\-:]\s*$/g, "")
+    .trim();
+}
+
+// Parsed boards by file and mtime, so a palette search re-reads only files that changed.
+const parsed = new Map();
+function* kanbanFiles(ctx) {
+  for (const f of ctx.allMarkdown()) {
+    let hit = parsed.get(f.abs);
+    if (!hit || hit.mtime !== f.mtime) {
+      let text;
+      try { text = fs.readFileSync(f.abs, "utf8"); } catch { continue; }
+      const b = isKanban(text) ? parseBoard(text) : null;
+      const title = b && (/^title:\s*(.+)$/m.exec(b.frontmatter)?.[1].trim().replace(/^["']|["']$/g, "") || path.basename(f.path, ".md"));
+      parsed.set(f.abs, hit = { mtime: f.mtime, b, title });
+    }
+    if (hit.b) yield { f, b: hit.b, title: hit.title };
+  }
+}
+
 const DEFAULT_LISTS = ["Backlog", "Doing", "Review", "Done"];
 
 // ctx: { json, readBody, vaultPath, boardsFolder, resolve(rel) -> abs (throws {status}), allMarkdown() -> [{ path, abs, mtime }], writeAtomic(abs, text), invalidate() }
@@ -131,16 +159,29 @@ export async function boardRoute(req, res, url, ctx) {
 
   if (p === "/api/boards" && req.method === "GET") {
     const boards = [];
-    for (const f of ctx.allMarkdown()) {
-      let text;
-      try { text = fs.readFileSync(f.abs, "utf8"); } catch { continue; }
-      if (!isKanban(text)) continue;
-      const b = parseBoard(text);
-      const title = /^title:\s*(.+)$/m.exec(b.frontmatter)?.[1].trim().replace(/^["']|["']$/g, "") || path.basename(f.path, ".md");
+    for (const { f, b, title } of kanbanFiles(ctx)) {
       boards.push({ path: f.path, title, lists: b.lists.length, cards: b.lists.reduce((n, l) => n + l.cards.length, 0), mtime: f.mtime });
     }
     boards.sort((x, y) => y.mtime - x.mtime);
     return json(res, 200, { boards });
+  }
+
+  if (p === "/api/boards/search" && req.method === "GET") {
+    const terms = (url.searchParams.get("q") ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit")) || 20));
+    const results = [];
+    if (terms.join(" ").length < 2) return json(res, 200, { results });
+    for (const { f, b, title } of kanbanFiles(ctx)) {
+      b.lists.forEach((l, listIndex) => l.cards.forEach((c, cardIndex) => {
+        const hay = c.text.toLowerCase();
+        if (results.length >= limit || !terms.every((t) => hay.includes(t))) return;
+        const plain = c.text.split("\n").map(plainCardText);
+        const snippet = plain.filter(Boolean).join(" ");
+        results.push({ path: f.path, board: title, list: l.title, listIndex, cardIndex, text: c.text, title: plain[0] || snippet, snippet: snippet.length > 140 ? snippet.slice(0, 139) + "…" : snippet });
+      }));
+      if (results.length >= limit) break;
+    }
+    return json(res, 200, { results });
   }
 
   if (p === "/api/boards" && req.method === "POST") {

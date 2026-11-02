@@ -1,13 +1,15 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
-/** Board page open state. The URL is ?view=board, plus &board=<vault path> when one board is picked. */
-interface BoardRoute { open: boolean; path: string | null }
+/** Board page open state. The URL is ?view=board, plus &board=<vault path> when one board is picked.
+ * `card` is a one-shot target (list and card index) whose detail drawer opens once the board loads; it is not in the URL. */
+export interface CardTarget { list: number; card: number; text: string }
+interface BoardRoute { open: boolean; path: string | null; card: CardTarget | null }
 
 // Settings is an overlay, so Back into a settings entry keeps the board under it.
 const read = (prev?: BoardRoute): BoardRoute => {
   const p = new URLSearchParams(location.search);
   const view = p.get('view');
-  return { open: view === 'board' || (view === 'settings' && !!prev?.open), path: p.get('board') ?? prev?.path ?? null };
+  return { open: view === 'board' || (view === 'settings' && !!prev?.open), path: p.get('board') ?? prev?.path ?? null, card: null };
 };
 let route = read();
 const subs = new Set<() => void>();
@@ -16,9 +18,16 @@ const url = () => `?view=board${route.path ? `&board=${encodeURIComponent(route.
 
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => { route = read(route); emit(); });
 
-export function openBoard(path?: string | null) {
-  route = { open: true, path: path === undefined ? route.path : path };
+export function openBoard(path?: string | null, card: CardTarget | null = null) {
+  route = { open: true, path: path === undefined ? route.path : path, card };
   if (location.search !== url()) history.pushState(null, '', url());
+  emit();
+}
+
+/** Board calls this once it has opened the target card. */
+export function clearCardTarget() {
+  if (!route.card) return;
+  route = { ...route, card: null };
   emit();
 }
 

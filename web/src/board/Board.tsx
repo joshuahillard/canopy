@@ -20,7 +20,7 @@ import { adoptIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
-import { openBoard, useBoardRoute } from './route';
+import { clearCardTarget, openBoard, useBoardRoute } from './route';
 
 type Drag = { kind: 'card'; cardId: string; fromList: string } | { kind: 'column'; listId: string };
 type ColDrop = { listId: string; side: 'before' | 'after' };
@@ -139,6 +139,17 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) { base.current = f.board; setFile(f); } }, (e: Error) => { if (live) setFileError(e.message); });
     return () => { live = false; ac.abort(); };
   }, [path]);
+
+  // A palette card hit opens that card's drawer once its board has loaded.
+  useEffect(() => {
+    if (!route.card || !file || file.path !== route.path) return;
+    // The hit's position came from the file on disk; local edits may have moved cards, so match by text.
+    const { list, card, text } = route.card;
+    const at = file.board.lists[list]?.cards[card];
+    const id = at?.text === text ? at.id : file.board.lists.flatMap((l) => l.cards).find((c) => c.text === text)?.id;
+    if (id) setDetailId(id);
+    clearCardTarget();
+  }, [route.card, route.path, file]);
 
   useEffect(() => {
     if (!notice) return;

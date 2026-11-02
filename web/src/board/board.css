@@ -102,6 +102,8 @@
   background: color-mix(in srgb, var(--tag-c) 12%, var(--raised));
   border-color: color-mix(in srgb, var(--tag-c) 30%, var(--border));
 }
+/* On paper, HSL 34% is 3:1 for yellow, green and cyan hues. Pin the perceptual lightness instead: same hue, 4.5:1 or more on the chip for every hue. */
+html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%) 0.46 min(c, 0.13) h); }
 .bd-tag::before { content: "#"; opacity: 0.6; margin-right: 1px; }
 .bd-tag:hover { color: var(--tag-c); background: color-mix(in srgb, var(--tag-c) 22%, var(--raised)); border-color: color-mix(in srgb, var(--tag-c) 50%, var(--border)); }
 .bd-tag .bd-chip-title { max-width: 140px; }

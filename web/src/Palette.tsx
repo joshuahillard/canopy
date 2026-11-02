@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, FileText, MessageSquare, Search, TextSearch, Zap } from 'lucide-react';
+import { Bot, FileText, KanbanSquare, MessageSquare, Search, TextSearch, Zap } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { leafIn } from './ui/motion';
 import { GlassOverlay } from './ui/GlassOverlay';
@@ -14,7 +14,7 @@ import { qolCommands } from './qol/commands';
 
 interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit; hit?: { chat: SearchChat; hit: SearchHit } }
 
-const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? 'Notes' : 'Chats');
+const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? (r.note.group ?? 'Notes') : 'Chats');
 
 function Snippet({ hit }: { hit: SearchHit }) {
   const [a, b] = hit.match;
@@ -186,7 +186,7 @@ export function Palette({
         {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">{searching ? 'Searching messages…' : 'Nothing matches this search.'}</li>}
         {rows.map((r, i) => {
           const it = r.item;
-          const key = r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}/${i}` : r.note ? `note/${r.note.path}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
+          const key = r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}/${i}` : r.note ? `note/${r.note.path}/${i}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
           const group = groupOf(r);
           const heading = i === 0 || groupOf(rows[i - 1]) !== group;
           const statusRow = !!r.cmd?.status;
@@ -225,7 +225,7 @@ export function Palette({
                   </div>
                 ) : r.note ? (
                   <div className="flex items-center gap-2.5">
-                    <FileText size={14} className="shrink-0 text-text-3" aria-hidden />
+                    {r.note.group === 'Cards' ? <KanbanSquare size={14} className="shrink-0 text-text-3" aria-hidden /> : <FileText size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[14px] text-text" title={r.note.path}>{r.note.title}</div>
                       <div className="truncate text-[12px] text-text-2">{r.note.snippet || r.note.path}</div>
