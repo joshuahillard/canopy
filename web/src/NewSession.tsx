@@ -3,18 +3,14 @@ import type { KeyboardEvent } from 'react';
 import { Shield } from 'lucide-react';
 import { Button, GlassOverlay, Menu, Segmented } from './ui';
 import type { MenuEntry } from './ui';
-import { ENGINES, MODELS, PERMISSION_MODES, engineColor, engineOf, modelInfo } from './models';
+import { MODELS, PERMISSION_MODES } from './models';
+import { ModelPicker } from './ModelPicker';
 import type { State } from './shared';
 import { createSession, liveKey } from './api';
 import type { PermissionMode } from './api';
 import { readSettings } from './Settings';
 
 const field = 'min-h-8 rounded-[var(--radius-s)] border border-border bg-raised px-2 text-[13px] text-text';
-const dotFor = (model: string) => <span className="h-2 w-2 rounded-full" style={{ background: engineColor(engineOf(model)) }} />;
-const entriesFor = (only?: string): MenuEntry[] => ENGINES.filter((e) => !only || e.id === only).flatMap((e) => [
-  { heading: e.label },
-  ...MODELS.filter((m) => m.engine === e.id).map((m) => ({ value: m.id, label: m.label, secondary: m.blurb, icon: dotFor(m.id) })),
-]);
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
 export function SessionPickers({ model, mode, disabled, lockEngine, onModel, onMode }: {
@@ -23,11 +19,9 @@ export function SessionPickers({ model, mode, disabled, lockEngine, onModel, onM
   lockEngine?: boolean;
   onModel: (model: string) => void; onMode: (mode: PermissionMode) => void;
 }) {
-  const m = modelInfo(model);
   const pm = PERMISSION_MODES.find((x) => x.id === mode);
   return <div className="flex flex-wrap items-center gap-2">
-    <Menu label="Model" title="Model for the next turn" disabled={disabled} value={m?.id} entries={entriesFor(lockEngine && model ? engineOf(model) : undefined)} onSelect={onModel}
-      trigger={<>{dotFor(model)}<span>{m?.label ?? (model || 'Default model')}</span></>} />
+    <ModelPicker value={model} disabled={disabled} lockEngine={lockEngine} onSelect={onModel} />
     <Menu label="Permissions" title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
       trigger={<><Shield size={13} className="text-text-3" aria-hidden /><span>{pm?.label ?? 'Default permissions'}</span></>} />
   </div>;

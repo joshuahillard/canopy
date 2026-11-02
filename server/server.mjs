@@ -60,7 +60,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
   fs.mkdirSync(dataDir, { recursive: true });
   const started = Date.now();
   let state = emptyState();
-  for (const ev of readLines(dayFile(dataDir))) state = reduce(state, ev);
+  // Day files are UTC, so an evening restart in Boston starts a new file; replay yesterday's too.
+  for (const ev of [...readLines(dayFile(dataDir, new Date(Date.now() - 86_400_000))), ...readLines(dayFile(dataDir))]) state = reduce(state, ev);
   titler?.scan(state);
   let todayKey = new Date().toDateString();
   let today = readLines(dayFile(dataDir));
