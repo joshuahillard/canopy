@@ -108,6 +108,8 @@ export function changes(before: Snap, state: State): Change[] {
     for (const a of Object.values(s.subagents ?? {})) {
       const prev = was.subs.get(a.agent_id);
       if (a.status === 'done' && prev && prev !== 'done') out.push({ key: s.key, kind: 'agent', detail: a.description ?? a.agent_type ?? '' });
+      // A subagent can wait on Josh while its parent still reads as working.
+      else if (a.status === 'waiting' && prev && prev !== 'waiting' && s.status !== 'waiting') out.push({ key: s.key, kind: 'waiting', detail: `${a.agent_type ?? 'An agent'} needs you` });
     }
   }
   return out;

@@ -16,7 +16,7 @@ import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
-import { markFilter, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
+import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 
 export { NewSession as NewSessionDialog } from './NewSession';
 
@@ -340,6 +340,15 @@ export function Sidebar(p: {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
   const marks = useChatMarks();
+  // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
+  useEffect(() => {
+    for (const live of lives) {
+      const from = liveKey(live.id);
+      if (!marks[from] || !live.claudeSessionId) continue;
+      const hookKey = Object.values(p.state.sessions).find((s) => s.host === live.host && s.session_id === live.claudeSessionId)?.key;
+      if (hookKey) moveMark(from, hookKey);
+    }
+  }, [lives, p.state.sessions, marks]);
   const [draft, setDraft] = useState('');
   const [folders, setFolders] = useState<ChatFolder[]>(() => readJson(FOLDERS_KEY, []));
   const [folderOf, setFolderOf] = useState<Record<string, string>>(() => readJson(FOLDER_OF_KEY, {}));
@@ -420,7 +429,7 @@ export function Sidebar(p: {
     const t = draft.trim();
     if (!save || !t || t === r.title) return;
     // A live chat keeps its title on the server; drop any older local title so the two never disagree.
-    if (r.live) { setMark(r.key, { title: undefined }); renameSession(r.live.id, t).catch((e) => console.error(e)).finally(refresh); }
+    if (r.live) renameSession(r.live.id, t).then(() => setMark(r.key, { title: undefined }), (e) => console.error(e)).finally(refresh);
     else setMark(r.key, { title: t });
   };
   const finishProject = (save: boolean) => {

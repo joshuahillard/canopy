@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Hash, Pin, Plus, Star, Tag } from 'lucide-react';
 import { allTags, normTag, setMark, STARRED_FILTER, TAG_FILTER, tagHue, toggleTag, useChatMarks } from './chatMarks';
@@ -60,17 +60,24 @@ export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: () =
     if (!pos) return;
     input.current?.focus();
     const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close.current(); };
+    // Escape works wherever focus went; Tab wraps inside the popover.
+    const key = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); close.current(); return; }
+      if (e.key !== 'Tab' || !ref.current) return;
+      const items = [...ref.current.querySelectorAll<HTMLElement>('input,button')];
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      if (i < 0 || (e.shiftKey ? i === 0 : i === items.length - 1)) { e.preventDefault(); items[e.shiftKey ? items.length - 1 : 0]?.focus(); }
+    };
     document.addEventListener('mousedown', down);
-    return () => document.removeEventListener('mousedown', down);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
   }, [!!pos]);
   const known = allTags(marks).map((t) => t.tag);
   const q = normTag(draft);
   const options = [...new Set([...mine, ...known])].filter((t) => !q || t.includes(q));
-  const add = () => { if (q) { toggleTag(chatKey, q); setDraft(''); } };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.stopPropagation(); onClose(); }
-  };
-  return <span ref={anchor} hidden>{pos && createPortal(<div ref={ref} role="dialog" aria-label="Tags" onKeyDown={onKey} style={{ top: pos.top, right: pos.right }} className="glass fixed z-50 w-56 rounded-[8px] p-2">
+  // Enter only adds; removing is a click on a checked tag.
+  const add = () => { if (q) { if (!mine.includes(q)) toggleTag(chatKey, q); setDraft(''); } };
+  return <span ref={anchor} hidden>{pos && createPortal(<div ref={ref} role="dialog" aria-label="Tags" style={{ top: pos.top, right: pos.right }} className="glass fixed z-50 w-56 rounded-[8px] p-2">
     <label className="flex h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3">
       <Hash size={13} aria-hidden />
       <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Add or find a tag" aria-label="Tag name"

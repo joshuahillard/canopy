@@ -98,3 +98,48 @@ test('export closes a code fence a message left open', async () => {
   ]);
   assert.ok(md.indexOf('const a = 1;\n```') > 0 && md.indexOf('## You') > md.indexOf('const a = 1;\n```'));
 });
+
+test('a subagent that starts waiting notifies even while its parent reads as working', () => {
+  const before = snapshot({ sessions: { a: session('a', 'working', { x: { agent_id: 'x', status: 'running' } }) } });
+  const after = { sessions: { a: session('a', 'working', { x: { agent_id: 'x', status: 'waiting', agent_type: 'codex' } }) } };
+  assert.deepEqual(changes(before, after).map((c) => `${c.kind}:${c.detail}`), ['waiting:codex needs you']);
+});
+
+test('file changes: Post replaces Pre, failures stay marked, MultiEdit splits, cut-off input still finds the path', async () => {
+  const { collectChanges, lineDiff } = await import('./qol/fileChanges.ts');
+  const events = [
+    { ts: '1', event: 'PreToolUse', tool_name: 'Edit', tool_use_id: 'e1', tool_input: { file_path: String.raw`C:\r\a.ts`, old_string: 'x\ny', new_string: 'x\nz' } },
+    { ts: '2', event: 'PostToolUse', tool_name: 'Edit', tool_use_id: 'e1', tool_input: { file_path: String.raw`C:\r\a.ts`, old_string: 'x\ny', new_string: 'x\nz' } },
+    { ts: '3', event: 'PostToolUseFailure', tool_name: 'Edit', tool_use_id: 'e2', tool_input: { file_path: 'C:/r/a.ts', old_string: 'q', new_string: 'w' } },
+    { ts: '4', event: 'PostToolUse', tool_name: 'MultiEdit', tool_use_id: 'm1', agent_type: 'codex', tool_input: { file_path: 'C:/r/b.ts', edits: [{ old_string: 'a', new_string: 'b' }, { old_string: 'c', new_string: 'd' }] } },
+    { ts: '5', event: 'PostToolUse', tool_name: 'Write', tool_use_id: 'w1', tool_input: { _truncated: true, text: '{"file_path":"C:\\r\\c.md","content":"line one\nline tw' } },
+    { ts: '6', event: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'b1', tool_input: { command: 'ls' } },
+  ];
+  const files = collectChanges(events);
+  assert.deepEqual(files.map((f) => f.path), ['C:/r/c.md', 'C:/r/b.ts', 'C:/r/a.ts']);
+  const a = files.find((f) => f.path === 'C:/r/a.ts');
+  assert.equal(a.edits.length, 2);
+  assert.deepEqual([a.added, a.removed], [1, 1]);
+  assert.equal(a.edits[1].failed, true);
+  assert.equal(files.find((f) => f.path === 'C:/r/b.ts').edits.length, 2);
+  const c = files.find((f) => f.path === 'C:/r/c.md');
+  assert.equal(c.created, true);
+  assert.equal(c.edits[0].truncated, true);
+  assert.equal(c.edits[0].new, 'line one\nline tw');
+  assert.deepEqual(lineDiff('a\nb\nc', 'a\nB\nc').map((l) => l.type + l.text), ['samea', 'delb', 'addB', 'samec']);
+  const long = Array.from({ length: 20 }, (_, i) => `l${i}`).join('\n');
+  const folded = lineDiff(long, long.replace('l10', 'X'));
+  assert.ok(folded.filter((l) => l.type === 'gap').length === 2 && folded.length < 12);
+});
+
+test('marks move from a live key to the hook key and merge', async () => {
+  globalThis.localStorage ??= { store: {}, getItem(k) { return this.store[k] ?? null; }, setItem(k, v) { this.store[k] = v; } };
+  const { getMarks, moveMark, setMark } = await import('./qol/chatMarks.ts');
+  setMark('live:1', { starred: true, tags: ['ui'] });
+  setMark('MAIN-PC:s', { tags: ['api'], title: 'Kept' });
+  moveMark('live:1', 'MAIN-PC:s');
+  assert.equal(getMarks()['live:1'], undefined);
+  assert.deepEqual(getMarks()['MAIN-PC:s'].tags, ['api', 'ui']);
+  assert.equal(getMarks()['MAIN-PC:s'].starred, true);
+  assert.equal(getMarks()['MAIN-PC:s'].title, 'Kept');
+});

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, Bot, ChevronRight, FileText, Leaf, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
+import { ArrowDown, Bot, ChevronRight, FileDiff, FileText, Leaf, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
@@ -22,6 +22,7 @@ import { setMark, useChatMarks } from './qol/chatMarks';
 import { MarkBadges } from './qol/MarkUI';
 import { ExportMenu } from './qol/ExportMenu';
 import { useSlashPrompts } from './qol/SlashPrompts';
+import { FilesPanel } from './qol/FilesPanel';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
@@ -397,9 +398,9 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
-function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated, exportData }: {
+function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated, exportData, onFiles }: {
   title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; onOpenTree?: () => void; onUpdated: () => void;
-  exportData: () => { meta: ExportMeta; rows: ExportRow[] };
+  exportData: () => { meta: ExportMeta; rows: ExportRow[] }; onFiles?: () => void;
 }) {
   const mark = useChatMarks()[chatKey ?? ''] ?? {};
   const [editing, setEditing] = useState(false);
@@ -427,6 +428,7 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
       {(liveId || chatKey) && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
       {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
       {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
+      {!editing && onFiles && <IconButton icon={FileDiff} label="Files changed" onClick={onFiles} />}
       {!editing && !loading && <ExportMenu data={exportData} />}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
@@ -475,6 +477,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const [away, setAway] = useState(false);
   const [now, setNow] = useState(Date.now);
   const [draft, setDraft] = useState('');
+  const [filesOpen, setFilesOpen] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const quote = useCallback((text: string) => {
     const quoted = text.split('\n').map(line => `> ${line}`).join('\n');
@@ -557,6 +560,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
     <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh}
+      onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? 'MAIN-PC', cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
@@ -590,6 +594,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     </div>
     </div>
     {away && <div className="flex shrink-0 justify-end border-t border-border px-6 py-2"><Button icon={ArrowDown} onClick={jump}>Jump to latest</Button></div>}
+    <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? 'MAIN-PC'} sessionId={session?.session_id} title={title} />
     <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} />
   </section>;
 }

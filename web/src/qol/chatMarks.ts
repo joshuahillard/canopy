@@ -43,6 +43,18 @@ export function setMark(key: string, patch: Partial<ChatMark>) {
   publish(next);
 }
 
+/** Move a chat's marks to a new key, merging tags and keeping any title already there. */
+export function moveMark(from: string, to: string) {
+  const a = marks[from];
+  if (!a || from === to) return;
+  const b = marks[to] ?? {};
+  const next = { ...marks };
+  delete next[from];
+  next[to] = { ...a, ...b, pinned: a.pinned || b.pinned, starred: a.starred || b.starred, tags: [...new Set([...(a.tags ?? []), ...(b.tags ?? [])])].sort() };
+  if (!next[to].tags?.length) delete next[to].tags;
+  publish(next);
+}
+
 export const normTag = (tag: string) => tag.trim().replace(/^#/, '').replace(/\s+/g, '-').toLowerCase().slice(0, 24);
 
 export function toggleTag(key: string, tag: string) {
