@@ -5,7 +5,8 @@ import { tokenCount } from '../numbers.ts';
 export interface LiveEvent { id: string; agentId: string; ts: string; text: string }
 export const plainText = (text: string) => text.replace(/[–—]/g, ', ').replace(/\s+/g, ' ').trim();
 // Same token rule as Home and the chat header (numbers.ts).
-export const countTokens = (worker: Worker) => tokenCount(worker.tokens);
+// Codex and Cursor wrappers carry no engine usage in hooks; the total their engine printed stands in.
+export const countTokens = (worker: Worker) => tokenCount(worker.tokens) || ('engine_tokens' in worker ? worker.engine_tokens ?? 0 : 0);
 export const formatTokens = (n: number) => n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}m` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 /** Always with its unit: "365 tokens", "1.9k tokens". */
 export const tokensLabel = (n: number) => `${formatTokens(n)} tokens`;
