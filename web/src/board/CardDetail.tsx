@@ -7,7 +7,7 @@ import { Button } from '../ui/buttons';
 import { GlassOverlay } from '../ui/GlassOverlay';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
-import { cardLabel, parseCardLinks, parseCardMeta, setCardBody, setCardDue, setCardTags, setCardTitle, tagHue } from './cardText';
+import { badDueDate, cardLabel, parseCardLinks, parseCardMeta, setCardBody, setCardDue, setCardTags, setCardTitle, tagHue } from './cardText';
 
 export interface CardDetailProps {
   card: BoardCard;
@@ -31,8 +31,10 @@ export function CardDetail(p: CardDetailProps) {
   const { card } = p;
   const id = useId();
   const titleEl = useRef<HTMLInputElement>(null);
+  const dueEl = useRef<HTMLInputElement>(null);
   const links = useMemo(() => parseCardLinks(card.text), [card.text]);
   const meta = useMemo(() => parseCardMeta(card.text, '1970-01-01'), [card.text]);
+  const badDue = badDueDate(card.text);
   const title = cardLabel(card.text);
   const body = bodyOf(card.text);
   const [titleDraft, setTitleDraft] = useState(title);
@@ -139,10 +141,14 @@ export function CardDetail(p: CardDetailProps) {
         <div className="bd-detail-field">
           <label htmlFor={`${id}-due`} className="bd-detail-label">Due</label>
           <div className="bd-detail-row">
-            <input id={`${id}-due`} type="date" className="bd-detail-select" value={meta.due ?? ''} aria-label="Due date"
+            <input ref={dueEl} id={`${id}-due`} type="date" className="bd-detail-select" value={meta.due ?? ''} aria-label="Due date" aria-describedby={badDue ? `${id}-bad-due` : undefined}
               onChange={(e) => p.onText(setCardDue(card.text, e.target.value || null))} />
-            {meta.due && <Button variant="ghost" onClick={() => p.onText(setCardDue(card.text, null))}>Clear</Button>}
+            {meta.due && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, null)); dueEl.current?.focus(); }}>Clear</Button>}
+            {badDue && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, meta.due)); dueEl.current?.focus(); }}>Remove bad date</Button>}
           </div>
+          {badDue && <p id={`${id}-bad-due`} className="bd-detail-warn">{meta.due
+            ? <>The card also says @{'{'}{badDue}{'}'}, which is not a real day, so the board ignores it.</>
+            : <>The card says @{'{'}{badDue}{'}'}, which is not a real day. Pick a date to replace it.</>}</p>}
         </div>
 
         {linkCount > 0 && (

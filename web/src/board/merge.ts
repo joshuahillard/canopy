@@ -36,7 +36,10 @@ function mergeArchive(base: BoardJson, local: BoardJson, server: BoardJson) {
   if (local.archive === base.archive) return server.archive;
   if (server.archive === base.archive) return local.archive;
   const [b, l, s] = [base, local, server].map((x) => archivedCards(x).map((c) => c.text));
-  return appendArchive(removeArchived(server.archive, minus(minus(b, l), minus(b, s))), minus(minus(l, b), minus(s, b)));
+  // Local archived cards past the base ones, each with its own checkbox, less any the server also added.
+  const take = (from: string[]) => (c: { text: string }) => { const i = from.indexOf(c.text); if (i < 0) return true; from.splice(i, 1); return false; };
+  const added = archivedCards(local).filter(take([...b])).filter(take(minus(s, b)));
+  return appendArchive(removeArchived(server.archive, minus(minus(b, l), minus(b, s))), added);
 }
 
 export function mergeBoards(base: BoardJson, local: BoardJson, server: BoardJson): { board: BoardJson; dropped: number } {

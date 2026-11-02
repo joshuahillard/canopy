@@ -29,11 +29,13 @@ function items(archive: string) {
 export const archivedCards = (board: BoardJson): ArchivedCard[] =>
   board.archive == null ? [] : items(board.archive).out.map(({ index, text, checked }) => ({ index, text, checked }));
 
-const itemText = (text: string) => text.split('\n').map((l, i) => (i === 0 ? `- [x] ${l}` : l ? `    ${l}` : '')).join('\n');
+// Obsidian Kanban archives a card as it is, so an open card stays unchecked.
+type Item = { text: string; checked: boolean };
+const itemText = ({ text, checked }: Item) => text.split('\n').map((l, i) => (i === 0 ? `- [${checked ? 'x' : ' '}] ${l}` : l ? `    ${l}` : '')).join('\n');
 
-export function appendArchive(archive: string | null, texts: string[]): string | null {
-  if (!texts.length) return archive;
-  const add = texts.map(itemText).join('\n');
+export function appendArchive(archive: string | null, cards: Item[]): string | null {
+  if (!cards.length) return archive;
+  const add = cards.map(itemText).join('\n');
   if (archive == null) return `***\n\n## Archive\n\n${add}`;
   return archive + (archive.trimEnd().endsWith('## Archive') ? '\n\n' : '\n') + add;
 }
@@ -52,7 +54,7 @@ export function removeArchived(archive: string | null, texts: string[]): string 
 
 export function archiveCards(board: BoardJson, cardIds: string[]): BoardJson {
   const ids = new Set(cardIds);
-  const moved = board.lists.flatMap((l) => l.cards.filter((c) => ids.has(c.id)).map((c) => c.text));
+  const moved = board.lists.flatMap((l) => l.cards.filter((c) => ids.has(c.id)).map(({ text, checked }) => ({ text, checked })));
   return {
     ...board,
     lists: board.lists.map((l) => ({ ...l, cards: l.cards.filter((c) => !ids.has(c.id)) })),
@@ -69,6 +71,6 @@ export function restoreArchived(board: BoardJson, index: number, listId: string)
   return {
     ...board,
     archive: lines.join('\n').replace(/\n+$/, ''),
-    lists: board.lists.map((l) => (l.id === listId ? { ...l, cards: [...l.cards, { id: newId(), text: item.text, checked: false }] } : l)),
+    lists: board.lists.map((l) => (l.id === listId ? { ...l, cards: [...l.cards, { id: newId(), text: item.text, checked: item.checked }] } : l)),
   };
 }

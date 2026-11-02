@@ -72,7 +72,7 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
             variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
             initial="hidden" animate="shown" exit="exit"
             style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width, zIndex: 1000 }}
-            className="glass rounded-[var(--radius-s)] p-1 outline-none">
+            className="bd-menu glass rounded-[var(--radius-s)] p-1 outline-none">
             {entries.map((en, i) => (
               <div key={en.label} id={`${id}-${i}`} role="menuitem" tabIndex={-1} onMouseMove={() => setActive(i)} onClick={() => choose(i)}
                 className={`flex min-h-8 cursor-pointer items-center gap-2.5 rounded-[var(--radius-s)] px-2.5 py-1.5 text-[13px] ${i === active ? 'bg-hover' : ''} ${en.danger ? 'text-[var(--stale)]' : 'text-text'}`}>

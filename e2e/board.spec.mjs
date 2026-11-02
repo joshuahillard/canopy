@@ -177,15 +177,15 @@ test('archive done cards writes the Obsidian archive section and restore brings 
   const panel = page.getByRole('dialog');
   await panel.getByLabel('Restore to list').selectOption({ label: 'Backlog' });
   await panel.getByRole('button', { name: 'Restore Shipped' }).click();
-  await expect.poll(() => /## Backlog[\s\S]*- \[ \] Shipped[\s\S]*## Done/.test(fileText())).toBe(true);
-  expect(fileText()).not.toMatch(/## Archive[\s\S]*- \[x\] Shipped/);
+  await expect.poll(() => /## Backlog[\s\S]*- \[x\] Shipped[\s\S]*## Done/.test(fileText())).toBe(true);
+  expect(fileText()).not.toMatch(/## Archive[\s\S]*Shipped/);
 });
 
-test('undo puts archived cards back in their list', async ({ page }) => {
+test('undo puts archived cards back in their list, and an open card stays unchecked in the archive', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
   await page.getByRole('listitem').filter({ hasText: 'Second card' }).locator('.bd-card-title').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
-  await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
+  await expect.poll(() => /## Archive[\s\S]*- \[ \] .*Second card/.test(fileText())).toBe(true);
   await page.locator('.bd-notice').getByRole('button', { name: 'Undo' }).click();
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) &&!/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
 });
@@ -919,5 +919,120 @@ test('the board title, header actions, search field and first list share one lef
     expect(Math.abs(m.title - m.search), `${width}: title ${m.title} vs search ${m.search}`).toBeLessThanOrEqual(1);
     expect(Math.abs(m.search - m.list), `${width}: search vs first list`).toBeLessThanOrEqual(1);
     expect(Math.abs(m.head - m.filters), `${width}: header right vs filter row right`).toBeLessThanOrEqual(1);
+  }
+});
+
+test('a date token that is not a real day shows a Not a date chip and drawer warning, a picked date replaces it, and card names carry the due date', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
+  const before = fileText();
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Renew passport @{2026-13-01}\r\n'));
+  await page.goto(`${base}/?view=board`);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Tagged card' })).toHaveAttribute('aria-label', /^Tagged card, (done, )?due Jan 15, 2030\. /);
+  const card = page.getByRole('listitem').filter({ hasText: 'Renew passport' });
+  await expect(card.locator('.bd-card-title')).toHaveText('Renew passport');
+  await expect(card.locator('.bd-due')).toHaveText('Not a date');
+  await expect(card).toHaveAttribute('aria-label', /^Renew passport, due date 2026-13-01 is not a real day\. /);
+  await expect(card).not.toContainText('undefined');
+  await card.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /Card details/ });
+  const due = dialog.getByLabel('Due date');
+  await expect(due).toHaveValue('');
+  await expect(due).toHaveAccessibleDescription('The card says @{2026-13-01}, which is not a real day. Pick a date to replace it.');
+  await due.fill('2026-12-01');
+  await expect.poll(() => fileText().includes('- [ ] Renew passport @{2026-12-01}\r\n')).toBe(true);
+  expect(fileText()).not.toContain('2026-13-01');
+  await expect(dialog.locator('.bd-detail-warn')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(card.locator('.bd-due')).toHaveText('Dec 1');
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
+});
+
+test('a card with a real due date and a bad date token shows both chips, names both, and a picked date drops the bad token', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
+  const before = fileText();
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Pay bill @{2026-11-05} @{2026-02-30}\r\n'));
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Pay bill' });
+  await expect(card.locator('.bd-card-title')).toHaveText('Pay bill');
+  await expect(card.locator('.bd-due')).toHaveText(['Nov 5', 'Not a date']);
+  await expect(card).toHaveAttribute('aria-label', /^Pay bill, due Nov 5, due date 2026-02-30 is not a real day\. /);
+  await card.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /Card details/ });
+  const due = dialog.getByLabel('Due date');
+  await expect(due).toHaveValue('2026-11-05');
+  await expect(due).toHaveAccessibleDescription('The card also says @{2026-02-30}, which is not a real day, so the board ignores it.');
+  await dialog.getByRole('button', { name: 'Remove bad date' }).click();
+  await expect.poll(() => fileText().includes('- [ ] Pay bill @{2026-11-05}\r\n')).toBe(true);
+  await expect(dialog.locator('.bd-detail-warn')).toHaveCount(0);
+  await expect(due).toBeFocused();
+  await expect(due).toHaveValue('2026-11-05');
+  await page.keyboard.press('Escape');
+  await expect(card.locator('.bd-due')).toHaveText(['Nov 5']);
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
+});
+
+test('at Josh\'s 1712 px window the board reads at a glance: 14 px titles, nothing under 12 px or faded on the board, drawer, menu or toast, and menus are solid', async ({ page }) => {
+  const legible = 'Canopy/Boards/Legible Board.md';
+  const abs = path.join(dir, 'vault', legible);
+  fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Alpha #docs @{2030-01-15}', '- [ ] Bravo', '', '', '## Done', '', '**Complete**', '- [x] Shipped', '', ''].join('\n'));
+  // Every visible text node and ::before label under the given roots, with its size and the product of its ancestors' opacity.
+  const scan = (sel) => page.evaluate((s) => {
+    const out = [];
+    const fade = (el) => { let o = 1; for (let e = el; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; };
+    for (const root of document.querySelectorAll(s)) {
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n; (n = w.nextNode());) {
+        const el = n.parentElement; if (!n.textContent.trim() || !el.getClientRects().length) continue;
+        out.push({ t: n.textContent.trim(), size: parseFloat(getComputedStyle(el).fontSize), o: fade(el) });
+      }
+      for (const el of root.querySelectorAll('input, textarea, select, *')) {
+        const b = getComputedStyle(el, '::before');
+        if (b.content && b.content !== 'none' && b.content !== '""' && el.getClientRects().length) out.push({ t: `${el.className}::before`, size: parseFloat(b.fontSize), o: fade(el) * +b.opacity });
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.getClientRects().length) out.push({ t: `${el.tagName} field`, size: parseFloat(getComputedStyle(el).fontSize), o: fade(el) });
+      }
+    }
+    return out;
+  }, sel);
+  const legibleText = (items) => {
+    expect(items.filter((x) => x.size < 12)).toEqual([]);
+    expect(items.filter((x) => x.o < 0.99)).toEqual([]);
+  };
+  try {
+    await page.setViewportSize({ width: 1712, height: 1000 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(legible)}`);
+    const alpha = page.locator('[data-card-id]').filter({ hasText: 'Alpha' });
+    await expect(page.locator('[data-card-id]').filter({ hasText: 'Shipped' })).toBeVisible();
+    const board = await scan('.bd-page');
+    legibleText(board);
+    for (const t of ['Alpha', 'Shipped', 'Next', 'Done']) expect(board.find((x) => x.t === t).size).toBeGreaterThanOrEqual(14);
+    for (const t of ['docs', 'Jan 15, 2030']) expect(board.find((x) => x.t === t).size).toBeGreaterThanOrEqual(12.5);
+
+    await alpha.click();
+    const dialog = page.getByRole('dialog', { name: /Card details/ });
+    await expect(dialog).toBeVisible();
+    await expect.poll(async () => (await scan('[role="dialog"]')).every((x) => x.o >= 0.99)).toBe(true);
+    const drawer = await scan('[role="dialog"]');
+    legibleText(drawer);
+    // Title, description, list and due date fields at 14 px; only the tag chip's own input stays chip-sized.
+    expect(drawer.filter((x) => / field$/.test(x.t) && x.size >= 14).length).toBeGreaterThanOrEqual(4);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+
+    await alpha.hover();
+    await page.getByRole('button', { name: /^Card actions for Alpha/ }).click();
+    const menu = page.getByRole('menu');
+    await expect.poll(() => menu.evaluate((m) => { let o = 1; for (let e = m; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; })).toBeGreaterThanOrEqual(0.99);
+    expect(await menu.evaluate((m) => getComputedStyle(m).backgroundColor)).toMatch(/^rgb\(/); // no alpha: card text never shows through
+    legibleText(await scan('[role="menu"]'));
+    await page.getByRole('menuitem', { name: 'Archive' }).click();
+    const toast = page.locator('.bd-notice');
+    await expect(toast).toContainText('Archived');
+    await expect.poll(async () => (await scan('.bd-notice')).every((x) => x.o >= 0.99)).toBe(true);
+    legibleText(await scan('.bd-notice'));
+  } finally {
+    fs.rmSync(abs, { force: true });
   }
 });
