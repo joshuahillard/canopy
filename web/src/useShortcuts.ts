@@ -35,8 +35,9 @@ export function useShortcuts(handlers: Handlers, overrides: Overrides): void {
         if (k && k === keys) { id = action as ActionId; break; }
       }
       if (!id) return;
-      const scope = DEFAULT_BINDINGS.find((b) => b.id === id)?.scope;
-      if (scope && !document.querySelector(scope)) return;
+      const binding = DEFAULT_BINDINGS.find((b) => b.id === id);
+      if (binding?.scope && !document.querySelector(binding.scope)) return;
+      if (binding?.notInText && isEditable(document.activeElement)) return;
 
       // With a dialog open, the palette key only closes the palette itself; it never stacks over another dialog.
       const dialog = document.querySelector('[role="dialog"],[aria-modal="true"]');

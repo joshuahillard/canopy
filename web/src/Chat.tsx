@@ -493,7 +493,11 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const [now, setNow] = useState(Date.now);
   const draftKey = liveId ? liveKey(liveId) : undefined;
   const [draft, setDraft] = useState(() => loadDraft(draftKey));
+  const latestDraft = useRef(draft);
+  latestDraft.current = draft;
   useEffect(() => { const t = setTimeout(() => saveDraft(draftKey, draft), 300); return () => clearTimeout(t); }, [draft, draftKey]);
+  // Leaving the chat writes the newest text at once, so a send or a last keystroke is never lost to the delay.
+  useEffect(() => () => saveDraft(draftKey, latestDraft.current), [draftKey]);
   const [filesOpen, setFilesOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);

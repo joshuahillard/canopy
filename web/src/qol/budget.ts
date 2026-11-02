@@ -10,18 +10,13 @@ export function readBudget(): number | null {
   return Number.isFinite(v) && v > 0 ? v : null;
 }
 
-let budget = typeof localStorage === 'undefined' ? null : readBudget();
-if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
-  if (e.key !== BUDGET_KEY) return;
-  budget = readBudget();
-  for (const l of listeners) l();
-});
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === BUDGET_KEY) for (const l of listeners) l(); });
 
-export const useBudget = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => budget);
+// The dashboard writes the same key without telling this module, so every read goes to storage.
+export const useBudget = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, readBudget);
 
 export function setBudget(v: number | null) {
   if (v == null || !(v > 0)) localStorage.removeItem(BUDGET_KEY); else localStorage.setItem(BUDGET_KEY, String(v));
-  budget = readBudget();
   for (const l of listeners) l();
 }
 
@@ -33,7 +28,7 @@ export function nextWarning(cost: number, limit: number, fired: number[]): numbe
   return crossed.length ? crossed[crossed.length - 1] : null;
 }
 
-const today = () => new Date().toLocaleDateString('en-CA');
+export const today = () => new Date().toLocaleDateString('en-CA');
 
 /** Thresholds already announced today; a new day starts empty. */
 export function firedToday(): number[] {
