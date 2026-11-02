@@ -190,3 +190,13 @@ test('away digest counts a turn that started and ended while away', async () => 
   const late = look({ sessions: { d: { key: 'd', last_seen: '09', status: 'idle', subagents: { y: { agent_id: 'y', status: 'running' } } } } });
   assert.deepEqual(awayChanges(late, { sessions: { d: { key: 'd', last_seen: '09', status: 'idle', subagents: { y: { agent_id: 'y', status: 'done' } } } } }).map((c) => c.kind), ['agent']);
 });
+
+test('runaway: spend inside a ten-minute window, old samples dropped', async () => {
+  const { runaway } = await import('./qol/runaway.ts');
+  const s = new Map();
+  const m = 60_000;
+  assert.deepEqual(runaway(s, { a: 1 }, 0, 5), []);
+  assert.deepEqual(runaway(s, { a: 4 }, 5 * m, 5), []);
+  assert.deepEqual(runaway(s, { a: 7 }, 9 * m, 5), [{ key: 'a', spent: 6 }]);
+  assert.deepEqual(runaway(s, { a: 8 }, 16 * m, 5), [], 'the first sample left the window');
+});

@@ -50,6 +50,14 @@ export function NotifySettings({ sound, onSound }: { sound: boolean; onSound: (o
         <Switch on={p.onBudget && !!budget} label="Daily budget warning" busy={!budget} onChange={(v) => setNotify({ onBudget: v })} />
       </span>
     </Row>
+    <Row label="Fast-spending chat warning" hint={p.runawayUsd > 0 ? `Warns when one working chat spends more than $${p.runawayUsd} in 10 minutes.` : 'Off. Set a dollar amount to watch for a chat spending fast.'}>
+      <label className="flex h-[30px] items-center gap-1 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-[13px] text-text-2">$
+        <input type="number" min="0" step="1" inputMode="decimal" aria-label="Dollars in 10 minutes before a chat counts as spending fast" placeholder="off" defaultValue={p.runawayUsd || ''} key={p.runawayUsd}
+          onBlur={(e) => setNotify({ runawayUsd: Math.max(0, Number(e.target.value) || 0) })} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+          className="w-14 bg-transparent text-text tabular-nums outline-none" />
+        <span className="text-text-3">per 10 min</span>
+      </label>
+    </Row>
     <Row label="Sound" hint="A soft tone when a chat waits or an agent returns.">
       <Segmented value={sound ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onChange={(v) => onSound(v === 'on')} />
     </Row>

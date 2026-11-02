@@ -549,7 +549,7 @@ function App() {
       <KeyboardHelp bindings={settings.bindings} />
       {!MOCK && <ReconnectBanner connected={connected} />}
       {!MOCK && <Tour />}
-      {!MOCK && <BudgetWatch />}
+      {!MOCK && <BudgetWatch state={state} />}
       {!MOCK && <AwayDigest state={state} live={live} />}
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
