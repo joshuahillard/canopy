@@ -86,7 +86,26 @@ Event files go to `%LOCALAPPDATA%\AgentWatch\events\`, one JSONL file per UTC da
 
 ## Run it by hand
 
-Run `npm start` at the repo root, then open http://localhost:8790. Open http://localhost:8790/?mock=1 to see the demo with fixture events.
+The repo root has no npm dependencies, so there is no root install step. Build the web app once with `cd web && npm ci && npm run build`, then run `npm start` at the repo root and open http://localhost:8790. Open http://localhost:8790/?mock=1 to see the demo with fixture events.
+
+| Variable | Default | What it points at |
+|---|---|---|
+| `AGENT_WATCH_DATA` | `%LOCALAPPDATA%\AgentWatch\events` | Event JSONL files |
+| `AGENT_WATCH_SESSIONS` | `%LOCALAPPDATA%\AgentWatch\sessions` | Chat session logs |
+| `CANOPY_CONFIG` | `%LOCALAPPDATA%\AgentWatch\canopy.json` | Canopy settings |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude transcripts (`projects/`), `settings.json` hooks and `.claude.json` |
+| `CODEX_HOME` | `~/.codex` | Codex sessions (`sessions/`) |
+| `AGENT_WATCH_USAGE_CACHE` | `%LOCALAPPDATA%\AgentWatch\usage-cache.json` | Usage totals cache |
+
+To try it with scratch data and leave your real Claude and Codex files alone, point all of them at a temp folder before `npm start`:
+
+```
+$t = "$env:TEMP\canopy-try"
+$env:AGENT_WATCH_DATA = "$t\events"; $env:AGENT_WATCH_SESSIONS = "$t\sessions"
+$env:CANOPY_CONFIG = "$t\canopy.json"; $env:CLAUDE_CONFIG_DIR = "$t\claude"; $env:CODEX_HOME = "$t\codex"
+$env:AGENT_WATCH_USAGE_CACHE = "$t\usage-cache.json"
+npm start
+```
 
 ## Run the tests
 

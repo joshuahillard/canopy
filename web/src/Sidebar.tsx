@@ -37,14 +37,15 @@ const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop(
 const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 const DAY = 86400000;
 
-/** A chat the sidebar lists: it has content, or its own status is working or waiting. */
-export const isListed = (r: { empty?: boolean; status: string }) => !r.empty || r.status === 'working' || r.status === 'waiting';
+/** A chat the sidebar lists: it has a prompt or any activity, or it is the chat open now (by hook key or Canopy live key). */
+export const isListed = (r: { key: string; empty?: boolean; live?: { id: string } }, openKey?: string | null) =>
+  !r.empty || (!!openKey && (r.key === openKey || (!!r.live && liveKey(r.live.id) === openKey)));
 
 type ActivityChat = ReturnType<typeof dashboardActivity>['chats'][number];
 /** Activity for the visible listed chats that have a working agent (parent or subagent) in the last 30 minutes, with its count.
  *  The sidebar's Working list and Home's headline both use this, so their chat counts match. */
 export function workingChats(visible: { key: string; empty?: boolean; status: string }[], chats: ActivityChat[], now: number) {
-  const listed = new Set(visible.filter(isListed).map((r) => r.key));
+  const listed = new Set(visible.filter((r) => isListed(r)).map((r) => r.key));
   return chats.filter((c) => listed.has(c.key))
     .map((c) => ({ key: c.key, agents: [{ status: c.status, last_seen: new Date(c.last).toISOString() }, ...c.subagents].filter((w) => isWorking(w, now)).length }))
     .filter((c) => c.agents > 0);
@@ -60,7 +61,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       key: s.key, title: titles[s.key] ?? cleanTitle(s.ask), host: s.host, project: s.project ?? 'Unknown project', cwd: s.cwd ?? '',
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
-      empty: !s.ask?.trim(),
+      empty: !s.ask?.trim() && !s.trail.some((t) => t.kind !== 'start' && t.kind !== 'end'),
     });
     if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
   }
@@ -396,8 +397,8 @@ export function Sidebar(p: {
   const [archivedKeys, setArchivedKeys] = useState<Record<string, true>>(() => readJson(ARCHIVED_KEY, {}));
   useEffect(() => { localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedKeys)); }, [archivedKeys]);
   const all = useMemo(() => mergeLive(p.state, lives, titles)
-    .filter((r) => !deletedKeys[r.key] && isListed(r))
-    .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys]);
+    .filter((r) => !deletedKeys[r.key] && isListed(r, p.activeKey))
+    .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey]);
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
   useEffect(() => {
     const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));

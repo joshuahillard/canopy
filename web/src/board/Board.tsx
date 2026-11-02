@@ -16,7 +16,7 @@ import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
 import { LinkVault } from './LinkVault';
-import { adoptIds, mergeBoards } from './merge';
+import { adoptIds, mergeBoards, settleProse } from './merge';
 import { modelLabel } from './Card';
 import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
@@ -207,7 +207,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const retryNow = () => { retries.current = 0; void flush(); };
 
   /** Optimistic local update plus queued save. */
-  const commit = useCallback((next: BoardJson) => {
+  const commit = useCallback((edit: BoardJson) => {
+    const next = settleProse(edit);
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
     dirty.current = next;
     void flush();

@@ -636,7 +636,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     <div className="relative isolate min-h-0 flex-1">
       {findOpen && liveId && handle.hasEarlier && !handle.loadingEarlier && <LoadAll load={handle.loadEarlier} />}
       {findOpen && <FindBar scroller={scroller} version={rows} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
-      <LeafDrift busy={!!busy} active={active} turnKey={lastTurn?.key ?? session?.trail.filter(t => t.kind === 'ask' && !t.agent_id).at(-1)?.ts} />
+      <LeafDrift busy={!!busy} active={active} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
       <div className="mx-auto max-w-[68ch] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
         {loading && (history.error && !liveId ? <p role="status" className="py-8 text-[13px] text-text-2">History could not load. Retrying…</p>
@@ -654,7 +654,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
         {!loading && visibleBlocks.map((row, index) => {
           if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy && row.rows.some(r => r.kind === 'tools' && r.steps.some(step => step.output === null))} enter={index >= visibleBlocks.length - 6} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
-          if (row.kind === 'continuation') return <div key={row.key} className="my-3 flex items-center gap-3 text-[11.5px] text-text-3"><span className="h-px flex-1 bg-border" />Continued automatically<span className="h-px flex-1 bg-border" /></div>;
+          if (row.kind === 'continuation') return <p key={row.key} className="my-3 text-center text-[11.5px] text-text-3">Continued automatically</p>;
           return <MessageRow key={row.key} id={row.key} ts={row.ts} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
             enter={enteringMessages.has(row.key)} retryText={row.retryText} link={seenKey && row.ts ? messageLink(seenKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}

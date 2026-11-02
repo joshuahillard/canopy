@@ -1,5 +1,5 @@
+import { claudeProjects } from "./homes.mjs";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 // Claude Code writes each subagent's transcript to <project>/<sessionId>/subagents/agent-<agentId>.jsonl.
@@ -82,7 +82,7 @@ export function withTranscript(sub, t) {
   };
 }
 
-export function createAgentUsage({ root = process.env.CLAUDE_PROJECTS ?? path.join(os.homedir(), ".claude", "projects") } = {}) {
+export function createAgentUsage({ root = claudeProjects() } = {}) {
   const dirs = new Map();
   const files = new Map();
   let indexedAt = -Infinity;
