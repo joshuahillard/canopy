@@ -66,7 +66,7 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
     onKeyDown,
     /** Spread on the textarea so screen readers follow the highlighted option. */
     aria: open ? { role: 'combobox' as const, 'aria-expanded': true, 'aria-controls': listId, 'aria-activedescendant': optionId(Math.min(idx, count - 1)), 'aria-autocomplete': 'list' as const } : {},
-    saveButton: <IconButton icon={BookmarkPlus} label="Save as a prompt" disabled={!text.trim() || query !== null} onClick={() => setManaging({ draft: text })} />,
+    saveButton: <Button variant="ghost" icon={BookmarkPlus} title="Save this message as a prompt you can insert with /" disabled={!text.trim() || query !== null} onClick={() => setManaging({ draft: text })}>Save prompt</Button>,
     dialog: <PromptsDialog open={!!managing} draft={managing?.draft} onClose={() => { setManaging(null); textarea.current?.focus(); }} />,
   };
 }
@@ -100,7 +100,7 @@ export function PromptsDialog({ open, draft, onClose }: { open: boolean; draft?:
   const [editing, setEditing] = useState<{ id?: string; name: string; body: string } | null>(null);
   useEffect(() => { if (open) setEditing(draft ? { name: '', body: draft } : null); }, [open, draft]);
   // The dialog renders in a portal, but React still bubbles its keys to the composer's page; keep Escape here.
-  return <GlassOverlay open={open} onClose={onClose} label="Saved prompts" className="w-[min(640px,92vw)]">
+  return <GlassOverlay open={open} onClose={onClose} label="Saved prompts" className="aw-prompts-dialog">
     <div onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <div className="flex items-center gap-2 border-b border-border px-4 py-3">
       <MessageSquareText size={16} className="text-text-3" aria-hidden />

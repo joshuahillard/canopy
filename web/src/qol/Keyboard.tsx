@@ -85,7 +85,7 @@ export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
   const groups = ['Navigate', 'Session', 'App'];
   return <>
   <PromptsDialog open={prompts} onClose={() => setPrompts(false)} />
-  <GlassOverlay open={open} onClose={() => setOpen(false)} label="Keyboard shortcuts" className="w-[min(760px,94vw)]">
+  <GlassOverlay open={open} onClose={() => setOpen(false)} label="Keyboard shortcuts" className="aw-keys-sheet">
     <div className="flex items-center gap-2 border-b border-border px-5 py-3.5">
       <Keyboard size={16} className="text-text-3" aria-hidden />
       <h2 className="flex-1 text-[15px] font-semibold text-text">Keyboard shortcuts</h2>

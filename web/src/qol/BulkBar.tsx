@@ -44,7 +44,7 @@ export function useChatSelection(eligible: string[]) {
   return { selected, has: (key: string) => selected.includes(key), click, clear: () => { setSelected([]); anchor.current = null; } };
 }
 
-const btn = 'inline-flex h-7 items-center gap-1.5 rounded-[6px] px-2 text-[12.5px] text-text-2 hover:bg-hover hover:text-text';
+const btn = 'inline-flex h-8 items-center gap-1.5 rounded-[6px] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text';
 
 /** Actions for every selected chat at once. */
 export function BulkBar({ keys, lastOf, onArchive, onClear }: { keys: string[]; lastOf: (key: string) => number; onArchive: (keys: string[]) => void; onClear: () => void }) {
@@ -62,23 +62,31 @@ export function BulkBar({ keys, lastOf, onArchive, onClear }: { keys: string[]; 
     if (t) for (const k of keys) { const tags = getMarks()[k]?.tags ?? []; if (!tags.includes(t)) setMark(k, { tags: [...tags, t].sort() }); }
     setTag(''); setTagging(false);
   };
+  const allStarred = keys.every((k) => marks[k]?.starred);
+  const allPinned = keys.every((k) => marks[k]?.pinned);
+  // Every action shows its word under the icon, so nothing has to be guessed or hovered.
+  const actions = [
+    { id: 'star', icon: Star, label: allStarred ? 'Unstar' : 'Star', run: () => toggle('starred') },
+    { id: 'pin', icon: Pin, label: allPinned ? 'Unpin' : 'Pin', run: () => toggle('pinned') },
+    { id: 'tag', icon: Hash, label: 'Tag', run: () => setTagging(true) },
+    { id: 'read', icon: CheckCheck, label: 'Mark read', run: () => { markAllSeen(Object.fromEntries(keys.map((k) => [k, lastOf(k)]))); onClear(); } },
+    { id: 'archive', icon: Archive, label: 'Archive', run: () => { onArchive(keys); onClear(); } },
+  ];
   // data-escape-owner: while chats are selected, Escape clears them instead of stopping a running turn.
   return <div role="toolbar" aria-label={`${keys.length} chats selected`} data-escape-owner className="aw-bulkbar">
-    <span className="px-1 text-[12.5px] tabular-nums text-text">{keys.length} selected</span>
+    <div className="flex items-center">
+      <span className="px-1 text-[13px] font-medium tabular-nums text-text">{keys.length} selected</span>
+      <button type="button" className={`${btn} ml-auto`} aria-label="Clear selection" onClick={onClear}><X size={14} aria-hidden />Clear</button>
+    </div>
     {tagging
-      ? <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={(e) => { e.preventDefault(); addTag(); }}>
-        <Hash size={13} aria-hidden className="shrink-0 text-text-3" />
+      ? <form className="flex min-w-0 items-center gap-1 px-1" onSubmit={(e) => { e.preventDefault(); addTag(); }}>
+        <Hash size={14} aria-hidden className="shrink-0 text-text-3" />
         <input autoFocus value={tag} onChange={(e) => setTag(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setTagging(false); } }}
-          aria-label={`Tag to add to ${keys.length} chats`} placeholder={`Tag for ${keys.length} chats`} className="min-w-0 flex-1 bg-transparent text-[12.5px] text-text outline-none placeholder:text-text-3" />
+          aria-label={`Tag to add to ${keys.length} chats`} placeholder={`Tag for ${keys.length} chats`} className="h-8 min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3" />
         <button type="submit" className={btn}>Add</button>
       </form>
-      : <>
-        <button type="button" className={btn} aria-label="Star" title="Star" onClick={() => toggle('starred')}><Star size={14} aria-hidden /></button>
-        <button type="button" className={btn} aria-label="Pin" title="Pin" onClick={() => toggle('pinned')}><Pin size={14} aria-hidden /></button>
-        <button type="button" className={btn} aria-label="Tag" title="Tag" onClick={() => setTagging(true)}><Hash size={14} aria-hidden /></button>
-        <button type="button" className={btn} aria-label="Mark read" title="Mark read" onClick={() => { markAllSeen(Object.fromEntries(keys.map((k) => [k, lastOf(k)]))); onClear(); }}><CheckCheck size={14} aria-hidden /></button>
-        <button type="button" className={btn} aria-label="Archive" title="Archive" onClick={() => { onArchive(keys); onClear(); }}><Archive size={14} aria-hidden /></button>
-      </>}
-    <button type="button" className={`${btn} ml-auto`} aria-label="Clear selection" onClick={onClear}><X size={13} aria-hidden /></button>
+      : <div className="flex justify-between">
+        {actions.map(({ id, icon: Icon, label, run }) => <button key={id} type="button" className="aw-bulkbar-act" onClick={run}><Icon size={16} aria-hidden />{label}</button>)}
+      </div>}
   </div>;
 }

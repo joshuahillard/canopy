@@ -54,6 +54,9 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 .aw-unread-dot { display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 999px; background: var(--accent-text); vertical-align: middle; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fill) 22%, transparent); }
 .aw-findbar { position: absolute; top: 8px; right: 24px; z-index: 20; display: flex; align-items: center; gap: 4px; width: min(420px, calc(100% - 48px)); height: 40px; padding: 0 4px 0 12px;
   border-radius: 10px; border: 1px solid var(--border); background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); backdrop-filter: blur(16px) saturate(1.4); animation: aw-enter 150ms ease-out 1; }
+/* The chat composer and the find box mark focus on their frame (border), like New chat, not with a ring inside it. */
+.aw-findbar:focus-within { border-color: var(--border-strong); }
+[data-composer]:focus-visible, .aw-findbar input:focus-visible { outline: none; }
 ::highlight(canopy-find) { background-color: color-mix(in srgb, var(--waiting) 30%, transparent); color: var(--text); }
 ::highlight(canopy-find-current) { background-color: var(--waiting); color: var(--on-waiting); }
 .aw-budget { top: auto; bottom: 16px; }
@@ -63,5 +66,18 @@ fieldset:disabled .st-sw { filter: grayscale(1); opacity: 0.55; }
 .aw-away { position: fixed; right: 20px; bottom: 20px; z-index: 66; width: min(380px, calc(100vw - 32px)); padding: 12px 10px 10px 14px; border-radius: 12px;
   border: 1px solid var(--border); background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); backdrop-filter: blur(18px) saturate(1.4); animation: aw-enter 200ms ease-out 1; }
 .aw-list [data-selected] { box-shadow: inset 0 0 0 1px var(--accent-text); background: color-mix(in srgb, var(--accent-fill) 14%, transparent); }
-.aw-bulkbar { display: flex; align-items: center; gap: 0; margin: 0 8px 8px; padding: 4px 4px 4px 8px; min-height: 38px; border-radius: 10px; border: 1px solid var(--border);
-  background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); animation: aw-enter 150ms ease-out 1; flex-wrap: wrap; }
+.aw-bulkbar { display: flex; flex-direction: column; gap: 4px; margin: 0 8px 8px; padding: 6px 6px 4px 8px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); animation: aw-enter 150ms ease-out 1; }
+.aw-bulkbar-act { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; height: 46px; padding: 4px 2px; border-radius: 6px;
+  font-size: 12.5px; line-height: 16px; white-space: nowrap; color: var(--text-2); }
+.aw-bulkbar-act:hover { background: var(--hover); color: var(--text); }
+/* Chat header: Files and Share keep their words while the header has room, then fall back to the icon (the name stays on the button). */
+.aw-chat-head { container-type: inline-size; }
+@container (max-width: 600px) { .aw-chat-head .aw-hdr-label { display: none; } }
+/* Chat header facts: a dot in the gap between two facts; a dot that would start a wrapped line is clipped. */
+.aw-facts { overflow-x: clip; }
+.aw-facts > * + *::before { content: "·" / ""; display: inline-block; width: 12px; margin-left: -12px; text-align: center; color: var(--text-3); }
+/* Dialog widths: .nk-overlay sits outside Tailwind's layers, so width utilities on these dialogs never applied. */
+.nk-overlay.aw-palette { width: min(720px, calc(100vw - 24px)); }
+.nk-overlay.aw-keys-sheet { width: min(800px, calc(100vw - 24px)); }
+.nk-overlay.aw-prompts-dialog { width: min(640px, calc(100vw - 24px)); }

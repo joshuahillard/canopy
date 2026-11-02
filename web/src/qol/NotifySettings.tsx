@@ -32,7 +32,7 @@ export function NotifySettings({ sound, onSound }: { sound: boolean; onSound: (o
     <Row label="Desktop notifications" hint={perm === 'unsupported' ? 'This browser has no desktop notifications.' : perm === 'denied' ? BLOCKED : 'A system notification when a chat needs you or finishes.'}>
       <Switch on={p.desktop && perm === 'granted'} label="Desktop notifications" busy={perm === 'unsupported'} onChange={(on) => void turnOn(on)} />
     </Row>
-    <fieldset disabled={!p.desktop || blocked} className="flex flex-col gap-0 disabled:opacity-50">
+    <fieldset disabled={!p.desktop || blocked} className="flex flex-col gap-0">
       <legend className="sr-only">Notify me when</legend>
       <Row label="A chat is waiting on you" hint="Permission prompts and questions."><Switch on={p.onWaiting} label="Notify when a chat is waiting" onChange={(v) => setNotify({ onWaiting: v })} /></Row>
       <Row label="A chat finishes its turn"><Switch on={p.onFinished} label="Notify when a chat finishes" onChange={(v) => setNotify({ onFinished: v })} /></Row>

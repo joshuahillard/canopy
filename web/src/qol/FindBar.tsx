@@ -40,7 +40,7 @@ export function FindBar({ scroller, onClose, version, reduced }: { scroller: Ref
   // Scroll only when Josh moves through matches or edits the query, not when new turns re-render the chat.
   const scrollWanted = useRef(true);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { input.current?.focus(); input.current?.select(); }, []);
+  useLayoutEffect(() => { input.current?.focus(); input.current?.select(); }, []);
   useEffect(() => () => { registry()?.delete('canopy-find'); registry()?.delete('canopy-find-current'); }, []);
   useLayoutEffect(() => {
     const root = scroller.current;
@@ -72,10 +72,10 @@ export function FindBar({ scroller, onClose, version, reduced }: { scroller: Ref
         if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); }
       }}
-      className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3" />
-    <span role="status" className="shrink-0 text-[12px] tabular-nums text-text-3">{q.trim() ? (ranges.length ? `${current + 1} of ${ranges.length}` : 'No matches') : ''}</span>
-    <IconButton icon={ChevronUp} label="Previous match" disabled={!ranges.length} onClick={() => step(-1)} />
-    <IconButton icon={ChevronDown} label="Next match" disabled={!ranges.length} onClick={() => step(1)} />
-    <IconButton icon={X} label="Close find" onClick={onClose} />
+      className="min-w-0 flex-1 bg-transparent text-[14px] text-text outline-none placeholder:text-text-3" />
+    <span role="status" className="shrink-0 pl-2 pr-1 text-[12.5px] tabular-nums text-text-2">{q.trim() ? (ranges.length ? `${current + 1} of ${ranges.length}` : 'No matches') : ''}</span>
+    <IconButton icon={ChevronUp} label="Previous match (Shift+Enter)" disabled={!ranges.length} onClick={() => step(-1)} />
+    <IconButton icon={ChevronDown} label="Next match (Enter)" disabled={!ranges.length} onClick={() => step(1)} />
+    <IconButton icon={X} label="Close find (Esc)" onClick={onClose} />
   </div>;
 }

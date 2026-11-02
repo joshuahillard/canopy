@@ -167,3 +167,65 @@ READY 1bdf754 Final: lane work through 5fdc634 plus merges of canopy-night up to
 - Next session: Codex and Grok re-review of 644b195..d8bb153 if wanted; otherwise bug fixes from the newest Sentiment panel that fall in this lane.
 
 READY d8bb153 Old chats open from search and links (da5acab), replay folds events into one state copy so server startup takes 1 s, review fixes for old-chat races
+
+### Fresh session 2, 10:00: re-review of the old-chat work and a header fix (freeze on)
+1. Merged canopy-night 0e52d76 (timeline lanes, board B18), no conflicts.
+2. Codex and Grok re-review of b7791d3..d8bb153 (da5acab, 22b99b3, 644b195, d8bb153), which were not re-reviewed after their fixes; the lead restarts 8790 on 644b195, so the server replay change gets checked first.
+3. Panel 5 medium in this lane: chat header facts run together without separators; add a dot between them.
+4. Fix confirmed findings, full checks, e2e qol, screenshots at 1600, 1024, 768.
+5. Commit, push, READY line.
+
+### Fresh session 2 result, 10:45
+- Merged canopy-night 0e52d76 as 95c131c, no conflicts.
+- Re-review of b7791d3..d8bb153: Codex 3 medium, Grok 1 high and 2 medium (Grok confirmed reduceAll matches per-event reduce). All six confirmed in the code and fixed in deb7e81: an older-chat pick was dropped when any live event arrived (routeRef was replaced by the ?chat= effect; now a navGen count that only navigation changes); a missed ?chat= lookup answering after a newer pick sent you home (the effect now skips while another pick is pending); a resumed old chat lost its history to the live copy (the folded copy wins and catches up from its cursor); a server error read "Chat not found." (pages tried three times, then "Could not load this chat from the server." with Try again); deleted chats came back as message hits; loaded old chats were never freed (open tabs plus ten others kept).
+- Panel 5 medium in this lane: chat header facts now have dot separators; a dot that would start a wrapped line is clipped. Screenshots at 1600, 1024, 768, dark and light: dots in the gaps, no overflow, 0 page errors; the Try again banner read on screen.
+- Codex on deb7e81: 4 medium, all fixed in fc716ef (a repeat pick of the same chat opened nothing; every live event in any chat refetched every resumed old chat, since reduce clones every session; loads after navigation skipped the keep limit; transcript models and tokens from live subagents were dropped). Not re-reviewed after fc716ef; Grok not run on deb7e81 or fc716ef (its first review took 20 minutes).
+- e2e/qol.spec.mjs has 14 tests; the 3 new ones, and the repeat-pick check, each failed on the code before its fix.
+- Checks at fc716ef: root npm test 197 pass 0 fail; web unit 181 pass 0 fail; tsc clean; build OK; all e2e specs 87 passed.
+- For the lead: merging this line needs a restart of 8790, since 644b195 changes the server's startup replay (3 lines in server/server.mjs).
+- Next session: Grok on deb7e81..fc716ef if wanted; otherwise bug fixes from the newest Sentiment panel that fall in this lane.
+
+READY fc716ef Old chat re-review fixes (picks survive live events and repeat picks, resumed old chats keep history, Try again on server errors, deleted chats out of hits, bounded memory), chat header dot separators; supersedes d8bb153
+
+### Fresh session 3, 10:55: legibility at Josh's window (freeze on)
+1. Merged canopy-night 971cfa3 (Josh 09:20: everything impossible to read; brighter text tokens, nothing under 12px) as 0104fcf, no conflicts.
+2. Screenshot the QoL surfaces at 1712 x 1000 dark (Josh's real window): palette hits, shortcut sheet, files changed, export menu, find bar, slash and @ menus, notification settings, tag editor, bulk bar, reconnect banner, While you were away. Read each for legibility.
+3. Fix faint, dimmed or cramped text found on screen (opacity on labels, text-3 on primary info, tight line height).
+4. Grok on deb7e81..fc716ef (left open by session 2) plus this slice's diff; fix confirmed findings.
+5. Full checks, e2e qol, commit, push, READY line.
+
+### Fresh session 3 result, 11:50
+- Merged canopy-night 971cfa3 as 0104fcf, no conflicts. The lead's sweep already took every QoL file to 12 px or more; grep finds no text under 12 px in the lane.
+- Screenshots of 13 QoL surfaces at 1712 x 1000 dark, read on screen. Fixed in 1d79b1a: the palette was 560 px, so every hit was cut with "..." and nothing showed why a row matched. It is now 720 px, titles wrap to two lines, and a row whose title lacks the word shows the words around it in its prompt or task, with the word marked. Agent rows no longer match on their parent chat's first prompt. The shortcut sheet (meant to be 760 px) and the saved prompts dialog (640 px) were 560 px since they were built, because the unlayered `.nk-overlay` rule beat Tailwind width classes; widths now come from qol.css, and every sheet label fits on one line. Notification rows are no longer dimmed to 50% when desktop alerts are off. The find count has space from the box. The Files changed total no longer reads "+0 -0" when only Writes are listed.
+- e2e: the shortcut sheet test now checks the sheet is over 760 px and the palette over 700 px (d701e48).
+- Reviews: Codex 2 findings, Grok 4 (2 overlap with Codex). Fixed in f496251: snippet offsets stay on the original text (İ lowercases to two characters), the snippet starts at most 40 characters before the match, and a failed old-chat catch-up retries on the next live update. Not fixed: Grok's Back during an older-chat pick. Back moves navGen (main.tsx:220), so the newest action wins and the pick is dropped, as intended. Grok's first try hit the 600 s limit; the retry took 40 minutes in total. This round also covers the deb7e81..fc716ef review that session 2 left open.
+- Checks at f496251: root npm test 197 pass 0 fail; web unit 182 pass 0 fail; tsc clean; build OK; e2e, all specs, 87 passed. Palette and sheet at 1712 dark, 1024 light, 768 dark: no overflow, 0 page errors.
+- Shared files: none changed. Scratch %TEMP%/canopy-night/qol-s3 deleted; 8793 stopped by PID.
+- Next session: bug fixes only. Run another legibility pass at 1712 x 1000 on the chat header icon buttons and the bulk bar, which have icons and no text labels.
+
+READY f496251 Legibility at Josh's window: wider palette that shows why a row matched, shortcut sheet and saved prompts at their real widths, undimmed notification rows, review fixes (also closes Grok on deb7e81..fc716ef)
+
+### Fresh session 4, 10:57: legibility of icon-only controls (freeze on)
+1. canopy-night is still 971cfa3, already merged; nothing to merge.
+2. Screenshot the chat header icon buttons, the bulk bar and other icon-only QoL controls at 1712 x 1000 dark; read each.
+3. Give icon-only controls a visible word where there is room, tooltips and accessible names everywhere; keep 32 px targets.
+4. Codex and Grok on the diff; fix confirmed findings.
+5. Full checks, e2e qol, commit, push, READY line.
+
+### Fresh session 4 result, 11:25
+- canopy-night still 971cfa3; nothing new to merge.
+- Read at 1712 x 1000 dark and light, 1280, 1024, 768. Fixed in 90aedc6: the chat header Files and Share buttons were bare icons (a page with a plus and an upload arrow); they now read "Files" and "Share", and fall back to the icon when the header is under 600 px (1280 with the Agents panel docked), names unchanged. The chat title wraps to two lines instead of "QOL Lane Night Sessi...". The bulk bar was five bare icons in one row; it is now "N selected" with a Clear button, then Star, Pin, Tag, Mark read and Archive with a word under each icon (Unstar and Unpin when every selected chat has it), 32 px targets. Rename, star and pin in the header stay icons with tooltips.
+- Reviews: Codex (ran as gpt-6.1-sol) 2 findings, Grok 3 (1 overlaps). Fixed in ce82eaa: the action key changed with Star to Unstar, so focus dropped to the page; the bar clipped Archive at the 240 px list minimum (now fits, measured); e2e matched substrings and passed with hidden words. Not re-reviewed.
+- e2e/qol.spec.mjs has 16 tests; the new one checks visible words, exact names and focus staying on Unstar.
+- Checks at ce82eaa: root npm test 197 pass 0 fail; web unit 182 pass 0 fail; tsc clean; build OK; e2e all specs 88 passed. 0 page errors, no horizontal overflow at 768.
+- Shared files: none. Scratch %TEMP%/canopy-night/qol-s4 deleted; 8793 stopped by PID. Note for the next session: the scratch server needs AGENT_WATCH_DATA pointed at qol-data/events, not qol-data, or it starts with no chats.
+- Next session: bug fixes only. Composer icon buttons (save prompt bookmark, send) and the find bar arrows have no words; check them at 1712 on a Canopy-run chat.
+
+READY ce82eaa Header Files and Share show their words, chat title wraps instead of cutting, bulk bar actions labeled, review fixes
+
+### Fresh session 5, 11:40: composer and find bar icon controls, QoL surfaces after the lead's 11:14 layout (freeze on)
+1. Merged canopy-night 8cff743 (lighter dark theme, center min 640, panel sheet under 1800 px, right-click menu) as 95fbdc4, no conflicts.
+2. Screenshot at 1712 x 1000 dark on a chat: composer icon buttons (save prompt bookmark, send, stop), find bar arrows and close, header Files and Share, bulk bar in the new list width; read each.
+3. Give icon-only composer and find controls a visible word or a clear tooltip and accessible name; 32 px targets; fix anything the new layout broke in QoL surfaces.
+4. Codex and Grok on the diff; fix confirmed findings.
+5. Full checks, e2e qol, commit, push, READY line.

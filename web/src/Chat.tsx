@@ -1,5 +1,6 @@
 import { workingAgents } from './FlowPanel';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { memo, startTransition, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { ArrowDown, Bot, ChevronRight, FileDiff, FileText, Leaf, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
@@ -391,7 +392,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
-      <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
+      <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-[border-color] focus-within:border-border-strong">
         {slash.menu}{mentions.menu}
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. Type / for saved prompts, @ for files" {...slash.aria}
           onKeyDown={(e) => {
@@ -442,23 +443,23 @@ function Header({ title, working, host, elapsed, lastActive, loading, tokens, co
     catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
-  return <header className="shrink-0 px-6 pb-3 pt-5">
+  return <header className="aw-chat-head shrink-0 px-6 pb-3 pt-5">
     <div className="flex items-center gap-2">
       {editing ? <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
         <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
-      </form> : <h1 className="min-w-0 flex-1 truncate text-[17px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
+      </form> : <h1 title={savedTitle} className="min-w-0 flex-1 line-clamp-2 break-words text-[17px] leading-[24px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
       {(liveId || chatKey) && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
       {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
       {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
-      {!editing && onFiles && <IconButton icon={FileDiff} label="Files changed" onClick={onFiles} />}
+      {!editing && onFiles && <Button variant="ghost" icon={FileDiff} aria-label="Files changed" title="Files changed" onClick={onFiles}><span className="aw-hdr-label">Files</span></Button>}
       {/* Kept mounted while loading or renaming so palette export commands always have a listener. */}
       <ExportMenu data={exportData} hidden={editing} waiting={loading} />
       {!editing && extra}
       {onToggleCanopy && <Button variant="ghost" icon={Network} className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
         title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy}>Canopy</Button>}
     </div>
-    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
+    <div className="aw-facts mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: hostColor(host) }} />{host}</span>
       {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
       <span>{working ? `${working} ${working === 1 ? 'agent' : 'agents'} working` : 'Nothing running'}</span>
@@ -504,6 +505,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   }, [rows]);
   const turnStarts = blocks.flatMap((row, index) => row.kind === 'continuation' || (row.kind === 'message' && row.mine) ? [index] : []);
   const firstVisible = turnStarts.length > visibleCount ? turnStarts[turnStarts.length - visibleCount] : 0;
+  // Find searches again when more turns mount, not only when rows change (opening find renders every turn in a transition).
+  const findVersion = useMemo(() => [rows, firstVisible], [rows, firstVisible]);
   const visibleBlocks = blocks.slice(firstVisible);
   const enteringMessages = new Set(rows.filter(row => row.kind === 'message').slice(-6).map(row => row.key));
   const scroller = useRef<HTMLDivElement>(null);
@@ -598,7 +601,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       if (['session.jumpLatest', 'jumpLatest', 'jumpToLatest'].includes(d?.id ?? d?.action ?? '')) jump();
       // Find needs every turn on the page, so it shows the whole conversation while open.
       if (d?.id === 'chat.files') setFilesOpen(true);
-      if (d?.id === 'session.find') { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); setFindOpen(true); }
+      // A custom event gets React's default priority, which renders after the next keydown; flushSync mounts the bar and
+      // focuses it now so the first letter typed lands in the box. The full chat renders after, in a transition.
+      if (d?.id === 'session.find') { pinned.current = false; flushSync(() => setFindOpen(true)); startTransition(() => setVisibleCount(Number.MAX_SAFE_INTEGER)); }
       if (d?.id === 'session.prevTurn' || d?.id === 'session.nextTurn') {
         pinned.current = false;
         const dir = d.id === 'session.nextTurn' ? 1 : -1;
@@ -637,7 +642,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     </div>
     <div className="relative isolate min-h-0 flex-1">
       {findOpen && liveId && handle.hasEarlier && !handle.loadingEarlier && <LoadAll load={handle.loadEarlier} />}
-      {findOpen && <FindBar scroller={scroller} version={rows} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
+      {findOpen && <FindBar scroller={scroller} version={findVersion} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
       <LeafDrift busy={!!busy} active={active} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
       <div className="mx-auto max-w-[760px] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">

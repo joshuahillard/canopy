@@ -38,6 +38,13 @@ test.beforeAll(async () => {
     { ...old, event: 'Stop', ts: '2026-01-05T10:00:06.000Z', last_assistant_message: 'The quarterly archive holds three boxes of receipts.' },
     { ...old, session_id: 'qol-old2', event: 'UserPromptSubmit', ts: '2026-01-05T11:00:00.000Z', prompt: 'Count the spare office keys' },
     { ...old, session_id: 'qol-old2', event: 'Stop', ts: '2026-01-05T11:00:04.000Z', last_assistant_message: 'There are four spare keys.' },
+    // 70 turns, more than the 60 a chat shows at first; only the first turn says zebra.
+    ...Array.from({ length: 70 }, (_, i) => {
+      const ts = (s) => new Date(Date.UTC(2026, 0, 5, 12, i, s)).toISOString();
+      const long = { ...old, session_id: 'qol-long' };
+      return [{ ...long, event: 'UserPromptSubmit', ts: ts(0), prompt: i === 0 ? 'Feed the zebra' : `Step ${i}` },
+        { ...long, event: 'Stop', ts: ts(1), last_assistant_message: `Done ${i}` }];
+    }).flat(),
   ].map((e) => `${JSON.stringify(e)}\n`).join(''));
   server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -163,6 +170,7 @@ test('slash inserts a saved prompt in the New chat box', async ({ page }) => {
   await expect(menu).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(box).toHaveValue(/^Review the changes/);
+  await expect(page.getByRole('button', { name: 'Save prompt', exact: true })).toBeVisible();
 });
 
 test('? opens the shortcut sheet and j opens a chat', async ({ page }) => {
@@ -170,8 +178,14 @@ test('? opens the shortcut sheet and j opens a chat', async ({ page }) => {
   await expect(page.locator('[data-chat]').first()).toBeVisible();
   await page.keyboard.press('Shift+?');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  // The sheet and the palette are wider than the shared 560 px dialog so labels fit on one line.
+  expect((await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).boundingBox()).width).toBeGreaterThan(760);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+  await page.keyboard.press('Control+k');
+  expect((await page.getByRole('dialog', { name: 'Command palette' }).boundingBox()).width).toBeGreaterThan(700);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
   await page.keyboard.press('j');
   await expect(page).toHaveURL(/chat=/);
 });
@@ -185,15 +199,54 @@ test('files changed lists the edit as a diff', async ({ page }) => {
   await expect(dialog.locator('.aw-diff-add')).toContainText('three');
 });
 
+test('header Files and Share and every bulk action show a word, not just an icon', async ({ page }) => {
+  await openChat(page, A);
+  await expect(page.getByRole('button', { name: 'Files changed' }).locator('.aw-hdr-label')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toHaveText('Share');
+  await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toBeVisible();
+  await page.locator(`[data-chat="${A}"]`).click({ modifiers: ['Control'] });
+  await page.locator(`[data-chat="${B}"]`).click({ modifiers: ['Control'] });
+  const bar = page.getByRole('toolbar', { name: '2 chats selected' });
+  for (const word of ['Star', 'Pin', 'Tag', 'Mark read', 'Archive']) await expect(bar.getByRole('button', { name: word, exact: true })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Clear selection', exact: true })).toHaveText('Clear');
+  // Star turns into Unstar on the same button, so keyboard focus stays on it.
+  await bar.getByRole('button', { name: 'Star', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(bar.getByRole('button', { name: 'Unstar', exact: true })).toBeFocused();
+});
+
 test('Ctrl+F finds words across the chat', async ({ page }) => {
   await openChat(page, A);
   await page.locator('main').click({ position: { x: 40, y: 200 } });
+  // Type at once: letters typed right after Ctrl+F must land in the box, not the page or the composer.
   await page.keyboard.press('Control+f');
-  await expect(page.getByRole('search', { name: 'Find in this chat' }).getByRole('textbox')).toBeFocused();
   await page.keyboard.type('release');
-  await expect(page.getByRole('search', { name: 'Find in this chat' }).getByRole('status')).toHaveText(/^1 of \d+$/);
+  const find = page.getByRole('search', { name: 'Find in this chat' });
+  await expect(find.getByRole('textbox')).toHaveValue('release');
+  await expect(find.getByRole('textbox')).toBeFocused();
+  await expect(find.getByRole('status')).toHaveText(/^1 of \d+$/);
+  await expect(find.getByRole('button', { name: 'Next match (Enter)' })).toBeVisible();
+  // Reopened, the palette starts empty even when typed into at once.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('alpha');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('beta');
+  await expect(page.getByRole('combobox', { name: 'Command palette' }).or(page.getByRole('textbox', { name: 'Command palette' }))).toHaveValue('beta');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+f');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('search', { name: 'Find in this chat' })).toHaveCount(0);
+});
+
+test('find right after Ctrl+F also searches the turns a long chat shows only once find opens', async ({ page }) => {
+  await openChat(page, `${HOST}:qol-long`);
+  await expect(page.getByText('Done 69', { exact: true })).toBeVisible();
+  await page.locator('main').click({ position: { x: 40, y: 200 } });
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('zebra');
+  await expect(page.getByRole('search', { name: 'Find in this chat' }).getByRole('status')).toHaveText('1 of 1');
 });
 
 test('copy summary for a teammate puts the ask and the latest reply on the clipboard', async ({ page, context }) => {
@@ -246,4 +299,70 @@ test('palette hits, files dialog and shortcut sheet pass axe (WCAG 2.1 AA)', asy
   await page.getByRole('button', { name: 'Files changed' }).click();
   await expect(page.getByRole('dialog', { name: 'Files changed' }).locator('.aw-diff')).toBeVisible();
   await check('[role=dialog]');
+});
+
+// The tests below post live events, so they run last and leave the earlier tests' chat order alone.
+test('an older chat picked while live events arrive, or while a missed link answers, still opens', async ({ page }) => {
+  await page.route(/\/api\/events\?.*session_id=qol-gone/, async (route) => { await wait(800); await route.continue(); });
+  await page.route(/\/api\/events\?.*session_id=qol-old(?!2)/, async (route) => { await wait(1800); await route.continue(); });
+  // A missed ?chat= link answers first; the older chat picked after it still opens.
+  await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:qol-gone`)}`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  await page.evaluate((k) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: k })), OLD);
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD)));
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
+  await expect(page.getByText('Chat not found.')).toHaveCount(0);
+  // From an open chat, live events during the lookup do not cancel the pick.
+  await openChat(page, A);
+  await page.evaluate((k) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: k })), OLD);
+  await wait(300);
+  await hook('Notification', { session_id: 'qol-b', cwd: 'C:/work/other', message: 'still here' });
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD)));
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
+  // Picked, left for another chat, picked again before the first lookup answers: the second pick opens it.
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  const pickOld = () => page.evaluate((k) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: k })), OLD);
+  await pickOld();
+  await page.locator(`[data-chat="${A}"]`).click();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(A)));
+  await pickOld();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD)));
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
+});
+
+test('an older chat the server cannot read offers Try again; deleted chats never show as message hits', async ({ page }) => {
+  let fail = true;
+  await page.route(/\/api\/events\?.*session_id=qol-old2/, (route) => (fail ? route.fulfill({ status: 500, body: 'down' }) : route.continue()));
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  await page.evaluate((k) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: k })), OLD2);
+  await expect(page.getByText('Could not load this chat from the server.')).toBeVisible();
+  await expect(page.getByText('Chat not found.')).toHaveCount(0);
+  fail = false;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD2)));
+  await expect(page.getByText('There are four spare keys.').first()).toBeVisible();
+
+  await page.evaluate((k) => { localStorage.setItem('canopy.deleted', JSON.stringify([k])); }, OLD);
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator(`[data-chat="${A}"]`)).toBeVisible();
+  const searched = page.waitForResponse(/\/api\/search\?/);
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('quarterly archive');
+  await searched;
+  await wait(500);
+  await expect(page.locator('[id^=palette-opt-]').filter({ hasText: 'three boxes' })).toHaveCount(0);
+});
+
+test('an older chat that resumes keeps its earlier history', async ({ page }) => {
+  await page.goto(`${base}/?chat=${encodeURIComponent(OLD)}`);
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
+  // The live state holds only the new event; the header must keep the chat's January start (ran 0s when it collapses).
+  const ran = async () => (await page.locator('.aw-facts').innerText()).match(/ran (\S+)/)?.[1];
+  await hook('UserPromptSubmit', { session_id: 'qol-old', cwd: 'C:/work/archive', prompt: 'Add a fourth box of invoices' });
+  await expect(page.getByText('Add a fourth box of invoices').first()).toBeVisible();
+  await expect.poll(ran).toMatch(/^\d+[hd]$/);
+  await wait(1500);
+  expect(await ran()).toMatch(/^\d+[hd]$/);
 });

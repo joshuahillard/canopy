@@ -49,3 +49,22 @@ export function pickRow<T extends { ts?: string; text: string }>(rows: T[], targ
   const matching = rows.filter((row) => terms.every((t) => row.text.toLowerCase().includes(t)));
   return matching.reduce<T | undefined>((best, row) => (!best || distance(row) < distance(best) ? row : best), undefined);
 }
+
+/** The words around the first search term that the title does not show, so a palette row can say why it matched. */
+export function matchSnippet(title: string, body: string, terms: string[]): { text: string; match: [number, number] } | null {
+  const flat = body.replace(/\s+/g, ' ').trim();
+  // A case-blind regex keeps offsets on the original text, which toLowerCase can lengthen.
+  const re = (t: string) => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+  const term = terms.find((t) => !re(t).test(title) && re(t).test(flat));
+  if (!term) return null;
+  const m = re(term).exec(flat)!;
+  const at = m.index, len = m[0].length;
+  // Start up to 40 characters back, at a word if one starts there, so the mark stays inside two lines.
+  let from = Math.max(0, at - 40);
+  const space = flat.indexOf(' ', from);
+  if (from > 0 && space >= 0 && space < at) from = space + 1;
+  const to = Math.min(flat.length, at + len + 90);
+  const lead = from > 0 ? '…' : '';
+  const start = lead.length + at - from;
+  return { text: `${lead}${flat.slice(from, to)}${to < flat.length ? '…' : ''}`, match: [start, start + len] };
+}

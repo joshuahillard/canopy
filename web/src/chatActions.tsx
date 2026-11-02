@@ -27,13 +27,13 @@ export function ChatActions({ text, onQuote, onRetry, onOpenTree, link }: {
     ...(link ? [{ label: copied === 'link' ? 'Link copied' : 'Copy link to this reply', icon: copied === 'link' ? Check : Link, run: () => void copy('link') }] : []),
     ...(onQuote ? [{ label: 'Quote in reply', icon: Quote, run: () => onQuote(text) }] : []),
     ...(onRetry ? [{ label: 'Retry', icon: RotateCcw, run: onRetry }] : []),
-    ...(onOpenTree ? [{ label: 'Show in tree', icon: Network, run: onOpenTree }] : []),
+    ...(onOpenTree ? [{ label: 'Show agents', icon: Network, run: onOpenTree }] : []),
   ];
   return <div className="mt-1.5 -ml-1.5">
     <div role="group" aria-label="Reply actions" data-reduced-motion={reduced || undefined} className="canopy-reply-actions [@media(hover:none)]:opacity-100 flex items-center gap-1 text-text-2">
       {actions.map(({ label, icon: Icon, run }, i) => <button key={i} type="button" title={label} aria-label={label} onClick={run}
-        className="inline-flex h-[28px] w-[28px] shrink-0 items-center justify-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
-        <Icon size={14} aria-hidden />
+        className="inline-flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
+        <Icon size={16} aria-hidden />
       </button>)}
     </div>
     <span role="status" className="sr-only">{copied ? 'Copied' : ''}</span>

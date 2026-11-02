@@ -8,7 +8,7 @@ import { sessionTitle } from './sessions';
 import { formatKeys } from './shortcuts';
 import { statusColor, type Status } from './StatusBadge';
 import { useVaultSearch, type VaultHit } from './vault/palette'; // board lane
-import { requestJump, searchTranscripts, type SearchChat, type SearchHit } from './qol/search';
+import { matchSnippet, requestJump, searchTranscripts, type SearchChat, type SearchHit } from './qol/search';
 import { shortAge } from './canopy/live';
 import { qolCommands } from './qol/commands';
 
@@ -16,6 +16,12 @@ interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit; hit?: { chat
 
 const rowKey = (r: Row) => (r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}` : r.note ? `note/${r.note.group ?? ''}/${r.note.path}/${r.note.title}` : `${r.item!.sessionKey}/${r.item!.subagentId ?? ''}`);
 const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? (r.note.group ?? 'Notes') : 'Chats');
+
+function ItemSub({ it, terms }: { it: Item; terms: string[] }) {
+  const m = matchSnippet(it.title, it.body, terms);
+  if (!m) return <div className="truncate text-[12px] text-text-2">{it.sub}</div>;
+  return <div className="line-clamp-2 break-words text-[12.5px] leading-[1.45] text-text-2">{m.text.slice(0, m.match[0])}<mark className="aw-search-mark">{m.text.slice(...m.match)}</mark>{m.text.slice(m.match[1])}</div>;
+}
 
 function Snippet({ hit }: { hit: SearchHit }) {
   const [a, b] = hit.match;
@@ -27,6 +33,8 @@ interface Item {
   subagentId?: string;
   title: string;
   sub: string;
+  /** Longer text the row matches on but does not show: the chat's first prompt or the agent's task. */
+  body: string;
   hay: string;
   status?: Status;
 }
@@ -42,6 +50,7 @@ function buildItems(sessions: Record<string, Session>): Item[] {
       sessionKey: s.key,
       title,
       sub: `${folder}  ${s.host}`,
+      body: s.ask ?? '',
       hay: [title, folder, s.project, s.host, s.ask, s.model, s.cwd].filter(Boolean).join(' ').toLowerCase(),
       status: s.status as Status,
     });
@@ -52,7 +61,8 @@ function buildItems(sessions: Record<string, Session>): Item[] {
         subagentId: a.agent_id,
         title: reason,
         sub: `${a.agent_type ?? 'Agent'} in ${title}`,
-        hay: [folder, s.host, a.reason, a.description, a.agent_type, s.ask].filter(Boolean).join(' ').toLowerCase(),
+        body: a.description ?? '',
+        hay: [folder, s.host, a.reason, a.description, a.agent_type].filter(Boolean).join(' ').toLowerCase(),
       });
     }
   }
@@ -67,12 +77,15 @@ export function Palette({
   onPick,
   onClose,
   commands,
+  deleted,
 }: {
   open: boolean;
   sessions: Record<string, Session>;
   onPick: (sessionKey: string, subagentId?: string) => void;
   onClose: () => void;
   commands: PaletteCommand[];
+  /** Chats deleted in the sidebar; their saved messages stay on the server but never show as hits. */
+  deleted: ReadonlySet<string>;
 }) {
   const [q, setQ] = useState('');
   const [idx, setIdx] = useState(0);
@@ -80,12 +93,10 @@ export function Palette({
   const listRef = useRef<HTMLUListElement>(null);
   const reduce = useReducedMotion();
 
+  // Clear on close, not on open: letters typed right after Ctrl+K would otherwise join the last query before it clears.
   useEffect(() => {
-    if (open) {
-      setQ('');
-      setIdx(0);
-      input.current?.focus();
-    }
+    if (open) input.current?.focus();
+    else { setQ(''); setIdx(0); }
   }, [open]);
 
   const all = useMemo(() => buildItems(sessions), [sessions]);
@@ -122,9 +133,9 @@ export function Palette({
     // Two copies of one reply can share a preview; show each preview once per chat.
     // When the words name a command, the command is the answer; keep message hits to a few below it.
     const commandHit = shown.some((r) => r.cmd);
-    const hits: Row[] = found.chats.flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, commandHit ? 4 : 14);
+    const hits: Row[] = found.chats.filter((c) => !deleted.has(c.key)).flatMap((chat) => chat.hits.filter((h, i, all) => all.findIndex((x) => x.snippet === h.snippet) === i).slice(0, 2).map((hit) => ({ hit: { chat, hit } }))).slice(0, commandHit ? 4 : 14);
     return [...shown.slice(0, 50 - hits.length - noteRows.length), ...hits, ...noteRows];
-  }, [found, shown, noteRows, q]);
+  }, [found, shown, noteRows, q, deleted]);
 
   // When late results (message hits, vault rows) arrive for the same query, the highlight stays on its row.
   const picked = useRef<string | null>(null);
@@ -175,8 +186,9 @@ export function Palette({
     }
   };
 
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
   return (
-    <GlassOverlay open={open} onClose={onClose} label="Command palette">
+    <GlassOverlay open={open} onClose={onClose} label="Command palette" className="aw-palette">
       <div className="flex items-center gap-2.5 border-b border-border px-4 py-3.5">
         <Search size={16} className="shrink-0 text-text-3" aria-hidden />
         <input
@@ -195,7 +207,7 @@ export function Palette({
           className="w-full bg-transparent text-[15px] text-text outline-none focus-visible:underline focus-visible:decoration-[var(--focus-ring)] focus-visible:underline-offset-4 placeholder:text-text-3"
         />
       </div>
-      <ul ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto p-1">
+      <ul ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[60vh] overflow-y-auto p-1">
         {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">{searching ? 'Searching messages…' : 'Nothing matches this search.'}</li>}
         {rows.map((r, i) => {
           const it = r.item;
@@ -223,7 +235,7 @@ export function Palette({
                     <TextSearch size={14} className="mt-[3px] shrink-0 text-text-3" aria-hidden />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 text-[13px] text-text-2">
-                        <span className="min-w-0 truncate text-text">{r.hit.chat.title}</span>
+                        <span className="min-w-0 line-clamp-2 break-words text-text">{r.hit.chat.title}</span>
                         <span className="ml-auto shrink-0 text-[12px] tabular-nums text-text-2">{r.hit.hit.kind === 'you' ? 'You' : r.hit.hit.kind === 'agent' ? (r.hit.hit.agent_type ?? 'Agent') : 'Reply'} · {shortAge(Math.max(0, Date.now() - Date.parse(r.hit.hit.ts)))} ago</span>
                       </div>
                       <div className="line-clamp-2 break-words text-[12.5px] leading-[1.45] text-text-2"><Snippet hit={r.hit.hit} /></div>
@@ -247,16 +259,16 @@ export function Palette({
                   <div className="flex items-center gap-2.5">
                     {it!.subagentId ? <Bot size={14} className="shrink-0 text-text-3" aria-hidden /> : <MessageSquare size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-[14px] text-text">
+                      <div className="flex items-start gap-2 text-[14px] text-text">
                         {it!.status && (
                           <>
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: statusColor(it!.status) }} aria-hidden />
+                            <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: statusColor(it!.status) }} aria-hidden />
                             <span className="sr-only">{it!.status}:</span>
                           </>
                         )}
-                        <span className="truncate">{it!.title}</span>
+                        <span className="min-w-0 line-clamp-2 break-words">{it!.title}</span>
                       </div>
-                      <div className="truncate text-[12px] text-text-2">{it!.sub}</div>
+                      <ItemSub it={it!} terms={terms} />
                     </div>
                   </div>
                 )}
