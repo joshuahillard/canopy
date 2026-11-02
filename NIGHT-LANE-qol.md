@@ -120,3 +120,4 @@ READY a5f70c3 Grok fixes for slices 19 and 20
 - 02:59 integration check: merged canopy-night b9ad4c3 (lead merged qol up to the Grok fixes), no conflicts. npm test 174 pass, web 56 pass, all e2e specs 36 passed, axe clean on the 12 QoL surfaces.
 - 03:31 integration check: merged canopy-night 1ca6b64, no conflicts. npm test 179 pass, web 57 pass, all e2e 38 of 39 in one full run; the one failure (dashboard.spec 'chart chunk that fails to load') passed 12 of 12 twice when the dashboard spec ran alone, so it is order or load dependent in the dash lane's spec, not a QoL regression. axe clean on the 12 QoL surfaces.
 - 04:04 integration check: merged canopy-night b119fa7, no conflicts. npm test 179 pass, web 57 pass, all e2e specs 44 passed, axe clean on the 12 QoL surfaces.
+- 04:36 integration check: merged canopy-night b879265, no conflicts. npm test 181 pass, web 57 pass, all e2e specs 47 passed, axe clean on the 12 QoL surfaces.
