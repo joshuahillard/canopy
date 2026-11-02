@@ -49,3 +49,31 @@ test('jump picks the matching message nearest the hit time and never an unrelate
   assert.equal(pickRow(rows, { sessionKey: 's', ts: '2026-11-02T02:58:00Z', q: 'obsidian link' })?.key, '2');
   assert.equal(pickRow(rows, { sessionKey: 's', ts: '2026-11-02T02:58:00Z', q: 'missing' }), undefined);
 });
+
+test('export: markdown keeps turns and tools in order, summary names ask, latest reply, agents and files', async () => {
+  const { chatMarkdown, chatSummary, filesChanged, fileName } = await import('./qol/exportChat.ts');
+  const rows = [
+    { kind: 'message', key: '1', text: 'Fix the login bug', mine: true },
+    { kind: 'tools', key: '2', steps: [
+      { name: 'Bash', input: { command: 'npm test' }, output: 'ok' },
+      { name: 'Edit', input: { file_path: 'C:/repo/src/login.ts' }, output: '' },
+      { name: 'Edit', input: { file_path: 'C:/repo/src/login.ts' }, output: '' },
+      { name: 'Write', input: { file_path: 'C:/repo/src/broken.ts' }, output: 'x', isError: true },
+    ] },
+    { kind: 'dispatch', key: '3', agentType: 'codex', task: 'Review login', reason: 'second opinion' },
+    { kind: 'message', key: '4', text: 'Fixed it. Tests pass.', mine: false },
+  ];
+  const meta = { title: 'Login fix', host: 'MAIN-PC', cwd: 'C:/repo', branch: 'main', tokens: 12000, cost: 0.5, estimated: true };
+  const md = chatMarkdown(meta, rows);
+  assert.match(md, /^# Login fix\n/);
+  assert.ok(md.indexOf('## You') < md.indexOf('- Ran `npm test`') && md.indexOf('- Sent codex: Review login (second opinion)') < md.indexOf('## Assistant'));
+  assert.match(md, /Edited `C:\/repo\/src\/login\.ts`/);
+  assert.match(md, /Usage: 12k tokens, about \$0\.50/);
+  assert.deepEqual(filesChanged(rows), ['C:/repo/src/login.ts']);
+  const sum = chatSummary(meta, rows);
+  assert.match(sum, /Asked: Fix the login bug/);
+  assert.match(sum, /Latest: Fixed it\. Tests pass\./);
+  assert.match(sum, /Agents: 1 \(codex\)/);
+  assert.match(sum, /Files changed: `login\.ts`/);
+  assert.equal(fileName('Fix: the Login bug!', new Date('2026-11-02T05:00:00Z')), '2026-11-02-fix-the-login-bug.md');
+});

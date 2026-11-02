@@ -20,6 +20,8 @@ import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { useMessageJump } from './qol/useJump';
 import { setMark, useChatMarks } from './qol/chatMarks';
 import { MarkBadges } from './qol/MarkUI';
+import { ExportMenu } from './qol/ExportMenu';
+import type { ExportMeta, ExportRow } from './qol/exportChat';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -390,8 +392,9 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
-function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated }: {
+function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated, exportData }: {
   title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; onOpenTree?: () => void; onUpdated: () => void;
+  exportData: () => { meta: ExportMeta; rows: ExportRow[] };
 }) {
   const mark = useChatMarks()[chatKey ?? ''] ?? {};
   const [editing, setEditing] = useState(false);
@@ -419,6 +422,7 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
       {(liveId || chatKey) && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
       {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
       {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
+      {!editing && !loading && <ExportMenu data={exportData} />}
       {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
@@ -547,7 +551,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh} />
+    <Header title={title} host={info?.host ?? session?.host ?? 'MAIN-PC'} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh}
+      exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? 'MAIN-PC', cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
+        started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>

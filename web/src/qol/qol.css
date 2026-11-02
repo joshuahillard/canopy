@@ -19,3 +19,4 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 /* Tailwind does not emit bg-[var(--bg)], so the chat list drawer at tablet width was see-through. */
 .aw-list-drawer { background-color: var(--bg); }
 .aw-time { height: 30px; padding: 0 8px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--raised); color: var(--text); font-variant-numeric: tabular-nums; color-scheme: dark; }
+.aw-toast { position: absolute; right: 0; top: 40px; z-index: 31; white-space: nowrap; padding: 6px 10px; border-radius: var(--radius-s); background: var(--raised); border: 1px solid var(--border); box-shadow: var(--overlay-shadow); font-size: 12.5px; color: var(--text); animation: aw-enter 150ms ease-out 1; }
