@@ -11,9 +11,10 @@ const USAGE = Buffer.from('"usage"');
 // The raw JSONL line holds the newline as the two characters backslash and n, so the cheap check runs on the raw bytes.
 const CODEX_HEADER = Buffer.from("\\nprovider: ");
 const CODEX_MODEL = /^workdir: [^\n]*\nmodel: ([\w.\-]+)\nprovider: /m;
-// The cursor wrapper runs cursor-agent's agent.ps1 with --model "<id>" in a Bash call.
+// The cursor wrapper runs cursor-agent's agent.ps1 with --model "<id>" in a Bash call. Only a line that starts the call
+// (after optional VAR= assignments) counts, so an echo or a comment that quotes one is ignored.
 const CURSOR_CALL = Buffer.from("cursor-agent");
-const CURSOR_MODEL = /cursor-agent[\\/]agent\.ps1[^\n]*?--model[ =]"?([\w.\-]+)/;
+const CURSOR_MODEL = /^(?:[A-Za-z_]\w*=\S*\s+)*(?:powershell|pwsh)(?:\.exe)?\s[^\n]*?-File\s+"?[^"\s]*cursor-agent[\\/]agent\.ps1"?\s[^\n]*?--model[ =]"?([\w.\-]+)/m;
 const AGENT_ID = /^[A-Za-z0-9_-]+$/;
 // Engine wrappers dispatch to Codex or Cursor; their transcript holds the wrapper's Claude usage, not the engine's.
 const WRAPPERS = new Set(["codex", "cursor", "grok"]);

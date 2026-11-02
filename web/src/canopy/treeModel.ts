@@ -79,7 +79,8 @@ export function workerModel(worker: Session | Subagent): { id: string | null; la
   const type = 'agent_type' in worker ? worker.agent_type : null;
   const wrapper = type ? WRAPPERS[type] : undefined;
   const named = 'prompt' in worker ? worker.prompt?.match(/^Model:\s*([\w.\-\[\]]+)/m)?.[1]?.replace(/\.+$/, '') : undefined;
-  const id = wrapper ? named ?? ('engine_model' in worker ? worker.engine_model : undefined) ?? null : worker.model;
+  // What the engine reported running beats the prompt's Model line, which can quote another model.
+  const id = wrapper ? ('engine_model' in worker ? worker.engine_model : undefined) ?? named ?? null : worker.model;
   const label = id ? modelInfo(id)?.label ?? prettyModel(id) : wrapper ? WRAPPER_LABEL[wrapper] : 'Model unknown';
   let engine: TreeEngine = wrapper ?? engineOf(id);
   if (/grok/i.test(id ?? '')) engine = 'grok';

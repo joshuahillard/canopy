@@ -128,7 +128,8 @@ test("a cursor wrapper takes the model from its own first cursor-agent call", ()
   const call = (command) => Buffer.from(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command } }] } }));
   addLine(t, Buffer.from(JSON.stringify({ type: "user", message: { content: 'Run -File "$LOCALAPPDATA/cursor-agent/agent.ps1" --model "grok-4.7-xhigh"' } })));
   addLine(t, call('powershell -File "$LOCALAPPDATA/cursor-agent/agent.ps1" -p --model "<model id>"'));
-  assert.equal(t.cursorModel, null, "prompts and the placeholder never count");
+  addLine(t, call(`echo 'MSYSTEM= powershell -File "$LOCALAPPDATA/cursor-agent/agent.ps1" --model "grok-4.7-xhigh"'\n# powershell -File cursor-agent/agent.ps1 --model "grok-4.7-high"`));
+  assert.equal(t.cursorModel, null, "prompts, the placeholder, echoes and comments never count");
   addLine(t, call('task="$(cat x)"\nMSYSTEM= SHELL= powershell -File "$LOCALAPPDATA/cursor-agent/agent.ps1" -p --trust --model "composer-2.5-fast" --output-format text "$task"'));
   addLine(t, call('powershell -File "$LOCALAPPDATA/cursor-agent/agent.ps1" --model "grok-4.7-high"'));
   assert.equal(t.cursorModel, "composer-2.5-fast", "a retry with another model cannot relabel the worker");
