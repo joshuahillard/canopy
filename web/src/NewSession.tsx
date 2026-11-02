@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Folder, GitBranch, Leaf, Send, Shield } from 'lucide-react';
+import { ArrowUp, Folder, GitBranch, Leaf, Monitor, Shield } from 'lucide-react';
 import { Button, Menu, Segmented } from './ui';
 import type { MenuEntry } from './ui';
 import { MODELS, PERMISSION_MODES } from './models';
@@ -90,39 +90,45 @@ export function NewChatPage({ initialCwd, initialHost = 'MAIN-PC', onStarted, on
     finally { starting.current = false; setBusy(false); }
   };
 
-  return <section aria-label="New chat" className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-surface px-4 py-8 sm:px-8">
-    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/4 -z-10 flex items-center justify-around overflow-hidden text-done opacity-[0.06]">
-      {[40, 64, 48, 72, 44, 56].map((size, i) => <Leaf key={i} size={size} strokeWidth={1} style={{ transform: `rotate(${i % 2 ? 35 : -25}deg)` }} />)}
+  const hostLabel = host === 'STREAM-PC' ? 'Stream-PC' : 'Main-PC';
+  return <section aria-label="New chat" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } }}
+    className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-surface px-4 sm:px-8">
+    <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 flex h-40 items-center justify-around overflow-hidden text-done opacity-[0.06]">
+      {[28, 40, 32, 44, 30, 36, 26].map((size, i) => <Leaf key={i} size={size} strokeWidth={1} style={{ transform: `rotate(${i % 2 ? 35 : -25}deg)` }} />)}
     </div>
-    <div className="m-auto w-full max-w-[720px] py-8">
-      <h1 className="mb-8 text-center text-[clamp(24px,4vw,32px)] font-medium tracking-[-0.02em] text-text">What would you like to do?</h1>
-      <form onSubmit={e => { e.preventDefault(); void start(); }} className="rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-4 shadow-[var(--overlay-shadow)] backdrop-blur-xl">
-        <div className="flex flex-wrap items-center gap-2">
-          <label className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-text-2">
-            <Folder size={14} aria-hidden className="shrink-0" />
-            <input aria-label="Folder" list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder="Type a path or choose a recent project" autoComplete="off" spellCheck={false} className="min-w-0 flex-1 bg-transparent py-1.5 text-[13px] text-text placeholder:text-text-2" />
+    <div className="mx-auto w-full max-w-[880px] pb-16 pt-[34vh]">
+      <h1 className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel}?</h1>
+      <form onSubmit={e => { e.preventDefault(); void start(); }} className="rounded-[12px] border border-border bg-raised px-3 pb-2.5 pt-2 transition-colors focus-within:border-[var(--accent-text)]">
+        <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
+          <label className="flex min-w-0 max-w-[60%] items-center gap-1.5 rounded-[var(--radius-s)] px-1 py-1 hover:bg-hover">
+            <Folder size={13} aria-hidden className="shrink-0" />
+            <input aria-label="Folder" list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder="Choose a folder" autoComplete="off" spellCheck={false}
+              size={Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 bg-transparent text-[12px] text-text-2 placeholder:text-text-3 focus:text-text" />
             <datalist id={projectsId}>{cwds.map(path => <option key={path} value={path}>{base(path)}</option>)}</datalist>
           </label>
-          <span title={branch ? `Last observed branch: ${branch}` : "Uses the folder's current branch."} className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-[var(--radius-s)] border border-border px-2.5 text-[13px] text-text-2">
-            <GitBranch size={14} aria-hidden className="shrink-0" /><span className="truncate">{branch || 'Current branch'}</span>
+          <span title={branch ? `Last observed branch: ${branch}` : "Uses the folder's current branch."} className="inline-flex min-w-0 items-center gap-1.5 px-1">
+            <GitBranch size={13} aria-hidden className="shrink-0" /><span className="truncate">{branch || 'current branch'}</span>
           </span>
         </div>
-        <textarea aria-label="First prompt" autoFocus rows={5} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Describe a task, ask a question, or explore an idea"
-          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) { e.preventDefault(); void start(); } }}
-          className="my-4 block min-h-32 w-full resize-y border-0 bg-transparent text-[15px] leading-[1.65] text-text placeholder:text-text-2" />
-        <fieldset disabled={busy} className="mb-3 flex flex-wrap items-center gap-2">
-          <legend className="mb-1 text-[12px] text-text-2">Run on</legend>
-          <Segmented value={host} options={HOSTS.map(h => ({ value: h, label: h }))} onChange={setHost} />
-        </fieldset>
-        {host === 'STREAM-PC' && <p className="mb-3 text-[13px] text-text-2">Start STREAM-PC chats on STREAM-PC. They appear here for viewing.</p>}
-        <div className="flex flex-wrap items-center gap-2">
+        <textarea aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask, build, or describe a task..."
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void start(); } }}
+          className="my-2 block max-h-64 min-h-12 w-full resize-none border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button type="button" disabled={busy} title="Run on" aria-label={`Run on ${hostLabel}. Switch machine`}
+            onClick={() => setHost(host === 'MAIN-PC' ? 'STREAM-PC' : 'MAIN-PC')}
+            className="flex min-h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border px-2.5 text-[13px] text-text hover:bg-hover">
+            <Monitor size={13} aria-hidden className="text-text-3" />{hostLabel}
+          </button>
           <SessionPickers model={model} mode={mode} disabled={busy} onModel={setModel} onMode={setMode} />
-          <Button type="submit" icon={Send} variant="primary" disabled={!canStart} className="ml-auto">{busy ? 'Starting' : 'Send'}</Button>
+          <button type="submit" disabled={!canStart} aria-label={busy ? 'Starting' : 'Send'} title="Send (Enter)"
+            className="ml-auto grid size-8 place-items-center rounded-[var(--radius-s)] bg-[var(--accent-fill)] text-white disabled:opacity-40">
+            <ArrowUp size={16} aria-hidden />
+          </button>
         </div>
-        {mode === 'bypassPermissions' && <p className="mt-3 text-[12px] text-amber">The agent can run any command and edit any file in this folder without asking.</p>}
-        {error && <p role="alert" className="mt-3 text-[13px] text-stale">{error}</p>}
       </form>
-      <div className="mt-3 flex justify-center"><Button onClick={onCancel} disabled={busy}>Cancel</Button></div>
+      {mode === 'bypassPermissions' && <p className="mt-2 px-1 text-[12px] text-amber">Full access: the agent can run any command and edit any file in this folder without asking.</p>}
+      {host === 'STREAM-PC' && <p className="mt-2 px-1 text-[12px] text-text-2">The chat runs on Stream-PC and shows here.</p>}
+      {error && <p role="alert" className="mt-2 px-1 text-[13px] text-stale">{error}</p>}
     </div>
   </section>;
 }
