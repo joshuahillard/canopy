@@ -286,3 +286,10 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - Pass list in NIGHT-SENTIMENT.md: 11 of 15 PASS (7 and 11 now pass). Not re-checked: 6, 13, 14, 15.
 - Not done: fresh install re-run from the README; Sentiment panel 6.
 - Next lead session: merge board B15 when READY; re-run the fresh install from the README in %TEMP%/canopy-night/fresh; check items 6, 13, 14, 15 one at a time with evidence; then Sentiment panel 6. Delete %TEMP%/canopy-night/lead9, lead10 and lead11 at the end of the night.
+
+### Lead session 12, 07:52: merge board B16, pass list items 6, 13, 14, 15 (freeze on)
+1. Merge board READY c87b35d (B16); B17 is in progress and stays out; dash and qol have only summaries. Full checks; restart 8790 (server/board.mjs changed).
+2. Item 6: every tree card shows name, model and tokens on the real 94-worker chat; screenshot at 1600, 1024, 768.
+3. Item 13: CLS 0 and 60 fps on the tree from a headless trace.
+4. Items 14 and 15: Library Nook look side by side, and the Settings model list per engine; fix small bugs only.
+5. Grok and Codex review any fix; commit, push, log in NIGHT-SENTIMENT.md. Fresh install re-run if time allows.
