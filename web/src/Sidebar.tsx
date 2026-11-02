@@ -552,7 +552,7 @@ export function Sidebar(p: {
     const showHost = filter === 'all';
     const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
     return (
-      <motion.div key={r.key} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative"
+      <motion.div key={r.key} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative mb-1"
           onContextMenu={(e) => {
           e.preventDefault();
           setMenuKey(r.key);
@@ -591,30 +591,31 @@ export function Sidebar(p: {
               e.preventDefault();
               bulk.click({ shiftKey: e.shiftKey, ctrlKey: !e.shiftKey, metaKey: false }, r.key, tileOrder());
             }}
-            className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[inset_0_0_0_1px_var(--border)]' : ''}`}
+            className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[var(--shadow-1)]' : ''}`}
           >
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
               <ModelLogo model={r.model} />
               <span className="truncate">{modelLabel(r.model)}</span>
-              <span className="ml-auto flex shrink-0 items-center gap-1 tabular-nums group-hover:invisible group-focus-within:invisible">
+              <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
                 {isWorkingRow ? (
                   <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
                     <CanopyMark size={12} blooming />
                     Working
-                    <span className="text-text-3">{ago(r.since, p.now)}</span>
                   </span>
                 ) : r.status === 'waiting' ? (
                   <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--waiting)' }}>
                     <Hand size={12} aria-hidden />
                     Waiting
-                    <span className="text-text-3">{ago(r.last, p.now)}</span>
                   </span>
-                ) : (
-                  ago(r.last, p.now)
-                )}
+                ) : r.status === 'stale' ? (
+                  <span className="flex items-center gap-1.5 text-[12px] text-text-3">
+                    <span className="aw-nav-machine-dot" style={{ background: statusColor(r.status) }} aria-hidden />
+                    Stale
+                  </span>
+                ) : null}
               </span>
             </span>
-            <span className={`line-clamp-2 text-[13.5px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread ? 'text-text' : 'text-text-2'}`}>
+            <span className={`line-clamp-2 break-words text-[14px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread ? 'text-text' : 'text-text-2'}`}>
               {bulk.has(r.key) && <span className="sr-only">Selected: </span>}
               {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{r.title}
             </span>
@@ -622,31 +623,16 @@ export function Sidebar(p: {
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
               {/* The branch wraps out of the one visible line when it does not fit, so no name is cut mid-word. */}
-              <span className="flex h-[1lh] min-w-0 flex-wrap items-center overflow-hidden" title={pathLabel}>
+              <span className="flex h-[1lh] min-w-0 flex-wrap items-center overflow-hidden" title={showHost ? `${pathLabel} on ${hostLabel(r.host)}` : pathLabel}>
                 <span className="min-w-0 max-w-full truncate">{r.project}</span>
                 {r.branch && <span className="shrink-0 whitespace-nowrap">/{r.branch}</span>}
               </span>
-              {showHost && <span className="shrink-0 text-text-3">{hostLabel(r.host)}</span>}
-              <span className="ml-auto flex shrink-0 items-center gap-1.5">
-                <span
-                  className="aw-nav-machine-dot"
-                  style={{ background: statusColor(r.status) }}
-                  aria-hidden
-                />
-                <span className="text-[12px] tabular-nums">{statusLabel(r.status)}</span>
-                <span
-                  className="aw-nav-machine-dot"
-                  style={{ background: hostColor(r.host) }}
-                  title={hostLabel(r.host)}
-                  aria-label={hostLabel(r.host)}
-                  role="img"
-                />
-              </span>
+              <span className="ml-auto shrink-0 tabular-nums">{ago(r.last, p.now)}</span>
             </span>
           </button>
         )}
         {renaming !== r.key && (
-          <div className="aw-chat-actions absolute right-1.5 top-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="aw-chat-actions absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
             <IconButton
               icon={MoreHorizontal}
               label="Chat actions"
@@ -702,7 +688,7 @@ export function Sidebar(p: {
               onClick={p.onPinNav}
             />
           )}
-          {p.onCollapseNav && <IconButton icon={PanelLeftClose} label="Hide menu" onClick={p.onCollapseNav} />}
+          {p.onCollapseNav && <IconButton icon={PanelLeftClose} label="Hide sidebar" onClick={p.onCollapseNav} />}
         </div>
         <div className={`flex flex-col gap-0.5 ${navCompact ? 'px-1' : 'px-3'}`}>
           <button type="button" data-nav onClick={p.onSearch} title="Search" className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>

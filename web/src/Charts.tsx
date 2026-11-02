@@ -12,14 +12,14 @@ function Empty({ height }: { height?: number }) {
   );
 }
 
-const TICK = { fill: 'var(--color-text-3)', fontSize: 11 };
+const TICK = { fill: 'var(--color-text-3)', fontSize: 12 };
 const TOOLTIP = {
   background: 'var(--overlay)',
   backdropFilter: 'var(--overlay-filter)',
   border: '1px solid var(--color-border)',
   borderRadius: 8,
   boxShadow: 'var(--overlay-shadow)',
-  fontSize: 11,
+  fontSize: 12,
   padding: '4px 8px',
 };
 
@@ -102,7 +102,7 @@ export function HostActivityChart({ data, hosts, height = 160 }: { data: HomeBuc
           <XAxis dataKey="t" type="number" scale="time" domain={['dataMin', 'dataMax']} ticks={ticks} tickFormatter={hhmm} tick={TICK} axisLine={false} tickLine={false} />
           <YAxis allowDecimals={false} tickCount={3} tick={TICK} axisLine={false} tickLine={false} width={36}
             label={{ value: 'events per 5 min', position: 'insideTopLeft', offset: -16, dx: 28, ...TICK }} />
-          <Tooltip labelFormatter={(v) => hhmm(Number(v))} contentStyle={TOOLTIP} labelStyle={{ color: 'var(--text-2)', fontSize: 11 }}
+          <Tooltip labelFormatter={(v) => hhmm(Number(v))} contentStyle={TOOLTIP} labelStyle={{ color: 'var(--text-2)', fontSize: 12 }}
             itemStyle={{ color: 'var(--text)', padding: 0 }} cursor={{ stroke: 'var(--border)' }} />
           {hosts.map((h, i) => sum(h) > 0 && <Area key={h} type="monotone" dataKey={h} stroke={hostColor(h)} strokeDasharray={i ? '5 4' : undefined} strokeWidth={1.5} fill={`url(#hm${i})`} isAnimationActive={false} />)}
         </AreaChart>

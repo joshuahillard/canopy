@@ -37,19 +37,19 @@
  --on-accent is the text on --accent-fill and on the segmented pill. --scrim darkens the page under a sheet.
 */
 @theme {
-  --color-bg: #000000; --color-surface: #000000; --color-surface-2: #0b0b0b; --color-raised: #0b0b0b; --color-hover: #202024;
-  --color-border: #1f1f1f;
-  --color-text: #ededef; --color-text-2: #b8b8c0; --color-text-3: #9a9aa2;
+  --color-bg: #151517; --color-surface: #1f1f23; --color-surface-2: #242428; --color-raised: #242428; --color-hover: #2d2d32;
+  --color-border: #2e2e33;
+  --color-text: #ececee; --color-text-2: #babac2; --color-text-3: #a0a0a8;
   --color-working: #7a9be6; --color-waiting: #d9ad5f; --color-done: #7cc096;
   --color-idle: #8e8e96; --color-stale: #de8a84; --color-ended: #5f5f66;
   --color-main: #a090d8; --color-stream: #6fb5bf;
-  --color-panel: #0b0b0b; --color-line: #1f1f1f; --color-ink: #ededef; --color-dim: #b8b8c0; --color-faint: #9a9aa2;
+  --color-panel: #242428; --color-line: #2e2e33; --color-ink: #ececee; --color-dim: #babac2; --color-faint: #a0a0a8;
   /* accent is the #215ed7 fill; use accent-text for text */
   --color-accent: #215ed7; --color-accent-text: #6d91e6; --color-amber: #d9ad5f;
   --color-working-glow: rgba(122,155,230,0.28);
   --color-model-opus: #b49be8; --color-model-sonnet: #6d91e6; --color-model-haiku: #7cc096; --color-model-codex: #e0a46a;
   --color-model-fable: #d98fb0; --color-model-grok: #8b8bf5;
-  --color-border-strong: #606068; --color-on-accent: #ffffff;
+  --color-border-strong: #6a6a72; --color-on-accent: #ffffff;
   --shadow-leaf: 0 2px 10px rgba(0,0,0,0.28);
   --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
   --font-heading: var(--font-sans); --font-mono: var(--font-sans);
@@ -58,12 +58,15 @@
 }
 :root {
   color-scheme: dark;
-  --bg: #000000; --surface: #000000; --surface-2: #0b0b0b; --raised: #0b0b0b; --hover: #202024; --border: #1f1f1f;
+  --bg: #151517; --surface: #1f1f23; --surface-2: #242428; --raised: #242428; --hover: #2d2d32; --border: #2e2e33;
   /* 3:1 on raised for control outlines (inputs, switches, segmented tracks). */
-  --border-strong: #606068;
+  --border-strong: #6a6a72;
+  /* Elevation: a sheet sits on the page, a menu or popover floats over it. Offset plus soft blur, never a halo. */
+  --shadow-1: 0 1px 2px rgba(0,0,0,0.28), 0 1px 1px rgba(0,0,0,0.18);
+  --shadow-2: 0 8px 24px rgba(0,0,0,0.32), 0 2px 6px rgba(0,0,0,0.22);
   /* Hovers and lifts mix toward this: white on black, black on paper. */
   --lift: #ffffff;
-  --text: #ededef; --text-2: #b8b8c0; --text-3: #9a9aa2;
+  --text: #ececee; --text-2: #babac2; --text-3: #a0a0a8;
   /* Reading type: softer than the shell. Inter here ships the wght axis only, so optical sizing is a no-op until an opsz build lands. */
   --text-body: 14.5px; --leading-body: 1.65; --text-bubble: 14px; --text-tool: 13px; --text-meta: 12.5px; --weight-heading: 500;
   --working: #7a9be6; --waiting: #d9ad5f; --done: #7cc096; --idle: #8e8e96; --stale: #de8a84; --ended: #5f5f66;
@@ -77,7 +80,7 @@
   --danger-fill: color-mix(in srgb, var(--stale) 60%, #000); --danger-fill-hover: color-mix(in srgb, var(--stale) 70%, #000); --on-danger: #ffffff;
   /* Board tag chips: hsl(var(--tag-h) 60% var(--tag-l)) */
   --tag-l: 72%;
-  --overlay: rgba(24,24,27,0.72); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px rgba(0,0,0,0.24);
+  --overlay: rgba(36,36,40,0.82); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px rgba(0,0,0,0.32), 0 2px 6px rgba(0,0,0,0.22);
   --glass-edge: rgba(255,255,255,0.08); --shadow-arrow: -2px -2px 6px rgba(0,0,0,0.12);
   --scrim: rgba(0,0,0,0.58); --scrollbar: rgba(255,255,255,0.10);
   --control-h: 24px; --icon-btn: 32px; --icon: 16px; --radius-s: 6px; --radius-m: 12px;
@@ -95,6 +98,8 @@
   color-scheme: light;
   --bg: #ebe7df; --surface: #f5f2ec; --surface-2: #fdfbf7; --raised: #fdfbf7; --hover: #e3ded4; --border: #d8d2c6;
   --border-strong: #857f78; --lift: #000000;
+  --shadow-1: 0 1px 2px rgba(32,26,14,0.07), 0 1px 3px rgba(32,26,14,0.06);
+  --shadow-2: 0 10px 28px rgba(32,26,14,0.12), 0 2px 6px rgba(32,26,14,0.07);
   --text: #1c1b19; --text-2: #4d4a44; --text-3: #615d56;
   --working: #2653b8; --waiting: #7f5207; --done: #1b6b3d; --idle: #615d56; --stale: #b5302d; --ended: #66625b;
   --main: #5f45b5; --stream: #126670;

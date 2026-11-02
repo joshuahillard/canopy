@@ -104,7 +104,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
     </div>
     <div className="mx-auto w-full max-w-[880px] pb-16 pt-[34vh]">
       <h1 className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel(host)}?</h1>
-      <form onSubmit={e => { e.preventDefault(); void start(); }} className="relative rounded-[12px] border border-border bg-raised px-3 pb-2.5 pt-2 transition-colors focus-within:border-[var(--accent-text)]">
+      <form onSubmit={e => { e.preventDefault(); void start(); }} className="relative rounded-[12px] border border-border bg-raised px-3 pb-2.5 pt-2 shadow-[var(--shadow-1)] transition-[border-color,box-shadow] focus-within:border-border-strong focus-within:shadow-[var(--shadow-2)]">
         {slash.menu}{mentions.menu}
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
           <label className="flex min-w-0 max-w-[60%] items-center gap-1.5 rounded-[var(--radius-s)] px-1 py-1 hover:bg-hover">

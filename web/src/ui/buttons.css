@@ -21,11 +21,11 @@
 .nk-btn:disabled { opacity: 0.5; cursor: default; }
 
 .nk-btn-default { color: var(--text); }
-.nk-btn-default::before { background: var(--raised); border-color: var(--border); }
+.nk-btn-default::before { background: var(--raised); border-color: var(--border); box-shadow: var(--shadow-1); }
 .nk-btn-default:hover:not(:disabled)::before { background: var(--hover); }
 
 .nk-btn-primary { color: var(--on-accent); }
-.nk-btn-primary::before { background: var(--accent-fill); }
+.nk-btn-primary::before { background: var(--accent-fill); box-shadow: var(--shadow-1); }
 .nk-btn-primary:hover:not(:disabled)::before { background: color-mix(in srgb, var(--accent-fill), var(--lift) 12%); }
 
 .nk-btn-ghost { color: var(--text-2); }
@@ -42,7 +42,7 @@
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: var(--icon-btn); height: var(--icon-btn); padding: 0;
   border: 0; border-radius: var(--radius-s);
-  background: transparent; color: var(--text-3);
+  background: transparent; color: var(--text-2);
   cursor: pointer;
   transition: background-color 120ms var(--ease), color 120ms var(--ease);
 }

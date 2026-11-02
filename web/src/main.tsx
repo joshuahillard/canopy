@@ -27,6 +27,7 @@ import type { State } from './shared';
 import { MODELS } from './models';
 import { LIMITS, ReopenRail, Splitter, BP_NAV, shellGeometry, useLayout, useViewportWidth, centerColumnMin } from './layout';
 import { Tabs } from './Tabs';
+import { ContextMenuHost } from './ui/ContextMenu';
 import { mergeLive } from './Sidebar';
 import { useTitles } from './useSession';
 import { cleanTitle } from './sessions';
@@ -611,6 +612,7 @@ function App() {
         </div>
       </motion.div>}
       <KeyboardHelp bindings={settings.bindings} />
+      <ContextMenuHost />
       {!MOCK && <ReconnectBanner connected={connected} />}
       {!MOCK && <Tour />}
       {!MOCK && <BudgetWatch state={state} />}

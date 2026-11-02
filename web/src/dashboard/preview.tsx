@@ -108,7 +108,7 @@ export function DashPreview() {
           <BlockGraph values={data.commits2} end={endKey} format={(v) => `${v} commits`} label="two-pc commits" color="var(--stream)" compact />
         </Tile>
         <Tile title={`${metric === 'cost' ? 'Cost' : 'Tokens'} by day, 30 days`} wide>
-          <button type="button" style={{ fontSize: 11, marginBottom: 8, color: 'var(--text-2)', background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '2px 8px' }} onClick={() => setMetric(metric === 'cost' ? 'tokens' : 'cost')}>
+          <button type="button" style={{ fontSize: 12, marginBottom: 8, color: 'var(--text-2)', background: 'none', border: '1px solid var(--border)', borderRadius: 6, padding: '2px 8px' }} onClick={() => setMetric(metric === 'cost' ? 'tokens' : 'cost')}>
             Switch to {metric === 'cost' ? 'tokens' : 'cost'}
           </button>
           <CostByDayChart days={metric === 'cost' ? last30 : tokenDays.slice(-30)} metric={metric} budget={metric === 'cost' ? 25 : null} height={180} />
@@ -116,7 +116,7 @@ export function DashPreview() {
         <Tile title="Models"><ModelTable rows={data.modelRows} /></Tile>
         <Tile title="Agents"><AgentOutcomes rows={data.agentRows} /></Tile>
         <Tile title="Folders"><FolderList rows={data.folderRows} /></Tile>
-        <Tile title="Live, last hour"><LiveStrip buckets={data.buckets} /><p style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 8 }}>{fmtTokens(1_234_567)} tokens today</p></Tile>
+        <Tile title="Live, last hour"><LiveStrip buckets={data.buckets} /><p style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 8 }}>{fmtTokens(1_234_567)} tokens today</p></Tile>
       </div>
     </div>
   );

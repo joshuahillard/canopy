@@ -380,13 +380,13 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
     finally { setSaving(false); }
   };
   if (!liveId) return <div className="shrink-0 px-6 pb-4 pt-3">
-    <div className="mx-auto flex max-w-[72ch] flex-wrap items-center gap-3 border-t border-border pt-3 text-[13px] text-text-2">
+    <div className="mx-auto flex max-w-[760px] flex-wrap items-center gap-3 border-t border-border pt-3 text-[13px] text-text-2">
       <p className="flex-1">Read only. This chat is running in another app (Claude Code or MonoCode).</p>
       <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } }))}>Start a Canopy chat in this folder</Button>
     </div>
   </div>;
   return <div className="shrink-0 px-6 pb-4 pt-3">
-    <div className="mx-auto max-w-[72ch] text-[14px]">
+    <div className="mx-auto max-w-[760px] text-[14px]">
       {handle.pending && <PermissionCard key={handle.pending.requestId} pending={handle.pending} onAnswer={handle.answer} />}
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
@@ -640,7 +640,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       {findOpen && <FindBar scroller={scroller} version={rows} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
       <LeafDrift busy={!!busy} active={active} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
-      <div className="mx-auto max-w-[68ch] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
+      <div className="mx-auto max-w-[760px] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
         {loading && (history.error && !liveId ? <p role="status" className="py-8 text-[13px] text-text-2">History could not load. Retrying…</p>
           : <div role="status" className="flex flex-col gap-2.5 py-6"><span className="sr-only">Loading history…</span>
             <span aria-hidden className="aw-sk aw-boot-bubble" /><span aria-hidden className="aw-sk" style={{ width: '92%' }} /><span aria-hidden className="aw-sk" style={{ width: '84%' }} /><span aria-hidden className="aw-sk" style={{ width: '60%' }} /></div>)}

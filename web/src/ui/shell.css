@@ -1,7 +1,7 @@
 /* app shell: nav | chat tiles | center (home or chat) | canopy panel */
 :root { --aw-shell-head: 44px; }
 .aw-app { position: relative; display: grid; grid-template-columns: 216px 300px minmax(480px, 1fr) auto; transition: grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1); grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
-.aw-center { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
+.aw-center { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); box-shadow: var(--shadow-2); overflow: hidden; }
 .aw-reopen-rail { position: absolute; left: 8px; top: calc(var(--aw-shell-head) + 4px); z-index: 10; display: flex; flex-direction: column; gap: 4px; }
 .aw-nav-head { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; height: var(--aw-shell-head); padding: 0 8px 0 12px; box-sizing: border-box; }
 .aw-nav-head .nk-icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
@@ -16,7 +16,7 @@
 .aw-list-head-actions .nk-icon-btn { width: 28px; height: 28px; }
 .aw-tabbar {
   flex: 0 0 var(--aw-shell-head); height: var(--aw-shell-head); display: flex; align-items: stretch;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent); background: var(--surface); box-sizing: border-box;
+  border-bottom: 1px solid var(--border); background: var(--surface); box-sizing: border-box;
 }
 .aw-tabbar-list-btn {
   flex: 0 0 auto; display: grid; place-items: center; width: 36px; margin-left: 4px; padding: 0; border: none; border-radius: var(--radius-s);
@@ -31,7 +31,7 @@
 .aw-tab {
   display: flex; align-items: center; gap: 6px; height: 100%; min-width: 120px; max-width: 320px; flex: 0 0 auto;
   width: auto; padding: 0 28px 0 8px; border: none; background: transparent;
-  color: var(--text-3); font-size: 12.5px; font-weight: 400; cursor: pointer; text-align: left; position: relative; box-sizing: border-box;
+  color: var(--text-2); font-size: 13px; font-weight: 400; cursor: pointer; text-align: left; position: relative; box-sizing: border-box;
 }
 .aw-tab.is-active { color: var(--text); }
 .aw-tab.is-active::after {
@@ -51,7 +51,8 @@
   background: transparent; color: var(--text-3); cursor: pointer;
 }
 .aw-tab-add:hover { background: var(--hover); color: var(--text); }
-.aw-panel { min-height: 0; overflow: hidden; background: var(--surface); }
+.aw-panel { min-height: 0; overflow: hidden; margin: 8px 8px 8px 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--surface); box-shadow: var(--shadow-1); }
+.aw-app.is-panel-overlay .aw-panel { margin: 0; border-radius: 0; border-width: 0 0 0 1px; }
 .aw-panel-inner { width: var(--panel-w, 400px); height: 100%; }
 .aw-app.is-panel-overlay .aw-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; box-shadow: var(--overlay-shadow); }
 .aw-app.is-panel-overlay:not(.is-panel-overlay-open) .aw-panel { pointer-events: none; }
@@ -72,7 +73,11 @@
 details[open] > :not(summary) { animation: aw-unfold 320ms cubic-bezier(0.22, 1, 0.36, 1); transform-origin: top; }
 @keyframes aw-unfold { from { opacity: 0; transform: translateY(-6px) scaleY(0.96); } to { opacity: 1; transform: none; } }
 details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
-:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+/* In the base layer so a component's own focus-visible:outline-none wins: a composer or a scroll pane marks focus its own way, not with a box. */
+@layer base {
+  :focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+  [tabindex="-1"]:focus-visible { outline: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .spin-slow, .animate-spin, .animate-pulse, details[open] > :not(summary) { animation: none; }

@@ -18,7 +18,7 @@ const longDay = (day: string) => {
   return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]}, ${MONTHS[m - 1]} ${d}`;
 };
 
-const TICK = { fill: 'var(--text-3)', fontSize: 11 };
+const TICK = { fill: 'var(--text-3)', fontSize: 12 };
 const fmtMetric = (metric: Metric) => (metric === 'cost' ? fmtCost : fmtTokens);
 
 function Empty({ height }: { height?: number }) {
@@ -108,7 +108,7 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
           {showBudget && <Bar dataKey={OVER} stackId="m" fill="var(--waiting)" isAnimationActive={false} radius={[2, 2, 0, 0]} />}
           {showBudget && (
             <ReferenceLine y={budget!} stroke="var(--waiting)" strokeDasharray="4 4" strokeOpacity={0.8} ifOverflow="extendDomain"
-              label={{ value: `Budget ${fmtCost(budget!)}/day`, position: 'insideTopRight', fill: 'var(--waiting)', fontSize: 11, dy: -4 }} />
+              label={{ value: `Budget ${fmtCost(budget!)}/day`, position: 'insideTopRight', fill: 'var(--waiting)', fontSize: 12, dy: -4 }} />
           )}
         </BarChart>
       </ResponsiveContainer>
