@@ -1,0 +1,149 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+// Claude Code writes each subagent's transcript to <project>/<sessionId>/subagents/agent-<agentId>.jsonl.
+// Hooks carry no model or usage for subagents, so the served state takes both from that file.
+const INDEX_MS = 30_000;
+const RECENT_IDS = 20;
+const NL = 0x0a;
+const USAGE = Buffer.from('"usage"');
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const emptyTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+
+export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), recent: [], model: null, tokens: emptyTokens(), byModel: {} });
+
+/** Adds one transcript line. Claude Code repeats a message once per content block; each message id counts once. */
+export function addLine(t, buf) {
+  if (!buf.includes(USAGE)) return;
+  let line;
+  try { line = JSON.parse(buf.toString("utf8")); } catch { return; }
+  const msg = line?.message;
+  const u = msg?.usage;
+  if (line.type !== "assistant" || !u || typeof msg.model !== "string" || msg.model.startsWith("<")) return;
+  if (msg.id) {
+    if (t.seen.has(msg.id)) return;
+    t.seen.add(msg.id);
+    t.recent.push(msg.id);
+    if (t.recent.length > RECENT_IDS) t.recent.shift();
+  }
+  const w1h = num(u.cache_creation?.ephemeral_1h_input_tokens);
+  const add = {
+    input: num(u.input_tokens),
+    output: num(u.output_tokens),
+    cacheRead: num(u.cache_read_input_tokens),
+    cacheWrite: u.cache_creation?.ephemeral_5m_input_tokens != null
+      ? num(u.cache_creation.ephemeral_5m_input_tokens)
+      : Math.max(0, num(u.cache_creation_input_tokens) - w1h),
+    cacheWrite1h: w1h,
+  };
+  t.model = msg.model;
+  const m = (t.byModel[msg.model] ??= emptyTokens());
+  for (const [k, v] of Object.entries(add)) { t.tokens[k] += v; m[k] += v; }
+}
+
+/** Reads complete lines from t.offset onward; a torn last line waits for the next read. */
+export async function readTranscript(file, t) {
+  const stat = await fs.promises.stat(file);
+  if (stat.size === t.size && stat.mtimeMs === t.mtimeMs) return false;
+  if (stat.size < t.offset) Object.assign(t, newTranscript());
+  let carry = null;
+  let offset = t.offset;
+  for await (const chunk of fs.createReadStream(file, { start: t.offset, highWaterMark: 1 << 20 })) {
+    const buf = carry ? Buffer.concat([carry, chunk]) : chunk;
+    let from = 0;
+    let nl;
+    while ((nl = buf.indexOf(NL, from)) !== -1) {
+      if (nl > from) addLine(t, buf.subarray(from, nl));
+      from = nl + 1;
+    }
+    offset += from;
+    carry = from < buf.length ? Buffer.from(buf.subarray(from)) : null;
+  }
+  t.offset = offset;
+  t.size = stat.size;
+  t.mtimeMs = stat.mtimeMs;
+  return true;
+}
+
+/** Copies a subagent with the transcript's model and usage; keeps the hook fields when the transcript has none. */
+export function withTranscript(sub, t) {
+  if (!t?.model) return sub;
+  const ids = sub.usageMessageIds ?? [];
+  return {
+    ...sub,
+    model: t.model,
+    tokens: { ...t.tokens },
+    tokensByModel: structuredClone(t.byModel),
+    // Recent ids stop the client counting a message twice when the tailer posts it after this snapshot.
+    usageMessageIds: [...ids, ...t.recent.filter((id) => !ids.includes(id))],
+  };
+}
+
+export function createAgentUsage({ root = process.env.CLAUDE_PROJECTS ?? path.join(os.homedir(), ".claude", "projects") } = {}) {
+  const dirs = new Map();
+  const files = new Map();
+  let indexedAt = -Infinity;
+  let version = 0;
+
+  async function index() {
+    indexedAt = Date.now();
+    let projects;
+    try { projects = await fs.promises.readdir(root, { withFileTypes: true }); } catch { return; }
+    for (const p of projects) {
+      if (!p.isDirectory() || p.name.startsWith(".")) continue;
+      let entries;
+      try { entries = await fs.promises.readdir(path.join(root, p.name), { withFileTypes: true }); } catch { continue; }
+      for (const e of entries) if (e.isDirectory() && UUID.test(e.name)) dirs.set(e.name, path.join(root, p.name, e.name, "subagents"));
+    }
+  }
+
+  return {
+    get version() { return version; },
+
+    /** Returns the state with transcript usage on each matched subagent, or the same object when none match. */
+    apply(state) {
+      let out = null;
+      for (const [key, ses] of Object.entries(state.sessions)) {
+        let subs = null;
+        for (const [id, sub] of Object.entries(ses.subagents ?? {})) {
+          const next = withTranscript(sub, files.get(`${ses.session_id}/${id}`));
+          if (next === sub) continue;
+          subs ??= { ...ses.subagents };
+          subs[id] = next;
+        }
+        if (!subs) continue;
+        out ??= { ...state, sessions: { ...state.sessions } };
+        out.sessions[key] = { ...ses, subagents: subs };
+      }
+      return out ?? state;
+    },
+
+    /** Reads new transcript lines for every subagent in the state. Returns how many subagents gained a model. */
+    async refresh(state) {
+      const sessions = Object.values(state.sessions).filter((s) => Object.keys(s.subagents ?? {}).length);
+      if (sessions.some((s) => !dirs.has(s.session_id)) && Date.now() - indexedAt >= INDEX_MS) await index();
+      let filled = 0;
+      let changed = false;
+      for (const ses of sessions) {
+        const dir = dirs.get(ses.session_id);
+        if (!dir) continue;
+        for (const id of Object.keys(ses.subagents)) {
+          const key = `${ses.session_id}/${id}`;
+          const t = files.get(key) ?? newTranscript();
+          const had = !!t.model;
+          try {
+            if (!(await readTranscript(path.join(dir, `agent-${id}.jsonl`), t))) continue;
+          } catch { continue; }
+          files.set(key, t);
+          changed = true;
+          if (!had && t.model) filled++;
+        }
+      }
+      if (changed) version++;
+      return filled;
+    },
+  };
+}
