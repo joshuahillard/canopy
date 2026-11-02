@@ -18,6 +18,7 @@ import { KeyboardHelp } from './qol/Keyboard';
 import { ReconnectBanner } from './qol/ReconnectBanner';
 import { Tour } from './qol/Tour';
 import { BudgetWatch } from './qol/BudgetWatch';
+import { AwayDigest } from './qol/AwayDigest';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
@@ -475,7 +476,7 @@ function App() {
       className={shellCls}
       style={{
         gridTemplateColumns: `${navW}px ${listW}px minmax(${centerMin}px, 1fr) ${panelGrid}`,
-        '--panel-w': `${panelOverlay ? layout.panel : geom.panelW}px`,
+        '--panel-w': `${geom.panelW}px`,
         '--list-drawer-w': `${layout.list}px`,
         '--aw-list-drawer-left': `${navW}px`,
       } as React.CSSProperties}
@@ -538,17 +539,18 @@ function App() {
           )}
         </main>
       </div>
-      <motion.aside aria-label="Canopy panel" className="aw-panel" initial={false} inert={!showPanel}
-        animate={{ width: showPanel ? (panelOverlay ? layout.panel : geom.panelW) : 0 }}
+      <motion.div className="aw-panel" initial={false} inert={!showPanel}
+        animate={{ width: showPanel ? geom.panelW : 0 }}
         transition={reduce || dragging ? { duration: 0 } : leafSpring}>
         <div className="aw-panel-inner">
           <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />
         </div>
-      </motion.aside>
+      </motion.div>
       <KeyboardHelp bindings={settings.bindings} />
       {!MOCK && <ReconnectBanner connected={connected} />}
       {!MOCK && <Tour />}
       {!MOCK && <BudgetWatch />}
+      {!MOCK && <AwayDigest state={state} live={live} />}
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <Suspense fallback={null}>

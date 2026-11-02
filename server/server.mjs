@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,6 +11,7 @@ import { createTitler } from "./titles.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { searchEvents } from "./search.mjs";
+import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createVault } from "./vault.mjs"; // board lane
 import { configPathFor, createSetup, detect, detectHooks } from "./setup.mjs"; // slice 5
@@ -84,6 +86,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   let today = readLines(dayFile(dataDir));
   const clients = new Set();
   const wsClients = new Set();
+  const listFiles = createFileLister();
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv });
   let writeChain = Promise.resolve();
   let stateMemo = null;
@@ -330,12 +333,17 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, titler?.titles() ?? {});
-    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/repos") {
+    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/repos" || pathname === "/api/repos/day") {
       try {
         // night-dash: usage and repo block graphs
+        if (pathname === "/api/repos/day") return json(res, 200, await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") }));
         if (pathname === "/api/usage" || pathname === "/api/repos") {
-          const usage = await (await loadModule("./usage.mjs")).getUsage();
-          if (pathname === "/api/usage") return json(res, 200, usage);
+          const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders });
+          if (pathname === "/api/usage") {
+            const body = pack(usage);
+            // Weak validator: only generatedAt can differ between two answers with the same tag.
+            return cachedJson(req, res, body, `W/"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
+          }
           const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
           return json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
         }
@@ -382,6 +390,16 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       const mtime = (f) => { try { return fs.statSync(path.join(distDir, f)).mtimeMs; } catch { return 0; } };
       const version = Math.max(mtime("app.js"), mtime("app.css"), mtime("live.js"));
       return json(res, 200, { version, builtAt: version ? new Date(version).toISOString() : null }, { "cache-control": "no-store" });
+    }
+    if (pathname === "/api/files") {
+      // Only folders a chat already runs in, so the endpoint never lists an arbitrary directory.
+      const cwd = url.searchParams.get("cwd") ?? "";
+      const norm = (p) => path.resolve(p).toLowerCase();
+      // List the folder exactly as a chat recorded it, never the spelling the request sent.
+      const folder = cwd && [...Object.values(state.sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(c => c && norm(c) === norm(cwd));
+      if (!folder) return json(res, 404, { error: "unknown folder" });
+      try { return json(res, 200, { files: rankFiles(await listFiles(folder), url.searchParams.get("q") ?? "", 20) }); }
+      catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/search") {
       if (!eventIndex) await writeChain;

@@ -8,7 +8,7 @@ import { WIDGET_IDS, WIDGET_LABELS, WIDGET_RANGES, type DashboardItem, type Indi
 
 const SIZE_LABEL: Record<WidgetSize, string> = { 1: 'Small', 2: 'Medium', 3: 'Large' };
 const MIN_HEIGHT: Record<WidgetId, number> = {
-  agentsWorking: 240, waitingOnYou: 240, costToday: 240, tokensToday: 240,
+  agentsWorking: 168, waitingOnYou: 168, costToday: 168, tokensToday: 168,
   stats: 20, activity: 205, recent: 490, today: 300,
   liveStrip: 20, usageGraph: 200, costByDay: 280, models: 280, agentOutcomes: 240, folders: 240, agentTime: 160, repoGraphs: 120, month: 240, topChats: 240, hours: 240, tools: 240, cache: 200,
 };
@@ -102,7 +102,7 @@ export function DashboardWidget({
           </button>
         </div>
       )}
-      <RangeSlot.Provider value={canRange ? (
+      <RangeSlot.Provider value={canRange && editing ? (
         <select
           className="hm-dash-range dg-range"
           aria-label={`${label} time range`}

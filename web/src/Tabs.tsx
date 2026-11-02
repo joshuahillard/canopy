@@ -147,6 +147,7 @@ export function Tabs(p: {
           id={id}
           aria-selected={selected}
           tabIndex={selected ? 0 : -1}
+          aria-keyshortcuts="Delete"
           data-tab-active={selected ? '1' : undefined}
           className={`aw-tab ${selected ? 'is-active' : ''}`}
           title={title}
@@ -162,6 +163,8 @@ export function Tabs(p: {
           type="button"
           className="aw-tab-close"
           tabIndex={-1}
+          aria-hidden
+          title={`Close ${title}`}
           aria-label={`Close ${title}`}
           onClick={(e) => { e.stopPropagation(); p.onClose(key); }}
           onKeyDown={(e) => onCloseKey(key, e)}
@@ -179,12 +182,7 @@ export function Tabs(p: {
           <MessagesSquare size={16} aria-hidden />
         </button>
       )}
-      <div
-        role="tablist"
-        aria-label="Open chats"
-        className="aw-tabbar-inner"
-        onKeyDown={onListKey}
-      >
+      <div className="aw-tabbar-inner">
         <div className="aw-tab-scroll" ref={scrollRef}>
           <Reorder.Group
             axis="x"
@@ -192,7 +190,9 @@ export function Tabs(p: {
             onReorder={p.onReorder}
             className="aw-tab-reorder"
             as="div"
-            role="presentation"
+            role="tablist"
+            aria-label="Open chats"
+            onKeyDown={onListKey}
           >
             <AnimatePresence initial={false} mode="popLayout">
               {p.tabKeys.map((key) => renderChatTab(key))}

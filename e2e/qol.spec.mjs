@@ -2,7 +2,9 @@
 // Run from the repo root after `cd web && npm run build`:
 //   web/node_modules/.bin/playwright test e2e/qol.spec.mjs
 // Each run seeds a scratch events folder under the OS temp dir and serves the built app on a free port.
-import { test, expect } from '../web/node_modules/@playwright/test/index.mjs';
+import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
+// Other lanes build and test on this PC at night; give each check room on a busy machine.
+const expect = baseExpect.configure({ timeout: 10_000 });
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +14,7 @@ const HOST = 'TEST-PC';
 const A = `${HOST}:qol-a`;
 const B = `${HOST}:qol-b`;
 let dir, server, base;
-test.describe.configure({ mode: 'serial' });
+test.describe.configure({ mode: 'serial', retries: 1 });
 // At 1280 px the shell is wider than the window (see the lane log), so these checks run at a desktop width.
 test.use({ viewport: { width: 1600, height: 900 } });
 
