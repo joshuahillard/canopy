@@ -1,0 +1,29 @@
+# Night lane: Kanban board and Obsidian link
+
+You are one of four parallel Canopy night sessions. Read ../../agent-watch/CANOPY-NIGHT.md (in this worktree it is ./CANOPY-NIGHT.md) for the goal, workers, review rules and quality bar. Everything there applies, with these lane rules on top.
+
+## Your lane
+Slices 2 and 3 of CANOPY-NIGHT.md: the Kanban board stored as Obsidian Kanban markdown in the linked vault, and the Obsidian link (vault picker in Settings, save chat to note, obsidian:// links, notes that mention a chat, vault search in the palette). Then QoL items that belong to boards and notes.
+
+## Files you own
+web/src/board/*, web/src/vault/*, server/vault.mjs, server/board.mjs and their tests, a Board entry in the sidebar nav.
+Add new files freely inside your area. For shared files (server/server.mjs, web/src/main.tsx, web/src/Sidebar.tsx, web/tailwind.css) make the smallest change possible: one import and one registration line, or a clearly fenced CSS block headed with your lane name. The lead session resolves merge conflicts.
+
+## Branch and merge
+- You are on branch night-board in worktree /c/Users/joshb/Documents/Personal/agent-watch-lanes/board. Commit here, push with git push -u origin night-board. Never commit to canopy-night, canopy-v1 or main. Never force-push.
+- At the start of each slice, run git merge canopy-night to pick up the lead's work; fix conflicts in your own files.
+- After each finished, reviewed slice, append a line "READY <commit> <one-line summary>" to the Lane log below and push. The lead merges READY commits into canopy-night and deploys to localhost:8790.
+
+## Your own test server
+Never restart or touch the live server on port 8790. Build with cd web && npm run build, then run your own server from this worktree:
+PORT=8791 AGENT_WATCH_DATA=%TEMP%/canopy-night/board-data node server/server.mjs
+Before the first run, copy %LOCALAPPDATA%/AgentWatch/events into %TEMP%/canopy-night/board-data so you never write to real state. Stop your server by the PID on port 8791 only. Screenshot at http://localhost:8791.
+
+## Lane log
+
+### Slice B1 plan (00:05)
+1. Server: server/board.mjs parses and writes Obsidian Kanban markdown (round-trip safe, CRLF and BOM kept); server/vault.mjs holds vault config, Obsidian vault detection, search, mentions, note writes. One registration line in server.mjs.
+2. Board page (web/src/board): lists every Kanban board in the vault, columns from the file, drag and drop with keyboard, filters by machine, model, folder, cards link chats, agents and notes, add card from a chat or dispatch.
+3. Vault (web/src/vault): Settings section with detected vaults, save chat summary to a note, notes that mention a chat, [[wiki links]] and vault paths as obsidian:// links, vault search in the palette.
+4. Integration: Board nav entry in Sidebar, page in main.tsx, header buttons in Chat.tsx, all as small fenced edits.
+5. Verify on port 8791 with a scratch vault, screenshots at 1600, 1024, 768, then Grok and Codex review.
