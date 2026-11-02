@@ -3,7 +3,7 @@ import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
 import { HostActivityChart, type HomeBucket } from './Charts';
 import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
-import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
+import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS, isWorking } from './numbers';
 import { homeCss } from './components/homeStyles';
 import { mergeLive } from './Sidebar';
 import { useLiveSessions, useTitles } from './useSession';
@@ -84,12 +84,22 @@ export type HomeProps = {
 /** "MAIN-PC", "MAIN-PC and LAPTOP", "A, B and C". */
 const hostList = (hosts: string[]) => hosts.length < 2 ? hosts[0] ?? '' : `${hosts.slice(0, -1).join(', ')} and ${hosts[hosts.length - 1]}`;
 
-/** "2 agents working on MAIN-PC. Nothing is waiting on you." */
-function situation(m: Metrics | null, hosts: string[], working: number): string {
+/** Reads a key list the sidebar keeps in localStorage (canopy.archived is a map, canopy.deleted an array). */
+const storedKeys = (key: string): Set<string> => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return new Set(Array.isArray(v) ? v.map(String) : record(v) ? Object.keys(v) : []);
+  } catch { return new Set(); }
+};
+
+/** "10 agents working in 4 chats on MAIN-PC. Nothing is waiting on you." */
+function situation(m: Metrics | null, hosts: string[], working: number, chats: number): string {
   if (!m) return 'Waiting for the first metrics.';
   const n = working;
-  const where = hostList(hosts);
-  const first = n === 0 ? 'No agents working.' : `${n} agent${n === 1 ? '' : 's'} working${where ? ` on ${where}` : ''}.`;
+  // Non-breaking hyphens keep a host name such as MAIN-PC on one line.
+  const where = hostList(hosts).replace(/-/g, '‑');
+  const inChats = chats > 0 ? ` in ${chats} chat${chats === 1 ? '' : 's'}` : '';
+  const first = n === 0 ? 'No agents working.' : `${n} agent${n === 1 ? '' : 's'} working${inChats}${where ? ` on ${where}` : ''}.`;
   const w = m.waitingOnYou;
   const second = w === 0 ? 'Nothing is waiting on you.' : `${w} chat${w === 1 ? ' is' : 's are'} waiting on you.`;
   return `${first} ${second}`;
@@ -160,10 +170,17 @@ export function Home(props: HomeProps) {
   const agentTrend = !act || act.length === 0 ? 'No data yet' : last > prev * 1.2 ? 'Busier than last hour' : last < prev * 0.8 ? 'Quieter than last hour' : 'Steady this hour';
 
   const workingHosts = activity.workingHosts;
+  const merged = useMemo(() => mergeLive(state, lives, titles), [state, lives, titles]);
   const chats = useMemo(() => {
     const statuses = new Map(activity.chats.map(chat => [chat.key, chat.status]));
-    return mergeLive(state, lives, titles).map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));
-  }, [state, lives, titles, activity]);
+    return merged.map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));
+  }, [merged, activity]);
+  // Same rule as the sidebar's Working count: archived and deleted chats do not count.
+  const workingChats = useMemo(() => {
+    const archived = storedKeys('canopy.archived'), deleted = storedKeys('canopy.deleted');
+    return merged.filter(r => !r.archived && !archived.has(r.key) && !deleted.has(r.key)
+      && isWorking({ status: r.status, last_seen: new Date(r.last).toISOString(), updated: r.live?.updated, started: r.live?.updated }, now)).length;
+  }, [merged, now]);
   const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, 5);
   // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
   const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
@@ -368,7 +385,7 @@ export function Home(props: HomeProps) {
       <style>{homeCss + dashCss + moreCss + toolCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{dash.announce}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
-        <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0)} subtitle={date} actions={headerActions} />
+        <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0, workingChats)} subtitle={date} actions={headerActions} />
         <div
           className="hm-dash-grid"
           style={{ marginTop: 20 }}

@@ -1,5 +1,7 @@
+import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { LEAF_LABEL, type LeafKind, type TreeEngine } from './treeModel.ts';
+import type { TreeEngine } from './treeModel.ts';
+import { smallButton } from './Scrubber';
 
 export const ENGINE_COLOR: Record<TreeEngine, string> = {
   claude: 'var(--model-opus)',
@@ -10,37 +12,39 @@ export const ENGINE_COLOR: Record<TreeEngine, string> = {
 
 const ENGINE_NAME: Record<TreeEngine, string> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', grok: 'Grok' };
 
-function Swatch({ children }: { children: ReactNode }) {
-  return <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true" className="shrink-0">{children}</svg>;
+function Item({ swatch, children }: { swatch: ReactNode; children: ReactNode }) {
+  return <li className="flex items-center gap-1.5 whitespace-nowrap">
+    <svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true" className="shrink-0">{swatch}</svg>
+    <span>{children}</span>
+  </li>;
 }
 
-function Row({ swatch, children }: { swatch: ReactNode; children: ReactNode }) {
-  return <li className="flex items-center gap-2 py-1"><Swatch>{swatch}</Swatch><span>{children}</span></li>;
-}
+const petals = [0, 72, 144, 216, 288];
 
-const leaf = 'M4 7C8 3 13 3 16 7C13 11 8 11 4 7Z';
-
-export function Legend() {
-  const kinds = Object.keys(LEAF_LABEL) as LeafKind[];
-  return <ul className="text-[12px] leading-4 text-text-2">
-    <Row swatch={<rect x="8" y="0" width="4" height="14" rx="1.5" fill="var(--text-3)" />}>Trunk is the chat.</Row>
-    <Row swatch={<path d="M2 12C7 10 12 6 18 2" stroke="var(--text-2)" strokeWidth="2.5" fill="none" strokeLinecap="round" />}>
-      Branch is a worker. Length is time, thickness is tokens.
-    </Row>
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 pl-7">
-      {(Object.keys(ENGINE_COLOR) as TreeEngine[]).map(engine => <span key={engine} className="flex items-center gap-1">
-        <svg width="12" height="6" aria-hidden="true"><rect width="12" height="6" rx="3" fill={ENGINE_COLOR[engine]} /></svg>
-        {ENGINE_NAME[engine]}
-      </span>)}
-    </li>
-    <Row swatch={<path d={leaf} fill="#7cc096" fillOpacity="0.7" />}>
-      Leaves are tool calls, grouped by kind: {kinds.map(k => LEAF_LABEL[k].toLowerCase()).join(', ')}.
-    </Row>
-    <Row swatch={<circle cx="10" cy="7" r="3.5" fill="var(--working)" />}>Pulsing bud is running now.</Row>
-    <Row swatch={<g fill="var(--done)">{[0, 72, 144, 216, 288].map(r => <circle key={r} cx="10" cy="4" r="2.2" transform={`rotate(${r} 10 7)`} />)}</g>}>
-      Flower means the worker returned a result.
-    </Row>
-    <Row swatch={<circle cx="10" cy="7" r="4" fill="var(--stale)" />}>Coral fruit means it failed.</Row>
-    <Row swatch={<circle cx="10" cy="7" r="4" fill="var(--waiting)" />}>Amber means waiting for you or gone quiet.</Row>
-  </ul>;
+/**
+ * The key to the drawing, as a quiet strip under the tree so it never covers a branch. Open by default; the
+ * shell remembers the choice. Reads in one pass: what the shapes are, then what the colours mean.
+ */
+export function Legend({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return <div className="shrink-0 border-t border-border px-2 py-1">
+    <ul id="canopy-key" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-4 text-text-3">
+      <li>
+        <button type="button" aria-expanded={open} aria-controls="canopy-key" className={`${smallButton} h-6 gap-0.5 pl-1 pr-1.5 text-[12px] font-medium`} onClick={onToggle}>
+          <ChevronRight size={14} aria-hidden="true" className={`transition-transform duration-[var(--dur-fast)] motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />Key
+        </button>
+      </li>
+      {open ? <>
+        <Item swatch={<path d="M2 10C6 8 10 5 14 2" stroke="var(--text-2)" strokeWidth="2.5" fill="none" strokeLinecap="round" />}>Branch: a worker</Item>
+        <Item swatch={<><path d="M1 9H7" stroke="var(--text-3)" strokeWidth="2" strokeLinecap="round" /><path d="M1 4H15" stroke="var(--text-2)" strokeWidth="2" strokeLinecap="round" /></>}>Length: time</Item>
+        <Item swatch={<><path d="M1 3.5H15" stroke="var(--text-3)" strokeWidth="1" strokeLinecap="round" /><path d="M1 9H15" stroke="var(--text-2)" strokeWidth="4" strokeLinecap="round" /></>}>Thickness: tokens</Item>
+        <Item swatch={<path d="M3 6C6 2.5 10 2.5 13 6C10 9.5 6 9.5 3 6Z" fill="#7cc096" fillOpacity="0.8" />}>Leaf: a tool call</Item>
+        <Item swatch={<><circle cx="8" cy="6" r="5.5" fill="var(--working)" fillOpacity="0.25" /><circle cx="8" cy="6" r="3" fill="var(--working)" /></>}>Bud: running</Item>
+        <Item swatch={<g fill="var(--done)">{petals.map(r => <circle key={r} cx="8" cy="3.2" r="1.9" transform={`rotate(${r} 8 6)`} />)}</g>}>Flower: returned</Item>
+        <Item swatch={<circle cx="8" cy="6" r="3.4" fill="var(--stale)" />}>Fruit: failed</Item>
+        <Item swatch={<circle cx="8" cy="6" r="3" fill="var(--waiting)" />}>Amber: waiting or quiet</Item>
+        <li className="whitespace-nowrap">Colour: engine</li>
+        {(Object.keys(ENGINE_COLOR) as TreeEngine[]).map(engine => <Item key={engine} swatch={<rect x="2" y="3" width="12" height="6" rx="3" fill={ENGINE_COLOR[engine]} />}>{ENGINE_NAME[engine]}</Item>)}
+      </> : null}
+    </ul>
+  </div>;
 }

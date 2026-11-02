@@ -407,7 +407,9 @@ export function Sidebar(p: {
 
   const machinesLegend = `Host dots on chat tiles: ${hostNames().map(hostLabel).join(', ')}.`;
 
-  const rowVariants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
+  // Opacity only: a layout (FLIP) or y transform leaves reordered rows drawn over each other mid-move.
+  const rowFade = reduce ? { duration: 0 } : leafFade;
+  const rowVariants = { hidden: { opacity: 0 }, shown: { opacity: 1, transition: rowFade }, exit: { opacity: 0, transition: rowFade } };
   const navCompact = !!p.navRail;
   const boardOpen = useBoardRoute().open; // board lane
   const healthOpen = useHealthRoute() && !boardOpen;
@@ -516,7 +518,7 @@ export function Sidebar(p: {
     const showHost = filter === 'all';
     const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
     return (
-      <motion.div key={r.key} layout={!reduce} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative"
+      <motion.div key={r.key} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative"
           onContextMenu={(e) => {
           e.preventDefault();
           setMenuKey(r.key);
@@ -547,6 +549,7 @@ export function Sidebar(p: {
             draggable
             onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
             aria-current={active ? 'true' : undefined}
+            title={r.title}
             onClick={(e) => { if (!bulk.click(e, r.key, tileOrder())) p.onOpen(r.key); }}
             onKeyDown={(e) => {
               // x selects the focused chat, Shift+x extends the range, as in most mail apps.
@@ -690,7 +693,7 @@ export function Sidebar(p: {
 
         {machineProjects.length > 0 && (
           <>
-            <div className={`mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
+            <div className={`aw-nav-section mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
               <span className="text-[12px] text-text-3" title={machinesLegend}>Machines</span>
             </div>
             <div className={`min-h-0 flex-1 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
@@ -738,7 +741,7 @@ export function Sidebar(p: {
 
         {customProjects.length > 0 && (
           <>
-            <div className={`mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
+            <div className={`aw-nav-section mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
               <span className="text-[12px] text-text-3">Projects</span>
               {!navCompact && <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />}
             </div>
@@ -781,7 +784,7 @@ export function Sidebar(p: {
 
         {!machineProjects.length && !customProjects.length && (
           <>
-            <div className={`mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
+            <div className={`aw-nav-section mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
               <span className="text-[12px] text-text-3">Projects</span>
               {!navCompact && <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />}
             </div>
@@ -819,12 +822,13 @@ export function Sidebar(p: {
                 <button
                   key={r.key}
                   type="button"
+                  title={r.title}
                   onClick={() => p.onOpen(r.key)}
                   className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
                 >
-                  <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-text">
-                    <CanopyMark size={12} blooming />
-                    <span className="min-w-0 flex-1 truncate">{r.title}</span>
+                  <span className="flex items-start gap-1.5 text-[12.5px] font-medium leading-4 text-text">
+                    <CanopyMark size={12} blooming className="mt-0.5 shrink-0" />
+                    <span className="line-clamp-2 min-w-0 flex-1">{r.title}</span>
                   </span>
                   {r.tool && <span className="truncate pl-5 font-mono text-[12px] text-text-3">{r.tool.summary || r.tool.name}</span>}
                   <span className="flex items-center gap-1.5 pl-5 text-[12px] text-text-3">

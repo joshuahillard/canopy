@@ -1,0 +1,7 @@
+/* Home header: the headline keeps one line beside the toolbar when both fit; otherwise the toolbar drops to the next row. */
+.hm-page .nk-page-header-row { flex-wrap: wrap; row-gap: 16px; }
+.hm-page .nk-page-header-row > :first-child { flex: 1 1 auto; max-width: 100%; }
+.hm-page .nk-page-title { text-wrap: balance; }
+
+/* Metric tiles wrap their text instead of cutting it off. */
+.hm-tile .hm-label, .hm-tile .hm-context { white-space: normal; overflow-wrap: anywhere; }

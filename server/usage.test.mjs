@@ -58,6 +58,14 @@ test("scanUsage rolls up Claude and Codex transcripts per local day", async () =
   assert.equal(Object.keys(cache.files).length, 3);
 });
 
+test("hiddenFolders drops matching folders and their sessions, case and separators ignored", async () => {
+  _resetUsage();
+  const days = byDay(await scanUsage({ ...scratch("hidden"), hiddenFolders: ["c:\\PROJ\\A"] }));
+  assert.deepEqual(Object.keys(days[D1].byFolder), ["C:/proj/b"]);
+  assert.ok(Object.values(days[D1].bySession).every((s) => s.folder === "C:/proj/b"));
+  assert.equal(days[D1].byModel["claude-opus-4-8"].tokens, 365);
+});
+
 test("appended lines resume from the cached offset and count once", async () => {
   _resetUsage();
   const opts = scratch("resume");

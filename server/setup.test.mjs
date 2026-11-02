@@ -37,6 +37,13 @@ test("ssh accepts only user@host or host", () => {
   }
 });
 
+test("hiddenFolders is an optional list of non-empty strings", () => {
+  const c = defaultConfig();
+  assert.equal(c.hiddenFolders, undefined);
+  assert.deepEqual(applySetup(c, { hiddenFolders: [" Work Vault "] }).hiddenFolders, ["Work Vault"]);
+  for (const hiddenFolders of ["Work Vault", [""], [1]]) assert.throws(() => applySetup(c, { hiddenFolders }), (e) => e.status === 400);
+});
+
 test("put writes the file and a new instance reads it back", () => {
   const dir = tmp();
   const file = path.join(dir, "canopy.json");

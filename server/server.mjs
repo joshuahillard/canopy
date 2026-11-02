@@ -338,7 +338,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         // night-dash: usage and repo block graphs
         if (pathname === "/api/repos/day") return json(res, 200, await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") }));
         if (pathname === "/api/usage" || pathname === "/api/repos") {
-          const usage = await (await loadModule("./usage.mjs")).getUsage();
+          const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders });
           if (pathname === "/api/usage") {
             const body = pack(usage);
             // Weak validator: only generatedAt can differ between two answers with the same tag.

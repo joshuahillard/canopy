@@ -54,7 +54,7 @@ export interface ShellGeometry {
   listDrawer: boolean;
   listW: number;
   panelOverlay: boolean;
-  /** Docked panel width after making room for the chat column. */
+  /** Docked panel width after making room for the chat column, or the overlay sheet width. */
   panelW: number;
   showNavSplitter: boolean;
   showListSplitter: boolean;
@@ -62,14 +62,19 @@ export interface ShellGeometry {
 }
 
 export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, listDrawerOpen: boolean): ShellGeometry {
-  const navRail = vw < BP_NAV && layout.navOpen && !layout.navPinned;
-  const navW = layout.navOpen ? (navRail ? NAV_RAIL : layout.nav) : 0;
   const listDrawer = vw < BP_LIST;
   const listW = listDrawer ? 0 : (layout.listOpen ? layout.list : 0);
-  // The docked panel gives way so the chat keeps CHAT_MIN; below the panel minimum it becomes an overlay.
+  const fits = (nav: number) => vw - nav - listW - CHAT_MIN >= LIMITS.panel[0];
+  // An open panel folds the menu to its rail when that is what lets it dock beside the chat.
+  const navRail = layout.navOpen && !layout.navPinned
+    && (vw < BP_NAV || (panelOpen && vw >= BP_PANEL && !fits(layout.nav) && fits(NAV_RAIL)));
+  const navW = layout.navOpen ? (navRail ? NAV_RAIL : layout.nav) : 0;
+  // The docked panel gives way so the chat keeps CHAT_MIN; below the panel minimum it becomes an overlay sheet.
   const room = vw - navW - listW - CHAT_MIN;
   const panelOverlay = vw < BP_PANEL || room < LIMITS.panel[0];
-  const panelW = panelOverlay ? layout.panel : Math.min(layout.panel, room);
+  // A narrow sheet covers the whole center instead of half-covering the transcript.
+  const sheetW = vw < BP_CENTER ? vw - navW : Math.min(layout.panel, vw - navW);
+  const panelW = panelOverlay ? sheetW : Math.min(layout.panel, room);
   return {
     panelW,
     vw,

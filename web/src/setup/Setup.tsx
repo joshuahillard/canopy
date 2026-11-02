@@ -106,7 +106,7 @@ const loadSetup = (signal: AbortSignal) => Promise.all([getSetup(signal), getDet
 export function SetupScreen({ onDone }: { onDone: () => void }) {
   const { data, error, retry } = useLoad(loadSetup);
   return (
-    <div className="su-page">
+    <main id="main" tabIndex={-1} className="su-page outline-none">
       <div className="su-card">
         <header className="su-head">
           <CanopyMark size={28} sprout />
@@ -117,7 +117,7 @@ export function SetupScreen({ onDone }: { onDone: () => void }) {
           : data ? <SetupForm cfg={data[0]} firstDetect={data[1]} linked={data[2].path ? { name: data[2].name ?? data[2].path, path: data[2].path } : null} onDone={onDone} />
           : <Skeleton rows={6} label="Looking at this machine" />}
       </div>
-    </div>
+    </main>
   );
 }
 

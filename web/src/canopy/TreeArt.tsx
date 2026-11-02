@@ -381,8 +381,8 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
     const sy = v.ty + tip.y * v.k, sx = v.tx + tip.x * v.k;
     const margin = REVEAL_MARGIN;
     if (sy >= margin && sy <= size.h - margin && sx >= margin && sx <= size.w - margin) return;
-    // Centre on the tip itself, so a tip far from the trunk stays on screen at high zoom.
-    panTo({ ty: size.h * 0.4 - tip.y * v.k, tx: size.w / 2 - tip.x * v.k }, !reduced);
+    // Centre on the tip itself, unless the whole width fits: then the trunk stays centred so no label leaves the panel.
+    panTo({ ty: size.h * 0.4 - tip.y * v.k, tx: layout.width * v.k <= size.w ? size.w / 2 : size.w / 2 - tip.x * v.k }, !reduced);
   }, [follow, newestRunning, layout, size, replaying, reduced, panTo]);
 
   // Roving focus: the canvas is the tree's one Tab stop; Enter steps into the last active branch and Up/Down walk
@@ -438,6 +438,13 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
   const trunk = tree.trunk;
   const trunkAria = `${trunk.name}, ${trunk.modelLabel}, ${STATUS_WORD[trunk.status].toLowerCase()}, ${shortAge(duration(trunk))}, ${tokensLabel(trunk.tokens)}`;
   const trunkFocused = focused === trunk.id;
+  // A chat with no workers is a sapling: a short trunk from the base with a bud, and the message in the clear air above it.
+  const sapling = !tree.branches.length;
+  const { bottom: trunkBottom } = layout.trunk;
+  const trunkTop = sapling ? trunkBottom - Math.min(220, (trunkBottom - layout.trunk.top) * 0.42) : layout.trunk.top;
+  const trunkScale = (trunkBottom - trunkTop) / Math.max(1, trunkBottom - layout.trunk.top);
+  const trunkLeafY = (y: number) => trunkTop + (y - layout.trunk.top) * trunkScale;
+  const trunkLive = trunk.status === 'running' || trunk.status === 'waiting' || trunk.status === 'quiet';
 
   return <div ref={host} tabIndex={0} role="group" aria-label="Worker tree. Enter steps into the workers and arrow keys walk them; from the canvas arrows and Page Up or Page Down pan, plus and minus zoom, 0 fits."
     className="relative h-full w-full select-none overflow-hidden bg-[var(--bg)] outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
@@ -459,12 +466,16 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
         <g data-branch-id={trunk.id} tabIndex={-1} role="button" aria-label={trunkAria} aria-describedby={shown === trunk.id ? cardId : undefined} className="cursor-pointer" style={{ outline: 'none' }}
           onPointerEnter={() => setHover(trunk.id)} onPointerLeave={() => setHover(null)} onFocus={() => onBranchFocus(trunk.id)} onBlur={() => onBranchFocus(null)}
           onClick={e => { e.stopPropagation(); onSelect(trunk.id); onOpen(trunk.id); }}>
-          <path d={`M-1.6 ${layout.trunk.top + 4} L1.6 ${layout.trunk.top + 4} L3.4 ${layout.trunk.bottom} L-3.4 ${layout.trunk.bottom} Z`} fill={`url(#${gradientId})`} />
-          <path d={`M-1.6 ${layout.trunk.top + 4} L1.6 ${layout.trunk.top + 4} L3.4 ${layout.trunk.bottom} L-3.4 ${layout.trunk.bottom} Z`} fill="none" stroke="var(--text-3)" strokeOpacity="0.12" strokeWidth="6" />
-          <path d={`M0 ${layout.trunk.top} V${layout.trunk.bottom}`} stroke="transparent" strokeWidth="16" fill="none" />
-          {layout.trunk.leaves.map((leaf, i) => <Leaf key={i} leaf={leaf} fill={leafFill(ENGINE_COLOR[trunk.engine], leaf.kind)} grow={mounted.current && animated} />)}
-          {(trunk.status === 'running' || trunk.status === 'waiting' || trunk.status === 'quiet') && <Ornament status={trunk.status} x={0} y={layout.trunk.top + 2} pulse={animated} />}
-          {trunkFocused && <rect x="-8" y={layout.trunk.top - 6} width="16" height={layout.trunk.bottom - layout.trunk.top + 12} rx="6" fill="none" stroke="var(--focus-ring)" strokeWidth="1.5" />}
+          <path d={`M-1.6 ${trunkTop + 4} L1.6 ${trunkTop + 4} L3.4 ${trunkBottom} L-3.4 ${trunkBottom} Z`} fill={`url(#${gradientId})`} />
+          <path d={`M-1.6 ${trunkTop + 4} L1.6 ${trunkTop + 4} L3.4 ${trunkBottom} L-3.4 ${trunkBottom} Z`} fill="none" stroke="var(--text-3)" strokeOpacity="0.12" strokeWidth="6" />
+          <path d={`M0 ${trunkTop} V${trunkBottom}`} stroke="transparent" strokeWidth="16" fill="none" />
+          {layout.trunk.leaves.map((leaf, i) => <Leaf key={i} leaf={sapling ? { ...leaf, y: trunkLeafY(leaf.y) } : leaf} fill={leafFill(ENGINE_COLOR[trunk.engine], leaf.kind)} grow={mounted.current && animated} />)}
+          {trunkLive && <Ornament status={trunk.status} x={0} y={trunkTop + 2} pulse={animated} />}
+          {sapling && !trunkLive && <g transform={`translate(0 ${trunkTop + 1}) scale(1.4)`}>
+            <path d="M0 2C-4 -1 -4 -6 0 -8C4 -6 4 -1 0 2Z" fill="var(--done)" fillOpacity="0.75" />
+            <path d="M0 1V-6" stroke="var(--bg)" strokeOpacity="0.45" strokeWidth="0.6" />
+          </g>}
+          {trunkFocused && <rect x="-8" y={trunkTop - 6} width="16" height={trunkBottom - trunkTop + 12} rx="6" fill="none" stroke="var(--focus-ring)" strokeWidth="1.5" />}
         </g>
         {layout.branches.map(l => {
           const b = tree.byId.get(l.id)!;
@@ -475,13 +486,15 @@ export function TreeArt({ tree, now, replaying, follow, reduced, selected, onSel
         })}
       </g>
     </svg>
-    {!tree.branches.length && <p className="pointer-events-none absolute inset-x-6 top-1/2 m-0 -translate-y-1/2 text-center text-[13px] leading-[18px] text-text-3">
-      No workers yet. Branches grow here when this chat sends one.
-    </p>}
+    {sapling && <div className="pointer-events-none absolute left-1/2 w-[min(240px,calc(100%-48px))] -translate-x-1/2 rounded-[8px] border border-border bg-raised px-4 py-3 text-center"
+      style={{ top: Math.max(8, view.ty + trunkTop * view.k - 128) }}>
+      <p className="m-0 text-[13px] font-medium leading-[18px] text-text">No workers yet</p>
+      <p className="m-0 mt-1 text-[12px] leading-4 text-text-3">Branches grow here when this chat sends one.</p>
+    </div>}
     {tooTall && <Minimap layout={layout} tree={tree} view={view} size={size} faded={nearMinimap || !!drag.current}
       onMove={(cx, cy) => { lastUser.current = Date.now(); stopAnim(); setView(v => ({ ...v, tx: size.w / 2 - cx * v.k, ty: size.h / 2 - cy * v.k })); }} />}
     {shownBranch && shownLayout && <HoverCard id={cardId} branch={shownBranch} duration={duration(shownBranch)} width={size.w} side={shownLayout.side} onHover={setHover}
       x={view.tx + shownLayout.tip.x * view.k} y={view.ty + shownLayout.tip.y * view.k} />}
-    {shownBranch && shown === trunk.id && <HoverCard id={cardId} branch={trunk} duration={duration(trunk)} width={size.w} side={1} onHover={setHover} x={view.tx} y={view.ty + (layout.trunk.top + PAD_TOP) * view.k} />}
+    {shownBranch && shown === trunk.id && <HoverCard id={cardId} branch={trunk} duration={duration(trunk)} width={size.w} side={1} onHover={setHover} x={view.tx} y={view.ty + (trunkTop + PAD_TOP) * view.k} />}
   </div>;
 }
