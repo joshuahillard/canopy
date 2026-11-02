@@ -60,3 +60,10 @@ Josh's brief, 23:44: keep building Canopy all night. It has to be ready for a wh
 Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: what shipped per slice with commits, what was verified on screen, review results, open items, and what Josh should try first. Leave the app running at localhost:8790 on the newest build.
 
 ## Night log
+
+### Slice 1 plan, 23:55: illustrative Canopy tree
+1. Contract: `web/src/canopy/treeModel.ts` (Claude) turns a Session into trunk, branches and grouped leaves, with time cutoff for replay and a Follow sentence; unit tests.
+2. Three Grok Imagine mockups, pick one; Fable 5.1 builds `canopy/TreeArt.tsx`, Codex Astra builds `canopy/TreeArtAstra.tsx`, same props; keep the better.
+3. Opus worker builds the shell `canopy/CanopyTree.tsx`: Tree or List toggle, Follow line, legend, time scrubber; FlowPanel mounts it, old Flow stays as List view.
+4. Verify on real sessions with 94, 40 and 21 workers at 1600, 1024, 768 px; Grok and Astra review the diff.
+5. Commit, push, log.

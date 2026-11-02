@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildTree, followSentence, leafKind, treeMoments, workerModel } from './treeModel.ts';
+
+const T = s => `2026-11-01T00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}Z`;
+const tok = n => ({ input: n, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+function worker(id, extra = {}) {
+  return { agent_id: id, parent: 'H:s', agent_type: 'general-purpose', model: 'claude-opus-5-5', prompt: null, description: `Task ${id}`, reason: null,
+    started: T(10), ended: null, status: 'working', current_tool: null, tool_count: 0, last_message: null, trail: [], tokens: tok(100), tokensByModel: {}, usageMessageIds: [], ...extra };
+}
+function session(subagents) {
+  return { key: 'H:s', host: 'H', session_id: 's', model: 'claude-opus-5-5', status: 'working', started: T(0), last_seen: T(100), ask: 'Build it', trail: [],
+    current_tool: null, tool_count: 0, last_message: null, tokens: tok(500), tokensByModel: {}, usageMessageIds: [], pending_dispatches: [], iterations: 1,
+    subagents: Object.fromEntries(subagents.map(w => [w.agent_id, w])) };
+}
+
+test('leaf kinds group tools', () => {
+  assert.equal(leafKind('Read'), 'read');
+  assert.equal(leafKind('Edit'), 'edit');
+  assert.equal(leafKind('Grep'), 'search');
+  assert.equal(leafKind('Bash'), 'run');
+  assert.equal(leafKind('mcp__playwright__browser_click'), 'browser');
+  assert.equal(leafKind('Agent'), 'agent');
+  assert.equal(leafKind('Mystery'), 'other');
+});
+
+test('wrapper workers report the model on their Model line', () => {
+  const m = workerModel(worker('a', { agent_type: 'codex', model: 'claude-haiku-5-5', prompt: 'Reason: review\nModel: gpt-6-astra\n' }));
+  assert.equal(m.label, 'GPT-6 Astra');
+  assert.equal(m.engine, 'codex');
+  assert.equal(workerModel(worker('b', { agent_type: 'cursor', prompt: 'Model: grok-4.7-high' })).engine, 'grok');
+});
+
+test('branches nest under their dispatcher and survive cycles', () => {
+  const tree = buildTree(session([worker('a'), worker('b', { parent: 'a', started: T(20) }), worker('c', { parent: 'd' }), worker('d', { parent: 'c' })]), { at: Date.parse(T(100)) });
+  assert.equal(tree.byId.get('b').parentId, 'a');
+  assert.equal(tree.byId.get('b').depth, 2);
+  assert.deepEqual(tree.trunk.children.sort(), ['a', 'c', 'd'].filter(id => tree.byId.get(id).parentId === 'H:s').sort());
+  for (const b of tree.branches) assert.ok(tree.byId.has(b.parentId));
+});
+
+test('replay cutoff drops later branches and tools, and reopens later finishes', () => {
+  const s = session([
+    worker('a', { status: 'done', ended: T(60), last_message: 'All good', trail: [{ ts: T(15), kind: 'tool', tool_name: 'Read', text: 'x.ts', iteration: 0 }, { ts: T(50), kind: 'tool', tool_name: 'Edit', text: 'x.ts', iteration: 0 }] }),
+    worker('b', { started: T(70) }),
+  ]);
+  const early = buildTree(s, { at: Date.parse(T(30)), now: Date.parse(T(100)) });
+  assert.equal(early.byId.has('b'), false);
+  assert.equal(early.byId.get('a').status, 'running');
+  assert.equal(early.byId.get('a').tools.length, 1);
+  assert.equal(early.byId.get('a').end, null);
+  const late = buildTree(s, { at: Date.parse(T(100)) });
+  assert.equal(late.byId.get('a').status, 'done');
+  assert.equal(late.byId.get('a').result, 'All good');
+  assert.deepEqual(late.byId.get('a').leaves.map(l => [l.kind, l.count]), [['read', 1], ['edit', 1]]);
+});
+
+test('failed result is flagged', () => {
+  const tree = buildTree(session([worker('a', { status: 'done', ended: T(30), last_message: 'Build failed on tsc' })]), { at: Date.parse(T(100)) });
+  assert.equal(tree.byId.get('a').status, 'failed');
+});
+
+test('follow sentence names the busiest running worker', () => {
+  const s = session([worker('a', { agent_type: 'codex', prompt: 'Model: gpt-6-astra', description: 'Review Home', current_tool: { name: 'Read', summary: 'web/src/Home.tsx', tool_use_id: null, since: T(95) }, trail: [{ ts: T(95), kind: 'tool', tool_name: 'Read', text: 'web/src/Home.tsx', iteration: 0 }] })]);
+  const sentence = followSentence(buildTree(s, { at: Date.parse(T(100)) }));
+  assert.match(sentence, /^GPT-6 Astra \(Review Home\) is reading Home\.tsx, 1m in\.$/);
+  const idle = followSentence(buildTree({ ...session([worker('a', { status: 'done', ended: T(30), last_message: 'ok' })]), status: 'idle' }, { at: Date.parse(T(100)) }));
+  assert.equal(idle, 'Nothing running. 1 worker returned.');
+});
+
+test('moments are sorted and unique', () => {
+  const m = treeMoments(session([worker('a', { ended: T(30) }), worker('b')]));
+  assert.deepEqual(m, [...new Set(m)].sort((a, b) => a - b));
+  assert.equal(m[0], Date.parse(T(0)));
+});

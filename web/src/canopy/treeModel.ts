@@ -1,0 +1,214 @@
+import type { Session, Subagent, Trail } from '../shared';
+import { modelInfo, engineOf } from '../models.ts';
+import { countTokens, failed, lastActivity, QUIET_AFTER_MS, shortAge, toolPhraseNow, workerName, plainText, cleanType } from './live.ts';
+
+/** Colour family for a branch. Grok is its own family even though it runs inside Cursor. */
+export type TreeEngine = 'claude' | 'codex' | 'cursor' | 'grok';
+export type BranchStatus = 'running' | 'quiet' | 'waiting' | 'done' | 'failed';
+export type LeafKind = 'read' | 'edit' | 'search' | 'run' | 'web' | 'browser' | 'agent' | 'other';
+
+export interface ToolCall { ts: number; kind: LeafKind; name: string; text: string }
+/** Tool calls of one kind on one branch, in time order. */
+export interface LeafGroup { kind: LeafKind; count: number; first: number; last: number }
+
+export interface Branch {
+  id: string;
+  /** null for the trunk (the chat itself). */
+  parentId: string | null;
+  depth: number;
+  name: string;
+  agentType: string;
+  engine: TreeEngine;
+  /** Model doing the work, for wrappers the model named on the prompt's Model: line. */
+  modelId: string | null;
+  modelLabel: string;
+  reason: string | null;
+  start: number;
+  /** null while running at the cutoff. */
+  end: number | null;
+  tokens: number;
+  status: BranchStatus;
+  tools: ToolCall[];
+  leaves: LeafGroup[];
+  /** Present-tense step for a running branch ("editing Home.tsx"), else null. */
+  step: string | null;
+  /** Final message when the branch returned. */
+  result: string | null;
+  children: string[];
+}
+
+export interface CanopyTree {
+  sessionKey: string;
+  trunk: Branch;
+  /** Every branch including the trunk, keyed by id. */
+  byId: Map<string, Branch>;
+  /** Dispatched branches in start order (trunk excluded). */
+  branches: Branch[];
+  start: number;
+  /** Latest event time at or before the cutoff. */
+  end: number;
+  /** The cutoff the tree was built for. */
+  at: number;
+  maxTokens: number;
+}
+
+const WRAPPERS: Record<string, TreeEngine> = { codex: 'codex', cursor: 'cursor', grok: 'grok' };
+
+export function leafKind(tool: string | undefined): LeafKind {
+  if (!tool) return 'other';
+  if (tool === 'Read' || tool === 'NotebookRead') return 'read';
+  if (/^(Edit|Write|MultiEdit|NotebookEdit)$/.test(tool)) return 'edit';
+  if (tool === 'Grep' || tool === 'Glob' || tool === 'ToolSearch') return 'search';
+  if (tool === 'Bash' || tool === 'PowerShell') return 'run';
+  if (tool === 'WebFetch' || tool === 'WebSearch') return 'web';
+  if (/browser_|chrome-devtools|playwright/.test(tool)) return 'browser';
+  if (tool === 'Agent' || tool === 'Task') return 'agent';
+  return 'other';
+}
+
+export const LEAF_LABEL: Record<LeafKind, string> = {
+  read: 'Reads', edit: 'Edits', search: 'Searches', run: 'Commands', web: 'Web', browser: 'Browser', agent: 'Dispatches', other: 'Other tools',
+};
+
+/** Model and engine for a worker. CLI wrappers carry the real model on a "Model:" prompt line. */
+export function workerModel(worker: Session | Subagent): { id: string | null; label: string; engine: TreeEngine } {
+  const type = 'agent_type' in worker ? worker.agent_type : null;
+  const wrapper = type ? WRAPPERS[type] : undefined;
+  const named = 'prompt' in worker ? worker.prompt?.match(/^Model:\s*([\w.\-\[\]]+)/m)?.[1]?.replace(/\.+$/, '') : undefined;
+  const id = wrapper ? named ?? null : worker.model;
+  const label = id ? modelInfo(id)?.label ?? prettyModel(id) : wrapper ? { codex: 'Codex', cursor: 'Cursor', grok: 'Grok Build' }[wrapper]! : 'Model unknown';
+  let engine: TreeEngine = wrapper ?? engineOf(id);
+  if (/grok/i.test(id ?? '')) engine = 'grok';
+  return { id, label, engine };
+}
+
+function prettyModel(id: string) {
+  return id.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/\[.*\]$/, '').replace(/(\d)-(\d)/, '$1.$2').replace(/-/g, ' ')
+    .replace(/\b(opus|sonnet|haiku|fable|gpt|astra|sol|luna)\b/gi, s => s.toLowerCase() === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1));
+}
+
+const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
+
+function toolCalls(trail: Trail[], at: number, owner: string): ToolCall[] {
+  const calls: ToolCall[] = [];
+  for (const entry of trail) {
+    if (entry.kind !== 'tool') continue;
+    if (entry.agent_id && entry.agent_id !== owner) continue;
+    const ts = ms(entry.ts);
+    if (!(ts <= at)) continue;
+    calls.push({ ts, kind: leafKind(entry.tool_name), name: entry.tool_name || 'Tool', text: plainText(entry.text || '') });
+  }
+  return calls.sort((a, b) => a.ts - b.ts);
+}
+
+function groupLeaves(tools: ToolCall[]): LeafGroup[] {
+  const groups = new Map<LeafKind, LeafGroup>();
+  for (const call of tools) {
+    const group = groups.get(call.kind);
+    if (group) { group.count++; group.last = call.ts; } else groups.set(call.kind, { kind: call.kind, count: 1, first: call.ts, last: call.ts });
+  }
+  return [...groups.values()].sort((a, b) => a.first - b.first);
+}
+
+/**
+ * Builds the tree as it stood at `at` (default: now). Branches that start after the cutoff are left out,
+ * tool calls after it are dropped, and a branch that ended after it reads as running.
+ */
+export function buildTree(session: Session, { at = Date.now(), now = at }: { at?: number; now?: number } = {}): CanopyTree {
+  const start = ms(session.started) || Date.now();
+  const live = at >= now;
+  const byId = new Map<string, Branch>();
+  let latest = start;
+
+  const mainTools = toolCalls(session.trail, at, session.key);
+  const trunkModel = workerModel(session);
+  const sessionEnded = session.status === 'ended' && live;
+  const trunk: Branch = {
+    id: session.key, parentId: null, depth: 0, name: 'Main chat', agentType: session.host, engine: trunkModel.engine,
+    modelId: trunkModel.id, modelLabel: trunkModel.label, reason: session.ask ? plainText(session.ask) : null,
+    start, end: sessionEnded ? Math.min(at, lastActivity(session)) : null, tokens: countTokens(session),
+    status: !live ? 'running' : session.status === 'waiting' ? 'waiting' : session.status === 'working' ? (now - lastActivity(session) >= QUIET_AFTER_MS ? 'quiet' : 'running') : 'done',
+    tools: mainTools, leaves: groupLeaves(mainTools),
+    step: session.status === 'working' && session.current_tool ? toolPhraseNow(session.current_tool.name, session.current_tool.summary) : null,
+    result: null, children: [],
+  };
+  byId.set(trunk.id, trunk);
+
+  const workers = Object.values(session.subagents)
+    .filter(w => ms(w.started) <= at)
+    .sort((a, b) => a.started.localeCompare(b.started) || a.agent_id.localeCompare(b.agent_id));
+  for (const worker of workers) {
+    const model = workerModel(worker);
+    const begun = ms(worker.started);
+    const ended = ms(worker.ended);
+    const finished = worker.status === 'done' && !Number.isNaN(ended) && ended <= at;
+    const tools = toolCalls(worker.trail, at, worker.agent_id);
+    const quiet = !finished && live && worker.status === 'working' && now - lastActivity(worker) >= QUIET_AFTER_MS;
+    const status: BranchStatus = finished ? (failed(worker) ? 'failed' : 'done') : worker.status === 'waiting' && live ? 'waiting' : quiet ? 'quiet' : 'running';
+    const end = finished ? ended : null;
+    latest = Math.max(latest, end ?? begun, ...tools.map(t => t.ts));
+    byId.set(worker.agent_id, {
+      id: worker.agent_id, parentId: session.key, depth: 1, name: workerName(worker), agentType: cleanType(worker.agent_type),
+      engine: model.engine, modelId: model.id, modelLabel: model.label, reason: worker.reason, start: begun, end,
+      tokens: finished || live ? countTokens(worker) : Math.round(countTokens(worker) * tools.length / Math.max(1, worker.tool_count || tools.length)),
+      status, tools, leaves: groupLeaves(tools),
+      step: !finished && live && worker.current_tool ? toolPhraseNow(worker.current_tool.name, worker.current_tool.summary) : !finished && tools.length ? toolPhraseNow(tools.at(-1)!.name, tools.at(-1)!.text) : null,
+      result: finished ? worker.last_message : null, children: [],
+    });
+  }
+  // Parent links, guarding against orphans and cycles in hook history.
+  for (const branch of byId.values()) {
+    if (branch === trunk) continue;
+    const worker = session.subagents[branch.id];
+    const seen = new Set([branch.id]);
+    let parent = worker.parent;
+    while (byId.has(parent) && parent !== session.key && !seen.has(parent)) { seen.add(parent); parent = session.subagents[parent]?.parent; }
+    branch.parentId = seen.has(parent) || !byId.has(worker.parent) ? session.key : worker.parent;
+  }
+  for (const branch of byId.values()) if (branch.parentId) byId.get(branch.parentId)!.children.push(branch.id);
+  const depthOf = (b: Branch): number => (b.parentId ? depthOf(byId.get(b.parentId)!) + 1 : 0);
+  for (const branch of byId.values()) branch.depth = depthOf(branch);
+
+  latest = Math.max(latest, ...mainTools.map(t => t.ts));
+  const branches = [...byId.values()].filter(b => b !== trunk);
+  return {
+    sessionKey: session.key, trunk, byId, branches, start,
+    end: live ? Math.max(latest, Math.min(now, lastActivity(session))) : Math.min(at, Math.max(latest, start)),
+    at, maxTokens: Math.max(1, ...branches.map(b => b.tokens)),
+  };
+}
+
+/** Every moment something changed, for the replay scrubber's ticks. */
+export function treeMoments(session: Session): number[] {
+  const stamps = new Set<number>([ms(session.started)]);
+  for (const t of session.trail) if (t.kind === 'tool' || t.kind === 'dispatch' || t.kind === 'ask') stamps.add(ms(t.ts));
+  for (const w of Object.values(session.subagents)) {
+    stamps.add(ms(w.started));
+    if (w.ended) stamps.add(ms(w.ended));
+  }
+  return [...stamps].filter(n => !Number.isNaN(n)).sort((a, b) => a - b);
+}
+
+const article = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** One plain sentence about what is happening at the tree's cutoff: "Codex Astra is reviewing Home.tsx, 2m in." */
+export function followSentence(tree: CanopyTree, now = tree.at): string {
+  const running = tree.branches.filter(b => b.status === 'running' || b.status === 'waiting' || b.status === 'quiet')
+    .sort((a, b) => (b.tools.at(-1)?.ts ?? b.start) - (a.tools.at(-1)?.ts ?? a.start));
+  const focus = running[0];
+  if (focus) {
+    const who = `${focus.modelLabel} (${focus.name})`;
+    const age = shortAge(Math.max(0, Math.min(now, tree.at) - focus.start));
+    const what = focus.status === 'waiting' ? 'is waiting for you' : focus.status === 'quiet' ? 'has gone quiet' : focus.step ? `is ${focus.step}` : 'is working';
+    const others = running.length > 1 ? ` ${article(running.length - 1, 'other worker')} running.` : '';
+    return `${who} ${what}, ${age} in.${others}`;
+  }
+  const { trunk } = tree;
+  if (trunk.status === 'waiting') return 'The chat is waiting for you.';
+  if (trunk.status === 'running' && trunk.step) return `${trunk.modelLabel} is ${trunk.step}.`;
+  if (trunk.status === 'running') return `${trunk.modelLabel} is working in the main chat.`;
+  const done = tree.branches.filter(b => b.status === 'done').length;
+  const failedCount = tree.branches.filter(b => b.status === 'failed').length;
+  if (!tree.branches.length) return 'Nothing running. This chat sent no workers.';
+  return `Nothing running. ${article(done, 'worker')} returned${failedCount ? `, ${failedCount} failed` : ''}.`;
+}
