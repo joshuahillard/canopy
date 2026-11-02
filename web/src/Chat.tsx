@@ -17,6 +17,7 @@ import { ChatActions, isAutomaticContinuation } from './chatActions';
 import { Vine, VineLeaf, seedOf, type VineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
+import { useMessageJump } from './qol/useJump';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -74,7 +75,7 @@ function groupLabel(steps: Step[]): string {
   return [...counts.values()].map(({ verb, noun, count }, i) => `${i ? verb.toLowerCase() : verb} ${count} ${noun}${count === 1 ? '' : noun === 'search' ? 'es' : 's'}`).join(', ');
 }
 type Row =
-  | { kind: 'message'; key: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
+  | { kind: 'message'; key: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
   | { kind: 'continuation'; key: string }
   | { kind: 'tools'; key: string; steps: Step[] }
   | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string }
@@ -94,17 +95,17 @@ function matchAgent(agents: Subagent[], prompt: string): Subagent | undefined {
 
 function conversationRows(items: ChatItem[] | null, session: Session | null, history: SessionHistory): Row[] {
   const rows: Row[] = [];
-  const message = (key: string, text: string, mine: boolean, streaming = false, captureLimited = false) => {
+  const message = (key: string, text: string, mine: boolean, streaming = false, captureLimited = false, ts?: string) => {
     if (!text.trim() || /^(?:assistant|user|you):\s*$/i.test(text.trim())) return;
     if (mine && isAutomaticContinuation(text)) {
       if (rows.at(-1)?.kind !== 'continuation') rows.push({ kind: 'continuation', key });
-    } else rows.push({ kind: 'message', key, text, mine, streaming, captureLimited });
+    } else rows.push({ kind: 'message', key, ts, text, mine, streaming, captureLimited });
   };
   const agents = Object.values(session?.subagents ?? {}).sort((a, b) => a.started.localeCompare(b.started));
   const dispatches = new Set<string>();
   if (items) {
     for (const item of items) {
-      if (item.kind === 'user' || item.kind === 'assistant') message(item.key, item.text, item.kind === 'user', item.kind === 'assistant' && item.streaming);
+      if (item.kind === 'user' || item.kind === 'assistant') message(item.key, item.text, item.kind === 'user', item.kind === 'assistant' && item.streaming, false, item.ts);
       else if (item.kind === 'tool') {
         if (item.name === 'Agent' || item.name === 'Task') {
           const dispatchId = item.id || `${item.ts}:${JSON.stringify(item.input)}`;
@@ -123,7 +124,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
   const results = new Map(trail.filter((t) => t.kind === 'tool_done' && t.tool_use_id).map((t) => [t.tool_use_id, t.text]));
   trail.forEach((item, index) => {
     const key = `${index}-${item.ts}`;
-    if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask', false, 'captureLimited' in item && !!item.captureLimited);
+    if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask', false, 'captureLimited' in item && !!item.captureLimited, item.ts);
     else if (item.kind === 'dispatch') {
       const dispatchId = item.tool_use_id || `${item.ts}:${item.text}`;
       if (dispatches.has(dispatchId)) return;
@@ -490,6 +491,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
     row.focus({ preventScroll: true });
   }, [dispatchTarget, visibleCount, rows, reduced]);
+  useMessageJump({ sessionKey: session?.key, rows, loading, scroller, reduced, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
   const visible = usePageVisible();
   useEffect(() => {
     if (!visible) return;

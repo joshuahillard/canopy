@@ -1,0 +1,9 @@
+/* Quality of life lane (night-qol): search marks and the jump flash. */
+.aw-search-mark { background: color-mix(in srgb, var(--accent-fill) 32%, transparent); color: var(--text); border-radius: 3px; padding: 0 1px; }
+::highlight(canopy-search) { background-color: color-mix(in srgb, var(--accent-fill) 38%, transparent); color: var(--text); }
+@keyframes aw-jump-flash {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-fill) 0%, transparent); background-color: transparent; }
+  20% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent-fill) 22%, transparent); background-color: color-mix(in srgb, var(--accent-fill) 8%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; background-color: transparent; }
+}
+.aw-jump-flash { animation: aw-jump-flash 2.4s ease-out 1; border-radius: var(--radius-m); }

@@ -25,11 +25,12 @@ test("grouping, perChat cap, title and order", () => {
   const r = searchEvents(events, "foo", { perChat: 2 });
   assert.equal(r.total, 5);
   assert.equal(r.chats.length, 2);
-  assert.equal(r.chats[0].key, "h:s1");
-  assert.equal(r.chats[0].count, 4);
-  assert.equal(r.chats[0].hits.length, 2);
-  assert.equal(r.chats[0].hits[0].ts, "04");
-  assert.equal(r.chats[0].title, "proj");
+  assert.equal(r.chats[0].key, "h:s2", "newest chat first");
+  assert.equal(r.chats[1].key, "h:s1");
+  assert.equal(r.chats[1].count, 4);
+  assert.equal(r.chats[1].hits.length, 2);
+  assert.equal(r.chats[1].hits[0].ts, "04");
+  assert.equal(r.chats[1].title, "proj");
 });
 
 test("Stop duplicate of previous AssistantText skipped", () => {
@@ -45,4 +46,12 @@ test("empty and 1-char queries", () => {
   const events = [ev("1", "AssistantText", { text: "a b c" })];
   assert.deepEqual(searchEvents(events, "  "), { q: "  ", chats: [], total: 0 });
   assert.equal(searchEvents(events, "a").total, 0);
+});
+
+test("repeated text in one chat counts once and snippets drop markdown marks", () => {
+  const events = [ev("01", "AssistantText", { text: "| **Obsidian** | link |" }), ev("02", "AssistantText", { text: "| **Obsidian** | link |" })];
+  const r = searchEvents(events, "obsidian");
+  assert.equal(r.total, 1);
+  assert.equal(r.chats[0].hits[0].snippet, "Obsidian link");
+  assert.deepEqual(r.chats[0].hits[0].match, [0, 8]);
 });

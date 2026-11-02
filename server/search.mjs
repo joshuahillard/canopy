@@ -13,7 +13,8 @@ const textOf = (e) => {
 };
 
 function snippetOf(text, term) {
-  const flat = text.replace(/\s+/g, " ").trim();
+  // Table pipes, headings and emphasis marks read as noise in a one-line preview.
+  const flat = text.replace(/-{3,}|[`*_#>|]+/g, " ").replace(/\s+/g, " ").trim();
   const at = Math.max(0, flat.toLowerCase().indexOf(term));
   const start = Math.max(0, Math.min(at - 60, flat.length - 160));
   const end = Math.min(flat.length, start + 160);
@@ -32,28 +33,34 @@ export function searchEvents(events, q, { limit = 40, perChat = 5, titles = {} }
     const key = `${e.host}:${e.session_id}`;
     let chat = chats.get(key);
     if (!chat) {
-      chat = { key, host: e.host, session_id: e.session_id, cwd: e.cwd, title: null, first: null, last: "", count: 0, strong: 0, all: [] };
+      chat = { key, host: e.host, session_id: e.session_id, cwd: e.cwd, title: null, first: null, last: "", count: 0, strong: 0, all: [], seen: new Set() };
       chats.set(key, chat);
     }
-    if (e.event === "UserPromptSubmit" && chat.first === null && typeof e.prompt === "string") chat.first = e.prompt.replace(/\s+/g, " ").trim().slice(0, 80);
+    if (e.event === "UserPromptSubmit" && chat.first === null && typeof e.prompt === "string" && !e.agent_id && !e.prompt.trim().startsWith("<")) chat.first = e.prompt.replace(/\s+/g, " ").trim().slice(0, 80);
     const t = textOf(e);
     if (!t) continue;
     const trimmed = t.text.trim();
     if (e.event === "AssistantText") prevAssistant.set(key, trimmed);
     else if (e.event === "Stop" && prevAssistant.get(key) === trimmed) continue;
     const lower = t.text.toLowerCase();
-    if (!terms.every(term => lower.includes(term))) continue;
+    if (!terms.every(term => lower.includes(term)) || chat.seen.has(trimmed)) continue;
+    chat.seen.add(trimmed);
+    const preview = snippetOf(t.text, terms[0]);
+    // A Stop often repeats a longer or shorter copy of the reply; the same preview means the same message.
+    if (chat.seen.has(preview.snippet)) continue;
+    chat.seen.add(preview.snippet);
     const hit = { ts: e.ts, kind: t.kind };
     if (e.agent_id) hit.agent_id = e.agent_id;
     if (e.agent_type) hit.agent_type = e.agent_type;
-    Object.assign(hit, snippetOf(t.text, terms[0]));
+    Object.assign(hit, preview);
     chat.all.push(hit);
     chat.count++;
     if (t.kind !== "agent") chat.strong++;
     if (e.ts > chat.last) chat.last = e.ts;
   }
   const found = [...chats.values()].filter(c => c.count);
-  found.sort((a, b) => b.strong - a.strong || b.last.localeCompare(a.last));
+  // Chats where the words appear in the main conversation come first, newest first inside each group.
+  found.sort((a, b) => Number(b.strong > 0) - Number(a.strong > 0) || b.last.localeCompare(a.last));
   return {
     q,
     chats: found.slice(0, limit).map(c => ({
