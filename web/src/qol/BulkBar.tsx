@@ -66,11 +66,11 @@ export function BulkBar({ keys, lastOf, onArchive, onClear }: { keys: string[]; 
   const allPinned = keys.every((k) => marks[k]?.pinned);
   // Every action shows its word under the icon, so nothing has to be guessed or hovered.
   const actions = [
-    { icon: Star, label: allStarred ? 'Unstar' : 'Star', run: () => toggle('starred') },
-    { icon: Pin, label: allPinned ? 'Unpin' : 'Pin', run: () => toggle('pinned') },
-    { icon: Hash, label: 'Tag', run: () => setTagging(true) },
-    { icon: CheckCheck, label: 'Mark read', run: () => { markAllSeen(Object.fromEntries(keys.map((k) => [k, lastOf(k)]))); onClear(); } },
-    { icon: Archive, label: 'Archive', run: () => { onArchive(keys); onClear(); } },
+    { id: 'star', icon: Star, label: allStarred ? 'Unstar' : 'Star', run: () => toggle('starred') },
+    { id: 'pin', icon: Pin, label: allPinned ? 'Unpin' : 'Pin', run: () => toggle('pinned') },
+    { id: 'tag', icon: Hash, label: 'Tag', run: () => setTagging(true) },
+    { id: 'read', icon: CheckCheck, label: 'Mark read', run: () => { markAllSeen(Object.fromEntries(keys.map((k) => [k, lastOf(k)]))); onClear(); } },
+    { id: 'archive', icon: Archive, label: 'Archive', run: () => { onArchive(keys); onClear(); } },
   ];
   // data-escape-owner: while chats are selected, Escape clears them instead of stopping a running turn.
   return <div role="toolbar" aria-label={`${keys.length} chats selected`} data-escape-owner className="aw-bulkbar">
@@ -86,7 +86,7 @@ export function BulkBar({ keys, lastOf, onArchive, onClear }: { keys: string[]; 
         <button type="submit" className={btn}>Add</button>
       </form>
       : <div className="flex justify-between">
-        {actions.map(({ icon: Icon, label, run }) => <button key={label} type="button" className="aw-bulkbar-act" onClick={run}><Icon size={16} aria-hidden />{label}</button>)}
+        {actions.map(({ id, icon: Icon, label, run }) => <button key={id} type="button" className="aw-bulkbar-act" onClick={run}><Icon size={16} aria-hidden />{label}</button>)}
       </div>}
   </div>;
 }

@@ -193,14 +193,18 @@ test('files changed lists the edit as a diff', async ({ page }) => {
 
 test('header Files and Share and every bulk action show a word, not just an icon', async ({ page }) => {
   await openChat(page, A);
-  await expect(page.getByRole('button', { name: 'Files changed' })).toHaveText('Files');
-  await expect(page.getByRole('button', { name: 'Share or export chat' })).toHaveText('Share');
+  await expect(page.getByRole('button', { name: 'Files changed' }).locator('.aw-hdr-label')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toHaveText('Share');
+  await expect(page.getByRole('button', { name: 'Share or export chat' }).locator('.aw-hdr-label')).toBeVisible();
   await page.locator(`[data-chat="${A}"]`).click({ modifiers: ['Control'] });
   await page.locator(`[data-chat="${B}"]`).click({ modifiers: ['Control'] });
   const bar = page.getByRole('toolbar', { name: '2 chats selected' });
-  for (const word of ['Star', 'Pin', 'Tag', 'Mark read', 'Archive', 'Clear']) await expect(bar.getByRole('button', { name: word })).toContainText(word);
-  await bar.getByRole('button', { name: 'Star' }).click();
-  await expect(bar.getByRole('button', { name: 'Unstar' })).toBeVisible();
+  for (const word of ['Star', 'Pin', 'Tag', 'Mark read', 'Archive']) await expect(bar.getByRole('button', { name: word, exact: true })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'Clear selection', exact: true })).toHaveText('Clear');
+  // Star turns into Unstar on the same button, so keyboard focus stays on it.
+  await bar.getByRole('button', { name: 'Star', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(bar.getByRole('button', { name: 'Unstar', exact: true })).toBeFocused();
 });
 
 test('Ctrl+F finds words across the chat', async ({ page }) => {
