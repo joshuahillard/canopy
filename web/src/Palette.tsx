@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, FileText, MessageSquare, Search, TextSearch, Zap } from 'lucide-react';
+import { Bot, FileText, KanbanSquare, MessageSquare, Search, TextSearch, Zap } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { leafIn } from './ui/motion';
 import { GlassOverlay } from './ui/GlassOverlay';
@@ -225,7 +225,7 @@ export function Palette({
                   </div>
                 ) : r.note ? (
                   <div className="flex items-center gap-2.5">
-                    <FileText size={14} className="shrink-0 text-text-3" aria-hidden />
+                    {r.note.group === 'Cards' ? <KanbanSquare size={14} className="shrink-0 text-text-3" aria-hidden /> : <FileText size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[14px] text-text" title={r.note.path}>{r.note.title}</div>
                       <div className="truncate text-[12px] text-text-2">{r.note.snippet || r.note.path}</div>
