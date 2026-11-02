@@ -39,8 +39,9 @@ export function markSeen(key: string, at = Date.now()) {
   publish({ ...seen, at: { ...seen.at, [key]: at } });
 }
 
-export function markAllSeen(keys: string[], at = Date.now()) {
-  publish({ ...seen, at: { ...seen.at, ...Object.fromEntries(keys.map((k) => [k, at])) } });
+/** Takes each chat's own last-activity time, so the server's clock is the only clock that matters. */
+export function markAllSeen(lastByKey: Record<string, number>) {
+  publish({ ...seen, at: { ...seen.at, ...lastByKey } });
 }
 
 /** Unread: the chat stopped (idle, waiting or ended) after Josh last opened it. A running chat is not unread yet. */

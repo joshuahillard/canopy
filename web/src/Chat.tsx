@@ -516,11 +516,15 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
     row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
     row.focus({ preventScroll: true });
   }, [dispatchTarget, visibleCount, rows, reduced]);
-  useMessageJump({ sessionKey: session?.key ?? (liveId ? liveKey(liveId) : undefined), rows, loading: loading || handle.loadingEarlier, scroller, reduced, hasEarlier: !!liveId && handle.hasEarlier, loadEarlier: handle.loadEarlier, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
+  useMessageJump({ sessionKeys: [session?.key, liveId ? liveKey(liveId) : undefined], rows, loading: loading || handle.loadingEarlier, scroller, reduced, hasEarlier: !!liveId && handle.hasEarlier, loadEarlier: handle.loadEarlier, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
   const visible = usePageVisible();
   const seenKey = session?.key ?? (liveId ? liveKey(liveId) : undefined);
   // Looking at a chat marks it read, again whenever it changes while open.
-  useEffect(() => { if (active && visible && seenKey) markSeen(seenKey); }, [active, visible, seenKey, session?.last_seen, info?.updated]);
+  // Store the chat's own last-activity time (server clock), not this browser's clock.
+  useEffect(() => {
+    if (!active || !visible || !seenKey) return;
+    markSeen(seenKey, Math.max(Date.parse(session?.last_seen ?? '') || 0, Date.parse(info?.updated ?? '') || 0) || Date.now());
+  }, [active, visible, seenKey, session?.last_seen, info?.updated]);
   useEffect(() => {
     if (!visible) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
