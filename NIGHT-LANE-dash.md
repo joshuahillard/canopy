@@ -101,3 +101,5 @@ READY dff1237 Dashboard slice 10: chart code split, chart boundary, typical scal
 - Grok s10: 3 found, 2 fixed (Typical days with a high budget, over-budget cap on cut bars). For the lead: Home situation() says "No agents working" when m.agentsWorking is 0 even if the working chat count is above 0.
 - e2e dashboard 11/11 (adds Typical days and a failed chart chunk). Tests: server 174/174, web 85/85, axe 0, tsc and build clean.
 READY 179c4c8 Dashboard slice 11: design re-review fixes, quiet edit header, Typical days default, e2e 11
+
+READY c3b7b34 Codex slice 11 fixes: Today keeps 0% comparisons, Typical days keeps the budget unless it cuts a bar
