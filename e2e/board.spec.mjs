@@ -161,12 +161,37 @@ test('archive done cards writes the Obsidian archive section and restore brings 
   await page.getByRole('menuitem', { name: 'Archive done cards' }).click();
   await expect.poll(fileText).toMatch(/\*\*\*\r\n\r\n## Archive\r\n\r\n(- \[x\] .*\r\n)*- \[x\] Shipped/);
   expect(fileText().indexOf('## Archive')).toBeLessThan(fileText().indexOf('%% kanban:settings'));
-  await page.getByRole('button', { name: /^Archived \(\d+\)/ }).click();
+  await page.getByRole('button', { name: /^Archived cards \(\d+\)/ }).click();
   const panel = page.getByRole('dialog');
   await panel.getByLabel('Restore to list').selectOption({ label: 'Backlog' });
   await panel.getByRole('button', { name: 'Restore Shipped' }).click();
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] Shipped[\s\S]*## Done/.test(fileText())).toBe(true);
   expect(fileText()).not.toMatch(/## Archive[\s\S]*- \[x\] Shipped/);
+});
+
+test('undo puts archived cards back in their list', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
+  await card.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive' }).click();
+  await expect.poll(() => /## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) &&!/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
+});
+
+test('a card made of one note link shows and renames through the link label', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('region', { name: /^Backlog/ }).getByRole('button', { name: 'Add card' }).first().click();
+  await page.getByLabel('New card text').fill('[[Team Notes|Release notes]]');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => fileText().includes('- [ ] [[Team Notes|Release notes]]')).toBe(true);
+  await page.keyboard.press('Escape');
+  await page.getByRole('listitem').filter({ hasText: 'Release notes' }).click({ position: { x: 40, y: 12 } });
+  const title = page.getByRole('dialog').getByLabel('Card title');
+  await expect(title).toHaveValue('Release notes');
+  await title.fill('Team release notes');
+  await title.press('Enter');
+  await expect.poll(() => fileText().includes('- [ ] [[Team Notes|Team release notes]]')).toBe(true);
 });
 
 test('settings shows the linked vault', async ({ page }) => {
@@ -182,6 +207,8 @@ test('palette finds a vault note', async ({ page }) => {
 });
 
 test('chat header shows mentions and saves the chat to a note', async ({ page }) => {
+  // Below about 1366 px the Canopy panel overlays the chat header (lead's layout), so test at the desktop width.
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(`${base}/?chat=${encodeURIComponent(KEY)}`);
   await expect(page.getByRole('button', { name: /1 vault note mentions this chat/ })).toBeVisible();
   await page.getByRole('button', { name: 'Save to vault' }).click();

@@ -132,8 +132,9 @@ export function Column(p: ColumnProps) {
       onDragOver={(e) => { if (colEl.current) p.onColumnDragOver(e, colEl.current); }}
       onDrop={p.onDrop}>
       <header className="bd-col-head">{header}</header>
-      <div ref={cardsEl} className="bd-cards" role="list" aria-label={list.title}
+      <div ref={cardsEl} className="bd-cards"
         onDragOver={(e) => { if (cardsEl.current) p.onDragOverCards(list.id, e, cardsEl.current); }}>
+        <div className="bd-list" role="list" aria-label={list.title}>
         {shown.map((c, i) => <div key={c.id} className="bd-slot">
           {indicator(list.cards.indexOf(c))}
           <Card card={c} state={p.state} vault={p.vault} listTitle={list.title}
@@ -148,6 +149,7 @@ export function Column(p: ColumnProps) {
             onDragStart={(e) => p.onCardDragStart(c.id, e)} onDragEnd={p.onDragEnd} />
         </div>)}
         {indicator(list.cards.length)}
+        </div>
         {shown.length === 0 && !adding && <div className="bd-col-empty">{hidden ? `${hidden} hidden by filters` : 'No cards'}</div>}
         {adding && (
           <div className="bd-card is-editing">

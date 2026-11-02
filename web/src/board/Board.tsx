@@ -68,6 +68,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [file, setFile] = useState<BoardFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Undo for the last archive, offered while the board is still exactly what the archive left.
+  const [undo, setUndo] = useState<{ text: string; before: BoardJson; after: BoardJson } | null>(null);
+  useEffect(() => { if (!undo) return; const t = window.setTimeout(() => setUndo(null), 8000); return () => window.clearTimeout(t); }, [undo]);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [announce, setAnnounce] = useState('');
   const [creating, setCreating] = useState(false);
@@ -266,7 +269,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const toggleCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
   const deleteCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) }));
   const setCardText = (listId: string, cardId: string, text: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
-  const archive = (ids: string[], what: string) => { if (!board || !ids.length) return; commit(archiveCards(board, ids)); setAnnounce(`Archived ${what}.`); };
+  const archive = (ids: string[], what: string) => {
+    if (!board || !ids.length) return;
+    const next = archiveCards(board, ids);
+    commit(next);
+    setAnnounce(`Archived ${what}.`);
+    setUndo({ text: `Archived ${ids.length === 1 ? '1 card' : `${ids.length} cards`}.`, before: board, after: next });
+  };
   const archived = useMemo(() => (board ? archivedCards(board) : []), [board]);
   const detail = useMemo(() => {
     if (!board || !detailId) return null;
@@ -406,7 +415,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const actions = vaultReady && boards && boards.length > 0 && <>
     <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden /><span className="max-w-[200px] truncate">{title}</span></span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
     {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
-    {archived.length > 0 && <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-haspopup="dialog" aria-expanded={archiveOpen}>Archived ({archived.length})</Button>}
+    {archived.length > 0 && <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-haspopup="dialog" aria-expanded={archiveOpen}>Archived cards ({archived.length})</Button>}
     <Button icon={Plus} onClick={() => setCreating(true)}>New board</Button>
     {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
   </>;
@@ -434,9 +443,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
           <input value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} placeholder="Search cards" aria-label="Search cards" />
           {filter.q && <button type="button" className="nk-icon-btn" aria-label="Clear search" onClick={() => setFilter({ ...filter, q: '' })}><X size={13} aria-hidden /></button>}
         </label>
-        <FilterMenu label="Machine" value={filter.machine} options={options.machines} onChange={(v) => setFilter({ ...filter, machine: v })} />
-        <FilterMenu label="Model" value={filter.model} options={options.models} onChange={(v) => setFilter({ ...filter, model: v })} />
-        <FilterMenu label="Folder" value={filter.folder} options={options.folders} onChange={(v) => setFilter({ ...filter, folder: v })} />
+        {(options.machines.length > 0 || filter.machine) && <FilterMenu label="Machine" value={filter.machine} options={options.machines} onChange={(v) => setFilter({ ...filter, machine: v })} />}
+        {(options.models.length > 0 || filter.model) && <FilterMenu label="Model" value={filter.model} options={options.models} onChange={(v) => setFilter({ ...filter, model: v })} />}
+        {(options.folders.length > 0 || filter.folder) && <FilterMenu label="Folder" value={filter.folder} options={options.folders} onChange={(v) => setFilter({ ...filter, folder: v })} />}
         {options.tags.length > 0 && <FilterMenu label="Tag" value={filter.tag} options={options.tags} none="No tag" show={(t) => `#${t}`} onChange={(v) => setFilter({ ...filter, tag: v })} />}
         {(filter.machine || filter.model || filter.folder || filter.tag || filter.q) && <Button variant="ghost" onClick={() => setFilter({ machine: '', model: '', folder: '', tag: '', q: '' })}>Clear</Button>}
       </div>
@@ -493,7 +502,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       )}
       {content}
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
-      {notice && <div className="bd-notice glass" role="status">{notice}</div>}
+      {notice ? <div className="bd-notice glass" role="status">{notice}</div>
+        : undo && board && contentKey(undo.after) === contentKey(board) && <div className="bd-notice glass" role="status">{undo.text}
+          <button type="button" className="bd-notice-btn" onClick={() => { commit(undo.before); setUndo(null); setAnnounce('Archive undone.'); }}>Undo</button></div>}
     </div>
   );
 }

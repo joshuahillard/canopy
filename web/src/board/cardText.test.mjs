@@ -68,7 +68,7 @@ test('tags need whitespace before them and a time before the date is stripped', 
   assert.equal(stripCardMeta('Call @@{09:30} @{2026-11-05}'), 'Call');
 });
 
-import { cardTitle, setCardBody, setCardDue, setCardTags, setCardTitle } from './cardText.ts';
+import { cardLabel, cardTitle, setCardBody, setCardDue, setCardTags, setCardTitle } from './cardText.ts';
 
 const rich = `${chatCardText('Fix it', 'k', origin)} Ship board #ui @{2026-11-05} @@{09:30}\nline two #ui\n\nline four`;
 
@@ -106,4 +106,17 @@ test('setCardTitle keeps non-chat links, wiki links and bare URLs', () => {
   assert.equal(setCardTitle('Read [spec](https://example.com/a) #x', 'Other'), '[spec](https://example.com/a) Other #x');
   assert.equal(setCardTitle('See [[Note|N]] at https://e.com/p now', 'Gone'), '[[Note|N]] https://e.com/p Gone');
   assert.equal(setCardTitle('See https://e.com/p now', 'Look https://e.com/p'), 'Look https://e.com/p');
+});
+
+test('a link-only card is named and renamed through its link', () => {
+  const note = '[[Reading Library|Book list recorded]]';
+  assert.equal(cardLabel(note), 'Book list recorded');
+  assert.equal(cardLabel('[[Plain Note]] #docs'), 'Plain Note');
+  assert.equal(setCardTitle(note, 'Book list recorded'), note);
+  assert.equal(setCardTitle(note, ''), note);
+  assert.equal(setCardTitle(`${note} #docs @{2030-01-01}\nbody`, 'Books'), '[[Reading Library|Books]] #docs @{2030-01-01}\nbody');
+  const chat = chatCardText('Fix it', 'H:a', origin);
+  assert.equal(cardLabel(chat), 'Fix it');
+  assert.equal(setCardTitle(chat, 'Fix [the] board'), chatCardText('Fix the board', 'H:a', origin));
+  assert.equal(cardLabel('Plain title [[Note|Alias]]'), 'Plain title');
 });

@@ -7,7 +7,7 @@ import { Button } from '../ui/buttons';
 import { GlassOverlay } from '../ui/GlassOverlay';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
-import { cardTitle, parseCardLinks, parseCardMeta, setCardBody, setCardDue, setCardTags, setCardTitle, tagHue } from './cardText';
+import { cardLabel, parseCardLinks, parseCardMeta, setCardBody, setCardDue, setCardTags, setCardTitle, tagHue } from './cardText';
 
 export interface CardDetailProps {
   card: BoardCard;
@@ -33,7 +33,7 @@ export function CardDetail(p: CardDetailProps) {
   const titleEl = useRef<HTMLInputElement>(null);
   const links = useMemo(() => parseCardLinks(card.text), [card.text]);
   const meta = useMemo(() => parseCardMeta(card.text, '1970-01-01'), [card.text]);
-  const title = cardTitle(card.text);
+  const title = cardLabel(card.text);
   const body = bodyOf(card.text);
   const [titleDraft, setTitleDraft] = useState(title);
   const [bodyDraft, setBodyDraft] = useState(body);

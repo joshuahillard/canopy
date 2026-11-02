@@ -95,10 +95,28 @@ const LINK_OR_TAG = /(\[\[[^\]]*\]\]|\[[^\]]*\]\([^)\s]+\)|\bhttps?:\/\/\S+)|^#(
 
 export const cardTitle = (text: string) => stripCardMeta(splitFirst(text)[0]);
 
+// The link a link-only card is named after: chat, then agent, then note, as the board shows it.
+function namingLink(first: string): { token: string; label: string; relabel: (l: string) => string } | null {
+  const md = [...first.matchAll(MD_LINK)].filter((m) => /[?&]chat=/.test(m[2]));
+  const m = md.find((x) => !/[?&]agent=/.test(x[2])) ?? md[0];
+  if (m) return { token: m[0], label: m[1].trim(), relabel: (l) => `[${l.replace(/[[\]]/g, '')}](${m[2]})` };
+  WIKI_LINK.lastIndex = 0;
+  const w = WIKI_LINK.exec(first);
+  WIKI_LINK.lastIndex = 0;
+  if (w) return { token: w[0], label: (w[2] ?? '').trim() || w[1].trim(), relabel: (l) => `[[${w[1]}|${l.replace(/[[\]|]/g, '')}]]` };
+  return null;
+}
+
+/** The name a card shows: its plain title, or the label of the link it is made of. */
+export const cardLabel = (text: string) => cardTitle(text) || (namingLink(splitFirst(text)[0])?.label ?? '');
+
 export function setCardTitle(text: string, title: string): string {
   title = title.replace(/[\r\n]+/g, ' ').trim();
   if (title === cardTitle(text)) return text;
   const [first, rest] = splitFirst(text);
+  // A link-only card is renamed by relabelling its link, so the card stays one link.
+  const naming = cardTitle(text) ? null : namingLink(first);
+  if (naming) return title === naming.label || !title ? text : first.replace(naming.token, () => naming.relabel(title)) + rest;
   // Every link token stays. One whose visible text (non-chat label or bare URL) is in the new title takes that text's place.
   const tokens: [string, string][] = [
     ...[...first.matchAll(MD_LINK)].map((m): [string, string] => [m[0], /[?&]chat=/.test(m[2]) ? '' : m[1].trim()]),

@@ -3,7 +3,7 @@ import { Archive, Check, RotateCcw, X } from 'lucide-react';
 import { Button } from '../ui/buttons';
 import { GlassOverlay } from '../ui/GlassOverlay';
 import type { ArchivedCard } from './archive';
-import { cardTitle } from './cardText';
+import { cardLabel } from './cardText';
 
 export interface ArchivePanelProps {
   cards: ArchivedCard[];
@@ -23,7 +23,7 @@ export function ArchivePanel(p: ArchivePanelProps) {
   return (
     <GlassOverlay open onClose={p.onClose} labelledBy={`${id}-h`} className="bd-archive">
       <header className="bd-detail-head">
-        <h2 id={`${id}-h`} className="bd-detail-h">Archived ({p.cards.length})</h2>
+        <h2 id={`${id}-h`} className="bd-detail-h">Archived cards ({p.cards.length})</h2>
         <button ref={closeBtn} type="button" className="nk-icon-btn" aria-label="Close archive" onClick={p.onClose}><X size={16} aria-hidden /></button>
       </header>
       {p.cards.length === 0 ? (
@@ -39,9 +39,9 @@ export function ArchivePanel(p: ArchivePanelProps) {
             {p.lists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
           </select>
         </label>
-        <ul className="bd-archive-list" aria-label="Archived cards">
+        <ul className="bd-archive-list" aria-label="Archived cards" tabIndex={0}>
           {p.cards.map((c) => {
-            const t = cardTitle(c.text) || 'Untitled card';
+            const t = cardLabel(c.text) || 'Untitled card';
             return (
               <li key={c.index} className="bd-archive-row">
                 <span className={`bd-check ${c.checked ? 'is-on' : ''}`} aria-hidden><Check size={10} strokeWidth={3} /></span>

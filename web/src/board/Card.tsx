@@ -9,7 +9,7 @@ import { modelInfo } from '../models';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
 import { ActionMenu } from './ActionMenu';
-import { parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type DueState } from './cardText';
+import { cardLabel, parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type DueState } from './cardText';
 
 export interface CardProps {
   card: BoardCard;
@@ -104,7 +104,7 @@ export function Card(p: CardProps) {
     window.setTimeout(() => window.dispatchEvent(new CustomEvent('canopy:show-agent', { detail: { agentId, sessionKey: key } })), 300);
   };
 
-  const label = title || links.chats[0]?.label || links.agents[0]?.label || links.notes[0]?.label || 'Untitled card';
+  const label = cardLabel(card.text) || 'Untitled card';
 
   if (editing) {
     const finish = (save: boolean) => {
@@ -113,7 +113,7 @@ export function Card(p: CardProps) {
       p.onEditEnd(save ? draft.trim() : null);
     };
     return (
-      <div className="bd-card is-editing" data-card-id={card.id}>
+      <div className="bd-card is-editing" data-card-id={card.id} role="listitem">
         <textarea ref={ta} className="bd-card-input" value={draft} aria-label="Card text" rows={1}
           onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
           onKeyDown={(e) => {

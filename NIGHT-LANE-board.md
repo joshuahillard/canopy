@@ -70,3 +70,10 @@ Verified: root npm test 147 pass; web unit tests 119 pass; tsc clean; build ok; 
 Reviews: Grok 4.7 7 findings, Codex Astra 6 findings (both: description blur stripped links and tags, title rename dropped plain markdown links, archive merge duplicated or resurrected items, duplicate list pairing after an insert). All fixed; also contentKey now counts the archive, archive dialog takes focus, stale click timer cleared, hidden scroll buttons not rendered.
 Open items for the next session: (1) Persona complainers due this slice by the every-second-slice rule and not run; run them on the board drawer, archive panel, Settings vault and chat header. (2) Light theme: setting data-theme=light did not change the board, so the app has no light theme to check yet. (3) Skip link in the shell is still the lead's (72 Tab stops). (4) Serializer writes extra blank lines after **Complete** on an empty complete list (cosmetic; not yet opened in Obsidian to confirm). (5) Drawer date input is the native control; a custom picker would match the Major corp bar better.
 READY 507e929 Card detail drawer, archive in Obsidian Kanban format with restore, column scroll cue, merge keeps archive edits and pairs duplicate lists, e2e/board.spec.mjs 13 tests
+
+### Slice B4 plan (01:20)
+1. Merge canopy-night (lead slice 5: setup, Health, machines from config) into night-board; checks pass on the merged tree.
+2. Persona complainers (Haiku, 5 personas: Obsidian user, keyboard and screen reader user, first-time teammate, Linear power user, principal designer) on the board, card drawer, archive panel, Settings vault and chat header at port 8791 with a scratch vault (B3 open item 1).
+3. Fix every high complaint and the empty **Complete** blank-line serializer issue (B3 open item 4), checked against Obsidian Kanban's own output format.
+4. Verify: root and web unit tests, tsc, build, e2e/board.spec.mjs, screenshots at 1600, 1024, 768.
+5. Grok and Codex Astra review the slice diff; fix confirmed findings; READY line.
