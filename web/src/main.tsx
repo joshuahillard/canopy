@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { motion, useReducedMotion } from 'motion/react';
 import { Chat } from './Chat';
@@ -18,10 +18,22 @@ import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
 import { MODELS } from './models';
 import { LIMITS, ReopenRail, Splitter, useLayout } from './layout';
+import { Tabs } from './Tabs';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 const NAV_KEY = 'canopy.nav';
 const PANEL_KEY = 'canopy.panel';
+const TABS_KEY = 'canopy.tabs';
+
+const readTabs = (): string[] => {
+  try {
+    const raw = localStorage.getItem(TABS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string' && k !== 'home') : [];
+  } catch {
+    return [];
+  }
+};
 
 const readNav = (): string => {
   const chat = new URLSearchParams(location.search).get('chat');
@@ -33,6 +45,16 @@ function App() {
   const [settings, updateSettings] = useSettings();
   const reduce = useReducedMotion();
   const [active, setActive] = useState(readNav);
+  const [tabKeys, setTabKeys] = useState(() => {
+    const tabs = readTabs();
+    const nav = readNav();
+    if (nav !== 'home' && !tabs.includes(nav)) return [nav, ...tabs];
+    return tabs;
+  });
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const tabKeysRef = useRef(tabKeys);
+  tabKeysRef.current = tabKeys;
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== '0');
   const [palette, setPalette] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
@@ -47,7 +69,11 @@ function App() {
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
-    const h = () => setActive(readNav());
+    const h = () => {
+      const key = readNav();
+      setActive(key);
+      if (key !== 'home') setTabKeys((tabs) => (tabs.includes(key) ? tabs : [key, ...tabs]));
+    };
     window.addEventListener('popstate', h);
     return () => window.removeEventListener('popstate', h);
   }, []);
@@ -61,10 +87,26 @@ function App() {
     const q = p.toString();
     history.replaceState(null, '', q ? `?${q}` : location.pathname);
   }, [active]);
+  useEffect(() => { localStorage.setItem(TABS_KEY, JSON.stringify(tabKeys)); }, [tabKeys]);
 
   const home = active === 'home';
   const { sessions: lives } = useLiveSessions();
+  const openChat = useCallback((key: string) => {
+    setTabKeys((tabs) => (tabs.includes(key) ? tabs : [key, ...tabs]));
+    setActive(key);
+  }, []);
   const goHome = useCallback(() => setActive('home'), []);
+  const closeTab = useCallback((key: string) => {
+    if (key === 'home') return;
+    const tabs = tabKeysRef.current;
+    const i = tabs.indexOf(key);
+    if (i < 0) return;
+    if (activeRef.current === key) {
+      const next = tabs[i + 1] ?? tabs[i - 1] ?? 'home';
+      setActive(next);
+    }
+    setTabKeys(tabs.filter((k) => k !== key));
+  }, []);
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
   const newChat = useCallback(() => setNewOpen(true), []);
   const openSettings = useCallback(() => { setPalette(false); setSettingsOpen(true); }, []);
@@ -79,6 +121,34 @@ function App() {
     'session.new': newChat,
   }), [openSettings, goHome, togglePanel, newChat, settingsOpen]);
   useShortcuts(handlers, settings.bindings);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (document.body.dataset.awCapturing === '1') return;
+      if (e.isComposing) return;
+      if (!e.ctrlKey && !e.metaKey) return;
+      if (document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
+      const tabs = tabKeysRef.current;
+      const cur = activeRef.current;
+      if ((e.key === 'w' || e.key === 'W') && cur !== 'home') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeTab(cur);
+        return;
+      }
+      if (e.key === 'Tab') {
+        const cycle = ['home', ...tabs];
+        const i = cycle.indexOf(cur);
+        if (i < 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const next = e.shiftKey ? cycle[(i - 1 + cycle.length) % cycle.length] : cycle[(i + 1) % cycle.length];
+        setActive(next);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [closeTab]);
 
   const keys = resolveBindings(settings.bindings);
   const panelLabel = panelOpen ? 'Hide Canopy panel' : 'Show Canopy panel';
@@ -110,7 +180,7 @@ function App() {
   return (
     <div className={`aw-app ${dragging ? 'is-dragging' : ''}`} style={{ gridTemplateColumns: `${navW}px ${listW}px minmax(0, 1fr) auto`, '--panel-w': `${layout.panel}px` } as React.CSSProperties}>
       <Sidebar state={state} now={clock} activeKey={home ? null : active} home={home} onHome={goHome}
-        onOpen={setActive} onNewChat={newChat} onSettings={openSettings}
+        onOpen={openChat} onNewChat={newChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
         navOpen={layout.navOpen} listOpen={layout.listOpen}
         onCollapseNav={() => setLayout({ navOpen: false })} onCollapseList={() => setLayout({ listOpen: false })}
@@ -120,10 +190,13 @@ function App() {
       {showPanel && <Splitter left={`calc(100% - ${layout.panel}px)`} label="Resize Canopy panel" value={layout.panel} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
       <div className="aw-center">
         <ReopenRail layout={layout} onChange={setLayout} />
+        <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
+          onActivate={(key) => (key === 'home' ? goHome() : openChat(key))}
+          onClose={closeTab} onReorder={setTabKeys} onNewChat={newChat} />
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
           {home ? (
             <Home state={state} events={events} range={range} t={t} live={live} now={clock}
-              onScrub={setT} onLive={goLive} onOpen={setActive} />
+              onScrub={setT} onLive={goLive} onOpen={openChat} />
           ) : (
             <Chat session={session} sessionKey={active} state={state} live={live} active
               onOpenTree={panelOpen ? undefined : () => setPanelOpen(true)} />
@@ -137,8 +210,8 @@ function App() {
         </div>
       </motion.aside>
       <Palette open={palette} sessions={state.sessions} onClose={closePalette} commands={commands}
-        onPick={(key) => { setPalette(false); setActive(key); }} />
-      <NewSessionDialog open={newOpen} onClose={() => setNewOpen(false)} state={state} onStarted={setActive} />
+        onPick={(key) => { setPalette(false); openChat(key); }} />
+      <NewSessionDialog open={newOpen} onClose={() => setNewOpen(false)} state={state} onStarted={openChat} />
       <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings} />
     </div>
   );
