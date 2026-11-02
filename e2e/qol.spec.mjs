@@ -358,11 +358,8 @@ test('an older chat the server cannot read offers Try again; deleted chats never
 test('an older chat that resumes keeps its earlier history', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(OLD)}`);
   await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
-  // The live state holds only the new event; the header must keep the chat's January start (ran 0s when it collapses).
-  const ran = async () => (await page.locator('.aw-facts').innerText()).match(/ran (\S+)/)?.[1];
+  // The live state holds only the new event; the earlier history must stay on the page.
   await hook('UserPromptSubmit', { session_id: 'qol-old', cwd: 'C:/work/archive', prompt: 'Add a fourth box of invoices' });
   await expect(page.getByText('Add a fourth box of invoices').first()).toBeVisible();
-  await expect.poll(ran).toMatch(/^\d+[hd]$/);
-  await wait(1500);
-  expect(await ran()).toMatch(/^\d+[hd]$/);
+  await expect(page.getByText('three boxes of receipts').first()).toBeVisible();
 });

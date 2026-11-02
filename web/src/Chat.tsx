@@ -1,7 +1,7 @@
-import { workingAgents } from './FlowPanel';
+import { Shimmer } from './ui/Shimmer';
 import { memo, startTransition, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowDown, Bot, ChevronRight, FileDiff, FileText, Leaf, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
+import { ArrowDown, Bot, ChevronRight, FileDiff, FileText, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
 import { Button, IconButton } from './ui';
@@ -16,18 +16,15 @@ import { Markdown, markdownStyles } from './markdown';
 import { cleanTitle } from './sessions';
 import { completeTrail, dispatchTask } from './trailText';
 import { toolOutputText } from './toolOutput';
-import { formatTokens } from './Flow';
-import { lastActivity, shortAge } from './canopy/live';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
 import { Vine, VineLeaf, seedOf, useVineLayout } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
-import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
+import { chatTotals } from './numbers';
 import { useMessageJump } from './qol/useJump';
 import { messageLink } from './qol/search';
 import { setMark, useChatMarks } from './qol/chatMarks';
 import { markSeen } from './qol/unread';
 import { loadDraft, saveDraft } from './qol/drafts';
-import { MarkBadges } from './qol/MarkUI';
 import { ExportMenu } from './qol/ExportMenu';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
@@ -35,14 +32,14 @@ import { FilesPanel } from './qol/FilesPanel';
 import { FindBar } from './qol/FindBar';
 import { stepTurn } from './qol/turns';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
-import { hostColor, localHost } from './machines';
+import { localHost } from './machines';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
 const reasonOf = (prompt: string) => /^\s*Reason:\s*(.+)/i.exec(prompt)?.[1]?.trim();
 
-type Step = { name: string; input: unknown; output: string | null; isError?: boolean };
+type Step = { name: string; input: unknown; output: string | null; isError?: boolean; nested?: DispatchRow };
 export function stepLabel(step: Step): { label: string; verb: string; noun: string } {
   const input = record(step.input);
   const fallback = typeof step.input === 'string' && step.input !== step.name ? step.input : '';
@@ -94,6 +91,7 @@ function groupLabel(steps: Step[]): string {
   }
   return [...counts.values()].map(({ verb, noun, count }, i) => `${i ? verb.toLowerCase() : verb} ${count} ${noun}${count === 1 ? '' : noun === 'search' ? 'es' : 's'}`).join(', ');
 }
+type DispatchRow = Extract<Row, { kind: 'dispatch' }>;
 type Row =
   | { kind: 'message'; key: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
   | { kind: 'continuation'; key: string }
@@ -114,12 +112,18 @@ function matchAgent(agents: Subagent[], prompt: string): Subagent | undefined {
 }
 
 // A worker's own tool calls and closing reply, read from its trail, so a dispatch can open onto its work.
-function agentWork(agent?: Subagent): { steps: Step[]; result?: string } {
+function agentWork(agent: Subagent | undefined, all: Subagent[]): { steps: Step[]; result?: string } {
   const trail = agent?.trail ?? [];
+  const crew = all.filter(a => a.parent === agent?.agent_id);
   const done = new Map(trail.filter(t => t.kind === 'tool_done' && t.tool_use_id).map(t => [t.tool_use_id, t.text]));
   const steps = trail.filter(t => t.kind === 'tool' && t.tool_name !== 'ToolSearch').map(t => {
     const output = t.tool_use_id ? done.get(t.tool_use_id) : undefined;
-    return { name: t.tool_name || 'Tool', input: t.text, output: output === undefined ? (agent?.ended ? '' : null) : toolOutputText(output) };
+    const step: Step = { name: t.tool_name || 'Tool', input: t.text, output: output === undefined ? (agent?.ended ? '' : null) : toolOutputText(output) };
+    if (t.tool_name === 'Agent' || t.tool_name === 'Task') {
+      const worker = matchAgent(crew, t.text) ?? crew.shift();
+      if (worker) step.nested = { kind: 'dispatch', key: `${worker.agent_id}`, agentId: worker.agent_id, agentType: worker.agent_type || 'agent', task: dispatchTask([worker.description], t.text), reason: worker.reason || reasonOf(t.text) || 'No Reason provided', ...agentWork(worker, all) };
+    }
+    return step;
   });
   const result = trail.filter(t => (t.kind === 'end' || t.kind === 'message') && t.text.trim()).at(-1)?.text;
   return { steps, result };
@@ -133,7 +137,9 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
       if (rows.at(-1)?.kind !== 'continuation') rows.push({ kind: 'continuation', key });
     } else rows.push({ kind: 'message', key, ts, text, mine, streaming, captureLimited });
   };
-  const agents = Object.values(session?.subagents ?? {}).sort((a, b) => a.started.localeCompare(b.started));
+  const all = Object.values(session?.subagents ?? {}).sort((a, b) => a.started.localeCompare(b.started));
+  const crewOf = new Set(all.map(a => a.agent_id));
+  const agents = all.filter(a => !crewOf.has(a.parent));
   const dispatches = new Set<string>();
   if (items) {
     for (const item of items) {
@@ -146,7 +152,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
           const input = record(item.input);
           const prompt = typeof input.prompt === 'string' ? input.prompt : '';
           const agent = matchAgent(agents, prompt);
-          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name], prompt), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided', ...agentWork(agent) });
+          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name], prompt), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided', ...agentWork(agent, all) });
         } else appendTool(rows, item.key, { name: item.name, input: item.input, output: item.result ? toolOutputText(item.result.content) : null, isError: item.result?.isError });
       } else if (item.kind === 'error' || (item.kind === 'result' && item.isError)) rows.push({ kind: 'error', key: item.key, text: item.kind === 'error' ? item.message : item.text || 'The turn failed.' });
     }
@@ -164,7 +170,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
       dispatches.add(dispatchId);
       const input = record(item.tool_use_id ? history.tools.get(item.tool_use_id)?.tool_input : undefined);
       const agent = matchAgent(agents, item.text);
-      rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type || input.agent_type || 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name, toolTexts.get(item.tool_use_id)], item.text), reason: agent?.reason || reasonOf(item.text) || 'No Reason provided', ...agentWork(agent) });
+      rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type || input.agent_type || 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name, toolTexts.get(item.tool_use_id)], item.text), reason: agent?.reason || reasonOf(item.text) || 'No Reason provided', ...agentWork(agent, all) });
     } else if (item.kind === 'tool' && item.tool_name !== 'Agent' && item.tool_name !== 'Task') {
       const event = item.tool_use_id ? history.tools.get(item.tool_use_id) : undefined;
       const response = record(event?.tool_response);
@@ -207,26 +213,11 @@ function Grow({ children }: { children: ReactNode }) {
   </motion.div>;
 }
 
-// Three small leaves blow across the Working line, one after another.
-function WorkingIndicator() {
-  const reduced = useReducedMotionLive();
-  const visible = usePageVisible();
-  if (reduced || !visible) return <span aria-hidden className="inline-flex text-accent-text"><Leaf size={11} /></span>;
-  return <span aria-hidden className="relative inline-block h-4 w-28 overflow-hidden">
-    {[0, 1, 2].map(i => <motion.span key={i} className="absolute top-0.5 inline-flex"
-      style={{ color: ['var(--accent-text)', 'var(--done)', 'var(--accent-fill)'][i] }}
-      initial={{ x: -14, y: 0, rotate: -30, opacity: 0 }}
-      animate={{ x: [-14, 120], y: [0, -3, 0, 3, 0], rotate: [-30, 10, -30, -70, -30], opacity: [0, 0.9, 0.9, 0] }}
-      transition={{ duration: 3.4, ease: 'easeInOut', repeat: Infinity, delay: i * 1.13,
-        opacity: { duration: 3.4, ease: 'easeInOut', repeat: Infinity, delay: i * 1.13, times: [0, 0.2, 0.8, 1] } }}><Leaf size={11} /></motion.span>)}
-  </span>;
-}
-
 function Disclosure({ label, children, className, anchor, onHover }: { label: ReactNode; children: ReactNode; className?: string; anchor?: 'rail' | 'step'; onHover?: (on: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const reduced = useReducedMotionLive();
   const id = useId();
-  return <div className={className}>
+  return <div className={className} data-vine-child={anchor === 'step' || undefined}>
     <button type="button" aria-expanded={open} aria-controls={id} data-rail-anchor={anchor === 'rail' || undefined} data-step-anchor={anchor === 'step' || undefined} onClick={() => setOpen(!open)}
       onMouseEnter={onHover && (() => onHover(true))} onMouseLeave={onHover && (() => onHover(false))} onFocus={onHover && (() => onHover(true))} onBlur={onHover && (() => onHover(false))}
       className="relative flex min-h-9 w-full items-center gap-2 rounded-[var(--radius-s)] py-1.5 text-left hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
@@ -235,34 +226,49 @@ function Disclosure({ label, children, className, anchor, onHover }: { label: Re
         : <motion.span className="ml-auto inline-flex shrink-0" animate={{ rotate: open ? 90 : 0 }} transition={{ duration: 0.28, ease: leafEase }}><ChevronRight size={13} aria-hidden /></motion.span>}
     </button>
     <AnimatePresence initial={false}>
-      {open && <motion.div id={id} initial={reduced ? false : { height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
-        exit={{ height: 0, opacity: 0 }} transition={{ duration: reduced ? 0 : 0.28, ease: leafEase }} className={anchor ? '-ml-[20px] overflow-hidden pl-[20px]' : 'overflow-hidden'}>
+      {open && <motion.div id={id} initial={reduced ? false : { height: 0, opacity: 0, overflow: 'hidden' }} animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
+        exit={{ height: 0, opacity: 0, overflow: 'hidden' }} transition={{ duration: reduced ? 0 : 0.28, ease: leafEase }}>
         {children}
       </motion.div>}
     </AnimatePresence>
   </div>;
 }
 
-// Steps under an opened group or dispatch: a branch of the vine bends off the parent stem and runs down
-// beside them, with a leaf at each step.
+// An opened level grows a branch off its parent row's leaf: it bends right, indents BRANCH px and runs down
+// beside every child row (data-vine-child), each with its own leaf.
 const BRANCH = 22;
-function VineBranch({ steps, result, busy }: { steps: Step[]; result?: string; busy: boolean }) {
+function Branch({ children, seed, busy, deps }: { children: ReactNode; seed: number; busy: boolean; deps: unknown[] }) {
   const container = useRef<HTMLDivElement>(null);
-  const layout = useVineLayout(container, '[data-step-anchor]', [steps, result], true);
+  const layout = useVineLayout(container, '', deps, true);
+  return <div ref={container} data-vine-branch className="relative pb-2 text-[var(--text-meta)] text-text-2" style={{ marginLeft: BRANCH }}>
+    {layout && <Vine layout={layout} seed={seed} busy={busy} branch={BRANCH} />}
+    {children}
+  </div>;
+}
+
+// Plain-text output beside the branch. It scrolls past a max height; the branch runs down its whole box.
+function Output({ step, index }: { step: Step; index: number }) {
+  return <div data-vine-child data-vine-block className="relative">
+    <span aria-hidden className="absolute left-0 top-[13px] h-0 w-0"><VineLeaf index={index} running={step.output === null} failed={step.isError} /></span>
+    <pre data-step-output className={`max-h-80 overflow-auto whitespace-pre-wrap break-words py-1.5 text-[13px] leading-[1.55] [overflow-anchor:none] [font-family:ui-monospace,monospace] ${step.isError ? 'text-stale' : ''}`}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
+  </div>;
+}
+
+function VineBranch({ steps, result, busy, single }: { steps: Step[]; result?: string; busy: boolean; single?: boolean }) {
   const seed = useMemo(() => seedOf(JSON.stringify(steps[0]?.input ?? result ?? '')), [steps, result]);
   const running = busy && steps.some(s => s.output === null);
-  return <div ref={container} className="relative pb-2 text-[var(--text-meta)] text-text-2" style={{ marginLeft: BRANCH }}>
-    {layout && <Vine layout={layout} seed={seed} busy={running} branch={BRANCH} />}
-    {steps.map((step, i) => <Disclosure key={i} anchor="step" className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
-      label={<><VineLeaf index={i + 1} running={busy && step.output === null} failed={step.isError} /><span className="min-w-0 break-words">{stepLabel(step).label}{step.isError ? ' · Failed' : ''}</span></>}>
-      <pre className={`max-h-80 overflow-auto whitespace-pre-wrap break-words pb-3 text-[var(--text-meta)] leading-[1.55] [font-family:ui-monospace,monospace] ${step.isError ? 'text-stale' : ''}`}>{step.output === null ? 'Waiting for output.' : step.output || 'No output.'}</pre>
+  if (single) return <Branch seed={seed} busy={running} deps={[steps]}><Output step={steps[0]} index={1} /></Branch>;
+  return <Branch seed={seed} busy={running} deps={[steps, result]}>
+    {steps.map((step, i) => step.nested ? <DispatchLine key={i} row={step.nested} index={i + 1} busy={busy} anchor="step" /> : <Disclosure key={i} anchor="step" className={stepLabel(step).noun === 'command' ? '[font-family:ui-monospace,monospace]' : undefined}
+      label={<><VineLeaf index={i + 1} running={busy && step.output === null} failed={step.isError} /><span className="min-w-0 break-words">{busy && step.output === null ? <Shimmer text={stepLabel(step).label}>{stepLabel(step).label}</Shimmer> : stepLabel(step).label}{step.isError ? ' · Failed' : ''}</span></>}>
+      <Branch seed={seedOf(`${seed}:${i}`)} busy={busy && step.output === null} deps={[step.output]}><Output step={step} index={i + 1} /></Branch>
     </Disclosure>)}
-    {result && <div data-step-anchor className="relative py-1.5 text-text">
-      <VineLeaf index={steps.length + 1} />
+    {result && <div data-vine-child data-vine-block className="relative py-1.5 text-text">
+      <span aria-hidden className="absolute left-0 top-[18px] h-0 w-0"><VineLeaf index={steps.length + 1} /></span>
       <span className="mb-1 block text-text-3">Result</span>
       <div className="max-h-80 overflow-auto"><Markdown text={result} /></div>
     </div>}
-  </div>;
+  </Branch>;
 }
 
 function ToolSteps({ steps, busy, index }: { steps: Step[]; busy: boolean; index: number }) {
@@ -274,27 +280,27 @@ function ToolSteps({ steps, busy, index }: { steps: Step[]; busy: boolean; index
   return <Disclosure anchor="rail" label={<>
     <VineLeaf index={index} running={running} failed={failed > 0} />
     <Icon size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" />
-    <span className="min-w-0 flex-1 whitespace-normal break-words">{label}</span>
+    <span className="min-w-0 flex-1 whitespace-normal break-words">{running ? <Shimmer>{label}</Shimmer> : label}</span>
     {failed > 0 && <span className="shrink-0 text-stale">{failed} failed</span>}
-    {running && <span className="inline-flex shrink-0 items-center gap-1.5"><span className="sr-only sm:not-sr-only">Working</span><WorkingIndicator /></span>}
+    {running && <span className="sr-only">Working</span>}
   </>}>
-    <VineBranch steps={steps} busy={busy} />
+    <VineBranch steps={steps} busy={busy} single={steps.length === 1} />
   </Disclosure>;
 }
 
-function DispatchLine({ row, index, busy }: { row: Extract<Row, { kind: 'dispatch' }>; index: number; busy: boolean }) {
+function DispatchLine({ row, index, busy, anchor = 'rail' }: { row: DispatchRow; index: number; busy: boolean; anchor?: 'rail' | 'step' }) {
   const highlight = (on: boolean) => window.dispatchEvent(new CustomEvent('canopy:highlight', { detail: { agentId: on ? row.agentId ?? null : null } }));
   const working = busy && !row.result && row.steps.some(s => s.output === null);
   const label = <>
     <VineLeaf index={index} running={working} failed={row.steps.some(s => s.isError)} />
     <Bot size={12} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-3" />
-    <span className="min-w-0 flex-1 break-words" title={`Sent ${row.agentType}: ${row.task}. ${row.reason}`}>Sent {row.agentType}: {row.task}</span>
+    <span className="min-w-0 flex-1 break-words" title={`Sent ${row.agentType}: ${row.task}. ${row.reason}`}>{working ? <Shimmer>{`Sent ${row.agentType}: ${row.task}`}</Shimmer> : <>Sent {row.agentType}: {row.task}</>}</span>
     {row.steps.length > 0 && <span className="shrink-0 text-text-3">{row.steps.length} step{row.steps.length === 1 ? '' : 's'}</span>}
   </>;
-  if (!row.steps.length && !row.result) return <div data-rail-anchor data-dispatch-agent={row.agentId} className="relative flex min-h-9 w-full items-center gap-2 py-1.5"
+  if (!row.steps.length && !row.result) return <div data-rail-anchor={anchor === 'rail' || undefined} data-step-anchor={anchor === 'step' || undefined} data-vine-child={anchor === 'step' || undefined} data-dispatch-agent={row.agentId} className="relative flex min-h-9 w-full items-center gap-2 py-1.5"
     onMouseEnter={() => highlight(true)} onMouseLeave={() => highlight(false)}>{label}</div>;
   return <div data-dispatch-agent={row.agentId}>
-    <Disclosure anchor="rail" onHover={highlight} label={label}>
+    <Disclosure anchor={anchor} onHover={highlight} label={label}>
       <VineBranch steps={row.steps} result={row.result} busy={busy} />
     </Disclosure>
   </div>;
@@ -439,9 +445,9 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
-function Header({ title, working, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, canopyOpen, onToggleCanopy, onUpdated, exportData, onFiles, extra }: {
+function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, onUpdated, exportData, onFiles, extra }: {
   extra?: ReactNode;
-  title: string; working: number; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; canopyOpen?: boolean; onToggleCanopy?: () => void; onUpdated: () => void;
+  title: string; loading: boolean; liveId: string | null; chatKey?: string; canopyOpen?: boolean; onToggleCanopy?: () => void; onUpdated: () => void;
   exportData: () => { meta: ExportMeta; rows: ExportRow[] }; onFiles?: () => void;
 }) {
   const mark = useChatMarks()[chatKey ?? ''] ?? {};
@@ -476,16 +482,6 @@ function Header({ title, working, host, elapsed, lastActive, loading, tokens, co
       {!editing && extra}
       {onToggleCanopy && <Button variant="ghost" icon={Network} className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
         title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy}>Canopy</Button>}
-    </div>
-    <div className="aw-facts mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
-      <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: hostColor(host) }} />{host}</span>
-      {chatKey && <MarkBadges chatKey={chatKey} tagsOnly />}
-      <span>{working ? `${working} ${working === 1 ? 'agent' : 'agents'} working` : 'Nothing running'}</span>
-      {/* The totals show while history loads (the log below has the loading status), so the row does not rewrap and push the conversation down. */}
-      <span>ran {shortAge(elapsed)}</span><span>last active {lastActive >= 172_800_000 ? `${Math.floor(lastActive / 86_400_000)} days` : shortAge(lastActive)} ago</span>{/* Show what is known; a chat with no saved usage says so once instead of two "unavailable" labels. */}
-      {tokens !== undefined && <span>{formatTokens(tokens)} tokens</span>}
-      {cost !== null && <span title={estimated ? ESTIMATED_COST_BASIS : undefined}>{`${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>}
-      {tokens === undefined && cost === null && !loading && <span className="text-text-3" title="Usage comes from the transcript tailer; chats it has not read have none.">No usage saved</span>}
     </div>
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;
@@ -531,7 +527,6 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const prepend = useRef<{ height: number; top: number } | null>(null);
   const pinned = useRef(true);
   const [away, setAway] = useState(false);
-  const [now, setNow] = useState(Date.now);
   const draftKey = liveId ? liveKey(liveId) : undefined;
   const [draft, setDraft] = useState(() => loadDraft(draftKey));
   const latestDraft = useRef(draft);
@@ -590,11 +585,6 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     if (!active || !visible || !seenKey) return;
     markSeen(seenKey, Math.max(Date.parse(session?.last_seen ?? '') || 0, Date.parse(info?.updated ?? '') || 0) || Date.now());
   }, [active, visible, seenKey, session?.last_seen, info?.updated]);
-  useEffect(() => {
-    if (!visible) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [visible]);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && prepend.current) {
@@ -640,8 +630,6 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
   const { tokens, cost, estimated } = chatTotals(session, results);
   const lastTurn = [...handle.items].reverse().find(item => item.kind === 'user');
-  const elapsed = sessionDuration(session ? (busy ? { ...session, status: 'working' } : session) : { started: info?.created, updated: info?.updated, status: busy ? 'working' : info?.status ?? 'idle' }, now);
-  const lastActive = Math.max(0, now - (session ? lastActivity(session) : Date.parse(info?.updated ?? '') || now));
   const firstUser = handle.items.find(item => item.kind === 'user' && item.text.trim() && !item.text.trimStart().startsWith('<') && !isAutomaticContinuation(item.text));
   const firstAsk = (history.firstAsk && !isAutomaticContinuation(history.firstAsk) ? history.firstAsk : undefined) || (firstUser?.kind === 'user' ? firstUser.text : undefined)
     || session?.trail.find(t => t.kind === 'ask' && !t.agent_id && t.iteration === 1 && !isAutomaticContinuation(t.text))?.text;
@@ -650,7 +638,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} working={session ? workingAgents(session, now) : busy ? 1 : 0} host={info?.host ?? session?.host ?? localHost()} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
+    <Header title={title} loading={loading} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
       onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}
@@ -684,7 +672,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
             enter={enteringMessages.has(row.key)} retryText={row.retryText} link={seenKey && row.ts ? messageLink(seenKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
         {busy && <div role="status" className="relative my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
-          <VineLeaf index={0} running={!handle.pending} />{handle.pending ? 'Waiting on you' : 'Working'}{!handle.pending && <WorkingIndicator />}
+          {handle.pending ? <><VineLeaf index={0} />Waiting on you</> : <Shimmer>Working</Shimmer>}
         </div>}
       </div>
     </div>

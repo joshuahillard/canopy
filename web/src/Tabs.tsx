@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
-import { AnimatePresence, Reorder, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, PresenceContext, Reorder, motion, useReducedMotion } from 'motion/react';
 import { MessagesSquare, Plus, X } from 'lucide-react';
 import { CanopyMark } from './CanopyMark';
-import { mergeLive } from './Sidebar';
+import { Shimmer } from './ui/Shimmer';
+import { mergeLive, workingChats } from './Sidebar';
+import { dashboardActivity } from './numbers';
 import type { State } from './shared';
 import type { LiveSessionInfo } from './api';
 import { liveIdFromKey } from './api';
@@ -20,6 +22,11 @@ export function clipWords(text: string, max = 38): string {
   const cut = text.slice(0, max + 1).replace(/\s+\S*$/, '').replace(/[\s,.;:-]+$/, '');
   return cut && cut.length <= max ? `${cut}…` : text;
 }
+
+// AnimatePresence initial={false} would otherwise hand the mark initial=false and freeze its loop at frame 0.
+const TabMark = memo(function TabMark() {
+  return <PresenceContext.Provider value={null}><CanopyMark size={12} blooming className="shrink-0" /></PresenceContext.Provider>;
+});
 
 function tabTitle(key: string, titles: Record<string, string>, row: ReturnType<typeof mergeLive>[number] | undefined, ask: string | undefined): string {
   if (titles[key]) return titles[key];
@@ -58,6 +65,11 @@ export function Tabs(p: {
     const list = mergeLive(p.state, p.lives, titles);
     return new Map(list.map((r) => [r.key, r]));
   }, [p.state, p.lives, titles]);
+  // Same rule as the sidebar's Working list: a chat is working while its main session or a subagent is.
+  const workingKeys = useMemo(() => {
+    const now = Date.now();
+    return new Set(workingChats([...rows.values()], dashboardActivity(p.state, p.lives, now).chats, now).map((c) => c.key));
+  }, [rows, p.state, p.lives]);
 
   const variants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
 
@@ -137,7 +149,7 @@ export function Tabs(p: {
     const row = rows.get(key);
     const session = sessionForKey(p.state, p.lives, key);
     const selected = chatActive && p.active === key;
-    const working = row?.status === 'working';
+    const working = workingKeys.has(key);
     const model = row?.model ?? session?.model ?? null;
     const title = tabTitle(key, titles, row, session?.ask ?? undefined);
     const id = `aw-tab-${encodeURIComponent(key)}`;
@@ -167,8 +179,8 @@ export function Tabs(p: {
           onAuxClick={(e) => onAuxClick(key, e)}
         >
           <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 shrink-0" />
-          <span className="aw-tab-title">{clipWords(title)}</span>
-          {working && <CanopyMark size={12} blooming className="shrink-0" />}
+          <span className="aw-tab-title">{working ? <Shimmer text={title}>{clipWords(title)}</Shimmer> : clipWords(title)}</span>
+          {working && <TabMark />}
         </button>
         <button
           type="button"

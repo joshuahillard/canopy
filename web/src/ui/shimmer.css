@@ -1,0 +1,22 @@
+/* Working text: a light band sweeps across the label, as in MonoCode. The base layer is the full text
+   colour, so the label keeps its contrast at rest and under reduced motion. */
+.shimmer-text {
+  --shimmer-base: var(--accent-text);
+  --shimmer-band: color-mix(in srgb, var(--done) 45%, var(--text));
+  background-image:
+    linear-gradient(90deg, transparent calc(50% - var(--spread, 40px)), var(--shimmer-band) 50%, transparent calc(50% + var(--spread, 40px))),
+    linear-gradient(var(--shimmer-base), var(--shimmer-base));
+  background-size: 250% 100%, auto;
+  background-repeat: no-repeat, padding-box;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer-text 2s linear infinite;
+}
+@keyframes shimmer-text {
+  from { background-position: 100% center; }
+  to { background-position: 0% center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-text { animation: none; background-image: none; color: var(--shimmer-base); }
+}

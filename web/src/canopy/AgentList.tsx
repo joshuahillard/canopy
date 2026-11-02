@@ -1,5 +1,6 @@
 import type { Branch, BranchStatus, CanopyTree } from './treeModel.ts';
 import { shortAge, tokensLabel } from './live.ts';
+import { Shimmer } from '../ui/Shimmer.tsx';
 import { laneLine, laneSections } from './lanes.ts';
 
 const WORD: Record<BranchStatus, string> = { running: 'Running', waiting: 'Waiting on you', quiet: 'Quiet', failed: 'Failed', done: 'Done' };
@@ -12,7 +13,7 @@ function Row({ b, now, indent, onOpen }: { b: Branch; now: number; indent: numbe
     <button type="button" onClick={() => onOpen(b.id)} title={b.task ?? b.name}
       className="block w-full rounded-[6px] px-3 py-2.5 text-left hover:bg-hover" style={{ paddingLeft: 12 + Math.min(indent, 2) * 14 }}>
       <span className="flex items-baseline gap-3">
-        <span data-agent-name className="min-w-0 flex-1 text-[14px] font-medium leading-5 text-text">{b.name}</span>
+        <span data-agent-name className="min-w-0 flex-1 text-[14px] font-medium leading-5 text-text">{b.status === 'running' ? <Shimmer>{b.name}</Shimmer> : b.name}</span>
         <span className="shrink-0 text-[13px]" style={{ color: COLOR[b.status] }}>{WORD[b.status]}</span>
       </span>
       <span className="mt-0.5 block text-[13px] text-text-3">{meta}</span>

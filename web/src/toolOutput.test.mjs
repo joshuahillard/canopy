@@ -26,6 +26,20 @@ test('a trail result saved as clipped JSON text reads as its stdout', () => {
   assert.equal(toolOutputText(wrapped), 'a\nb \n… (cut off)');
 });
 
+test('a clipped WebSearch result reads its query, not raw JSON', () => {
+  const clipped = '{"query":"Tauri 2 vs Electron global shortcut tray notifications updater 2026","results":[{"tool_use_id":"srvtoolu_01ArXap56';
+  const out = toolOutputText({ _truncated: true, text: clipped });
+  assert.ok(out.includes('Tauri 2 vs Electron global shortcut tray notifications updater 2026'), out);
+  assert.ok(!out.includes('{"'), out);
+  assert.ok(out.endsWith('… (cut off)'));
+});
+
+test('a clipped WebSearch result lists each title and url on its own line', () => {
+  const clipped = '{"results":[{"title":"Tauri 2 release","url":"https://tauri.app/blog"},{"title":"Electron","url":"https://www.electronjs.org/"},{"title":"Cut';
+  assert.equal(toolOutputText({ _truncated: true, text: clipped }),
+    'Tauri 2 release https://tauri.app/blog\nElectron https://www.electronjs.org/\nCut\n… (cut off)');
+});
+
 test('MCP content blocks and plain objects read as text', () => {
   assert.equal(toolOutputText([{ type: 'text', text: 'one' }, { type: 'text', text: 'two' }]), 'one\ntwo');
   assert.equal(toolOutputText({ matches: ['a'], query: 'q' }), JSON.stringify({ matches: ['a'], query: 'q' }, null, 2));

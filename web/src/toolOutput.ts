@@ -19,6 +19,21 @@ function partialString(json: string, field: string): string | null {
   return start < 0 ? null : decodePartial(json.slice(start + field.length + 4));
 }
 
+/** Pull the query and each result's title and url out of a clipped WebSearch response. */
+function searchLines(json: string): string[] {
+  const lines: string[] = [];
+  let title = '';
+  for (const m of json.matchAll(/"(query|title|url)":"/g)) {
+    const value = decodePartial(json.slice(m.index! + m[0].length));
+    if (!value) continue;
+    if (m[1] === 'query') lines.push(`Search: ${value}`);
+    else if (m[1] === 'title') { if (title) lines.push(title); title = value; }
+    else { lines.push(`${title} ${value}`.trim()); title = ''; }
+  }
+  if (title) lines.push(title);
+  return lines;
+}
+
 function fromValue(value: unknown): string | null {
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) {
@@ -31,8 +46,9 @@ function fromValue(value: unknown): string | null {
     try { return fromValue(JSON.parse(record.text)) ?? record.text; } catch { /* clipped JSON */ }
     const parts = FIELDS.map(f => partialString(record.text as string, f)).filter((p): p is string => !!p)
       .map(p => /^\s*[[{]"/.test(p) ? toolOutputText(p) : p);
-    if (!parts.length) return record.text;
-    const text = parts.join('\n');
+    const lines = parts.length ? parts : searchLines(record.text as string);
+    if (!lines.length) return record.text as string;
+    const text = lines.join('\n');
     return text.endsWith(CUT) ? text : text + CUT;
   }
   if ('stdout' in record || 'stderr' in record) return [record.stdout, record.stderr].filter(t => typeof t === 'string' && t).join('\n');

@@ -184,31 +184,41 @@ export function VineLeaf({ index, running = false, failed = false }: { index: nu
   </motion.span>;
 }
 
-// Measures the anchor rows inside a container so a vine can put a node beside each. A branch starts at the
-// container's top edge; a run starts just above its first anchor.
+// Measures the anchor rows inside a container so a vine can put a node beside each. A run starts just above
+// its first anchor. A branch (own data-vine-child rows only) starts at the centre of the parent row above it,
+// so the bend leaves the parent's leaf, and ends at the last row's leaf (or the bottom of an output block).
 export function useVineLayout(container: RefObject<HTMLElement | null>, selector: string, deps: unknown[], branch = false): VineLayout | null {
   const [layout, setLayout] = useState<VineLayout | null>(null);
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
+    const own = () => branch ? [...element.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child.hasAttribute('data-vine-child')) : [...element.querySelectorAll<HTMLElement>(selector)];
     const measure = () => {
-      const anchors = element.querySelectorAll<HTMLElement>(selector);
+      const anchors = own();
       if (!anchors.length) return;
       const bounds = element.getBoundingClientRect();
-      const scale = bounds.height / (element.offsetHeight || 1);
-      const centers = [...anchors].map(anchor => {
-        const box = anchor.getBoundingClientRect();
-        return (box.top - bounds.top + box.height / 2) / (scale || 1);
-      });
-      const top = branch ? 0 : centers[0] - 10;
-      const height = Math.max(20, element.offsetHeight - 6 - top);
+      const scale = (bounds.height / (element.offsetHeight || 1)) || 1;
+      const centre = (box: DOMRect) => (box.top - bounds.top + box.height / 2) / scale;
+      const centers = anchors.map(anchor => centre((branch ? anchor.querySelector<HTMLElement>('[data-vine-node]') ?? anchor : anchor).getBoundingClientRect()));
+      let top: number;
+      let end: number;
+      if (branch) {
+        const parent = element.parentElement?.previousElementSibling;
+        top = parent ? centre(parent.getBoundingClientRect()) : 0;
+        const last = anchors[anchors.length - 1];
+        end = last.hasAttribute('data-vine-block') ? (last.getBoundingClientRect().bottom - bounds.top) / scale - 4 : centers[centers.length - 1];
+      } else {
+        top = centers[0] - 10;
+        end = element.offsetHeight - 6;
+      }
+      const height = Math.max(20, end - top);
       const next = { top, height, nodes: centers.map(center => center - top) };
       setLayout(previous => previous && previous.top === next.top && previous.height === next.height && previous.nodes.join() === next.nodes.join() ? previous : next);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    element.querySelectorAll<HTMLElement>(selector).forEach(anchor => observer.observe(anchor));
+    own().forEach(anchor => observer.observe(anchor));
     return () => observer.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);

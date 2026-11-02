@@ -10,3 +10,4 @@ export { GlassOverlay } from './GlassOverlay';
 export type { GlassOverlayProps } from './GlassOverlay';
 export { Menu } from './Menu';
 export type { MenuProps, MenuEntry } from './Menu';
+export { Shimmer } from './Shimmer';

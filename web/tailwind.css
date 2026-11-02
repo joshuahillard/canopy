@@ -5,6 +5,7 @@
 @import "./src/ui/panel.css";
 @import "./src/ui/overlay.css";
 @import "./src/ui/shell.css";
+@import "./src/ui/shimmer.css";
 @import "./src/settings/settings.css";
 /* board lane */
 @import "./src/board/board.css";

@@ -5,6 +5,7 @@ import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, Fo
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
+import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
 import { fmtElapsed, sessionTitle } from './sessions';
@@ -617,12 +618,7 @@ export function Sidebar(p: {
               <ModelLogo model={r.model} />
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
-                {isWorkingRow ? (
-                  <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
-                    Working
-                    <CanopyMark size={12} blooming />
-                  </span>
-                ) : r.status === 'waiting' ? (
+                {isWorkingRow ? null : r.status === 'waiting' ? (
                   <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--waiting)' }}>
                     <Hand size={12} aria-hidden />
                     Waiting
@@ -637,8 +633,14 @@ export function Sidebar(p: {
             </span>
             <span className={`line-clamp-2 break-words text-[14px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread ? 'text-text' : 'text-text-2'}`}>
               {bulk.has(r.key) && <span className="sr-only">Selected: </span>}
-              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{r.title}
+              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{isWorkingRow ? <Shimmer>{r.title}</Shimmer> : r.title}
             </span>
+            {isWorkingRow && (
+              <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
+                <Shimmer>Working</Shimmer>
+                <CanopyMark size={12} blooming />
+              </span>
+            )}
             <MarkBadges chatKey={r.key} />
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
@@ -771,7 +773,7 @@ export function Sidebar(p: {
                             <span className="aw-nav-machine-dot" style={{ background: dot }} aria-hidden />
                             <span className="min-w-0 flex-1 truncate">{x.name}</span>
                             {busy === 0 && <span className="aw-nav-machine-status">{reach}</span>}
-                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}>Working <span className="sr-only">chats: </span>{busy}</span>}
+                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}><Shimmer>Working</Shimmer> <span className="sr-only">chats: </span>{busy}</span>}
                             {!busy && <Count n={mine.length} />}
                           </>
                         )}
@@ -812,7 +814,7 @@ export function Sidebar(p: {
                         {!navCompact && (
                           <>
                             <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}>Working <span className="sr-only">chats: </span>{busy}</span>}
+                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}><Shimmer>Working</Shimmer> <span className="sr-only">chats: </span>{busy}</span>}
                             {!busy && <Count n={mine.length} />}
                           </>
                         )}
@@ -882,7 +884,7 @@ export function Sidebar(p: {
                 >
                   <span className="flex items-start gap-1.5 text-[12.5px] font-medium leading-4 text-text">
                     {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
-                    <span className="line-clamp-2 min-w-0 flex-1 break-words">{breakable(wordCut(r.title, 44))}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 break-words"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span>
                     <CanopyMark size={12} blooming className="mt-0.5 shrink-0" />
                   </span>
                   {step && <span className="line-clamp-2 break-words font-mono text-[12px] leading-4 text-text-3">{breakable(wordCut(step, 44))}</span>}
@@ -974,7 +976,7 @@ export function Sidebar(p: {
                     <button type="button" data-nav aria-expanded={f.open} onClick={() => setFolders((fs) => fs.map((x) => (x.id === f.id ? { ...x, open: !x.open } : x)))} className={`${navCls} text-text-2`}>
                       <motion.span animate={{ rotate: f.open ? 90 : 0 }} transition={reduce ? { duration: 0 } : leafSpring} className="flex"><ChevronRight size={14} aria-hidden /></motion.span>
                       {busy ? <CanopyMark size={16} blooming /> : <Folder size={16} aria-hidden />}
-                      <span className="min-w-0 flex-1 truncate text-text">{f.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-text">{busy ? <Shimmer>{f.name}</Shimmer> : f.name}</span>
                       <Count n={inside.length} />
                     </button>
                   )}
