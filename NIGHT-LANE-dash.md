@@ -68,3 +68,5 @@ Slice 6: merged canopy-night (lead's machine config wins for hosts; kept the DST
 Tests: server 162/162, web 79/79, tsc and build clean. Browser scripts: copy, bad paste error, paste back; no-clipboard fallback; Range 7 days text.
 Reviews: Codex s6 (2 found, 2 fixed; header said gpt-6.1-sol), Codex s7 (2 found, 2 fixed), personas teammate/engineer/skeptic (4 wording fixes; one commit count gap not reproduced). Grok not run on 6 and 7 (each Grok run took 10 to 14 minutes); slice 7 is small.
 READY 489070e Dashboard slices 6 and 7: full-day period comparisons, period labels, layout sharing
+
+Note for the lead (01:46): everything under %TEMP%/canopy-night except lead/, qol-data and qol-scratch was deleted by something outside this lane, including dash-data and my scripts; this lane now keeps its scratch in %TEMP%/canopy-night/dash-lane and copied the events again. A worker earlier also deleted dash-lane once while "cleaning its scratch".
