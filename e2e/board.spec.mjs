@@ -510,3 +510,22 @@ test('prose between cards stays between the same cards after a card moves', asyn
     fs.rmSync(path.join(dir, 'vault', notes));
   }
 });
+
+test('after the card below some prose is deleted, a new card goes above that prose, as a reload shows it', async ({ page }) => {
+  const notes = 'Canopy/Boards/Tail Board.md';
+  const src = ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', 'Keep me', '', '- [ ] Two', '', ''].join('\n');
+  const read = () => fs.readFileSync(path.join(dir, 'vault', notes), 'utf8');
+  fs.writeFileSync(path.join(dir, 'vault', notes), src);
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+    await page.getByRole('button', { name: 'Delete Two' }).click();
+    await expect.poll(read).toContain('- [ ] One\n\nKeep me\n');
+    await expect.poll(read).not.toContain('Two');
+    await page.getByRole('region', { name: /^Next/ }).getByRole('button', { name: 'Add card' }).first().click();
+    await page.getByLabel('New card text').fill('Three');
+    await page.keyboard.press('Enter');
+    await expect.poll(read).toContain('- [ ] One\n- [ ] Three\n\nKeep me\n');
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', notes));
+  }
+});
