@@ -216,6 +216,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const retryNow = () => { retries.current = 0; void flush(); };
 
   /** Optimistic local update plus queued save. Prose keeps its card from `from` (default the shown board); null keeps the edit's own slots. */
+  const afterRender = useRef<(() => void) | null>(null);
+  useEffect(() => { const run = afterRender.current; afterRender.current = null; run?.(); }, [file]);
   const commit = useCallback((edit: BoardJson, from: BoardJson | null = fileRef.current?.board ?? null) => {
     const next = from ? anchorProse(from, edit) : edit;
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
@@ -340,13 +342,15 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const undoLast = () => {
     if (!undo || undo.path !== path || undo.after !== board) return;
     const back = undo.before.lists.flatMap((l) => l.cards).filter((c) => !board.lists.some((l) => l.cards.some((x) => x.id === c.id)));
-    commit(undo.before, null); setUndo(null); setAnnounce('Undone.');
-    // Focus the first restored card the filters show, else the board heading, so focus never falls to the page.
-    setTimeout(() => {
+    commit(undo.before, null); setUndo(null);
+    setAnnounce(back.length === 1 ? `Restored ${nameOf(back[0])}.` : back.length ? `Restored ${back.length} cards.` : 'Undone.');
+    // After the restored cards render, focus the first one the filters show, else the board heading, so focus never falls to the page.
+    // Ctrl+Z arrives through a window event, so React renders after a plain timeout would run.
+    afterRender.current = () => {
       const el = back.map((c) => document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(c.id)}"]`)).find(Boolean) ?? document.querySelector<HTMLElement>('.bd-page h1');
       if (el?.tagName === 'H1') el.tabIndex = -1;
       el?.focus();
-    });
+    };
   };
   // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive or delete.
   // An open menu keeps its own keys.

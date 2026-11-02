@@ -242,6 +242,9 @@ test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ p
   await expect(page.locator('[aria-live], [role=status]').filter({ hasText: /Deleted/ })).toHaveCount(1);
   await page.keyboard.press('Control+z');
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText())).toBe(true);
+  // Ctrl+Z comes through a window event; focus still lands on the restored card, and the live text names it.
+  await expect(page.getByRole('listitem').filter({ hasText: 'Second card' })).toBeFocused();
+  await expect(page.locator('.bd-live')).toHaveText('Restored Second card.');
 });
 
 test('Delete in the card drawer is announced from a live region outside the inert app root', async ({ page }) => {
