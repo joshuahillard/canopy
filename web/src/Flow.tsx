@@ -180,8 +180,8 @@ function Tree({ session }: { session: Session }) {
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" width={width} height={layout.bounds.height}>
           <AnimatePresence>
             {layout.edges.map(edge => <motion.path key={edge.id} d={edge.path} fill="none" stroke="var(--text-3)" strokeWidth={1.2}
-              initial={reduced ? false : { pathLength: 0, opacity: 0.65 }} animate={{ d: edge.path, pathLength: 1, opacity: 0.65 }} exit={{ opacity: 0 }}
-              transition={reduced ? { duration: 0 } : { d: leafSpring, pathLength: edgeDraw, opacity: leafFade }} />)}
+              initial={reduced ? false : { pathLength: 0, opacity: 0.65 }} animate={{ pathLength: 1, opacity: 0.65 }} exit={{ opacity: 0 }}
+              transition={reduced ? { duration: 0 } : { pathLength: edgeDraw, opacity: leafFade }} />)}
           </AnimatePresence>
         </svg>
         <AnimatePresence initial={false}>
