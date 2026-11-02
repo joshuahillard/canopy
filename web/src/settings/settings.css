@@ -35,3 +35,7 @@
 .st-sw[aria-checked="true"]::after { transform: translateX(14px); background: var(--on-accent); }
 .st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+
+/* Sentiment panel 3: settings segmented controls were 24 px; 32 px with labels centered. */
+.st-row .nk-seg { height: 32px; }
+.st-row .nk-seg-item { height: 100%; align-items: center; line-height: 1; }
