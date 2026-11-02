@@ -1,3 +1,4 @@
+import { useEscape } from './useEscape';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ArrowRightLeft, Bot, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { State } from '../shared';
@@ -70,13 +71,17 @@ export function Card(p: CardProps) {
   const body = stripCardLinks(rest.join('\n'));
   const ta = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(card.text);
+  const ended = useRef(false);
 
   useEffect(() => {
     if (!editing) return;
+    ended.current = false;
     setDraft(card.text);
     const el = ta.current;
     if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }
   }, [editing, card.text]);
+
+  useEscape(ta, editing, () => { if (!ended.current) { ended.current = true; p.onEditEnd(null); } });
 
   const openAgent = (key: string, agentId: string) => {
     p.onOpenChat(key);
@@ -86,14 +91,17 @@ export function Card(p: CardProps) {
   const label = title || links.chats[0]?.label || links.agents[0]?.label || links.notes[0]?.label || 'Untitled card';
 
   if (editing) {
-    const finish = (save: boolean) => p.onEditEnd(save ? draft.trim() : null);
+    const finish = (save: boolean) => {
+      if (ended.current) return;
+      ended.current = true;
+      p.onEditEnd(save ? draft.trim() : null);
+    };
     return (
       <div className="bd-card is-editing" data-card-id={card.id}>
         <textarea ref={ta} className="bd-card-input" value={draft} aria-label="Card text" rows={1}
           onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); finish(true); }
-            else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
           }}
           onBlur={() => finish(true)} />
       </div>

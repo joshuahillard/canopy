@@ -1,3 +1,4 @@
+import { useEscape } from './useEscape';
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, CheckCircle2, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../ui/buttons';
@@ -55,12 +56,16 @@ export function Column(p: ColumnProps) {
   const colEl = useRef<HTMLElement>(null);
   const addEl = useRef<HTMLTextAreaElement>(null);
   const nameEl = useRef<HTMLInputElement>(null);
+  const cancelled = useRef(false);
 
   const busy = renaming || confirming || adding || picking;
   useEffect(() => { p.onBusy(busy); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => p.onBusy(false), []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (adding) addEl.current?.focus(); }, [adding]);
-  useEffect(() => { if (renaming) { nameEl.current?.focus(); nameEl.current?.select(); } }, [renaming]);
+  useEffect(() => { if (adding) { cancelled.current = false; addEl.current?.focus(); } }, [adding]);
+  useEffect(() => { if (renaming) { cancelled.current = false; nameEl.current?.focus(); nameEl.current?.select(); } }, [renaming]);
+
+  useEscape(nameEl, renaming, () => { cancelled.current = true; setRenaming(false); });
+  useEscape(addEl, adding, () => { cancelled.current = true; setDraft(''); setAdding(false); });
 
   const shown = list.cards.filter((c) => visible.has(c.id));
   const hidden = list.cards.length - shown.length;
@@ -88,9 +93,8 @@ export function Column(p: ColumnProps) {
       <input ref={nameEl} className="bd-col-rename" defaultValue={list.title} aria-label="List name"
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); const v = e.currentTarget.value.trim(); if (v) p.onRename(v); setRenaming(false); }
-          else if (e.key === 'Escape') { e.preventDefault(); setRenaming(false); }
         }}
-        onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== list.title) p.onRename(v); setRenaming(false); }} />
+        onBlur={(e) => { if (cancelled.current) return; const v = e.currentTarget.value.trim(); if (v && v !== list.title) p.onRename(v); setRenaming(false); }} />
     );
   } else {
     header = <>
@@ -145,9 +149,8 @@ export function Column(p: ColumnProps) {
               onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitAdd(); }
-                else if (e.key === 'Escape') { e.preventDefault(); setDraft(''); setAdding(false); }
               }}
-              onBlur={() => { commitAdd(); setAdding(false); }} />
+              onBlur={() => { if (cancelled.current) return; commitAdd(); setAdding(false); }} />
           </div>
         )}
       </div>

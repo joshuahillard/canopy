@@ -80,6 +80,18 @@ test('add card writes to the file', async ({ page }) => {
   await expect.poll(() => fileText().includes('- [ ] Added from e2e')).toBe(true);
 });
 
+test('Escape cancels a card edit without saving', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('listitem').filter({ hasText: 'Added from e2e' }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByLabel('Card text', { exact: true }).fill('Should not save');
+  await page.keyboard.press('Escape');
+  await expect(page.getByLabel('Card text', { exact: true })).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  expect(fileText()).not.toContain('Should not save');
+  expect(fileText()).toContain('Added from e2e');
+});
+
 test('settings shows the linked vault', async ({ page }) => {
   await page.goto(`${base}/?view=settings&section=vault`);
   await expect(page.getByText('Linked to vault')).toBeVisible();

@@ -16,6 +16,7 @@ type Drag = { kind: 'card'; cardId: string; fromList: string } | { kind: 'column
 type ColDrop = { listId: string; side: 'before' | 'after' };
 const NONE = '__none';
 const POLL_MS = 5000;
+const RETRY_MS = [2000, 5000, 10000];
 
 const contentKey = (b: BoardJson) => JSON.stringify(b.lists.map((l) => [l.title, l.complete, l.cards.map((c) => [c.text, c.checked])]));
 const folderOf = (cwd: string | null) => cwd?.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null;
@@ -76,6 +77,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const drag = useRef<Drag | null>(null);
   const dirty = useRef<BoardJson | null>(null);
   const inflight = useRef(false);
+  const retries = useRef(0);
+  const retryTimer = useRef<number | undefined>(undefined);
   const fileRef = useRef<BoardFile | null>(null);
   fileRef.current = file;
   const grabRef = useRef(grab);
@@ -118,12 +121,15 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const flush = useCallback(async () => {
     const f = fileRef.current;
     if (inflight.current || !dirty.current || !f) return;
+    window.clearTimeout(retryTimer.current);
     inflight.current = true;
     const board = dirty.current;
     dirty.current = null;
     setSaving('saving');
+    let again = true;
     try {
       const res = await putBoardFile(f.path, f.version, board);
+      retries.current = 0;
       const cur = fileRef.current;
       if (cur && cur.path === res.path && pathRef.current === res.path) {
         const keepLocal = dirty.current || grabRef.current || drag.current || contentKey(cur.board) === contentKey(res.board);
@@ -135,21 +141,28 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     } catch (e) {
       if (pathRef.current !== f.path) { dirty.current = null; setSaving('idle'); }
       else if (e instanceof BoardConflict) {
-        dirty.current = null;
-        fileRef.current = e.current;
-        setFile(e.current);
-        setGrab(null); setEditingId(null);
-        setNotice('Board changed in Obsidian, reloaded');
-        setSaving('idle');
+        // Keep the newest local edit and write it over the server version.
+        dirty.current = dirty.current ?? board;
+        const cur = fileRef.current;
+        const next = { ...e.current, board: cur?.board ?? board };
+        fileRef.current = next;
+        setFile(next);
+        setNotice('Board changed in Obsidian, kept your edit');
       } else {
-        setNotice((e as Error).message);
+        dirty.current = dirty.current ?? board;
+        const wait = RETRY_MS[Math.min(retries.current, RETRY_MS.length - 1)];
+        retries.current += 1;
+        again = false;
+        retryTimer.current = window.setTimeout(() => void flush(), wait);
         setSaving('failed');
       }
     } finally {
       inflight.current = false;
-      if (dirty.current) void flush();
+      if (again && dirty.current) void flush();
     }
   }, []);
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
+  const retryNow = () => { retries.current = 0; void flush(); };
 
   /** Optimistic local update plus queued save. */
   const commit = useCallback((next: BoardJson) => {
@@ -273,11 +286,16 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if ((e.key === 'Delete' || e.key === 'Backspace') && !grab) { e.preventDefault(); deleteCard(listId, cardId); setAnnounce(`Deleted ${title}.`); return; }
     if (!grab || !e.key.startsWith('Arrow')) return;
     e.preventDefault();
+    // Positions count only visible cards, then map back to full-list indexes.
+    const seen = (l: BoardList) => l.cards.filter((c) => visible.has(c.id) || c.id === cardId);
+    const vis = seen(list);
+    const vi = vis.findIndex((c) => c.id === cardId);
+    const at = (l: BoardList, v: number) => { const s = seen(l).filter((c) => c.id !== cardId); return v < s.length ? l.cards.indexOf(s[v]) : l.cards.length; };
     let to: DropTarget | null = null;
-    if (e.key === 'ArrowUp' && ci > 0) to = { listId, index: ci - 1 };
-    if (e.key === 'ArrowDown' && ci < list.cards.length - 1) to = { listId, index: ci + 2 };
-    if (e.key === 'ArrowLeft' && li > 0) to = { listId: board.lists[li - 1].id, index: Math.min(ci, board.lists[li - 1].cards.length) };
-    if (e.key === 'ArrowRight' && li < board.lists.length - 1) to = { listId: board.lists[li + 1].id, index: Math.min(ci, board.lists[li + 1].cards.length) };
+    if (e.key === 'ArrowUp' && vi > 0) to = { listId, index: list.cards.indexOf(vis[vi - 1]) };
+    if (e.key === 'ArrowDown' && vi < vis.length - 1) to = { listId, index: list.cards.indexOf(vis[vi + 1]) + 1 };
+    if (e.key === 'ArrowLeft' && li > 0) to = { listId: board.lists[li - 1].id, index: at(board.lists[li - 1], vi) };
+    if (e.key === 'ArrowRight' && li < board.lists.length - 1) to = { listId: board.lists[li + 1].id, index: at(board.lists[li + 1], vi) };
     if (!to) return;
     const next = moveCard(board, cardId, to);
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
@@ -353,11 +371,12 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const title = file ? boardTitle(file.path, file.board.frontmatter) : boards?.find((b) => b.path === path)?.title ?? 'Board';
   const obsidian = path ? obsidianUrl(vault, path) : null;
   const counts = board ? { cards: board.lists.reduce((n, l) => n + l.cards.length, 0), lists: board.lists.length } : null;
-  const subtitle = notice ?? (counts ? `${counts.cards} card${counts.cards === 1 ? '' : 's'} in ${counts.lists} list${counts.lists === 1 ? '' : 's'}${saving === 'saving' ? ' · Saving' : saving === 'failed' ? ' · Save failed' : ''}` : undefined);
+  const subtitle = notice ?? (counts ? `${counts.cards} card${counts.cards === 1 ? '' : 's'} in ${counts.lists} list${counts.lists === 1 ? '' : 's'}${saving === 'saving' ? ' · Saving' : saving === 'failed' ? ' · Not saved, retrying' : ''}` : undefined);
   const switcherEntries: MenuEntry[] = (boards ?? []).map((b) => ({ value: b.path, label: b.title, secondary: `${b.cards} card${b.cards === 1 ? '' : 's'} · ${b.path}` }));
 
   const actions = vaultReady && boards && boards.length > 0 && <>
     <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden /><span className="max-w-[200px] truncate">{title}</span></span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
+    {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
     <Button icon={Plus} onClick={() => setCreating(true)}>New board</Button>
     {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
   </>;
