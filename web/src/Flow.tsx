@@ -83,7 +83,7 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
       className={`flex h-6 w-6 [@media(pointer:coarse)]:h-[44px] [@media(pointer:coarse)]:w-[44px] [@media(hover:none)]:opacity-100 items-center justify-center rounded-md text-text-3 transition-opacity hover:bg-hover hover:text-text focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${open ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
       <MoreHorizontal size={14} />
     </button>
-    {open && <div role="menu" aria-label={`Actions for ${name}`} className="absolute right-0 top-7 [@media(pointer:coarse)]:top-[48px] w-44 rounded-lg border border-border bg-raised p-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)]">
+    {open && <div role="menu" aria-label={`Actions for ${name}`} className="absolute right-0 top-7 [@media(pointer:coarse)]:top-[48px] w-44 rounded-lg border border-border bg-raised p-1 shadow-[var(--overlay-shadow)]">
       {confirming
         ? <div className="px-1 py-0.5">
           <p className="m-0 px-1 pb-1.5 text-[12.5px] leading-4 text-text-2">{confirming.confirm}</p>
