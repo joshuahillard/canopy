@@ -186,3 +186,10 @@ Verified: root npm test 187 pass 0 fail; web unit tests 159 pass 0 fail; tsc cle
 Reviews: Grok 4.7 FAIL 1, Codex Astra FAIL 2. Both: stale slot after a delete put prose above a later added card (medium), fixed. Codex: local list delete dropped prose Obsidian added (high, pre-existing), fixed. Not re-reviewed after fixes.
 Open items for the next session: (1) Prose lines in a list are kept in the file but not shown on the board in Canopy; a muted note row between cards would show them (feature, after the freeze). (2) Slots are positional: a card inserted above prose in Canopy pushes the prose down one card. (3) Lead items still open: palette group headings role=presentation; 1024 chat list clips the third board list; useShortcuts picks the first binding by keys before scope. (4) Freeze in effect: bug fixes and tests only.
 READY fd140c0 Prose between cards keeps its place on save, a new card goes above trailing prose after a delete, a list delete keeps prose Obsidian added, e2e/board.spec.mjs 33 tests
+
+### Slice B12 plan (05:05, freeze in effect: bug fixes and tests only)
+1. Merge canopy-night (lead 6d: tree, content, vault state) into night-board; clean (a7f6378). Merged tree: root 187 pass, web unit 162 pass, tsc clean, build ok, e2e board 33 and qol 9 pass.
+2. Prose slots follow the card below them (B11 open item 2): a card added or moved above prose in Canopy, locally or through a 409 merge, no longer pushes the prose down one card. web/src/board/merge.ts anchorProse replaces settleProse; unit tests and an e2e test.
+3. Persona complainers (Haiku, each with its own scratch vault copy): Obsidian user, keyboard and screen reader user, principal designer on board, drawer, palette cards, Settings vault, light and dark; fix high ones as bug fixes.
+4. Verify tests, tsc, build, e2e/board.spec.mjs, screenshots 1600, 1024, 768 light and dark.
+5. Grok and Codex review; fix confirmed findings; READY.
