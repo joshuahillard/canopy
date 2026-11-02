@@ -89,3 +89,12 @@ test('slash prompts: only a lone /word opens the menu, names are slugs, prefix m
   assert.deepEqual(matchPrompts(list, 'rev').map((p) => p.name), ['review', 'preview', 'tests']);
   assert.equal(matchPrompts(list, '').length, 3);
 });
+
+test('export closes a code fence a message left open', async () => {
+  const { chatMarkdown } = await import('./qol/exportChat.ts');
+  const md = chatMarkdown({ title: 't', host: 'h' }, [
+    { kind: 'message', key: '1', text: 'Here:\n```js\nconst a = 1;', mine: false },
+    { kind: 'message', key: '2', text: 'next', mine: true },
+  ]);
+  assert.ok(md.indexOf('const a = 1;\n```') > 0 && md.indexOf('## You') > md.indexOf('const a = 1;\n```'));
+});

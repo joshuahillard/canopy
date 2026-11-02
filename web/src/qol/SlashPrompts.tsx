@@ -19,6 +19,8 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
   // The manage row sits after the matches, so the list is never empty.
   const count = matches.length + 1;
   useEffect(() => setIdx(0), [query]);
+  // A dismissal holds only for the exact text it closed on.
+  useEffect(() => { if (dismissed !== null && dismissed !== text) setDismissed(null); }, [text, dismissed]);
 
   const insert = (p: SavedPrompt) => {
     setText(p.body);
@@ -96,11 +98,13 @@ export function PromptsDialog({ open, draft, onClose }: { open: boolean; draft?:
   const prompts = usePrompts();
   const [editing, setEditing] = useState<{ id?: string; name: string; body: string } | null>(null);
   useEffect(() => { if (open) setEditing(draft ? { name: '', body: draft } : null); }, [open, draft]);
+  // The dialog renders in a portal, but React still bubbles its keys to the composer's page; keep Escape here.
   return <GlassOverlay open={open} onClose={onClose} label="Saved prompts" className="w-[min(640px,92vw)]">
+    <div onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
     <div className="flex items-center gap-2 border-b border-border px-4 py-3">
       <MessageSquareText size={16} className="text-text-3" aria-hidden />
       <h2 className="flex-1 text-[15px] font-semibold text-text">Saved prompts</h2>
-      {!editing && <Button onClick={() => setEditing({ name: '', body: '' })}>New prompt</Button>}
+      {!editing && <Button autoFocus onClick={() => setEditing({ name: '', body: '' })}>New prompt</Button>}
     </div>
     <div className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto p-3">
       {editing && !editing.id && <PromptForm initial={editing} onDone={() => setEditing(null)} />}
@@ -117,5 +121,6 @@ export function PromptsDialog({ open, draft, onClose }: { open: boolean; draft?:
       {!prompts.length && !editing && <p className="px-2 py-6 text-center text-[13px] text-text-3">No saved prompts. Make one, then type / in a message to use it.</p>}
     </div>
     <p className="border-t border-border px-4 py-2.5 text-[12px] text-text-3">Type / at the start of a message to insert a prompt. Prompts live in this browser.</p>
+    </div>
   </GlassOverlay>;
 }

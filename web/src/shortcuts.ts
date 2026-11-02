@@ -1,11 +1,12 @@
 export type ActionId =
-  | 'app.settings' | 'app.palette' | 'app.home' | 'app.toggleCanopy'
+  | 'app.settings' | 'app.palette' | 'app.home' | 'app.toggleCanopy' | 'app.help'
+  | 'nav.next' | 'nav.prev'
   | 'session.new' | 'session.send' | 'session.stop' | 'session.focusComposer' | 'session.jumpLatest';
 
 export interface Binding {
   id: ActionId;
   label: string;
-  group: 'App' | 'Session';
+  group: 'App' | 'Navigate' | 'Session';
   keys: string;
   browserEats?: true;
 }
@@ -17,6 +18,9 @@ export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'app.palette', label: 'Command palette', group: 'App', keys: 'Mod+K' },
   { id: 'app.home', label: 'Home', group: 'App', keys: 'Mod+Shift+H' },
   { id: 'app.toggleCanopy', label: 'Toggle Canopy panel', group: 'App', keys: 'Mod+Alt+B' },
+  { id: 'app.help', label: 'Keyboard shortcuts', group: 'App', keys: 'Shift+/' },
+  { id: 'nav.next', label: 'Next chat in the list', group: 'Navigate', keys: 'J' },
+  { id: 'nav.prev', label: 'Previous chat in the list', group: 'Navigate', keys: 'K' },
   { id: 'session.new', label: 'New chat', group: 'Session', keys: 'Mod+T', browserEats: true },
   { id: 'session.send', label: 'Send', group: 'Session', keys: 'Mod+Enter' },
   { id: 'session.stop', label: 'Stop', group: 'Session', keys: 'Escape' },
@@ -63,6 +67,7 @@ const WIN_NAMES: Record<string, string> = {
 
 export function formatKeys(keys: string): string {
   if (!keys) return 'Unbound';
+  if (keys === 'Shift+/') return '?';
   const names = IS_MAC ? MAC_GLYPHS : WIN_NAMES;
   const parts = keys.split(/\+(?!$)/).map((p) => names[p] ?? p);
   return IS_MAC ? parts.join('') : parts.join('+');

@@ -14,6 +14,7 @@ import type { Handlers } from './useShortcuts';
 import { leafSpring } from './ui/motion';
 import { useAgentSounds } from './sound';
 import { useNotifications } from './qol/useNotifications';
+import { KeyboardHelp } from './qol/Keyboard';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
@@ -508,6 +509,7 @@ function App() {
           <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />
         </div>
       </motion.aside>
+      <KeyboardHelp bindings={settings.bindings} />
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <Suspense fallback={null}>

@@ -1,0 +1,80 @@
+import { useEffect, useState } from 'react';
+import { Keyboard } from 'lucide-react';
+import { GlassOverlay } from '../ui';
+import { DEFAULT_BINDINGS, formatKeys, resolveBindings, type Overrides } from '../shortcuts';
+import { COMMAND_EVENT } from '../useShortcuts';
+
+const MOD = formatKeys('Mod');
+
+/** Keys that are fixed in code rather than rebindable, listed so the sheet is complete. */
+const FIXED: { group: string; label: string; keys: string }[] = [
+  { group: 'Navigate', label: 'Go to tab 1 to 8 (Alt works in a browser tab)', keys: `${MOD}+1 to 8` },
+  { group: 'Navigate', label: 'Go to the last tab', keys: `${MOD}+9` },
+  { group: 'Navigate', label: 'Next or previous tab', keys: `${MOD}+Tab, ${MOD}+Shift+Tab` },
+  { group: 'Navigate', label: 'Close tab', keys: `${MOD}+W` },
+  { group: 'Navigate', label: 'Move through a list or menu', keys: '↑ ↓ Home End' },
+  { group: 'Session', label: 'New line in a message', keys: 'Shift+Enter' },
+  { group: 'Session', label: 'Saved prompts', keys: '/ at the start of a message' },
+  { group: 'App', label: 'Close a dialog or menu', keys: 'Esc' },
+];
+
+/** Move to the next or previous chat tile in the visible list order. */
+function stepChat(delta: number) {
+  const tiles = [...document.querySelectorAll<HTMLElement>('.aw-list [data-chat]')];
+  if (!tiles.length) return;
+  const i = tiles.findIndex((t) => t.getAttribute('aria-current') === 'true');
+  const next = tiles[i < 0 ? (delta > 0 ? 0 : tiles.length - 1) : Math.max(0, Math.min(tiles.length - 1, i + delta))];
+  next.click();
+  next.scrollIntoView({ block: 'nearest' });
+}
+
+/** Mod+1 to 8 picks that tab, Mod+9 the last one. Alt+digit works too, since browser tabs keep Ctrl+digit for themselves. */
+function digitTab(e: KeyboardEvent) {
+  if (!/^Digit[1-9]$/.test(e.code) || e.shiftKey || !(e.ctrlKey || e.metaKey || e.altKey)) return;
+  if (document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
+  const tabs = [...document.querySelectorAll<HTMLElement>('.aw-tabbar button.aw-tab[role="tab"]')];
+  const n = Number(e.code.slice(5));
+  const tab = n === 9 ? tabs.at(-1) : tabs[n - 1];
+  if (!tab) return;
+  e.preventDefault();
+  e.stopPropagation();
+  tab.click();
+}
+
+/** The ? sheet plus the j, k and digit-tab keys. Mount once. */
+export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onCommand = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (id === 'app.help') setOpen((o) => !o);
+      else if (id === 'nav.next') stepChat(1);
+      else if (id === 'nav.prev') stepChat(-1);
+    };
+    window.addEventListener(COMMAND_EVENT, onCommand);
+    window.addEventListener('keydown', digitTab, true);
+    return () => { window.removeEventListener(COMMAND_EVENT, onCommand); window.removeEventListener('keydown', digitTab, true); };
+  }, []);
+  const keys = resolveBindings(bindings);
+  const rows = [...DEFAULT_BINDINGS.map((b) => ({ group: b.group, label: b.label, keys: formatKeys(keys[b.id]) })), ...FIXED];
+  const groups = ['Navigate', 'Session', 'App'];
+  return <GlassOverlay open={open} onClose={() => setOpen(false)} label="Keyboard shortcuts" className="w-[min(760px,94vw)]">
+    <div className="flex items-center gap-2 border-b border-border px-5 py-3.5">
+      <Keyboard size={16} className="text-text-3" aria-hidden />
+      <h2 className="flex-1 text-[15px] font-semibold text-text">Keyboard shortcuts</h2>
+      <kbd className="nk-kbd">Esc</kbd>
+    </div>
+    <div className="grid max-h-[70vh] gap-x-8 gap-y-5 overflow-y-auto px-5 py-4 sm:grid-cols-2">
+      {groups.map((g) => <section key={g} aria-label={g} className={g === 'Navigate' ? 'sm:row-span-2' : ''}>
+        <h3 className="pb-1.5 text-[11px] font-medium uppercase tracking-wide text-text-3">{g}</h3>
+        <dl className="flex flex-col">
+          {rows.filter((r) => r.group === g).map((r) => <div key={r.label} className="flex items-baseline justify-between gap-4 border-b border-border/60 py-1.5 last:border-0">
+            <dt className="text-[13px] text-text-2">{r.label}</dt>
+            <dd className="shrink-0"><kbd className="nk-kbd">{r.keys}</kbd></dd>
+          </div>)}
+        </dl>
+      </section>)}
+    </div>
+    <p className="border-t border-border px-5 py-2.5 text-[12px] text-text-3">Change keys in Settings, Shortcuts. Single-letter keys work when no text box has focus.</p>
+  </GlassOverlay>;
+}

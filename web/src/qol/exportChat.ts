@@ -49,6 +49,8 @@ export function filesChanged(rows: ExportRow[]): string[] {
   return out;
 }
 
+const closeFences = (t: string) => ((t.match(/^\s*(```|~~~)/gm)?.length ?? 0) % 2 ? `${t}\n\`\`\`` : t);
+
 export function chatMarkdown(meta: ExportMeta, rows: ExportRow[]): string {
   // Saved history can reach back before the session the live state knows about.
   const first = rows.find((r): r is Extract<ExportRow, { kind: 'message' }> => r.kind === 'message' && !!r.ts)?.ts;
@@ -68,7 +70,8 @@ export function chatMarkdown(meta: ExportMeta, rows: ExportRow[]): string {
     if (r.kind === 'tools') { tools.push(...r.steps.map(stepLine)); continue; }
     if (r.kind === 'dispatch') { tools.push(`Sent ${r.agentType}: ${r.task}${r.reason && r.reason !== 'No Reason provided' ? ` (${r.reason})` : ''}`); continue; }
     flush();
-    if (r.kind === 'message') out.push(`## ${r.mine ? 'You' : 'Assistant'}${r.ts ? ` · ${when(r.ts)}` : ''}`, '', r.text.trim(), '');
+    // A reply cut off mid code block would swallow every later heading, so close any open fence.
+    if (r.kind === 'message') out.push(`## ${r.mine ? 'You' : 'Assistant'}${r.ts ? ` · ${when(r.ts)}` : ''}`, '', closeFences(r.text.trim()), '');
     else if (r.kind === 'continuation') out.push('_Continued automatically._', '');
     else if (r.kind === 'error') out.push(`> Error: ${r.text}`, '');
   }

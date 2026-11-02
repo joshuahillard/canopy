@@ -133,8 +133,9 @@ export function NewChatPage({ initialCwd, initialHost = 'MAIN-PC', onStarted, on
               </span>
             )} />
           <SessionPickers model={model} mode={mode} disabled={busy} onModel={setModel} onMode={setMode} />
+          <span className="ml-auto">{slash.saveButton}</span>
           <button type="submit" disabled={!canStart} aria-label={busy ? 'Starting' : 'Send'} title="Send (Enter)"
-            className="ml-auto grid size-8 place-items-center rounded-[var(--radius-s)] bg-[var(--accent-fill)] text-white disabled:opacity-40">
+            className="grid size-8 place-items-center rounded-[var(--radius-s)] bg-[var(--accent-fill)] text-white disabled:opacity-40">
             <ArrowUp size={16} aria-hidden />
           </button>
         </div>

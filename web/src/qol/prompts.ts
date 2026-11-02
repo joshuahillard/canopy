@@ -32,10 +32,12 @@ if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
 
 export const usePrompts = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l); }; }, () => prompts);
 
-function publish(next: SavedPrompt[]) {
+/** Save first, then publish, so a full storage quota leaves the list unchanged. */
+function publish(next: SavedPrompt[]): string | null {
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { return 'Could not save. Browser storage is full.'; }
   prompts = next;
-  localStorage.setItem(KEY, JSON.stringify(next));
   for (const l of listeners) l();
+  return null;
 }
 
 /** Slash names are lowercase words joined by dashes. */
@@ -48,11 +50,10 @@ export function savePrompt(p: { id?: string; name: string; body: string }): stri
   if (prompts.some((x) => x.name === name && x.id !== p.id)) return `/${name} already exists.`;
   const id = p.id ?? `p-${Date.now().toString(36)}`;
   const entry = { id, name, body: p.body.trim() };
-  publish(p.id ? prompts.map((x) => (x.id === p.id ? entry : x)) : [...prompts, entry]);
-  return null;
+  return publish(p.id ? prompts.map((x) => (x.id === p.id ? entry : x)) : [...prompts, entry]);
 }
 
-export const deletePrompt = (id: string) => publish(prompts.filter((x) => x.id !== id));
+export const deletePrompt = (id: string) => { publish(prompts.filter((x) => x.id !== id)); };
 
 /** Prompts for the text typed after a leading slash: names that start with it first, then names or bodies that contain it. */
 export function matchPrompts(list: SavedPrompt[], query: string): SavedPrompt[] {
