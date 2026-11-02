@@ -737,3 +737,31 @@ test('a deep folder path in the board switcher wraps after a slash and never cut
     await page.setViewportSize({ width: 1280, height: 720 });
   }
 });
+
+test('toast Undo waits while a card is grabbed, then Ctrl+Z restores and focuses the card', async ({ page }) => {
+  const file = 'Canopy/Boards/Grab Undo.md';
+  const abs = path.join(dir, 'vault', file);
+  fs.writeFileSync(abs, ['---', 'title: Grab Undo', 'kanban-plugin: basic', '---', '', '## Todo', '', '- [ ] Alpha', '- [ ] Bravo', '- [ ] Charlie', '', ''].join('\n'));
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(file)}`);
+    await page.getByRole('listitem').filter({ hasText: 'Bravo' }).focus();
+    await page.keyboard.press('Delete');
+    await expect.poll(() => fs.readFileSync(abs, 'utf8').includes('Bravo')).toBe(false);
+    const charlie = page.getByRole('listitem').filter({ hasText: 'Charlie' });
+    await expect(charlie).toBeFocused();
+    await page.keyboard.press('Space');
+    const undo = page.locator('.bd-notice').getByRole('button', { name: 'Undo' });
+    await expect(undo).toHaveAttribute('aria-disabled', 'true');
+    await undo.click({ force: true });
+    await page.waitForTimeout(300);
+    await expect(page.getByRole('listitem').filter({ hasText: 'Bravo' })).toHaveCount(0);
+    await charlie.focus();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.bd-live')).toHaveText('Move cancelled.');
+    await page.keyboard.press('Control+z');
+    await expect(page.getByRole('listitem').filter({ hasText: 'Bravo' })).toBeFocused();
+    await expect.poll(() => /Alpha[\s\S]*Bravo[\s\S]*Charlie/.test(fs.readFileSync(abs, 'utf8'))).toBe(true);
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});
