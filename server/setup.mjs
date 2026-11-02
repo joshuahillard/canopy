@@ -58,6 +58,10 @@ export function applySetup(config, patch) {
     if (patch.correctionsQueue !== null && typeof patch.correctionsQueue !== "string") throw bad("correctionsQueue must be a path or null.");
     next.correctionsQueue = optStr(patch.correctionsQueue) ?? null;
   }
+  if ("hiddenFolders" in patch) {
+    if (!Array.isArray(patch.hiddenFolders) || !patch.hiddenFolders.every(optStr)) throw bad("hiddenFolders must be a list of non-empty folder names.");
+    next.hiddenFolders = patch.hiddenFolders.map(optStr);
+  }
   return next;
 }
 

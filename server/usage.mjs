@@ -310,7 +310,11 @@ function startScan(st) {
   return st.scan;
 }
 
-function respond(st, now) {
+const folderKey = (f) => String(f).replaceAll("\\", "/").toLowerCase();
+
+function respond(st, now, hiddenFolders = []) {
+  const hidden = hiddenFolders.map(folderKey);
+  const shown = (folder) => !hidden.some((h) => folderKey(folder).includes(h));
   const cutoff = dayKey(now - 365 * DAY_MS);
   const days = new Map();
   for (const f of st.files.values()) {
@@ -325,6 +329,7 @@ function respond(st, now) {
         t.tokens += v.tokens; t.cost += v.cost; t.msgs += v.msgs;
       }
       for (const [k, v] of Object.entries(d.byFolder ?? {})) {
+        if (!shown(k)) continue;
         const t = (out.byFolder[k] ??= { tokens: 0, cost: 0 });
         t.tokens += v.tokens; t.cost += v.cost;
       }
@@ -333,6 +338,7 @@ function respond(st, now) {
         t.ok += v.ok; t.failed += v.failed;
       }
       for (const [k, v] of Object.entries(d.bySession ?? {})) {
+        if (!shown(v.folder)) continue;
         const t = (out.bySession[k] ??= { tokens: 0, cost: 0, engine: v.engine, folder: v.folder });
         t.tokens += v.tokens; t.cost += v.cost;
       }
@@ -356,14 +362,14 @@ function respond(st, now) {
 export async function scanUsage(opts = {}) {
   const st = stateFor(opts);
   await (st.scan ?? startScan(st));
-  return respond(st, opts.now ?? Date.now());
+  return respond(st, opts.now ?? Date.now(), opts.hiddenFolders);
 }
 
 /** Returns cached data at once; starts a background rescan at most every 60 s. */
 export async function getUsage(opts = {}) {
   const st = stateFor(opts);
   if (!st.scan && Date.now() - st.lastScan >= RESCAN_MS) startScan(st).catch(() => {});
-  return respond(st, opts.now ?? Date.now());
+  return respond(st, opts.now ?? Date.now(), opts.hiddenFolders);
 }
 
 /** Tests: forget in-memory state so the next call reloads the cache file. */
