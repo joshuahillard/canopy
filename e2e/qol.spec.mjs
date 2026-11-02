@@ -170,8 +170,14 @@ test('? opens the shortcut sheet and j opens a chat', async ({ page }) => {
   await expect(page.locator('[data-chat]').first()).toBeVisible();
   await page.keyboard.press('Shift+?');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  // The sheet and the palette are wider than the shared 560 px dialog so labels fit on one line.
+  expect((await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).boundingBox()).width).toBeGreaterThan(760);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0);
+  await page.keyboard.press('Control+k');
+  expect((await page.getByRole('dialog', { name: 'Command palette' }).boundingBox()).width).toBeGreaterThan(700);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Command palette' })).toHaveCount(0);
   await page.keyboard.press('j');
   await expect(page).toHaveURL(/chat=/);
 });
