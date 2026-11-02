@@ -20,6 +20,8 @@ interface Row {
   key: string; title: string; host: string; project: string; cwd: string;
   model: string | null; branch: string | null; tool: CurrentTool | null;
   status: SessionStatus; last: number; since: number; live?: LiveSessionInfo; archived?: boolean;
+  /** No message from Josh yet; these stay out of the list and live in tabs. */
+  empty?: boolean;
 }
 
 const LIVE_STATUS: Record<LiveStatus, SessionStatus> = {
@@ -38,6 +40,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       key: s.key, title: titles[s.key] ?? cleanTitle(s.ask), host: s.host, project: s.project ?? 'Unknown project', cwd: s.cwd ?? '',
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: s.status, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
+      empty: !s.ask?.trim(),
     });
     if (s.session_id) byClaudeId.set(s.session_id, s.key);
   }
@@ -59,6 +62,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       since: hook?.since ?? Date.parse(live.updated),
       live,
       archived: live.archived,
+      empty: hook?.empty ?? false,
     });
   }
   return [...rows.values()].sort((a, b) => b.last - a.last);
@@ -282,7 +286,7 @@ export function Sidebar(p: {
   const [archivedKeys, setArchivedKeys] = useState<Record<string, true>>(() => readJson(ARCHIVED_KEY, {}));
   useEffect(() => { localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedKeys)); }, [archivedKeys]);
   const all = useMemo(() => mergeLive(p.state, lives, titles)
-    .filter((r) => !deletedKeys[r.key])
+    .filter((r) => !deletedKeys[r.key] && (!r.empty || r.status === 'working' || r.status === 'waiting'))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [p.state, lives, titles, archivedKeys, deletedKeys]);
   const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
   const archived = useMemo(() => all.filter((r) => r.archived), [all]);
