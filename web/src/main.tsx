@@ -24,7 +24,7 @@ import { Tabs } from './Tabs';
 import { mergeLive } from './Sidebar';
 import { useTitles } from './useSession';
 import { cleanTitle } from './sessions';
-import { closeBoard, openBoard, useBoardPage } from './board/route'; // board lane
+import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
 
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
@@ -242,6 +242,7 @@ function App() {
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
+    if (!next.settingsOpen) keepBoardUrl(); // board lane
   }, []);
 
   const home = active === 'home';

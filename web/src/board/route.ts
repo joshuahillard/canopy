@@ -20,6 +20,11 @@ export function openBoard(path?: string | null) {
   emit();
 }
 
+/** After the app writes a settings-only URL change, put ?view=board back while the board is open. */
+export function keepBoardUrl() {
+  if (route.open && location.search !== url()) history.replaceState(null, '', url());
+}
+
 /** Called by app navigation (open a chat, go home, change list filter). The caller owns the URL. */
 export function closeBoard() {
   if (!route.open) return;
