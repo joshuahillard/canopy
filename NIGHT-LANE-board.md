@@ -287,3 +287,10 @@ Verified: root npm test 195 pass 0 fail; web unit tests 186 pass 0 fail (new: du
 Reviews: Grok 4.7 PASS with 1 low (alignment test read .bd-search before the board finished loading); Codex Astra FAIL 1 low (due date test used the real clock and would break in 2030). Both fixed in 1e02dcb. Not re-reviewed after fixes. ai-slop-cleaner not run on this 50-line diff.
 Open items for the next session: (1) A malformed date token such as @{2026-13-01} renders "undefined 1" in the due chip (Grok note; pre-existing). (2) Prose lines are kept in the file but not shown in Canopy (feature, after the freeze). (3) Native date input in the drawer. (4) Lead items still open: palette group order; 1024 chat list clips the third board list; Tab path to the board; useShortcuts picks the first binding by keys before scope.
 READY 1e02dcb Due chips show the year outside this year, board title, search and first list share one left edge, keepIds ties go to the nearest list, e2e/board.spec.mjs 48 tests
+
+### Slice B19 plan (09:05, freeze in effect: bug fixes and tests only)
+1. Merge canopy-night (lead session 13 plan, timeline lanes) into night-board; clean (df6682b).
+2. B18 open item 1: a date token that is not a real day (@{2026-13-01}, @{2026-02-30}) shows no due chip and stays visible in the title as plain text instead of "undefined 1"; the drawer date field reads empty and picking a date replaces the bad token. Unit and e2e tests.
+3. Persona complainers (due by the every-second-slice rule; Haiku: Obsidian user, keyboard and screen reader, principal designer, each with its own scratch vault copy); fix high ones as bug fixes.
+4. Verify root and web unit tests, tsc, build, e2e/board.spec.mjs and qol, screenshots 1600, 1024, 768 light and dark.
+5. Grok and Codex review the slice diff; fix confirmed findings; READY.
