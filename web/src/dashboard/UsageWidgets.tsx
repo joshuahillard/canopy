@@ -149,11 +149,12 @@ function RepoDay({ day, repos, onClose }: { day: string; repos: RepoGraph[]; onC
   }, [day, key]);
   useEffect(() => { headRef.current?.focus(); }, [day]);
   const many = repos.length > 1;
+  const expected = repos.reduce((n, r) => n + (r.days[day] ?? 0), 0);
   return (
     <div className="dg-day" role="region" aria-label={`Commits on ${prettyDay(day)}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="dg-day-head">
         <b ref={headRef} tabIndex={-1}>{prettyDay(day)}</b>
-        <span>{commits ? `${commits.length} commit${commits.length === 1 ? '' : 's'}${many ? '' : ` in ${repos[0]?.name}`}` : failed ? 'Could not read git history' : 'Reading git history...'}</span>
+        <span>{commits ? `${commits.length < expected ? `Latest ${commits.length} of ${expected}` : commits.length} commit${expected === 1 ? '' : 's'}${many ? '' : ` in ${repos[0]?.name}`}` : failed ? 'Could not read git history' : 'Reading git history...'}</span>
         <button type="button" className="dg-link" onClick={onClose}>Close</button>
       </div>
       {commits && commits.length > 0 && (
