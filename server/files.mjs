@@ -16,7 +16,10 @@ export function createFileLister({ run = gitFiles, walk = walkFiles, now = Date.
   return async function files(cwd) {
     const hit = cache.get(cwd);
     if (hit && now() - hit.at < CACHE_MS) return hit.files;
-    let list = await run(cwd).catch(() => null);
+    // Walk only when git is missing or says the folder is no repo; any other git failure (timeout, ownership) lists nothing,
+    // because the walk cannot honour .gitignore and could surface ignored secrets.
+    const noRepo = (err) => err?.code === "ENOENT" || /not a git repository/i.test(`${err?.message ?? ""}${err?.stderr ?? ""}`);
+    let list = await run(cwd).catch((err) => (noRepo(err) ? null : []));
     if (!list) list = await walk(cwd);
     const entry = { at: now(), files: list.slice(0, MAX_FILES) };
     cache.set(cwd, entry);
@@ -28,7 +31,7 @@ function gitFiles(cwd) {
   return new Promise((resolve, reject) => {
     // -z keeps non-ASCII names as they are instead of quoting them.
     execFile("git", [...SAFE_GIT, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd, timeout: 5000, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
-      (err, out) => (err ? reject(err) : resolve(out.split("\0").filter(Boolean))));
+      (err, out, stderr) => (err ? reject(Object.assign(err, { stderr })) : resolve(out.split("\0").filter(Boolean))));
   });
 }
 

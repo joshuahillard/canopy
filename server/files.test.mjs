@@ -20,7 +20,7 @@ test("lister falls back to a walk that skips node_modules and caches per folder"
   fs.writeFileSync(path.join(dir, "node_modules", "x", "b.js"), "");
   let t = 0;
   let runs = 0;
-  const list = createFileLister({ run: async () => { runs++; throw new Error("not a repo"); }, now: () => t });
+  const list = createFileLister({ run: async () => { runs++; throw new Error("fatal: not a git repository (or any of the parent directories): .git"); }, now: () => t });
   assert.deepEqual(await list(dir), ["src/a.ts"]);
   await list(dir);
   assert.equal(runs, 1);
@@ -28,4 +28,11 @@ test("lister falls back to a walk that skips node_modules and caches per folder"
   await list(dir);
   assert.equal(runs, 2);
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("other git failures list nothing instead of walking past .gitignore", async () => {
+  let walked = false;
+  const list = createFileLister({ run: async () => { throw new Error("detected dubious ownership in repository"); }, walk: async () => { walked = true; return ["secret.env"]; } });
+  assert.deepEqual(await list("C:/x"), []);
+  assert.equal(walked, false);
 });

@@ -508,6 +508,12 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   useEffect(() => () => saveDraft(draftKey, latestDraft.current), [draftKey]);
   const [filesOpen, setFilesOpen] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
+  const liveIdRef = useRef(liveId);
+  liveIdRef.current = liveId;
+  const hasEarlierRef = useRef(handle.hasEarlier);
+  hasEarlierRef.current = handle.hasEarlier;
+  const loadEarlierRef = useRef(handle.loadEarlier);
+  loadEarlierRef.current = handle.loadEarlier;
   const textarea = useRef<HTMLTextAreaElement>(null);
   const quote = useCallback((text: string) => {
     const quoted = text.split('\n').map(line => `> ${line}`).join('\n');
@@ -581,7 +587,16 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
       // Find needs every turn on the page, so it shows the whole conversation while open.
       if (d?.id === 'chat.files') setFilesOpen(true);
       if (d?.id === 'session.find') { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); setFindOpen(true); }
-      if (d?.id === 'session.prevTurn' || d?.id === 'session.nextTurn') { pinned.current = false; stepTurn(scroller.current, d.id === 'session.nextTurn' ? 1 : -1, reduced); }
+      if (d?.id === 'session.prevTurn' || d?.id === 'session.nextTurn') {
+        pinned.current = false;
+        const dir = d.id === 'session.nextTurn' ? 1 : -1;
+        // Past the oldest turn on screen, show every turn (and page in older live history), then try again.
+        if (!stepTurn(scroller.current, dir) && dir < 0) {
+          setVisibleCount(Number.MAX_SAFE_INTEGER);
+          if (liveIdRef.current && hasEarlierRef.current) void loadEarlierRef.current();
+          requestAnimationFrame(() => requestAnimationFrame(() => stepTurn(scroller.current, dir)));
+        }
+      }
     };
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);

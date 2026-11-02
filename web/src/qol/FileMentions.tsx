@@ -41,7 +41,8 @@ export function useFileMentions(text: string, setText: (t: string) => void, text
     requestAnimationFrame(() => { const el = textarea.current; if (el) { el.focus(); el.setSelectionRange(at, at); } });
   };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (!open) return false;
+    // Only plain keys belong to the menu; Ctrl+Enter and other chords keep their usual meaning.
+    if (!open || e.ctrlKey || e.metaKey || e.altKey) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setIdx((i) => (i + (e.key === 'ArrowDown' ? 1 : files.length - 1)) % files.length); return true; }
     if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); insert(files[Math.min(idx, files.length - 1)]); return true; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissed(text); return true; }
