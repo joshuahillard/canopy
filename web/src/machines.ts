@@ -18,11 +18,25 @@ export function setMachines(setup: Setup): void {
   listeners.forEach(fn => fn());
 }
 
-/** Refetches /api/setup. A server without the endpoint is treated as set up so the app is never blocked. */
+let retryDelay = 1000;
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Refetches /api/setup. A 404 (server without the endpoint) counts as set up so the app is never blocked.
+ * Any other failure, such as the server still starting, keeps the current state and retries after 1, 2, 4, 8, then every 10 s.
+ */
 export function reload(): Promise<void> {
+  clearTimeout(retryTimer);
   return loading = fetch('api/setup')
-    .then(r => (r.ok ? r.json() : Promise.reject(new Error(`Setup: ${r.status}`))))
-    .then(setMachines, () => setMachines({ ...state, setupDone: true }));
+    .then(async r => {
+      if (r.status === 404) return setMachines({ ...state, setupDone: true });
+      if (!r.ok) throw new Error(`Setup: ${r.status}`);
+      setMachines(await r.json());
+    })
+    .then(() => { retryDelay = 1000; }, () => {
+      retryTimer = setTimeout(() => void reload(), retryDelay);
+      retryDelay = Math.min(retryDelay * 2, 10_000);
+    });
 }
 
 function subscribe(fn: () => void) {
