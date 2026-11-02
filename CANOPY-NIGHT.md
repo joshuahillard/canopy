@@ -127,3 +127,12 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 3. Opus worker builds the shell `canopy/CanopyTree.tsx`: Tree or List toggle, Follow line, legend, time scrubber; FlowPanel mounts it, old Flow stays as List view.
 4. Verify on real sessions with 94, 40 and 21 workers at 1600, 1024, 768 px; Grok and Astra review the diff.
 5. Commit, push, log.
+
+### Slice 1 result, 01:03 (lead /loop session, retiring to the supervisor)
+- Shipped: tree model `6d3a4a5`, shell (Tree or List, Follow line, legend, replay scrubber) `ba45f80`, Fable renderer chosen over Astra's after side-by-side screenshots `70661dd` and `a3153db`, review fixes `e174ca6`, `6870f63`, `40e4fcc`, panel overflow fix `ede3b28`. Mockups: Grok drew three (A line art, B glow, C subway); B chosen.
+- Merged lanes: board `51b2f96`, dash `7053617`, qol `1b32d3f` (conflicts in Chat, Palette, Settings, Sidebar, tailwind.css unioned) as `2c2cfc9`. Server restarted on the merged build.
+- Checks at `ede3b28`: web node tests 82 pass 0 fail; root npm test 147 pass 0 fail; tsc clean; build OK. Fable harness: 94 and 40 worker trees at 320, 400, 640 px have 0 label overlaps. No overflow at 1150, 1280, 1366, 1600 px.
+- Reviews: Codex Astra FAIL 12 findings, Grok FAIL 10 findings; all fixed in the commits above. Not re-reviewed after fixes.
+- Seen on screen at 1600 and 1280 (lead/ screenshots): tree, labels with name, model, tokens, Follow line, scrubber, minimap.
+- Open: no light theme exists in the app yet (slice 6); persona complainers and the Sentiment panel have not run; older sessions show "No usage recorded" because hooks carried no model or tokens; chat view shows a duplicated final assistant message on "Building Monocode canopy-logo chat UI"; lead scratch is %TEMP%/canopy-night/lead (lanes overwrite %TEMP%/canopy-night/shot.mjs).
+- Next lead session: re-review 3dc7be7..HEAD, run the Sentiment panel, then slice 5 (team-ready install; 52 hard-coded MAIN-PC, STREAM-PC, joshb references listed by `grep -rn "MAIN-PC\|STREAM-PC\|joshb" server shared web/src tailer tools deploy`).
