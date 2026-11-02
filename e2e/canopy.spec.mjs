@@ -107,7 +107,8 @@ test('the 94-worker chat shows its title and messages, and Load earlier adds ear
   }
 });
 
-test('Agents panel at 1600: one row per worker with a status word, a plain sentence on top, no lanes', async ({ page }) => {
+test('Agents panel at 1920: one row per worker with a status word, a plain sentence on top, no lanes', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 900 });
   await openChat(page, BIG);
   const list = await showTree(page);
   expect(await list.getByRole('listitem').count()).toBeGreaterThan(20);

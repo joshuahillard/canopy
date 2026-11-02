@@ -53,9 +53,9 @@ test('right click on empty space offers New chat and Settings', async ({ page })
   await expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeVisible();
 });
 
-test('right click in the composer keeps the browser menu', async ({ page }) => {
+test('right click in a text field keeps the browser menu', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(A)}`);
-  const box = page.locator('textarea').first();
+  const box = page.getByPlaceholder('Search conversations');
   await box.click({ button: 'right' });
   await expect(page.getByRole('menu', { name: 'Context menu' })).toBeHidden();
 });
