@@ -962,11 +962,13 @@ test('a card with a real due date and a bad date token shows both chips, names b
   const dialog = page.getByRole('dialog', { name: /Card details/ });
   const due = dialog.getByLabel('Due date');
   await expect(due).toHaveValue('2026-11-05');
-  await expect(due).toHaveAccessibleDescription('The card also says @{2026-02-30}, which is not a real day. Pick a date or Clear to remove it.');
-  await due.fill('2026-12-01');
-  await expect.poll(() => fileText().includes('- [ ] Pay bill @{2026-12-01}\r\n')).toBe(true);
+  await expect(due).toHaveAccessibleDescription('The card also says @{2026-02-30}, which is not a real day, so the board ignores it.');
+  await dialog.getByRole('button', { name: 'Remove bad date' }).click();
+  await expect.poll(() => fileText().includes('- [ ] Pay bill @{2026-11-05}\r\n')).toBe(true);
   await expect(dialog.locator('.bd-detail-warn')).toHaveCount(0);
+  await expect(due).toBeFocused();
+  await expect(due).toHaveValue('2026-11-05');
   await page.keyboard.press('Escape');
-  await expect(card.locator('.bd-due')).toHaveText(['Dec 1']);
+  await expect(card.locator('.bd-due')).toHaveText(['Nov 5']);
   fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
 });

@@ -177,7 +177,7 @@ export function Card(p: CardProps) {
                 </span>
               )}
               {badDue && (
-                <span className="bd-chip bd-due is-invalid" aria-label={badName} title={`@{${badDue}} is not a real day. Open the card to pick a date.`}>
+                <span className="bd-chip bd-due is-invalid" aria-label={badName} title={`@{${badDue}} is not a real day. Open the card to ${meta.due ? 'remove it' : 'pick a date'}.`}>
                   <CalendarX2 size={11} aria-hidden /><span className="bd-chip-title">Not a date</span>
                 </span>
               )}
