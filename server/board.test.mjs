@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseBoard, serializeBoard, isKanban } from "./board.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseBoard, serializeBoard, isKanban, plainCardText, boardRoute } from "./board.mjs";
 
 const strip = (b) => ({ ...b, lists: b.lists.map(({ id, ...l }) => ({ ...l, cards: l.cards.map(({ id, ...c }) => c) })) });
 
@@ -111,4 +114,37 @@ test("a settings block without its code fences stays in the file after a save", 
   assert.ok(out.includes("%% kanban:settings"));
   assert.ok(out.includes("{\"kanban-plugin\":\"basic\"}"));
   assert.equal(parseBoard(out).lists[0].cards.length, 1);
+});
+
+test("plainCardText shows links by label and drops tags and dates", () => {
+  assert.equal(plainCardText("Fix [[Notes/Setup|setup]] and [chat](http://x/?chat=k) #home @{2026-11-02} @@{09:00}"), "Fix setup and chat");
+  assert.equal(plainCardText("[[Obsidian Knowledge Base Setup]]"), "Obsidian Knowledge Base Setup");
+});
+
+test("GET /api/boards/search matches every term on main-list cards only", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "board-search-"));
+  try {
+    const write = (name, text) => { fs.writeFileSync(path.join(dir, name), text); return { path: name, abs: path.join(dir, name), mtime: 0 }; };
+    const files = [
+      write("a.md", "---\ntitle: Alpha\nkanban-plugin: basic\n---\n\n## Todo\n\n- [ ] Fix printer #home\n    driver notes\n- [ ] Buy printer ink @{2026-11-02}\n\n## Done\n\n- [x] [[Printer|Old printer]] fixed\n\n\n***\n\n## Archive\n\n- [x] printer archived\n"),
+      write("b.md", "---\nkanban-plugin: basic\n---\n\n## Later\n\n- [ ] printer driver\n"),
+      write("note.md", "printer driver in a plain note\n"),
+    ];
+    const ctx = { json: (res, status, body) => ({ status, body }), allMarkdown: () => files };
+    const get = (q) => boardRoute({ method: "GET" }, null, new URL("http://x/api/boards/search?" + q), ctx);
+    const r = await get("q=PRINTER%20driver");
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.results, [
+      { path: "a.md", board: "Alpha", list: "Todo", listIndex: 0, cardIndex: 0, title: "Fix printer", snippet: "Fix printer driver notes" },
+      { path: "b.md", board: "b", list: "Later", listIndex: 0, cardIndex: 0, title: "printer driver", snippet: "printer driver" },
+    ]);
+    assert.deepEqual((await get("q=printer")).body.results.map((x) => [x.path, x.listIndex, x.cardIndex, x.title]), [
+      ["a.md", 0, 0, "Fix printer"], ["a.md", 0, 1, "Buy printer ink"], ["a.md", 1, 0, "Old printer fixed"], ["b.md", 0, 0, "printer driver"],
+    ]);
+    assert.equal((await get("q=printer&limit=2")).body.results.length, 2);
+    assert.deepEqual((await get("q=p")).body.results, []);
+    assert.deepEqual((await get("q=archived")).body.results, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

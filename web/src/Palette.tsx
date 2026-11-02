@@ -14,7 +14,7 @@ import { qolCommands } from './qol/commands';
 
 interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit; hit?: { chat: SearchChat; hit: SearchHit } }
 
-const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? 'Notes' : 'Chats');
+const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? (r.note.group ?? 'Notes') : 'Chats');
 
 function Snippet({ hit }: { hit: SearchHit }) {
   const [a, b] = hit.match;
@@ -186,7 +186,7 @@ export function Palette({
         {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">{searching ? 'Searching messages…' : 'Nothing matches this search.'}</li>}
         {rows.map((r, i) => {
           const it = r.item;
-          const key = r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}/${i}` : r.note ? `note/${r.note.path}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
+          const key = r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}/${i}` : r.note ? `note/${r.note.path}/${i}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
           const group = groupOf(r);
           const heading = i === 0 || groupOf(rows[i - 1]) !== group;
           const statusRow = !!r.cmd?.status;
