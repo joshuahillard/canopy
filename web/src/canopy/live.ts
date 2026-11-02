@@ -1,6 +1,6 @@
 import type { Session, Trail } from '../shared';
 import type { Worker } from '../flowLayout';
-import { tokenCount } from '../numbers';
+import { tokenCount } from '../numbers.ts';
 
 export interface LiveEvent { id: string; agentId: string; ts: string; text: string }
 export const plainText = (text: string) => text.replace(/[–—]/g, ', ').replace(/\s+/g, ' ').trim();
