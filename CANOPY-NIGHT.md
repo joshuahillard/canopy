@@ -270,3 +270,10 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - Backup: `~/Backups-local/titles-json-20261102-0630.json` (titles cache before the retry change). Undo: stop the server by PID, copy it back over `%LOCALAPPDATA%/AgentWatch/titles.json`, start the task.
 - Not done: fresh install re-run; Sentiment panel 6; items 6, 13, 14, 15. Home and Board with the chat list closed have no New chat button (pre-existing, Grok low).
 - Next lead session: merge board B14 when READY; item 7 for Cursor wrappers (read the model from the cursor-agent output or the wrapper's Model line default); item 11 "New session" rows get a synopsis from their first tool activity; re-run the fresh install from the README; then Sentiment panel 6. Delete %TEMP%/canopy-night/lead9 and lead10 at the end of the night.
+
+### Lead session 11, 07:00: merge board B14, pass list items 7 and 11 (freeze on)
+1. Merge board READY 9ff6877 (log 836ee02) and the dash and qol lane summaries; full checks.
+2. Item 7: a Cursor card with no Model line reads Grok or Composer from the cursor-agent output or the wrapper default, never a bare "Cursor".
+3. Item 11: a chat with no prompt gets a one-line synopsis from its first tool activity instead of "New session".
+4. Verify tests, tsc, build, e2e, restart 8790 if server files change, screenshots; Grok and Codex review; fix.
+5. Commit, push, log; re-check items 7 and 11 in NIGHT-SENTIMENT.md.

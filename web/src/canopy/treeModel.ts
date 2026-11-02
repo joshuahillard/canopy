@@ -88,7 +88,7 @@ export function workerModel(worker: Session | Subagent): { id: string | null; la
 
 function prettyModel(id: string) {
   return id.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/\[.*\]$/, '').replace(/(\d)-(\d)/, '$1.$2').replace(/-/g, ' ')
-    .replace(/\b(opus|sonnet|haiku|fable|gpt|astra|sol|luna)\b/gi, s => s.toLowerCase() === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1));
+    .replace(/\b(opus|sonnet|haiku|fable|gpt|astra|sol|luna|composer|grok|fast|high)\b/gi, s => s.toLowerCase() === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1));
 }
 
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);

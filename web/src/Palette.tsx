@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { leafIn } from './ui/motion';
 import { GlassOverlay } from './ui/GlassOverlay';
 import type { Session } from './shared';
-import { cleanTitle } from './sessions';
+import { sessionTitle } from './sessions';
 import { formatKeys } from './shortcuts';
 import { statusColor, type Status } from './StatusBadge';
 import { useVaultSearch, type VaultHit } from './vault/palette'; // board lane
@@ -37,7 +37,7 @@ function buildItems(sessions: Record<string, Session>): Item[] {
   const items: Item[] = [];
   for (const s of sorted) {
     const folder = s.cwd?.split(/[\\/]/).filter(Boolean).pop() ?? s.project ?? 'unknown';
-    const title = cleanTitle(s.ask);
+    const title = sessionTitle(s);
     items.push({
       sessionKey: s.key,
       title,
