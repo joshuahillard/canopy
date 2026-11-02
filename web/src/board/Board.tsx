@@ -18,7 +18,7 @@ import { CardDetail } from './CardDetail';
 import { LinkVault } from './LinkVault';
 import { adoptIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
-import { focusTarget, NAV_KEYS } from './nav';
+import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
 import { openBoard, useBoardRoute } from './route';
 
@@ -291,14 +291,28 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     setAnnounce(keys ? `${said} ${formatKeys(keys)} undoes it.` : said);
     setUndo({ text: toast, keys, path, before, after: next });
   };
+  /** When one card leaves and focus would fall to the page, focus the next card, else the previous, else the list's Add card. */
+  const keepFocus = (cardId: string) => {
+    if (!board) return;
+    const listId = board.lists.find((l) => l.cards.some((c) => c.id === cardId))?.id;
+    const to = focusAfterRemove(board.lists.map((l) => l.cards.filter((c) => visible.has(c.id)).map((c) => c.id)), cardId);
+    window.setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a !== document.body && a.isConnected) return;
+      const card = to && document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(to)}"]`);
+      (card || document.querySelector<HTMLElement>(`.bd-col[data-list-id="${CSS.escape(listId ?? '')}"] .bd-col-add`))?.focus();
+    });
+  };
   const deleteCard = (listId: string, cardId: string) => {
     if (!board) return;
+    keepFocus(cardId);
     const title = board.lists.find((l) => l.id === listId)?.cards.find((c) => c.id === cardId)?.text.split('\n')[0] ?? 'card';
     undoable('Deleted 1 card.', `Deleted ${title}.`, board, { ...board, lists: board.lists.map((l) => (l.id === listId ? { ...l, cards: l.cards.filter((c) => c.id !== cardId) } : l)) });
   };
   const setCardText = (listId: string, cardId: string, text: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
   const archive = (ids: string[], what: string) => {
     if (!board || !ids.length) return;
+    if (ids.length === 1) keepFocus(ids[0]);
     undoable(`Archived ${ids.length === 1 ? '1 card' : `${ids.length} cards`}.`, `Archived ${what}.`, board, archiveCards(board, ids));
   };
   const undoLast = () => {

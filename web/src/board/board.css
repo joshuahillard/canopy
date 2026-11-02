@@ -5,7 +5,7 @@
 
 .bd-newboard { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
 .bd-newboard input, .bd-col-rename, .bd-search input, .bd-picker-search input {
-  height: var(--control-h); padding: 0 8px; border: 1px solid color-mix(in srgb, var(--text-3) 70%, var(--raised)); border-radius: var(--radius-s);
+  height: var(--control-h); padding: 0 8px; border: 1px solid var(--control-border, color-mix(in srgb, var(--text-3) 70%, var(--raised))); border-radius: var(--radius-s);
   background: var(--raised); color: var(--text); font-size: 13px; outline: none; min-width: 0;
 }
 .bd-newboard input { width: 260px; }
@@ -13,7 +13,7 @@
 
 /* Filters */
 .bd-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; }
-.bd-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 8px; border: 1px solid color-mix(in srgb, var(--text-3) 70%, var(--raised)); border-radius: var(--radius-s); background: var(--raised); color: var(--text-3); min-width: 200px; }
+.bd-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 8px; border: 1px solid var(--control-border, color-mix(in srgb, var(--text-3) 70%, var(--raised))); border-radius: var(--radius-s); background: var(--raised); color: var(--text-3); min-width: 200px; }
 .bd-search input { height: 100%; flex: 1; border: 0; background: transparent; padding: 0; }
 .bd-search:focus-within { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .bd-search .nk-icon-btn { width: 24px; height: 24px; }
@@ -182,14 +182,14 @@
 .bd-detail-title:hover { background: var(--hover); }
 .bd-detail-title:focus-visible { border-color: var(--border); background: var(--raised); outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .bd-detail-area {
-  width: 100%; min-height: 72px; padding: 8px; resize: vertical; border: 1px solid color-mix(in srgb, var(--text-3) 70%, var(--raised)); border-radius: var(--radius-s);
+  width: 100%; min-height: 72px; padding: 8px; resize: vertical; border: 1px solid var(--control-border, color-mix(in srgb, var(--text-3) 70%, var(--raised))); border-radius: var(--radius-s);
   background: var(--raised); color: var(--text); font-size: 13px; line-height: 1.5; outline: none;
 }
 .bd-detail-area::placeholder, .bd-detail-title::placeholder, .bd-detail-tag-add input::placeholder { color: var(--text-3); }
 .bd-detail-area:focus-visible, .bd-detail-select:focus-visible, .bd-detail-tag-add:focus-within { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .bd-detail-raw { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 12.5px; }
 .bd-detail-select {
-  height: 32px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--text-3) 70%, var(--raised)); border-radius: var(--radius-s);
+  height: 32px; padding: 0 8px; border: 1px solid var(--control-border, color-mix(in srgb, var(--text-3) 70%, var(--raised))); border-radius: var(--radius-s);
   background: var(--raised); color: var(--text); font-size: 13px; outline: none; min-width: 0; color-scheme: dark;
 }
 .bd-detail-done { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px; border-radius: var(--radius-s); font-size: 13px; color: var(--text-2); transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
@@ -203,7 +203,7 @@
 .bd-detail-tag-x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 999px; color: inherit; opacity: 0.7; }
 .bd-detail-tag-x:hover { opacity: 1; background: color-mix(in srgb, var(--tag-c) 24%, transparent); }
 .bd-detail-tag-x:focus-visible { opacity: 1; outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
-.bd-detail-tag-add { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px dashed color-mix(in srgb, var(--text-3) 70%, var(--raised)); border-radius: 999px; color: var(--text-3); }
+.bd-detail-tag-add { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border: 1px dashed var(--control-border, color-mix(in srgb, var(--text-3) 70%, var(--raised))); border-radius: 999px; color: var(--text-3); }
 .bd-detail-tag-add input { width: 88px; border: 0; background: transparent; color: var(--text); font-size: 12px; outline: none; }
 .bd-detail-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .bd-detail-links li { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 0 0 8px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); font-size: 13px; color: var(--text); }

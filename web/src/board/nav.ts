@@ -20,3 +20,11 @@ export function focusTarget(cols: string[][], cardId: string, key: string): stri
   }
   return null;
 }
+
+/** Card to focus after `cardId` leaves its list: the next card, else the previous one, else null. */
+export function focusAfterRemove(cols: string[][], cardId: string): string | null {
+  const col = cols.find((c) => c.includes(cardId));
+  if (!col) return null;
+  const i = col.indexOf(cardId);
+  return col[i + 1] ?? col[i - 1] ?? null;
+}

@@ -233,6 +233,7 @@ test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ p
   await card.focus();
   await page.keyboard.press('Delete');
   await expect.poll(() => fileText().includes('Second card')).toBe(false);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Tagged card' })).toBeFocused();
   await expect(page.getByRole('status').filter({ hasText: 'Deleted 1 card.' })).toBeVisible();
   await page.keyboard.press('Control+z');
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText())).toBe(true);
@@ -287,22 +288,33 @@ test('the card with an open drawer is marked current until the drawer closes', a
   await expect(card).not.toHaveAttribute('aria-current', 'true');
 });
 
-test('board search and drawer fields have a border at 3:1 or more against the page', async ({ page }) => {
+// 1.4.11: a control's border needs 3:1 against both its own fill and what is behind it (ancestor fills composited over the page).
+const borderRatio = (page, sel) => page.evaluate((s) => {
+  const rgba = (c) => { const m = c.match(/[\d.]+/g).map(Number); const v = c.startsWith('color(') ? m.slice(0, 3).map((x) => x * 255) : m.slice(0, 3); return [...v, m[3] ?? 1]; };
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ratio = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  const el = document.querySelector(s);
+  const chain = [];
+  for (let n = el.parentElement; n; n = n.parentElement) chain.unshift(rgba(getComputedStyle(n).backgroundColor));
+  const over = (base, [r, g, b, a]) => [r * a + base[0] * (1 - a), g * a + base[1] * (1 - a), b * a + base[2] * (1 - a)];
+  const behind = chain.reduce(over, [0, 0, 0]);
+  const fill = over(behind, rgba(getComputedStyle(el).backgroundColor));
+  const border = over(behind, rgba(getComputedStyle(el).borderTopColor));
+  return Math.min(ratio(border, behind), ratio(border, fill));
+}, sel);
+
+test('board, drawer and vault settings fields have a border at 3:1 or more', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
-  const ratio = (sel) => page.evaluate((s) => {
-    const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return c.startsWith('color(') ? m.slice(0, 3).map((v) => v * 255) : m.slice(0, 3); };
-    const lum = (c) => { const [r, g, b] = rgb(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-    const a = lum(getComputedStyle(document.querySelector(s)).borderTopColor);
-    const b = lum(getComputedStyle(document.body).backgroundColor);
-    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-  }, sel);
   await expect(page.locator('.bd-search')).toBeVisible();
-  expect(await ratio('.bd-search')).toBeGreaterThanOrEqual(3);
+  expect(await borderRatio(page, '.bd-search')).toBeGreaterThanOrEqual(3);
   await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: /Card details/ })).toBeVisible();
-  expect(await ratio('.bd-detail-area')).toBeGreaterThanOrEqual(3);
-  expect(await ratio('.bd-detail-select')).toBeGreaterThanOrEqual(3);
+  expect(await borderRatio(page, '.bd-detail-area')).toBeGreaterThanOrEqual(3);
+  expect(await borderRatio(page, '.bd-detail-select')).toBeGreaterThanOrEqual(3);
+  await page.goto(`${base}/?view=settings&section=vault`);
+  await expect(page.getByRole('textbox', { name: 'Vault folder path' })).toBeVisible();
+  expect(await borderRatio(page, '.vt-input')).toBeGreaterThanOrEqual(3);
 });
 
 // Runs last: it unlinks the vault.
