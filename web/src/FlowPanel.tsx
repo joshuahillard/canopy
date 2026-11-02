@@ -5,10 +5,17 @@ import { CanopyTree } from './canopy/CanopyTree';
 import { countTokens, shortAge, tokensLabel } from './canopy/live';
 import { USAGE_MISSING, USAGE_MISSING_WHY } from './canopy/treeArtLayout';
 import { IconButton } from './ui';
-import { useLiveSessions, useSavedSessionHistory, useSessionTranscript } from './useSession';
+import { useLiveSessions, useSavedSessionHistory, useSessionTranscript, useTitles } from './useSession';
+import { cleanTitle } from './sessions';
 import { completeTrail } from './trailText';
-import { ESTIMATED_COST_BASIS, isWorking, chatTotals, sessionDuration } from './numbers';
+import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
+
+/** Agents still working in a chat: the main session plus every worker with status working and no end, the same source the tree draws. */
+export function workingAgents(session: Session | null): number {
+  if (!session) return 0;
+  return (session.status === 'working' ? 1 : 0) + Object.values(session.subagents).filter(w => w.status === 'working' && !w.ended).length;
+}
 
 export function FlowPanel({ session, onClose }: { session: Session; onClose: () => void }) {
   const [now, setNow] = useState(Date.now);
@@ -27,16 +34,18 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
     return () => clearInterval(timer);
   }, [visible]);
   const workers = Object.values(session.subagents);
-  const active = workers.filter(w => isWorking(w, now)).length;
+  const active = workingAgents(session);
+  const title = useTitles()[session.key] ?? managed?.title ?? cleanTitle(session.ask || session.project || 'Chat');
   const { tokens, cost, estimated } = chatTotals(session, transcript.items.filter(item => item.kind === 'result'));
   const notShown = Math.max(0, (tokens ?? 0) - countTokens(session) - workers.reduce((sum, worker) => sum + countTokens(worker), 0));
   const stoppable = managed && managed.status !== 'ended' && managed.status !== 'error' ? managed.id : null;
-  const crew = workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}${active ? `, ${active} working` : ''}`;
+  const crew = `${workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`}${active ? `, ${active} ${active === 1 ? 'agent' : 'agents'} working` : ''}`;
   return <section aria-label="Canopy" className="flex h-full min-h-0 flex-col">
     <div className="flex shrink-0 items-start gap-2 border-b border-border py-1.5 pl-3 pr-1">
       <div className="flex min-w-0 flex-1 flex-col" aria-label="Chat totals"
         title={`Tokens are input plus output across the chat and its workers. ${ESTIMATED_COST_BASIS}.`}>
         <span className="text-[13px] font-medium leading-[18px] text-text">Canopy</span>
+        <span className="aw-sheet-title truncate text-[13px] leading-[18px] text-text-2" title={title}>{title}</span>
         <span className="text-[12px] leading-4 tabular-nums text-text-3">{crew} · ran {shortAge(sessionDuration(session, now))}</span>
         <span className="truncate text-[12px] leading-4 tabular-nums text-text-3" title={tokens === undefined ? USAGE_MISSING_WHY : undefined}>
           {[tokens === undefined ? USAGE_MISSING : tokensLabel(tokens), cost !== null && `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`].filter(Boolean).join(' · ')}

@@ -95,3 +95,24 @@ READY 8b81bc6 Dashboard slice 9: axe clean, flat tiles, merged folders, cost leg
 - Grok s9 (5 found, 5 fixed), Codex s10 (2 found, 1 fixed). For the lead: Home.tsx workingChats counts only working parent chats while the agent count includes subagents, so the headline can read "2 agents working in 1 chat" when two chats are active; count distinct chats with any working agent.
 - Tests: server 174/174, web 85/85, e2e dashboard 9/9, axe 0, tsc and build clean.
 READY dff1237 Dashboard slice 10: chart code split, chart boundary, typical scale, review fixes
+
+### Slice 11 result (02:41): design re-review and polish
+- Fable re-review: 7/10, mixed leaning positive (was 6/10). Fixed: Overview starts with cost and tokens (the headline already says working and waiting; those tiles stay in Live and the gallery), Today hides empty lines, cost chart opens on Typical days, month says No budget set, plain tools error column, one-line cache footnote, quiet edit header with Done as the only primary. Open: Work Vault folder needs a hiddenFolders entry in canopy.json (lead's setting), palette still reads as generic near-black.
+- Grok s10: 3 found, 2 fixed (Typical days with a high budget, over-budget cap on cut bars). For the lead: Home situation() says "No agents working" when m.agentsWorking is 0 even if the working chat count is above 0.
+- e2e dashboard 11/11 (adds Typical days and a failed chart chunk). Tests: server 174/174, web 85/85, axe 0, tsc and build clean.
+READY 179c4c8 Dashboard slice 11: design re-review fixes, quiet edit header, Typical days default, e2e 11
+
+READY c3b7b34 Codex slice 11 fixes: Today keeps 0% comparisons, Typical days keeps the budget unless it cuts a bar
+
+### Light theme check (03:11)
+Merged canopy-night slice 6b (light theme). Dashboard checked in light at 1600, 1024, 768 and dark at 1600: block graphs, heatmap, cost chart, tables and repo graphs read correctly; axe 0 violations in light and dark, normal and edit mode. e2e dashboard 12/12 (adds a light-theme axe test). All lanes' e2e 38/38 passed before the merge. Server 178/178, web 138/138, tsc clean.
+READY 865fd92 Dashboard: light theme verified, e2e light axe check
+
+### Grok design read (03:17)
+Grok 4.7 as principal designer on 18 screenshots (dark and light, 1600, 1024, 768): 5/10, mixed (Fable gave 7/10 an hour earlier). Fixed: Overview is now a lean glance view and a new Everything layout holds every widget (high); Range shows Per widget instead of Mixed (high). Not taken: making amount paid the big number in the cache tile (the tile's point is the savings; the paid amount is its caption). Open, medium: one ink for model dots, chat list width at 1024 (shell, lead), one combined repo graph with named rows, tools note wrapping at 768.
+e2e dashboard 12/12 (tests open the Everything layout), web 138/138, tsc and build clean.
+READY eb3794b Dashboard: lean Overview, Everything layout, Per widget range label
+
+READY 7c29276 Commits per repo as weekly strips per repo under the combined calendar (Grok design read, medium); e2e 12/12
+
+READY 3a63cf8 Codex slice 12 fixes: preset name collisions kept as (mine), collapse closes the day list, weekly strip summary for screen readers

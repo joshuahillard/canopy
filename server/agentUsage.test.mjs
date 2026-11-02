@@ -36,7 +36,7 @@ test("parser sums each message once, skips synthetic replies and waits on a torn
   assert.equal(t.model, "claude-sonnet-5-5");
   assert.deepEqual(t.tokens, TOTAL);
   assert.deepEqual(t.byModel, { "claude-sonnet-5-5": TOTAL });
-  assert.deepEqual(t.recent, ["msg_1", "msg_2"]);
+  assert.deepEqual([...t.seen], ["msg_1", "msg_2"]);
   assert.equal(await readTranscript(FILE(FIXTURES), t), false, "unchanged file is not read again");
 });
 
@@ -57,7 +57,7 @@ test("matches subagents to transcripts by agent id and leaves unmatched ones emp
   const usage = createAgentUsage({ root: FIXTURES });
   const state = stateWith("a1", "a2");
   assert.equal(usage.apply(state), state, "nothing applies before a refresh");
-  assert.equal(await usage.refresh(state), 1);
+  assert.equal(await usage.refresh(state), true);
   const out = usage.apply(state);
   const [a1, a2] = ["a1", "a2"].map((id) => out.sessions[`MAIN-PC:${SID}`].subagents[id]);
   assert.equal(a1.model, "claude-sonnet-5-5");
@@ -66,7 +66,7 @@ test("matches subagents to transcripts by agent id and leaves unmatched ones emp
   assert.equal(a2.model, null);
   assert.deepEqual(a2.tokens, state.sessions[`MAIN-PC:${SID}`].subagents.a2.tokens);
   assert.equal(state.sessions[`MAIN-PC:${SID}`].subagents.a1.model, null, "the reducer state is not changed");
-  assert.equal(await usage.refresh(state), 0, "a second refresh fills nothing new");
+  assert.equal(await usage.refresh(state), false, "an unchanged transcript is not reported again");
 
   // A tailer event for a message already in the snapshot is not counted twice.
   const next = reduce(out, { ts: "2026-11-01T10:00:06.000Z", host: "MAIN-PC", event: "AssistantText", session_id: SID, agent_id: "a1", message_id: "msg_2", model: "claude-sonnet-5-5", usage: { input_tokens: 3, output_tokens: 40 } });
@@ -95,4 +95,13 @@ test("/api/state serves transcript usage for subagents", async () => {
     await new Promise((r) => server.close(r));
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("an agent id with path characters is never read, and engine wrappers keep their own model", async () => {
+  const usage = createAgentUsage({ root: FIXTURES });
+  let state = stateWith("../a1");
+  assert.equal(await usage.refresh(state), false);
+  state = reduce(emptyState(), { ts: "2026-11-01T10:00:00.000Z", host: "MAIN-PC", event: "SubagentStart", session_id: SID, agent_id: "a1", agent_type: "codex" });
+  await usage.refresh(state);
+  assert.equal(usage.apply(state), state, "a codex wrapper never takes the wrapper transcript's Claude model");
 });

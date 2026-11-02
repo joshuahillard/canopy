@@ -70,3 +70,36 @@ High complaints, grouped (fix next):
 10. Canopy panel at 1024 and 768 has no visible labeled opener; first-timers think the tree is gone (teammate, power user).
 
 Pass list: not checked item by item. Items 5, 6 and 14 are visibly not met (minimap overlap, tokens missing on cards, no light theme). All 15 stay FAIL until checked.
+
+## Panel 3, 2026-11-02 03:25, build after slice 6b review fixes (canopy-night 9385d9b, live on 8790)
+
+Screens: home, chat (94-worker session 72ac59e7), board, settings, health at 1600, 1024, 768, dark and light (light theme is new in 6b). 30 lead screenshots in %TEMP%/canopy-night/lead4/shots (deleted at session end). Mechanical check on all 30: no horizontal overflow, exactly one main landmark, no page errors.
+
+| Reviewer | Model | Score | Verdict |
+|---|---|---|---|
+| First-time teammate | Haiku 5.5 | 6 | mixed |
+| Daily power user | Haiku 5.5 | 6 | mixed |
+| Team lead, dashboards | Haiku 5.5 | 6 | mixed |
+| Obsidian user | Haiku 5.5 | 5 | mixed |
+| Keyboard and screen reader | Haiku 5.5 | 8 | positive |
+| Cost watcher | Haiku 5.5 | 5 | mixed |
+| Slow laptop | Haiku 5.5 | 6 | mixed |
+| Principal designer | Grok 4.7 High | 6 | mixed |
+| Material and HIG | Codex (gpt-6-astra) | 7 | mixed |
+| Anthropic product design | Fable 5.1 | 7 | mixed |
+
+Average 6.2 (panel 2: 5.5). Positive 1 of 10. Result: FAIL.
+Axe (keyboard persona, wcag2a, 2aa, 21aa, 22aa at 1280): 0 serious or critical on home, chat, board, settings, health in dark and light. Keyboard: skip link first, visible focus, Canopy opener at 1024 opens the sheet, Escape returns focus.
+Slow laptop (4x CPU, 150 ms, 200 KB/s): FCP Home 2.38 s, chat 2.43 s (panel 2: bare splash 14 to 26 s); CLS Home 0.141, chat 0.023 (panel 2: 0.13 and 0.51); heap 65 MB; 0 console errors. Cost watcher: 93 of 94 tree cards show tokens (the one left is still running with no model).
+
+High complaints, grouped (fix next):
+1. Chat at 1024: the Canopy sheet covers the transcript and clips it mid-word; at 768 it hides the transcript and tab strip (Grok, Fable, power user, Obsidian user). Proposal: below the docked breakpoint the panel starts closed and the labeled Canopy button opens it; the sheet keeps a chat title and close control.
+2. Truncation: tab title "Handoff for Mon...", chat list paths "agent-watch/cano...", the code block command cut at "Read C:\Users\Josh" with no scroll, Health paths split mid-word at 1024 (Grok).
+3. Tree: branch names cross the trunk at 1024 (Grok); at 768 the bottom labels sit under the Key strip and playback bar (teammate, power user, cost watcher); several workers read "Foreman builder" with no task name (teammate, cost watcher).
+4. Home: headline says 5 agents in 4 chats while the sidebar says "3 working" (team lead). Name what each count counts.
+5. Board and Health keep the chat tab strip and the last chat's Canopy panel beside "No vault linked" (team lead, Codex, Fable). Settings Detected vaults still has no Link action; palette "vault" shows no notes (Obsidian user, also panel 2).
+6. "Edit dashboard" button border 1.35:1 light and 1.27:1 dark, below 3:1 (Codex).
+
+Medium, worth folding in: chat header says "Nothing running" while the API lists 9 workers working with no end (cost watcher); Home CLS 0.141 throttled; the Canopy leaf mark collapses to a dot in some captures (Fable); Theme hint "System follows your OS" shows while Light is selected; Home 768 stat tiles leave voids and cut the Streak line; Settings segmented controls about 24 px tall.
+
+Pass list: not checked item by item this panel. Item 5 evidence: the tree worker's bounding-box script found 0 label-label, label-minimap and outside-tile overlaps at 1600, 1024, 768 on the 94-worker session (labels under the Key strip at 768 are scroll clipping, not yet counted by that script). Item 6: 93 of 94 cards show model and tokens. Item 14: light and dark both on Library Nook tokens. All 15 stay FAIL until each is checked with evidence.

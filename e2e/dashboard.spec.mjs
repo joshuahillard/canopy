@@ -19,14 +19,14 @@ const iso = (daysAgo, hour = 12) => { const d = new Date(); d.setDate(d.getDate(
 const localDay = (daysAgo) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** One Claude Code transcript: assistant messages on the given days, one Agent dispatch and one Bash call. */
-function transcript(cwd, days) {
+function transcript(cwd, days, scale = 1) {
   const lines = [];
   days.forEach((ago, i) => {
     lines.push({ type: 'user', timestamp: iso(ago, 10), cwd, message: { role: 'user', content: 'go' } });
     lines.push({ type: 'assistant', timestamp: iso(ago, 10), cwd, message: {
       model: i % 2 ? 'claude-sonnet-5-5' : 'claude-opus-5-5', id: `msg_${ago}`, role: 'assistant',
       content: [{ type: 'tool_use', id: `tool_${ago}`, name: i === 0 ? 'Agent' : 'Bash', input: { subagent_type: 'Explore', command: 'ls' } }],
-      usage: { input_tokens: 2000 * (i + 1), output_tokens: 500, cache_read_input_tokens: 10000, cache_creation_input_tokens: 0 },
+      usage: { input_tokens: 2000 * (i + 1) * scale, output_tokens: 500, cache_read_input_tokens: 10000, cache_creation_input_tokens: 0 },
     } });
     lines.push({ type: 'user', timestamp: iso(ago, 10), cwd, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `tool_${ago}`, is_error: false, content: 'ok' }] } });
   });
@@ -40,6 +40,8 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(dir, 'codex'), { recursive: true });
   fs.writeFileSync(path.join(claude, 'dash-e2e-1.jsonl'), transcript('C:/work/demo', [1, 2, 3, 9, 40]));
   fs.writeFileSync(path.join(claude, 'dash-e2e-2.jsonl'), transcript('C:/work/other', [1, 5]));
+  // One expensive day, so the Typical days scale has a spike to cut.
+  fs.writeFileSync(path.join(claude, 'dash-e2e-3.jsonl'), transcript('C:/work/spike', [4], 400));
   process.env.CLAUDE_PROJECTS = path.join(dir, 'claude');
   process.env.CODEX_SESSIONS = path.join(dir, 'codex');
   process.env.AGENT_WATCH_USAGE_CACHE = path.join(dir, 'usage-cache.json');
@@ -60,16 +62,18 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const open = async (page) => {
+// Most tests need every widget, so they use the Everything layout; Overview is the lean default.
+const open = async (page, layout = 'Everything') => {
   await page.goto(base);
+  await page.getByRole('combobox', { name: 'Layout' }).selectOption(layout);
   await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
 };
 
 test('usage block graph shows the scanned days and opens a day with Enter', async ({ page }) => {
   await open(page);
   const graph = page.locator('[data-widget="usageGraph"]');
-  await expect(graph).toContainText('6 active days');
-  await expect(graph).toContainText('Read from 2 Claude Code transcripts');
+  await expect(graph).toContainText('7 active days');
+  await expect(graph).toContainText('Read from 3 Claude Code transcripts');
   await expect(graph.locator(`.dg-bg-cell[data-day="${localDay(1)}"]`)).toHaveAttribute('aria-label', /tokens|K|M|\d/);
   const svg = graph.locator('.dg-bg-svg');
   await svg.focus();
@@ -140,6 +144,27 @@ test('a copied layout pastes back under a free name and bad text is refused', as
   await expect(page.getByRole('combobox', { name: 'Layout' })).toHaveValue(/\(shared\)$/);
 });
 
+test('the default Typical days scale cuts the spike and lists it; All days shows it whole', async ({ page }) => {
+  await open(page);
+  const chart = page.locator('[data-widget="costByDay"]');
+  await expect(chart.locator('.recharts-surface').first()).toBeVisible();
+  await expect(chart).toContainText('Above the scale:');
+  await chart.getByRole('radio', { name: 'All days' }).click();
+  await expect(chart).not.toContainText('Above the scale');
+});
+
+test('a chart chunk that fails to load leaves Home up with a reload link', async ({ page }) => {
+  await page.route(/chunk-.*\.js$/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.text();
+    if (body.includes('recharts')) return route.abort();
+    return route.fulfill({ response: res, body });
+  });
+  await open(page);
+  await expect(page.locator('[data-widget="costByDay"]')).toContainText('This chart could not load.');
+  await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
+});
+
 test('a daily budget draws on the cost chart and the month tile', async ({ page }) => {
   await open(page);
   await page.getByRole('button', { name: 'Set daily budget' }).click();
@@ -164,6 +189,12 @@ test('a repo day opens its commit list and Escape returns to the graph', async (
   await expect(list.locator('.dg-commit').first()).toBeVisible();
   await list.getByRole('button', { name: 'Close' }).click();
   await expect(list).toHaveCount(0);
+  // Each repo is a weekly strip; its name opens the daily calendar.
+  const first = page.locator('.dg-strips li').first();
+  await expect(first.locator('.dg-week-strip rect')).toHaveCount(53);
+  await first.locator('.dg-strip-name').click();
+  await expect(first.locator('.dg-strip-name')).toHaveAttribute('aria-expanded', 'true');
+  await expect(first.locator('.dg-bg-svg')).toBeVisible();
 });
 
 test('dashboard and edit mode have no serious or critical axe violations', async ({ page }) => {
@@ -173,6 +204,17 @@ test('dashboard and edit mode have no serious or critical axe violations', async
   expect(await scan()).toEqual([]);
   await page.getByRole('button', { name: 'Edit dashboard' }).click();
   expect(await scan()).toEqual([]);
+});
+
+test.describe('light theme', () => {
+  test.use({ colorScheme: 'light' });
+  test('dashboard has no serious or critical axe violations in light', async ({ page }) => {
+    await open(page);
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    const bad = (await new AxeBuilder({ page }).include('.hm-page').analyze()).violations
+      .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
+    expect(bad).toEqual([]);
+  });
 });
 
 test('a machine with no agent history says so', async ({ page }) => {

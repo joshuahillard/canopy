@@ -107,8 +107,10 @@ const pullText = (p: Pull) =>
   p.isDraft ? 'draft' : p.state === 'merged' ? 'merged' : p.reviewRequested ? 'review requested' : p.state;
 
 /** What changed today plus open pull requests, one list, small type icons. */
-export function TodayList({ changes, pulls }: { changes: { text: string; value?: number }[]; pulls: Pull[] }) {
-  if (changes.length === 0 && pulls.length === 0) return <p className="hm-empty">Nothing new yet</p>;
+export function TodayList({ changes: all, pulls }: { changes: { text: string; value?: number | null }[]; pulls: Pull[] }) {
+  // Counts of zero ("0 rules added", "No failed runs") are left out; a 0% comparison still says something.
+  const changes = all.filter((c) => c.value !== null && (c.value !== 0 || c.text.includes('%')));
+  if (changes.length === 0 && pulls.length === 0) return <p className="hm-empty">Nothing new today</p>;
   return (
     <ul className="hm-list">
       {pulls.slice(0, 4).map((p) => (

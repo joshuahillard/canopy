@@ -105,11 +105,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     return stateMemo;
   };
-  // Subagent model and tokens come from their transcripts; a worker that gains a model is pushed to open streams.
+  // Subagent model and tokens come from their transcripts; any transcript change is pushed to open streams.
   let usageScan = null;
   const scanAgentUsage = () => {
     usageScan ??= agentUsage.refresh(state)
-      .then((filled) => { if (filled) for (const c of clients) send(c, "state", state); })
+      .then((changed) => { if (changed) for (const c of clients) send(c, "state", state); })
       .catch(() => {})
       .finally(() => { usageScan = null; });
     return usageScan;
