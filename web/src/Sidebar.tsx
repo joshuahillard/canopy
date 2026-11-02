@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Archive, ChevronRight, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Plus, Search, Settings } from 'lucide-react';
+import { Archive, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Home, Inbox, Monitor, MoreHorizontal, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -224,6 +224,10 @@ export function Sidebar(p: {
   onOpen: (key: string) => void;
   onNewChat: () => void;
   onSearch: () => void;
+  navOpen?: boolean;
+  listOpen?: boolean;
+  onCollapseNav?: () => void;
+  onCollapseList?: () => void;
   onSettings: () => void;
   footer?: ReactNode;
 }) {
@@ -451,8 +455,11 @@ export function Sidebar(p: {
 
   return (
     <>
-      <nav ref={navRef} aria-label="Canopy" onKeyDown={arrowNav(navRef)} className="aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
-        <div className="p-4 pb-3"><CanopyWordmark blooming={working.length > 0} /></div>
+      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className="aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
+        <div className="flex items-center justify-between p-4 pb-3 pr-2">
+          <CanopyWordmark blooming={working.length > 0} />
+          {p.onCollapseNav && <IconButton icon={PanelLeftClose} label="Hide menu" onClick={p.onCollapseNav} />}
+        </div>
         <div className="flex flex-col gap-0.5 px-3">
           <button type="button" data-nav onClick={p.onSearch} className={`${navCls} text-text-2`}>
             <Search size={16} />
@@ -561,12 +568,13 @@ export function Sidebar(p: {
         </div>
       </nav>
 
-      <section ref={listRef} aria-label="Chats" onKeyDown={arrowNav(listRef)} className="aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
+      <section ref={listRef} aria-label="Chats" inert={p.listOpen === false} onKeyDown={arrowNav(listRef)} className="aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]">
         <div className="flex h-14 items-center justify-between px-4">
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
           <span className="flex items-center">
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
+            {p.onCollapseList && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
           </span>
         </div>
         <div className="px-3 pb-2">

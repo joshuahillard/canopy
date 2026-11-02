@@ -1,8 +1,8 @@
-import { ENGINES, MODELS, PERMISSION_MODES, engineColor } from '../models';
+import { PERMISSION_MODES, modelInfo } from '../models';
 import type { AppSettings } from '../Settings';
 import { Field, Hint } from './ui';
 import { useState } from 'react';
-import { useEngines } from '../ModelPicker';
+import { ModelPicker, useEngines } from '../ModelPicker';
 import { Button } from '../ui';
 
 type P = { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void };
@@ -12,21 +12,10 @@ export function ModelsSection({ settings, onChange }: P) {
   return (
     <>
       <Field label="Default model">
-        {ENGINES.map((e) => (
-        <div key={e.id} className="mb-3">
-        <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-text-3">{e.label}</div>
-        <div role="radiogroup" aria-label={`Default model, ${e.label}`} className="st-grid">
-          {MODELS.filter((m) => m.engine === e.id).map((m) => (
-            <button key={m.id} type="button" role="radio" aria-checked={settings.sessions.model === m.id} className="st-card" onClick={() => set({ model: m.id })}>
-              <span className="flex items-center gap-2 text-[13px] font-semibold text-text">
-                <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: engineColor(m.engine) }} />{m.label}
-              </span>
-              <span className="text-[12px] text-text-2">{m.blurb}</span>
-            </button>
-          ))}
+        <div className="flex items-center gap-3">
+          <ModelPicker value={settings.sessions.model} onSelect={(id) => set({ model: id })} />
+          <Hint>{modelInfo(settings.sessions.model)?.blurb ?? 'Used for new chats.'}</Hint>
         </div>
-        </div>
-        ))}
       </Field>
       <Field label="Default permissions">
         <div role="radiogroup" aria-label="Default permissions" className="st-grid">

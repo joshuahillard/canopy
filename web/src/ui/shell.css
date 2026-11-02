@@ -1,10 +1,20 @@
 /* app shell: nav | chat tiles | center (home or chat) | canopy panel */
-.aw-app { display: grid; grid-template-columns: 232px 312px minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
+.aw-app { position: relative; display: grid; grid-template-columns: 232px 312px minmax(0, 1fr) auto; transition: grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1); grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
 .aw-center { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); }
 .aw-panel { min-height: 0; overflow: hidden; background: var(--surface); }
-.aw-panel-inner { width: 400px; height: 100%; }
+.aw-panel-inner { width: var(--panel-w, 400px); height: 100%; }
+.aw-app.is-dragging { transition: none; cursor: col-resize; user-select: none; }
+.aw-nav, .aw-list { min-width: 0; overflow: hidden; }
+.aw-splitter { position: absolute; top: 0; bottom: 0; width: 7px; margin-left: -3px; z-index: 20; cursor: col-resize; }
+.aw-splitter::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: transparent; transition: background 160ms; }
+.aw-splitter:hover::after, .aw-splitter:focus-visible::after, .aw-app.is-dragging .aw-splitter::after { background: var(--accent-text); }
+/* Tool step rows open like a leaf unfolding. */
+details[open] > :not(summary) { animation: aw-unfold 320ms cubic-bezier(0.22, 1, 0.36, 1); transform-origin: top; }
+@keyframes aw-unfold { from { opacity: 0; transform: translateY(-6px) scaleY(0.96); } to { opacity: 1; transform: none; } }
+details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
 :focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .spin-slow, .animate-spin, .animate-pulse { animation: none; }
+  .spin-slow, .animate-spin, .animate-pulse, details[open] > :not(summary) { animation: none; }
+  .aw-app { transition: none; }
 }

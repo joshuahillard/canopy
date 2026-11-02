@@ -17,6 +17,7 @@ import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
 import { MODELS } from './models';
+import { LIMITS, ReopenRail, Splitter, useLayout } from './layout';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 const NAV_KEY = 'canopy.nav';
@@ -37,6 +38,8 @@ function App() {
   const [newOpen, setNewOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [wall, setWall] = useState(Date.now());
+  const [layout, setLayout] = useLayout();
+  const [dragging, setDragging] = useState(false);
   useAgentSounds(state, live && settings.sound);
 
   useEffect(() => {
@@ -84,6 +87,8 @@ function App() {
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
+    { id: 'nav', label: layout.navOpen ? 'Hide menu' : 'Show menu', run: () => setLayout({ navOpen: !layout.navOpen }) },
+    { id: 'list', label: layout.listOpen ? 'Hide chat list' : 'Show chat list', run: () => setLayout({ listOpen: !layout.listOpen }) },
     ...MODELS.map((m) => ({
       id: `model-${m.id}`,
       label: `${settings.sessions.model === m.id ? 'Default model is' : 'Set default model to'} ${m.label}`,
@@ -99,14 +104,22 @@ function App() {
     : undefined;
   const session = home ? null : state.sessions[hookKey ?? active] ?? null;
   const showPanel = !home && panelOpen;
+  const navW = layout.navOpen ? layout.nav : 0;
+  const listW = layout.listOpen ? layout.list : 0;
 
   return (
-    <div className="aw-app">
+    <div className={`aw-app ${dragging ? 'is-dragging' : ''}`} style={{ gridTemplateColumns: `${navW}px ${listW}px minmax(0, 1fr) auto`, '--panel-w': `${layout.panel}px` } as React.CSSProperties}>
       <Sidebar state={state} now={clock} activeKey={home ? null : active} home={home} onHome={goHome}
         onOpen={setActive} onNewChat={newChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
+        navOpen={layout.navOpen} listOpen={layout.listOpen}
+        onCollapseNav={() => setLayout({ navOpen: false })} onCollapseList={() => setLayout({ listOpen: false })}
         footer={<StatusStrip connected={connected} clock={clock} />} />
+      {layout.navOpen && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
+      {layout.listOpen && <Splitter left={navW + listW} label="Resize chat list" value={layout.list} min={LIMITS.list[0]} max={LIMITS.list[1]} onChange={(v) => setLayout({ list: v })} onDragging={setDragging} />}
+      {showPanel && <Splitter left={`calc(100% - ${layout.panel}px)`} label="Resize Canopy panel" value={layout.panel} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
       <div className="aw-center">
+        <ReopenRail layout={layout} onChange={setLayout} />
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
           {home ? (
             <Home state={state} events={events} range={range} t={t} live={live} now={clock}
@@ -118,7 +131,7 @@ function App() {
         </main>
       </div>
       <motion.aside aria-label="Canopy panel" className="aw-panel" initial={false} inert={!showPanel}
-        animate={{ width: showPanel ? 400 : 0 }} transition={reduce ? { duration: 0 } : leafSpring}>
+        animate={{ width: showPanel ? layout.panel : 0 }} transition={reduce || dragging ? { duration: 0 } : leafSpring}>
         <div className="aw-panel-inner">
           <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />
         </div>
