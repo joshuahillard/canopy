@@ -7,6 +7,9 @@ const usageStore = sharedPollStore<UsageResponse>('api/usage', 30_000);
 // The server caches git counts; a short poll picks up folders found later in the first usage scan.
 const reposStore = sharedPollStore<ReposResponse>('api/repos', 120_000);
 
+/** Reads the usage scan again now, for numbers that should follow chats as they work. */
+export const refreshUsage = () => usageStore.refresh();
+
 export function useUsage(): UsageResponse | null {
   const usage = useSyncExternalStore(usageStore.subscribe, usageStore.getSnapshot);
   const scanning = usage?.scanning ?? false;

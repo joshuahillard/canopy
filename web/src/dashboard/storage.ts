@@ -19,10 +19,12 @@ function preset(specs: Spec[]): DashboardItem[] {
 export const PRESETS: Record<string, () => DashboardItem[]> = {
   // A glance view that fits one 1600 by 900 screen: the headline says who works and what waits; then cost, tokens and the year.
   Overview: () => preset([
+    ['productivity'], ['timeByProject'],
     ['costToday', 2], ['tokensToday', 2],
     ['liveStrip'], ['usageGraph'],
   ]),
   Everything: () => preset([
+    ['productivity'], ['timeByProject'],
     ['costToday', 2], ['tokensToday', 2],
     ['liveStrip'], ['usageGraph'],
     ['costByDay'], ['models'],
@@ -34,6 +36,7 @@ export const PRESETS: Record<string, () => DashboardItem[]> = {
     ['repoGraphs'],
   ]),
   Usage: () => preset([
+    ['productivity', 3, 'days30'], ['timeByProject', 3, 'days30'],
     ['costToday', 1, 'days30'], ['tokensToday', 1, 'days30'], ['agentTime', 2, 'days30'],
     ['usageGraph'],
     ['month'], ['topChats', 2, 'days30'],

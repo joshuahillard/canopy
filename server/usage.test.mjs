@@ -146,7 +146,9 @@ test("bySession keys chats by session id and matches byModel totals", async () =
   assert.equal(days[D2].bySession.session1.tokens, 102 + 10);
   assert.equal(days[D2].bySession.session1.folder, "C:/proj/a");
   assert.equal(days[D2].bySession.session1.engine, "claude");
-  assert.deepEqual(days[D1].bySession[ROLLOUT], { tokens: 1170, cost: 0, engine: "codex", folder: "C:/proj/b" });
+  assert.deepEqual(days[D1].bySession[ROLLOUT], { tokens: 1170, cost: 0, minutes: 2, engine: "codex", folder: "C:/proj/b" });
+  // Each chat's minutes add up to the day's active minutes.
+  for (const d of Object.values(days)) assert.equal(Object.values(d.bySession).reduce((n, s) => n + s.minutes, 0), d.activeMinutes);
   assert.equal(days[D1].hours[new Date("2026-10-30T12:00:05Z").getHours()], sumHours(days[D1]));
 });
 

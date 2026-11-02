@@ -1,0 +1,138 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { build } from '../../node_modules/esbuild/lib/main.js';
+
+const bundle = await build({
+  stdin: { contents: "export * from './timeByProject.ts';", resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts' },
+  bundle: true, write: false, format: 'esm', platform: 'browser',
+  define: { 'location.search': '""', 'process.env.NODE_ENV': '"production"' },
+  loader: { '.css': 'empty' },
+});
+const { productivity, windowOf, activeIntervals, projectOf, topicOf, pctChange, fmtDuration, GAP_CAP_MS } =
+  await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+
+// Wednesday 2026-11-04, 14:00 local time.
+const now = new Date(2026, 10, 4, 14, 0, 0).getTime();
+const key = (daysAgo) => { const d = new Date(now); d.setDate(d.getDate() - daysAgo); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const day = (ago, bySession, agents = {}) => ({
+  day: key(ago), byModel: {}, byFolder: {}, agents, bySession,
+  activeMinutes: Object.values(bySession).reduce((n, s) => n + s.minutes, 0), hours: Array(24).fill(0),
+});
+const sess = (folder, minutes, tokens = 1000, cost = 1) => ({ folder, minutes, tokens, cost, engine: 'claude' });
+const projects = [
+  { id: 'MAIN', name: 'Vault', host: 'MAIN', folder: 'C:/Users/j/Library Nook', color: 'green' },
+  { id: 'MAIN2', name: 'Canopy', host: 'MAIN', folder: 'C:/Users/j/agent-watch', color: 'blue' },
+  { id: 'MAINALL', name: 'Whole PC', host: 'MAIN', folder: null, color: null },
+  { id: 'STREAM', name: 'Stream', host: 'STREAM', folder: 'D:/stuff', color: 'pink' },
+];
+const base = (usage, sessions = {}) => ({ usage, sessions, local: 'MAIN', projects });
+
+test('windows cover today, 7 and 30 days and the equal stretch before', () => {
+  const w = windowOf('days7', now);
+  assert.deepEqual([new Date(w.from).getMonth(), new Date(w.from).getDate(), new Date(w.from).getHours()], [9, 29, 0]);
+  assert.equal(Math.round((w.prevTo + 1 - w.prevFrom) / 86_400_000), 7);
+  assert.equal(w.prevTo + 1, w.from);
+  assert.equal(windowOf('today', now).days, 1);
+  assert.equal(windowOf('year', now).days, 30);
+});
+
+test('time goes to the project whose folder holds the chat, deepest folder first', () => {
+  assert.equal(projectOf('MAIN', 'C:\\Users\\j\\Library Nook\\Notes', projects).id, 'MAIN');
+  assert.equal(projectOf('MAIN', 'C:/Users/j/agent-watch/web', projects).id, 'MAIN2');
+  assert.equal(projectOf('MAIN', 'C:/elsewhere', projects).id, 'MAINALL');
+  assert.equal(projectOf('STREAM', 'C:/elsewhere', projects), null);
+  assert.equal(projectOf('MAIN', 'C:/Users/j/Library Nook', [{ ...projects[0], archived: true }]), null);
+});
+
+test('topics use the folder name, and worktree folders count under their repo', () => {
+  assert.equal(topicOf('C:/Users/j/agent-watch'), 'agent-watch');
+  assert.equal(topicOf('C:/Users/j/Personal/agent-watch-lanes/batch4'), 'agent-watch');
+  assert.equal(topicOf('C:\\Users\\j\\Library Nook\\'), 'Library Nook');
+  assert.equal(topicOf(''), 'Unknown');
+});
+
+test('projects and topics add up the minutes of this PC from the usage scan', () => {
+  const usage = [
+    day(1, { a: sess('C:/Users/j/Library Nook', 60, 3000, 3), b: sess('C:/Users/j/agent-watch/web', 30, 1500, 1.5) }),
+    day(2, { a: sess('C:/Users/j/Library Nook', 30, 1000, 1), c: sess('C:/other', 15) }),
+    day(20, { z: sess('C:/Users/j/Library Nook', 600) }),
+  ];
+  const p = productivity(base(usage), 'days7', now);
+  assert.equal(p.cur.ms, 135 * 60_000);
+  assert.deepEqual(p.byProject.map((s) => [s.name, s.ms / 60_000, s.chats]), [['Vault', 90, 1], ['Canopy', 30, 1], ['Whole PC', 15, 1]]);
+  assert.equal(p.byProject[0].tokens, 4000);
+  assert.equal(Math.round(p.byProject[0].share * 100), 67);
+  assert.deepEqual(p.byTopic.map((s) => s.name), ['Library Nook', 'web', 'other']);
+  const month = productivity(base(usage), 'days30', now);
+  assert.equal(month.byProject[0].ms / 60_000, 690);
+});
+
+test('each range reads its own days and compares with the stretch before it', () => {
+  const usage = [day(0, { a: sess('C:/x', 20) }), day(1, { a: sess('C:/x', 40) }), day(8, { b: sess('C:/x', 30) })];
+  const today = productivity(base(usage), 'today', now);
+  assert.equal(today.cur.ms / 60_000, 20);
+  assert.equal(today.prev.ms / 60_000, 40);
+  const week = productivity(base(usage), 'days7', now);
+  assert.equal(week.cur.ms / 60_000, 60);
+  assert.equal(week.prev.ms / 60_000, 30);
+  assert.equal(pctChange(week.cur.ms, week.prev.ms), 100);
+  assert.equal(pctChange(5, 0), null);
+});
+
+test('agents run add up the dispatches and chats finished leave out chats still running', () => {
+  const usage = [day(0, { live: sess('C:/x', 10), done: sess('C:/x', 10) }, { Explore: { ok: 3, failed: 1 }, Plan: { ok: 2, failed: 0 } })];
+  const sessions = { k: { key: 'k', host: 'MAIN', session_id: 'live', status: 'working', started: new Date(now - 60_000).toISOString(), last_seen: new Date(now - 1000).toISOString(), trail: [], subagents: {} } };
+  const p = productivity(base(usage, sessions), 'today', now);
+  assert.equal(p.cur.agents, 6);
+  assert.equal(p.cur.chats, 2);
+  assert.equal(p.cur.finished, 1);
+});
+
+test('chats on another PC count by the span between their events, with long pauses capped', () => {
+  const t = (min) => new Date(now - min * 60_000).toISOString();
+  const trail = [{ ts: t(60) }, { ts: t(58) }, { ts: t(30) }].map((e) => ({ ...e, kind: 'tool', text: '', iteration: 1 }));
+  const remote = { key: 'S:r', host: 'STREAM', session_id: 'r', cwd: 'D:/stuff/app', status: 'idle', started: t(60), last_seen: t(30), trail, subagents: {}, tokens: { input: 1000, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 } };
+  const iv = activeIntervals(remote, now);
+  // 2 minutes, then a 28 minute pause counted as 5.
+  assert.equal(iv.reduce((n, [a, b]) => n + (b - a), 0), 2 * 60_000 + GAP_CAP_MS);
+  const p = productivity(base([], { r: remote }), 'today', now);
+  assert.equal(p.cur.ms, 7 * 60_000);
+  assert.equal(p.byProject[0].name, 'Stream');
+  assert.equal(p.byTopic[0].name, 'app');
+  assert.equal(p.byProject[0].tokens, 1000);
+});
+
+test('this PC chats from hooks are not counted twice', () => {
+  const t = (min) => new Date(now - min * 60_000).toISOString();
+  const trail = [{ ts: t(10) }, { ts: t(8) }].map((e) => ({ ...e, kind: 'tool', text: '', iteration: 1 }));
+  const mine = { key: 'MAIN:m', host: 'MAIN', session_id: 'm', cwd: 'C:/x', status: 'idle', started: t(10), last_seen: t(8), trail, subagents: {} };
+  const p = productivity(base([day(0, { m: sess('C:/x', 2) })], { m: mine }), 'today', now);
+  assert.equal(p.cur.ms, 2 * 60_000);
+});
+
+test('more than seven projects fold into Other projects, and an empty range gives empty rows', () => {
+  const many = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, sess(`C:/p${i}`, 10 + i)]));
+  const p = productivity({ ...base([day(0, many)]), projects: Array.from({ length: 10 }, (_, i) => ({ id: `P${i}`, name: `P${i}`, host: 'MAIN', folder: `C:/p${i}`, color: null })) }, 'today', now);
+  assert.equal(p.byProject.length, 8);
+  assert.equal(p.byProject[7].name, 'Other projects');
+  assert.equal(p.byProject.reduce((n, s) => n + s.ms, 0), p.cur.ms);
+  const none = productivity(base([]), 'days7', now);
+  assert.deepEqual([none.cur.ms, none.byProject.length, none.buckets.length], [0, 0, 7]);
+});
+
+test('buckets are hours for today and days for longer ranges', () => {
+  const d = day(0, { a: sess('C:/x', 5) });
+  d.hours[9] = 5;
+  const today = productivity(base([d]), 'today', now);
+  assert.equal(today.buckets.length, 24);
+  assert.equal(today.buckets[9].ms, 5 * 60_000);
+  const week = productivity(base([d, day(3, { b: sess('C:/x', 12) })]), 'days7', now);
+  assert.equal(week.buckets.length, 7);
+  assert.deepEqual(week.buckets.map((b) => b.ms / 60_000).filter(Boolean), [12, 5]);
+});
+
+test('durations read as minutes or hours and minutes', () => {
+  assert.equal(fmtDuration(42 * 60_000), '42 min');
+  assert.equal(fmtDuration(185 * 60_000), '3 h 05 min');
+});

@@ -1,6 +1,8 @@
 import type { UsageRange } from './usageMath';
 
 export const WIDGET_IDS = [
+  'productivity',
+  'timeByProject',
   'agentsWorking',
   'waitingOnYou',
   'costToday',
@@ -44,6 +46,8 @@ export type DashboardItem = {
 export const TALL_WIDGETS: ReadonlySet<WidgetId> = new Set(['topChats', 'folders', 'tools', 'repoGraphs', 'recent']);
 
 export const WIDGET_LABELS: Record<WidgetId, string> = {
+  productivity: 'Productivity',
+  timeByProject: 'Where your time went',
   agentsWorking: 'Working now',
   waitingOnYou: 'Waiting on you',
   costToday: 'Estimated cost',
@@ -68,6 +72,8 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
 };
 
 export const DEFAULT_SIZE: Record<WidgetId, WidgetSize> = {
+  productivity: 3,
+  timeByProject: 3,
   agentsWorking: 1,
   waitingOnYou: 1,
   costToday: 1,
@@ -93,6 +99,8 @@ export const DEFAULT_SIZE: Record<WidgetId, WidgetSize> = {
 
 /** Ranges each widget offers. Widgets not listed have no range picker. */
 export const WIDGET_RANGES: Partial<Record<WidgetId, TileTimeRange[]>> = {
+  productivity: ['today', 'days7', 'days30'],
+  timeByProject: ['today', 'days7', 'days30'],
   costToday: ['today', 'days7', 'days30', 'days90', 'year'],
   tokensToday: ['today', 'days7', 'days30', 'days90', 'year'],
   costByDay: ['days7', 'days30', 'days90'],
@@ -107,6 +115,8 @@ export const WIDGET_RANGES: Partial<Record<WidgetId, TileTimeRange[]>> = {
 };
 
 export const DEFAULT_RANGE: Partial<Record<WidgetId, TileTimeRange>> = {
+  productivity: 'days7',
+  timeByProject: 'days7',
   costByDay: 'days30',
   models: 'days30',
   agentOutcomes: 'days30',

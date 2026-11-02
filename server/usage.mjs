@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
 
-export const CACHE_VERSION = 4;
+export const CACHE_VERSION = 5;
 const DAY_MS = 86_400_000;
 const RESCAN_MS = 60_000;
 const FIRST_SCAN_WRITE_MS = 30_000;
@@ -84,12 +84,13 @@ function addUsage(fileState, ms, model, folder, tokens, cost) {
   m.tokens += tokens; m.cost += cost; m.msgs++;
   const f = (day.byFolder[folder] ??= { tokens: 0, cost: 0 });
   f.tokens += tokens; f.cost += cost;
-  const s = (day.bySession[fileState.session] ??= { tokens: 0, cost: 0, engine: fileState.engine, folder });
+  const s = (day.bySession[fileState.session] ??= { tokens: 0, cost: 0, minutes: 0, engine: fileState.engine, folder });
   s.tokens += tokens; s.cost += cost;
   const minute = Math.floor(ms / 60_000);
   if (!fileState.minutes.has(minute)) {
     fileState.minutes.add(minute);
     day.activeMinutes++;
+    s.minutes = (s.minutes ?? 0) + 1;
     day.hours[new Date(ms).getHours()]++;
   }
 }
@@ -344,8 +345,8 @@ function respond(st, now, hiddenFolders = []) {
       }
       for (const [k, v] of Object.entries(d.bySession ?? {})) {
         if (!shown(v.folder)) continue;
-        const t = (out.bySession[k] ??= { tokens: 0, cost: 0, engine: v.engine, folder: v.folder });
-        t.tokens += v.tokens; t.cost += v.cost;
+        const t = (out.bySession[k] ??= { tokens: 0, cost: 0, minutes: 0, engine: v.engine, folder: v.folder });
+        t.tokens += v.tokens; t.cost += v.cost; t.minutes += v.minutes ?? 0;
       }
       for (const [k, v] of Object.entries(d.tools ?? {})) {
         const t = (out.tools[k] ??= { calls: 0, errors: 0 });

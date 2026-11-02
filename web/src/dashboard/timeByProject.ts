@@ -1,0 +1,182 @@
+import type { Session } from '../../../shared/types';
+import { isWorking, sessionCost, tokenCount } from '../numbers';
+import { inFolder } from '../projects/folder';
+import { dayKey, type UsageRange } from './usageMath';
+import type { UsageDay } from './usageTypes';
+
+/**
+ * Time per project and topic. Chats on this PC come from the usage scan (transcripts), which reaches back a year: a chat's
+ * time is the number of minutes in which it wrote a message. Chats on other PCs only exist as hook events, which the server
+ * keeps for today and yesterday, so their time is the span between events (a pause over five minutes counts as five).
+ */
+export const GAP_CAP_MS = 5 * 60_000;
+const NO_TRAIL_CAP_MS = 2 * 60 * 60_000;
+const MINUTE = 60_000;
+const RANGE_DAYS: Partial<Record<UsageRange, number>> = { today: 1, days7: 7, days30: 30 };
+
+export type Interval = [number, number];
+export type ProjectRef = { id: string; name: string; host: string; folder: string | null; color: string | null; archived?: boolean };
+export type Window = { from: number; to: number; prevFrom: number; prevTo: number; days: number };
+export type Slice = { id: string | null; name: string; color: string | null; ms: number; chats: number; tokens: number; cost: number; share: number };
+export type Period = { ms: number; chats: number; finished: number; agents: number };
+export type Bucket = { from: number; ms: number };
+export type Productivity = {
+  cur: Period; prev: Period; buckets: Bucket[]; bucketUnit: 'hour' | 'day';
+  byProject: Slice[]; byTopic: Slice[];
+};
+export type Input = { usage: UsageDay[]; sessions: Record<string, Session>; local: string; projects: ProjectRef[] };
+
+const shiftDays = (t: number, days: number) => {
+  const d = new Date(t);
+  d.setDate(d.getDate() + days);
+  return d.getTime();
+};
+const startOfDay = (t: number) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+
+/** Today, 7 days or 30 days ending now, and the same-length stretch right before it. Longer ranges fall back to 30 days. */
+export function windowOf(range: UsageRange, now: number): Window {
+  const days = RANGE_DAYS[range] ?? 30;
+  const from = shiftDays(startOfDay(now), -(days - 1));
+  return { from, to: now, prevFrom: shiftDays(from, -days), prevTo: from - 1, days };
+}
+
+/** Stretches in which a chat worked, from its events. Used for chats on other PCs. */
+export function activeIntervals(s: Pick<Session, 'status' | 'started' | 'last_seen' | 'trail'>, now: number): Interval[] {
+  const trail = s.trail ?? [];
+  const stamps = [s.started, s.last_seen, ...trail.map((e) => e.ts)].map((t) => Date.parse(t ?? '')).filter(Number.isFinite).sort((a, b) => a - b);
+  if (stamps.length === 0) return [];
+  if (isWorking(s, now)) stamps.push(now);
+  if (trail.length < 2) {
+    const start = stamps[0], end = stamps[stamps.length - 1];
+    return end > start ? [[start, Math.min(end, start + NO_TRAIL_CAP_MS)]] : [];
+  }
+  const out: Interval[] = [];
+  for (let i = 1; i < stamps.length; i++) {
+    const a = stamps[i - 1], b = stamps[i];
+    if (b > a) out.push([a, Math.min(b, a + GAP_CAP_MS)]);
+  }
+  return out;
+}
+
+export const overlap = (iv: Interval[], from: number, to: number) =>
+  iv.reduce((ms, [a, b]) => ms + Math.max(0, Math.min(b, to) - Math.max(a, from)), 0);
+
+/** The project a chat belongs to: same host and cwd inside its folder; the deepest folder wins, a folderless project matches its whole host last. */
+export function projectOf(host: string, cwd: string, projects: ProjectRef[]): ProjectRef | null {
+  let best: ProjectRef | null = null, bestScore = -2;
+  for (const p of projects) {
+    if (p.archived || p.host !== host || !inFolder(cwd, p.folder)) continue;
+    const score = p.folder ? p.folder.replace(/[\\/]+$/, '').length : -1;
+    if (score > bestScore) { best = p; bestScore = score; }
+  }
+  return best;
+}
+
+const segments = (p: string) => p.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '').split('/').filter(Boolean);
+const WORKTREE = /^(batch|lane|wt|worktree|tmp|scratch)[-_ ]?\w*$/i;
+
+/** A short topic for a folder: its name, or the parent's name (without a -lanes or -worktrees suffix) for a worktree or lane folder. */
+export function topicOf(cwd: string): string {
+  const parts = segments(cwd);
+  if (parts.length === 0) return 'Unknown';
+  let name = parts[parts.length - 1];
+  if (parts.length > 1 && (WORKTREE.test(name) || /^[a-f0-9]{7,}$/i.test(name))) name = parts[parts.length - 2];
+  return name.replace(/[-_ ](lanes?|worktrees?|wt)$/i, '') || name;
+}
+
+type Contribution = { id: string; host: string; cwd: string; ms: number; tokens: number; cost: number; agents: number };
+
+const sessionTokens = (s: Session) => [s, ...Object.values(s.subagents ?? {})].reduce((n, w) => n + tokenCount(w.tokens), 0);
+const isRemote = (s: Session, local: string) => s.host !== local && !(s as { headless?: boolean }).headless;
+
+/** Everything done between two instants, one entry per chat. */
+function gather(input: Input, from: number, to: number, now: number): Contribution[] {
+  const fromKey = dayKey(from), toKey = dayKey(to);
+  const byId = new Map<string, Contribution>();
+  let agents = 0;
+  for (const d of input.usage) {
+    if (d.day < fromKey || d.day > toKey) continue;
+    for (const a of Object.values(d.agents ?? {})) agents += a.ok + a.failed;
+    for (const [id, v] of Object.entries(d.bySession ?? {})) {
+      const c = byId.get(id) ?? { id, host: input.local, cwd: v.folder, ms: 0, tokens: 0, cost: 0, agents: 0 };
+      c.ms += (v.minutes ?? 0) * MINUTE; c.tokens += v.tokens; c.cost += v.cost;
+      byId.set(id, c);
+    }
+  }
+  const out = [...byId.values()];
+  for (const s of Object.values(input.sessions)) {
+    if (!isRemote(s, input.local)) continue;
+    const iv = activeIntervals(s, now);
+    const ms = overlap(iv, from, to);
+    const started = Object.values(s.subagents ?? {}).filter((a) => { const t = Date.parse(a.started); return t >= from && t <= to; }).length;
+    if (ms <= 0 && started === 0) continue;
+    const share = ms / (overlap(iv, 0, Infinity) || 1);
+    out.push({ id: s.session_id || s.key, host: s.host, cwd: s.cwd ?? '', ms, tokens: sessionTokens(s) * share, cost: sessionCost(s) * share, agents: started });
+  }
+  // Agent dispatches are counted per day, not per chat, so they ride on the first entry.
+  if (agents > 0) {
+    if (out.length === 0) out.push({ id: '', host: input.local, cwd: '', ms: 0, tokens: 0, cost: 0, agents: 0 });
+    out[0] = { ...out[0], agents: out[0].agents + agents };
+  }
+  return out;
+}
+
+const MAX_SLICES = 7;
+
+function rank(map: Map<string, Slice>, total: number, extraName: string): Slice[] {
+  const all = [...map.values()].filter((x) => x.ms > 0).sort((a, b) => b.ms - a.ms);
+  const head = all.slice(0, MAX_SLICES);
+  const rest = all.slice(MAX_SLICES);
+  if (rest.length) head.push(rest.reduce<Slice>((o, x) => ({ ...o, ms: o.ms + x.ms, chats: o.chats + x.chats, tokens: o.tokens + x.tokens, cost: o.cost + x.cost }),
+    { id: null, name: extraName, color: null, ms: 0, chats: 0, tokens: 0, cost: 0, share: 0 }));
+  return head.map((x) => ({ ...x, share: total ? x.ms / total : 0 }));
+}
+
+/** Productivity numbers and the time breakdown for one range, with the previous stretch for comparison. */
+export function productivity(input: Input, range: UsageRange, now: number): Productivity {
+  const w = windowOf(range, now);
+  const running = new Set(Object.values(input.sessions).filter((s) => s.status === 'waiting' || isWorking(s, now)).map((s) => s.session_id));
+  const measure = (c: Contribution[]): Period => {
+    const worked = c.filter((x) => x.ms > 0);
+    return { ms: worked.reduce((n, x) => n + x.ms, 0), chats: worked.length, finished: worked.filter((x) => !running.has(x.id)).length, agents: c.reduce((n, x) => n + x.agents, 0) };
+  };
+  const cur = gather(input, w.from, w.to, now);
+  const byProject = new Map<string, Slice>(), byTopic = new Map<string, Slice>();
+  const add = (map: Map<string, Slice>, key: string, base: Pick<Slice, 'id' | 'name' | 'color'>, c: Contribution) => {
+    const x = map.get(key) ?? { ...base, ms: 0, chats: 0, tokens: 0, cost: 0, share: 0 };
+    x.ms += c.ms; x.chats++; x.tokens += c.tokens; x.cost += c.cost;
+    map.set(key, x);
+  };
+  for (const c of cur) {
+    if (c.ms <= 0) continue;
+    const p = projectOf(c.host, c.cwd, input.projects);
+    add(byProject, p?.id ?? '', p ? { id: p.id, name: p.name, color: p.color } : { id: null, name: 'No project', color: null }, c);
+    const topic = topicOf(c.cwd);
+    add(byTopic, topic.toLowerCase(), { id: null, name: topic, color: null }, c);
+  }
+  const period = measure(cur);
+  const unit = range === 'today' ? 'hour' : 'day';
+  const remote = Object.values(input.sessions).filter((s) => isRemote(s, input.local)).map((s) => activeIntervals(s, now));
+  const buckets: Bucket[] = Array.from({ length: unit === 'hour' ? 24 : w.days }, (_, i) => {
+    const from = unit === 'hour' ? w.from + i * 3_600_000 : shiftDays(w.from, i);
+    const to = unit === 'hour' ? from + 3_600_000 : shiftDays(from, 1);
+    const day = input.usage.find((d) => d.day === dayKey(from));
+    const local = unit === 'hour' ? (day?.hours?.[i] ?? 0) : (day?.activeMinutes ?? 0);
+    return { from, ms: local * MINUTE + remote.reduce((n, iv) => n + overlap(iv, from, to), 0) };
+  });
+  return {
+    cur: period, prev: measure(gather(input, w.prevFrom, w.prevTo, now)), buckets, bucketUnit: unit,
+    byProject: rank(byProject, period.ms, 'Other projects'), byTopic: rank(byTopic, period.ms, 'Other topics'),
+  };
+}
+
+/** Percent change against the previous period, or null when there is nothing to compare with. */
+export function pctChange(cur: number, prev: number): number | null {
+  if (prev <= 0) return null;
+  return Math.round(((cur - prev) / prev) * 100);
+}
+
+export function fmtDuration(ms: number): string {
+  const m = Math.round(ms / MINUTE);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}

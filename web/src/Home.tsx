@@ -24,6 +24,8 @@ import { LayoutMenu, RangeSegment } from './dashboard/HomeControls';
 import { ChartBoundary } from './dashboard/ChartBoundary';
 import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidgets';
 import { moreCss } from './dashboard/moreCss';
+import { timeCss } from './dashboard/timeCss';
+import { ProductivityWidget, TimeByProjectWidget } from './dashboard/TimeWidgets';
 import { CacheWidget, ToolsWidget } from './dashboard/ToolWidgets';
 import { toolCss } from './dashboard/toolCss';
 import { skeletonCss } from './dashboard/skeletonCss';
@@ -358,6 +360,10 @@ export function Home(props: HomeProps) {
             {statusText && !m?.changes.length && !pr?.pulls.length ? <p className="hm-empty">{statusText}</p> : <TodayList changes={m?.changes ?? []} pulls={pr?.pulls ?? []} />}
           </Section>,
         );
+      case 'productivity':
+        return wrap(<ProductivityWidget state={state} usage={usage} now={now} range={rangeOf(id)} />);
+      case 'timeByProject':
+        return wrap(<TimeByProjectWidget state={state} usage={usage} now={now} range={rangeOf(id)} />);
       case 'liveStrip':
         return wrap(<LiveStripWidget activity={act} now={minute} />);
       case 'usageGraph':
@@ -409,7 +415,7 @@ export function Home(props: HomeProps) {
 
   return (
     <div className="h-full overflow-y-auto">
-      <style>{homeCss + dashCss + moreCss + toolCss + skeletonCss + homeFixCss}</style>
+      <style>{homeCss + dashCss + moreCss + timeCss + toolCss + skeletonCss + homeFixCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{labelRanges(dash.announce)}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0, workingChats)} subtitle={date} actions={headerActions} />
