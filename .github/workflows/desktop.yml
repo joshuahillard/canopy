@@ -45,6 +45,14 @@ jobs:
           workspaces: './src-tauri -> target'
       - run: npm ci
       - run: npm ci --prefix web
+      # Every release ships with notes: release-notes/<version>.md must exist and say something.
+      - name: Release notes
+        id: notes
+        shell: bash
+        run: |
+          f="release-notes/${GITHUB_REF_NAME#v}.md"
+          test -s "$f" || { echo "::error::Missing $f. Write the release notes before tagging."; exit 1; }
+          { echo 'body<<CANOPY_NOTES_EOF'; cat "$f"; echo; echo 'CANOPY_NOTES_EOF'; } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -53,6 +61,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: 'Canopy ${{ github.ref_name }}'
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           includeUpdaterJson: true
