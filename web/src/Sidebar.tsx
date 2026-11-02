@@ -888,7 +888,7 @@ export function Sidebar(p: {
           </span>
         </div>
         <div className="px-3 pb-2">
-          <label className="flex h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3">
+          <label className="flex h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
             <Search size={14} aria-hidden />
             <input
               type="search"

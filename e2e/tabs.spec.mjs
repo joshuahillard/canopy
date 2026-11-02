@@ -58,3 +58,30 @@ for (const scheme of ['dark', 'light']) {
     await page.locator('.aw-tabbar').screenshot({ path: path.join(os.tmpdir(), 'batch3-tabs', `tabs-${scheme}.png`) });
   });
 }
+
+test('the open tab stays fully visible when tabs overflow', async ({ page }) => {
+  const ids = ['ov-2', 'ov-3', 'ov-1', 'ov-4', 'ov-5', 'ov-6'];
+  for (const id of ids) {
+    await hook('UserPromptSubmit', { session_id: id, cwd: 'C:/work/demo', prompt: `${LONG} number ${id}` });
+    await hook('Stop', { session_id: id, last_assistant_message: 'Done.' });
+  }
+  await server.flush();
+  for (const id of ids) {
+    await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:${id}`)}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  }
+  for (const size of [{ width: 1712, height: 1000 }, { width: 1024, height: 768 }]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(700);
+    const fit = async () => page.evaluate(() => {
+      const a = document.querySelector('.aw-tab.is-active').getBoundingClientRect();
+      const s = document.querySelector('.aw-tab-scroll').getBoundingClientRect();
+      return a.left >= s.left - 1 && a.right <= s.right + 1;
+    });
+    expect(await fit()).toBe(true);
+    if (size.width === 1024) {
+      fs.mkdirSync(path.join(os.tmpdir(), 'batch3-verify'), { recursive: true });
+      await page.locator('.aw-tabbar').screenshot({ path: path.join(os.tmpdir(), 'batch3-verify', 'fix-tabs-1024.png') });
+    }
+  }
+});

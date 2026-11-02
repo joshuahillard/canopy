@@ -94,11 +94,27 @@ export function Tabs(p: {
 
   const chatActive = p.active !== 'home';
 
+  // Keep the open tab fully visible. Widths change after first paint (titles arrive, enter animation), so re-run on every size change of the row.
   useEffect(() => {
-    if (!chatActive) return;
-    const el = scrollRef.current?.querySelector<HTMLElement>('[data-tab-active="1"]');
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [p.active, p.tabKeys, chatActive]);
+    const sc = scrollRef.current;
+    if (!chatActive || !sc) return;
+    const reveal = () => {
+      const el = sc.querySelector<HTMLElement>('[data-tab-active="1"]');
+      if (!el) return;
+      const a = el.getBoundingClientRect();
+      const b = sc.getBoundingClientRect();
+      const pad = 8;
+      if (a.right > b.right - pad) sc.scrollLeft += a.right - b.right + pad;
+      else if (a.left < b.left + pad) sc.scrollLeft -= b.left + pad - a.left;
+    };
+    reveal();
+    const ro = new ResizeObserver(reveal);
+    ro.observe(sc);
+    sc.querySelectorAll('.aw-tab-reorder, .aw-tab-item, .aw-tab').forEach((n) => ro.observe(n));
+    const t = window.setInterval(reveal, 150);
+    const t2 = window.setTimeout(() => window.clearInterval(t), 1500);
+    return () => { ro.disconnect(); window.clearInterval(t); window.clearTimeout(t2); };
+  }, [p.active, p.tabKeys, chatActive, titles]);
 
   const focusTab = (id: string) => {
     document.getElementById(`aw-tab-${encodeURIComponent(id)}`)?.focus();
