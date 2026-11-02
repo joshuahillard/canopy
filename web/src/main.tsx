@@ -18,6 +18,7 @@ import { KeyboardHelp } from './qol/Keyboard';
 import { ReconnectBanner } from './qol/ReconnectBanner';
 import { Tour } from './qol/Tour';
 import { BudgetWatch } from './qol/BudgetWatch';
+import { AwayDigest } from './qol/AwayDigest';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
@@ -549,6 +550,7 @@ function App() {
       {!MOCK && <ReconnectBanner connected={connected} />}
       {!MOCK && <Tour />}
       {!MOCK && <BudgetWatch />}
+      {!MOCK && <AwayDigest state={state} live={live} />}
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <Suspense fallback={null}>

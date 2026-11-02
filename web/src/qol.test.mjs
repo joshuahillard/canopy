@@ -174,3 +174,14 @@ test('mentionAt finds the @word right before the caret only', async () => {
   assert.equal(mentionAt('mail me@example.com', 19), null);
   assert.equal(mentionAt('look at @src now', 16), null);
 });
+
+test('away digest counts a turn that started and ended while away', async () => {
+  const { awayChanges, look } = await import('./qol/away.ts');
+  const before = look({ sessions: { a: { key: 'a', last_seen: '01', status: 'idle', subagents: {} }, b: { key: 'b', last_seen: '01', status: 'idle', subagents: {} } } });
+  const after = { sessions: {
+    a: { key: 'a', last_seen: '05', status: 'idle', subagents: { x: { agent_id: 'x', status: 'done', description: 'Review' } } },
+    b: { key: 'b', last_seen: '01', status: 'idle', subagents: {} },
+    c: { key: 'c', last_seen: '04', status: 'waiting', waiting_reason: 'Allow Bash?', subagents: {} },
+  } };
+  assert.deepEqual(awayChanges(before, after).map((c) => `${c.key}:${c.kind}`), ['a:finished', 'a:agent', 'c:waiting']);
+});
