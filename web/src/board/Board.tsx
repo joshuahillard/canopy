@@ -10,8 +10,8 @@ import { readSettings } from '../Settings';
 import { formatKeys, resolveBindings } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { obsidianUrl, useVault } from '../vault/store';
-import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
-import { parseCardLinks, parseCardMeta } from './cardText';
+import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardCard, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
+import { cardLabel, parseCardLinks, parseCardMeta } from './cardText';
 import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
@@ -29,6 +29,8 @@ const POLL_MS = 5000;
 const RETRY_MS = [2000, 5000, 10000];
 
 const contentKey = (b: BoardJson) => JSON.stringify([b.archive, b.lists.map((l) => [l.title, l.complete, l.cards.map((c) => [c.text, c.checked])])]);
+/** A card's name for announcements: its shown title or link label, never raw markdown. */
+const nameOf = (c?: BoardCard) => (c && cardLabel(c.text)) || 'card';
 const folderOf = (cwd: string | null) => cwd?.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null;
 
 function moveCard(board: BoardJson, cardId: string, to: DropTarget): BoardJson {
@@ -319,7 +321,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const deleteCard = (listId: string, cardId: string) => {
     if (!board) return;
     keepFocus(cardId);
-    const title = board.lists.find((l) => l.id === listId)?.cards.find((c) => c.id === cardId)?.text.split('\n')[0] ?? 'card';
+    const title = nameOf(board.lists.find((l) => l.id === listId)?.cards.find((c) => c.id === cardId));
     undoable('Deleted 1 card.', `Deleted ${title}.`, board, { ...board, lists: board.lists.map((l) => (l.id === listId ? { ...l, cards: l.cards.filter((c) => c.id !== cardId) } : l)) });
   };
   const setCardText = (listId: string, cardId: string, text: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
@@ -330,7 +332,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   };
   const undoLast = () => {
     if (!undo || undo.path !== path || undo.after !== board) return;
+    const back = undo.before.lists.flatMap((l) => l.cards).find((c) => !board.lists.some((l) => l.cards.some((x) => x.id === c.id)));
     commit(undo.before, null); setUndo(null); setAnnounce('Undone.');
+    if (back) refocusCard(back.id, true);
   };
   // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive or delete.
   // An open menu keeps its own keys.
@@ -372,7 +376,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     const li = board.lists.findIndex((l) => l.id === listId);
     const list = board.lists[li];
     const ci = list.cards.findIndex((c) => c.id === cardId);
-    const title = list.cards[ci]?.text.split('\n')[0] ?? 'Card';
+    const title = nameOf(list.cards[ci]);
     if (e.key === ' ') {
       e.preventDefault();
       if (!grab) { setGrab({ cardId, origin: board }); setAnnounce(`Picked up ${title}. Arrow keys move it, Space drops, Escape cancels.`); }
@@ -557,7 +561,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
             onAddCard={(t) => addCard(l.id, t)} addSignal={addReq?.listId === l.id ? addReq.n : 0}
             onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(l.id, id, t)}
             onToggleCard={(id) => toggleCard(l.id, id)} onDeleteCard={(id) => deleteCard(l.id, id)}
-            onOpenCard={(id) => setDetailId(id)} onArchiveCard={(id) => archive([id], l.cards.find((c) => c.id === id)?.text.split('\n')[0] ?? 'card')}
+            onOpenCard={(id) => setDetailId(id)} onArchiveCard={(id) => archive([id], nameOf(l.cards.find((c) => c.id === id)))}
             onArchiveDone={() => archive(l.cards.filter((c) => c.checked).map((c) => c.id), `done cards from ${l.title}`)}
             onCardKeyDown={(id, e) => cardKey(l.id, id, e)}
             onCardDragStart={(id, e) => cardDragStart(l.id, id, e)} onDragEnd={clearDrag}
@@ -571,7 +575,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         <CardDetail key={detail.card.id} card={detail.card} listId={detail.listId} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} state={state} vault={vault}
           onText={(t) => setCardText(detail.listId, detail.card.id, t)} onToggle={() => toggleCard(detail.listId, detail.card.id)}
           onMove={(to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, detail.card.id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
-          onArchive={() => { setDetailId(null); archive([detail.card.id], detail.card.text.split('\n')[0]); }}
+          onArchive={() => { setDetailId(null); archive([detail.card.id], nameOf(detail.card)); }}
           onDelete={() => { setDetailId(null); deleteCard(detail.listId, detail.card.id); }}
           onOpenChat={onOpenChat} onClose={() => { setDetailId(null); refocusCard(detail.card.id, true); }} />
       )}
