@@ -11,6 +11,29 @@ const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 const MOCK_RATE = 4;
 const LIVE_SLACK_MS = 1000;
 
+type ServerStatus = 'loading' | 'live' | 'polling' | 'offline' | 'paused';
+let serverStatus: ServerStatus = MOCK ? 'live' : 'loading';
+const statusListeners = new Set<() => void>();
+function setServerStatus(status: ServerStatus) {
+  if (serverStatus === status) return;
+  serverStatus = status;
+  for (const listener of statusListeners) listener();
+}
+const subscribeStatus = (listener: () => void) => {
+  statusListeners.add(listener);
+  return () => { statusListeners.delete(listener); };
+};
+export function useServerStatus() {
+  const [status, setStatus] = useState(serverStatus);
+  useEffect(() => {
+    const update = () => setStatus(serverStatus);
+    const unsubscribe = subscribeStatus(update);
+    update();
+    return unsubscribe;
+  }, []);
+  return status;
+}
+
 const stamp = (e: HookEvent) => Date.parse((e as { ts?: string }).ts ?? '') || 0;
 
 function mergeEvents(history: HookEvent[], arriving: HookEvent[]): HookEvent[] {
@@ -76,6 +99,8 @@ export function useLive() {
   const [loaded, setLoaded] = useState(0);
   const replay = useRef<Replay | null>(null);
   const loading = useRef<Promise<void> | null>(null);
+  const streamReady = useRef(false);
+  const historyStatus = useRef<'loading' | 'ready' | 'error'>('loading');
   const cursor = useRef({ since: new Date(midnight() - 1).toISOString(), offset: '0' });
   const arriving = useRef<HookEvent[]>([]);
   const [evVer, setEvVer] = useState(0);
@@ -91,16 +116,22 @@ export function useLive() {
       const events: HookEvent[] = [];
       let next = cursor.current;
       while (!document.hidden) {
-        const page = await listEvents(next);
+        const page = await listEvents(next, {}, AbortSignal.timeout(15_000));
         events.push(...page.events);
         next = page.cursor;
         if (page.events.length < 2000) break;
       }
       replay.current = new Replay(mergeEvents(replay.current?.events ?? [], mergeEvents(events, arriving.current)));
       cursor.current = next;
+      historyStatus.current = 'ready';
+      if (!streamReady.current) setLiveState(replay.current.at(Date.now()));
+      if (!document.hidden) setServerStatus(streamReady.current ? 'live' : 'polling');
       setLoaded(n => n + 1);
     })()
-      .catch(() => {})
+      .catch(() => {
+        historyStatus.current = 'error';
+        if (!document.hidden && !streamReady.current) setServerStatus('offline');
+      })
       .finally(() => { loading.current = null; arriving.current = []; });
     return loading.current;
   }, []);
@@ -126,8 +157,15 @@ export function useLive() {
     let dead = false;
 
     const connect = () => {
+      if (dead || document.hidden || es) return;
+      void loadEvents();
       es = new EventSource('api/stream');
-      es.onopen = () => { delay = 1000; setConnected(true); };
+      es.onopen = () => {
+        delay = 1000;
+        streamReady.current = true;
+        setConnected(true);
+        setServerStatus('live');
+      };
       es.addEventListener('state', (e) => {
         setLiveState(JSON.parse((e as MessageEvent).data));
         void loadEvents();
@@ -140,16 +178,31 @@ export function useLive() {
         setNow(Date.now());
       });
       es.onerror = () => {
-        es?.close(); setConnected(false);
-        if (dead) return;
+        es?.close(); es = null;
+        streamReady.current = false;
+        setConnected(false);
+        if (dead || document.hidden) return;
+        setServerStatus(historyStatus.current === 'loading' ? 'loading' : historyStatus.current === 'error' ? 'offline' : 'polling');
         timer = setTimeout(connect, delay);
         delay = Math.min(delay * 2, 30000);
       };
     };
 
-    const visibility = () => { if (!document.hidden) void loadEvents(); };
+    const visibility = () => {
+      clearTimeout(timer);
+      if (document.hidden) {
+        es?.close(); es = null;
+        streamReady.current = false;
+        setConnected(false);
+        setServerStatus('paused');
+      } else {
+        setNow(Date.now());
+        setServerStatus('loading');
+        connect();
+      }
+    };
     document.addEventListener('visibilitychange', visibility);
-    connect();
+    visibility();
     return () => { dead = true; clearInterval(tick); clearTimeout(timer); es?.close(); document.removeEventListener('visibilitychange', visibility); };
   }, [loadEvents]);
 

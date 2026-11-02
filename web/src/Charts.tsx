@@ -61,7 +61,7 @@ export function ActivityChart({ events, range, height = 120 }: { events: Ev[] | 
           cursor={{ stroke: 'rgba(255,255,255,0.04)', fill: 'rgba(255,255,255,0.04)' }}
         />
         <Area type="monotone" dataKey="MAIN-PC" stroke="var(--accent-text)" strokeWidth={1.5} fill="var(--accent-text)" fillOpacity={0.25} isAnimationActive={false} />
-        <Area type="monotone" dataKey="STREAM-PC" stroke="var(--text-3)" strokeWidth={1} fill="var(--text-3)" fillOpacity={0.05} isAnimationActive={false} />
+        <Area type="monotone" dataKey="STREAM-PC" stroke="var(--text-3)" strokeDasharray="5 4" strokeWidth={1} fill="var(--text-3)" fillOpacity={0.05} isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   );
@@ -139,7 +139,7 @@ export function HostActivityChart({ data, height = 160 }: { data: HomeBucket[]; 
           <Tooltip labelFormatter={(v) => hhmm(Number(v))} contentStyle={TOOLTIP} labelStyle={{ color: 'var(--text-2)', fontSize: 11 }}
             itemStyle={{ color: 'var(--text)', padding: 0 }} cursor={{ stroke: 'var(--border)' }} />
           {sum('MAIN-PC') > 0 && <Area type="monotone" dataKey="MAIN-PC" stroke="var(--main)" strokeWidth={1.5} fill="url(#hmMain)" isAnimationActive={false} />}
-          {sum('STREAM-PC') > 0 && <Area type="monotone" dataKey="STREAM-PC" stroke="var(--stream)" strokeWidth={1.5} fill="url(#hmStream)" isAnimationActive={false} />}
+          {sum('STREAM-PC') > 0 && <Area type="monotone" dataKey="STREAM-PC" stroke="var(--stream)" strokeDasharray="5 4" strokeWidth={1.5} fill="url(#hmStream)" isAnimationActive={false} />}
         </AreaChart>
       </ResponsiveContainer>
     </div>
