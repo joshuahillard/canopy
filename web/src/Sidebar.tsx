@@ -746,7 +746,7 @@ export function Sidebar(p: {
           </button>
           {navCompact && (
             <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'} aw-nav-icon`}>
-              <CanopyMark size={18} sprout />
+              <CanopyMark size={18} />
             </button>
           )}
           {/* board lane */}
