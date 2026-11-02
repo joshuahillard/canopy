@@ -9,7 +9,7 @@ export const toolCss = `
 .dt-tool-bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent-text); }
 .dt-tool-n { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dt-tool-err { text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dt-tool-err.is-err { color: var(--waiting); }
+.dt-tool-err.is-err { color: var(--text); font-weight: 500; }
 @container (max-width: 360px) { .dt-tool { grid-template-columns: minmax(0, 1fr) 48px 52px; } .dt-tool-bar { display: none; } }
 
 /* Cache savings */
