@@ -10,6 +10,11 @@ const push = (arr, item) => {
   if (arr.length > MAX_TRAIL) arr.splice(0, arr.length - MAX_TRAIL);
 };
 
+/** A run is a session a script started, known by the prompt the script sends. Every chat app here (MonoCode, Canopy,
+ *  Claude Code) writes the same transcript entrypoint, so the first prompt is the only reliable mark. */
+export const RUN_PROMPTS = [/^You are fresh night session \d+/, /^\/loop\b/, /^Scheduled (daily|weekly|monthly|logon) run\b/i];
+export const isRunPrompt = (text) => typeof text === "string" && RUN_PROMPTS.some((r) => r.test(text.trim()));
+
 export const emptyState = () => ({ sessions: {}, updated: new Date(0).toISOString() });
 
 // "task=\"$(cat x)\" MSYSTEM= powershell -File agent.ps1 ..." -> "Ran powershell agent.ps1"
@@ -294,7 +299,7 @@ function applyEvent(s, ev) {
       put(ses.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160) });
       break;
   }
-  ses.headless = ses.entrypoint === "sdk-cli";
+  ses.headless = isRunPrompt(ses.ask);
   ses.empty = !ses.ask && !ses.last_message && !ses.tool_count && !Object.keys(ses.subagents).length
     && !ses.trail.some((t) => t.kind === "say" || t.kind === "ask");
   return s;
