@@ -211,3 +211,14 @@ READY f496251 Legibility at Josh's window: wider palette that shows why a row ma
 3. Give icon-only controls a visible word where there is room, tooltips and accessible names everywhere; keep 32 px targets.
 4. Codex and Grok on the diff; fix confirmed findings.
 5. Full checks, e2e qol, commit, push, READY line.
+
+### Fresh session 4 result, 11:25
+- canopy-night still 971cfa3; nothing new to merge.
+- Read at 1712 x 1000 dark and light, 1280, 1024, 768. Fixed in 90aedc6: the chat header Files and Share buttons were bare icons (a page with a plus and an upload arrow); they now read "Files" and "Share", and fall back to the icon when the header is under 600 px (1280 with the Agents panel docked), names unchanged. The chat title wraps to two lines instead of "QOL Lane Night Sessi...". The bulk bar was five bare icons in one row; it is now "N selected" with a Clear button, then Star, Pin, Tag, Mark read and Archive with a word under each icon (Unstar and Unpin when every selected chat has it), 32 px targets. Rename, star and pin in the header stay icons with tooltips.
+- Reviews: Codex (ran as gpt-6.1-sol) 2 findings, Grok 3 (1 overlaps). Fixed in ce82eaa: the action key changed with Star to Unstar, so focus dropped to the page; the bar clipped Archive at the 240 px list minimum (now fits, measured); e2e matched substrings and passed with hidden words. Not re-reviewed.
+- e2e/qol.spec.mjs has 16 tests; the new one checks visible words, exact names and focus staying on Unstar.
+- Checks at ce82eaa: root npm test 197 pass 0 fail; web unit 182 pass 0 fail; tsc clean; build OK; e2e all specs 88 passed. 0 page errors, no horizontal overflow at 768.
+- Shared files: none. Scratch %TEMP%/canopy-night/qol-s4 deleted; 8793 stopped by PID. Note for the next session: the scratch server needs AGENT_WATCH_DATA pointed at qol-data/events, not qol-data, or it starts with no chats.
+- Next session: bug fixes only. Composer icon buttons (save prompt bookmark, send) and the find bar arrows have no words; check them at 1712 on a Canopy-run chat.
+
+READY ce82eaa Header Files and Share show their words, chat title wraps instead of cutting, bulk bar actions labeled, review fixes
