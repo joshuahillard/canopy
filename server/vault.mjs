@@ -123,7 +123,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     const abs = path.resolve(root, rel);
     const inside = path.relative(root, abs);
     if (!inside || inside.startsWith("..") || path.isAbsolute(inside)) throw fail(400, "The path must stay inside the vault.");
-    if (inside.split(path.sep).some((seg) => seg.startsWith(".obsidian"))) throw fail(400, "The path cannot touch the .obsidian folder.");
+    if (inside.split(path.sep).some((seg) => seg.toLowerCase().startsWith(".obsidian"))) throw fail(400, "The path cannot touch the .obsidian folder.");
     if (!abs.toLowerCase().endsWith(".md")) throw fail(400, "The path must be a .md file.");
     const real = path.relative(fs.realpathSync.native(root), realOf(abs));
     if (!real || real.startsWith("..") || path.isAbsolute(real)) throw fail(400, "The path must stay inside the vault.");

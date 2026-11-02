@@ -33,10 +33,10 @@ export function parseBoard(text) {
   let end = body.length;
   const s = body.findIndex((l) => l.trim() === "%% kanban:settings");
   if (s >= 0) {
-    end = s;
     const open = body.findIndex((l, i) => i > s && l.trim().startsWith("```"));
     const close = open < 0 ? -1 : body.findIndex((l, i) => i > open && l.trim().startsWith("```"));
-    if (close > open) settings = body.slice(open + 1, close).join("\n");
+    // A settings block without both fences stays in the body as prose, so a save never drops it.
+    if (close > open) { end = s; settings = body.slice(open + 1, close).join("\n"); }
   }
 
   let archive = null;

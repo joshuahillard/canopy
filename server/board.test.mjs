@@ -103,3 +103,11 @@ test("unrecognized lines are kept", () => {
   assert.match(out, /Some prose/);
   assert.deepEqual(strip(parseBoard(out)), strip(parseBoard(src)));
 });
+
+test("a settings block without its code fences stays in the file after a save", () => {
+  const text = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", "%% kanban:settings", "{\"kanban-plugin\":\"basic\"}", "%%", ""].join("\n");
+  const out = serializeBoard(parseBoard(text));
+  assert.ok(out.includes("%% kanban:settings"));
+  assert.ok(out.includes("{\"kanban-plugin\":\"basic\"}"));
+  assert.equal(parseBoard(out).lists[0].cards.length, 1);
+});

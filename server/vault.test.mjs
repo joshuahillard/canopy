@@ -94,7 +94,7 @@ test("note write 201, 409, then overwrite 200", async () => {
 });
 
 test("path traversal is rejected", async () => {
-  for (const p of ["../escape.md", "Notes/../../escape.md", path.join(root, "abs.md"), "/etc/x.md", ".obsidian/x.md", "a/.obsidian/x.md", "Notes/x.txt"]) {
+  for (const p of ["../escape.md", "Notes/../../escape.md", path.join(root, "abs.md"), "/etc/x.md", ".obsidian/x.md", ".Obsidian/x.md", "a/.OBSIDIAN/x.md", "a/.obsidian/x.md", "Notes/x.txt"]) {
     const r = await call("POST", "/api/vault/note", { path: p, content: "x" });
     assert.equal(r.status, 400, p);
   }

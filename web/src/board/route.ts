@@ -3,16 +3,18 @@ import { useEffect, useSyncExternalStore } from 'react';
 /** Board page open state. The URL is ?view=board, plus &board=<vault path> when one board is picked. */
 interface BoardRoute { open: boolean; path: string | null }
 
-const read = (): BoardRoute => {
+// Settings is an overlay, so Back into a settings entry keeps the board under it.
+const read = (prev?: BoardRoute): BoardRoute => {
   const p = new URLSearchParams(location.search);
-  return { open: p.get('view') === 'board', path: p.get('board') };
+  const view = p.get('view');
+  return { open: view === 'board' || (view === 'settings' && !!prev?.open), path: p.get('board') ?? prev?.path ?? null };
 };
 let route = read();
 const subs = new Set<() => void>();
 const emit = () => subs.forEach((f) => f());
 const url = () => `?view=board${route.path ? `&board=${encodeURIComponent(route.path)}` : ''}`;
 
-if (typeof window !== 'undefined') window.addEventListener('popstate', () => { route = read(); emit(); });
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => { route = read(route); emit(); });
 
 export function openBoard(path?: string | null) {
   route = { open: true, path: path === undefined ? route.path : path };
