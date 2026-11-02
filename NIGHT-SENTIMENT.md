@@ -231,3 +231,11 @@ Fresh headless profiles against localhost:8790, 1600, 1024, 768, dark and light,
 11 PASS: no chat row reads "New session" at any capture. Prompt-less chats are named by their first Bash, PowerShell or Agent step or the first sentence of their first reply ("Daily brief written", "Usage is rising fast: 593.5M tokens", "List masked findings from scan"), one line each. The STREAM-PC hook round-trip test session (six blank messages) now counts as empty and is hidden (item 9 rule).
 
 Pass list: 11 of 15 PASS (1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12). Not re-checked: 6, 13, 14, 15. Gate not passed.
+
+## Fresh teammate install re-run, lead session 15 (2026-11-02 09:25)
+
+| Suite | Result | Counts | Evidence |
+|---|---|---|---|
+| Fresh teammate install | PASS with notes | 16 screen loads (setup, Home, Health, Board, Settings, New chat at 1600, 1024, 768), 0 overflow, 1 main each, 0 page errors | Clone of canopy-night 0e52d76 in %TEMP%/canopy-night/lead15/fresh; README "Run it by hand" steps (`cd web && npm ci && npm run build`, then the scratch env recipe with PORT 8796). Setup finished as user Sam with machine label Desktop: config written to the scratch path only, hooks checked in the scratch settings.json, Home shows $0.00 and "No agent history" (no real transcripts read). The only MAIN-PC and joshb text is this PC's own computer name, the scratch paths and the vaults found on disk. Scratch deleted after. |
+
+Notes: `install.ps1` itself was not run, because it registers the real scheduled tasks and hooks on this PC. Headless browsers skip setup unless `?setup=1` (main.tsx, by design). Home's empty state named CLAUDE_PROJECTS and CODEX_SESSIONS while the README names CLAUDE_CONFIG_DIR and CODEX_HOME; it now names the README's pair (both pairs work, server/homes.mjs).

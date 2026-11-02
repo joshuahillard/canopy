@@ -329,3 +329,10 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - No Grok or Codex review this session: the merge holds only board lane code that the lane already reviewed (Grok PASS, Codex 1 low, fixed in 1e02dcb).
 - Josh has not approved the timeline lanes yet; no Canopy panel work was done.
 - Next lead session: merge board B19, dash 5326c25 and qol 644b195 when each has a READY line; restart 8790 after the qol merge; keep Canopy work on hold until Josh approves the lanes. Delete %TEMP%/canopy-night/lead9 to lead13 at the end of the night.
+
+### Lead session 15, 09:15: fresh teammate install re-run (freeze on, Canopy on hold for Josh)
+- No lane has a new READY line: board B19 (d0735a1, e1d8271), dash 5326c25 and qol 644b195 (plus uncommitted qol edits) are still in progress. Josh has not approved the timeline lanes, so no Canopy panel work.
+- Fresh install from the README in a scratch clone with a scratch config, user Sam, one machine: PASS with notes. Setup, Home, Health, Board, Settings and New chat at 1600, 1024, 768 load with 0 overflow and 0 page errors, and read no real transcripts or hooks. install.ps1 not run (it would register real tasks on this PC). Details in NIGHT-SENTIMENT.md.
+- Fixed: Home's "No agent history" text now names CLAUDE_CONFIG_DIR and CODEX_HOME like the README (web/src/dashboard/UsageWidgets.tsx). One-line text change, so no Grok or Codex review.
+- Checks: root 196 pass 0 fail; web unit 181 pass 0 fail; tsc clean; build OK; e2e 82 pass 0 fail. Web only, so 8790 serves it without a restart.
+- Next lead session: merge board B19, dash 5326c25 and qol 644b195 when each has a READY line; restart 8790 after the qol merge; keep Canopy work on hold until Josh approves the lanes. Delete %TEMP%/canopy-night/lead9 to lead13 at the end of the night.

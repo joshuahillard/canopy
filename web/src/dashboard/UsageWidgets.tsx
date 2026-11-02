@@ -93,7 +93,7 @@ function NoSources() {
     <div className="hm-empty dg-pending" style={{ flexDirection: 'column', gap: 6 }}>
       <b style={{ color: 'var(--text)', fontWeight: 500 }}>No agent history on this computer yet</b>
       <span>Canopy reads Claude Code transcripts from ~/.claude/projects and Codex sessions from ~/.codex/sessions.</span>
-      <span>Run a chat in either, or point Canopy elsewhere with the CLAUDE_PROJECTS or CODEX_SESSIONS environment variables.</span>
+      <span>Run a chat in either, or point Canopy elsewhere with the CLAUDE_CONFIG_DIR or CODEX_HOME environment variables.</span>
     </div>
   );
 }
