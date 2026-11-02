@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { boardRoute, sha1 } from "./board.mjs";
+import { boardRoute, isKanban, parseBoard, sha1 } from "./board.mjs";
 
 const NO_VAULT = "No vault linked. Pick one in Settings.";
 const SKIP_DIRS = new Set(["node_modules"]);
@@ -91,11 +91,7 @@ function titleAndAliases(fm, file) {
 }
 
 // List names of an Obsidian Kanban board (archive excluded), or null for a plain note.
-function kanbanLists(fm, body) {
-  if (!/^kanban-plugin\s*:/m.test(fm)) return null;
-  const main = body.split(/^\*\*\*\s*$/m)[0];
-  return [...main.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
-}
+const kanbanLists = (text) => (isKanban(text) ? parseBoard(text).lists.map((l) => l.title) : null);
 
 const hitOf = (n, snippet) => n.kanban
   ? { path: n.path, title: n.title, snippet: `Kanban board: ${n.kanban.join(", ") || "no lists"}`, mtime: n.mtime, kanban: true }
@@ -170,7 +166,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
       let text;
       try { text = fs.readFileSync(f.abs, "utf8"); } catch { continue; }
       const { fm, body } = frontmatterOf(text);
-      notes.push({ path: f.path, mtime: f.mtime, text, body, kanban: kanbanLists(fm, body), ...titleAndAliases(fm, f.path) });
+      notes.push({ path: f.path, mtime: f.mtime, text, body, kanban: kanbanLists(text), ...titleAndAliases(fm, f.path) });
     }
     index = { root: config.path, at: Date.now(), notes };
     return notes;

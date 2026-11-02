@@ -458,3 +458,21 @@ test('Notes and Cards stay in the palette when many chats match', async ({ page 
   await expect(page.getByRole('option', { name: /Team Notes/ })).toBeAttached();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(50);
 });
+
+test('the palette highlight stays on a note when message hits arrive above it', async ({ page }) => {
+  const hit = { ts: '2026-11-02T00:00:00.000Z', kind: 'you', snippet: 'Plan the team release', match: [0, 4] };
+  const chat = { key: KEY, host: KEY_HOST, session_id: SID, cwd: 'C:/work/demo', title: 'Plan the team release', last: hit.ts, count: 1, hits: [hit] };
+  await page.route('**/api/search?**', async (route) => {
+    await new Promise((r) => setTimeout(r, 4000));
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ q: 'team release', chats: [chat], total: 1 }) });
+  });
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('team release');
+  const note = page.getByRole('option', { name: /^Team Notes Release/ });
+  await expect(note).toBeAttached();
+  await note.hover();
+  await expect(note).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('listbox').getByText(/^In messages/)).toBeVisible();
+  await expect(note).toHaveAttribute('aria-selected', 'true');
+});

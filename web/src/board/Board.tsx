@@ -20,7 +20,7 @@ import { adoptIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
 import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
-import { clearCardTarget, openBoard, useBoardRoute } from './route';
+import { clearCardTarget, clearFocusRequest, openBoard, useBoardRoute } from './route';
 
 type Drag = { kind: 'card'; cardId: string; fromList: string } | { kind: 'column'; listId: string };
 type ColDrop = { listId: string; side: 'before' | 'after' };
@@ -505,14 +505,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
   </>;
 
-  // An in-app open (palette, sidebar, chat header) lands on the heading too, unless it opens a card drawer.
-  useEffect(() => { if (route.seq && !route.card) focusHeading.current = true; }, [route.seq]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { // after a link from the empty state or an in-app open, land on the board heading once it renders
-    if (!focusHeading.current || !vaultReady || boards === null || (path && !file && !fileError)) return;
+  useEffect(() => { // after a link from the empty state or an in-app open of a new board, land on the board heading once it renders
+    if (!(focusHeading.current || route.focus) || !vaultReady || boards === null || (path && !file && !fileError)) return;
     focusHeading.current = false;
+    clearFocusRequest();
     const h = document.querySelector<HTMLElement>('.bd-page h1');
     if (h) { h.tabIndex = -1; h.focus(); }
-  }, [vaultReady, boards, path, file, fileError, route.seq]);
+  }, [vaultReady, boards, path, file, fileError, route.focus]);
 
   let content;
   if (!vaultReady) {

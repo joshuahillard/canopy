@@ -14,6 +14,7 @@ import { qolCommands } from './qol/commands';
 
 interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit; hit?: { chat: SearchChat; hit: SearchHit } }
 
+const rowKey = (r: Row) => (r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}` : r.note ? `note/${r.note.group ?? ''}/${r.note.path}/${r.note.title}` : `${r.item!.sessionKey}/${r.item!.subagentId ?? ''}`);
 const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? (r.note.group ?? 'Notes') : 'Chats');
 
 function Snippet({ hit }: { hit: SearchHit }) {
@@ -125,8 +126,14 @@ export function Palette({
     return [...shown.slice(0, 50 - hits.length - noteRows.length), ...hits, ...noteRows];
   }, [found, shown, noteRows, q, sessions]);
 
-  useEffect(() => setIdx(0), [q]);
-  useEffect(() => setIdx((i) => Math.max(0, Math.min(i, rows.length - 1))), [rows.length]);
+  // When late results (message hits, vault rows) arrive for the same query, the highlight stays on its row.
+  const picked = useRef<string | null>(null);
+  useEffect(() => { picked.current = null; setIdx(0); }, [q]);
+  useEffect(() => {
+    const i = picked.current ? rows.findIndex((r) => rowKey(r) === picked.current) : -1;
+    setIdx((cur) => (i >= 0 ? i : Math.max(0, Math.min(cur, rows.length - 1))));
+  }, [rows]);
+  useEffect(() => { picked.current = rows[idx] ? rowKey(rows[idx]) : null; }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     document.getElementById(`palette-opt-${idx}`)?.scrollIntoView({ block: 'nearest' });
   }, [idx]);
