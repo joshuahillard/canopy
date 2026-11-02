@@ -550,8 +550,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
           const el = scroller.current;
           if (el) prepend.current = { height: el.scrollHeight, top: el.scrollTop };
           pinned.current = false;
-          if (firstVisible > 0) setVisibleCount(count => count + 60);
-          else void handle.loadEarlier();
+          setVisibleCount(count => count + 60);
+          if (firstVisible === 0) void handle.loadEarlier();
         }}>{handle.loadingEarlier ? 'Loading earlier history…' : 'Load earlier'}</Button>}
         {!loading && firstVisible === 0 && !handle.hasEarlier && rows.length > 0 && <p className="py-4 text-[12px] text-text-3">Start of saved history</p>}
         {!loading && visibleBlocks.map((row, index) => {
