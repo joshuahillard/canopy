@@ -75,7 +75,7 @@ export function VaultSection() {
 
       <Field label="Vault folder">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (path.trim()) void save({ path: path.trim() }); }}>
-          <input className="st-input vt-input" aria-label="Vault folder path" placeholder="C:/Users/you/Documents/My Vault" value={path} onChange={(e) => setPath(e.target.value)} />
+          <input className="st-input" aria-label="Vault folder path" placeholder="C:/Users/you/Documents/My Vault" value={path} onChange={(e) => setPath(e.target.value)} />
           <Button type="submit" disabled={busy || !path.trim() || same(vault.path, path.trim())}>Save</Button>
         </form>
       </Field>
@@ -83,15 +83,15 @@ export function VaultSection() {
       {vault.path && (
         <>
           <Row label="Boards folder" hint="New boards are created here.">
-            <input className="st-input vt-input vt-short" aria-label="Boards folder" value={boardsFolder} onChange={(e) => setBoardsFolder(e.target.value)}
+            <input className="st-input vt-short" aria-label="Boards folder" value={boardsFolder} onChange={(e) => setBoardsFolder(e.target.value)}
               onBlur={() => boardsFolder !== vault.boardsFolder && save({ boardsFolder })} />
           </Row>
           <Row label="Notes folder" hint="Saved chats go here.">
-            <input className="st-input vt-input vt-short" aria-label="Notes folder" value={notesFolder} onChange={(e) => setNotesFolder(e.target.value)}
+            <input className="st-input vt-short" aria-label="Notes folder" value={notesFolder} onChange={(e) => setNotesFolder(e.target.value)}
               onBlur={() => notesFolder !== vault.notesFolder && save({ notesFolder })} />
           </Row>
           <Row label="Default board" hint={boards.length ? 'Opens first on the board page.' : 'No Kanban boards found in this vault yet.'}>
-            <select className="st-input vt-input vt-short" aria-label="Default board" disabled={busy || !boards.length} value={vault.defaultBoard ?? ''}
+            <select className="st-input vt-short" aria-label="Default board" disabled={busy || !boards.length} value={vault.defaultBoard ?? ''}
               onChange={(e) => save({ defaultBoard: e.target.value || null })}>
               <option value="">None</option>
               {boards.map((b) => <option key={b.path} value={b.path}>{b.title}</option>)}

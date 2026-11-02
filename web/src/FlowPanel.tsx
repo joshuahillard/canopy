@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Session } from './shared';
 import { CanopyTree } from './canopy/CanopyTree';
 import { countTokens, shortAge, tokensLabel } from './canopy/live';
+import { USAGE_MISSING, USAGE_MISSING_WHY } from './canopy/treeArtLayout';
 import { IconButton } from './ui';
 import { useLiveSessions, useSavedSessionHistory, useSessionTranscript } from './useSession';
 import { completeTrail } from './trailText';
@@ -37,7 +38,9 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
         title={`Tokens are input plus output across the chat and its workers. ${ESTIMATED_COST_BASIS}.`}>
         <span className="text-[13px] font-medium leading-[18px] text-text">Canopy</span>
         <span className="text-[12px] leading-4 tabular-nums text-text-3">{crew} · ran {shortAge(sessionDuration(session, now))}</span>
-        <span className="truncate text-[12px] leading-4 tabular-nums text-text-3">{tokens === undefined ? 'Tokens unavailable' : tokensLabel(tokens)} · {cost === null ? 'Cost unavailable' : `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`}</span>
+        <span className="truncate text-[12px] leading-4 tabular-nums text-text-3" title={tokens === undefined ? USAGE_MISSING_WHY : undefined}>
+          {[tokens === undefined ? USAGE_MISSING : tokensLabel(tokens), cost !== null && `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`].filter(Boolean).join(' · ')}
+        </span>
         {notShown > 0 && <span className="text-[12px] leading-4 text-text-3">Main session includes {tokensLabel(notShown)} not shown on nodes.</span>}
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />

@@ -12,7 +12,7 @@ import { useLiveSessions, useSession, useSessionHistory, useTitles, type Session
 import { SessionPickers } from './NewSession';
 import { Markdown, markdownStyles } from './markdown';
 import { cleanTitle } from './sessions';
-import { completeTrail } from './trailText';
+import { completeTrail, dispatchTask } from './trailText';
 import { formatTokens } from './Flow';
 import { lastActivity, shortAge } from './canopy/live';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
@@ -129,7 +129,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
           const input = record(item.input);
           const prompt = typeof input.prompt === 'string' ? input.prompt : '';
           const agent = matchAgent(agents, prompt);
-          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: agent?.description || String(input.description || input.task_name || agent?.agent_id || item.id || 'Worker task'), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided' });
+          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name], prompt), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided' });
         } else appendTool(rows, item.key, { name: item.name, input: item.input, output: item.result?.content ?? null, isError: item.result?.isError });
       } else if (item.kind === 'error' || (item.kind === 'result' && item.isError)) rows.push({ kind: 'error', key: item.key, text: item.kind === 'error' ? item.message : item.text || 'The turn failed.' });
     }
@@ -137,6 +137,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
   }
   const trail = completeTrail(session?.trail ?? [], history.events, history.texts);
   const results = new Map(trail.filter((t) => t.kind === 'tool_done' && t.tool_use_id).map((t) => [t.tool_use_id, t.text]));
+  const toolTexts = new Map(trail.filter((t) => t.kind === 'tool' && t.tool_use_id && (t.tool_name === 'Agent' || t.tool_name === 'Task')).map((t) => [t.tool_use_id, t.text]));
   trail.forEach((item, index) => {
     const key = `${index}-${item.ts}`;
     if (item.kind === 'ask' || item.kind === 'say' || item.kind === 'message') message(key, item.text, item.kind === 'ask', false, 'captureLimited' in item && !!item.captureLimited, item.ts);
@@ -146,7 +147,7 @@ function conversationRows(items: ChatItem[] | null, session: Session | null, his
       dispatches.add(dispatchId);
       const input = record(item.tool_use_id ? history.tools.get(item.tool_use_id)?.tool_input : undefined);
       const agent = matchAgent(agents, item.text);
-      rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type || input.agent_type || 'agent'), task: agent?.description || String(input.description || input.task_name || agent?.agent_id || item.tool_use_id || `Worker ${dispatches.size}`), reason: agent?.reason || reasonOf(item.text) || 'No Reason provided' });
+      rows.push({ kind: 'dispatch', key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type || input.agent_type || 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name, toolTexts.get(item.tool_use_id)], item.text), reason: agent?.reason || reasonOf(item.text) || 'No Reason provided' });
     } else if (item.kind === 'tool' && item.tool_name !== 'Agent' && item.tool_name !== 'Task') {
       const event = item.tool_use_id ? history.tools.get(item.tool_use_id) : undefined;
       const response = record(event?.tool_response);
@@ -416,9 +417,9 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
-function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, onOpenTree, onUpdated, exportData, onFiles, extra }: {
+function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estimated, liveId, chatKey, canopyOpen, onToggleCanopy, onUpdated, exportData, onFiles, extra }: {
   extra?: ReactNode;
-  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; onOpenTree?: () => void; onUpdated: () => void;
+  title: string; host: string; elapsed: number; lastActive: number; loading: boolean; tokens?: number; cost: number | null; estimated?: boolean; liveId: string | null; chatKey?: string; canopyOpen?: boolean; onToggleCanopy?: () => void; onUpdated: () => void;
   exportData: () => { meta: ExportMeta; rows: ExportRow[] }; onFiles?: () => void;
 }) {
   const mark = useChatMarks()[chatKey ?? ''] ?? {};
@@ -451,7 +452,8 @@ function Header({ title, host, elapsed, lastActive, loading, tokens, cost, estim
       {/* Kept mounted while loading or renaming so palette export commands always have a listener. */}
       <ExportMenu data={exportData} hidden={editing || loading} />
       {!editing && extra}
-      {onOpenTree && <IconButton icon={Network} label="Open Canopy panel" onClick={onOpenTree} />}
+      {onToggleCanopy && <Button variant="ghost" icon={Network} className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
+        title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy}>Canopy</Button>}
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[var(--text-meta)] tabular-nums text-text-2" aria-label="Chat totals">
       <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full" style={{ background: hostColor(host) }} />{host}</span>
@@ -472,8 +474,8 @@ function LoadAll({ load }: { load: () => Promise<void> }) {
   return null;
 }
 
-function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: {
-  session: Session | null; info: LiveSessionInfo | null; liveId: string | null; live: boolean; onOpenTree?: () => void; active: boolean; refresh: () => void;
+function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggleCanopy, active, refresh }: {
+  session: Session | null; info: LiveSessionInfo | null; liveId: string | null; live: boolean; onOpenTree?: () => void; canopyOpen?: boolean; onToggleCanopy?: () => void; active: boolean; refresh: () => void;
 }) {
   const titles = useTitles();
   const handle = useSession(liveId);
@@ -621,7 +623,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} host={info?.host ?? session?.host ?? localHost()} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} onOpenTree={onOpenTree} onUpdated={refresh}
+    <Header title={title} host={info?.host ?? session?.host ?? localHost()} elapsed={elapsed} lastActive={lastActive} loading={loading} tokens={tokens} cost={cost} estimated={estimated} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
       onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}
@@ -635,7 +637,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
       <LeafDrift busy={!!busy} active={active} turnKey={lastTurn?.key ?? session?.trail.filter(t => t.kind === 'ask' && !t.agent_id).at(-1)?.ts} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
       <div className="mx-auto max-w-[68ch] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
-        {loading && <p role="status" className="py-8 text-[13px] text-text-2">{history.error && !liveId ? 'History could not load. Retrying…' : 'Loading history…'}</p>}
+        {loading && (history.error && !liveId ? <p role="status" className="py-8 text-[13px] text-text-2">History could not load. Retrying…</p>
+          : <div role="status" className="flex flex-col gap-2.5 py-6"><span className="sr-only">Loading history…</span>
+            <span aria-hidden className="aw-sk aw-boot-bubble" /><span aria-hidden className="aw-sk" style={{ width: '92%' }} /><span aria-hidden className="aw-sk" style={{ width: '84%' }} /><span aria-hidden className="aw-sk" style={{ width: '60%' }} /></div>)}
         {!loading && !rows.length && <p className="py-8 text-[13px] text-text-2">No messages yet.</p>}
         {!loading && (firstVisible > 0 || handle.hasEarlier) && <Button disabled={handle.loadingEarlier} className="my-4" onClick={() => {
           const el = scroller.current;
@@ -664,8 +668,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
   </section>;
 }
 
-export function Chat({ session, state, live, onOpenTree, sessionKey, active = true }: {
-  session: Session | null; state: State; live: boolean; onOpenTree?: () => void; onSplit?: () => void; sessionKey?: string; active?: boolean;
+export function Chat({ session, state, live, onOpenTree, canopyOpen, onToggleCanopy, sessionKey, active = true }: {
+  session: Session | null; state: State; live: boolean; onOpenTree?: () => void; canopyOpen?: boolean; onToggleCanopy?: () => void; onSplit?: () => void; sessionKey?: string; active?: boolean;
 }) {
   const { sessions, refresh } = useLiveSessions();
   const selected = session ? state.sessions[session.key] ?? session : null;
@@ -674,5 +678,5 @@ export function Chat({ session, state, live, onOpenTree, sessionKey, active = tr
   const info = sessions.find((s) => s.id === liveId) ?? null;
   const current = selected ?? (info?.claudeSessionId ? Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId) ?? null : null);
   if (!liveId && !current) return <div className="flex h-full items-center justify-center text-sm text-text-2">Choose a chat from the sidebar.</div>;
-  return <ChatPane key={liveId ?? current?.key} session={current} info={info} liveId={liveId} live={live} onOpenTree={onOpenTree} active={active} refresh={refresh} />;
+  return <ChatPane key={liveId ?? current?.key} session={current} info={info} liveId={liveId} live={live} onOpenTree={onOpenTree} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} active={active} refresh={refresh} />;
 }

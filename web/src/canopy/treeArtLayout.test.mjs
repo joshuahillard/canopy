@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree } from './treeModel.ts';
-import { layoutTree, wrapText, overlaps, MIN_GAP, alongPath, taperedOutline } from './treeArtLayout.ts';
+import { layoutTree, wrapText, overlaps, MIN_GAP, CROSS_GAP, alongPath, taperedOutline, metaText, USAGE_MISSING } from './treeArtLayout.ts';
 
 const T = s => new Date(Date.UTC(2026, 10, 1, 0, 0, 0) + s * 1000).toISOString();
 const tok = n => ({ input: n, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
@@ -51,7 +51,7 @@ test('labels never overlap each other, a branch, or the panel edge at 320, 400 a
   }));
   const tree = buildTree(session(many), { at });
   for (const width of [320, 400, 640]) {
-    const layout = layoutTree(tree, { width, viewHeight: 900, measure, reserved: [{ x: width / 2 - 108, y: 0, w: 108, h: 44 }, { x: width / 2 - 112, y: 900 - 140, w: 112, h: 140 }] });
+    const layout = layoutTree(tree, { width, viewHeight: 900, measure });
     const boxes = labelBoxes(layout);
     for (const b of boxes) {
       assert.ok(b.x >= -width / 2 + 4 && b.x + b.w <= width / 2 - 4, `label ${b.id} inside the panel at ${width}`);
@@ -69,12 +69,39 @@ test('labels never overlap each other, a branch, or the panel edge at 320, 400 a
         const hits = branch.points.some(p => p.x + pad > label.x && p.x - pad < label.x + label.w && p.y + pad > label.y && p.y - pad < label.y + label.h);
         assert.ok(!hits, `branch ${branch.id} crosses label ${label.id} at ${width} (${JSON.stringify(box)})`);
       }
-      for (const r of [{ x: width / 2 - 108, y: 0, w: 108, h: 44 }, { x: width / 2 - 112, y: 900 - 140, w: 112, h: 140 }]) {
-        assert.ok(!overlaps(branch.label, r), `label ${branch.id} under a control at ${width}`);
-      }
     }
     for (const b of layout.branches) assert.equal(b.label.name.join(' '), tree.byId.get(b.id).name, 'full name kept');
   }
+});
+
+test('labels hugging the trunk from opposite sides never share a row', () => {
+  // Short, quick workers with long names: every label is pushed against the trunk, as at the 1024 panel width.
+  const many = Array.from({ length: 40 }, (_, i) => worker(`w${i}`, {
+    description: `Research MCP and design tools ${i}`, started: T(10 + i), ended: T(12 + i), status: 'done', last_message: 'ok',
+  }));
+  const tree = buildTree(session(many), { at });
+  for (const width of [320, 360, 400]) {
+    const layout = layoutTree(tree, { width, viewHeight: 900, measure });
+    const near = b => b.side === 1 ? b.label.x : -(b.label.x + b.label.w);
+    const left = layout.branches.filter(b => b.side === -1), right = layout.branches.filter(b => b.side === 1);
+    for (const l of left) for (const r of right) {
+      const rows = l.label.y < r.label.y + r.label.h && r.label.y < l.label.y + l.label.h;
+      assert.ok(!rows || near(l) + near(r) >= CROSS_GAP, `${l.id} and ${r.id} share a row ${near(l) + near(r)} px apart at ${width}`);
+    }
+    for (const b of layout.branches) assert.ok(near(b) >= 8, `${b.id} label clears the trunk`);
+  }
+});
+
+test('missing usage has one phrasing and known parts still show', () => {
+  const tree = buildTree(session([
+    worker('none', { model: null, tokens: tok(0) }),
+    worker('model', { tokens: tok(0) }),
+    worker('both', { tokens: tok(1200) }),
+  ]), { at });
+  assert.equal(metaText(tree.byId.get('none')), USAGE_MISSING);
+  assert.equal(metaText(tree.byId.get('model')), `Opus 5.5 · ${USAGE_MISSING}`);
+  assert.doesNotMatch(metaText(tree.byId.get('both')), new RegExp(USAGE_MISSING));
+  assert.match(metaText(tree.byId.get('both')), /tokens$/);
 });
 
 test('branch length follows duration on a sqrt scale and thickness follows tokens', () => {

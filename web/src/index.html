@@ -5,16 +5,33 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Canopy</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z' fill='%23215ed7'/%3E%3Cpath d='M21.5 7.5C15.5 7 12 10.5 12 16.5C18 17 21.5 13.5 21.5 7.5Z' fill='%23215ed7'/%3E%3Cpath d='M12 1.5C16.2 5.5 16.2 11.5 12 16.5C7.8 11.5 7.8 5.5 12 1.5Z' fill='%236d91e6'/%3E%3Crect x='10.4' y='14.5' width='3.2' height='8' rx='1.2' fill='%237cc096'/%3E%3C/svg%3E">
+<script>
+// Before first paint: the same theme, text size and density applyAppearance sets, and the shell columns useLayout will draw.
+(function () {
+  var d = document.documentElement, s = {}, l = {};
+  try { s = JSON.parse(localStorage.getItem('agentwatch.settings') || '{}') || {}; } catch (e) {}
+  try { l = JSON.parse(localStorage.getItem('canopy.layout') || '{}') || {}; } catch (e) {}
+  var t = s.theme === 'light' || s.theme === 'dark' ? s.theme : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  d.dataset.theme = t;
+  d.style.colorScheme = t;
+  if (s.textSize === 'small') d.style.zoom = '0.9';
+  else if (s.textSize === 'large') d.style.zoom = '1.125';
+  if (s.density === 'compact') d.classList.add('nk-compact');
+  if (s.motion === 'reduced') d.classList.add('nk-reduce-motion');
+  var w = innerWidth, q = new URLSearchParams(location.search);
+  var nav = l.navOpen === false ? 0 : w < 1280 && !l.navPinned ? 56 : l.nav || 216;
+  var list = w < 900 || l.listOpen === false ? 0 : l.list || 300;
+  d.style.setProperty('--aw-boot-cols', nav + 'px ' + list + 'px minmax(0, 1fr)');
+  if (q.get('chat') && q.get('view') !== 'settings') d.dataset.boot = 'chat';
+  var tabs = [];
+  try { tabs = JSON.parse(localStorage.getItem('canopy.tabs') || '[]') || []; } catch (e) {}
+  if (!q.get('chat') && !tabs.length && w >= 900) d.dataset.bootTabs = 'none';
+})();
+</script>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <a class="skip-link" href="#main" onclick="var m=document.getElementById('main');if(m){m.focus();}return true;">Skip to main content</a>
-<style>
-  .aw-boot { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #111113; color: #ededef; font-family: system-ui, sans-serif; }
-  .aw-boot__mark { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #215ed7, #6d91e6); opacity: 0.9; }
-  .aw-boot__name { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
-  .aw-boot__hint { font-size: 13px; color: #a0a0a8; }
-</style>
 <!--
 VISUAL SYSTEM (Canopy): a page of Library Nook (LibraryNookUI nook.css, Cupertino dark). Window #0b0b0c, page #111113, raised #18181b, hover #202024.
 One hairline rgba(255,255,255,0.08). Text #ededef, muted #a0a0a8, faint #6e6e76. Accent fill #215ed7, accent text #6d91e6.
@@ -23,12 +40,43 @@ Controls 24px on one center line, icon buttons 32px with 16px icons, radius 6px 
 Page header: banner with an 80px fade into the page, 24px bold title. Measure 700px for prose, spacing on the Obsidian size-4 scale (4, 8, 12, 16, 24, 32).
 Status hues keep their meaning, softened for the black: working blue, waiting amber, done green, stale red, idle and ended gray. Local machine violet, second machine teal.
 Tokens and the mapping table: src/ui/tokens.css. Primitives: src/ui (Button, IconButton, Segmented, Panel, GlassOverlay, PageHeader).
+Boot skeleton: src/ui/boot.css. main.tsx draws the same blocks while a page chunk or a linked chat loads.
 -->
 <div id="root">
-  <div class="aw-boot" aria-live="polite" role="status">
-    <div class="aw-boot__mark" aria-hidden="true"></div>
-    <div class="aw-boot__name">Canopy</div>
-    <div class="aw-boot__hint">Loading…</div>
+  <div class="aw-boot" role="status">
+    <div class="aw-boot-nav" aria-hidden="true">
+      <div class="aw-boot-head"><span class="aw-boot-mark"></span><span class="aw-sk aw-boot-label" style="width:56px"></span></div>
+      <span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span>
+      <span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span>
+    </div>
+    <div class="aw-boot-list" aria-hidden="true">
+      <div class="aw-boot-head"><span class="aw-sk aw-boot-label" style="width:72px"></span></div>
+      <span class="aw-sk aw-boot-search"></span>
+      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:85%"></span><span class="aw-sk" style="width:60%"></span></div>
+      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:75%"></span><span class="aw-sk" style="width:55%"></span></div>
+      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:90%"></span><span class="aw-sk" style="width:50%"></span></div>
+      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:70%"></span><span class="aw-sk" style="width:60%"></span></div>
+      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:80%"></span><span class="aw-sk" style="width:45%"></span></div>
+    </div>
+    <div class="aw-boot-center">
+      <div class="aw-boot-tabs" aria-hidden="true"><span class="aw-sk" style="width:120px"></span></div>
+      <div class="aw-boot-home" aria-hidden="true">
+        <span class="aw-sk aw-boot-title"></span><span class="aw-sk aw-boot-sub"></span>
+        <div class="aw-boot-tiles"><span></span><span></span><span></span><span></span></div>
+        <span class="aw-sk aw-boot-panel"></span>
+      </div>
+      <div class="aw-boot-chat" aria-hidden="true">
+        <div class="aw-boot-chat-head"><span class="aw-sk aw-boot-chat-title"></span><span class="aw-sk aw-boot-chat-meta"></span></div>
+        <div class="aw-boot-chat-log">
+          <span class="aw-sk aw-boot-bubble"></span>
+          <span class="aw-sk" style="width:92%"></span><span class="aw-sk" style="width:84%"></span><span class="aw-sk" style="width:60%"></span>
+          <span class="aw-sk aw-boot-bubble" style="width:40%"></span>
+          <span class="aw-sk" style="width:88%"></span><span class="aw-sk" style="width:72%"></span>
+        </div>
+        <span class="aw-sk aw-boot-composer"></span>
+      </div>
+      <span class="sr-only">Loading Canopy</span>
+    </div>
   </div>
 </div>
 <script type="module" src="app.js"></script>

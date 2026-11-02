@@ -13,6 +13,7 @@ import { createClaudeConfig } from "./claudeConfig.mjs";
 import { searchEvents } from "./search.mjs";
 import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
+import { createAgentUsage } from "./agentUsage.mjs";
 import { createVault } from "./vault.mjs"; // board lane
 import { configPathFor, createSetup, detect, detectHooks } from "./setup.mjs"; // slice 5
 
@@ -57,7 +58,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // slice 5: loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -99,8 +100,19 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
   const pack = (value) => ({ text: JSON.stringify(value), gzip: null });
   const stateBody = () => {
-    if (stateMemo?.state !== state) stateMemo = { state, body: pack(state), version: ++queryVersion };
+    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version) {
+      stateMemo = { state, usage: agentUsage.version, body: pack(agentUsage.apply(state)), version: ++queryVersion };
+    }
     return stateMemo;
+  };
+  // Subagent model and tokens come from their transcripts; a worker that gains a model is pushed to open streams.
+  let usageScan = null;
+  const scanAgentUsage = () => {
+    usageScan ??= agentUsage.refresh(state)
+      .then((filled) => { if (filled) for (const c of clients) send(c, "state", state); })
+      .catch(() => {})
+      .finally(() => { usageScan = null; });
+    return usageScan;
   };
   const cachedJson = (req, res, body, etag, headers = {}) => {
     const common = { "content-type": "application/json", "cache-control": "private, no-cache", vary: "Accept-Encoding", etag, ...headers };
@@ -449,8 +461,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const pingTimer = setInterval(() => {
     for (const c of clients) send(c, "ping", {});
   }, 15_000);
+  const usageTimer = setInterval(scanAgentUsage, 10_000);
+  scanAgentUsage();
   staleTimer.unref();
   pingTimer.unref();
+  usageTimer.unref();
 
   server.on("upgrade", (req, socket) => {
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
@@ -470,6 +485,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   server.on("close", () => {
     clearInterval(staleTimer);
     clearInterval(pingTimer);
+    clearInterval(usageTimer);
     sessions.shutdown();
   });
   server.sessions = sessions;
@@ -479,6 +495,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     for (const w of wsClients) w.close();
   };
   server.flush = () => writeChain;
+  server.scanAgentUsage = scanAgentUsage;
   return server;
 }
 

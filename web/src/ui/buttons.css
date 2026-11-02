@@ -14,8 +14,8 @@
 .nk-btn-default { background: var(--raised); border-color: var(--border); color: var(--text); }
 .nk-btn-default:hover:not(:disabled) { background: var(--hover); }
 
-.nk-btn-primary { background: var(--accent-fill); color: #fff; }
-.nk-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-fill), white 12%); }
+.nk-btn-primary { background: var(--accent-fill); color: var(--on-accent); }
+.nk-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-fill), var(--lift) 12%); }
 
 .nk-btn-ghost { background: transparent; color: var(--text-2); }
 .nk-btn-ghost:hover:not(:disabled) { background: var(--hover); color: var(--text); }
@@ -39,10 +39,10 @@
   flex-shrink: 0;
 }
 .nk-btn-danger {
-  background: color-mix(in srgb, var(--stale) 60%, #000);
+  background: var(--danger-fill);
   border-color: color-mix(in srgb, var(--stale) 60%, var(--border));
-  color: #fff;
+  color: var(--on-danger);
 }
-.nk-btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--stale) 70%, #000); }
+.nk-btn-danger:hover:not(:disabled) { background: var(--danger-fill-hover); }
 .nk-btn:focus-visible, .nk-icon-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 @media (prefers-reduced-motion: reduce) { .nk-btn, .nk-icon-btn { transition: none; } }

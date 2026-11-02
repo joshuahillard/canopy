@@ -14,22 +14,32 @@ import { VaultSection } from './vault/VaultSettings'; // board lane
 import { NotifySettings } from './qol/NotifySettings';
 
 export type TextSize = 'small' | 'default' | 'large';
+/** 'system' follows prefers-color-scheme. index.html reads the same key before first paint and sets html[data-theme]. */
+export type Theme = 'system' | 'light' | 'dark';
 export interface AppSettings {
   textSize: TextSize; sound: boolean; bindings: Overrides;
   sessions: { model: string; permissionMode: string; cwd: string };
-  accent?: string; density?: 'comfortable' | 'compact'; motion?: 'full' | 'reduced'; titleLines?: 1 | 2;
+  accent?: string; density?: 'comfortable' | 'compact'; motion?: 'full' | 'reduced'; titleLines?: 1 | 2; theme?: Theme;
 }
 
 export const SETTINGS_KEY = 'agentwatch.settings';
-export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true, bindings: {}, sessions: { model: 'claude-opus-5-5', permissionMode: 'acceptEdits', cwd: '' } };
+export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true, bindings: {}, sessions: { model: 'claude-opus-5-5', permissionMode: 'acceptEdits', cwd: '' }, theme: 'system' };
 
+/* fill carries white text at 4.5:1 or more; text is the accent as text on the black, textLight on the paper (4.5:1 on every surface, hover included). */
 const ACCENTS = [
-  { name: 'Blue', fill: '#215ed7', text: '#6d91e6' },
-  { name: 'Violet', fill: '#6b46c8', text: '#a58ae6' },
-  { name: 'Teal', fill: '#1d8a8a', text: '#5fc4c4' },
-  { name: 'Green', fill: '#2c8a55', text: '#74c795' },
-  { name: 'Amber', fill: '#b57a1a', text: '#e0b266' },
-  { name: 'Rose', fill: '#c0405a', text: '#e98aa0' },
+  { name: 'Blue', fill: '#215ed7', text: '#6d91e6', textLight: '#1f55c2' },
+  { name: 'Violet', fill: '#6b46c8', text: '#a58ae6', textLight: '#5f3fb8' },
+  { name: 'Teal', fill: '#167676', text: '#5fc4c4', textLight: '#126a6a' },
+  { name: 'Green', fill: '#24764a', text: '#74c795', textLight: '#1f6b42' },
+  { name: 'Amber', fill: '#9a6410', text: '#e0b266', textLight: '#7d5006' },
+  { name: 'Rose', fill: '#b83a53', text: '#e98aa0', textLight: '#ad2f49' },
+];
+/* Settings saved before the fills were darkened for white text keep their swatch. */
+const ACCENT_ALIASES: Record<string, string> = { '#1d8a8a': '#167676', '#2c8a55': '#24764a', '#b57a1a': '#9a6410', '#c0405a': '#b83a53' };
+const THEMES: { value: Theme; label: string }[] = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
 ];
 const SIZES: { value: TextSize; label: string }[] = [
   { value: 'small', label: 'Small' },
@@ -49,6 +59,7 @@ export function readSettings(): AppSettings {
       ...p,
       textSize: known(SIZES.map((s) => s.value), p.textSize, d.textSize) as TextSize,
       sound: typeof p.sound === 'boolean' ? p.sound : d.sound,
+      theme: known(THEMES.map((t) => t.value), p.theme, 'system') as Theme,
       bindings: { ...p.bindings },
       sessions: {
         ...d.sessions,
@@ -74,15 +85,34 @@ export function useSettings(): [AppSettings, (patch: Partial<AppSettings>) => vo
   return [s, update];
 }
 
+const lightMedia = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: light)') : null;
+let systemThemeListener: (() => void) | null = null;
+
+export function resolveTheme(theme: Theme | undefined): 'light' | 'dark' {
+  if (theme === 'light' || theme === 'dark') return theme;
+  return lightMedia?.matches ? 'light' : 'dark';
+}
+
 export function applyAppearance(s: AppSettings): void {
   const root = document.documentElement;
   root.style.zoom = String(SCALE[s.textSize]);
-  const a = ACCENTS.find((x) => x.fill === s.accent) ?? ACCENTS[0];
+  // One listener while the theme is 'system'; replaced on every apply so it always carries the latest settings.
+  if (systemThemeListener) { lightMedia?.removeEventListener('change', systemThemeListener); systemThemeListener = null; }
+  if ((s.theme ?? 'system') === 'system' && lightMedia) {
+    systemThemeListener = () => applyAppearance(s);
+    lightMedia.addEventListener('change', systemThemeListener);
+  }
+  const theme = resolveTheme(s.theme);
+  root.dataset.theme = theme;
+  root.style.colorScheme = theme;
+  const fill = ACCENT_ALIASES[s.accent ?? ''] ?? s.accent;
+  const a = ACCENTS.find((x) => x.fill === fill) ?? ACCENTS[0];
+  const text = theme === 'light' ? a.textLight : a.text;
   root.style.setProperty('--accent-fill', a.fill);
   root.style.setProperty('--color-accent', a.fill);
-  root.style.setProperty('--accent-text', a.text);
-  root.style.setProperty('--color-accent-text', a.text);
-  root.style.setProperty('--focus-ring', a.text);
+  root.style.setProperty('--accent-text', text);
+  root.style.setProperty('--color-accent-text', text);
+  root.style.setProperty('--focus-ring', text);
   root.classList.toggle('nk-compact', s.density === 'compact');
   root.classList.toggle('nk-reduce-motion', s.motion === 'reduced');
   root.classList.toggle('nk-title-1', s.titleLines === 1);
@@ -100,10 +130,11 @@ const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
 ];
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
-  const accent = settings.accent ?? ACCENTS[0].fill;
+  const accent = ACCENT_ALIASES[settings.accent ?? ''] ?? settings.accent ?? ACCENTS[0].fill;
   const set = (p: Partial<AppSettings>) => { onChange(p); applyAppearance({ ...settings, ...p }); };
   return (
     <>
+      <Row label="Theme" hint="System follows your OS."><Segmented value={settings.theme ?? 'system'} options={THEMES} onChange={(theme) => set({ theme })} /></Row>
       <Field label="Accent color">
         <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
           {ACCENTS.map((a) => (

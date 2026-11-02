@@ -172,3 +172,11 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - Seen but not fixed: a chat transcript row shows "Sent agent: toolu_01Tp..." (raw tool id) for an Agent call; Board on 8790 shows "No vault linked" because Josh's live config has no vault linked.
 - Lanes not merged this session (no new READY after f16a11a): board B5 5a5f80d (in progress), dash 01a0ef8..1fda0db (not READY yet), qol 8b5bb9a (merge only).
 - Next lead session: merge new READY lane commits, then slice 6b light theme (tokens.css plus every hard-coded dark rgba in the CSS files; a theme setting with system default), and from panel 2: minimap never over labels, one honest phrasing for missing tokens plus real subagent token counts where the transcript has them, stronger sheet scrim at 1024 and Settings sheet geometry, labeled Canopy opener at 1024 and 768, skeleton instead of the splash. Feature freeze is 04:15.
+
+### Lead session 4, 02:50: lane merges and slice 6b plan (light theme and panel 2 high list)
+- Merged READY board ebb10dd (via 6ec6b69, Keyboard.tsx conflict kept both shortcut rows), dash dff1237 (via 5383e6a), qol a5f70c3 (night-qol head f4b533f) as b9ad4c3. Checks: root 174 pass 0 fail, web 142 pass 0 fail (all web/src test files), tsc clean, build OK. Server restarted on 8790 (80 s to listen). Pushed.
+1. Theme (Fable 5.1): light token set in tokens.css, Theme setting System, Light, Dark in Appearance, every hard-coded dark color in the CSS files and dashboard styles on tokens, stronger scrim token, segment fills and input borders at 3:1, Settings sheet geometry.
+2. Tree (Opus): canopy/* and FlowPanel: minimap never over labels, no label collisions at 1024, one honest phrasing for missing tokens, tree readable in light.
+3. Shell (Opus): main.tsx, Chat.tsx, Home.tsx, index.html, new ui/boot.css: theme set before first paint, skeleton instead of the splash, labeled Canopy opener at 1024 and 768, raw toolu id in Agent rows, workingChats counts distinct chats.
+4. Usage (Opus): server only: real subagent token counts and models from subagent transcripts where they exist.
+5. Verify tests, tsc, build, restart, screenshots 1600, 1024, 768 light and dark; Grok and Codex review; fix; Sentiment panel 3 if time allows; commit, push, log.

@@ -40,9 +40,24 @@ const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
 const Board = lazy(() => import('./board/Board').then((m) => ({ default: m.Board }))); // board lane
 
+// Same blocks as the boot skeleton in index.html (styles in ui/boot.css), so a page swap does not move anything.
 const pageFallback = (
-  <div className="flex h-full min-h-[12rem] items-center justify-center text-[13px] text-text-3" role="status">
-    Loading…
+  <div className="aw-boot-home" role="status">
+    <span className="aw-sk aw-boot-title" /><span className="aw-sk aw-boot-sub" />
+    <div className="aw-boot-tiles" aria-hidden><span /><span /><span /><span /></div>
+    <span className="aw-sk aw-boot-panel" />
+    <span className="sr-only">Loading…</span>
+  </div>
+);
+const chatFallback = (
+  <div className="aw-boot-chat" role="status">
+    <div className="aw-boot-chat-head" aria-hidden><span className="aw-sk aw-boot-chat-title" /><span className="aw-sk aw-boot-chat-meta" /></div>
+    <div className="aw-boot-chat-log" aria-hidden>
+      <span className="aw-sk aw-boot-bubble" />
+      <span className="aw-sk" style={{ width: '92%' }} /><span className="aw-sk" style={{ width: '84%' }} /><span className="aw-sk" style={{ width: '60%' }} />
+    </div>
+    <span className="aw-sk aw-boot-composer" aria-hidden />
+    <span className="sr-only">Loading chat…</span>
   </div>
 );
 
@@ -155,12 +170,15 @@ function App() {
   const initialRoute = parseRoute();
   const chatParam = new URLSearchParams(location.search).get('chat');
   const [active, setActive] = useState(chatParam ? 'home' : initialRoute.active);
-  const [tabKeys, setTabKeys] = useState(readTabs);
+  // A linked chat gets its tab now, so the tab bar does not appear later and push the page down.
+  const [tabKeys, setTabKeys] = useState(() => { const tabs = readTabs(); return chatParam && !tabs.includes(chatParam) ? [...tabs, chatParam] : tabs; });
   const [listFilter, setListFilter] = useState(initialRoute.listFilter);
   const [settingsOpen, setSettingsOpen] = useState(initialRoute.settingsOpen);
   const [settingsSection, setSettingsSection] = useState(initialRoute.settingsSection);
   const [chatNotFound, setChatNotFound] = useState<string | null>(null);
   const [linkSettled, setLinkSettled] = useState(false);
+  // A ?chat= link draws the chat skeleton, not Home, until the chat resolves or the user navigates.
+  const [linkChat, setLinkChat] = useState(chatParam);
   useEffect(() => { const t = setTimeout(() => setLinkSettled(true), 3000); return () => clearTimeout(t); }, []);
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -189,6 +207,7 @@ function App() {
   }, []);
   useEffect(() => {
     const h = () => {
+      setLinkChat(null);
       applyingHistory.current = true;
       const route = parseRoute();
       routeRef.current = route;
@@ -223,6 +242,7 @@ function App() {
     const chat = new URLSearchParams(location.search).get('chat');
     if (!chat) return;
     if (chatKnown(chat, state, lives)) {
+      setLinkChat(null);
       setChatNotFound(null);
       setActive(chat);
       setTabKeys((tabs) => (tabs.includes(chat) ? tabs : [...tabs, chat]));
@@ -231,6 +251,7 @@ function App() {
       return;
     }
     if (!linkSettled || Object.keys(state.sessions).length === 0) return;
+    setLinkChat(null);
     setActive('home');
     setTabKeys((tabs) => tabs.filter((k) => k !== chat));
     setChatNotFound(chat);
@@ -253,6 +274,7 @@ function App() {
   useEffect(() => { localStorage.setItem(TABS_KEY, JSON.stringify(tabKeys)); }, [tabKeys]);
 
   const pushRoute = useCallback((patch: Partial<Route>) => {
+    setLinkChat(null);
     if (applyingHistory.current) return;
     if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeHealth(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
@@ -409,7 +431,7 @@ function App() {
     ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
     : undefined;
   const session = home ? null : state.sessions[hookKey ?? active] ?? null;
-  const showPanel = !home && panelOpen;
+  const showPanel = (!home || !!linkChat) && panelOpen;
   const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen);
   const { navW, listW, panelOverlay } = geom;
   const panelGrid = panelOverlay || !showPanel ? '0px' : `${geom.panelW}px`;
@@ -523,7 +545,7 @@ function App() {
             </Suspense>
           ) : healthOpen ? (
             <HealthPage />
-          ) : home ? (
+          ) : home && linkChat ? chatFallback : home ? (
             <>
               {chatNotFound && (
                 <p className="border-b border-border bg-[var(--raised)] px-4 py-2 text-center text-[13px] text-text-2" role="status">
@@ -537,11 +559,11 @@ function App() {
             </>
           ) : (
             <Chat session={session} sessionKey={active} state={state} live={live} active
-              onOpenTree={panelOpen ? undefined : () => setPanelOpen(true)} />
+              onOpenTree={panelOpen ? undefined : () => setPanelOpen(true)} canopyOpen={showPanel} onToggleCanopy={togglePanel} />
           )}
         </main>
       </div>
-      <motion.div className="aw-panel" initial={false} inert={!showPanel}
+      <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}
         animate={{ width: showPanel ? geom.panelW : 0 }}
         transition={reduce || dragging ? { duration: 0 } : leafSpring}>
         <div className="aw-panel-inner">
