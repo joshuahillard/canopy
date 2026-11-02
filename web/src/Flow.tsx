@@ -6,6 +6,7 @@ import type { Session } from './shared';
 import { layoutSession, readableViewport, MIN_ZOOM, type LayoutNode, type Worker } from './flowLayout';
 import { costOf } from './prices';
 import { leafIn, leafStagger, breathe, edgeDraw } from './ui/motion';
+import { modelInfo } from './models';
 
 type WorkerNode = Node<{ worker: Worker; name: string; now: number; order: number }, 'worker'>;
 type SummaryNode = Node<{ summary: NonNullable<LayoutNode['summary']>; toggle: () => void }, 'summary'>;
@@ -20,6 +21,16 @@ export function elapsed(worker: Worker, now: number) {
 function shortModel(model: string | null) {
   return model ? model.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/(\d)-(\d)/, '$1.$2').replace(/-/g, ' ').replace(/\b(opus|sonnet|haiku|gpt|astra)\b/gi, s => s === 'gpt' ? 'GPT' : s[0].toUpperCase() + s.slice(1)) : 'Model unknown';
 }
+const WRAPPERS: Record<string, string> = { codex: 'Codex', cursor: 'Cursor', grok: 'Grok Build' };
+/** The codex, cursor and grok subagents are Haiku wrappers that launch a CLI; show the CLI's model instead. */
+export function runsOn(worker: Worker): { label: string; title: string } {
+  const type = 'agent_type' in worker ? worker.agent_type : null;
+  const cli = type ? WRAPPERS[type] : undefined;
+  if (!cli) return { label: shortModel(worker.model), title: worker.model ?? '' };
+  const id = ('prompt' in worker ? worker.prompt : null)?.match(/^Model:\s*([\w.\-\[\]]+)/m)?.[1];
+  const model = id ? modelInfo(id)?.label ?? id : cli;
+  return { label: model, title: `${cli} CLI${id ? ` on ${id}` : ''}, launched by a ${shortModel(worker.model)} wrapper` };
+}
 function WorkerCard({ data }: NodeProps<WorkerNode>) {
   const reduced = useReducedMotion();
   const { worker, name, now, order } = data;
@@ -31,7 +42,7 @@ function WorkerCard({ data }: NodeProps<WorkerNode>) {
     <motion.div className={`canopy-card${done ? ' canopy-complete' : ''}`} variants={reduced ? undefined : leafIn} animate={done ? { opacity: 0.62, y: 0, rotate: 0, scale: 1 } : undefined} style={reduced ? { opacity: done ? 0.62 : 1 } : undefined} transition={reduced ? { duration: 0 } : { duration: 0.9 }}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
       <div className="canopy-name" title={name}>{name}</div>
-      <div className="canopy-meta"><span title={worker.model || undefined}>{shortModel(worker.model)}</span><span>{formatTokens(tokenCount(worker))}</span></div>
+      <div className="canopy-meta"><span title={runsOn(worker).title || undefined}>{runsOn(worker).label}</span><span>{formatTokens(tokenCount(worker))}</span></div>
       <div className="canopy-track" title={worker.status}>
         <motion.div style={{ height: '100%', width: working ? '68%' : '100%', background: color, boxShadow: working ? '0 0 8px var(--working-glow)' : undefined }} animate={working && !reduced ? breathe.animate : { opacity: 1 }} transition={working && !reduced ? breathe.transition : { duration: 0 }} />
       </div>
@@ -110,7 +121,7 @@ function Tree({ session }: { session: Session }) {
         return next;
       });
     } } };
-    return { ...base, type: 'worker', className: highlighted === n.id ? 'canopy-highlighted' : '', data: { worker: n.worker, name: n.name, now, order }, ariaLabel: `${n.name}, ${shortModel(n.worker.model)}, ${formatTokens(tokenCount(n.worker))} tokens, ${n.worker.status}`, focusable: true };
+    return { ...base, type: 'worker', className: highlighted === n.id ? 'canopy-highlighted' : '', data: { worker: n.worker, name: n.name, now, order }, ariaLabel: `${n.name}, ${runsOn(n.worker).label}, ${formatTokens(tokenCount(n.worker))} tokens, ${n.worker.status}`, focusable: true };
   });
   const edges: ReasonEdge[] = layout.edges.map(e => ({ id: e.id, source: e.from, target: e.to, type: 'reason', data: { reason: e.reason, done: e.to.endsWith(':done') || session.subagents[e.to]?.status === 'done', railX: e.railX } }));
   return <div ref={container} style={{ height: '100%' }}>
