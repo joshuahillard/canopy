@@ -37,7 +37,7 @@ export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'session.nextTurn', label: 'Next message of yours', group: 'Session', keys: 'Alt+ArrowDown', scope: 'section[aria-label="Chat"]', notInText: true },
   // board lane
   { id: 'board.addCard', label: 'Add a card on the board', group: 'Navigate', keys: 'C', scope: '.bd-page', notInText: true },
-  { id: 'board.undo', label: 'Undo the last board archive', group: 'Navigate', keys: 'Mod+Z', scope: '.bd-page', notInText: true },
+  { id: 'board.undo', label: 'Undo the last board archive or delete', group: 'Navigate', keys: 'Mod+Z', scope: '.bd-page', notInText: true },
 ];
 
 export function resolveBindings(o: Overrides): Record<ActionId, string> {

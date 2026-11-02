@@ -203,6 +203,11 @@ test('arrow keys move focus between cards and lists, and C adds a card to the fo
   await page.keyboard.press('c');
   const input = page.getByRole('region', { name: /^Done/ }).getByLabel('New card text');
   await expect(input).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(input).toHaveCount(0);
+  await expect(done.first()).toBeFocused();
+  await page.keyboard.press('c');
+  await expect(input).toBeFocused();
   await expect(input).toHaveValue('');
   await input.fill('Added with C');
   await page.keyboard.press('Enter');
@@ -220,6 +225,17 @@ test('the undo toast stays while focused and Ctrl+Z undoes the archive', async (
   await expect(undo).toBeVisible();
   await page.keyboard.press('Control+z');
   await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText()) && !/## Archive[\s\S]*Second card/.test(fileText())).toBe(true);
+});
+
+test('Delete on a focused card removes it and Ctrl+Z brings it back', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Second card' });
+  await card.focus();
+  await page.keyboard.press('Delete');
+  await expect.poll(() => fileText().includes('Second card')).toBe(false);
+  await expect(page.getByRole('status').filter({ hasText: 'Deleted 1 card.' })).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => /## Backlog[\s\S]*- \[ \] .*Second card[\s\S]*## Done/.test(fileText())).toBe(true);
 });
 
 test('a card made of one note link shows and renames through the link label', async ({ page }) => {

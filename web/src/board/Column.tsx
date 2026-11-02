@@ -67,12 +67,18 @@ export function Column(p: ColumnProps) {
   const busy = renaming || confirming || adding || picking;
   useEffect(() => { p.onBusy(busy); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => p.onBusy(false), []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (p.addSignal) { setPicking(false); setAdding(true); addEl.current?.focus(); } }, [p.addSignal]);
-  useEffect(() => { if (adding) { cancelled.current = false; addEl.current?.focus(); } }, [adding]);
+  useEffect(() => { if (p.addSignal && !confirming && !renaming) { setPicking(false); setAdding(true); addEl.current?.focus(); } }, [p.addSignal]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Where focus was when the add field opened, so Escape can hand it back. */
+  const returnTo = useRef<HTMLElement | null>(null);
+  useEffect(() => { if (adding) { returnTo.current = document.activeElement as HTMLElement | null; cancelled.current = false; addEl.current?.focus(); } }, [adding]);
   useEffect(() => { if (renaming) { cancelled.current = false; nameEl.current?.focus(); nameEl.current?.select(); } }, [renaming]);
 
   useEscape(nameEl, renaming, () => { cancelled.current = true; setRenaming(false); });
-  useEscape(addEl, adding, () => { cancelled.current = true; setDraft(''); setAdding(false); });
+  useEscape(addEl, adding, () => {
+    cancelled.current = true; setDraft(''); setAdding(false);
+    const back = returnTo.current;
+    window.setTimeout(() => (back?.isConnected ? back : colEl.current?.querySelector<HTMLElement>('.bd-col-add'))?.focus());
+  });
 
   const shown = list.cards.filter((c) => visible.has(c.id));
   const hidden = list.cards.length - shown.length;

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { Archive, ChevronLeft, ChevronRight, ExternalLink, KanbanSquare, Plus, Search, X } from 'lucide-react';
 import type { State } from '../shared';
 import { Button } from '../ui/buttons';
 import { Menu, type MenuEntry } from '../ui/Menu';
 import { PageHeader } from '../ui/PageHeader';
 import { useReducedMotionLive } from '../ui/motion';
-import { formatKeys } from '../shortcuts';
+import { readSettings } from '../Settings';
+import { formatKeys, resolveBindings } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { obsidianUrl, useVault } from '../vault/store';
 import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
@@ -71,9 +73,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [file, setFile] = useState<BoardFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // Undo for the last archive, offered only while the open board is the very object the archive produced.
+  // Undo for the last archive or delete, offered only while the open board is the very object that change produced.
   // Any later edit, Obsidian reload, conflict merge or board switch replaces that object and retires the undo.
-  const [undo, setUndo] = useState<{ text: string; path: string | null; before: BoardJson; after: BoardJson } | null>(null);
+  const [undo, setUndo] = useState<{ text: string; keys: string; path: string | null; before: BoardJson; after: BoardJson } | null>(null);
   const toastEl = useRef<HTMLDivElement>(null);
   // The toast stays while the pointer or focus is on it, so a keyboard user can reach Undo.
   useEffect(() => {
@@ -280,24 +282,33 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     else updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
   };
   const toggleCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, checked: !c.checked } : c)) }));
-  const deleteCard = (listId: string, cardId: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) }));
+  /** Commits a change the toast and the board.undo key can take back. */
+  const undoable = (toast: string, said: string, before: BoardJson, next: BoardJson) => {
+    commit(next);
+    const keys = resolveBindings(readSettings().bindings)['board.undo'];
+    setAnnounce(keys ? `${said} ${formatKeys(keys)} undoes it.` : said);
+    setUndo({ text: toast, keys, path, before, after: next });
+  };
+  const deleteCard = (listId: string, cardId: string) => {
+    if (!board) return;
+    const title = board.lists.find((l) => l.id === listId)?.cards.find((c) => c.id === cardId)?.text.split('\n')[0] ?? 'card';
+    undoable('Deleted 1 card.', `Deleted ${title}.`, board, { ...board, lists: board.lists.map((l) => (l.id === listId ? { ...l, cards: l.cards.filter((c) => c.id !== cardId) } : l)) });
+  };
   const setCardText = (listId: string, cardId: string, text: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
   const archive = (ids: string[], what: string) => {
     if (!board || !ids.length) return;
-    const next = archiveCards(board, ids);
-    commit(next);
-    setAnnounce(`Archived ${what}. ${formatKeys('Mod+Z')} undoes it.`);
-    setUndo({ text: `Archived ${ids.length === 1 ? '1 card' : `${ids.length} cards`}.`, path, before: board, after: next });
+    undoable(`Archived ${ids.length === 1 ? '1 card' : `${ids.length} cards`}.`, `Archived ${what}.`, board, archiveCards(board, ids));
   };
-  const undoArchive = () => {
+  const undoLast = () => {
     if (!undo || undo.path !== path || undo.after !== board) return;
-    commit(undo.before); setUndo(null); setAnnounce('Archive undone.');
+    commit(undo.before); setUndo(null); setAnnounce('Undone.');
   };
-  // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive.
+  // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive or delete.
+  // An open menu keeps its own keys.
   const onCommand = useRef<(id: string) => void>(() => {});
   onCommand.current = (id) => {
-    if (!board || grab) return;
-    if (id === 'board.undo') undoArchive();
+    if (!board || grab || document.querySelector('[role="menu"],[role="listbox"]')) return;
+    if (id === 'board.undo') undoLast();
     if (id === 'board.addCard' && board.lists.length) {
       const at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-list-id]')?.dataset.listId;
       const listId = board.lists.some((l) => l.id === at) ? at! : board.lists[0].id;
@@ -340,7 +351,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       return;
     }
     if (e.key === 'Enter' && !grab) { e.preventDefault(); setDetailId(cardId); return; }
-    if ((e.key === 'Delete' || e.key === 'Backspace') && !grab) { e.preventDefault(); deleteCard(listId, cardId); setAnnounce(`Deleted ${title}.`); return; }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && !grab) { e.preventDefault(); deleteCard(listId, cardId); return; }
     if (!grab && NAV_KEYS.includes(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
       const to = focusTarget(board.lists.map((l) => l.cards.filter((c) => visible.has(c.id)).map((c) => c.id)), cardId, e.key);
@@ -518,7 +529,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
           onText={(t) => setCardText(detail.listId, detail.card.id, t)} onToggle={() => toggleCard(detail.listId, detail.card.id)}
           onMove={(to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, detail.card.id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
           onArchive={() => { setDetailId(null); archive([detail.card.id], detail.card.text.split('\n')[0]); }}
-          onDelete={() => { setDetailId(null); deleteCard(detail.listId, detail.card.id); setAnnounce('Deleted card.'); }}
+          onDelete={() => { setDetailId(null); deleteCard(detail.listId, detail.card.id); }}
           onOpenChat={onOpenChat} onClose={() => setDetailId(null)} />
       )}
       {archiveOpen && (
@@ -541,9 +552,11 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       )}
       {content}
       <div className="sr-only" aria-live="polite" aria-atomic="true">{announce}</div>
-      {notice ? <div className="bd-notice glass" role="status">{notice}</div>
+      {/* On body, so a dialog that makes #root inert never leaves a dead Undo button. */}
+      {createPortal(notice ? <div className="bd-notice glass" role="status">{notice}</div>
         : undo && undo.path === path && undo.after === board && <div ref={toastEl} className="bd-notice glass" role="status">{undo.text}
-          <button type="button" className="bd-notice-btn" aria-keyshortcuts="Control+Z Meta+Z" onClick={undoArchive}>Undo<kbd className="bd-notice-key" aria-hidden>{formatKeys('Mod+Z')}</kbd></button></div>}
+          <button type="button" className="bd-notice-btn" aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
+          {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>, document.body)}
     </div>
   );
 }
