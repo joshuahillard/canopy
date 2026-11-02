@@ -15,6 +15,7 @@
 @import "./src/components/home.css";
 @import "./src/ui/boot.css";
 @import "./src/sidebar.css";
+@import "./src/projects/projects.css";
 @import "./src/canopy/timeline.css";
 @import "@xterm/xterm/css/xterm.css";
 @import "./src/terminal/terminal.css";

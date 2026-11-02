@@ -1,0 +1,148 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import http from "node:http";
+import { createProjects, importMonocode, sniffImage } from "./projects.mjs";
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
+const machines = [{ name: "MAIN-PC", label: "main", local: true }, { name: "STREAM-PC", label: "stream", local: false, ssh: "josh@stream-pc" }];
+
+async function rig(opts = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "projects-test-"));
+  const launched = [];
+  const api = createProjects({ file: path.join(dir, "projects.json"), setup: { get: () => ({ machines }) }, launch: (k, f) => launched.push([k, f]), ...opts });
+  const server = http.createServer(async (req, res) => { if (!(await api.route(req, res, new URL(req.url, "http://x")))) { res.writeHead(404); res.end(); } });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const call = (p, init = {}) => fetch(base + p, init);
+  return { dir, api, call, launched, close: () => { server.closeAllConnections(); server.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
+}
+const put = (r, body, headers) => r.call("/api/projects", { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+
+test("seeds one project per machine with friendly names", async () => {
+  const r = await rig();
+  const v = await (await r.call("/api/projects")).json();
+  assert.deepEqual(v.projects.map((p) => p.name), ["Main-PC", "Stream-PC"]);
+  assert.equal(v.projects[0].isLocal, true);
+  assert.equal(v.projects[1].folder, "C:\\Users\\josh\\Documents");
+  r.close();
+});
+
+test("rename, color, pin, archive persist", async () => {
+  const r = await rig();
+  const res = await put(r, { id: "STREAM-PC", name: "Stage", color: "#12ab34", pinned: true, archived: true });
+  assert.equal(res.status, 200);
+  const again = createProjects({ file: path.join(r.dir, "projects.json"), setup: { get: () => ({ machines }) } }).view();
+  const p = again.projects.find((x) => x.id === "STREAM-PC");
+  assert.deepEqual([p.name, p.color, p.pinned, p.archived], ["Stage", "#12ab34", true, true]);
+  r.close();
+});
+
+test("cross-site PUT, upload and launch get 403", async () => {
+  const r = await rig();
+  const server = http.createServer(async (req, res) => {
+    req.headers.origin = "http://evil.example";
+    await r.api.route(req, res, new URL(req.url, "http://x"));
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const send = (p, init) => fetch(base + p, init);
+  assert.equal((await send("/api/projects", { method: "PUT", body: JSON.stringify({ id: "MAIN-PC", name: "x" }) })).status, 403);
+  assert.equal((await send("/api/projects/MAIN-PC/logo", { method: "PUT", body: PNG })).status, 403);
+  assert.equal((await send("/api/projects/MAIN-PC/reveal", { method: "POST" })).status, 403);
+  server.closeAllConnections(); server.close();
+  r.close();
+});
+
+test("logo: png accepted and served with a fixed type; svg, renamed text and oversize rejected", async () => {
+  const r = await rig();
+  assert.equal((await r.call("/api/projects/MAIN-PC/logo", { method: "PUT", headers: { "content-type": "image/svg+xml" }, body: "<svg xmlns='http://www.w3.org/2000/svg'/>" })).status, 415);
+  assert.equal((await r.call("/api/projects/MAIN-PC/logo", { method: "PUT", headers: { "content-type": "image/png" }, body: "just text.png" })).status, 415);
+  assert.equal((await r.call("/api/projects/MAIN-PC/logo", { method: "PUT", body: Buffer.concat([PNG, Buffer.alloc(2 * 1024 * 1024)]) })).status, 413);
+  const ok = await r.call("/api/projects/MAIN-PC/logo", { method: "PUT", headers: { "content-type": "text/html" }, body: PNG });
+  assert.equal(ok.status, 200);
+  const got = await r.call("/api/projects/MAIN-PC/logo");
+  assert.equal(got.headers.get("content-type"), "image/png");
+  assert.equal(got.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(fs.readdirSync(path.join(r.dir, "project-logos")), ["MAIN-PC.png"]);
+  r.close();
+});
+
+test("logo path traversal in the id is ignored", async () => {
+  const r = await rig();
+  const res = await r.call("/api/projects/" + encodeURIComponent("..\\..\\evil") + "/logo", { method: "PUT", body: PNG });
+  assert.equal(res.status, 404);
+  assert.equal(fs.existsSync(path.join(r.dir, "project-logos")), false);
+  r.close();
+});
+
+test("folder: missing local folder rejected, existing accepted", async () => {
+  const r = await rig();
+  assert.equal((await put(r, { id: "MAIN-PC", folder: path.join(r.dir, "nope") })).status, 400);
+  assert.equal((await put(r, { id: "MAIN-PC", folder: r.dir })).status, 200);
+  assert.equal((await put(r, { id: "MAIN-PC", folder: "relative/path" })).status, 400);
+  r.close();
+});
+
+test("folder: remote path is type-checked, shell characters rejected", async () => {
+  const r = await rig();
+  assert.equal((await put(r, { id: "STREAM-PC", folder: "C:\\Users\\Josh\\Documents\\Library Nook" })).status, 200);
+  assert.equal((await put(r, { id: "STREAM-PC", folder: 'C:\\x"; calc; "' })).status, 400);
+  for (const bad of ["C:\\a`b", "C:\\a$b", "C:\\a&b", "C:\\a|b", "C:\\a<b", "C:\\a%b", "C:\\a(b)", "C:\\a\nb", "C:\\a'b", "C:\\a^b", "C:\\a!b"]) {
+    assert.equal((await put(r, { id: "STREAM-PC", folder: bad })).status, 400, bad);
+  }
+  assert.equal((await put(r, { id: "STREAM-PC", folder: "C:\\" + "a".repeat(260) })).status, 400);
+  assert.equal((await put(r, { id: "STREAM-PC", folder: 5 })).status, 400);
+  r.close();
+});
+
+test("PUT type-checks every field", async () => {
+  const r = await rig();
+  for (const body of [{ id: "MAIN-PC", name: 5 }, { id: "MAIN-PC", name: "" }, { id: "MAIN-PC", color: "chartreuse" }, { id: "MAIN-PC", pinned: "yes" }, { id: "MAIN-PC", host: "X" }, { id: "MAIN-PC", logo: "a.png" }, { name: "x" }]) {
+    assert.equal((await put(r, body)).status, 400, JSON.stringify(body));
+  }
+  assert.equal((await put(r, { id: "NOPE", name: "x" })).status, 404);
+  r.close();
+});
+
+test("delete hides the entry and leaves the folder alone; launch only for this PC", async () => {
+  const r = await rig();
+  const marker = path.join(r.dir, "keep.txt");
+  fs.writeFileSync(marker, "x");
+  await put(r, { id: "MAIN-PC", folder: r.dir });
+  assert.equal((await r.call("/api/projects/MAIN-PC/reveal", { method: "POST" })).status, 200);
+  assert.deepEqual(r.launched, [["reveal", r.dir]]);
+  assert.equal((await r.call("/api/projects/STREAM-PC/reveal", { method: "POST" })).status, 409);
+  await put(r, { id: "MAIN-PC", deleted: true });
+  const v = await (await r.call("/api/projects")).json();
+  assert.deepEqual(v.projects.map((p) => p.id), ["STREAM-PC"]);
+  assert.equal(fs.existsSync(marker), true);
+  r.close();
+});
+
+test("sniffImage knows png, jpeg, webp only", () => {
+  assert.equal(sniffImage(PNG), "png");
+  assert.equal(sniffImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), "jpg");
+  assert.equal(sniffImage(Buffer.from("RIFF\0\0\0\0WEBPVP8 ")), "webp");
+  assert.equal(sniffImage(Buffer.from("<svg")), null);
+});
+
+test("MonoCode import reads names, ssh and last folders, never the token, and removes its copy", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "projects-mono-"));
+  const store = path.join(dir, "leveldb");
+  fs.mkdirSync(store);
+  fs.writeFileSync(path.join(dir, "remote.json"), JSON.stringify([{ id: "a", name: "STREAM-PC", environmentId: "env1", token: "SECRET", ssh: { target: "josh@stream-pc" } }]));
+  const list = JSON.stringify([{ path: "remote://env1/C:/Users/Josh/Documents/Library Nook", openedAt: 2 }, { path: "C:/Users/joshb/Documents/Library Nook", openedAt: 1 }]);
+  fs.writeFileSync(path.join(store, "000007.log"), Buffer.concat([Buffer.from("junk\0monocode.recentProjects\x01"), Buffer.from(list)]));
+  const count = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith("projects-import-")).length;
+  const before = count();
+  const out = importMonocode({ machines, remoteFile: path.join(dir, "remote.json"), storageDir: store });
+  assert.equal(out.source, "monocode");
+  assert.deepEqual(out.folders, { "STREAM-PC": "C:/Users/Josh/Documents/Library Nook", "MAIN-PC": "C:/Users/joshb/Documents/Library Nook" });
+  assert.doesNotMatch(JSON.stringify(out), /SECRET/);
+  assert.equal(count(), before);
+  assert.equal(importMonocode({ machines, remoteFile: path.join(dir, "none"), storageDir: path.join(dir, "none") }).source, "defaults");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

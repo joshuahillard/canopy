@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, Monitor, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -18,7 +18,10 @@ import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openHealth, useHealthRoute } from './healthRoute';
-import { hostColor, hostLabel, hostNames, useMachines } from './machines';
+import { hostColor, hostLabel, hostNames, localHost, useMachines } from './machines';
+import { useProjects } from './projects/projects';
+import type { ServerProject } from './projects/projects';
+import { ArchivedProjects, ProjectRow } from './projects/ProjectRow';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
@@ -137,7 +140,7 @@ function ModelLogo({ model }: { model: string | null }) {
   return <BrandLogo kind={logoFor(model)} size={12} />;
 }
 
-interface Project { id: string; name: string; host?: string; match?: string }
+interface Project { id: string; name: string; host?: string; match?: string; sp?: ServerProject }
 const PROJECTS_KEY = 'canopy.projects';
 const FOLDERS_KEY = 'canopy.folders';
 const ARCHIVED_KEY = 'canopy.archived';
@@ -415,8 +418,9 @@ export function Sidebar(p: {
   useEffect(() => { localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedKeys)); }, [archivedKeys]);
   const listSettled = useListSettled();
   const machinesLoaded = useMachines().loaded;
+  const serverProjects = useProjects();
   // Rows, counts, the machine list and the working tray wait for every input that decides them, so the first list drawn is the final one.
-  const ready = p.ready && listSettled && machinesLoaded;
+  const ready = p.ready && listSettled && machinesLoaded && serverProjects.loaded;
   const all = useMemo(() => !ready ? [] : mergeLive(p.state, lives, titles)
     .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey) || !!marks[r.key]?.pinned))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [ready, p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey, marks]);
@@ -440,8 +444,13 @@ export function Sidebar(p: {
   const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
   const working = rows.filter((r) => workingKeys.has(r.key));
   const waiting = rows.filter((r) => r.status === 'waiting');
-  // Machine entries come from the config; a stored entry for the same host keeps its custom name.
-  const machineProjects = ready ? hostNames().map((h) => projects.find((x) => x.host === h) ?? { id: h, name: hostLabel(h), host: h }) : [];
+  // One project per machine, kept in projects.json on the server. Without that API, each machine still gets a plain entry.
+  const machineProjects: Project[] = ready ? hostNames().flatMap((h) => {
+    const sp = serverProjects.projects.find((x) => x.host === h) ?? (serverProjects.available ? undefined
+      : { id: h, host: h, name: hostLabel(h), folder: null, color: null, logo: null, logoRev: 0, pinned: false, archived: false, isLocal: h === localHost() });
+    return sp && !sp.archived ? [{ id: h, name: sp.name, host: h, sp }] : [];
+  }).sort((a, b) => Number(!!b.sp?.pinned) - Number(!!a.sp?.pinned)) : [];
+  const archivedProjects = ready ? serverProjects.projects.filter((x) => x.archived) : [];
   const customProjects = ready ? projects.filter((x) => !x.host) : [];
   const project = [...machineProjects, ...customProjects].find((x) => x.id === filter);
   // The filter button picks archived or not and which stages show; Inbox and the Archived page keep their own meaning.
@@ -748,7 +757,7 @@ export function Sidebar(p: {
         {machineProjects.length > 0 && (
           <>
             <div className={`aw-nav-section mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
-              <span className="text-[12px] text-text-3" title={machinesLegend}>Machines</span>
+              <span className="text-[12px] text-text-3" title={machinesLegend}>Projects</span>
             </div>
             <div className={`min-h-0 flex-1 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
               <button type="button" data-nav aria-pressed={filter === 'all'} title="All chats" onClick={() => setFilter('all')} className={`${navCls} ${filter === 'all' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
@@ -758,37 +767,25 @@ export function Sidebar(p: {
               {machineProjects.map((x) => {
                 const mine = rows.filter((r) => inProject(r, x));
                 const busy = mine.filter((r) => workingKeys.has(r.key)).length;
-                const sel = filter === x.id;
-                const reach = x.host ? machineReachLabel(x.host, enginesData, rows) : '';
-                const dot = x.host ? machineReachDot(x.host, enginesData, rows) : 'var(--border)';
+                const reach = machineReachLabel(x.host!, enginesData, rows);
                 return (
-                  <div key={x.id} className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
-                    {renamingProject === x.id ? (
-                      <div className={navCls}>{projectInput}</div>
-                    ) : (
-                      <button type="button" data-nav aria-pressed={sel} title={x.name} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-                        <Monitor size={16} style={{ color: hostColor(x.host!) }} />
-                        {!navCompact && (
-                          <>
-                            <span className="aw-nav-machine-dot" style={{ background: dot }} aria-hidden />
-                            <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                            {busy === 0 && <span className="aw-nav-machine-status">{reach}</span>}
-                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}><Shimmer>Working</Shimmer> <span className="sr-only">chats: </span>{busy}</span>}
-                            {!busy && <Count n={mine.length} />}
-                          </>
-                        )}
-                      </button>
-                    )}
-                    {projectMenu === x.id && (
-                      <ProjectMenu
-                        project={x}
-                        onClose={() => setProjectMenu(null)}
-                        onRename={() => { setDraft(x.name); setRenamingProject(x.id); }}
-                      />
-                    )}
-                  </div>
+                  <ProjectRow
+                    key={x.id}
+                    project={x.sp!}
+                    selected={filter === x.id}
+                    compact={navCompact}
+                    online={reach !== 'Offline' && reach !== 'No data'}
+                    editor={serverProjects.editor}
+                    fallbackColor={hostColor(x.host!)}
+                    count={mine.length}
+                    busy={busy}
+                    className={navCls}
+                    onSelect={() => setFilter(x.id)}
+                    working={<span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}><Shimmer>Working</Shimmer> <span className="sr-only">chats: </span>{busy}</span>}
+                  />
                 );
               })}
+              <ArchivedProjects projects={archivedProjects} compact={navCompact} />
             </div>
           </>
         )}
@@ -796,7 +793,7 @@ export function Sidebar(p: {
         {customProjects.length > 0 && (
           <>
             <div className={`aw-nav-section mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
-              <span className="text-[12px] text-text-3">Projects</span>
+              <span className="text-[12px] text-text-3">Other projects</span>
               {!navCompact && <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />}
             </div>
             <div className={`min-h-0 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>

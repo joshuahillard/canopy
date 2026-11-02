@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
+import { Folder, Globe, MoreHorizontal, Pin } from 'lucide-react';
+import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
+import type { ServerProject } from './projects';
+
+const itemCls = 'aw-proj-item flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
+const baseName = (p: string | null) => (p ? p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p : 'No folder');
+
+export function ProjectIcon({ project, fallbackColor }: { project: ServerProject; fallbackColor: string }) {
+  const color = colorOf(project.color) ?? fallbackColor;
+  return (
+    <span className="aw-proj-icon" aria-hidden>
+      {project.logo ? <img src={logoUrl(project)} alt="" /> : <Folder size={16} style={{ color }} fill={project.color ? color : 'none'} fillOpacity={0.25} />}
+    </span>
+  );
+}
+
+function ProjectMenu({ project, editor, onClose }: { project: ServerProject; editor: string | null; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(project.name);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState('');
+  const run = (job: Promise<void>, close = false) => job.then(() => { if (close) onClose(); }, (e: Error) => setError(e.message));
+
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('input[type=text]')?.focus();
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    document.addEventListener('mousedown', down);
+    return () => document.removeEventListener('mousedown', down);
+  }, []);
+
+  const commitName = () => {
+    const next = name.trim();
+    if (next && next !== project.name) void run(patchProject(project.id, { name: next }));
+    else setName(project.name);
+  };
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (i < 0 && e.key === 'ArrowUp') return;
+    e.preventDefault();
+    items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus();
+  };
+  const remoteTip = 'Only available for projects on this PC';
+  const local = project.isLocal;
+  const disabled = (on: boolean, job: () => void) => (e: { preventDefault: () => void }) => { if (!on) { e.preventDefault(); return; } job(); };
+
+  return (
+    <div ref={ref} role="dialog" aria-label="Project settings" onKeyDown={keys} className="glass aw-proj-menu">
+      <input type="text" aria-label="Project name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === 'Enter') { commitName(); onClose(); } }} />
+      <div className="aw-proj-sec">
+        Project logo
+        <small>Optional, replaces folder icon</small>
+        <div className="aw-proj-actions mt-1">
+          <button type="button" className="aw-proj-small" onClick={() => fileRef.current?.click()}>{project.logo ? 'Replace logo' : 'Upload logo'}</button>
+          {project.logo && <button type="button" className="aw-proj-small" onClick={() => void run(patchProject(project.id, { logo: null }))}>Remove logo</button>}
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" aria-label="Upload project logo" className="sr-only" tabIndex={-1}
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void run(uploadLogo(project.id, f)); }} />
+        </div>
+      </div>
+      <div className="aw-proj-sec">
+        <div role="radiogroup" aria-label="Project color" className="aw-proj-swatches">
+          {SWATCHES.map((s) => (
+            <button key={s.id} type="button" role="radio" aria-checked={project.color === s.id} aria-label={s.label} title={s.label} className="aw-proj-swatch" style={{ background: s.hex }}
+              onClick={() => void run(patchProject(project.id, { color: project.color === s.id ? null : s.id }))} />
+          ))}
+          <span className="aw-proj-swatch aw-proj-custom" title="Custom color">
+            <input type="color" aria-label="Custom color" value={/^#[0-9a-f]{6}$/i.test(project.color ?? '') ? project.color! : '#5b9be6'} onChange={(e) => void run(patchProject(project.id, { color: e.target.value }))} />
+          </span>
+        </div>
+      </div>
+      <div role="menu" aria-label="Project actions" className="border-t border-border pt-1">
+        <button type="button" role="menuitem" className={itemCls} onClick={() => void run(patchProject(project.id, { pinned: !project.pinned }), true)}>{project.pinned ? 'Unpin project' : 'Pin project'}</button>
+        <button type="button" role="menuitem" aria-disabled={!local} title={local ? undefined : remoteTip} className={itemCls} onClick={disabled(local, () => void run(reveal(project.id), true))}>Reveal in File Explorer</button>
+        <button type="button" role="menuitem" aria-disabled={!local || !editor} title={!local ? remoteTip : editor ? undefined : 'VS Code or Cursor is not installed'} className={itemCls} onClick={disabled(local && !!editor, () => void run(openInEditor(project.id), true))}>Open in editor</button>
+        <button type="button" role="menuitem" className={itemCls} onClick={() => void run(patchProject(project.id, { archived: true }), true)}>Archive</button>
+        {confirming ? (
+          <div className="px-2 py-1 text-[12px] text-text-2">
+            Remove this project from the list? Files are not touched.
+            <div className="aw-proj-actions mt-1">
+              <button type="button" className="aw-proj-small" style={{ color: 'var(--stale)' }} onClick={() => void run(patchProject(project.id, { deleted: true }), true)}>Remove project</button>
+              <button type="button" className="aw-proj-small" onClick={() => setConfirming(false)}>Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => setConfirming(true)}>Delete</button>
+        )}
+      </div>
+      {error && <div role="alert" className="text-[12px]" style={{ color: 'var(--stale)' }}>{error}</div>}
+    </div>
+  );
+}
+
+/** One machine project row: icon, name, folder, globe for a remote PC, chat count, and the settings menu. */
+export function ProjectRow(p: {
+  project: ServerProject; selected: boolean; compact: boolean; online: boolean; editor: string | null; fallbackColor: string;
+  count: number; busy: number; className: string; onSelect: () => void; working: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const x = p.project;
+  const close = () => { setOpen(false); moreRef.current?.focus(); };
+  return (
+    <div className="aw-proj group relative" onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
+      <button type="button" data-nav aria-pressed={p.selected} title={x.folder ? `${x.name}: ${x.folder}` : x.name} onClick={p.onSelect}
+        className={`aw-proj-btn ${p.className} ${p.selected ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}${p.compact ? ' aw-nav-icon' : ''}`}>
+        <ProjectIcon project={x} fallbackColor={p.fallbackColor} />
+        {!p.compact && (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{x.name}</span>
+              <span className="aw-proj-folder">{baseName(x.folder)}</span>
+            </span>
+            <span className="aw-proj-meta flex shrink-0 items-center gap-2">
+              {!x.isLocal && (
+                <span className="aw-proj-globe" data-online={p.online} title={p.online ? 'Connected' : 'Not connected'}>
+                  <Globe size={14} aria-hidden />
+                  <i aria-hidden />
+                  <span className="sr-only">{p.online ? 'Connected' : 'Not connected'}</span>
+                </span>
+              )}
+              {x.pinned && <Pin size={12} aria-label="Pinned" className="text-text-3" />}
+              {p.busy > 0 ? p.working : p.count > 0 && <span className="text-[12px] tabular-nums text-text-3">{p.count}</span>}
+            </span>
+          </>
+        )}
+      </button>
+      {!p.compact && (
+        <button ref={moreRef} type="button" className="aw-proj-more" aria-label={`Project settings for ${x.name}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <MoreHorizontal size={14} />
+        </button>
+      )}
+      {open && <ProjectMenu project={x} editor={p.editor} onClose={close} />}
+    </div>
+  );
+}
+
+/** Archived projects, collapsed by default, each with a Restore button. */
+export function ArchivedProjects({ projects, compact }: { projects: ServerProject[]; compact: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!projects.length || compact) return null;
+  return (
+    <div className="px-3 pb-1">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[12px] text-text-3 hover:bg-hover hover:text-text">
+        Archived projects <span className="ml-auto tabular-nums">{projects.length}</span>
+      </button>
+      {open && projects.map((x) => (
+        <div key={x.id} className="flex h-7 items-center gap-2 px-2 text-[13px] text-text-3">
+          <span className="min-w-0 flex-1 truncate">{x.name}</span>
+          <button type="button" className="aw-proj-small" aria-label={`Restore ${x.name}`} onClick={() => void patchProject(x.id, { archived: false })}>Restore</button>
+        </div>
+      ))}
+    </div>
+  );
+}

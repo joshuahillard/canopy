@@ -20,6 +20,7 @@ import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
 import { createVault } from "./vault.mjs"; // board lane
+import { createProjects, importMonocode } from "./projects.mjs"; // projects lane
 import { configPathFor, createSetup, detect, detectHooks, localName } from "./setup.mjs"; // slice 5
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -86,7 +87,7 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate() } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // slice 5: loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -374,6 +375,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return;
     }
 
+    if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return; // projects lane
+
     // slice 5: Canopy's own config; /api/config/ belongs to the Claude config routes
     if (pathname === "/api/setup" && req.method === "PUT") {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
@@ -582,7 +585,8 @@ export function main() {
   const setup = createSetup({ file: configPathFor(dataDir) }); // slice 5
   const engines = createEngines({ file: path.join(dataDir, "..", "engines.json"), hosts: () => hostsFrom(setup.get()) });
   setInterval(() => void engines.refresh(), 30 * 60_000).unref();
-  const server = createServer({ dataDir, sessionsDir, setup, titler, engines, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
+  const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode }); // projects lane
+  const server = createServer({ dataDir, sessionsDir, setup, projects, titler, engines, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   server.listen(port, process.env.HOST || "0.0.0.0", () => {
     console.log(`agent-watch listening on ${port}, data ${dataDir}`);

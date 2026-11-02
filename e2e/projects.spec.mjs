@@ -1,0 +1,128 @@
+// Sidebar Projects end-to-end tests. Run from the repo root after `cd web && npm run build`:
+//   web/node_modules/.bin/playwright test e2e/projects.spec.mjs
+// Screenshots go to %TEMP%/projects-sidebar when PROJECTS_SHOTS=1.
+import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
+const expect = baseExpect.configure({ timeout: 10_000 });
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from '../server/server.mjs';
+import { localName } from '../server/setup.mjs';
+
+let dir, server, base, folder, streamOnline = true;
+test.describe.configure({ mode: 'serial' });
+test.use({ viewport: { width: 1712, height: 1000 }, colorScheme: process.env.PROJECTS_THEME === 'light' ? 'light' : 'dark' });
+
+const SHOTS = path.join(os.tmpdir(), 'projects-sidebar');
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFUlEQVR4nGP4z8Dwn4EBCBgY4AwAT3EDAU8k0OkAAAAASUVORK5CYII=', 'base64');
+const hook = (event, body) => fetch(`${base}/hooks/${event}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': localName() }, body: JSON.stringify(body) });
+
+test.beforeAll(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-projects-'));
+  folder = path.join(dir, 'Library Nook');
+  fs.mkdirSync(folder);
+  fs.mkdirSync(path.join(dir, 'events'));
+  fs.writeFileSync(path.join(dir, 'canopy.json'), JSON.stringify({
+    version: 1, user: 'Josh', setupDone: true,
+    machines: [{ name: localName(), label: 'Main-PC', local: true }, { name: 'STREAM-PC', label: 'Stream-PC', ssh: 'josh@stream-pc' }],
+  }));
+  const engines = { get: () => ({ updated: null, hosts: { [localName()]: { ok: true, engines: {} }, 'STREAM-PC': { ok: streamOnline, engines: {} } } }), busy: () => false, refresh: async () => ({}) };
+  server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions'), engines });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  await hook('UserPromptSubmit', { session_id: 'pj-a', cwd: 'C:/work/demo', prompt: 'Plan the release' });
+  await hook('Stop', { session_id: 'pj-a', cwd: 'C:/work/demo', last_assistant_message: 'Done.' });
+  await fetch(`${base}/api/projects`, { method: 'PUT', body: JSON.stringify({ id: localName(), folder }) });
+  if (process.env.PROJECTS_SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+});
+
+test.afterAll(async () => {
+  server.closeAllConnections?.();
+  await new Promise((r) => server.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+const main = (page) => page.getByRole('button', { name: /^Main-PC/ });
+const shot = async (page, name) => { if (process.env.PROJECTS_SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}-${process.env.PROJECTS_THEME ?? 'dark'}.png`) }); };
+
+test('machines are projects named after the PCs, with the folder and a globe for the remote one', async ({ page }) => {
+  await page.goto(base);
+  await expect(page.getByText('Projects', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Machines', { exact: true })).toHaveCount(0);
+  await expect(main(page)).toContainText('Library Nook');
+  await expect(page.getByRole('button', { name: /^Stream-PC/ }).getByTitle('Connected')).toBeVisible();
+  await expect(main(page).getByTitle('Connected')).toHaveCount(0);
+  await shot(page, 'sidebar');
+});
+
+test('globe is gray when the remote PC is not connected', async ({ page }) => {
+  streamOnline = false;
+  await page.goto(base);
+  await expect(page.getByRole('button', { name: /^Stream-PC/ }).getByTitle('Not connected')).toBeVisible();
+  streamOnline = true;
+});
+
+test('rename and color from the right-click menu persist across reload', async ({ page }) => {
+  await page.goto(base);
+  await main(page).click({ button: 'right' });
+  const menu = page.getByRole('dialog', { name: 'Project settings' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByText('Mascot')).toHaveCount(0);
+  await expect(menu.getByText('Optional, replaces folder icon')).toBeVisible();
+  await shot(page, 'menu');
+  const name = menu.getByLabel('Project name');
+  await name.fill('Home base');
+  await name.press('Enter');
+  await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Home base/ }).click({ button: 'right' });
+  await page.getByRole('radio', { name: 'Teal' }).click();
+  await expect(page.getByRole('radio', { name: 'Teal' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
+  const saved = await (await fetch(`${base}/api/projects`)).json();
+  expect(saved.projects.find((p) => p.isLocal)).toMatchObject({ name: 'Home base', color: 'teal' });
+});
+
+test('the more button opens the menu from the keyboard; remote reveal is disabled', async ({ page }) => {
+  await page.goto(base);
+  const row = page.locator('.aw-proj', { hasText: 'Stream-PC' });
+  await row.getByRole('button', { name: 'Project settings for Stream-PC' }).focus();
+  await page.keyboard.press('Enter');
+  const reveal = page.getByRole('menuitem', { name: 'Reveal in File Explorer' });
+  await expect(reveal).toHaveAttribute('aria-disabled', 'true');
+  await expect(reveal).toHaveAttribute('title', /this PC/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Project settings' })).toBeHidden();
+});
+
+test('logo upload replaces the folder icon', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Home base/ }).click({ button: 'right' });
+  await page.getByLabel('Upload project logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: PNG });
+  await expect(page.locator('.aw-proj', { hasText: 'Home base' }).locator('img')).toBeVisible();
+  await page.keyboard.press('Escape');
+});
+
+test('pin moves a project to the top; archive hides it and Restore brings it back', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Stream-PC/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Pin project' }).click();
+  await expect(page.locator('.aw-proj').first()).toContainText('Stream-PC');
+  await page.getByRole('button', { name: /^Stream-PC/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Archive' }).click();
+  await expect(page.getByRole('button', { name: /^Stream-PC/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Archived projects/ }).click();
+  await page.getByRole('button', { name: 'Restore Stream-PC' }).click();
+  await expect(page.getByRole('button', { name: /^Stream-PC/ })).toBeVisible();
+});
+
+test('delete asks first and leaves the folder alone', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Stream-PC/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(page.getByText('Files are not touched.')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove project' }).click();
+  await expect(page.getByRole('button', { name: /^Stream-PC/ })).toHaveCount(0);
+  expect(fs.existsSync(folder)).toBe(true);
+});
