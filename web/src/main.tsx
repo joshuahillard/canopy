@@ -1,3 +1,4 @@
+import { useBuildReload } from './useBuildReload';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { motion, useReducedMotion } from 'motion/react';
@@ -166,6 +167,7 @@ const readNav = (): string => {
 };
 
 function App() {
+  useBuildReload();
   const { state: liveState, ready, connected, live, range, t, setT, goLive, events, fetchEvents } = useLive();
   const [state, loadOldChat] = useOldChats(liveState); // qol lane: chats older than the replayed two days
   const [settings, updateSettings] = useSettings();
