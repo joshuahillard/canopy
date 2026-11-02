@@ -593,9 +593,14 @@ test('live text names a link card by its label, toast Undo puts focus on the res
     await expect(live).toHaveText(/^Picked up Setup\./);
     await page.keyboard.press('Escape');
     for (const name of ['Card actions for Setup', 'Delete Setup']) {
-      const hit = await page.getByRole('button', { name }).evaluate((b) => { const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after'); return [r.width - 2 * parseFloat(a.left), r.height - 2 * parseFloat(a.top)]; });
+      const hit = await page.getByRole('button', { name }).evaluate((b) => { const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after'); return [r.width - parseFloat(a.left) - parseFloat(a.right), r.height - parseFloat(a.top) - parseFloat(a.bottom)]; });
       expect(hit[0]).toBeGreaterThanOrEqual(32);
       expect(hit[1]).toBeGreaterThanOrEqual(32);
+      // The whole hit box answers clicks: the list scroller does not clip the first card's buttons.
+      expect(await page.getByRole('button', { name }).evaluate((b) => {
+        const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after'); const x = (r.left + r.right) / 2;
+        return [r.top + parseFloat(a.top) + 1, r.bottom - parseFloat(a.bottom) - 1].every((y) => document.elementFromPoint(x, y)?.closest('button') === b);
+      })).toBe(true);
     }
     await page.getByRole('button', { name: 'Delete Second' }).click();
     await expect(live).toHaveText('Deleted Second. Ctrl+Z undoes it.');
@@ -626,5 +631,65 @@ test('deleting the card below some prose can be undone, and after the delete a n
     await expect.poll(read).toContain('- [ ] One\n- [ ] Three\n\nKeep me\n');
   } finally {
     fs.rmSync(path.join(dir, 'vault', notes));
+  }
+});
+
+test('a click on the last word of a long card title opens the card, never a hover button', async ({ page }) => {
+  const notes = 'Canopy/Boards/Long Title Board.md';
+  const long = 'Review the release checklist with the whole team before the morning standup and write down every open question';
+  fs.writeFileSync(path.join(dir, 'vault', notes), ['---', 'kanban-plugin: basic', '---', '', '## Next', '', `- [ ] ${long}`, '', ''].join('\n'));
+  try {
+    for (const width of [1600, 768]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${base}/?view=board&board=${encodeURIComponent(notes)}`);
+      const card = page.getByRole('list', { name: 'Next' }).getByRole('listitem').first();
+      await card.hover();
+      const boxes = await card.evaluate((c) => {
+        const t = c.querySelector('.bd-card-title');
+        const text = [...t.childNodes].find((n) => n.nodeType === 3);
+        const words = [];
+        for (const m of text.data.matchAll(/\S+/g)) {
+          const r = document.createRange(); r.setStart(text, m.index); r.setEnd(text, m.index + m[0].length);
+          const b = r.getBoundingClientRect(); if (b.width && b.bottom <= t.getBoundingClientRect().bottom) words.push({ x: b.left + b.width / 2, y: b.top + b.height / 2, top: b.top, right: b.right });
+        }
+        const hits = [...c.querySelectorAll('.bd-card-x, .bd-card-more')].map((b) => {
+          const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after');
+          return { left: r.left + parseFloat(a.left), right: r.right - parseFloat(a.right), top: r.top + parseFloat(a.top), bottom: r.bottom - parseFloat(a.bottom) };
+        });
+        const firstTop = words[0].top;
+        const lineEnd = words.filter((w) => Math.abs(w.top - firstTop) < 2).pop();
+        const covered = words.filter((w) => hits.some((h) => w.x >= h.left && w.x <= h.right && w.y >= h.top && w.y <= h.bottom)).length;
+        return { lineEnd, covered, under: words.filter((w) => document.elementFromPoint(w.x, w.y)?.closest('button')).length };
+      });
+      expect(boxes.covered).toBe(0);
+      expect(boxes.under).toBe(0);
+      await page.mouse.click(boxes.lineEnd.x, boxes.lineEnd.y);
+      await expect(page.getByRole('dialog', { name: /^Card details: Review the release checklist/ })).toBeVisible();
+      await page.keyboard.press('Escape');
+    }
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', notes));
+    await page.setViewportSize({ width: 1280, height: 720 });
+  }
+});
+
+test('the board switcher tells two same-titled boards apart by folder, with no cut text', async ({ page }) => {
+  const twins = ['Projects/Home Setup/Twin Board.md', '10 Hub/Life/Home Setup/Twin Board.md', '10 Hub/Life/Home Setup/Twin Board 2.md'];
+  for (const t of twins) { fs.mkdirSync(path.join(dir, 'vault', path.dirname(t)), { recursive: true }); fs.writeFileSync(path.join(dir, 'vault', t), ['---', 'title: Twin Board', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', ''].join('\n')); }
+  try {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
+    await page.getByRole('button', { name: 'Switch board' }).click();
+    for (const t of twins) {
+      const where = t.startsWith('10 Hub') ? t.replace(/\.md$/, '') : path.posix.dirname(t);
+      const row = page.getByRole('menuitemradio', { name: /Twin Board/ }).filter({ hasText: new RegExp(`· ${where}$`) });
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('1 card · ');
+      expect(await row.locator('span.truncate').last().evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    }
+  } finally {
+    fs.rmSync(path.join(dir, 'vault', 'Projects'), { recursive: true });
+    fs.rmSync(path.join(dir, 'vault', '10 Hub'), { recursive: true });
+    await page.setViewportSize({ width: 1280, height: 720 });
   }
 });

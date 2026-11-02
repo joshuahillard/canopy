@@ -514,7 +514,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const obsidian = path ? obsidianUrl(vault, path) : null;
   const counts = board ? { cards: board.lists.reduce((n, l) => n + l.cards.length, 0), lists: board.lists.length } : null;
   const subtitle = notice ?? (counts ? `${counts.cards} card${counts.cards === 1 ? '' : 's'} in ${counts.lists} list${counts.lists === 1 ? '' : 's'}${saving === 'saving' ? ' · Saving' : saving === 'failed' ? ' · Not saved, retrying' : ''}` : undefined);
-  const switcherEntries: MenuEntry[] = (boards ?? []).map((b) => ({ value: b.path, label: b.title, secondary: `${b.cards} card${b.cards === 1 ? '' : 's'} · ${b.path}` }));
+  const boardFolder = (p: string) => p.split('/').slice(0, -1).join('/');
+  // A board shows its folder; when a same-titled board shares that folder, its file path tells the two apart.
+  const allBoards = boards ?? [];
+  const switcherEntries: MenuEntry[] = allBoards.map((b) => {
+    const where = allBoards.some((o) => o.path !== b.path && o.title === b.title && boardFolder(o.path) === boardFolder(b.path)) ? b.path.replace(/\.md$/i, '') : boardFolder(b.path);
+    return { value: b.path, label: b.title, secondary: [`${b.cards} card${b.cards === 1 ? '' : 's'}`, where].filter(Boolean).join(' · ') };
+  });
 
   const actions = vaultReady && boards && boards.length > 0 && <>
     <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden /><span className="max-w-[200px] truncate">{title}</span></span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />

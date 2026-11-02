@@ -151,7 +151,7 @@ export function Card(p: CardProps) {
           <Check size={10} strokeWidth={3} aria-hidden />
         </button>
         <div className="min-w-0 flex-1">
-          <div className="bd-card-title" title={label}>{label}</div>
+          <div className="bd-card-title" title={label}><span className="bd-card-gap" aria-hidden />{label}</div>
           {(links.chats.length + links.agents.length + links.notes.length + meta.tags.length) > 0 || meta.due ? (
             <div className="bd-chips">
               {links.chats.map((c, i) => <ChatChip key={`c${c.key}`} showTitle={!!title || i > 0} sessionKey={c.key} label={c.label} state={state} onOpen={() => p.onOpenChat(c.key)} />)}
