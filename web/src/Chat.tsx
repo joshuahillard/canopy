@@ -495,14 +495,13 @@ function ChatPane({ session, info, liveId, live, onOpenTree, active, refresh }: 
 
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
   const measured = results.filter((r) => r.tokens);
-  const fallback = session?.tokens;
   const tokens = session ? [session, ...Object.values(session.subagents)].reduce((total, worker) => total + tokenCount(worker), 0)
     : measured.length ? measured.reduce((total, r) => total + r.tokens!.input + r.tokens!.output, 0) : undefined;
   const costs = results.map((r) => typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : r.tokens && r.model ? costOf(r.model, r.tokens) : null);
   // Watched chats use the same estimate as Home and the Canopy panel; Canopy chats without hook data fall back to reported results.
   const cost = session ? sessionCost(session)
     : costs.length && costs.every((value) => value !== null) ? costs.reduce<number>((total, value) => total + value!, 0)
-    : fallback && session?.model ? costOf(session.model, fallback) : null;
+    : null;
   const elapsedResults = results.filter((r) => typeof r.durationMs === 'number' && Number.isFinite(r.durationMs));
   const started = Date.parse(info?.created ?? session?.started ?? new Date(now).toISOString());
   const lastTurn = [...handle.items].reverse().find((item) => item.kind === 'user');
