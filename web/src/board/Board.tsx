@@ -143,7 +143,10 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   // A palette card hit opens that card's drawer once its board has loaded.
   useEffect(() => {
     if (!route.card || !file || file.path !== route.path) return;
-    const id = file.board.lists[route.card.list]?.cards[route.card.card]?.id;
+    // The hit's position came from the file on disk; local edits may have moved cards, so match by text.
+    const { list, card, text } = route.card;
+    const at = file.board.lists[list]?.cards[card];
+    const id = at?.text === text ? at.id : file.board.lists.flatMap((l) => l.cards).find((c) => c.text === text)?.id;
     if (id) setDetailId(id);
     clearCardTarget();
   }, [route.card, route.path, file]);

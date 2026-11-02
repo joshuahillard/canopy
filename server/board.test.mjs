@@ -135,9 +135,16 @@ test("GET /api/boards/search matches every term on main-list cards only", async 
     const r = await get("q=PRINTER%20driver");
     assert.equal(r.status, 200);
     assert.deepEqual(r.body.results, [
-      { path: "a.md", board: "Alpha", list: "Todo", listIndex: 0, cardIndex: 0, title: "Fix printer", snippet: "Fix printer driver notes" },
-      { path: "b.md", board: "b", list: "Later", listIndex: 0, cardIndex: 0, title: "printer driver", snippet: "printer driver" },
+      { path: "a.md", board: "Alpha", list: "Todo", listIndex: 0, cardIndex: 0, text: "Fix printer #home\ndriver notes", title: "Fix printer", snippet: "Fix printer driver notes" },
+      { path: "b.md", board: "b", list: "Later", listIndex: 0, cardIndex: 0, text: "printer driver", title: "printer driver", snippet: "printer driver" },
     ]);
+    // A changed file (new mtime) is read again; an unchanged one comes from the parse cache.
+    fs.writeFileSync(files[1].abs, "---\nkanban-plugin: basic\n---\n\n## Later\n\n- [ ] scanner driver\n");
+    assert.deepEqual((await get("q=scanner")).body.results, []);
+    files[1].mtime = 1;
+    assert.deepEqual((await get("q=scanner")).body.results.map((x) => x.title), ["scanner driver"]);
+    fs.writeFileSync(files[1].abs, "---\nkanban-plugin: basic\n---\n\n## Later\n\n- [ ] printer driver\n");
+    files[1].mtime = 2;
     assert.deepEqual((await get("q=printer")).body.results.map((x) => [x.path, x.listIndex, x.cardIndex, x.title]), [
       ["a.md", 0, 0, "Fix printer"], ["a.md", 0, 1, "Buy printer ink"], ["a.md", 1, 0, "Old printer fixed"], ["b.md", 0, 0, "printer driver"],
     ]);

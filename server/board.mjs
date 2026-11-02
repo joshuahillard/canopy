@@ -129,14 +129,19 @@ export function plainCardText(line) {
     .trim();
 }
 
+// Parsed boards by file and mtime, so a palette search re-reads only files that changed.
+const parsed = new Map();
 function* kanbanFiles(ctx) {
   for (const f of ctx.allMarkdown()) {
-    let text;
-    try { text = fs.readFileSync(f.abs, "utf8"); } catch { continue; }
-    if (!isKanban(text)) continue;
-    const b = parseBoard(text);
-    const title = /^title:\s*(.+)$/m.exec(b.frontmatter)?.[1].trim().replace(/^["']|["']$/g, "") || path.basename(f.path, ".md");
-    yield { f, b, title };
+    let hit = parsed.get(f.abs);
+    if (!hit || hit.mtime !== f.mtime) {
+      let text;
+      try { text = fs.readFileSync(f.abs, "utf8"); } catch { continue; }
+      const b = isKanban(text) ? parseBoard(text) : null;
+      const title = b && (/^title:\s*(.+)$/m.exec(b.frontmatter)?.[1].trim().replace(/^["']|["']$/g, "") || path.basename(f.path, ".md"));
+      parsed.set(f.abs, hit = { mtime: f.mtime, b, title });
+    }
+    if (hit.b) yield { f, b: hit.b, title: hit.title };
   }
 }
 
@@ -172,7 +177,7 @@ export async function boardRoute(req, res, url, ctx) {
         if (results.length >= limit || !terms.every((t) => hay.includes(t))) return;
         const plain = c.text.split("\n").map(plainCardText);
         const snippet = plain.filter(Boolean).join(" ");
-        results.push({ path: f.path, board: title, list: l.title, listIndex, cardIndex, title: plain[0] || snippet, snippet: snippet.length > 140 ? snippet.slice(0, 139) + "…" : snippet });
+        results.push({ path: f.path, board: title, list: l.title, listIndex, cardIndex, text: c.text, title: plain[0] || snippet, snippet: snippet.length > 140 ? snippet.slice(0, 139) + "…" : snippet });
       }));
       if (results.length >= limit) break;
     }

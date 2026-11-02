@@ -278,6 +278,21 @@ test('palette finds a board card and choosing it opens the card drawer', async (
   await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
 });
 
+test('a card hit still opens the right card after Obsidian adds a card above it', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Search/ }).click();
+  await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
+  const hit = page.getByRole('option', { name: /^Tagged card/ });
+  await expect(hit).toBeVisible();
+  const before = fileText();
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Added in Obsidian\r\n'));
+  expect(fileText()).toContain('- [ ] Added in Obsidian\r\n- [ ] ');
+  await hit.click();
+  await expect(page.getByRole('dialog', { name: 'Card details: Tagged card' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), fileText().replace('- [ ] Added in Obsidian\r\n', ''));
+});
+
 test('chat header shows mentions and saves the chat to a note', async ({ page }) => {
   // Below about 1366 px the Canopy panel overlays the chat header (lead's layout), so test at the desktop width.
   await page.setViewportSize({ width: 1600, height: 1000 });

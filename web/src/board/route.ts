@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 
 /** Board page open state. The URL is ?view=board, plus &board=<vault path> when one board is picked.
  * `card` is a one-shot target (list and card index) whose detail drawer opens once the board loads; it is not in the URL. */
-export interface CardTarget { list: number; card: number }
+export interface CardTarget { list: number; card: number; text: string }
 interface BoardRoute { open: boolean; path: string | null; card: CardTarget | null }
 
 // Settings is an overlay, so Back into a settings entry keeps the board under it.
