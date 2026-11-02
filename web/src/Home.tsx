@@ -19,6 +19,8 @@ import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStri
 import { LayoutPicker } from './dashboard/LayoutPicker';
 import { HoursWidget, MonthWidget, TopChatsWidget } from './dashboard/MoreWidgets';
 import { moreCss } from './dashboard/moreCss';
+import { CacheWidget, ExportCsv, ToolsWidget } from './dashboard/ToolWidgets';
+import { toolCss } from './dashboard/toolCss';
 import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
@@ -317,6 +319,10 @@ export function Home(props: HomeProps) {
         return wrap(<TopChatsWidget usage={usage} now={now} range={rangeOf(id)} resolve={resolveChat} onOpen={onOpen} />);
       case 'hours':
         return wrap(<HoursWidget usage={usage} now={now} range={rangeOf(id)} />);
+      case 'tools':
+        return wrap(<ToolsWidget usage={usage} now={now} range={rangeOf(id)} />);
+      case 'cache':
+        return wrap(<CacheWidget usage={usage} now={now} range={rangeOf(id)} />);
       case 'agentTime':
         return wrap(<AgentTimeWidget usage={usage} now={now} range={rangeOf(id)} />);
       default:
@@ -335,13 +341,14 @@ export function Home(props: HomeProps) {
   ) : (
     <div className="hm-dash-actions">
       {picker}
+      <ExportCsv usage={usage} />
       <button type="button" onClick={() => dash.setEditing(true)}>Edit dashboard</button>
     </div>
   );
 
   return (
     <div className="h-full overflow-y-auto">
-      <style>{homeCss + dashCss + moreCss}</style>
+      <style>{homeCss + dashCss + moreCss + toolCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{dash.announce}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
         <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0)} subtitle={date} actions={headerActions} />

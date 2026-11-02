@@ -29,7 +29,7 @@ const DESCRIPTIONS: Record<string, string> = {
   models: 'Spend and tokens split by model',
   month: 'Month to date with a projection to month end',
   cache: 'Dollars saved by prompt caching and how much was read from cache',
-  agentOutcomes: 'Finished, failed and stopped runs per agent',
+  agentOutcomes: 'Dispatches that returned or failed, per agent type',
   agentTime: 'Hours agents spent working for you',
   hours: 'Heatmap of weekday and hour when agents are busiest',
   topChats: 'The chats that cost the most',

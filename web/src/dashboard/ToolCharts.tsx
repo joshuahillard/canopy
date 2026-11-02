@@ -30,7 +30,7 @@ export function ToolTable({ rows }: { rows: ToolRow[] }) {
             </span>
             <span className="dt-tool-bar" aria-hidden><i style={{ width: `${(r.calls / max) * 100}%` }} /></span>
             <span className="dt-tool-n" aria-hidden>{r.calls.toLocaleString()}</span>
-            <span className={`dt-tool-err${r.errors > 0 ? ' is-err' : ''}`} aria-hidden>{r.errors > 0 ? fmtPct(rate) : '0%'}</span>
+            <span className={`dt-tool-err${r.errors > 0 ? ' is-err' : ''}`} aria-hidden>{r.errors > 0 ? fmtPct(rate) : ''}</span>
           </li>
         );
       })}
