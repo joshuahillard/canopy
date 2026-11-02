@@ -400,7 +400,7 @@ function App() {
   const showPanel = !home && panelOpen;
   const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen);
   const { navW, listW, panelOverlay } = geom;
-  const panelGrid = panelOverlay || !showPanel ? '0px' : `${layout.panel}px`;
+  const panelGrid = panelOverlay || !showPanel ? '0px' : `${geom.panelW}px`;
 
   useEffect(() => {
     if (!geom.listDrawer) setListDrawerOpen(false);
@@ -459,7 +459,7 @@ function App() {
       className={shellCls}
       style={{
         gridTemplateColumns: `${navW}px ${listW}px minmax(${centerMin}px, 1fr) ${panelGrid}`,
-        '--panel-w': `${layout.panel}px`,
+        '--panel-w': `${panelOverlay ? layout.panel : geom.panelW}px`,
         '--list-drawer-w': `${layout.list}px`,
         '--aw-list-drawer-left': `${navW}px`,
       } as React.CSSProperties}
@@ -478,7 +478,7 @@ function App() {
         footer={<StatusStrip connected={connected} clock={clock} />} />
       {geom.showNavSplitter && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
       {geom.showListSplitter && <Splitter left={navW + listW} label="Resize chat list" value={layout.list} min={LIMITS.list[0]} max={LIMITS.list[1]} onChange={(v) => setLayout({ list: v })} onDragging={setDragging} />}
-      {geom.showPanelSplitter && <Splitter left={`calc(100% - ${layout.panel}px)`} label="Resize Canopy panel" value={layout.panel} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
+      {geom.showPanelSplitter && <Splitter left={`calc(100% - ${geom.panelW}px)`} label="Resize Canopy panel" value={geom.panelW} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
       {listDrawerOpen && (
         <button type="button" className="aw-drawer-scrim" aria-label="Close chat list" onClick={() => setListDrawerOpen(false)} />
       )}
@@ -521,7 +521,7 @@ function App() {
         </main>
       </div>
       <motion.aside aria-label="Canopy panel" className="aw-panel" initial={false} inert={!showPanel}
-        animate={{ width: panelOverlay ? (showPanel ? layout.panel : 0) : (showPanel ? layout.panel : 0) }}
+        animate={{ width: showPanel ? (panelOverlay ? layout.panel : geom.panelW) : 0 }}
         transition={reduce || dragging ? { duration: 0 } : leafSpring}>
         <div className="aw-panel-inner">
           <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />
