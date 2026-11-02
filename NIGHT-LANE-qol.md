@@ -57,3 +57,11 @@ READY 1579789 Transcript search with jump, pin/star/rename/tag chats, desktop no
 - Grok on 4 to 8 (5 findings), all fixed in 1b32d3f. Shared-file change: web/src/ui/GlassOverlay.tsx keeps onClose in a ref, because a fresh onClose each second pulled focus back to the opener in every dialog (Palette and Settings passed stable callbacks, so they hid it).
 
 READY 1b32d3f Export and copy summary, saved prompts and slash menu, keyboard j/k, tab digits and ? sheet, Escape fix, reconnect banner, files changed panel with diffs, first-run tour
+
+### Slices 9 to 12 (00:30 to 00:40 on this PC's clock)
+- Slice 9: unread markers (dot and bold title when a chat stopped after you last looked; Mark all as read in the list header; times come from the server's events) and Copy link to this reply (?chat=<key>&at=<ts> opens the chat and flashes that reply).
+- Slice 10: Find in this chat (Ctrl+F only while a chat is open; marks every match with the Custom Highlight API, Enter and Shift+Enter step, pages in earlier live history). New `scope` field on bindings in shortcuts.ts so a binding can claim keys only on one view.
+- Slice 11: palette commands for shortcuts, find, saved prompts, notification settings, mark all read and the tour; e2e/qol.spec.mjs with 8 Playwright checks on a seeded scratch server (run: web/node_modules/.bin/playwright test e2e/qol.spec.mjs --workers=1 after the web build; 8 passed in 11 s).
+- Slice 12: daily budget warning at 80% and 100%, in app and on the desktop; reads and writes the dashboard lane's key canopy.dashboard.budget, so the budget set on either screen drives both.
+- Reviews: Codex on 9 (4 findings, 3 fixed), Codex on 10 and 11 (4 findings, all fixed, including Escape in the find box stopping a running turn: Escape now stops a turn only from the composer). Grok on 9 to 11 pending.
+- Open for the lead: a message link or palette hit for a chat older than the two days the live state replays shows "Chat not found" (chatKnown in main.tsx needs the state or a live session).
