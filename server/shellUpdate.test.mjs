@@ -39,3 +39,23 @@ test("asset streams known names and 404s unknown", async () => {
 test("no token gives 503", async () => {
   assert.equal((await run(createShellUpdate({ fetchImpl: stub([]), getToken: async () => "" }), "/api/shell-update/latest.json")).code, 503);
 });
+
+test("release notes: tag lookup, fallback tag, 404, 400, token stays out of the body", async () => {
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push(url);
+    if (url.endsWith("/tags/v1.2.3")) return new Response(JSON.stringify({ name: "Canopy 1.2.3", published_at: "2026-11-02T10:00:00Z", body: "- fix" }));
+    if (url.endsWith("/tags/1.4.0")) return new Response(JSON.stringify({ name: null, published_at: null, body: null }));
+    return new Response("", { status: 404 });
+  };
+  const su = createShellUpdate({ fetchImpl, getToken: async () => "secret-tok" });
+  const a = await run(su, "/api/shell-update/notes/1.2.3");
+  assert.equal(a.code, 200);
+  assert.deepEqual(JSON.parse(a.body), { version: "1.2.3", date: "2026-11-02", name: "Canopy 1.2.3", markdown: "- fix" });
+  assert.ok(!a.body.includes("secret-tok") && calls.every((u) => !u.includes("secret-tok")));
+  const b = await run(su, "/api/shell-update/notes/1.4.0");
+  assert.deepEqual(JSON.parse(b.body), { version: "1.4.0", date: null, name: "1.4.0", markdown: "" });
+  assert.ok(calls.includes("https://api.github.com/repos/joshuahillard/agent-watch/releases/tags/v1.4.0"));
+  assert.equal((await run(su, "/api/shell-update/notes/9.9.9")).code, 404);
+  assert.equal((await run(su, "/api/shell-update/notes/abc")).code, 400);
+});

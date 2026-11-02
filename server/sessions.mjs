@@ -28,7 +28,7 @@ function killTree(child) {
   } else child.kill();
 }
 
-export function createSessionManager({ dir, command, env, engineCommands = {} } = {}) {
+export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true } = {}) {
   const cmd = command?.length ? command : [process.env.AGENT_WATCH_CLAUDE || "claude"];
   const sessions = new Map();
   let ctl = 0;
@@ -39,7 +39,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {} } 
   function save(s) {
     if (s.removed) return;
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(metaPath(s.meta.id), JSON.stringify(s.meta, null, 2));
+    fs.writeFileSync(metaPath(s.meta.id), JSON.stringify({ ...s.meta, queue: s.queue }, null, 2));
   }
 
   function loadLog(s) {
@@ -321,21 +321,47 @@ export function createSessionManager({ dir, command, env, engineCommands = {} } 
     endInput(s, force);
   }
 
+  const resumes = [];
   for (const file of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (!file.endsWith(".json")) continue;
     let meta;
     try { meta = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")); } catch { continue; }
     if (!meta?.id) continue;
+    const queued = Array.isArray(meta.queue) ? meta.queue.filter((t) => typeof t === "string" && t.trim()) : [];
+    delete meta.queue;
     const s = newState(meta);
     sessions.set(meta.id, s);
     if (LIVE.has(meta.status)) {
+      const midTurn = ["starting", "running", "waiting"].includes(meta.status) || queued.length > 0;
       meta.status = "stopped";
-      meta.note = "process lost on server restart; reconnect not supported";
+      if (!meta.claudeSessionId) meta.note = "Canopy closed before this chat started; it cannot be resumed.";
+      else if (!midTurn) meta.note = "Resumes on your next message.";
+      else if (!autoResume) { meta.note = "Canopy was closed during this turn."; s.queue = queued; }
+      else {
+        meta.note = "Canopy was closed during this turn; resumed.";
+        resumes.push([s, queued]);
+      }
       save(s);
     }
   }
 
-  return {
+  setImmediate(() => {
+    for (const [s, queued] of resumes) {
+      if (s.removed) continue;
+      try {
+        api.send(s.meta.id, "Canopy closed while you were working. Continue where you left off.");
+        for (const t of queued) api.send(s.meta.id, t);
+      } catch (err) {
+        s.meta.note = "Canopy was closed during this turn; could not resume.";
+        setStatus(s, "stopped", false);
+        continue;
+      }
+      s.meta.note = "Canopy was closed during this turn; resumed.";
+      save(s);
+    }
+  });
+
+  const api = {
     create({ cwd, model, mode = "default", prompt, title } = {}) {
       if (typeof cwd !== "string" || !cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw fail(400, "cwd must be an existing directory");
       if (typeof prompt !== "string" || !prompt.trim()) throw fail(400, "prompt is required");
@@ -484,4 +510,5 @@ export function createSessionManager({ dir, command, env, engineCommands = {} } 
       return Promise.all(waits).then(() => undefined);
     },
   };
+  return api;
 }

@@ -228,7 +228,7 @@ test("persistence survives a server restart", async () => {
     assert.equal(list.length, 1);
     assert.equal(list[0].id, id);
     assert.equal(list[0].status, "stopped");
-    assert.equal(list[0].note, "process lost on server restart; reconnect not supported");
+    assert.equal(list[0].note, "Resumes on your next message.");
     assert.equal(list[0].model, "claude-haiku-5-5");
     assert.equal(list[0].mode, "plan");
 
@@ -507,5 +507,50 @@ test("PATCH rejects invalid settings with 400 without partially changing the ses
     assert.equal((await call("PATCH", "/api/sessions/missing", { model: "claude-haiku-5-5" })).status, 404);
   } finally {
     await cleanup(t, t.server);
+  }
+});
+
+function seed(t, dir, id, meta) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ id, cwd: t.cwd, model: null, mode: "default", title: id, archived: false, ...meta }));
+}
+
+test("a chat that was mid-turn when the server closed resumes by itself", async () => {
+  const t = await setup();
+  let second;
+  try {
+    const dir = path.join(t.root, "seeded");
+    seed(t, dir, "mid", { status: "running", claudeSessionId: "sess-1", queue: ["queued one"] });
+    second = await t.start(dir);
+    const call = t.api(second.port);
+    await waitStatus(call, "mid", "idle");
+    await sleep(300);
+    const got = (await call("GET", "/api/sessions/mid")).body;
+    assert.equal(got.session.note, "Canopy was closed during this turn; resumed.");
+    const users = got.transcript.filter((e) => e.type === "user").map((e) => e.text);
+    assert.deepEqual(users, ["Canopy closed while you were working. Continue where you left off.", "queued one"]);
+    const argv = JSON.parse(fs.readFileSync(t.argvFile, "utf8"));
+    assert.equal(argv[argv.indexOf("--resume") + 1], "sess-1");
+  } finally {
+    await cleanup(t, ...[t.server, second?.server].filter(Boolean));
+  }
+});
+
+test("idle and never-started chats are stopped with plain notes", async () => {
+  const t = await setup();
+  let second;
+  try {
+    const dir = path.join(t.root, "seeded");
+    seed(t, dir, "idle", { status: "idle", claudeSessionId: "sess-2" });
+    seed(t, dir, "fresh", { status: "starting", claudeSessionId: null });
+    second = await t.start(dir);
+    const list = (await t.api(second.port)("GET", "/api/sessions")).body.sessions;
+    const by = Object.fromEntries(list.map((s) => [s.id, s]));
+    assert.equal(by.idle.status, "stopped");
+    assert.equal(by.idle.note, "Resumes on your next message.");
+    assert.equal(by.fresh.status, "stopped");
+    assert.equal(by.fresh.note, "Canopy closed before this chat started; it cannot be resumed.");
+  } finally {
+    await cleanup(t, ...[t.server, second?.server].filter(Boolean));
   }
 });
