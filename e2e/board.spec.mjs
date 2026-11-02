@@ -972,3 +972,36 @@ test('a card with a real due date and a bad date token shows both chips, names b
   await expect(card.locator('.bd-due')).toHaveText(['Nov 5']);
   fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
 });
+
+test('at Josh\'s 1712 px window the board reads at a glance: 14 px titles, nothing under 12 px or faded, and card menus are solid', async ({ page }) => {
+  const legible = 'Canopy/Boards/Legible Board.md';
+  const abs = path.join(dir, 'vault', legible);
+  fs.writeFileSync(abs, ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] Alpha #docs @{2030-01-15}', '- [ ] Bravo', '', '', '## Done', '', '**Complete**', '- [x] Shipped', '', ''].join('\n'));
+  try {
+    await page.setViewportSize({ width: 1712, height: 1000 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(legible)}`);
+    const alpha = page.locator('[data-card-id]').filter({ hasText: 'Alpha' });
+    await expect(page.locator('[data-card-id]').filter({ hasText: 'Shipped' })).toBeVisible();
+    const text = await page.locator('.bd-page').evaluate((root) => {
+      const out = [];
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n; (n = w.nextNode());) {
+        const el = n.parentElement; if (!n.textContent.trim() || !el.getClientRects().length) continue;
+        let o = 1; for (let e = el; e; e = e.parentElement) o *= +getComputedStyle(e).opacity;
+        out.push({ t: n.textContent.trim(), size: parseFloat(getComputedStyle(el).fontSize), o });
+      }
+      return out;
+    });
+    expect(text.filter((x) => x.size < 12)).toEqual([]);
+    expect(text.filter((x) => x.o < 1)).toEqual([]);
+    for (const t of ['Alpha', 'Shipped']) expect(text.find((x) => x.t === t).size).toBeGreaterThanOrEqual(14);
+    await alpha.hover();
+    await page.getByRole('button', { name: /^Card actions for Alpha/ }).click();
+    const bg = await page.getByRole('menu').evaluate((m) => getComputedStyle(m).backgroundColor);
+    expect(bg).toMatch(/^rgb\(/); // no alpha: card text never shows through the menu
+    await page.keyboard.press('Escape');
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});

@@ -317,3 +317,10 @@ Personas: not due this slice (B19 ran them); next due at B21.
 Reviews: Grok 4.7 FAIL 2 medium, 2 low; Codex Astra PASS 0 findings. Fixed in 10e2bde: warning told the user Clear removes only the bad token while it removes every date (Grok medium); picking the date already shown did not drop the bad token since the native input fires no change (Grok medium); chip title said "pick a date" beside a real date (Grok low). Not fixed: a picked date or Remove drops a bad token but keeps an @@{time} next to it (Grok low; Obsidian Kanban reads the first time token on its own). Not re-reviewed after fixes.
 Open items for the next session: (1) Persona complainers due at B21 (Obsidian user, keyboard and screen reader, principal designer, each with its own vault copy). (2) Prose lines are kept in the file but not shown in Canopy (feature, after the freeze). (3) Native date input in the drawer. (4) Lead items still open: palette group order; 1024 chat list clips the third board list; Tab path to the board; useShortcuts picks the first binding by keys before scope.
 READY 10e2bde A bad date token beside a real due date shows a Not a date chip, the card name says so, Remove bad date in the drawer drops it and keeps focus, e2e/board.spec.mjs 50 tests
+
+### Slice B21 plan (09:52, freeze in effect: bug fixes and tests only)
+1. Merge canopy-night (Josh 09:20 legibility: brighter text tokens, nothing under 12px, Agents list in the panel) into night-board; clean (94e1c62).
+2. Legibility on board, card drawer, archive panel, palette cards and Settings vault at Josh's real window (1712 x 1000, dark): no faded text under 4.5:1 (done cards at 0.62 opacity, list tools at 0.55), card and list text sizes read at a glance next to the new chat sizes.
+3. Persona complainers (due; Haiku: Obsidian user, keyboard and screen reader, principal designer, each with its own scratch vault copy, judged at 1712 x 1000 dark); fix high ones.
+4. Verify root and web unit tests, tsc, build, e2e/board.spec.mjs and qol, screenshots 1712, 1600, 1024, 768 light and dark.
+5. Grok and Codex review the slice diff; fix confirmed findings; READY.
