@@ -38,7 +38,9 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
     // The menu is placed once at open, so it closes when a scroll or resize moves its button.
     const scroll = () => {
       const r = btn.current?.getBoundingClientRect(), o = at.current;
-      if (!r || !o || Math.abs(r.left - o.left) > 1 || Math.abs(r.top - o.top) > 1) setOpen(false);
+      if (r && o && Math.abs(r.left - o.left) <= 1 && Math.abs(r.top - o.top) <= 1) return;
+      if (list.current?.contains(document.activeElement)) btn.current?.focus({ preventScroll: true });
+      setOpen(false);
     };
     document.addEventListener('mousedown', down);
     document.addEventListener('scroll', scroll, true);

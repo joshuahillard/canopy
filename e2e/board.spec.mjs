@@ -847,6 +847,18 @@ test('focus on a list control or card stays at its place when Obsidian renames t
     write([['Today', ['Ein', 'Zwei']]]);
     await expect(col('Later')).toHaveCount(0, { timeout: 12000 });
     await expect(col('Today').getByRole('button', { name: 'From chat' })).toBeFocused();
+    // A list menu open during the reload: focus goes to the menu button of the list now at that place.
+    await col('Today').getByRole('button', { name: 'List actions for Today' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeFocused();
+    write([['Monday', ['Un', 'Deux', 'Trois']]]);
+    await expect(col('Monday')).toBeVisible({ timeout: 12000 });
+    await expect(col('Monday').getByRole('button', { name: 'List actions for Monday' })).toBeFocused();
+    // The focused card and the one above it go: focus lands on the last card left above it.
+    await card('Trois').focus();
+    write([['Monday', ['Un']]]);
+    await expect(card('Trois')).toHaveCount(0, { timeout: 12000 });
+    await expect(card('Un')).toBeFocused();
   } finally {
     fs.rmSync(abs, { force: true });
   }
@@ -884,6 +896,7 @@ test('an open card menu closes when the lists scroll under it, so it never float
     await expect(page.getByRole('menu')).toBeVisible();
     await page.locator('.bd-columns').evaluate((el) => { el.scrollLeft = 200; });
     await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Card actions for Card One' })).toBeFocused();
   } finally {
     fs.rmSync(abs, { force: true });
   }
