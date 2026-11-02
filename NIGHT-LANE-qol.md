@@ -65,3 +65,5 @@ READY 1b32d3f Export and copy summary, saved prompts and slash menu, keyboard j/
 - Slice 12: daily budget warning at 80% and 100%, in app and on the desktop; reads and writes the dashboard lane's key canopy.dashboard.budget, so the budget set on either screen drives both.
 - Reviews: Codex on 9 (4 findings, 3 fixed), Codex on 10 and 11 (4 findings, all fixed, including Escape in the find box stopping a running turn: Escape now stops a turn only from the composer). Grok on 9 to 11 pending.
 - Open for the lead: a message link or palette hit for a chat older than the two days the live state replays shows "Chat not found" (chatKnown in main.tsx needs the state or a live session).
+- Slice 13: composer drafts kept per chat (canopy.drafts, newest 50), message time on hover, Alt+Up and Alt+Down move between your own messages. Verified headless; e2e 8 passed.
+- Next: fix Grok's findings on 9 to 11 when they land, READY line, persona pass 3 on unread, find, budget, tour, palette commands and drafts, then Codex and Grok on 12 and 13.
