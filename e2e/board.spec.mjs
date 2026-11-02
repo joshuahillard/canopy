@@ -947,3 +947,26 @@ test('a date token that is not a real day shows a Not a date chip and drawer war
   await expect(card.locator('.bd-due')).toHaveText('Dec 1');
   fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
 });
+
+test('a card with a real due date and a bad date token shows both chips, names both, and a picked date drops the bad token', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
+  const before = fileText();
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Pay bill @{2026-11-05} @{2026-02-30}\r\n'));
+  await page.goto(`${base}/?view=board`);
+  const card = page.getByRole('listitem').filter({ hasText: 'Pay bill' });
+  await expect(card.locator('.bd-card-title')).toHaveText('Pay bill');
+  await expect(card.locator('.bd-due')).toHaveText(['Nov 5', 'Not a date']);
+  await expect(card).toHaveAttribute('aria-label', /^Pay bill, due Nov 5, due date 2026-02-30 is not a real day\. /);
+  await card.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: /Card details/ });
+  const due = dialog.getByLabel('Due date');
+  await expect(due).toHaveValue('2026-11-05');
+  await expect(due).toHaveAccessibleDescription('The card also says @{2026-02-30}, which is not a real day. Pick a date or Clear to remove it.');
+  await due.fill('2026-12-01');
+  await expect.poll(() => fileText().includes('- [ ] Pay bill @{2026-12-01}\r\n')).toBe(true);
+  await expect(dialog.locator('.bd-detail-warn')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(card.locator('.bd-due')).toHaveText(['Dec 1']);
+  fs.writeFileSync(path.join(dir, 'vault', BOARD), before);
+});

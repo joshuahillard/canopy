@@ -302,3 +302,10 @@ Personas (Haiku, on the first B19 build, each with its own vault folder): Obsidi
 Reviews: Grok 4.7 FAIL 1 high, 1 medium, 1 low; Codex Astra FAIL 1 medium, 1 low. Fixed in b76d619: merge took the checkbox of the first local copy of a repeated archived text (both), a picked date left a second bad token hidden (Grok), Date.UTC made years 0 to 99 bad (both). Not re-reviewed after fixes.
 Open items for the next session: (1) A card with a real due date and also a bad token hides the bad token (rare, files edited outside Canopy). (2) Prose lines are kept in the file but not shown in Canopy (feature, after the freeze). (3) Native date input in the drawer. (4) Lead items still open: palette group order; 1024 chat list clips the third board list; Tab path to the board; useShortcuts picks the first binding by keys before scope.
 READY b76d619 Bad date tokens show a Not a date chip and drawer warning instead of "undefined 1", archive keeps an open card unchecked as Obsidian Kanban does, card names carry the due date, e2e/board.spec.mjs 49 tests
+
+### Slice B20 plan (09:30, freeze in effect: bug fixes and tests only)
+1. Merge canopy-night (lead sessions 13 to 15, qol old chats) into night-board; clean (f5c2af4).
+2. B19 open item 1: a card with a real due date and also a bad date token shows the Not a date chip beside its due chip, its name says so, and the drawer warns that picking a date drops the bad token. Unit and e2e tests.
+3. Persona complainers are not due (B19 ran them); next due at B21.
+4. Verify root and web unit tests, tsc, build, e2e/board.spec.mjs and qol, screenshots 1600, 1024, 768 light and dark.
+5. Grok and Codex review the slice diff; fix confirmed findings; READY.

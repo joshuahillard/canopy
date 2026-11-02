@@ -144,7 +144,9 @@ export function CardDetail(p: CardDetailProps) {
               onChange={(e) => p.onText(setCardDue(card.text, e.target.value || null))} />
             {meta.due && <Button variant="ghost" onClick={() => p.onText(setCardDue(card.text, null))}>Clear</Button>}
           </div>
-          {badDue && <p id={`${id}-bad-due`} className="bd-detail-warn">The card says @{'{'}{badDue}{'}'}, which is not a real day. Pick a date to replace it.</p>}
+          {badDue && <p id={`${id}-bad-due`} className="bd-detail-warn">{meta.due
+            ? <>The card also says @{'{'}{badDue}{'}'}, which is not a real day. Pick a date or Clear to remove it.</>
+            : <>The card says @{'{'}{badDue}{'}'}, which is not a real day. Pick a date to replace it.</>}</p>}
         </div>
 
         {linkCount > 0 && (

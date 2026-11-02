@@ -82,9 +82,9 @@ export function parseCardMeta(text: string, today: string): CardMeta {
   return { tags, due: dueState ? due : null, dueState };
 }
 
-/** The day in a date token that is not a real day ("2026-13-01"), when the card has no real due date. */
+/** The day in the first date token that is not a real day ("2026-13-01"), also beside a real due date. */
 export const badDueDate = (text: string): string | null =>
-  realDates(text).length ? null : ([...text.matchAll(DATE)][0]?.[1] ?? null);
+  [...text.matchAll(DATE)].find((m) => !realDay(m[1]))?.[1] ?? null;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 

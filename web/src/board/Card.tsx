@@ -84,8 +84,9 @@ export function Card(p: CardProps) {
   const body = stripCardMeta(rest.join('\n'));
   const dueState = card.checked && meta.dueState === 'overdue' ? 'later' : meta.dueState;
   const badDue = badDueDate(card.text);
-  const dueName = meta.due && dueState ? `Due ${dueDateLabel(meta.due, today)}${dueState === 'overdue' ? ', overdue' : dueState === 'today' ? ', today' : ''}`
-    : badDue ? `Due date ${badDue} is not a real day` : '';
+  const dueName = meta.due && dueState ? `Due ${dueDateLabel(meta.due, today)}${dueState === 'overdue' ? ', overdue' : dueState === 'today' ? ', today' : ''}` : '';
+  const badName = badDue ? `Due date ${badDue} is not a real day` : '';
+  const dueNames = [dueName, badName].filter(Boolean).map((n) => `, d${n.slice(1)}`).join('');
   const ta = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(card.text);
   const ended = useRef(false);
@@ -133,7 +134,7 @@ export function Card(p: CardProps) {
       data-card-id={card.id}
       role="listitem"
       tabIndex={0}
-      aria-label={`${label}${card.checked ? ', done' : ''}${dueName ? `, d${dueName.slice(1)}` : ''}. ${p.position}${grabbed ? '. Grabbed, use arrow keys to move, Space to drop, Escape to cancel' : '. Press Space to pick up, Enter for details'}`}
+      aria-label={`${label}${card.checked ? ', done' : ''}${dueNames}. ${p.position}${grabbed ? '. Grabbed, use arrow keys to move, Space to drop, Escape to cancel' : '. Press Space to pick up, Enter for details'}`}
       draggable={!editing}
       onDragStart={p.onDragStart}
       onDragEnd={p.onDragEnd}
@@ -153,7 +154,7 @@ export function Card(p: CardProps) {
         </button>
         <div className="min-w-0 flex-1">
           <div className="bd-card-title" title={label}><span className="bd-card-gap" aria-hidden />{label}</div>
-          {(links.chats.length + links.agents.length + links.notes.length + meta.tags.length) > 0 || dueName ? (
+          {(links.chats.length + links.agents.length + links.notes.length + meta.tags.length) > 0 || dueNames ? (
             <div className="bd-chips">
               {links.chats.map((c, i) => <ChatChip key={`c${c.key}`} showTitle={!!title || i > 0} sessionKey={c.key} label={c.label} state={state} onOpen={() => p.onOpenChat(c.key)} />)}
               {links.agents.map((a, i) => <AgentChip key={`a${a.key}/${a.agentId}`} showTitle={!!title || links.chats.length > 0 || i > 0} sessionKey={a.key} agentId={a.agentId} label={a.label} state={state} onOpen={() => openAgent(a.key, a.agentId)} />)}
@@ -176,7 +177,7 @@ export function Card(p: CardProps) {
                 </span>
               )}
               {badDue && (
-                <span className="bd-chip bd-due is-invalid" aria-label={dueName} title={`@{${badDue}} is not a real day. Open the card to pick a date.`}>
+                <span className="bd-chip bd-due is-invalid" aria-label={badName} title={`@{${badDue}} is not a real day. Open the card to pick a date.`}>
                   <CalendarX2 size={11} aria-hidden /><span className="bd-chip-title">Not a date</span>
                 </span>
               )}
