@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { asksOf, cleanTitle, createTitler, needsTitle } from "./titles.mjs";
+import { asksOf, cleanTitle, createTitler, fitTitle, needsTitle } from "./titles.mjs";
 
 const session = (...asks) => ({ trail: asks.map((text) => ({ kind: "ask", text, ts: "", iteration: 0 })) });
 
@@ -28,6 +28,18 @@ test("a chat whose title call failed retries after the wait, even with no new as
   assert.equal(needsTitle({ title: "Done", n: 1 }, 1), false);
 });
 
+test("titles keep whole words within 36 characters so each fits one list line", () => {
+  assert.equal(cleanTitle("Canopy Night Session Lead Lane Iteration"), "Canopy Night Session Lead Lane");
+  assert.equal(cleanTitle("Run Canopy Night Session 9 Iteration"), "Run Canopy Night Session 9 Iteration");
+  assert.equal(fitTitle("Review the board, then the dashboard"), "Review the board, then the dashboard");
+  assert.equal(fitTitle("Review the board and dashboards, then ship"), "Review the board and dashboards");
+  assert.equal(fitTitle("Review nightly deploy logs now. Extra words"), "Review nightly deploy logs now");
+  assert.equal(fitTitle("A".repeat(40)), "A".repeat(36));
+  assert.equal(fitTitle("-".repeat(40)), "-".repeat(36), "a cut that strips to nothing keeps the raw cut");
+  assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1 }, 1), true, "a long stored title is written again");
+  assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1, retryAt: 2000 }, 1, 1000), false);
+});
+
 test("cleanTitle keeps the first line without quotes or period", () => {
   assert.equal(cleanTitle('\n"Fix Codex process startup."\nextra'), "Fix Codex process startup");
 });
@@ -47,16 +59,20 @@ test("titler writes titles once per change and persists them", async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("a failed title call waits before the next try", async () => {
+test("a failed title call is saved and tried again after the wait without a new prompt", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
   let calls = 0;
-  const t = createTitler({ file: path.join(dir, "titles.json"), run: async () => { calls++; throw new Error("title timeout"); } });
+  const t = createTitler({ file, retryMs: 30, run: async () => { if (++calls === 1) throw new Error("title timeout"); return "Folder support"; } });
   const state = { sessions: { a: session("add folders") } };
   t.scan(state);
   while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
   t.scan(state);
+  assert.equal(calls, 1, "no retry before the wait");
+  assert.ok(JSON.parse(fs.readFileSync(file, "utf8")).a.retryAt, "the retry time survives a restart");
+  await new Promise((r) => setTimeout(r, 150));
   while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
-  assert.equal(calls, 1);
-  assert.deepEqual(t.titles(), {});
+  assert.equal(calls, 2);
+  assert.deepEqual(t.titles(), { a: "Folder support" });
   fs.rmSync(dir, { recursive: true, force: true });
 });

@@ -46,6 +46,8 @@ export function Tabs(p: {
   onClose: (key: string) => void;
   onReorder: (keys: string[]) => void;
   onNewChat: () => void;
+  /** False when the chat list column is open, since its header already has New chat. */
+  showNewChat: boolean;
   listDrawer?: boolean;
   onOpenListDrawer?: () => void;
 }) {
@@ -207,9 +209,11 @@ export function Tabs(p: {
               {p.tabKeys.map((key) => renderChatTab(key))}
             </AnimatePresence>
           </Reorder.Group>
-          <button type="button" className="aw-tab-add" aria-label="New chat" onClick={p.onNewChat}>
-            <Plus size={14} aria-hidden />
-          </button>
+          {p.showNewChat && (
+            <button type="button" className="aw-tab-add" aria-label="New chat" onClick={p.onNewChat}>
+              <Plus size={14} aria-hidden />
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -214,3 +214,12 @@ Fresh headless profiles against localhost:8790, 1600, 1024, 768, dark and light,
 Also fixed: command rows read "Ran Ran npx tsc" (server summary plus the label prefix); now "Ran npx tsc".
 
 Pass list: 8 of 15 PASS (1, 2, 3, 5, 8, 9, 10, 12). Gate not passed.
+
+## Pass list re-check, 2026-11-02 06:56 (lead session 10, canopy-night 475df1b, evidence in %TEMP%/canopy-night/lead10/shots)
+
+Fresh headless profiles against localhost:8790, 1600, 1024, 768, dark and light, 0 page errors.
+4 PASS: board B13 merged, so the chat header has no disabled "Link a vault" button at any capture; the tab strip New chat now shows only when the chat list column is closed, so every chat capture has exactly one visible New chat. Not changed: Home or Board with the list closed has no New chat button (Ctrl+T still works in the app window); this was true before this session.
+7 FAIL: Codex cards with no Model line now show the model from the codex exec header in the wrapper transcript (chat 95a23914 "Codex wrapper smoke test" reads GPT-6.1 Sol; 2 of 3 such workers carry it, the third reads "Codex GPT"). A Cursor card with no Model line still reads "Cursor", not Grok or Composer.
+11 FAIL: every titled row is one line (37 titles, 0 over 36 characters; the 40-character title was written again as "Canopy night session run"); titles that failed once now retry after 10 minutes. Rows for chats with no prompt still read "New session" (five Haiku rows in Library Nook at 06:55), which is not a synopsis.
+
+Pass list: 9 of 15 PASS (1, 2, 3, 4, 5, 8, 9, 10, 12). Gate not passed.

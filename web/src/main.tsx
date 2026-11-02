@@ -536,6 +536,7 @@ function App() {
         {chatRoute && <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
           onActivate={openChat}
           onClose={closeTab} onReorder={setTabKeys} onNewChat={openNewChat}
+          showNewChat={geom.listDrawer ? !listDrawerOpen : !layout.listOpen}
           listDrawer={geom.listDrawer}
           onOpenListDrawer={() => setListDrawerOpen(true)} />}
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">

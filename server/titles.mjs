@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 
-const PROMPT = "Write a 3 to 6 word title that sums up this chat for a sidebar list. Plain words, no quotes, no ending period. Reply with the title only.\n\nThe user's messages, oldest first:\n";
+const PROMPT = "Write a 3 to 5 word title, at most 34 characters, that sums up this chat for a sidebar list. Plain words, no quotes, no ending period. Reply with the title only.\n\nThe user's messages, oldest first:\n";
 
 export function asksOf(session) {
   return (session.trail ?? [])
@@ -12,12 +12,15 @@ export function asksOf(session) {
 }
 
 const RETRY_MS = 10 * 60_000;
+// The chat list fits about 36 characters of title on one line at its narrowest width.
+const MAX_TITLE = 36;
 
-/** Title again while a chat is young (asks 1 to 3), then every 5 asks. A chat with no title yet retries after a failed call. */
+/** Title again while a chat is young (asks 1 to 3), then every 5 asks. A chat with no title, or a title too long for one
+ *  list line (stored before the cap), titles again; after a failed call it waits for retryAt. */
 export function needsTitle(cached, n, now = Date.now()) {
   if (!n) return false;
   if (!cached) return true;
-  if (!cached.title) return !(now < cached.retryAt);
+  if (!cached.title || cached.title.length > MAX_TITLE) return !(now < cached.retryAt);
   return (cached.n < 3 && n > cached.n) || n >= cached.n + 5;
 }
 
@@ -40,11 +43,21 @@ export function runClaude(prompt, { command = process.env.AGENT_WATCH_CLAUDE || 
   });
 }
 
-export const cleanTitle = (raw) =>
-  String(raw).split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.replace(/^["'#*\s]+|["'.*\s]+$/g, "").slice(0, 70) ?? "";
+/** Keeps whole words up to MAX_TITLE characters, so every synopsis is one line in the chat list. */
+export const fitTitle = (title) => {
+  if (title.length <= MAX_TITLE) return title;
+  const head = title.slice(0, MAX_TITLE + 1);
+  const at = head.lastIndexOf(" ");
+  return (at > 0 ? head.slice(0, at) : title.slice(0, MAX_TITLE)).replace(/[\s,;:.-]+$/, "") || title.slice(0, MAX_TITLE);
+};
 
-export function createTitler({ file, run = runClaude } = {}) {
+export const cleanTitle = (raw) =>
+  fitTitle(String(raw).split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.replace(/^["'#*\s]+|["'.*\s]+$/g, "") ?? "");
+
+export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {}) {
   let cache = {};
+  let last = null;
+  let retry = null;
   try { cache = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
   const queue = new Map();
   let busy = false;
@@ -59,18 +72,23 @@ export function createTitler({ file, run = runClaude } = {}) {
       queue.delete(key);
       const picked = asks.length > 4 ? [asks[0], ...asks.slice(-3)] : asks;
       // Record the ask count and the retry time before the call so a scan during it, or soon after a failure, does not queue the chat again.
-      cache[key] = { title: cache[key]?.title ?? "", n: asks.length, retryAt: Date.now() + RETRY_MS };
-      try {
-        const title = cleanTitle(await run(PROMPT + picked.map((a) => `- ${a}`).join("\n")));
-        if (title) { cache[key] = { title, n: asks.length }; save(); }
-      } catch {}
+      cache[key] = { title: cache[key]?.title ?? "", n: asks.length, retryAt: Date.now() + retryMs };
+      save();
+      let title = "";
+      try { title = cleanTitle(await run(PROMPT + picked.map((a) => `- ${a}`).join("\n"))); } catch {}
+      if (title) { cache[key] = { title, n: asks.length }; save(); }
+      else if (!cache[key].title && !retry) {
+        retry = setTimeout(() => { retry = null; if (last) api.scan(last); }, retryMs + 50);
+        retry.unref();
+      }
     }
     busy = false;
   }
 
-  return {
-    /** Queue every session whose asks changed enough to need a new title. */
+  const api = {
+    /** Queue every session whose asks changed enough to need a new title. A failed call scans again after the retry wait. */
     scan(state) {
+      last = state;
       for (const [key, s] of Object.entries(state.sessions ?? {})) {
         const asks = asksOf(s);
         if (!asks.length) { delete cache[key]; continue; }
@@ -83,4 +101,5 @@ export function createTitler({ file, run = runClaude } = {}) {
     },
     idle: () => !busy && !queue.size,
   };
+  return api;
 }
