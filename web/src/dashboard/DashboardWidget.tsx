@@ -106,7 +106,14 @@ export function DashboardWidget({
               </select>
             )}
           </div>
-          <button type="button" className="hm-dash-remove" aria-label={`Remove ${label} from dashboard`} onClick={onHide}>
+          <button type="button" className="hm-dash-remove" aria-label={`Remove ${label} from dashboard`} onClick={(e) => {
+            const handles = Array.from(document.querySelectorAll<HTMLElement>('.hm-dash-handle'));
+            const mine = e.currentTarget.closest('.hm-dash-toolbar')?.querySelector<HTMLElement>('.hm-dash-handle');
+            const i = mine ? handles.indexOf(mine) : -1;
+            const next = handles[i + 1] ?? handles[i - 1] ?? document.querySelector<HTMLElement>('.hm-dash-primary');
+            onHide();
+            requestAnimationFrame(() => next?.focus());
+          }}>
             <X size={14} aria-hidden />
           </button>
         </div>

@@ -144,28 +144,28 @@ interface ChatFolder { id: string; name: string; open: boolean }
 function DeleteConfirm(p: { title: string; onConfirm: () => void; onCancel: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
+  const cancel = useRef(p.onCancel);
+  cancel.current = p.onCancel;
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        p.onCancel();
-      }
-    };
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) p.onCancel();
-    };
-    document.addEventListener('keydown', onKey);
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
     document.addEventListener('mousedown', onDown);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onDown);
-    };
-  }, [p.onCancel]);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, []);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); return; }
+    if (e.key !== 'Tab') return;
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('button') ?? []);
+    const k = items.indexOf(document.activeElement as HTMLElement);
+    e.preventDefault();
+    items[(k + (e.shiftKey ? items.length - 1 : 1)) % items.length]?.focus();
+  };
   return (
     <motion.div
       ref={ref}
       role="alertdialog"
+      aria-modal="true"
+      onKeyDown={onKey}
       aria-labelledby="delete-chat-label"
       aria-describedby="delete-chat-title"
       variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
@@ -329,6 +329,7 @@ export function Sidebar(p: {
     (tiles[i + 1] ?? tiles[i - 1] ?? listRef.current?.querySelector<HTMLElement>('input[type=search]'))?.focus();
     setDeleteKey(null);
     setDeletedKeys((m) => ({ ...m, [r.key]: true }));
+    window.dispatchEvent(new CustomEvent('canopy:deleted', { detail: r.key }));
     if (r.live) deleteSession(r.live.id).catch((e) => console.error(e)).finally(refresh);
   };
   const finishRename = (r: Row, save: boolean) => {

@@ -57,7 +57,7 @@ export function useDashboardLayout() {
       const vis = p.filter((i) => !i.hidden);
       const next = reorderVisible(p, from, to);
       if (next === p) return p;
-      const id = vis[to]?.id ?? vis[from]?.id;
+      const id = vis[from]?.id;
       if (id) queueMicrotask(() => announceMove(id, to));
       return next;
     });

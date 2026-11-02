@@ -34,7 +34,8 @@ function normalize(raw: unknown): DashboardItem[] {
       range: range === 'days7' ? 'days7' : 'today',
     });
   }
-  return base.map((d) => byId.get(d.id) ?? d);
+  // Saved order first, then any widget added since the layout was saved.
+  return [...byId.values(), ...base.filter((d) => !byId.has(d.id))];
 }
 
 export function loadLayout(): DashboardItem[] {

@@ -107,6 +107,20 @@ function App() {
     }
     setTabKeys(tabs.filter((k) => k !== key));
   }, []);
+  // A chat deleted in the sidebar closes its tab and leaves the palette.
+  const [deleted, setDeleted] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem('canopy.deleted') ?? '[]') as string[]); } catch { return new Set(); }
+  });
+  useEffect(() => {
+    const onDeleted = (e: Event) => {
+      const key = (e as CustomEvent<string>).detail;
+      setDeleted((d) => new Set(d).add(key));
+      closeTab(key);
+    };
+    window.addEventListener('canopy:deleted', onDeleted);
+    return () => window.removeEventListener('canopy:deleted', onDeleted);
+  }, [closeTab]);
+  const paletteSessions = useMemo(() => Object.fromEntries(Object.entries(state.sessions).filter(([k]) => !deleted.has(k))), [state.sessions, deleted]);
   const togglePanel = useCallback(() => setPanelOpen((o) => !o), []);
   const newChat = useCallback(() => setNewOpen(true), []);
   const openSettings = useCallback(() => { setPalette(false); setSettingsOpen(true); }, []);
@@ -209,7 +223,7 @@ function App() {
           <RightPanel session={session} open={showPanel} onClose={() => setPanelOpen(false)} />
         </div>
       </motion.aside>
-      <Palette open={palette} sessions={state.sessions} onClose={closePalette} commands={commands}
+      <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <NewSessionDialog open={newOpen} onClose={() => setNewOpen(false)} state={state} onStarted={openChat} />
       <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings} />
