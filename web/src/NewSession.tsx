@@ -29,6 +29,10 @@ export function SessionPickers({ model, mode, disabled, lockEngine, onModel, onM
   </div>;
 }
 
+const RECENT_KEY = 'aw.newSession.recent';
+const readRecent = (): string[] => {
+  try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((p): p is string => typeof p === 'string').slice(0, 8) : []; } catch { return []; }
+};
 const remoteNote = (host: string) => `${hostLabel(host)} chats can't be started from Canopy yet.`;
 const load = (key: string): string => {
   try { return localStorage.getItem(key) ?? ''; } catch { return ''; }
@@ -67,9 +71,9 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   const host = localHost();
   const hostMenuEntries: MenuEntry[] = hostNames().map(h => h === host ? { value: h, label: hostLabel(h) } : { value: h, label: hostLabel(h), disabled: true, secondary: remoteNote(h) });
   const [defaults] = useState(() => readSettings().sessions);
-  const [cwd, setCwd] = useState(() => initialCwd ?? (defaults.cwd || load('aw.newSession.cwd')));
-  const [model, setModel] = useState(() => [defaults.model, load('aw.newSession.model')].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
-  const [mode, setMode] = useState<PermissionMode>(() => ([defaults.permissionMode, load('aw.newSession.mode')].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
+  const [cwd, setCwd] = useState(() => initialCwd ?? (load('aw.newSession.cwd') || defaults.cwd));
+  const [model, setModel] = useState(() => [load('aw.newSession.model'), defaults.model].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
+  const [mode, setMode] = useState<PermissionMode>(() => ([load('aw.newSession.mode'), defaults.permissionMode].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
   const [prompt, setPrompt] = useState('');
   const promptBox = useRef<HTMLTextAreaElement>(null);
   const slash = useSlashPrompts(prompt, setPrompt, promptBox);
@@ -79,7 +83,8 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   const [error, setError] = useState('');
   useEffect(() => { if (initialCwd !== undefined) setCwd(initialCwd); }, [initialCwd]);
   const observed = useMemo(() => Object.values(state?.sessions ?? {}).sort((a, b) => b.last_seen.localeCompare(a.last_seen)), [state]);
-  const cwds = useMemo(() => [...new Set([...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!))], [observed, sessions, host]);
+  const [recent] = useState(readRecent);
+  const cwds = useMemo(() => [...new Set([...recent, ...[...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!)])], [recent, observed, sessions, host]);
   const branch = observed.find(s => s.host === host && s.cwd === cwd.trim())?.git_branch;
   const canStart = cwd.trim() !== '' && prompt.trim() !== '' && !busy;
   const start = async () => {
@@ -90,6 +95,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
     try {
       const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim() });
       save('aw.newSession.cwd', cwd.trim());
+      save(RECENT_KEY, JSON.stringify([cwd.trim(), ...readRecent().filter(p => p !== cwd.trim())].slice(0, 8)));
       save('aw.newSession.model', model);
       save('aw.newSession.mode', mode);
       onStarted(liveKey(id));

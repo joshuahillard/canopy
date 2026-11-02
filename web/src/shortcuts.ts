@@ -27,7 +27,7 @@ export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'app.help', label: 'Keyboard shortcuts', group: 'App', keys: 'Shift+/' },
   { id: 'nav.next', label: 'Next chat in the list', group: 'Navigate', keys: 'J' },
   { id: 'nav.prev', label: 'Previous chat in the list', group: 'Navigate', keys: 'K' },
-  { id: 'session.new', label: 'New chat', group: 'Session', keys: 'Mod+T', browserEats: true },
+  { id: 'session.new', label: 'New chat', group: 'Session', keys: 'Mod+N', browserEats: true },
   { id: 'session.send', label: 'Send', group: 'Session', keys: 'Mod+Enter' },
   { id: 'session.stop', label: 'Stop', group: 'Session', keys: 'Escape' },
   { id: 'session.focusComposer', label: 'Focus composer', group: 'Session', keys: '/' },

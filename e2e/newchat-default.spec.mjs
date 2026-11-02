@@ -1,0 +1,73 @@
+// New chat is the start view: opens with no chat in the URL, Ctrl+N from anywhere, remembered choices, recent folders.
+// Run from the repo root after `cd web && npm run build`:
+//   web/node_modules/.bin/playwright test e2e/newchat-default.spec.mjs --reporter=line
+import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
+const expect = baseExpect.configure({ timeout: 10_000 });
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from '../server/server.mjs';
+
+let dir, server, base;
+test.use({ viewport: { width: 1712, height: 1000 } });
+test.setTimeout(60_000);
+
+test.beforeAll(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-newchat-'));
+  server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.afterAll(async () => {
+  await server.flush();
+  server.closeClients();
+  await new Promise((r) => server.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the app opens on the new-chat view with the composer focused', async ({ page }) => {
+  await page.goto(base);
+  await expect(page.getByRole('region', { name: 'New chat' })).toBeVisible();
+  await expect(page.getByLabel('First prompt')).toBeFocused();
+  await page.screenshot({ path: path.join(os.tmpdir(), 'canopy-default', 'start-e2e.png') }).catch(() => {});
+});
+
+test('Home stays reachable and ?view=home skips the new-chat view', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await expect(page.getByRole('region', { name: 'New chat' })).toHaveCount(0);
+  await page.goto(base);
+  await page.getByRole('button', { name: 'Canopy home' }).first().click();
+  await expect(page.getByRole('region', { name: 'New chat' })).toHaveCount(0);
+});
+
+test('Ctrl+N and the canopy:new-chat event open the new-chat view from Home', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
+  await page.keyboard.press('Control+n');
+  await expect(page.getByRole('region', { name: 'New chat' })).toBeVisible();
+  await page.getByRole('button', { name: 'Canopy home' }).first().click();
+  await expect(page.getByRole('region', { name: 'New chat' })).toHaveCount(0);
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: 'C:/x/y' } })));
+  await expect(page.getByRole('combobox', { name: 'Folder' })).toHaveValue('C:/x/y');
+});
+
+test('the shortcut sheet lists New chat with Ctrl+N', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await page.keyboard.press('Shift+/');
+  const sheet = page.getByRole('dialog');
+  await expect(sheet).toContainText('New chat');
+  await expect(sheet).toContainText('Ctrl');
+});
+
+test('the last folder, model and mode come back, and recent folders fill the picker', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('aw.newSession.cwd', 'C:/work/last');
+    localStorage.setItem('aw.newSession.mode', 'plan');
+    localStorage.setItem('aw.newSession.recent', JSON.stringify(['C:/work/last', 'C:/work/older']));
+  });
+  await page.goto(base);
+  await expect(page.getByRole('combobox', { name: 'Folder' })).toHaveValue('C:/work/last');
+  await expect(page.getByRole('button', { name: /Permissions/ })).toContainText(/plan/i);
+  const options = await page.locator('datalist option').evaluateAll((o) => o.map((x) => x.value));
+  expect(options.slice(0, 2)).toEqual(['C:/work/last', 'C:/work/older']);
+});

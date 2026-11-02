@@ -1,4 +1,5 @@
 use std::{
+    net::{SocketAddr, TcpStream, ToSocketAddrs},
     path::PathBuf,
     process::{Child, Command, Stdio},
     sync::Mutex,
@@ -10,6 +11,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, WebviewUrl, WebviewWindowBuilder,
 };
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 use tauri_plugin_updater::UpdaterExt;
 use tauri_plugin_window_state::StateFlags;
@@ -23,6 +25,14 @@ fn show_main(app: &AppHandle) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+    }
+}
+
+fn new_chat(app: &AppHandle) {
+    show_main(app);
+    if let Some(w) = app.get_webview_window("main") {
+        let r = w.eval("window.dispatchEvent(new CustomEvent('canopy:new-chat'))");
+        eprintln!("canopy: new-chat event dispatched: {:?}", r.is_ok());
     }
 }
 
@@ -47,21 +57,48 @@ fn server_url(app: &AppHandle) -> String {
     }
 }
 
+fn ipv4_first(mut addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
+    addrs.sort_by_key(|a| a.is_ipv6());
+    addrs
+}
+
+fn server_token(app: &AppHandle, url: &str) -> Option<String> {
+    if is_loopback(url) {
+        return None;
+    }
+    let p = app.path().app_config_dir().ok()?.join("server.json");
+    let v = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(p).ok()?).ok()?;
+    v["token"].as_str().filter(|t| !t.is_empty()).map(String::from)
+}
+
+fn url_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 fn healthy(url: &str) -> bool {
     use std::io::{Read, Write};
-    use std::net::{TcpStream, ToSocketAddrs};
     let hp = hostport(url);
     let addr = if hp.contains(':') { hp.to_string() } else { format!("{hp}:80") };
-    let Some(sa) = addr.to_socket_addrs().ok().and_then(|mut a| a.next()) else { return false };
-    let Ok(mut s) = TcpStream::connect_timeout(&sa, Duration::from_secs(2)) else { return false };
-    let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
-    let req = format!("GET /healthz HTTP/1.0\r\nHost: {hp}\r\nConnection: close\r\n\r\n");
-    if s.write_all(req.as_bytes()).is_err() {
-        return false;
+    let Ok(found) = addr.to_socket_addrs() else { return false };
+    for sa in ipv4_first(found.collect()) {
+        let Ok(mut s) = TcpStream::connect_timeout(&sa, Duration::from_secs(1)) else { continue };
+        let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
+        let req = format!("GET /healthz HTTP/1.0\r\nHost: {hp}\r\nConnection: close\r\n\r\n");
+        if s.write_all(req.as_bytes()).is_err() {
+            continue;
+        }
+        let mut buf = [0u8; 16];
+        let n = s.read(&mut buf).unwrap_or(0);
+        if std::str::from_utf8(&buf[..n]).map(|t| t.contains(" 200")).unwrap_or(false) {
+            return true;
+        }
     }
-    let mut buf = [0u8; 16];
-    let n = s.read(&mut buf).unwrap_or(0);
-    std::str::from_utf8(&buf[..n]).map(|t| t.contains(" 200")).unwrap_or(false)
+    false
 }
 
 fn wait_healthy(url: &str, secs: u64) -> bool {
@@ -124,7 +161,7 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
         return Ok(());
     }
     if !is_loopback(url) {
-        return Err(format!("Canopy server at {url} is not answering."));
+        return if wait_healthy(url, 30) { Ok(()) } else { Err(format!("Canopy server at {url} is not answering.")) };
     }
     if cfg!(windows) {
         let _ = quiet(Command::new("schtasks").args(["/Run", "/TN", "Agent Watch Server"])).output();
@@ -141,10 +178,14 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
     }
 }
 
-fn check_update(app: &AppHandle, url: &str) {
+fn check_update(app: &AppHandle, url: &str, token: Option<&str>) {
     let Ok(endpoint) = format!("{url}/api/shell-update/latest.json").parse() else { return };
     let found = tauri::async_runtime::block_on(async {
-        let updater = app.updater_builder().endpoints(vec![endpoint])?.build()?;
+        let mut builder = app.updater_builder().endpoints(vec![endpoint])?;
+        if let Some(t) = token {
+            builder = builder.header("X-Canopy-Token", t)?;
+        }
+        let updater = builder.build()?;
         updater.check().await
     });
     let Ok(Some(update)) = found else { return };
@@ -161,27 +202,44 @@ fn check_update(app: &AppHandle, url: &str) {
 
 fn start(app: AppHandle) {
     let url = server_url(&app);
+    let token = server_token(&app, &url);
     match ensure_server(&app, &url) {
         Ok(()) => {
-            if let (Some(w), Ok(u)) = (app.get_webview_window("main"), url.parse()) {
+            let target = match &token {
+                Some(t) => format!("{url}/?token={}", url_encode(t)),
+                None => url.clone(),
+            };
+            if let (Some(w), Ok(u)) = (app.get_webview_window("main"), target.parse()) {
                 let _ = w.navigate(u);
             }
             loop {
-                check_update(&app, &url);
+                check_update(&app, &url, token.as_deref());
                 sleep(Duration::from_secs(4 * 3600));
             }
         }
         Err(msg) => {
             if let Some(w) = app.get_webview_window("main") {
-                let js = format!("document.getElementById('err').textContent={}", serde_json::to_string(&msg).unwrap());
+                let js = format!(
+                    "document.getElementById('err').textContent={};document.getElementById('retry').hidden=false",
+                    serde_json::to_string(&msg).unwrap()
+                );
                 let _ = w.eval(&js);
             }
         }
     }
 }
 
+#[tauri::command]
+fn retry(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.eval("document.getElementById('err').textContent='';document.getElementById('retry').hidden=true");
+    }
+    std::thread::spawn(move || start(app));
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![retry])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_main(app)))
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -190,6 +248,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(ServerChild(Mutex::new(None)))
         .setup(|app| {
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -207,15 +266,17 @@ pub fn run() {
                 }
             });
 
+            let new = MenuItem::with_id(app, "new_chat", "New chat", true, None::<&str>)?;
             let open = MenuItem::with_id(app, "open", "Open", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let menu = Menu::with_items(app, &[&new, &open, &quit])?;
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Canopy")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, e| match e.id.as_ref() {
+                    "new_chat" => new_chat(app),
                     "open" => show_main(app),
                     "quit" => {
                         if let Some(mut c) = app.state::<ServerChild>().0.lock().unwrap().take() {
@@ -231,6 +292,16 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+
+            let mods = if cfg!(target_os = "macos") { Modifiers::SUPER | Modifiers::ALT } else { Modifiers::CONTROL | Modifiers::ALT };
+            let combo = Shortcut::new(Some(mods), Code::Space);
+            if let Err(e) = app.global_shortcut().on_shortcut(combo, |app, _, ev| {
+                if ev.state == ShortcutState::Pressed {
+                    new_chat(app);
+                }
+            }) {
+                eprintln!("canopy: global shortcut registration failed: {e}");
+            }
 
             let handle = app.handle().clone();
             std::thread::spawn(move || start(handle));
@@ -252,4 +323,23 @@ pub fn run() {
             }
             let _ = (app, e);
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_is_encoded() {
+        assert_eq!(url_encode("ab-1_.~"), "ab-1_.~");
+        assert_eq!(url_encode("a b&c"), "a%20b%26c");
+    }
+
+    #[test]
+    fn ipv4_sorted_before_ipv6() {
+        let v6: SocketAddr = "[fe80::1]:8790".parse().unwrap();
+        let v4: SocketAddr = "10.0.0.248:8790".parse().unwrap();
+        let v6b: SocketAddr = "[fe80::2]:8790".parse().unwrap();
+        assert_eq!(ipv4_first(vec![v6, v6b, v4]), vec![v4, v6, v6b]);
+    }
 }

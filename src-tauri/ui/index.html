@@ -4,5 +4,6 @@
 html,body{height:100%;margin:0;background:#131714;color:#b3d39f;font:15px system-ui,sans-serif}
 body{display:grid;place-items:center;text-align:center}
 #err{margin-top:12px;color:#de8a84;max-width:520px;white-space:pre-wrap}
+#retry{margin-top:12px;padding:6px 16px;background:#1d241e;color:#b3d39f;border:1px solid #3c4d3d;border-radius:6px;font:inherit;cursor:pointer}
 </style></head>
-<body><div><div>Starting Canopy</div><div id="err" role="alert"></div></div></body></html>
+<body><div><div>Starting Canopy</div><div id="err" role="alert"></div><button id="retry" hidden onclick="window.__TAURI_INTERNALS__.invoke('retry')">Retry</button></div></body></html>

@@ -72,7 +72,7 @@ const edit = async (page) => {
   await page.getByRole('menuitem', { name: 'Edit dashboard' }).click();
 };
 const open = async (page, layout = 'Everything') => {
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await pickLayout(page, layout);
   await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
 };
@@ -248,7 +248,7 @@ test('a machine with no agent history says so', async ({ page }) => {
   process.env.CLAUDE_PROJECTS = empty;
   process.env.CODEX_SESSIONS = empty;
   process.env.AGENT_WATCH_USAGE_CACHE = path.join(empty, 'cache.json');
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await pickLayout(page, 'Everything');
   await expect(page.locator('[data-widget="usageGraph"]')).toContainText('No agent history on this computer yet', { timeout: 15_000 });
   await expect(page.locator('[data-widget="models"]')).toContainText('No agent history on this computer yet');

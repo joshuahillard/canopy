@@ -60,7 +60,7 @@ async function deleteByMenu(page, label) {
 }
 
 test('board page opens from the sidebar and shows the vault board', async ({ page }) => {
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await page.getByRole('button', { name: 'Board' }).first().click();
   await expect(page).toHaveURL(/view=board/);
   await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
@@ -287,14 +287,14 @@ test('settings shows the linked vault', async ({ page }) => {
 });
 
 test('palette finds a vault note', async ({ page }) => {
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('release plan');
   await expect(page.getByRole('option', { name: /Team Notes/ })).toBeVisible();
 });
 
 test('palette finds a board card and choosing it opens the card drawer', async ({ page }) => {
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
   const hit = page.getByRole('option', { name: /^Tagged card/ });
@@ -308,7 +308,7 @@ test('palette finds a board card and choosing it opens the card drawer', async (
 });
 
 test('palette shows a Kanban board note by its lists and opens it in Canopy', async ({ page }) => {
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('e2e board');
   const hit = page.getByRole('option', { name: /E2E Board/ });
@@ -319,7 +319,7 @@ test('palette shows a Kanban board note by its lists and opens it in Canopy', as
 });
 
 test('a card hit still opens the right card after Obsidian adds a card above it', async ({ page }) => {
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('tagged card');
   const hit = page.getByRole('option', { name: /^Tagged card/ });
@@ -366,7 +366,7 @@ test('palette rows for two boards with the same title show where each board live
   fs.mkdirSync(path.join(twin, 'Work'), { recursive: true });
   for (const f of ['Home', 'Work']) fs.writeFileSync(path.join(twin, f, 'Plans.md'), ['---', 'title: Plans', 'kanban-plugin: basic', '---', '', '## Ideas', '', `- [ ] Zebra ${f.toLowerCase()} idea`, '', ''].join('\n'));
   try {
-    await page.goto(base);
+    await page.goto(`${base}/?view=home`);
     await page.getByRole('button', { name: /^Search/ }).click();
     await page.getByRole('combobox', { name: 'Command palette' }).fill('zebra');
     const cards = page.getByRole('option').filter({ hasText: /Zebra .* idea/ });
@@ -454,7 +454,7 @@ test('with no vault linked, palette, settings and board name the detected vault 
   await page.goto(`${base}/?view=settings&section=vault`);
   await expect(page.getByRole('status').filter({ hasText: 'vault detected, not linked.' })).toBeVisible();
   await expect(page.getByText('Open in Obsidian')).toHaveCount(0);
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('vault');
   await expect(page.getByRole('option', { name: /Link vault to search notes/ })).toContainText('vault detected, not linked');
@@ -514,7 +514,7 @@ test('Notes and Cards stay in the palette when many chats match', async ({ page 
       body: JSON.stringify({ session_id: `e2e-many-${i}`, cwd: 'C:/work/demo', prompt: `Release plan draft ${i}` }),
     });
   }
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('release plan');
   await expect(page.getByRole('option', { name: /Team Notes/ })).toBeAttached();
@@ -528,7 +528,7 @@ test('the palette highlight stays on a note when message hits arrive above it', 
     await new Promise((r) => setTimeout(r, 4000));
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ q: 'team release', chats: [chat], total: 1 }) });
   });
-  await page.goto(base);
+  await page.goto(`${base}/?view=home`);
   await page.getByRole('button', { name: /^Search/ }).click();
   await page.getByRole('combobox', { name: 'Command palette' }).fill('team release');
   const note = page.getByRole('option', { name: /^Team Notes Release/ });

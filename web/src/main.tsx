@@ -195,11 +195,16 @@ function App() {
   // qol lane: an older chat that is still loading, and a count that changes only when the user navigates.
   const opening = useRef<{ key: string } | null>(null);
   const navGen = useRef(0);
+  const justStarted = useRef<string | null>(null);
   const applyingHistory = useRef(false);
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem(PANEL_KEY) !== '0');
   const [palette, setPalette] = useState(false);
   const [termOpen, setTermOpen] = useState(false);
-  const [newChat, setNewChatPage] = useState<{ cwd?: string } | null>(null);
+  // With no chat, view or settings page in the URL, the app opens on the new-chat view; Home stays in the sidebar.
+  const [newChat, setNewChatPage] = useState<{ cwd?: string } | null>(() => {
+    const p = new URLSearchParams(location.search);
+    return MOCK || p.has('chat') || p.has('view') ? null : {};
+  });
   const [wall, setWall] = useState(Date.now());
   const [layout, setLayout] = useLayout();
   const vw = useViewportWidth();
@@ -273,6 +278,7 @@ function App() {
       syncUrl({ ...routeRef.current, active: chat }, false);
       return;
     }
+    if (justStarted.current === chat) return; // started a moment ago; the next session poll lists it
     // The stream's first state holds every live chat (even none), so an unknown link can look further back as soon as it lands.
     if (!ready && (!linkSettled || Object.keys(state.sessions).length === 0)) return;
     let stale = false;
@@ -312,7 +318,8 @@ function App() {
   }, []);
 
   const home = active === 'home';
-  const openChat = useCallback((key: string) => {
+  const openChat = useCallback((key: string, justCreated = false) => {
+    if (justCreated) justStarted.current = key;
     const show = () => {
       setChatNotFound(null);
       setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
@@ -320,7 +327,8 @@ function App() {
       setNewChatPage(null);
       pushRoute({ active: key, settingsOpen: false, settingsSection: null });
     };
-    if (chatKnown(key, state, lives)) { opening.current = null; return show(); }
+    // A chat started a moment ago is not in the five-second session poll yet.
+    if (justCreated || chatKnown(key, state, lives)) { opening.current = null; return show(); }
     const pick = { key };
     opening.current = pick;
     const gen = navGen.current;
@@ -585,7 +593,7 @@ function App() {
           {newChat ? (
             <Suspense fallback={pageFallback}>
               <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} initialHost={newChatInitialHost} state={state}
-                onStarted={openChat} onCancel={() => setNewChatPage(null)} />
+                onStarted={(key) => openChat(key, true)} onCancel={() => setNewChatPage(null)} />
             </Suspense>
           ) : board.open ? (
             <Suspense fallback={pageFallback}>
