@@ -55,6 +55,14 @@ Josh's brief, 23:44: keep building Canopy all night. It has to be ready for a wh
 - Read `lessons.md` and the open items in Library Nook `Operations/Handoff/Canopy UI Handoff 2026-11-01 Evening.md` before slice 1.
 - If a Claude usage limit hits, finish the current commit, route overflow to Cursor per the routing matrix, and keep going.
 
+## Lanes (added 23:50 at Josh's request to run more terminals)
+
+Three more night sessions run beside you, each in its own git worktree under `~/Documents/Personal/agent-watch-lanes/` and its own branch, with its own test server:
+- `board` on `night-board` (port 8791): Kanban board and Obsidian link, slices 2 and 3.
+- `dash` on `night-dash` (port 8792): dashboards and block graphs, slice 4.
+- `qol` on `night-qol` (port 8793): the Quality of life backlog.
+You are the lead on `canopy-night`: you own the Canopy tree (slice 1), then team-ready install (slice 5) and the visual pass (slice 6). Skip slices 2, 3, 4 and 7. At the start of each iteration, read the Lane log at the bottom of each `NIGHT-LANE-<lane>.md` in the lane worktrees, merge every new READY commit into `canopy-night` (`git merge night-<lane>`), resolve conflicts, run the full checks, deploy to 8790, screenshot, push. Only you restart the live server. Each lane writes its summary by 06:30; fold all four into the morning handoff. Lane launcher: `deploy/night-lane.cmd <lane>`.
+
 ## Morning, by 07:00
 
 Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: what shipped per slice with commits, what was verified on screen, review results, open items, and what Josh should try first. Leave the app running at localhost:8790 on the newest build.

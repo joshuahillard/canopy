@@ -1,7 +1,7 @@
 import { PanelRightClose } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Session } from './shared';
-import { Flow } from './Flow';
+import { CanopyTree } from './canopy/CanopyTree';
 import { countTokens, shortAge, tokensLabel } from './canopy/live';
 import { IconButton } from './ui';
 import { useLiveSessions, useSavedSessionHistory, useSessionTranscript } from './useSession';
@@ -42,6 +42,6 @@ export function FlowPanel({ session, onClose }: { session: Session; onClose: () 
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
     </div>
-    <div className="min-h-0 flex-1"><Flow session={flowSession} liveId={stoppable} /></div>
+    <div className="min-h-0 flex-1"><CanopyTree session={flowSession} liveId={stoppable} /></div>
   </section>;
 }
