@@ -63,11 +63,11 @@ export function ToolMix({ events, limit = 6 }: { events: Ev[] | null; limit?: nu
 
 export interface HomeBucket { t: number; byHost: Record<string, number> }
 
-/** Hosts present in the buckets with their event totals, busiest first. */
+/** Hosts present in the buckets with their event totals, in name order so each host keeps its color and line style between polls. */
 export function hostTotals(data: HomeBucket[]): [string, number][] {
   const totals = new Map<string, number>();
   for (const b of data) for (const [h, n] of Object.entries(b.byHost)) totals.set(h, (totals.get(h) ?? 0) + n);
-  return [...totals.entries()].sort((a, b) => b[1] - a[1]);
+  return [...totals.entries()].sort((a, b) => a[0].localeCompare(b[0]));
 }
 
 /** Stroke color for the host at `rank` in hostTotals order. Rank 0 draws solid, the rest dashed. */

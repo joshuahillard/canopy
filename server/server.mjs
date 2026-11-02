@@ -296,7 +296,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
           const usage = await (await loadModule("./usage.mjs")).getUsage();
           if (pathname === "/api/usage") {
             const body = pack(usage);
-            return cachedJson(req, res, body, `"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
+            // Weak validator: only generatedAt can differ between two answers with the same tag.
+            return cachedJson(req, res, body, `W/"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
           }
           const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
           return json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
