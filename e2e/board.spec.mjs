@@ -596,6 +596,11 @@ test('live text names a link card by its label, toast Undo puts focus on the res
       const hit = await page.getByRole('button', { name }).evaluate((b) => { const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after'); return [r.width - parseFloat(a.left) - parseFloat(a.right), r.height - parseFloat(a.top) - parseFloat(a.bottom)]; });
       expect(hit[0]).toBeGreaterThanOrEqual(32);
       expect(hit[1]).toBeGreaterThanOrEqual(32);
+      // The whole hit box answers clicks: the list scroller does not clip the first card's buttons.
+      expect(await page.getByRole('button', { name }).evaluate((b) => {
+        const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after'); const x = (r.left + r.right) / 2;
+        return [r.top + parseFloat(a.top) + 1, r.bottom - parseFloat(a.bottom) - 1].every((y) => document.elementFromPoint(x, y)?.closest('button') === b);
+      })).toBe(true);
     }
     await page.getByRole('button', { name: 'Delete Second' }).click();
     await expect(live).toHaveText('Deleted Second. Ctrl+Z undoes it.');
@@ -669,14 +674,15 @@ test('a click on the last word of a long card title opens the card, never a hove
 });
 
 test('the board switcher tells two same-titled boards apart by folder, with no cut text', async ({ page }) => {
-  const twins = ['Projects/Home Setup/Twin Board.md', '10 Hub/Life/Home Setup/Twin Board.md'];
-  for (const t of twins) { fs.mkdirSync(path.join(dir, 'vault', path.dirname(t)), { recursive: true }); fs.writeFileSync(path.join(dir, 'vault', t), ['---', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', ''].join('\n')); }
+  const twins = ['Projects/Home Setup/Twin Board.md', '10 Hub/Life/Home Setup/Twin Board.md', '10 Hub/Life/Home Setup/Twin Board 2.md'];
+  for (const t of twins) { fs.mkdirSync(path.join(dir, 'vault', path.dirname(t)), { recursive: true }); fs.writeFileSync(path.join(dir, 'vault', t), ['---', 'title: Twin Board', 'kanban-plugin: basic', '---', '', '## Next', '', '- [ ] One', '', ''].join('\n')); }
   try {
     await page.setViewportSize({ width: 1024, height: 800 });
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
     await page.getByRole('button', { name: 'Switch board' }).click();
     for (const t of twins) {
-      const row = page.getByRole('menuitemradio', { name: /Twin Board/ }).filter({ hasText: path.posix.dirname(t) });
+      const where = t.startsWith('10 Hub') ? t.replace(/\.md$/, '') : path.posix.dirname(t);
+      const row = page.getByRole('menuitemradio', { name: /Twin Board/ }).filter({ hasText: new RegExp(`· ${where}$`) });
       await expect(row).toHaveCount(1);
       await expect(row).toContainText('1 card · ');
       expect(await row.locator('span.truncate').last().evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
