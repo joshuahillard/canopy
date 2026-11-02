@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { createProjects, importMonocode, sniffImage } from "./projects.mjs";
+import { cleanFolder, createProjects, importMonocode, sniffImage } from "./projects.mjs";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
 const machines = [{ name: "MAIN-PC", label: "main", local: true }, { name: "STREAM-PC", label: "stream", local: false, ssh: "josh@stream-pc" }];
@@ -127,6 +127,13 @@ test("sniffImage knows png, jpeg, webp only", () => {
   assert.equal(sniffImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), "jpg");
   assert.equal(sniffImage(Buffer.from("RIFF\0\0\0\0WEBPVP8 ")), "webp");
   assert.equal(sniffImage(Buffer.from("<svg")), null);
+});
+
+test("cleanFolder rejects a leading-slash local path on win32 and accepts a real directory", { skip: process.platform !== "win32" }, () => {
+  assert.throws(() => cleanFolder("/Windows", true), { status: 400 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "projects-clean-"));
+  assert.equal(cleanFolder(dir, true), dir);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test("MonoCode import reads names, ssh and last folders, never the token, and removes its copy", () => {

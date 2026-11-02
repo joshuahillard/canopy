@@ -25,6 +25,17 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('a remote machine the engines probe reports ok shows Connected', async ({ page }) => {
+  await page.route('**/api/engines', (r) => r.fulfill({ json: { updated: null, hosts: { 'STREAM-PC': { ok: true, engines: {} } } } }));
+  await page.goto(`${base}/?view=settings&section=connections`);
+  await page.getByRole('button', { name: 'Add machine' }).click();
+  await page.getByLabel('Machine name').fill('STREAM-PC');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('machine-STREAM-PC')).toContainText('Connected');
+  await page.getByTestId('machine-STREAM-PC').getByRole('button', { name: 'Remove STREAM-PC' }).click();
+  await page.getByRole('button', { name: 'Remove STREAM-PC?' }).click();
+});
+
 test('connections lists machines, adds one and removes it', async ({ page }) => {
   await page.goto(`${base}/?view=settings&section=connections`);
   await expect(page.getByRole('tab', { name: 'Connections' })).toHaveAttribute('aria-selected', 'true');

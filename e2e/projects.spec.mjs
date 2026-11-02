@@ -32,6 +32,7 @@ test.beforeAll(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
   await hook('UserPromptSubmit', { session_id: 'pj-a', cwd: 'C:/work/demo', prompt: 'Plan the release' });
   await hook('Stop', { session_id: 'pj-a', cwd: 'C:/work/demo', last_assistant_message: 'Done.' });
+  await hook('UserPromptSubmit', { session_id: 'pj-in', cwd: path.join(folder, 'sub').split(path.sep).join('/'), prompt: 'Inside folder chat' });
   await fetch(`${base}/api/projects`, { method: 'PUT', body: JSON.stringify({ id: localName(), folder }) });
   if (process.env.PROJECTS_SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 });
@@ -125,4 +126,11 @@ test('delete asks first and leaves the folder alone', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove project' }).click();
   await expect(page.getByRole('button', { name: /^Stream-PC/ })).toHaveCount(0);
   expect(fs.existsSync(folder)).toBe(true);
+});
+
+test('selecting a machine project shows only chats inside its folder', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Home base/ }).click();
+  await expect(page.getByText('Inside folder chat').first()).toBeVisible();
+  await expect(page.getByText('Plan the release')).toHaveCount(0);
 });

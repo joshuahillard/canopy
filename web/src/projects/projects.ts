@@ -9,15 +9,16 @@ export interface ProjectsView { local: string; imported: string | null; editor: 
 export interface ProjectsState extends ProjectsView { loaded: boolean; available: boolean }
 
 export const SWATCHES: Array<{ id: string; label: string; hex: string }> = [
-  { id: 'gray', label: 'Gray', hex: '#8b919b' },
-  { id: 'blue', label: 'Blue', hex: '#5b9be6' },
-  { id: 'orange', label: 'Orange', hex: '#e8873f' },
-  { id: 'yellow', label: 'Yellow', hex: '#e2b93b' },
-  { id: 'green', label: 'Green', hex: '#4fb37f' },
-  { id: 'pink', label: 'Pink', hex: '#e06ba3' },
-  { id: 'purple', label: 'Purple', hex: '#a07be6' },
-  { id: 'teal', label: 'Teal', hex: '#2fb6b0' },
-  { id: 'red', label: 'Red', hex: '#e4645f' },
+  // MonoCode's project palette, in its order (TAB_GROUP_COLORS in monocode-ref).
+  { id: 'gray', label: 'Gray', hex: 'hsl(210 8% 58%)' },
+  { id: 'blue', label: 'Blue', hex: 'hsl(211 92% 62%)' },
+  { id: 'coral', label: 'Coral', hex: 'hsl(12 80% 58%)' },
+  { id: 'yellow', label: 'Yellow', hex: 'hsl(45 90% 55%)' },
+  { id: 'green', label: 'Green', hex: 'hsl(142 55% 50%)' },
+  { id: 'pink', label: 'Pink', hex: 'hsl(330 70% 62%)' },
+  { id: 'purple', label: 'Purple', hex: 'hsl(280 55% 62%)' },
+  { id: 'teal', label: 'Teal', hex: 'hsl(175 55% 48%)' },
+  { id: 'orange', label: 'Orange', hex: 'hsl(25 85% 58%)' },
 ];
 
 /** The CSS color for a stored swatch name or #rrggbb value, or null for the default. */

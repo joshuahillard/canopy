@@ -10,7 +10,7 @@ const MAX_LOGO = 2 * 1024 * 1024;
 const MAX_JSON = 100_000;
 const MAX_REMOTE_PATH = 260;
 const REMOTE_BAD = /["'`$;&|<>^%!()\r\n]/;
-const COLORS = new Set(["gray", "blue", "orange", "yellow", "green", "pink", "purple", "teal", "red"]);
+const COLORS = new Set(["gray", "blue", "coral", "yellow", "green", "pink", "purple", "teal", "orange"]);
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const FIELDS = new Set(["id", "name", "folder", "color", "pinned", "archived", "deleted", "logo"]);
 const LOGO_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
@@ -61,6 +61,7 @@ export function cleanFolder(value, local) {
   const folder = value.trim();
   if (!absolute(folder)) throw fail(400, "folder must be an absolute path.");
   if (local) {
+    if (process.platform === "win32" && !/^[A-Za-z]:[\\/]/.test(folder)) throw fail(400, "folder must start with a drive letter on this PC.");
     let ok = false;
     try { ok = fs.statSync(folder).isDirectory(); } catch {}
     if (!ok) throw fail(400, "folder must be an existing directory on this PC.");
@@ -104,7 +105,8 @@ export function importMonocode({
   const local = machines.find((m) => m.local);
   const byEnv = {};
   try {
-    for (const r of JSON.parse(fs.readFileSync(remoteFile, "utf8").replace(/^﻿/, ""))) {
+    const noToken = (k, v) => (k === "token" ? undefined : v);
+    for (const r of JSON.parse(fs.readFileSync(remoteFile, "utf8").replace(/^﻿/, ""), noToken)) {
       const name = String(r?.name ?? "").toUpperCase();
       const m = machines.find((x) => x.name === name || (x.ssh && x.ssh === r?.ssh?.target));
       if (m && typeof r.environmentId === "string") byEnv[r.environmentId] = m.name;

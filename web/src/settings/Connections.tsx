@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Globe, Plus, Trash2 } from 'lucide-react';
 import { getHealth, getSetup, putSetup } from '../setup/api';
 import type { Health, Machine } from '../setup/api';
+import { useEngines } from '../ModelPicker';
 
 const ago = (iso: string | null) => {
   if (!iso) return 'No events yet';
@@ -12,10 +13,8 @@ const ago = (iso: string | null) => {
   if (s < 86400) return `Seen ${Math.round(s / 3600)} h ago`;
   return `Seen ${Math.round(s / 86400)} d ago`;
 };
-// A machine counts as connected when it sent an event in the last 5 minutes; the local one is always up.
-const online = (m: Machine, h?: Health['machines'][number]) => m.local || (!!h?.lastEvent && Date.now() - Date.parse(h.lastEvent) < 300_000);
-
 export function ConnectionsSection() {
+  const { data: enginesData } = useEngines();
   const [machines, setMachines] = useState<Machine[] | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState('');
@@ -66,7 +65,8 @@ export function ConnectionsSection() {
           )}
           {machines?.map((m) => {
             const h = health?.machines.find((x) => x.name === m.name);
-            const up = online(m, h);
+            // Same source as the sidebar globe: the engines probe. The sidebar's label is Offline or No data exactly when this is not ok.
+            const up = m.local || !!enginesData?.hosts?.[m.name]?.ok;
             return (
               <div key={m.name} className="pv-row" data-testid={`machine-${m.name}`}>
                 <div className="flex min-w-0 items-center gap-3">
@@ -77,7 +77,7 @@ export function ConnectionsSection() {
                   </div>
                 </div>
                 <div className="pv-controls">
-                  <span className="flex items-center gap-2 text-[12px] text-text-2" title={up ? 'Sent activity in the last 5 minutes' : 'No activity in the last 5 minutes'}>
+                  <span className="flex items-center gap-2 text-[12px] text-text-2" title={up ? 'Reachable' : 'Not reachable'}>
                     <span className={`pv-dot${up ? ' is-ok' : ''}`} aria-hidden />{up ? 'Connected' : 'Offline'}
                   </span>
                   {!m.local && (confirm === m.name ? (

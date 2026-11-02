@@ -21,6 +21,7 @@ import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openHealth, useHealthRoute } from './healthRoute';
 import { hostColor, hostLabel, hostNames, localHost, useMachines } from './machines';
 import { useProjects } from './projects/projects';
+import { inFolder } from './projects/folder';
 import type { ServerProject } from './projects/projects';
 import { ArchivedProjects, ProjectRow } from './projects/ProjectRow';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
@@ -157,7 +158,7 @@ const loadProjects = (): Project[] => {
   try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
 };
 const inProject = (r: Row, p: Project) =>
-  p.host ? r.host === p.host : `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
+  p.host ? r.host === p.host && (!p.sp?.folder || inFolder(r.cwd, p.sp.folder)) : `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
 
 const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
