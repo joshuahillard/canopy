@@ -103,3 +103,7 @@ READY dff1237 Dashboard slice 10: chart code split, chart boundary, typical scal
 READY 179c4c8 Dashboard slice 11: design re-review fixes, quiet edit header, Typical days default, e2e 11
 
 READY c3b7b34 Codex slice 11 fixes: Today keeps 0% comparisons, Typical days keeps the budget unless it cuts a bar
+
+### Light theme check (03:11)
+Merged canopy-night slice 6b (light theme). Dashboard checked in light at 1600, 1024, 768 and dark at 1600: block graphs, heatmap, cost chart, tables and repo graphs read correctly; axe 0 violations in light and dark, normal and edit mode. e2e dashboard 12/12 (adds a light-theme axe test). All lanes' e2e 38/38 passed before the merge. Server 178/178, web 138/138, tsc clean.
+READY 865fd92 Dashboard: light theme verified, e2e light axe check
