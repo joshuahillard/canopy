@@ -140,5 +140,89 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(len(files), 3)
 
 
+class PlatformTest(unittest.TestCase):
+    URL = "http://localhost:8790"
+    WIN = dict(platform="win32", env={"LOCALAPPDATA": "C:\\Users\\j\\AppData\\Local", "COMPUTERNAME": "main-pc"},
+               home="C:\\Users\\j", hostname="x")
+
+    def test_windows_legacy_command_unchanged(self):
+        c = ih.child(self.URL, "Stop", exists=lambda p: True, **self.WIN)["command"]
+        self.assertEqual(c, 'curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
+                            '-H "X-Agent-Host: $COMPUTERNAME" -H @"$LOCALAPPDATA/AgentWatch/hook-header" '
+                            '--data-binary @- http://localhost:8790/hooks/Stop')
+
+    def test_windows_new_install_uses_canopy(self):
+        c = ih.child(self.URL, "Stop", exists=lambda p: False, **self.WIN)["command"]
+        self.assertIn('@"$LOCALAPPDATA/Canopy/hook-header"', c)
+
+    def test_mac_command(self):
+        c = ih.child(self.URL, "Stop", platform="darwin", env={}, home="/Users/j", hostname="Joshs-MBP.local",
+                     exists=lambda p: False)["command"]
+        self.assertEqual(c, 'curl -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
+                            '-H "X-Agent-Host: JOSHS-MBP" -H @"/Users/j/Library/Application Support/Canopy/hook-header" '
+                            '--data-binary @- http://localhost:8790/hooks/Stop')
+
+    def test_mac_legacy_dir(self):
+        c = ih.child(self.URL, "Stop", platform="darwin", env={}, home="/Users/j", hostname="m",
+                     exists=lambda p: p.endswith("/AgentWatch"))["command"]
+        self.assertIn("Application Support/AgentWatch/hook-header", c)
+
+    def test_linux_xdg_and_default(self):
+        kw = dict(platform="linux", hostname="box", exists=lambda p: False)
+        a = ih.child(self.URL, "Stop", env={"XDG_DATA_HOME": "/x/data"}, home="/home/j", **kw)["command"]
+        self.assertIn('@"/x/data/Canopy/hook-header"', a)
+        self.assertIn("X-Agent-Host: BOX", a)
+        b = ih.child(self.URL, "Stop", env={}, home="/home/j", **kw)["command"]
+        self.assertIn('@"/home/j/.local/share/Canopy/hook-header"', b)
+
+    def test_data_root_override(self):
+        c = ih.child(self.URL, "Stop", platform="linux", env={"CANOPY_DATA_ROOT": "/r/d"}, home="/h", hostname="b")["command"]
+        self.assertIn('@"/r/d/hook-header"', c)
+        w = dict(self.WIN, env={**self.WIN["env"], "CANOPY_DATA_ROOT": "D:\\data"})
+        self.assertIn('@"D:/data/hook-header"', ih.child(self.URL, "Stop", **w)["command"])
+
+
+class CheckRepairTest(unittest.TestCase):
+    CTX = dict(platform="linux", env={}, home="/h", hostname="box", exists=lambda p: False)
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.dir = Path(self._tmp.name)
+        self.settings = self.dir / "settings.json"
+
+    def run_cli(self, *extra):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = ih.main(["--settings", str(self.settings), "--backup-dir", str(self.dir / "bk"), *extra], **self.CTX)
+        return code, out.getvalue()
+
+    def test_check_missing_writes_nothing(self):
+        code, out = self.run_cli("--check")
+        self.assertEqual(code, 1)
+        self.assertEqual(json.loads(out), {"ok": False, "missing": ih.EVENTS, "stale": []})
+        self.assertFalse(self.settings.exists())
+
+    def test_repair_then_check_ok(self):
+        self.settings.write_text(json.dumps(EXISTING), encoding="utf-8")
+        code, out = self.run_cli("--repair")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(json.loads(out)["changed"]), 9)
+        self.assertTrue(list((self.dir / "bk").glob("*/settings.json")))
+        self.assertEqual(self.run_cli("--check")[0], 0)
+        self.assertEqual(json.loads(self.run_cli("--repair")[1]), {"ok": True, "changed": []})
+        self.assertIn("guard.sh", self.settings.read_text(encoding="utf-8"))
+
+    def test_stale_detected_and_repaired(self):
+        self.run_cli("--repair")
+        data = json.loads(self.settings.read_text(encoding="utf-8"))
+        data["hooks"]["Stop"][0]["hooks"][0]["command"] = "curl.exe old http://localhost:8790/hooks/Stop"
+        self.settings.write_text(json.dumps(data), encoding="utf-8")
+        code, out = self.run_cli("--check")
+        self.assertEqual((code, json.loads(out)["stale"]), (1, ["Stop"]))
+        self.assertEqual(json.loads(self.run_cli("--repair")[1])["changed"], ["updated Stop"])
+        self.assertEqual(self.run_cli("--check")[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
