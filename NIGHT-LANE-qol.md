@@ -103,3 +103,17 @@ READY 7c23408 Persona pass 4 fixes
 - Grok on 16 to 18: 5 findings, all fixed in a621026.
 
 READY a621026 Grok fixes for slices 16 to 18
+- Slice 19: axe-core (WCAG 2.1 AA) over 12 QoL surfaces: list with unread, bulk bar, palette hits, shortcut sheet, tag editor, notification settings, chat header, files dialog, export menu, find bar, slash menu, file menu. Fixed 3 contrast failures and one critical aria-required-children in Settings (heading inside the tablist). e2e/qol.spec.mjs gains an axe test (9 checks). The flaky tag test was a real bug: Add tags closed the menu and refocused its button one frame later, which could pull focus out of the tag box; fixed. 4 runs in a row, 9 of 9, no retries.
+- For the lead: the e2e scratch server shows real usage numbers on Home (for example $29.63 today, a year of usage blocks), so the dash lane's usage reader reads the real ~/.claude transcripts even when AGENT_WATCH_DATA points at scratch.
+
+READY 8484fb0 Accessibility sweep, tag editor focus fix
+- Slice 20, from Sentiment panel 1 high item 9: the chat header no longer prints "Tokens unavailable, Cost unavailable"; it shows what is known and says "No usage saved" once when nothing is. New runaway-cost signal: any working chat that spends more than $5 (setting in Notifications, 0 is off) in 10 minutes gets an in-app warning and a desktop notification, at most once per 10 minutes per chat. Server search timed at 37 to 141 ms over 200,000 synthetic events.
+
+READY 379754e Header usage labels, fast-spending chat warning
+- Codex on 19 and 20: 3 findings, all fixed in da28805.
+
+READY da28805 Runaway warning review fixes
+- Grok on 19 and 20: 5 findings, all fixed in a5f70c3.
+
+READY a5f70c3 Grok fixes for slices 19 and 20
+- Merged canopy-night acaa711; one conflict in Settings.tsx (the lead fixed the same tablist heading), took the lead's version. npm test 174 pass, web 56 pass, all e2e specs 24 passed, axe clean on the 12 QoL surfaces.
