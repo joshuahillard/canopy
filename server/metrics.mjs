@@ -153,6 +153,9 @@ function rulesChangedOn(text, today) {
   return n;
 }
 
+// Yesterday's wall-clock time, built from calendar fields so a DST change does not shift the window.
+const sameTimeYesterday = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()).getTime(); };
+
 export function computeMetrics(state, sessions, nowIn, opts = {}) {
   const now = toMs(nowIn);
   const today = dayKey(now);
@@ -186,7 +189,7 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
 
   const lessons = (opts.lessonsText ?? readLessons()).split(/\r?\n/).filter((l) => l.startsWith(`- ${today}`)).length;
 
-  const yTotal = opts.yesterdayTokens !== undefined ? opts.yesterdayTokens : usageBetween(events, yStart, yStart + (now - dayStart)).total;
+  const yTotal = opts.yesterdayTokens !== undefined ? opts.yesterdayTokens : usageBetween(events, yStart, sameTimeYesterday(now)).total;
   let tokenChange = { text: "No token data from yesterday", value: null };
   if (yTotal) {
     const pct = Math.round(((tok.total - yTotal) / yTotal) * 100);

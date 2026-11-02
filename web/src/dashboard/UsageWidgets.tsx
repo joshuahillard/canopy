@@ -137,19 +137,24 @@ function RepoDay({ day, repos, onClose }: { day: string; repos: RepoGraph[]; onC
   const [failed, setFailed] = useState(false);
   const headRef = useRef<HTMLElement>(null);
   const key = repos.map(r => r.path).join('|');
+  // Refetch when the polled counts for this day change, so an open list stays current.
+  const expected = repos.reduce((n, r) => n + (r.days[day] ?? 0), 0);
   useEffect(() => {
     let live = true;
     setCommits(null); setFailed(false);
     Promise.all(repos.filter(r => (r.days[day] ?? 0) > 0).map(r =>
-      fetch(`api/repos/day?path=${encodeURIComponent(r.path)}&day=${day}`).then(x => x.json()).then((x: { commits?: Omit<Commit, 'repo'>[] }) =>
-        (x.commits ?? []).map(c => ({ ...c, repo: r.name })))))
+      fetch(`api/repos/day?path=${encodeURIComponent(r.path)}&day=${day}`)
+        .then(x => { if (!x.ok) throw new Error(String(x.status)); return x.json(); })
+        .then((x: { commits?: Omit<Commit, 'repo'>[]; error?: string }) => {
+          if (x.error) throw new Error(x.error);
+          return (x.commits ?? []).map(c => ({ ...c, repo: r.name }));
+        })))
       .then(lists => { if (live) setCommits(lists.flat().sort((a, b) => b.time.localeCompare(a.time))); })
       .catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [day, key]);
+  }, [day, key, expected]);
   useEffect(() => { headRef.current?.focus(); }, [day]);
   const many = repos.length > 1;
-  const expected = repos.reduce((n, r) => n + (r.days[day] ?? 0), 0);
   return (
     <div className="dg-day" role="region" aria-label={`Commits on ${prettyDay(day)}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="dg-day-head">

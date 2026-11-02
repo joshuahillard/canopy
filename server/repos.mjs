@@ -65,15 +65,22 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Commits on one local day in one repo. Only repos from the last getRepos answer are allowed. */
 export async function getRepoDay({ path: repo, day }) {
   if (!DAY_RE.test(day ?? "")) return { error: "day must be YYYY-MM-DD", commits: [] };
+  const [y, m, d] = day.split("-").map(Number);
+  const start = new Date(y, m - 1, d);
+  if (start.getFullYear() !== y || start.getMonth() !== m - 1 || start.getDate() !== d) return { error: "no such day", commits: [] };
   const known = [...cache.values()].flatMap((c) => c.value.repos.map((r) => r.path));
   if (!known.includes(repo)) return { error: "unknown repo", commits: [] };
-  const [y, m, d] = day.split("-").map(Number);
-  const iso = (t) => new Date(t).toISOString();
-  const out = await git(["-C", repo, "log", "--all", `--since=${iso(new Date(y, m - 1, d))}`, `--until=${iso(new Date(y, m - 1, d + 1))}`,
-    "--date=format-local:%H:%M", "--format=%h%x09%an%x09%ad%x09%s", "-n", "200"], 30_000);
-  const commits = (out ?? "").split(/\r?\n/).filter(Boolean).map((line) => {
-    const [hash, author, time, ...rest] = line.split("\t");
-    return { hash, author, time, subject: rest.join("\t") };
-  });
+  // The graphs count author dates; git filters on committer dates, so read a wider window and keep this day's author dates.
+  const iso = (t) => t.toISOString();
+  const out = await git(["-C", repo, "log", "--all", `--since=${iso(new Date(y, m - 1, d - 2))}`, `--until=${iso(new Date(y, m - 1, d + 3))}`,
+    "--date=format-local:%Y-%m-%d %H:%M", "--format=%h%x09%an%x09%ad%x09%s", "-n", "5000"], 30_000);
+  if (out == null) return { error: "git log failed", commits: [] };
+  const commits = [];
+  for (const line of out.split(/\r?\n/)) {
+    const [hash, author, when = "", ...rest] = line.split("\t");
+    if (!hash || !when.startsWith(`${day} `)) continue;
+    commits.push({ hash, author, time: when.slice(11), subject: rest.join("\t") });
+    if (commits.length === 200) break;
+  }
   return { repo, day, commits };
 }

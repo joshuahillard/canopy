@@ -46,4 +46,5 @@ test("getRepoDay lists one day's commits and refuses unknown repos and bad days"
   const { getRepoDay } = await import("./repos.mjs");
   assert.deepEqual((await getRepoDay({ path: "C:/nope", day: "2026-10-30" })).error, "unknown repo");
   assert.equal((await getRepoDay({ path: "x", day: "../../etc" })).error, "day must be YYYY-MM-DD");
+  assert.equal((await getRepoDay({ path: "x", day: "2026-02-31" })).error, "no such day");
 });
