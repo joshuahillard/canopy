@@ -88,7 +88,7 @@ export function CardDetail(p: CardDetailProps) {
   return (
     <GlassOverlay open onClose={close} labelledBy={`${id}-h`} className="bd-detail">
       <header className="bd-detail-head">
-        <h2 id={`${id}-h`} className="bd-detail-h">Card details</h2>
+        <h2 id={`${id}-h`} className="bd-detail-h" aria-label={`Card details: ${title || 'Untitled card'}`}>Card details</h2>
         <button type="button" className="nk-icon-btn" aria-label="Close card details" onClick={close}><X size={16} aria-hidden /></button>
       </header>
       <div className="bd-detail-body">

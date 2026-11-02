@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { focusTarget } from './nav.ts';
+import { focusAfterRemove, focusTarget } from './nav.ts';
 
 const cols = [['a', 'b', 'c'], [], ['d'], ['e', 'f']];
 
@@ -30,4 +30,11 @@ test('Home and End jump to the ends of the list', () => {
 test('unknown card or key gives no target', () => {
   assert.equal(focusTarget(cols, 'zz', 'ArrowUp'), null);
   assert.equal(focusTarget(cols, 'a', 'PageDown'), null);
+});
+
+test('after a card leaves, focus goes to the next card, else the previous, else nowhere', () => {
+  assert.equal(focusAfterRemove(cols, 'a'), 'b');
+  assert.equal(focusAfterRemove(cols, 'c'), 'b');
+  assert.equal(focusAfterRemove(cols, 'd'), null);
+  assert.equal(focusAfterRemove(cols, 'x'), null);
 });

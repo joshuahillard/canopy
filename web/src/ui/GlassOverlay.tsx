@@ -37,6 +37,8 @@ export function GlassOverlay({ open, onClose, className = '', children, labelled
     const prev = document.activeElement as HTMLElement | null;
     const root = document.getElementById('root');
     root?.setAttribute('inert', '');
+    // Focus left under the now inert #root (an opener on a page, or a palette that just closed) moves into the dialog.
+    const raf = requestAnimationFrame(() => { const d = dialog.current; if (d && !d.contains(document.activeElement)) d.querySelector<HTMLElement>(FOCUSABLE)?.focus(); });
     const h = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { close.current(); return; }
       if (dialog.current) trapTab(e, dialog.current);
@@ -44,6 +46,7 @@ export function GlassOverlay({ open, onClose, className = '', children, labelled
     window.addEventListener('keydown', h);
     return () => {
       window.removeEventListener('keydown', h);
+      cancelAnimationFrame(raf);
       root?.removeAttribute('inert');
       if (prev && document.contains(prev)) prev.focus();
     };

@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
 import { obsidianUrl, useVault } from './store.ts';
 
-export type VaultHit = { path: string; title: string; snippet: string; href: string };
+export type VaultHit = { path: string; title: string; snippet: string; href: string; run?: () => void };
+
+const WORDS = ['note', 'notes', 'vault', 'obsidian'];
+/** Shown in the Notes group when no vault is linked and the query asks for notes. */
+const LINK_HINT: VaultHit = {
+  path: '', title: 'Link an Obsidian vault to search notes', snippet: 'Opens Settings, Obsidian vault', href: '',
+  run: () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'vault' })),
+};
+const asksForNotes = (q: string) => q.toLowerCase().split(/\s+/).some((t) => t.length >= 3 && WORDS.some((w) => w.startsWith(t)));
 
 /** Vault note search for the command palette, debounced 150 ms; stale requests are aborted. */
 export function useVaultSearch(query: string, open: boolean): VaultHit[] {
@@ -22,5 +30,6 @@ export function useVaultSearch(query: string, open: boolean): VaultHit[] {
     }, 150);
     return () => { clearTimeout(timer); ctl.abort(); };
   }, [active, q, vault.name]);
+  if (open && !vault.name && asksForNotes(q)) return [LINK_HINT];
   return active ? hits : [];
 }

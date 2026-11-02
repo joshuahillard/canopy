@@ -20,6 +20,7 @@ export function VaultSection() {
   const [notesFolder, setNotesFolder] = useState(vault.notesFolder);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [linking, setLinking] = useState('');
 
   useEffect(() => {
     void call<{ vaults: Known[] }>('/api/vault/known').then((r) => setKnown(r.data?.vaults ?? []));
@@ -33,7 +34,7 @@ export function VaultSection() {
   const save = async (patch: Patch) => {
     setBusy(true); setErr('');
     try { await saveVault(patch); } catch (e) { setErr(e instanceof Error ? e.message : 'Could not save the vault settings.'); }
-    setBusy(false);
+    setBusy(false); setLinking('');
   };
 
   return (
@@ -51,26 +52,30 @@ export function VaultSection() {
         {known === null && <Hint>Looking for vaults...</Hint>}
         {known?.length === 0 && <Hint>Obsidian has no vaults on this PC. Enter a path below.</Hint>}
         {known && known.length > 0 && (
-          <div className="vt-list" role="radiogroup" aria-label="Detected vaults">
+          <ul className="vt-list" aria-label="Detected vaults">
             {known.map((k) => {
-              const on = same(vault.path, k.path);
+              const on = same(vault.path, k.path) && vault.ok;
               return (
-                <button key={k.path} type="button" role="radio" aria-checked={on} disabled={busy} className="vt-pick" onClick={() => save({ path: k.path })}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] text-text" title={k.name}>{k.name}</span>
-                    <span className="block truncate text-[12px] text-text-2" title={k.path}>{k.path}</span>
-                  </span>
-                  {k.open && <span className="vt-badge">Open in Obsidian</span>}
-                </button>
+                <li key={k.path}>
+                  <button type="button" aria-disabled={busy || on} aria-current={on || undefined} className={`vt-pick w-full ${on ? 'is-on' : ''}`}
+                    onClick={() => { if (!busy && !on) { setLinking(k.path); void save({ path: k.path }); } }}>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] text-text" title={k.name}>{k.name}</span>
+                      <span className="block truncate text-[12px] text-text-2" title={k.path}>{k.path}</span>
+                    </span>
+                    {k.open && <span className="vt-badge">Open in Obsidian</span>}
+                    <span className="vt-go">{on ? 'Linked' : busy && linking === k.path ? 'Linking...' : 'Link'}</span>
+                  </button>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
       </Field>
 
       <Field label="Vault folder">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (path.trim()) void save({ path: path.trim() }); }}>
-          <input className="st-input" aria-label="Vault folder path" placeholder="C:/Users/you/Documents/My Vault" value={path} onChange={(e) => setPath(e.target.value)} />
+          <input className="st-input vt-input" aria-label="Vault folder path" placeholder="C:/Users/you/Documents/My Vault" value={path} onChange={(e) => setPath(e.target.value)} />
           <Button type="submit" disabled={busy || !path.trim() || same(vault.path, path.trim())}>Save</Button>
         </form>
       </Field>
@@ -78,15 +83,15 @@ export function VaultSection() {
       {vault.path && (
         <>
           <Row label="Boards folder" hint="New boards are created here.">
-            <input className="st-input vt-short" aria-label="Boards folder" value={boardsFolder} onChange={(e) => setBoardsFolder(e.target.value)}
+            <input className="st-input vt-input vt-short" aria-label="Boards folder" value={boardsFolder} onChange={(e) => setBoardsFolder(e.target.value)}
               onBlur={() => boardsFolder !== vault.boardsFolder && save({ boardsFolder })} />
           </Row>
           <Row label="Notes folder" hint="Saved chats go here.">
-            <input className="st-input vt-short" aria-label="Notes folder" value={notesFolder} onChange={(e) => setNotesFolder(e.target.value)}
+            <input className="st-input vt-input vt-short" aria-label="Notes folder" value={notesFolder} onChange={(e) => setNotesFolder(e.target.value)}
               onBlur={() => notesFolder !== vault.notesFolder && save({ notesFolder })} />
           </Row>
           <Row label="Default board" hint={boards.length ? 'Opens first on the board page.' : 'No Kanban boards found in this vault yet.'}>
-            <select className="st-input vt-short" aria-label="Default board" disabled={busy || !boards.length} value={vault.defaultBoard ?? ''}
+            <select className="st-input vt-input vt-short" aria-label="Default board" disabled={busy || !boards.length} value={vault.defaultBoard ?? ''}
               onChange={(e) => save({ defaultBoard: e.target.value || null })}>
               <option value="">None</option>
               {boards.map((b) => <option key={b.path} value={b.path}>{b.title}</option>)}

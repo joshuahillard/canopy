@@ -15,9 +15,10 @@ import { parseCardLinks, parseCardMeta } from './cardText';
 import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
+import { LinkVault } from './LinkVault';
 import { adoptIds, mergeBoards } from './merge';
 import { modelLabel } from './Card';
-import { focusTarget, NAV_KEYS } from './nav';
+import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
 import { openBoard, useBoardRoute } from './route';
 
@@ -88,6 +89,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [addReq, setAddReq] = useState<{ listId: string; n: number } | null>(null);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [announce, setAnnounce] = useState('');
+  const focusAfterLink = useRef(false);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -289,14 +291,28 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     setAnnounce(keys ? `${said} ${formatKeys(keys)} undoes it.` : said);
     setUndo({ text: toast, keys, path, before, after: next });
   };
+  /** When one card leaves and focus would fall to the page, focus the next card, else the previous, else the list's Add card. */
+  const keepFocus = (cardId: string) => {
+    if (!board) return;
+    const listId = board.lists.find((l) => l.cards.some((c) => c.id === cardId))?.id;
+    const to = focusAfterRemove(board.lists.map((l) => l.cards.filter((c) => visible.has(c.id)).map((c) => c.id)), cardId);
+    window.setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a !== document.body && a.isConnected) return;
+      const card = to && document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(to)}"]`);
+      (card || document.querySelector<HTMLElement>(`.bd-col[data-list-id="${CSS.escape(listId ?? '')}"] .bd-col-add`))?.focus();
+    });
+  };
   const deleteCard = (listId: string, cardId: string) => {
     if (!board) return;
+    keepFocus(cardId);
     const title = board.lists.find((l) => l.id === listId)?.cards.find((c) => c.id === cardId)?.text.split('\n')[0] ?? 'card';
     undoable('Deleted 1 card.', `Deleted ${title}.`, board, { ...board, lists: board.lists.map((l) => (l.id === listId ? { ...l, cards: l.cards.filter((c) => c.id !== cardId) } : l)) });
   };
   const setCardText = (listId: string, cardId: string, text: string) => updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
   const archive = (ids: string[], what: string) => {
     if (!board || !ids.length) return;
+    if (ids.length === 1) keepFocus(ids[0]);
     undoable(`Archived ${ids.length === 1 ? '1 card' : `${ids.length} cards`}.`, `Archived ${what}.`, board, archiveCards(board, ids));
   };
   const undoLast = () => {
@@ -470,11 +486,16 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
   </>;
 
+  useEffect(() => { // after a link from the empty state, land on the board heading once it renders
+    if (!focusAfterLink.current || !vaultReady || boards === null || (path && !file && !fileError)) return;
+    focusAfterLink.current = false;
+    const h = document.querySelector<HTMLElement>('.bd-page h1');
+    if (h) { h.tabIndex = -1; h.focus(); }
+  }, [vaultReady, boards, path, file, fileError]);
+
   let content;
   if (!vaultReady) {
-    content = <Empty icon={<KanbanSquare size={28} aria-hidden />} title="No vault linked" text="Boards are Obsidian Kanban files. Link a vault to see and edit them here.">
-      <Button variant="primary" onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'vault' }))}>Link a vault</Button>
-    </Empty>;
+    content = <LinkVault vault={vault} onLinked={(name) => { focusAfterLink.current = true; setAnnounce(`Linked ${name}.`); }} />;
   } else if (boards === null || (path && !file && !fileError)) {
     content = <Skeleton />;
   } else if (listError) {
@@ -502,7 +523,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       <ColumnScroll reduced={reduced} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } }}>
         {board.lists.map((l, i) => (
           <Column key={l.id} list={l} listIndex={i} listCount={board.lists.length} visible={visible} state={state} vault={vault}
-            grabbedId={grab?.cardId ?? null} editingId={editingId} dropAt={dropAt}
+            grabbedId={grab?.cardId ?? null} openId={detailId} editingId={editingId} dropAt={dropAt}
             columnDropBefore={colDrop?.listId === l.id && colDrop.side === 'before'} columnDropAfter={colDrop?.listId === l.id && colDrop.side === 'after'}
             onOpenChat={onOpenChat} onTagClick={(t) => setFilter((f) => ({ ...f, tag: t }))}
             onRename={(t) => updateList(l.id, (x) => ({ ...x, title: t }))}
