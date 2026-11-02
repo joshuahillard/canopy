@@ -21,7 +21,7 @@ const asksForNotes = (q: string) => q.toLowerCase().split(/\s+/).some((t) => t.l
  * The palette shows 8 vault rows, so notes leave room for up to 4 cards. */
 export function useVaultSearch(query: string, open: boolean): VaultHit[] {
   const vault = useVault();
-  const state = vaultState(vault, useKnownVaults());
+  const state = vaultState(vault, useKnownVaults(open));
   const [found, setFound] = useState<{ q: string; hits: VaultHit[] }>({ q: '', hits: [] });
   const q = query.trim();
   const active = open && state.kind === 'linked' && q.length >= 2;
