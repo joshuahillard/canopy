@@ -1,0 +1,34 @@
+// Contract between server/usage.mjs, server/repos.mjs and the dashboard widgets.
+// Days are local calendar days, 'YYYY-MM-DD'. Range filtering happens in the client.
+
+export type ModelDay = { tokens: number; cost: number; msgs: number };
+
+export type UsageDay = {
+  day: string;
+  /** Model id, e.g. 'claude-opus-5-5' or 'gpt-6-astra'. */
+  byModel: Record<string, ModelDay>;
+  /** Working folder (cwd) of the chat. */
+  byFolder: Record<string, { tokens: number; cost: number }>;
+  /** Subagent type dispatched through the Agent or Task tool, with returned results. */
+  agents: Record<string, { ok: number; failed: number }>;
+  /** Distinct (session, minute) pairs that had an assistant message. */
+  activeMinutes: number;
+};
+
+export type UsageResponse = {
+  generatedAt: number;
+  /** True while the first scan is still running; days hold partial data. */
+  scanning: boolean;
+  sources: { engine: 'claude' | 'codex'; files: number; scanned: number }[];
+  days: UsageDay[];
+};
+
+export type RepoGraph = {
+  path: string;
+  name: string;
+  /** Commits per local day over the past year. */
+  days: Record<string, number>;
+  total: number;
+};
+
+export type ReposResponse = { generatedAt: number; repos: RepoGraph[] };

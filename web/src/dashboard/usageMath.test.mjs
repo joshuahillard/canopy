@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { agentRows, dailySeries, dayValues, folderRows, inRange, modelRows, streaks, totals } from './usageMath.ts';
+
+const now = new Date(2026, 10, 2, 1, 0).getTime();
+const day = (d, byModel, extra = {}) => ({ day: d, byModel, byFolder: {}, agents: {}, activeMinutes: 0, ...extra });
+const days = [
+  day('2026-10-01', { 'claude-opus-5-5': { tokens: 100, cost: 1, msgs: 2 } }),
+  day('2026-10-31', { 'claude-opus-5-5': { tokens: 50, cost: 0.5, msgs: 1 }, 'gpt-6-astra': { tokens: 30, cost: 0, msgs: 3 } },
+    { activeMinutes: 12, byFolder: { 'C:\\repo\\a': { tokens: 80, cost: 0.5 } }, agents: { codex: { ok: 2, failed: 1 } } }),
+  day('2026-11-01', { 'claude-opus-5-5': { tokens: 10, cost: 0.1, msgs: 1 } },
+    { byFolder: { 'c:\\repo\\a\\': { tokens: 10, cost: 0.1 } }, agents: { codex: { ok: 1, failed: 0 }, Explore: { ok: 2, failed: 0 } } }),
+  day('2026-11-02', { 'claude-opus-5-5': { tokens: 5, cost: 0.05, msgs: 1 } }),
+];
+
+test('ranges cut on local day boundaries', () => {
+  assert.deepEqual(inRange(days, 'today', now).map(d => d.day), ['2026-11-02']);
+  assert.deepEqual(inRange(days, 'days7', now).map(d => d.day), ['2026-10-31', '2026-11-01', '2026-11-02']);
+  assert.equal(inRange(days, 'days90', now).length, 4);
+});
+
+test('day values filter by model and drop empty days', () => {
+  assert.deepEqual(dayValues(days, 'tokens', 'gpt-6-astra'), { '2026-10-31': 30 });
+  assert.equal(dayValues(days, 'cost')['2026-10-31'], 0.5);
+});
+
+test('totals, models, folders and agents aggregate across days', () => {
+  const t = totals(days);
+  assert.deepEqual({ ...t, cost: Math.round(t.cost * 100) / 100 }, { tokens: 195, cost: 1.65, msgs: 8, activeMinutes: 12 });
+  const models = modelRows(days);
+  assert.equal(models[0].model, 'claude-opus-5-5');
+  assert.equal(models[0].tokens, 165);
+  const folders = folderRows(days);
+  assert.equal(folders.length, 1, 'trailing slash and case merge');
+  assert.equal(folders[0].tokens, 90);
+  assert.deepEqual(agentRows(days)[0], { type: 'codex', ok: 3, failed: 1 });
+});
+
+test('daily series zero-fills the range', () => {
+  const s = dailySeries(days, 'days7', now, 'tokens');
+  assert.equal(s.length, 7);
+  assert.equal(s.at(-1).day, '2026-11-02');
+  assert.equal(s.at(-3).value, 80);
+  assert.equal(s[0].value, 0);
+});
+
+test('streaks count consecutive days', () => {
+  assert.deepEqual(streaks(dayValues(days, 'tokens'), now), { longest: 3, current: 3 });
+  assert.deepEqual(streaks({ '2026-10-01': 1 }, now), { longest: 1, current: 0 });
+});
