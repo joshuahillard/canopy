@@ -683,7 +683,7 @@ export function Sidebar(p: {
         )}
 
         <AnimatePresence initial={false}>
-          {working.length > 0 && (
+          {working.length > 0 && !navCompact && (
             <motion.section
               aria-label="Working"
               initial={reduce ? { opacity: 0 } : { opacity: 0, y: 8 }}

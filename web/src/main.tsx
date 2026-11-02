@@ -18,7 +18,7 @@ import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
 import { MODELS } from './models';
-import { LIMITS, ReopenRail, Splitter, BP_NAV, shellGeometry, useLayout, useViewportWidth } from './layout';
+import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_PANEL, shellGeometry, useLayout, useViewportWidth } from './layout';
 import { Tabs } from './Tabs';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
@@ -64,6 +64,8 @@ function App() {
   const [wall, setWall] = useState(Date.now());
   const [layout, setLayout] = useLayout();
   const vw = useViewportWidth();
+  // On narrow windows the Canopy panel covers the chat, so it starts closed; opening it is a deliberate choice.
+  useEffect(() => { if (window.innerWidth < BP_PANEL) setPanelOpen(false); }, []);
   const [listDrawerOpen, setListDrawerOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
   useAgentSounds(state, live && settings.sound);
