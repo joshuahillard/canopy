@@ -297,11 +297,23 @@ test('with no vault linked, the palette offers to link one and the board links a
   await page.getByRole('option', { name: /Link an Obsidian vault to search notes/ }).click();
   await expect(page).toHaveURL(/view=settings/);
   await expect(page.getByText('No vault linked.')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))).toBe(true);
 
   await page.goto(`${base}/?view=board`);
   await expect(page.getByRole('heading', { name: 'Link an Obsidian vault' })).toBeVisible();
   const vaults = page.getByRole('list', { name: 'Vaults Obsidian knows on this PC' });
   await vaults.getByRole('button', { name: /vault/ }).click();
-  await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeFocused();
   await expect(page.getByRole('list', { name: 'Backlog' }).getByRole('listitem').first()).toBeVisible();
+});
+
+test('a failed vault lookup says so and offers to look again', async ({ page }) => {
+  await fetch(`${base}/api/vault`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: null }) });
+  let fail = true;
+  await page.route('**/api/vault/known', (route) => (fail ? route.fulfill({ status: 500, body: '{}' }) : route.continue()));
+  await page.goto(`${base}/?view=board`);
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not look for Obsidian vaults' })).toBeVisible();
+  fail = false;
+  await page.getByRole('button', { name: 'Look again' }).click();
+  await expect(page.getByRole('list', { name: 'Vaults Obsidian knows on this PC' })).toBeVisible();
 });

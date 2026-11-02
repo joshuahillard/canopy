@@ -89,6 +89,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [addReq, setAddReq] = useState<{ listId: string; n: number } | null>(null);
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const [announce, setAnnounce] = useState('');
+  const focusAfterLink = useRef(false);
   const [creating, setCreating] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -471,9 +472,16 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
   </>;
 
+  useEffect(() => { // after a link from the empty state, land on the board heading once it renders
+    if (!focusAfterLink.current || !vaultReady || boards === null || (path && !file && !fileError)) return;
+    focusAfterLink.current = false;
+    const h = document.querySelector<HTMLElement>('.bd-page h1');
+    if (h) { h.tabIndex = -1; h.focus(); }
+  }, [vaultReady, boards, path, file, fileError]);
+
   let content;
   if (!vaultReady) {
-    content = <LinkVault vault={vault} />;
+    content = <LinkVault vault={vault} onLinked={(name) => { focusAfterLink.current = true; setAnnounce(`Linked ${name}.`); }} />;
   } else if (boards === null || (path && !file && !fileError)) {
     content = <Skeleton />;
   } else if (listError) {
