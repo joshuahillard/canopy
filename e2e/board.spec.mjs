@@ -314,7 +314,7 @@ test('board, drawer and vault settings fields have a border at 3:1 or more', asy
   expect(await borderRatio(page, '.bd-detail-select')).toBeGreaterThanOrEqual(3);
   await page.goto(`${base}/?view=settings&section=vault`);
   await expect(page.getByRole('textbox', { name: 'Vault folder path' })).toBeVisible();
-  expect(await borderRatio(page, '.vt-input')).toBeGreaterThanOrEqual(3);
+  expect(await borderRatio(page, 'input[aria-label="Vault folder path"]')).toBeGreaterThanOrEqual(3);
 });
 
 // Runs last: it unlinks the vault.
