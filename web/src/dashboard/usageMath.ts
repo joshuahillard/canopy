@@ -58,7 +58,8 @@ export function modelRows(days: UsageDay[]) {
 
 /** "C:\\Users\\Josh\\Documents\\Vault" and "/home/josh/Documents/Vault" both become "~/Documents/Vault". */
 export function homeRelative(path: string): string {
-  const p = path.replace(/\\/g, '/').replace(/\/+$/, '');
+  const p = path.replace(/\\/g, '/').replace(/^\/\/\?\//, '').replace(/(.)\/+$/, '$1');
+  if (!p) return 'unknown';
   const m = /^(?:[a-z]:)?\/(?:users|home)\/[^/]+(\/.*)?$/i.exec(p);
   return m ? `~${m[1] ?? ''}` : p;
 }

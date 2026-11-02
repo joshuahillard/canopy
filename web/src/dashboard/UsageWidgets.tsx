@@ -55,7 +55,7 @@ function DayDetail({ day, model, onClose, resolve, onOpen }: { day: UsageDay; mo
   const models = Object.entries(day.byModel).filter(([m]) => !model || m === model).sort((a, b) => b[1].tokens - a[1].tokens);
   const headRef = useRef<HTMLElement>(null);
   useEffect(() => { headRef.current?.focus(); }, [day.day]);
-  const folders = Object.entries(day.byFolder).sort((a, b) => b[1].tokens - a[1].tokens).slice(0, 4);
+  const folders = folderRows([day], 4).map((r): [string, { tokens: number }] => [r.path, r]);
   const chats = Object.entries(day.bySession ?? {}).sort((a, b) => b[1].cost - a[1].cost || b[1].tokens - a[1].tokens).slice(0, 6);
   const cost = models.reduce((s, [, x]) => s + x.cost, 0), tokens = models.reduce((s, [, x]) => s + x.tokens, 0);
   const tail = (p: string) => p.split(/[\\/]+/).filter(Boolean).slice(-2).join('/');

@@ -259,7 +259,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Tile value={int(waiting)} label="Waiting on you" title="Chats where the agent stopped and needs your reply or approval." tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
             context={statusText ?? (wait > 0 ? 'Needs a reply' : m ? 'Nothing waiting' : 'No data yet')}
-            extra={waitingChats.length > 0 && <div style={{ maxHeight: 112, overflowY: 'auto' }}><RecentChats chats={waitingChats} now={minute} onOpen={onOpen} /></div>} />,
+            extra={waitingChats.length > 0 && <div style={{ maxHeight: 112, overflowY: 'auto' }}><RecentChats chats={waitingChats} now={now} onOpen={onOpen} /></div>} />,
         );
       }
       case 'costToday': {
@@ -316,12 +316,12 @@ export function Home(props: HomeProps) {
           <div>
             <Section id="hm-attention" title="Needs attention">
               <div style={{ height: 160, overflowY: 'auto' }}>{attention.length > 0
-                ? <RecentChats chats={attention} now={minute} onOpen={onOpen} />
+                ? <RecentChats chats={attention} now={now} onOpen={onOpen} />
                 : <p className="hm-empty">{statusText ?? 'No chats need attention'}</p>}</div>
             </Section>
             <Section id="hm-recent" title="Recent chats">
               <div style={{ height: tall ? 520 : 260, overflowY: 'auto' }}>{recent.length
-                ? <RecentChats chats={recent} now={minute} onOpen={onOpen} />
+                ? <RecentChats chats={recent} now={now} onOpen={onOpen} />
                 : <p className="hm-empty">{statusText ?? 'No chats yet'}</p>}</div>
             </Section>
           </div>,

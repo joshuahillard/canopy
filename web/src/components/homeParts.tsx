@@ -55,7 +55,7 @@ const modelOf = (id: string) => MODELS.find((m) => id.toLowerCase().includes(m.k
 
 /** Every model uses the full token total as its denominator. */
 export const TokenBar = memo(function TokenBar({ byModel }: { byModel: Record<string, number> }) {
-  const shares = modelShares(byModel);
+  const shares = modelShares(byModel).filter(s => s.tokens > 0).sort((a, b) => b.tokens - a.tokens);
   return (
     <div>
       <div className="hm-tokenbar">

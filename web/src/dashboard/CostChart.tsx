@@ -91,6 +91,7 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
   const axis = (v: number) => (metric === 'cost' ? `$${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(v >= 1 ? 1 : 2)}` : f(v));
   const label = `${metric === 'cost' ? 'Cost' : 'Tokens'} per day, ${days.length} days, total ${f(days.reduce((a, d) => a + d.value, 0))}`;
   return (
+    <div>
     <div role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={data} accessibilityLayer={false} margin={{ top: 12, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
@@ -109,10 +110,11 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
           )}
         </BarChart>
       </ResponsiveContainer>
+    </div>
       {above.length > 0 && (
         <p className="hm-context dg-above">Above the scale: {above.map((d) => `${shortDay(d.day)} ${f(d.value)}`).join(', ')}</p>
       )}
-      <p className="hm-legend dg-chart-legend" aria-hidden>
+      <p className="hm-legend dg-chart-legend">
         {keys.map((k) => <span key={k}><i className="hm-dot" style={{ background: modelColor(k) }} />{k === OTHER ? 'Other models' : modelLabel(k)}</span>)}
       </p>
     </div>

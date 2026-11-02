@@ -103,3 +103,10 @@ test('folders merge across PCs and user names from the home folder down', async 
   const rows = folderRows([day('2026-11-01', {}, { byFolder: { 'C:/Users/joshb/Documents/Vault': { tokens: 5, cost: 1 }, [win('C:/Users/Josh/Documents/Vault')]: { tokens: 3, cost: 1 } } })]);
   assert.deepEqual(rows.map(r => [r.path, r.tokens]), [['~/Documents/Vault', 8]]);
 });
+
+test('homeRelative keeps roots and names empty paths', async () => {
+  const { homeRelative } = await import('./usageMath.ts');
+  assert.equal(homeRelative(''), 'unknown');
+  assert.equal(homeRelative('/'), '/');
+  assert.equal(homeRelative('//?/C:/Users/ana/repo'), '~/repo');
+});
