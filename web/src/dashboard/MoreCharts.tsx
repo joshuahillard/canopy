@@ -292,11 +292,11 @@ export function MorePreview() {
       return rnd() < work ? Math.round(rnd() * 180 * work) : 0;
     }));
   const chats: ChatRow[] = [
-    { id: 'a', title: 'Canopy dashboard: usage tiles and block graph', folder: 'C:/dev/canopy', engine: 'claude', tokens: 4_120_000, cost: 38.4, lastDay: '2026-11-02', openable: true },
-    { id: 'b', title: 'Grok review fixes for the resume path', folder: 'C:/dev/canopy-server', engine: 'claude', tokens: 2_310_000, cost: 21.9, lastDay: '2026-11-01', openable: true },
-    { id: 'c', title: 'Trade engine health watcher', folder: 'C:/dev/trade-engine', engine: 'codex', tokens: 1_870_000, cost: 12.2, lastDay: '2026-10-31' },
-    { id: 'd', title: 'Astra tree renderer candidate', folder: 'C:/dev/canopy', engine: 'claude', tokens: 940_000, cost: 9.75, lastDay: '2026-10-30', openable: true },
-    { id: 'e', title: 'Layout presets', folder: 'C:/dev/canopy-server', engine: 'codex', tokens: 410_000, cost: 3.1, lastDay: '2026-10-29' },
+    { id: 'a', title: 'Canopy dashboard: usage tiles and block graph', folder: '~/code/app-dash', engine: 'claude', tokens: 4_120_000, cost: 38.4, lastDay: '2026-11-02', openable: true },
+    { id: 'b', title: 'Grok review fixes for the resume path', folder: '~/code/app', engine: 'claude', tokens: 2_310_000, cost: 21.9, lastDay: '2026-11-01', openable: true },
+    { id: 'c', title: 'Trade engine health watcher', folder: '~/code/api', engine: 'codex', tokens: 1_870_000, cost: 12.2, lastDay: '2026-10-31' },
+    { id: 'd', title: 'Astra tree renderer candidate', folder: '~/code/app-dash', engine: 'claude', tokens: 940_000, cost: 9.75, lastDay: '2026-10-30', openable: true },
+    { id: 'e', title: 'Layout presets', folder: '~/code/app', engine: 'codex', tokens: 410_000, cost: 3.1, lastDay: '2026-10-29' },
   ];
   const series = Array.from({ length: 2 }, () => 8 + rnd() * 30);
   const spent = series.reduce((a, b) => a + b, 0);

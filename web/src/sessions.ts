@@ -1,5 +1,6 @@
 import type { Session, State } from './shared';
 import type { SessionStatus } from '../../shared/types';
+import { hostNames } from './machines';
 
 export interface SessionRow {
   key: string; session: Session; title: string; host: string; project: string;
@@ -26,7 +27,6 @@ export function fmtElapsed(ms: number): string {
   return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-const hostRank = (h: string) => (h === 'MAIN-PC' ? 0 : h === 'STREAM-PC' ? 1 : 2);
 
 function toRow(s: Session, now: number): SessionRow {
   const startedMs = Date.parse(s.started);
@@ -53,8 +53,10 @@ export function groupSessions(state: State, now: number = Date.now()): MachineGr
     if (g) g.sessions.push(row);
     else projects.set(id, { project: row.project, cwd: s.cwd, host: row.host, lastSeen: s.last_seen, sessions: [row] });
   }
+  const order = hostNames();
+  const rank = (h: string) => (order.includes(h) ? order.indexOf(h) : order.length);
   return [...hosts.entries()]
-    .sort(([a], [b]) => hostRank(a) - hostRank(b) || a.localeCompare(b))
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b))
     .map(([host, projects]) => {
       const list = [...projects.values()].sort((a, b) => Date.parse(b.lastSeen) - Date.parse(a.lastSeen));
       return { host, projects: list, sessionCount: list.reduce((n, p) => n + p.sessions.length, 0) };

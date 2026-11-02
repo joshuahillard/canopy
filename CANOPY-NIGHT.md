@@ -136,3 +136,11 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 - Seen on screen at 1600 and 1280 (lead/ screenshots): tree, labels with name, model, tokens, Follow line, scrubber, minimap.
 - Open: no light theme exists in the app yet (slice 6); persona complainers and the Sentiment panel have not run; older sessions show "No usage recorded" because hooks carried no model or tokens; chat view shows a duplicated final assistant message on "Building Monocode canopy-logo chat UI"; lead scratch is %TEMP%/canopy-night/lead (lanes overwrite %TEMP%/canopy-night/shot.mjs).
 - Next lead session: re-review 3dc7be7..HEAD, run the Sentiment panel, then slice 5 (team-ready install; 52 hard-coded MAIN-PC, STREAM-PC, joshb references listed by `grep -rn "MAIN-PC\|STREAM-PC\|joshb" server shared web/src tailer tools deploy`).
+
+### Lead session 2, 01:05: lane merges and slice 5 plan (team-ready install)
+- Merged READY board d7b0257 (790fcac), dash a1fa4b4 (87b7016), qol 14bb8c4 (81fea3a), no conflicts. Checks: root 152 pass 0 fail, web 105 pass 0 fail, tsc clean, build OK. Server restarted on 8790.
+1. Server (Opus): `server/setup.mjs` config file `<data>/../canopy.json` (user, machines, local machine from COMPUTERNAME), `/api/setup`, `/api/setup/detect`, `/api/health`; engines, metrics, ingest IP map read the config; tailer, hooks installer and deploy scripts default to localhost; `deploy/install.ps1` one command; teammate README.
+2. Web plumbing (Opus): `web/src/machines.ts` replaces every hard-coded MAIN-PC, STREAM-PC and joshb in web/src; mounts Setup and Health in main.tsx and Sidebar.
+3. Setup and Health UI (Fable 5.1): `web/src/setup/` first-run screen and Health page, CSS in tailwind.css.
+4. Verify: tests, tsc, build, restart, screenshots 1600, 1024, 768; fresh-config run on a scratch port with a different user and one machine.
+5. Grok and Codex Astra review the slice diff; fix; commit, push, log.

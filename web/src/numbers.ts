@@ -1,5 +1,6 @@
 import type { Session, Tokens } from '../../shared/types';
 import { costOf } from './prices.ts';
+import { localHost } from './machines.ts';
 
 export const WORKING_WINDOW_MS = 30 * 60_000;
 export const ESTIMATED_COST_BASIS = 'Estimated from list prices. Includes input, output, cache reads and cache writes.';
@@ -30,12 +31,12 @@ type EngineWorker = { id: string; host?: string; claudeSessionId?: string | null
 /** A session appears once even when both hooks and an engine report it. */
 export function dashboardActivity(state: { sessions: Record<string, HookWorker> }, lives: EngineWorker[] = [], now = Date.now()) {
   const chats = new Map(Object.entries(state.sessions).map(([key, worker]) => [key, {
-    key, host: worker.host ?? 'MAIN-PC', status: worker.status, last: lastActivity(worker),
+    key, host: worker.host ?? localHost(), status: worker.status, last: lastActivity(worker),
     subagents: Object.values(worker.subagents ?? {}),
   }]));
   for (const live of lives) {
     if (!live.status) continue;
-    const host = live.host ?? 'MAIN-PC';
+    const host = live.host ?? localHost();
     const hook = live.claudeSessionId ? [...chats.values()].find(chat => chat.host === host && state.sessions[chat.key]?.session_id === live.claudeSessionId) : undefined;
     const key = hook?.key ?? `live:${live.id}`;
     const last = lastActivity({ updated: live.last ?? live.updated, started: live.created });

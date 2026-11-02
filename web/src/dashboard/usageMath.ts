@@ -191,3 +191,20 @@ export function usageCsv(days: UsageDay[]): string {
   for (const d of days) for (const [m, x] of Object.entries(d.byModel)) rows.push(`${d.day},${text(m)},${x.tokens},${x.cost.toFixed(4)},${x.msgs}`);
   return rows.join('\n') + '\n';
 }
+
+/** The same-length period just before the range: the 30 days before the last 30, and so on. Today compares with yesterday. */
+export function previousRange(days: UsageDay[], range: UsageRange, now: number): UsageDay[] {
+  const n = RANGE_DAYS[range];
+  const d = new Date(now);
+  const to = dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - n).getTime());
+  const from = dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 2 * n + 1).getTime());
+  return days.filter(x => x.day >= from && x.day <= to);
+}
+
+/** "up 12% from the previous 30 days", or null when there is nothing to compare. */
+export function changeText(current: number, previous: number, range: UsageRange): string | null {
+  if (!(previous > 0)) return null;
+  const pct = Math.round(((current - previous) / previous) * 100);
+  const span = range === 'today' ? 'yesterday' : `the previous ${RANGE_LABEL[range].replace('1 year', 'year')}`;
+  return pct === 0 ? `Same as ${span}` : `${pct > 0 ? 'Up' : 'Down'} ${Math.abs(pct)}% from ${span}`;
+}

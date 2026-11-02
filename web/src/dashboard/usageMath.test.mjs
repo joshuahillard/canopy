@@ -79,3 +79,14 @@ test('tool rows, cache totals and CSV', async () => {
   assert.equal(usageCsv(ds), 'day,model,tokens,cost_usd,messages\n2026-11-01,"m",1,2.0000,1\n2026-11-02,"m",1,1.0000,1\n');
   assert.ok(usageCsv([day('2026-11-01', { '=cmd,"x"': { tokens: 1, cost: 0, msgs: 1 } })]).includes('2026-11-01,"\'=cmd,""x""",1,'));
 });
+
+test('previous range and change text', async () => {
+  const { previousRange, changeText } = await import('./usageMath.ts');
+  assert.deepEqual(previousRange(days, 'today', now).map(d => d.day), ['2026-11-01']);
+  assert.deepEqual(previousRange(days, 'days7', now).map(d => d.day), []);
+  assert.deepEqual(previousRange(days, 'days30', now).map(d => d.day), ['2026-10-01']);
+  assert.equal(changeText(150, 100, 'days30'), 'Up 50% from the previous 30 days');
+  assert.equal(changeText(50, 100, 'today'), 'Down 50% from yesterday');
+  assert.equal(changeText(5, 0, 'days7'), null);
+  assert.equal(changeText(2, 2, 'year'), 'Same as the previous year');
+});

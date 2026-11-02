@@ -3,10 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { dashboardActivity, estimatedCost, tokenCount } from "../web/src/numbers.ts";
+import { setMachines } from "../web/src/machines.ts";
 
 const LESSONS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "lessons.md");
-export const CORRECTIONS_QUEUE_PATH = process.env.CANOPY_CORRECTIONS_QUEUE
-  ?? path.join(os.homedir(), "Documents", "Library Nook", "Operations", "Corrections", "Corrections Queue.md");
 const MIN = 60000;
 const BUCKETS = 120;
 
@@ -134,8 +133,8 @@ function readSessionLogs() {
 
 const isErrorResult = (ev) => ev.isError === true || ev.is_error === true || String(ev.subtype ?? "").startsWith("error");
 
-function readCorrections() {
-  try { return fs.readFileSync(CORRECTIONS_QUEUE_PATH, "utf8"); } catch { return ""; }
+function readCorrections(file) {
+  try { return fs.readFileSync(file, "utf8"); } catch { return ""; }
 }
 
 // Entries are "### C-N | YYYY-MM-DD HH:MM | status" with an optional "- Status: ..." line.
@@ -158,6 +157,8 @@ function rulesChangedOn(text, today) {
 // Yesterday's wall-clock time, built from calendar fields so a DST change does not shift the window.
 const sameTimeYesterday = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1, d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()).getTime(); };
 
+// opts.machines (from canopy.json) names the local host for engine workers and seeds the activity buckets.
+// opts.correctionsQueue is the corrections file; with neither it nor opts.correctionsText the "rules changed" line is left out.
 export function computeMetrics(state, sessions, nowIn, opts = {}) {
   const now = toMs(nowIn);
   const today = dayKey(now);
@@ -169,11 +170,12 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
   const hostOf = new Map((sessions ?? []).map((s) => [s.id, s.host ?? s.meta?.host]));
   const results = (opts.sessionLogs ?? readSessionLogs()).filter((e) => e.type === "result" && dayKey(toMs(e.ts)) === today);
   const failed = results.filter(isErrorResult);
+  if (opts.machines) setMachines({ user: "", setupDone: true, machines: opts.machines });
   const live = dashboardActivity(state ?? { sessions: {} }, sessions ?? [], now);
 
   const gaps = [];
   const start = Math.floor(now / MIN) * MIN - (BUCKETS - 1) * MIN;
-  const activity = Array.from({ length: BUCKETS }, (_, i) => ({ t: start + i * MIN, byHost: {} }));
+  const activity = Array.from({ length: BUCKETS }, (_, i) => ({ t: start + i * MIN, byHost: Object.fromEntries((opts.machines ?? []).map((m) => [m.name, 0])) }));
   for (const { host, trail } of trails(state)) {
     trail.forEach((e, i) => {
       const ts = toMs(e.ts);
@@ -203,7 +205,8 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
     const h = s.host ?? hostOf.get(s.session_id) ?? "unknown";
     byHost[h] = (byHost[h] ?? 0) + 1;
   }
-  const rules = rulesChangedOn(opts.correctionsText ?? readCorrections(), today);
+  const correctionsText = opts.correctionsText ?? (opts.correctionsQueue ? readCorrections(opts.correctionsQueue) : null);
+  const rules = correctionsText === null ? null : rulesChangedOn(correctionsText, today);
   const failText = failed.length
     ? Object.entries(byHost).map(([h, n]) => `${n} failed run${n === 1 ? "" : "s"} on ${h}`).join(", ")
     : "No failed runs today";
@@ -221,7 +224,7 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
       { text: `${lessons} rule${lessons === 1 ? "" : "s"} added today`, value: lessons },
       tokenChange,
       { text: failText, value: failed.length },
-      { text: `${rules} rule${rules === 1 ? "" : "s"} changed today`, value: rules },
+      ...(rules === null ? [] : [{ text: `${rules} rule${rules === 1 ? "" : "s"} changed today`, value: rules }]),
     ],
   };
 }

@@ -1,7 +1,7 @@
 import { memo, useCallback, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
-import { HostActivityChart, hostColor, hostDash, hostTotals, type HomeBucket } from './Charts';
+import { HostActivityChart, type HomeBucket } from './Charts';
 import { RecentChats, TodayList, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
 import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
@@ -24,18 +24,14 @@ import { toolCss } from './dashboard/toolCss';
 import { useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
+import { hostColor, hostNames, useMachines } from './machines';
 
 const P_KEYS = ['pulls'];
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);
 const total = (b: { byHost: Record<string, number> }) => sum(Object.values(b.byHost ?? {}));
 const DASH = '-';
-const ActivityChart = memo(HostActivityChart, (prev, next) => prev.data.length === next.data.length
-  && prev.data.every((bucket, i) => bucket.t === next.data[i].t
-    && sameCounts(bucket.byHost, next.data[i].byHost)));
-function sameCounts(a: Record<string, number>, b: Record<string, number>) {
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every(h => a[h] === b[h]);
-}
+const ActivityChart = memo(HostActivityChart, (prev, next) => prev.hosts === next.hosts && prev.data.length === next.data.length
+  && prev.data.every((bucket, i) => bucket.t === next.data[i].t && prev.hosts.every(h => bucket[h] === next.data[i][h])));
 
 const record = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 const numeric = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -155,10 +151,11 @@ export function Home(props: HomeProps) {
   const reply = m && m.medianFirstReplyMs > 0 ? m.medianFirstReplyMs : null;
 
   const act = m?.activity;
+  useMachines();
+  const hosts = hostNames();
   const data: HomeBucket[] = useMemo(
-    () => (act ?? []).map((b) => ({ t: b.t, byHost: b.byHost ?? {} })), [act]);
-  const hosts = useMemo(() => hostTotals(data).filter(([, n]) => n > 0).map(([h]) => h), [data]);
-  const online = hosts.filter((h) => data.slice(-15).some((b) => (b.byHost[h] ?? 0) > 0));
+    () => (act ?? []).map((b) => Object.assign({ t: b.t }, ...hosts.map(h => ({ [h]: b.byHost?.[h] ?? 0 })))), [act, hosts]);
+  const online = hosts.filter((h) => data.slice(-15).some((b) => b[h] > 0));
   const last = sum((act ?? []).slice(-60).map(total)), prev = sum((act ?? []).slice(-120, -60).map(total));
   const agentTrend = !act || act.length === 0 ? 'No data yet' : last > prev * 1.2 ? 'Busier than last hour' : last < prev * 0.8 ? 'Quieter than last hour' : 'Steady this hour';
 
@@ -279,10 +276,10 @@ export function Home(props: HomeProps) {
         return wrap(
           <Section id="hm-act" title="Activity, last 2 hours" meta={
             <span className="hm-legend">
-              {hosts.map((host, rank) => <span key={host}><svg aria-hidden width={16} height={4}><line x1={0} y1={2} x2={16} y2={2} stroke={hostColor(rank)} strokeWidth={2} strokeDasharray={hostDash(rank)} /></svg>{host}</span>)}
+              {hosts.map((host, i) => <span key={host}><i aria-hidden style={{ width: 16, borderTop: `2px ${i ? 'dashed' : 'solid'} ${hostColor(host)}` }} />{host} ({i ? 'dashed' : 'solid'}){statusText || data.some(b => b[host] > 0) ? '' : ': No activity'}</span>)}
             </span>
           }>
-            {hosts.length ? <ActivityChart data={data} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
+            {data.length ? <ActivityChart data={data} hosts={hosts} /> : <p className="hm-empty" style={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{statusText ?? 'No activity yet'}</p>}
           </Section>,
         );
       case 'recent':
