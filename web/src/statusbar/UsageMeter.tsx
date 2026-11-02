@@ -47,7 +47,7 @@ export function Pop({ testId, popId, label, trigger, children }: {
     return () => { document.removeEventListener('pointerdown', down); document.removeEventListener('keydown', key); };
   }, [open]);
   return <div ref={root} className="aw-sb-pop">
-    <button ref={btn} type="button" data-testid={testId} className="aw-sb-btn" aria-label={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>{trigger}</button>
+    <button ref={btn} type="button" data-testid={testId} className="aw-sb-btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)}>{trigger}</button>
     {open && <div role="dialog" aria-label={label} data-testid={popId} className="aw-sb-popover">{children}</div>}
   </div>;
 }

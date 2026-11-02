@@ -225,7 +225,7 @@ test('a repo day opens its commit list and Escape returns to the graph', async (
 
 test('dashboard and edit mode have no serious or critical axe violations', async ({ page }) => {
   await open(page);
-  const scan = async () => (await new AxeBuilder({ page }).include('.hm-page').analyze()).violations
+  const scan = async () => (await new AxeBuilder({ page }).analyze()).violations
     .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
   expect(await scan()).toEqual([]);
   await edit(page);
@@ -237,7 +237,7 @@ test.describe('light theme', () => {
   test('dashboard has no serious or critical axe violations in light', async ({ page }) => {
     await open(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-    const bad = (await new AxeBuilder({ page }).include('.hm-page').analyze()).violations
+    const bad = (await new AxeBuilder({ page }).analyze()).violations
       .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
     expect(bad).toEqual([]);
   });

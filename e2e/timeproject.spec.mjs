@@ -158,7 +158,7 @@ test('Home has no serious axe violations in dark and light, and light is capture
   await range(page, 'Today');
   await expect(page.locator('[data-widget="productivity"] [data-stat="time"] .pr-num')).toHaveText('45 min');
   await page.waitForTimeout(1000);
-  const bad = async () => (await new AxeBuilder({ page }).include('.hm-page').analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  const bad = async () => (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   expect(await bad()).toEqual([]);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.waitForTimeout(400);
