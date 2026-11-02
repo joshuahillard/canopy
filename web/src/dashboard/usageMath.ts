@@ -56,11 +56,18 @@ export function modelRows(days: UsageDay[]) {
   return rows.map(r => ({ ...r, share: r.tokens / all }));
 }
 
+/** "C:\\Users\\Josh\\Documents\\Vault" and "/home/josh/Documents/Vault" both become "~/Documents/Vault". */
+export function homeRelative(path: string): string {
+  const p = path.replace(/\\/g, '/').replace(/\/+$/, '');
+  const m = /^(?:[a-z]:)?\/(?:users|home)\/[^/]+(\/.*)?$/i.exec(p);
+  return m ? `~${m[1] ?? ''}` : p;
+}
+
 export function folderRows(days: UsageDay[], limit = 8) {
   const by = new Map<string, { path: string; tokens: number; cost: number }>();
   for (const d of days) for (const [path, x] of Object.entries(d.byFolder)) {
-    const key = path.replace(/[\\/]+$/, '').toLowerCase();
-    const r = by.get(key) ?? { path, tokens: 0, cost: 0 };
+    const key = homeRelative(path).toLowerCase();
+    const r = by.get(key) ?? { path: homeRelative(path), tokens: 0, cost: 0 };
     r.tokens += x.tokens; r.cost += x.cost;
     by.set(key, r);
   }

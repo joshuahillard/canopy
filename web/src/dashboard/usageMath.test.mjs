@@ -93,3 +93,13 @@ test('period change compares full days only', async () => {
   const big = [day('2026-10-31', { m: { tokens: 1500, cost: 0, msgs: 1 } }), day('2026-10-30', { m: { tokens: 100, cost: 0, msgs: 1 } })];
   assert.equal(periodChange(big, 'days7', now, 'tokens'), null, 'Oct 30 is inside the current 7 full days');
 });
+
+test('folders merge across PCs and user names from the home folder down', async () => {
+  const { folderRows, homeRelative } = await import('./usageMath.ts');
+  const win = (p) => p.split('/').join(String.fromCharCode(92));
+  assert.equal(homeRelative(win('C:/Users/Josh/Documents/Vault/')), '~/Documents/Vault');
+  assert.equal(homeRelative('/home/ana/code/app'), '~/code/app');
+  assert.equal(homeRelative('D:/work/app'), 'D:/work/app');
+  const rows = folderRows([day('2026-11-01', {}, { byFolder: { 'C:/Users/joshb/Documents/Vault': { tokens: 5, cost: 1 }, [win('C:/Users/Josh/Documents/Vault')]: { tokens: 3, cost: 1 } } })]);
+  assert.deepEqual(rows.map(r => [r.path, r.tokens]), [['~/Documents/Vault', 8]]);
+});

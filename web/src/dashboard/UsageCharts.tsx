@@ -135,6 +135,9 @@ export function CostByDayChart({ days, metric, budget = null, height = 160 }: {
           )}
         </BarChart>
       </ResponsiveContainer>
+      <p className="hm-legend dg-chart-legend" aria-hidden>
+        {keys.map((k) => <span key={k}><i className="hm-dot" style={{ background: modelColor(k) }} />{k === OTHER ? 'Other models' : modelLabel(k)}</span>)}
+      </p>
     </div>
   );
 }

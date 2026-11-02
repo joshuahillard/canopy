@@ -217,7 +217,7 @@ export function RepoGraphsWidget({ repos, now, tall = false }: { repos: ReposRes
     return out;
   }, [list]);
   const commits = (n: number) => `${n} commit${n === 1 ? '' : 's'}`;
-  const fold = tall ? 8 : 4;
+  const fold = tall ? 8 : 2;
   const shown = all ? list : list.slice(0, fold);
   const total = list.reduce((s, r) => s + r.total, 0);
   return (
