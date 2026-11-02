@@ -306,3 +306,10 @@ Write `Operations/Handoff/Canopy Night Handoff 2026-11-02.md` in Library Nook: w
 3. Item 13: CLS 0 and 60 fps on the tree from a headless trace.
 4. Items 14 and 15: Library Nook look side by side, and the Settings model list per engine; fix small bugs only.
 5. Grok and Codex review any fix; commit, push, log in NIGHT-SENTIMENT.md. Fresh install re-run if time allows.
+
+### Lead session 13, 08:40: timeline lanes replace the Canopy tree (Josh's top priority)
+1. Lead: `canopy/lanes.ts` model with tests (sections: chat lane, Running now pinned, the rest in dispatch order indented under their parent; problem counts; model colours; zoom, pan, fit; axis ticks), shell with Lanes and List only, panel header "Needs a look" count; tree renderer, layout and scrubber deleted.
+2. Fable 5.1: `canopy/Timeline.tsx`, the Key in `Legend.tsx`, timeline CSS through tailwind.css: lanes on a shared time axis, bars dispatch to return, tool ticks, now line, doing-now and result lines, problem words, hover card, click opens steps, wheel zoom, Fit.
+3. Lead: e2e/canopy.spec.mjs moves from tree labels to lane names; full checks; restart not needed unless server files change.
+4. Screenshots of the 94-worker chat and a live chat at 1600, 1024, 768; Grok and Codex Astra review the screenshots and diff; fix.
+5. Commit, push, one line for Josh.

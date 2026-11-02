@@ -4,7 +4,7 @@ import type { Session } from './shared';
 import { CanopyTree } from './canopy/CanopyTree';
 import { buildTree } from './canopy/treeModel';
 import { countTokens, shortAge, tokensLabel } from './canopy/live';
-import { USAGE_MISSING, USAGE_MISSING_WHY } from './canopy/treeArtLayout';
+import { USAGE_MISSING, USAGE_MISSING_WHY, problemCounts, problemSummary } from './canopy/lanes';
 import { IconButton } from './ui';
 import { useLiveSessions, useSavedSessionHistory, useSessionTranscript, useTitles } from './useSession';
 import { cleanTitle } from './sessions';
@@ -59,7 +59,8 @@ export function FlowPanel({ session, load, onClose }: { session: Session; load?:
   const { tokens, cost, estimated } = chatTotals(session, transcript.items.filter(item => item.kind === 'result'));
   const notShown = Math.max(0, (tokens ?? 0) - countTokens(session) - workers.reduce((sum, worker) => sum + countTokens(worker), 0));
   const stoppable = managed && managed.status !== 'ended' && managed.status !== 'error' ? managed.id : null;
-  const crew = loading ? 'Loading workers' : load === 'failed' ? WORKERS_FAILED : `${workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`}${active ? `, ${active} ${active === 1 ? 'agent' : 'agents'} working` : ''}`;
+  const problems = loading || load === 'failed' ? null : problemSummary(problemCounts(buildTree(session, { now })));
+  const crew = loading ?'Loading workers' : load === 'failed' ? WORKERS_FAILED : `${workers.length === 0 ? 'No workers in this chat' : `${workers.length} ${workers.length === 1 ? 'worker' : 'workers'}`}${active ? `, ${active} ${active === 1 ? 'agent' : 'agents'} working` : ''}`;
   return <section aria-label="Canopy" aria-busy={loading || undefined} className="flex h-full min-h-0 flex-col">
     <div className="flex shrink-0 items-start gap-2 border-b border-border py-1.5 pl-3 pr-1">
       <div className="flex min-w-0 flex-1 flex-col" aria-label="Chat totals"
@@ -67,6 +68,7 @@ export function FlowPanel({ session, load, onClose }: { session: Session; load?:
         <span className="text-[13px] font-medium leading-[18px] text-text">Canopy</span>
         <span className="aw-sheet-title truncate text-[13px] leading-[18px] text-text-2" title={title}>{title}</span>
         <span className="text-[12px] leading-4 tabular-nums text-text-3">{crew} · ran {shortAge(sessionDuration(session, now))}</span>
+        {problems && <span className="text-[12px] font-medium leading-4 tabular-nums text-[var(--stale)]">Needs a look: {problems}</span>}
         <span className="truncate text-[12px] leading-4 tabular-nums text-text-3" title={tokens === undefined ? USAGE_MISSING_WHY : undefined}>
           {[tokens === undefined ? USAGE_MISSING : tokensLabel(tokens), cost !== null && `${estimated ? 'Estimated cost' : 'Cost'} $${cost.toFixed(2)}`].filter(Boolean).join(' · ')}
         </span>
