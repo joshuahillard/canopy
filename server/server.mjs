@@ -116,7 +116,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     return since ? out : out.slice(-limit);
   }
 
-  function serveStatic(res, pathname) {
+  function serveStatic(req, res, pathname) {
     if (!fs.existsSync(distDir)) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       return res.end("<!doctype html><title>Agent Watch</title><p>Agent Watch server is running. Build the web app to see the board.</p>");
@@ -126,10 +126,21 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(distDir, "index.html");
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream", "cache-control": "no-cache" });
+      const ext = path.extname(file);
+      const hashed = /-[A-Z0-9]{8}\.js$/.test(file);
+      const headers = { "content-type": MIME[ext] ?? "application/octet-stream", "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache", vary: "Accept-Encoding" };
+      if (/^\.(js|css|html|svg|json)$/.test(ext) && /gzip/.test(req.headers["accept-encoding"] ?? "")) {
+        const mtime = fs.statSync(file).mtimeMs;
+        let hit = gzipCache.get(file);
+        if (!hit || hit.mtime !== mtime) gzipCache.set(file, hit = { mtime, body: gzipSync(buf) });
+        res.writeHead(200, { ...headers, "content-encoding": "gzip", "content-length": hit.body.length });
+        return res.end(hit.body);
+      }
+      res.writeHead(200, headers);
       res.end(buf);
     });
   }
+  const gzipCache = new Map();
 
   function readBody(req, res, cb) {
     const chunks = [];
@@ -341,7 +352,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
       req.on("close", () => { clients.delete(stream); if (compress) stream.destroy(); });
       return;
     }
-    serveStatic(res, pathname);
+    serveStatic(req, res, pathname);
   });
 
   // shared markStale uses a fixed 30 min threshold; shift "now" to emulate a custom one
