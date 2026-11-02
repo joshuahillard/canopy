@@ -41,7 +41,7 @@ const encoded = Buffer.from(PROBE, "utf16le").toString("base64");
 
 export function probeArgs(host, local = localName()) {
   const ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded];
-  return host.local || host.name === local ? ps : ["ssh", "-o", "ConnectTimeout=6", "-o", "BatchMode=yes", host.ssh, ...ps];
+  return host.local || host.name === local ? ps : ["ssh", "-o", "ConnectTimeout=6", "-o", "BatchMode=yes", "--", host.ssh, ...ps];
 }
 
 function run([cmd, ...args], timeoutMs = 120_000) {

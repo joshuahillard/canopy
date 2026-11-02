@@ -4,10 +4,11 @@ import { getPulls, _resetCache } from './pulls.mjs';
 
 const pr = (repo, number, extra = {}) => ({ repository: { nameWithOwner: repo }, number, title: `t${number}`, state: 'open', isDraft: false, url: `u${number}`, updatedAt: 'x', ...extra });
 
-function fake({ open = [], merged = [], views = {}, repos = [], lists = {}, failViews = [] } = {}) {
+function fake({ open = [], merged = [], views = {}, repos = [], lists = {}, failViews = [], login = 'joshuahillard' } = {}) {
   const calls = [];
   const runner = async (args) => {
     calls.push(args);
+    if (args[0] === 'api') { if (!login) throw new Error('not logged in'); return `${login}\n`; }
     if (args[0] === 'search') return JSON.stringify(args.includes('--merged') ? merged : open);
     if (args[0] === 'repo') return JSON.stringify(repos.map((nameWithOwner) => ({ nameWithOwner })));
     if (args[0] === 'pr' && args[1] === 'list') return JSON.stringify(lists[args[3]] ?? []);
@@ -25,6 +26,22 @@ test('owner guard drops other owners and never views them', async () => {
   assert.deepEqual(pulls.map((p) => p.repo), ['joshuahillard/a']);
   assert.ok(calls.every((c) => !c.includes('evil/b')));
   assert.ok(calls.filter((c) => c[0] === 'search').every((c) => c.includes('joshuahillard')));
+});
+
+test('owner comes from the gh login and is returned with the list', async () => {
+  const { runner, calls } = fake({ login: 'sam', open: [pr('sam/a', 1), pr('joshuahillard/b', 2)] });
+  const r = await getPulls({}, runner);
+  assert.equal(r.owner, 'sam');
+  assert.deepEqual(r.pulls.map((p) => p.repo), ['sam/a']);
+  assert.ok(calls.filter((c) => c[0] === 'search').every((c) => c[c.indexOf('--owner') + 1] === 'sam'));
+  await getPulls({ branch: 'x' }, runner);
+  assert.equal(calls.filter((c) => c[0] === 'api').length, 1);
+});
+
+test('no gh login gives an empty list and no searches', async () => {
+  const { runner, calls } = fake({ login: '', open: [pr('joshuahillard/a', 1)] });
+  assert.deepEqual(await getPulls({}, runner), { pulls: [], owner: null });
+  assert.ok(calls.every((c) => c[0] === 'api'));
 });
 
 test('checks counting, branch, review, merged skips view', async () => {

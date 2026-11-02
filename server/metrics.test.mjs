@@ -333,12 +333,12 @@ test("pull refreshes are shared, stale results return immediately after five min
   let release;
   let calls = 0;
   let gate = Promise.resolve();
-  const runner = async () => { calls++; await gate; return "[]"; };
+  const runner = async (args) => { if (args[0] === "api") return "me\n"; calls++; await gate; return "[]"; };
   await Promise.all(Array.from({ length: 12 }, () => getPulls({}, runner)));
   assert.equal(calls, 2);
   t.mock.timers.tick(300_001);
   gate = new Promise(resolve => { release = resolve; });
-  assert.deepEqual(await getPulls({}, runner), { pulls: [] });
+  assert.deepEqual(await getPulls({}, runner), { pulls: [], owner: "me" });
   await getPulls({}, runner);
   assert.equal(calls, 4);
   release();
@@ -354,7 +354,7 @@ test("pull refresh stops waiting at five seconds", async t => {
   let signal;
   const pending = getPulls({}, (_, options) => { signal = options.signal; return new Promise(() => {}); });
   t.mock.timers.tick(5000);
-  assert.deepEqual(await pending, { pulls: [] });
+  assert.deepEqual(await pending, { pulls: [], owner: null });
   assert.equal(signal.aborted, true);
 });
 

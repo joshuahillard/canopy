@@ -20,7 +20,8 @@ The script:
 2. Installs the web packages and builds the web app in `web/`.
 3. Registers and starts the "Agent Watch Server" scheduled task through `deploy\install-server.ps1`. The task starts at sign-in.
 4. Adds the Canopy hooks to `~/.claude/settings.json` with `tools/install_hooks.py`, pointed at `http://localhost:8790`. The settings file is backed up first to `~/Backups-local/agent-watch-<YYYYMMDD-HHMMSS>/settings.json`.
-5. Prints the address: http://localhost:8790.
+5. Registers and starts the "Agent Watch Tailer" scheduled task through `deploy\install-tailer.ps1`, pointed at `http://localhost:8790`, so Canopy shows assistant text.
+6. Prints the address: http://localhost:8790.
 
 Re-running the script is safe. New Claude Code sessions pick up the hooks; sessions that were already open do not.
 
@@ -46,9 +47,10 @@ Canopy keeps its own settings in `canopy.json`, next to the event folder: `%LOCA
 ```
 
 - `name` is the machine's Windows computer name in capitals. Hooks send it in the `X-Agent-Host` header, and Canopy groups events by it.
-- Exactly one machine has `"local": true`: the machine the server runs on.
-- `ip` is optional. Canopy uses it to name events that arrive without an `X-Agent-Host` header.
-- `ssh` is optional. When set, Canopy probes that machine's agent CLIs over ssh.
+- Exactly one machine has `"local": true`: the machine the server runs on. Canopy always sets its `name` to this computer's name; `label` is yours to choose.
+- `ip` lets that machine reach the server. Canopy accepts requests only from this machine and from the `ip` of each configured machine. It also uses `ip` to name events that arrive without an `X-Agent-Host` header.
+- `ssh` is optional. When set, Canopy probes that machine's agent CLIs over ssh. It must be `user@host` or `host`, using letters, digits, dot, dash and underscore.
+- If the file exists but cannot be read, Canopy runs with defaults and refuses to save over it until you fix or remove it.
 - `correctionsQueue` is an optional path to a corrections queue markdown file. When it is null, the dashboard leaves out the "rules changed today" line.
 
 Without a config file, Canopy names only this machine and shows the setup screen.
@@ -62,9 +64,9 @@ The server runs on one machine. Other machines send their events to it.
 1. On the server machine, run `deploy\install-server.ps1` once from an elevated PowerShell so it can add the firewall rule "Agent Watch 8790" (TCP 8790, local subnet only, Private network profile).
 2. On the other machine, install the hooks pointed at the server: `python -I tools/install_hooks.py --url http://<SERVER-NAME>:8790`.
 3. Optional: on the other machine, install the transcript tailer so Canopy shows assistant text: `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1 -Server http://<SERVER-NAME>:8790`.
-4. Add the machine to the list in setup (or in `canopy.json`) with its computer name, and its `ssh` target if you want its CLIs probed.
+4. Add the machine to the list in setup (or in `canopy.json`) with its computer name, its `ip`, and its `ssh` target if you want its CLIs probed.
 
-The server accepts requests from this machine and from private network addresses (10.x, 172.16 to 172.31, 192.168.x).
+The server accepts requests from this machine and from the `ip` of each configured machine. Requests from any other address get 403.
 
 ## Health
 
