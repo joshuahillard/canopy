@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { fmtCost, fmtTokens } from '../components/homeParts';
+import { fmtCost, fmtModelCost, fmtTokens } from '../components/homeParts';
 import { modelInfo } from '../models';
 
 // ---- Model helpers ---------------------------------------------------------
@@ -62,7 +62,7 @@ export function ModelTable({ rows }: { rows: ModelRow[] }) {
             <td className="dg-name"><span className="dg-cell-name" title={r.model}><i style={{ background: modelColor(r.model) }} /><span>{modelLabel(r.model)}</span></span></td>
             <td className="dg-share-cell" title={`${(r.share * 100).toFixed(1)}%`}><ShareBar share={r.share} color={modelColor(r.model)} /></td>
             <td>{fmtTokens(r.tokens)}</td>
-            <td>{fmtCost(r.cost)}</td>
+            <td>{fmtModelCost(r.model, r.cost)}</td>
             <td>{r.msgs.toLocaleString()}</td>
           </tr>
         ))}
