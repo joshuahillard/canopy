@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 
-const PROMPT = "Write a 3 to 6 word title that sums up this chat for a sidebar list. Plain words, no quotes, no ending period. Reply with the title only.\n\nThe user's messages, oldest first:\n";
+const PROMPT = "Write a 3 to 5 word title, at most 34 characters, that sums up this chat for a sidebar list. Plain words, no quotes, no ending period. Reply with the title only.\n\nThe user's messages, oldest first:\n";
 
 export function asksOf(session) {
   return (session.trail ?? [])
@@ -40,8 +40,19 @@ export function runClaude(prompt, { command = process.env.AGENT_WATCH_CLAUDE || 
   });
 }
 
+// The chat list fits about 36 characters of title on one line at its narrowest width.
+const MAX_TITLE = 36;
+
+/** Keeps whole words up to MAX_TITLE characters, so every synopsis is one line in the chat list. */
+export const fitTitle = (title) => {
+  if (title.length <= MAX_TITLE) return title;
+  const head = title.slice(0, MAX_TITLE + 1);
+  const at = head.lastIndexOf(" ");
+  return (at > 0 ? head.slice(0, at) : title.slice(0, MAX_TITLE)).replace(/[\s,;:-]+$/, "");
+};
+
 export const cleanTitle = (raw) =>
-  String(raw).split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.replace(/^["'#*\s]+|["'.*\s]+$/g, "").slice(0, 70) ?? "";
+  fitTitle(String(raw).split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.replace(/^["'#*\s]+|["'.*\s]+$/g, "") ?? "");
 
 export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {}) {
   let cache = {};
@@ -86,7 +97,7 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
       void drain();
     },
     titles() {
-      return Object.fromEntries(Object.entries(cache).filter(([, v]) => v.title).map(([k, v]) => [k, v.title]));
+      return Object.fromEntries(Object.entries(cache).filter(([, v]) => v.title).map(([k, v]) => [k, fitTitle(v.title)]));
     },
     idle: () => !busy && !queue.size,
   };
