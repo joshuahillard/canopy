@@ -5,11 +5,12 @@ import { formatKeys } from '../shortcuts';
 const KEY = 'canopy.tour';
 export const TOUR_EVENT = 'canopy:tour';
 
-interface Step { title: string; body: string; target: string }
+/** target lists selectors in order of preference; the first one on screen gets the ring. */
+interface Step { title: string; body: string; target: string[] }
 const STEPS: Step[] = [
-  { title: 'Your chats', target: '.aw-list', body: 'Every Claude Code, Codex and Cursor chat on your machines lands here, newest first. Use the ⋯ menu on a chat to star, pin, tag or rename it.' },
-  { title: 'Search everything', target: '.aw-nav button[title="Search"]', body: `${formatKeys('Mod+K')} searches chat titles and the words inside every message. Pick a result to jump straight to that message.` },
-  { title: 'Watch the agents', target: '#main', body: 'Home shows what is running now and what waits on you. Open a chat to see its Canopy tree of dispatched agents. Press ? any time for shortcuts.' },
+  { title: 'Your chats', target: ['.aw-list:not(.aw-list-drawer)', '.aw-tabbar-list-btn'], body: 'Every Claude Code, Codex and Cursor chat on your machines lands here, newest first. Use the ⋯ menu on a chat to star, pin, tag or rename it.' },
+  { title: 'Search everything', target: ['.aw-nav button[title="Search"]'], body: `${formatKeys('Mod+K')} searches chat titles and the words inside every message. Pick a result to jump straight to that message.` },
+  { title: 'Watch the agents', target: ['#main'], body: 'Home shows what is running now and what waits on you. Open a chat to see its Canopy tree of dispatched agents. Press ? any time for shortcuts.' },
 ];
 
 /** Start the tour again, for example from the shortcut sheet. */
@@ -30,9 +31,8 @@ export function Tour() {
   useLayoutEffect(() => {
     if (step === null) return;
     const measure = () => {
-      const el = document.querySelector<HTMLElement>(STEPS[step].target);
-      const r = el?.getBoundingClientRect();
-      setRect(r && r.width > 0 && r.height > 0 ? r : null);
+      const r = STEPS[step].target.map((t) => document.querySelector<HTMLElement>(t)?.getBoundingClientRect()).find((b) => b && b.width > 0 && b.height > 0);
+      setRect(r ?? null);
     };
     measure();
     window.addEventListener('resize', measure);

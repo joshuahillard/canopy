@@ -48,3 +48,6 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 /* Long paths keep their end (the file name) and cut from the start. */
 .aw-path-start { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .aw-diff > div { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; padding-left: 22px; text-indent: -22px; }
+.aw-tour { position: fixed; right: 20px; bottom: 20px; z-index: 65; width: min(360px, calc(100vw - 32px)); padding: 16px 16px 14px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); backdrop-filter: blur(18px) saturate(1.4); animation: aw-enter 200ms ease-out 1; }
+.aw-tour-ring { position: fixed; z-index: 64; pointer-events: none; border-radius: 12px; box-shadow: 0 0 0 2px var(--accent-text), 0 0 0 6px color-mix(in srgb, var(--accent-fill) 25%, transparent); transition: all 320ms cubic-bezier(0.22, 1, 0.36, 1); }

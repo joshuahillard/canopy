@@ -16,6 +16,7 @@ import { useAgentSounds } from './sound';
 import { useNotifications } from './qol/useNotifications';
 import { KeyboardHelp } from './qol/Keyboard';
 import { ReconnectBanner } from './qol/ReconnectBanner';
+import { Tour } from './qol/Tour';
 import { useLive } from './useLive';
 import { useLiveSessions } from './useSession';
 import { liveIdFromKey } from './api';
@@ -512,6 +513,7 @@ function App() {
       </motion.aside>
       <KeyboardHelp bindings={settings.bindings} />
       {!MOCK && <ReconnectBanner connected={connected} />}
+      {!MOCK && <Tour />}
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <Suspense fallback={null}>

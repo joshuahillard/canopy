@@ -3,6 +3,7 @@ import { Keyboard } from 'lucide-react';
 import { GlassOverlay } from '../ui';
 import { DEFAULT_BINDINGS, eventToKeys, formatKeys, resolveBindings, type Overrides } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
+import { startTour } from './Tour';
 
 const MOD = formatKeys('Mod');
 
@@ -89,6 +90,9 @@ export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
         </dl>
       </section>)}
     </div>
-    <p className="border-t border-border px-5 py-2.5 text-[12px] text-text-3">Change keys in Settings, Shortcuts. Single-letter keys work when no text box has focus.</p>
+    <div className="flex items-center gap-3 border-t border-border px-5 py-2.5 text-[12px] text-text-3">
+      <p className="flex-1">Change keys in Settings, Shortcuts. Single-letter keys work when no text box has focus.</p>
+      <button type="button" className="nk-btn nk-btn-ghost" onClick={() => { setOpen(false); startTour(); }}>Take the tour</button>
+    </div>
   </GlassOverlay>;
 }
