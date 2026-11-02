@@ -9,7 +9,7 @@ export interface Layout {
   nav: number; list: number; panel: number;
   navOpen: boolean; listOpen: boolean; navPinned: boolean;
 }
-export const LIMITS = { nav: [180, 340], list: [240, 520], panel: [280, 720] } as const;
+export const LIMITS = { nav: [180, 340], list: [280, 520], panel: [280, 720] } as const;
 export const BP_NAV = 1280;
 /** Below this window width the Canopy panel opens as an overlay sheet so the chat keeps its room. */
 export const BP_PANEL = 1800;
@@ -30,7 +30,8 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
       const saved = localStorage.getItem(KEY);
       const parsed = JSON.parse(saved ?? localStorage.getItem(OLD_KEY) ?? '{}') as Partial<Layout>;
       if (saved === null && parsed.panel !== undefined) parsed.panel = Math.min(parsed.panel, DEFAULT.panel);
-      return { ...DEFAULT, ...parsed, navPinned: !!parsed.navPinned };
+      const merged = { ...DEFAULT, ...parsed, navPinned: !!parsed.navPinned };
+      return { ...merged, list: clamp('list', merged.list) };
     } catch { return DEFAULT; }
   });
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(layout)); }, [layout]);
@@ -68,7 +69,8 @@ export interface ShellGeometry {
 
 export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, listDrawerOpen: boolean): ShellGeometry {
   const listDrawer = vw < BP_LIST;
-  const listW = listDrawer ? 0 : (layout.listOpen ? layout.list : 0);
+  // The chat list never drops below its minimum; the chat and the panel give up room first.
+  const listW = listDrawer || !layout.listOpen ? 0 : Math.max(LIMITS.list[0], Math.min(layout.list, vw - NAV_RAIL - CHAT_MIN));
   const fits = (nav: number) => vw - nav - listW - CHAT_MIN >= LIMITS.panel[0];
   // An open panel folds the menu to its rail when that is what lets it dock beside the chat.
   const navRail = layout.navOpen && !layout.navPinned

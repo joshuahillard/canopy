@@ -22,6 +22,7 @@ import { createAgentUsage } from "./agentUsage.mjs";
 import { createVault } from "./vault.mjs"; // board lane
 import { createProjects, importMonocode } from "./projects.mjs"; // projects lane
 import { configPathFor, createSetup, detect, detectHooks, localName } from "./setup.mjs"; // slice 5
+import { createHarnessUpdates } from "./harnessUpdates.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -132,6 +133,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const wsClients = new Set();
   const listFiles = createFileLister();
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv });
+  const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};
+  const harnessUpdates = createHarnessUpdates({
+    installed: async () => Object.fromEntries(Object.entries(localEngines()).map(([k, v]) => [k, v?.version])),
+    claudePath: async () => localEngines().claude?.path || "claude",
+    refresh: async () => engines?.refresh(),
+  });
   let writeChain = Promise.resolve();
   let stateMemo = null;
   let eventIndex = null;
@@ -391,6 +398,13 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/engines/refresh" && req.method === "POST") {
       if (crossSite(req) || !engines) { res.writeHead(crossSite(req) ? 403 : 404); return res.end(); }
       return json(res, 200, await engines.refresh());
+    }
+
+    if (pathname === "/api/harness-updates" && req.method === "GET") return json(res, 200, await harnessUpdates.list());
+    const hu = /^\/api\/harness-updates\/([\w-]+)$/.exec(pathname);
+    if (hu && req.method === "POST") {
+      if (crossSite(req)) { res.writeHead(403); return res.end(); }
+      try { return json(res, 200, await harnessUpdates.update(hu[1])); } catch (err) { return json(res, err.status ?? 500, { error: err.message }); }
     }
 
     if (pathname.startsWith("/api/sessions")) {

@@ -37,8 +37,10 @@ import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthR
 import { hostNames, useMachines } from './machines';
 import { HealthPage, SetupScreen } from './setup/Setup';
 import { StatusBar } from './statusbar/StatusBar';
+import { UpdateBubbles } from './updates/UpdateBubbles';
 import { TerminalHost } from './terminal/TerminalHost';
 import { useOldChats } from './qol/oldChats'; // qol lane
+import TitleBar, { inDesktopApp } from './TitleBar';
 
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
@@ -641,8 +643,15 @@ function App() {
     </div>
     </TerminalHost>
     <StatusBar session={session} state={state} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
+    <UpdateBubbles />
     </div>
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+function Desktop() {
+  const desktop = inDesktopApp();
+  useEffect(() => { document.documentElement.classList.toggle('has-titlebar', desktop); }, [desktop]);
+  return <div className="aw-desktop">{desktop && <TitleBar />}<App /></div>;
+}
+
+createRoot(document.getElementById('root')!).render(<Desktop />);

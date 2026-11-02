@@ -30,13 +30,26 @@ export function Tour() {
   }, []);
   useLayoutEffect(() => {
     if (step === null) return;
+    const find = () => STEPS[step].target.map((t) => document.querySelector<HTMLElement>(t)).find((el) => { const b = el?.getBoundingClientRect(); return b && b.width > 0 && b.height > 0; });
     const measure = () => {
-      const r = STEPS[step].target.map((t) => document.querySelector<HTMLElement>(t)?.getBoundingClientRect()).find((b) => b && b.width > 0 && b.height > 0);
-      setRect(r ?? null);
+      const r = find()?.getBoundingClientRect();
+      setRect((p) => (r && p && p.left === r.left && p.top === r.top && p.width === r.width && p.height === r.height ? p : r ?? null));
     };
     measure();
+    // Layout and animations keep moving the target after mount: follow size changes and transitions.
+    const ro = new ResizeObserver(measure);
+    ro.observe(document.body);
+    const el = find();
+    if (el) ro.observe(el);
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    document.addEventListener('transitionend', measure, true);
+    document.addEventListener('animationend', measure, true);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+      document.removeEventListener('transitionend', measure, true);
+      document.removeEventListener('animationend', measure, true);
+    };
   }, [step]);
   useEffect(() => {
     if (step === null) return;

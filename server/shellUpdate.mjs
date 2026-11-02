@@ -25,8 +25,28 @@ export function createShellUpdate({ fetchImpl = fetch, getToken = async () => pr
   };
   const end = (res, code, body, type = "text/plain") => { res.writeHead(code, { "content-type": type }); res.end(body); };
 
+  const json = (res, code, obj) => end(res, code, JSON.stringify(obj), "application/json");
+
+  async function notes(res, version) {
+    if (!/^\d+\.\d+\.\d+([-.+][\w.]+)?$/.test(version)) return json(res, 400, { error: "invalid version" });
+    try {
+      for (const tag of [`v${version}`, version]) {
+        const r = await gh(`https://api.github.com/repos/${REPO()}/releases/tags/${encodeURIComponent(tag)}`, "application/vnd.github+json");
+        if (r.status === 404) continue;
+        if (!r.ok) throw new Error(`github ${r.status}`);
+        const rel = await r.json();
+        return json(res, 200, { version, date: rel.published_at ? String(rel.published_at).slice(0, 10) : null, name: rel.name ?? tag, markdown: rel.body ?? "" });
+      }
+      return json(res, 404, { error: "no release notes for that version" });
+    } catch (err) {
+      return json(res, 502, { error: err.message });
+    }
+  }
+
   async function handle(req, res, pathname) {
     if (!(await token())) return end(res, 503, "no GitHub token available for updates");
+    const m = /^\/api\/shell-update\/notes\/([^/]+)$/.exec(pathname);
+    if (m) return notes(res, decodeURIComponent(m[1]));
     try {
       const rel = await latest();
       if (pathname === "/api/shell-update/latest.json") {

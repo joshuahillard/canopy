@@ -1,0 +1,209 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Check, Loader, X } from 'lucide-react';
+import { BrandLogo } from '../logos';
+import type { LogoKind } from '../logos';
+import { Button, GlassOverlay } from '../ui';
+import { Markdown, markdownStyles } from '../markdown';
+import { firstLine, isNewer, nextAppUpdate, parsePending, resolvePending } from './logic';
+import type { AppUpdateState } from './logic';
+
+declare global {
+  interface Window { __CANOPY_SHELL__?: { version: string } }
+}
+
+interface HarnessUpdate { id: 'claude' | 'codex'; label: string; installed: string; latest: string }
+type RowState = { status: 'idle' } | { status: 'updating' } | { status: 'updated'; version: string } | { status: 'failed'; error: string };
+
+const PENDING_KEY = 'canopy.pendingUpdate';
+const UPDATED_KEY = 'canopy.updatedTo';
+const FOUR_HOURS = 4 * 60 * 60 * 1000;
+const STALL_MS = 120_000;
+
+async function runHarnessUpdate(id: string): Promise<RowState> {
+  try {
+    const res = await fetch(`api/harness-updates/${encodeURIComponent(id)}`, { method: 'POST' });
+    const body = await res.json().catch(() => ({}));
+    if (body?.ok) return { status: 'updated', version: String(body.version ?? '') };
+    return { status: 'failed', error: String(body?.error ?? `Update failed (${res.status}).`) };
+  } catch (e) {
+    return { status: 'failed', error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+function HarnessCard() {
+  const [updates, setUpdates] = useState<HarnessUpdate[]>([]);
+  const [rows, setRows] = useState<Record<string, RowState>>({});
+  useEffect(() => {
+    let live = true;
+    fetch('api/harness-updates').then(r => (r.ok ? r.json() : null)).then(b => {
+      if (live && Array.isArray(b?.updates)) setUpdates(b.updates);
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  if (updates.length === 0) return null;
+  const stateOf = (id: string): RowState => rows[id] ?? { status: 'idle' };
+  const busy = updates.some(u => stateOf(u.id).status === 'updating');
+  const pending = updates.filter(u => ['idle', 'failed'].includes(stateOf(u.id).status));
+  const anyUpdated = updates.some(u => stateOf(u.id).status === 'updated');
+  const start = (targets: HarnessUpdate[]) => {
+    for (const u of targets) {
+      setRows(r => ({ ...r, [u.id]: { status: 'updating' } }));
+      void runHarnessUpdate(u.id).then(res => setRows(r => ({ ...r, [u.id]: res })));
+    }
+  };
+  return (
+    <section className="up-card" aria-label="Harness updates">
+      <div className="up-head">
+        <span className="up-title">{updates.length === 1 ? 'Harness update available' : 'Harness updates available'}</span>
+        {pending.length > 1 && <Button className="up-sm" onClick={() => start(pending)}>Update all</Button>}
+        <button type="button" className="up-x" aria-label="Dismiss harness updates" disabled={busy} onClick={() => setUpdates([])}><X size={14} /></button>
+      </div>
+      {updates.map(u => {
+        const s = stateOf(u.id);
+        return (
+          <div key={u.id}>
+            <div className="up-row">
+              <BrandLogo kind={u.id as LogoKind} size={16} />
+              <span className="up-label">{u.label}</span>
+              {s.status === 'updated'
+                ? <span className="up-ok"><Check size={14} />Updated to {s.version}</span>
+                : <>
+                    <span className="up-ver">{u.installed} → {u.latest}</span>
+                    <Button className="up-sm" disabled={s.status === 'updating'} onClick={() => start([u])}>
+                      {s.status === 'updating' ? <><Loader size={12} className="up-spin" />Updating</> : s.status === 'failed' ? 'Retry' : 'Update'}
+                    </Button>
+                  </>}
+            </div>
+            {s.status === 'failed' && <p className="up-err" role="alert">{s.error}</p>}
+          </div>
+        );
+      })}
+      <p className="up-foot">{anyUpdated ? "Model picker refreshed with the new version's models." : 'New models often need the latest version.'}</p>
+    </section>
+  );
+}
+
+function AppUpdateCard({ current }: { current: string }) {
+  const [doc, setDoc] = useState<{ version: string; notes?: string } | null>(null);
+  const [state, setState] = useState<AppUpdateState>({ status: 'idle' });
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    const check = () => fetch('api/shell-update/latest.json').then(r => (r.status === 200 ? r.json() : null)).then(d => {
+      if (live && typeof d?.version === 'string' && isNewer(d.version, current)) setDoc(d);
+    }).catch(() => undefined);
+    void check();
+    const iv = setInterval(check, FOUR_HOURS);
+    return () => { live = false; clearInterval(iv); };
+  }, [current]);
+  useEffect(() => {
+    // The shell reports a failed download or install right away instead of waiting for the stall timer.
+    const failed = () => { clearTimeout(timer.current); setState(s => nextAppUpdate(s, 'timeout')); };
+    window.addEventListener('canopy:update-failed', failed);
+    return () => { clearTimeout(timer.current); window.removeEventListener('canopy:update-failed', failed); };
+  }, []);
+  const start = useCallback((to: string) => {
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify({ from: current, to })); } catch { /* storage blocked */ }
+    setState(s => nextAppUpdate(s, 'start'));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState(s => nextAppUpdate(s, 'timeout')), STALL_MS);
+    window.location.assign('/__canopy/update');
+  }, [current]);
+  if (!doc) return null;
+  const sub = firstLine(doc.notes);
+  return (
+    <section className="up-card" aria-label="App update">
+      <div className="up-main">
+        <div className="up-body">
+          <span className="up-title">Canopy {doc.version} is ready</span>
+          {state.status === 'updating' ? <span className="up-sub is-wrap">Updating. Canopy restarts when it is done.</span>
+            : state.status === 'stalled' ? <span className="up-sub is-wrap">Update did not start</span>
+            : sub && <span className="up-sub">{sub}</span>}
+        </div>
+        <div className="up-actions">
+          {state.status === 'updating'
+            ? <Button variant="primary" className="up-sm" disabled><Loader size={12} className="up-spin" />Updating</Button>
+            : state.status === 'stalled'
+              ? <Button variant="primary" className="up-sm" onClick={() => start(doc.version)}>Retry</Button>
+              : <Button variant="primary" className="up-sm" onClick={() => start(doc.version)}>Update and restart</Button>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface Notes { version: string; date?: string; name?: string; markdown: string }
+
+function NotesDialog({ version, onClose }: { version: string; onClose: () => void }) {
+  const [notes, setNotes] = useState<Notes | 'missing' | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`api/shell-update/notes/${encodeURIComponent(version)}`).then(r => (r.ok ? r.json() : null))
+      .then(n => { if (live) setNotes(n && typeof n.markdown === 'string' && n.markdown.trim() ? n : 'missing'); })
+      .catch(() => { if (live) setNotes('missing'); });
+    return () => { live = false; };
+  }, [version]);
+  const date = notes && notes !== 'missing' && notes.date ? ` · ${new Date(`${notes.date}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}` : '';
+  return (
+    <GlassOverlay open onClose={onClose} labelledBy="up-notes-title" className="up-dialog">
+      <style>{markdownStyles}</style>
+      <div className="up-dialog-head">
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <h2 id="up-notes-title">What's new</h2>
+          <p>Canopy {version}{date}</p>
+        </div>
+        <button type="button" className="up-x" aria-label="Close release notes" onClick={onClose}><X size={14} /></button>
+      </div>
+      <div className="up-dialog-body">
+        {notes === null ? <p style={{ color: 'var(--text-3)' }}>Loading release notes.</p>
+          : notes === 'missing' ? <p style={{ color: 'var(--text-2)' }}>Release notes for this version are not available.</p>
+          : <Markdown text={notes.markdown} />}
+      </div>
+    </GlassOverlay>
+  );
+}
+
+function WhatsNewCard({ version, onDismiss }: { version: string; onDismiss: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="up-card" aria-label="Update installed">
+      <button type="button" className="up-link" onClick={() => setOpen(true)}>
+        <BrandLogo kind="claude" size={16} />
+        <span className="up-body">
+          <span className="up-title">Updated to {version}</span>
+          <span className="up-sub">What's new</span>
+        </span>
+      </button>
+      <button type="button" className="up-x up-corner" aria-label="Dismiss update notification" onClick={onDismiss}><X size={14} /></button>
+      {open && <NotesDialog version={version} onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+function initialUpdatedTo(shell: string | null): string | null {
+  try {
+    const q = new URLSearchParams(window.location.search).get('whatsnew');
+    if (q) return q;
+    const r = resolvePending(parsePending(localStorage.getItem(PENDING_KEY)), shell);
+    if (r.clearPending) {
+      localStorage.removeItem(PENDING_KEY);
+      if (r.updatedTo) localStorage.setItem(UPDATED_KEY, r.updatedTo);
+    }
+    return localStorage.getItem(UPDATED_KEY);
+  } catch { return null; }
+}
+
+export function UpdateBubbles() {
+  const shell = window.__CANOPY_SHELL__?.version ?? null;
+  const [updatedTo, setUpdatedTo] = useState<string | null>(() => initialUpdatedTo(shell));
+  const dismiss = () => {
+    try { localStorage.removeItem(UPDATED_KEY); } catch { /* storage blocked */ }
+    setUpdatedTo(null);
+  };
+  return (
+    <div className="up-stack" role="status">
+      <HarnessCard />
+      {updatedTo ? <WhatsNewCard version={updatedTo} onDismiss={dismiss} /> : shell && <AppUpdateCard current={shell} />}
+    </div>
+  );
+}
