@@ -68,33 +68,10 @@
   --accent: var(--accent-text); --amber: var(--waiting);
   --focus-ring: #6d91e6; --focus-ring-width: 2px; --focus-ring-offset: 2px;
   --font-head: var(--font-sans); --font-ui: var(--font-sans);
-  --header-h: 56px; --gutter: 12px;
-  --glass-fill: rgba(11, 11, 12, 0.58);
-  --glass-fill-hover: rgba(32, 32, 36, 0.72);
-  --glass-fill-active: rgba(24, 24, 27, 0.82);
-  --glass-reading: rgba(8, 8, 10, 0.72);
-  --glass-blur: blur(18px) saturate(155%);
-  --glass-edge: rgba(255, 255, 255, 0.11);
-  --glass-shadow: 0 10px 40px rgba(0, 0, 0, 0.38);
-  --ambient-base: #050506;
 }
-.glass,
-.glass-plane {
-  background: var(--glass-fill);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-shadow);
-  border: 1px solid var(--border);
-  border-top-color: var(--glass-edge);
-  border-left-color: var(--glass-edge);
-}
-.glass { background: var(--overlay); -webkit-backdrop-filter: var(--overlay-filter); backdrop-filter: var(--overlay-filter); box-shadow: var(--overlay-shadow); }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass, .glass-plane { background: var(--raised); }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .glass, .glass-plane { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
+.glass { background: var(--overlay); -webkit-backdrop-filter: var(--overlay-filter); backdrop-filter: var(--overlay-filter); box-shadow: var(--overlay-shadow); border: 1px solid var(--border); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: var(--raised); } }
+@media (prefers-reduced-transparency: reduce) { .glass { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .skip-link { position: absolute; left: -9999px; top: 0; z-index: 1000; padding: 8px 16px; background: var(--raised); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-s); }
 .skip-link:focus { left: 8px; top: 8px; }
