@@ -7,6 +7,7 @@ import { layoutSession, readableViewport, MIN_ZOOM, type LayoutNode, type Worker
 import { costOf } from './prices';
 import { leafIn, leafStagger, breathe, edgeDraw } from './ui/motion';
 import { modelInfo } from './models';
+import { BrandLogo, logoFor, type LogoKind } from './logos';
 
 type WorkerNode = Node<{ worker: Worker; name: string; now: number; order: number }, 'worker'>;
 type SummaryNode = Node<{ summary: NonNullable<LayoutNode['summary']>; toggle: () => void }, 'summary'>;
@@ -23,13 +24,13 @@ function shortModel(model: string | null) {
 }
 const WRAPPERS: Record<string, string> = { codex: 'Codex', cursor: 'Cursor', grok: 'Grok Build' };
 /** The codex, cursor and grok subagents are Haiku wrappers that launch a CLI; show the CLI's model instead. */
-export function runsOn(worker: Worker): { label: string; title: string } {
+export function runsOn(worker: Worker): { label: string; title: string; logo: LogoKind } {
   const type = 'agent_type' in worker ? worker.agent_type : null;
   const cli = type ? WRAPPERS[type] : undefined;
-  if (!cli) return { label: shortModel(worker.model), title: worker.model ?? '' };
+  if (!cli) return { label: shortModel(worker.model), title: worker.model ?? '', logo: logoFor(worker.model) };
   const id = ('prompt' in worker ? worker.prompt : null)?.match(/^Model:\s*([\w.\-\[\]]+)/m)?.[1]?.replace(/\.+$/, '');
   const model = id ? modelInfo(id)?.label ?? id : cli;
-  return { label: model, title: `${cli} CLI${id ? ` on ${id}` : ''}, launched by a ${shortModel(worker.model)} wrapper` };
+  return { label: model, title: `${cli} CLI${id ? ` on ${id}` : ''}, launched by a ${shortModel(worker.model)} wrapper`, logo: logoFor(id ?? null, type === 'grok' ? 'grok' : type === 'codex' ? 'codex' : 'cursor') };
 }
 function WorkerCard({ data }: NodeProps<WorkerNode>) {
   const reduced = useReducedMotion();
@@ -42,7 +43,7 @@ function WorkerCard({ data }: NodeProps<WorkerNode>) {
     <motion.div className={`canopy-card${done ? ' canopy-complete' : ''}`} variants={reduced ? undefined : leafIn} animate={done ? { opacity: 0.62, y: 0, rotate: 0, scale: 1 } : undefined} style={reduced ? { opacity: done ? 0.62 : 1 } : undefined} transition={reduced ? { duration: 0 } : { duration: 0.9 }}>
       <Handle type="target" position={Position.Top} isConnectable={false} />
       <div className="canopy-name" title={name}>{name}</div>
-      <div className="canopy-meta"><span title={runsOn(worker).title || undefined}>{runsOn(worker).label}</span><span>{formatTokens(tokenCount(worker))}</span></div>
+      <div className="canopy-meta"><span className="flex min-w-0 items-center gap-1.5" title={runsOn(worker).title || undefined}><BrandLogo kind={runsOn(worker).logo} size={12} /><span className="truncate">{runsOn(worker).label}</span></span><span>{formatTokens(tokenCount(worker))}</span></div>
       <div className="canopy-track" title={worker.status}>
         <motion.div style={{ height: '100%', width: working ? '68%' : '100%', background: color, boxShadow: working ? '0 0 8px var(--working-glow)' : undefined }} animate={working && !reduced ? breathe.animate : { opacity: 1 }} transition={working && !reduced ? breathe.transition : { duration: 0 }} />
       </div>

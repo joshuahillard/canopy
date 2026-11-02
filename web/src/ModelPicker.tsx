@@ -8,6 +8,7 @@ import { Check, ChevronDown, Search } from 'lucide-react';
 import { leafIn } from './ui/motion';
 import { MODELS, engineColor, engineOf, modelInfo } from './models';
 import type { Engine } from './models';
+import { BrandLogo, logoFor } from './logos';
 
 type PickerEngine = Engine | 'grok';
 export interface FoundModel { id: string; label: string; blurb?: string; hosts: string[]; recommended: boolean }
@@ -145,7 +146,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
         onClick={() => pick(m)}
         className={`flex w-full items-start gap-3 rounded-[var(--radius-s)] px-3 py-2 text-left ${i === active ? 'bg-hover' : ''} ${engine?.runnable ? '' : 'cursor-default opacity-60'}`}
       >
-        <span className="mt-1 size-2 shrink-0 rounded-full" style={{ background: engine?.color }} aria-hidden />
+        <BrandLogo kind={logoFor(m.id, engine?.id)} size={16} className="mt-0.5" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[14px] font-medium text-text">{m.label}</span>
           {m.blurb && <span className="block truncate text-[12px] text-text-3">{m.blurb}</span>}
@@ -169,7 +170,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
         onClick={() => { setTab(current); setOpen((o) => !o); }}
         className="flex min-h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[13px] text-text hover:bg-hover disabled:opacity-50"
       >
-        <span className="size-2 rounded-full" style={{ background: engineColor(current) }} aria-hidden />
+        <BrandLogo kind={logoFor(value)} size={14} />
         <span>{label}</span>
         <ChevronDown size={14} className="text-text-3" aria-hidden />
       </button>
@@ -198,7 +199,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
                     onClick={() => setTab(e.id)}
                     className={`flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-s)] px-2 py-1.5 text-[13px] ${e.id === engine?.id ? 'bg-hover text-text' : 'text-text-2 hover:text-text'}`}
                   >
-                    <span className="size-2 rounded-full" style={{ background: e.color }} aria-hidden />
+                    <BrandLogo kind={e.id === 'codex' ? 'codex' : logoFor(null, e.id)} size={14} />
                     {e.label}
                     <span className="text-[11px] text-text-3 tabular-nums">{e.models.length}</span>
                   </button>
