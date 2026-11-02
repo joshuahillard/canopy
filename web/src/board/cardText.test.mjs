@@ -100,3 +100,10 @@ test('setCardDue replaces, appends and removes date and time', () => {
   assert.equal(setCardDue('Plain #a\nbody', '2026-12-01'), 'Plain #a @{2026-12-01}\nbody');
   assert.equal(setCardDue(rich, null), `${chatCardText('Fix it', 'k', origin)} Ship board #ui\nline two #ui\n\nline four`);
 });
+
+test('setCardTitle keeps non-chat links, wiki links and bare URLs', () => {
+  assert.equal(setCardTitle('Read [spec](https://example.com/a) #x', 'Read the spec'), 'Read the [spec](https://example.com/a) #x');
+  assert.equal(setCardTitle('Read [spec](https://example.com/a) #x', 'Other'), '[spec](https://example.com/a) Other #x');
+  assert.equal(setCardTitle('See [[Note|N]] at https://e.com/p now', 'Gone'), '[[Note|N]] https://e.com/p Gone');
+  assert.equal(setCardTitle('See https://e.com/p now', 'Look https://e.com/p'), 'Look https://e.com/p');
+});

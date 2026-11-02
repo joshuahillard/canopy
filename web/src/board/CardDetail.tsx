@@ -7,7 +7,7 @@ import { Button } from '../ui/buttons';
 import { GlassOverlay } from '../ui/GlassOverlay';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
-import { cardTitle, parseCardLinks, parseCardMeta, setCardBody, setCardDue, setCardTags, setCardTitle, stripCardMeta, tagHue } from './cardText';
+import { cardTitle, parseCardLinks, parseCardMeta, setCardBody, setCardDue, setCardTags, setCardTitle, tagHue } from './cardText';
 
 export interface CardDetailProps {
   card: BoardCard;
@@ -24,7 +24,7 @@ export interface CardDetailProps {
   onClose: () => void;
 }
 
-const bodyOf = (text: string) => stripCardMeta(text.split('\n').slice(1).join('\n'));
+const bodyOf = (text: string) => text.split('\n').slice(1).join('\n');
 
 /** Right side sheet with every field of one card. Each field commits on its own through the board's commit path. */
 export function CardDetail(p: CardDetailProps) {
@@ -52,9 +52,23 @@ export function CardDetail(p: CardDetailProps) {
 
   useEffect(() => { titleEl.current?.focus(); titleEl.current?.select(); }, []);
 
-  const commitTitle = () => { if (skip.current) return; const t = setCardTitle(card.text, titleDraft); if (t !== card.text) p.onText(t); };
-  const commitBody = () => { if (skip.current) return; const t = setCardBody(card.text, bodyDraft); if (t !== card.text) p.onText(t); };
-  const commitRaw = () => { if (skip.current) return; const t = rawDraft.trim(); if (t && t !== card.text) p.onText(t); else setRawDraft(card.text); };
+  // Latest text this sheet sent, so a blur commit followed by a close commit chains instead of overwriting.
+  const textRef = useRef(card.text);
+  useEffect(() => { textRef.current = card.text; }, [card.text]);
+  const send = (t: string) => { if (t !== textRef.current) { textRef.current = t; p.onText(t); } };
+  const withBody = (t: string) => (bodyDraft !== bodyOf(t) ? setCardBody(t, bodyDraft) : t);
+  const commitTitle = () => { if (!skip.current) send(setCardTitle(textRef.current, titleDraft)); };
+  const commitBody = () => { if (!skip.current) send(withBody(textRef.current)); };
+  const commitRaw = () => { if (skip.current) return; const t = rawDraft.trim(); if (t && t !== card.text) send(t); else setRawDraft(card.text); };
+  /** Every close path commits pending drafts once; Escape inside a field set skip and drops them. */
+  const close = () => {
+    if (!skip.current) {
+      const r = rawDraft.trim();
+      send(raw && r && r !== card.text ? r : withBody(setCardTitle(textRef.current, titleDraft)));
+      skip.current = true;
+    }
+    p.onClose();
+  };
   const addTag = () => {
     const t = tagDraft.replace(/^#/, '').trim();
     if (!t) return;
@@ -72,10 +86,10 @@ export function CardDetail(p: CardDetailProps) {
   const linkCount = links.chats.length + links.agents.length + links.notes.length;
 
   return (
-    <GlassOverlay open onClose={p.onClose} labelledBy={`${id}-h`} className="bd-detail">
+    <GlassOverlay open onClose={close} labelledBy={`${id}-h`} className="bd-detail">
       <header className="bd-detail-head">
         <h2 id={`${id}-h`} className="bd-detail-h">Card details</h2>
-        <button type="button" className="nk-icon-btn" aria-label="Close card details" onClick={p.onClose}><X size={16} aria-hidden /></button>
+        <button type="button" className="nk-icon-btn" aria-label="Close card details" onClick={close}><X size={16} aria-hidden /></button>
       </header>
       <div className="bd-detail-body">
         <div className="bd-detail-field">

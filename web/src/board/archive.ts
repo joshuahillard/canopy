@@ -38,6 +38,18 @@ export function appendArchive(archive: string | null, texts: string[]): string |
   return archive + (archive.trimEnd().endsWith('## Archive') ? '\n\n' : '\n') + add;
 }
 
+/** Archive with one item removed per text, other lines untouched. */
+export function removeArchived(archive: string | null, texts: string[]): string | null {
+  if (archive == null) return archive;
+  const { lines, out } = items(archive);
+  const left = [...texts];
+  for (const it of out.reverse()) {
+    const k = left.indexOf(it.text);
+    if (k >= 0) left.splice(k, 1), lines.splice(it.start, it.end - it.start);
+  }
+  return left.length === texts.length ? archive : lines.join('\n').replace(/\n+$/, '');
+}
+
 export function archiveCards(board: BoardJson, cardIds: string[]): BoardJson {
   const ids = new Set(cardIds);
   const moved = board.lists.flatMap((l) => l.cards.filter((c) => ids.has(c.id)).map((c) => c.text));

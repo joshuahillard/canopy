@@ -1,5 +1,5 @@
 import type { BoardCard, BoardJson, BoardList } from './api';
-import { appendArchive, archivedCards } from './archive.ts';
+import { appendArchive, archivedCards, removeArchived } from './archive.ts';
 
 const cardKeys = (lists: BoardList[]) => {
   const seen = new Map<string, number>();
@@ -12,27 +12,31 @@ const cardKeys = (lists: BoardList[]) => {
   return keys;
 };
 
-/** Base list id -> server list index: unique titles first, then duplicate titles by nearest position, then leftovers by position. */
+/** Texts in a that are not in b, by occurrence. */
+const minus = (a: string[], b: string[]) => { const left = [...b]; return a.filter((t) => { const i = left.indexOf(t); if (i < 0) return true; left.splice(i, 1); return false; }); };
+
+/** Base list id -> server list index: unique titles, then duplicate titles by shared cards, then in order of appearance, then leftovers by position. */
 function matchLists(base: BoardList[], server: BoardList[]) {
   const count = (ls: BoardList[], t: string) => ls.filter((l) => l.title === t).length;
   const out = new Map<string, number>();
   const used = new Set<number>();
   const pair = (i: number, j: number) => { if (!out.has(base[i].id) && !used.has(j)) { out.set(base[i].id, j); used.add(j); } };
   base.forEach((b, i) => { if (count(base, b.title) === 1 && count(server, b.title) === 1) pair(i, server.findIndex((s) => s.title === b.title)); });
-  const near: [number, number][] = [];
-  base.forEach((b, i) => server.forEach((s, j) => { if (s.title === b.title) near.push([i, j]); }));
-  near.sort((x, y) => Math.abs(x[0] - x[1]) - Math.abs(y[0] - y[1]) || x[0] - y[0]).forEach(([i, j]) => pair(i, j));
+  const same: [number, number, number][] = [];
+  const texts = (l: BoardList) => l.cards.map((c) => c.text);
+  base.forEach((b, i) => server.forEach((s, j) => { if (s.title === b.title) same.push([texts(b).length - minus(texts(b), texts(s)).length, i, j]); }));
+  [...same].sort((x, y) => y[0] - x[0]).forEach(([score, i, j]) => { if (score) pair(i, j); });
+  same.forEach(([, i, j]) => pair(i, j));
   base.forEach((_, i) => { if (i < server.length) pair(i, i); });
   return out;
 }
 
-/** Archive text after a merge: one side's edit wins when the other kept base; otherwise items local added go after server's. */
+/** Archive text after a merge: server's archive plus items local archived, minus items local restored, by occurrence. */
 function mergeArchive(base: BoardJson, local: BoardJson, server: BoardJson) {
   if (local.archive === base.archive) return server.archive;
   if (server.archive === base.archive) return local.archive;
-  const left = archivedCards(base).map((c) => c.text);
-  const added = archivedCards(local).map((c) => c.text).filter((t) => { const i = left.indexOf(t); if (i < 0) return true; left.splice(i, 1); return false; });
-  return appendArchive(server.archive, added);
+  const [b, l, s] = [base, local, server].map((x) => archivedCards(x).map((c) => c.text));
+  return appendArchive(removeArchived(server.archive, minus(minus(b, l), minus(b, s))), minus(minus(l, b), minus(s, b)));
 }
 
 export function mergeBoards(base: BoardJson, local: BoardJson, server: BoardJson): { board: BoardJson; dropped: number } {

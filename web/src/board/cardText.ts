@@ -99,8 +99,17 @@ export function setCardTitle(text: string, title: string): string {
   title = title.replace(/[\r\n]+/g, ' ').trim();
   if (title === cardTitle(text)) return text;
   const [first, rest] = splitFirst(text);
-  const links = [...first.matchAll(MD_LINK)].filter((m) => /[?&]chat=/.test(m[2])).map((m) => m[0]);
-  links.push(...[...first.matchAll(WIKI_LINK)].map((m) => m[0]));
+  // Every link token stays. One whose visible text (non-chat label or bare URL) is in the new title takes that text's place.
+  const tokens: [string, string][] = [
+    ...[...first.matchAll(MD_LINK)].map((m): [string, string] => [m[0], /[?&]chat=/.test(m[2]) ? '' : m[1].trim()]),
+    ...[...first.matchAll(WIKI_LINK)].map((m): [string, string] => [m[0], '']),
+    ...(first.replace(MD_LINK, '').replace(WIKI_LINK, '').match(URL_TOKEN) ?? []).map((u): [string, string] => [u, u]),
+  ];
+  const links: string[] = [];
+  for (const [token, shown] of tokens) {
+    if (shown && title.includes(shown)) title = title.replace(shown, () => token);
+    else links.push(token);
+  }
   const tags = parseCardMeta(first, '1970-01-01').tags.map((t) => `#${t}`);
   const dates = [...first.matchAll(DATE), ...first.matchAll(TIME)].map((m) => m[0]);
   return tidy([...links, title, ...tags, ...dates].join(' ')) + rest;

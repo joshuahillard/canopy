@@ -22,7 +22,7 @@ const NONE = '__none';
 const POLL_MS = 5000;
 const RETRY_MS = [2000, 5000, 10000];
 
-const contentKey = (b: BoardJson) => JSON.stringify(b.lists.map((l) => [l.title, l.complete, l.cards.map((c) => [c.text, c.checked])]));
+const contentKey = (b: BoardJson) => JSON.stringify([b.archive, b.lists.map((l) => [l.title, l.complete, l.cards.map((c) => [c.text, c.checked])])]);
 const folderOf = (cwd: string | null) => cwd?.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null;
 
 function moveCard(board: BoardJson, cardId: string, to: DropTarget): BoardJson {
@@ -523,8 +523,8 @@ function ColumnScroll({ reduced, children, onDragLeave }: { reduced: boolean; ch
   return (
     <div className={`bd-scroll ${edge.left ? 'at-left' : ''} ${edge.right ? 'at-right' : ''}`}>
       <div ref={el} className={`bd-columns ${reduced ? 'is-still' : ''}`} onDragLeave={onDragLeave}>{children}</div>
-      <button type="button" className="bd-scroll-btn is-left nk-icon-btn glass" aria-label="Scroll lists left" tabIndex={edge.left ? 0 : -1} aria-hidden={!edge.left} onClick={() => by(-1)}><ChevronLeft size={16} aria-hidden /></button>
-      <button type="button" className="bd-scroll-btn is-right nk-icon-btn glass" aria-label="Scroll lists right" tabIndex={edge.right ? 0 : -1} aria-hidden={!edge.right} onClick={() => by(1)}><ChevronRight size={16} aria-hidden /></button>
+      {edge.left && <button type="button" className="bd-scroll-btn is-left nk-icon-btn glass" aria-label="Scroll lists left" onClick={() => by(-1)}><ChevronLeft size={16} aria-hidden /></button>}
+      {edge.right && <button type="button" className="bd-scroll-btn is-right nk-icon-btn glass" aria-label="Scroll lists right" onClick={() => by(1)}><ChevronRight size={16} aria-hidden /></button>}
     </div>
   );
 }

@@ -71,6 +71,10 @@ function AgentChip({ sessionKey, agentId, label, state, onOpen, showTitle }: { s
   );
 }
 
+/** One pending single-click open shared by all cards, so a keypress, blur or unmount elsewhere cancels it. */
+let pendingOpen: number | undefined;
+const cancelPendingOpen = () => { window.clearTimeout(pendingOpen); pendingOpen = undefined; };
+
 export function Card(p: CardProps) {
   const { card, state, vault, grabbed, editing } = p;
   const links = useMemo(() => parseCardLinks(card.text), [card.text]);
@@ -83,8 +87,7 @@ export function Card(p: CardProps) {
   const ta = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(card.text);
   const ended = useRef(false);
-  const clickTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(clickTimer.current), []);
+  useEffect(() => cancelPendingOpen, []);
 
   useEffect(() => {
     if (!editing) return;
@@ -131,13 +134,14 @@ export function Card(p: CardProps) {
       draggable={!editing}
       onDragStart={p.onDragStart}
       onDragEnd={p.onDragEnd}
-      onKeyDown={(e) => { if (e.target === e.currentTarget) p.onKeyDown(e); }}
+      onKeyDown={(e) => { cancelPendingOpen(); if (e.target === e.currentTarget) p.onKeyDown(e); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) cancelPendingOpen(); }}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a, textarea')) return;
-        window.clearTimeout(clickTimer.current);
-        clickTimer.current = window.setTimeout(p.onOpen, 220);
+        cancelPendingOpen();
+        pendingOpen = window.setTimeout(p.onOpen, 220);
       }}
-      onDoubleClick={() => { window.clearTimeout(clickTimer.current); p.onEditStart(); }}
+      onDoubleClick={() => { cancelPendingOpen(); p.onEditStart(); }}
     >
       <div className="bd-card-row">
         <button type="button" className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-label={card.checked ? `Mark ${label} not done` : `Mark ${label} done`} aria-pressed={card.checked}

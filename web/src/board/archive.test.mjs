@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { archiveCards, archivedCards, restoreArchived } from './archive.ts';
+import { archiveCards, archivedCards, removeArchived, restoreArchived } from './archive.ts';
 
 const board = (archive) => ({ frontmatter: '', lists: [
   { id: 'l1', title: 'Todo', complete: false, cards: [{ id: 'a', text: 'Alpha #x', checked: false }, { id: 'b', text: 'Beta\nmore\n\nend', checked: true }] },
@@ -30,4 +30,10 @@ test('existing archive lines stay byte-identical', () => {
   assert.equal(b.archive.slice(old.length), '\n- [x] Alpha #x');
   assert.deepEqual(archivedCards(b).map((c) => c.text), ['Old  one  \n\ttabbed', 'Two', 'Alpha #x']);
   assert.equal(restoreArchived(b, 2, 'l1').archive, old);
+});
+
+test('removeArchived drops one item per text and keeps other lines', () => {
+  const a = '***\n\n## Archive\n\n- [x] y\n- [x] z\n    more\n- [x] y';
+  assert.equal(removeArchived(a, ['z\nmore', 'y']), '***\n\n## Archive\n\n- [x] y');
+  assert.equal(removeArchived(a, ['nope']), a);
 });

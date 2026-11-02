@@ -145,6 +145,16 @@ test('card drawer edits title, tag and due date in the markdown file, Escape ret
   await expect(page.getByRole('listitem').filter({ hasText: 'Second card renamed' })).toBeFocused();
 });
 
+test('drawer description keeps card tokens and a backdrop click saves the draft', async ({ page }) => {
+  await page.goto(`${base}/?view=board`);
+  await page.getByRole('listitem').filter({ hasText: 'Tagged card' }).locator('.bd-card-title').click();
+  const dialog = page.getByRole('dialog', { name: 'Card details' });
+  await dialog.getByLabel('Card description').fill('See [[Team Notes]] first');
+  await page.mouse.click(5, 450);
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(fileText).toMatch(/- \[ \] Tagged card #docs @\{2030-01-15\}\r\n    See \[\[Team Notes\]\] first/);
+});
+
 test('archive done cards writes the Obsidian archive section and restore brings a card back', async ({ page }) => {
   await page.goto(`${base}/?view=board`);
   await page.getByRole('button', { name: 'List actions for Done' }).click();

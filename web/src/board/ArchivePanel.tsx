@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Archive, Check, RotateCcw, X } from 'lucide-react';
 import { Button } from '../ui/buttons';
 import { GlassOverlay } from '../ui/GlassOverlay';
@@ -16,12 +16,15 @@ export interface ArchivePanelProps {
 export function ArchivePanel(p: ArchivePanelProps) {
   const id = useId();
   const [target, setTarget] = useState(p.lists[0]?.id ?? '');
+  // GlassOverlay records the Archived button as the focus to restore on close; move focus into the dialog now.
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { closeBtn.current?.focus(); }, []);
   const listId = p.lists.some((l) => l.id === target) ? target : p.lists[0]?.id ?? '';
   return (
     <GlassOverlay open onClose={p.onClose} labelledBy={`${id}-h`} className="bd-archive">
       <header className="bd-detail-head">
         <h2 id={`${id}-h`} className="bd-detail-h">Archived ({p.cards.length})</h2>
-        <button type="button" className="nk-icon-btn" aria-label="Close archive" onClick={p.onClose}><X size={16} aria-hidden /></button>
+        <button ref={closeBtn} type="button" className="nk-icon-btn" aria-label="Close archive" onClick={p.onClose}><X size={16} aria-hidden /></button>
       </header>
       {p.cards.length === 0 ? (
         <div className="bd-archive-empty">
