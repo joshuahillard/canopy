@@ -161,6 +161,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
                 key={en.value}
                 id={`${id}-${i}`}
                 role="menuitemradio"
+                tabIndex={-1}
                 aria-checked={sel}
                 aria-disabled={en.disabled || undefined}
                 onMouseMove={() => !en.disabled && setActive(i)}
