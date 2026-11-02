@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adoptIds, mergeBoards } from './merge.ts';
+import { adoptIds, mergeBoards, settleProse } from './merge.ts';
 
 let n = 0;
 const card = (text, checked = false) => ({ id: `c${n++}`, text, checked });
@@ -238,4 +238,24 @@ test('duplicate empty list titles pair in order of appearance', () => {
   const server = reparse(base); server.lists.unshift(list('C', []));
   const { board: r } = mergeBoards(base, local, server);
   assert.deepEqual(shape(r), [['C', false], ['A', false, 'm0'], ['A', false, 'm1']]);
+});
+
+test('a prose slot left past the last card becomes the end of the list', () => {
+  const b = board([{ ...list('A', ['one', 'two']), extra: ['note', 'tail'], extraAt: [1, null] }, list('B', ['x'])]);
+  assert.equal(settleProse(b), b);
+  b.lists[0].cards.pop();
+  const s = settleProse(b);
+  assert.deepEqual(s.lists[0].extraAt, [null, null]);
+  assert.equal(s.lists[1], b.lists[1]);
+});
+
+test('a local list delete keeps the list when Obsidian added prose to it', () => {
+  const base = board([list('Keep', ['a']), { ...list('Gone', ['b']), extra: [], extraAt: [] }]);
+  const server = reparse(base);
+  server.lists[1] = { ...server.lists[1], extra: ['Important note'], extraAt: [0] };
+  const local = { ...clone(base), lists: [clone(base).lists[0]] };
+  const { board: merged, dropped } = mergeBoards(base, local, server);
+  assert.deepEqual(merged.lists.map((l) => l.title), ['Keep', 'Gone']);
+  assert.deepEqual(merged.lists[1].extra, ['Important note']);
+  assert.equal(dropped, 1);
 });
