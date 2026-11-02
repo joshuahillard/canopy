@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { defaultConfig, localName } from "./setup.mjs";
 
 // The local machine plus every other machine that has an ssh target.
-export const hostsFrom = (config) => config.machines.filter((m) => m.local || m.ssh).map(({ name, local, ssh }) => ({ name, local, ssh }));
+export const hostsFrom = (config) => config.machines.filter((m) => m.local || (m.ssh && process.env.CANOPY_STANDALONE !== "1")).map(({ name, local, ssh }) => ({ name, local, ssh }));
 export const HOSTS = hostsFrom(defaultConfig());
 
 // Cursor bills Claude, GPT and Gemini at API list price, so Canopy only offers its own Composer and Grok models.

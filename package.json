@@ -5,6 +5,10 @@
   "scripts": {
     "start": "node server/server.mjs",
     "test": "node --test \"shared/*.test.mjs\" \"server/*.test.mjs\"",
-    "test:py": "python -I -m unittest discover -s tools -p \"*test*.py\""
+    "test:py": "python -I -m unittest discover -s tools -p \"*test*.py\"",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
   }
 }

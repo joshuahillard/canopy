@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Canopy",
+  "version": "0.1.0",
+  "identifier": "com.joshuahillard.canopy",
+  "build": {
+    "frontendDist": "./ui",
+    "beforeBuildCommand": "npm --prefix web run build"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "app", "dmg"],
+    "createUpdaterArtifacts": true,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "resources": {
+      "../server/": "server/",
+      "../shared/": "shared/",
+      "../web/dist/": "web/dist/"
+    },
+    "windows": { "nsis": { "installMode": "currentUser" } }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdDNDc4OTcyMUY1NEFEQ0IKUldUTHJWUWZjb2xIZk9JTFlHODc5M2FBeURKNHcrc09la3VXa2QxTU4rUVFFQVRMUFl2eWlac0sK",
+      "dangerousInsecureTransportProtocol": true,
+      "windows": { "installMode": "passive" }
+    }
+  }
+}
