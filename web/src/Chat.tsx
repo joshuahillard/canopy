@@ -1,5 +1,6 @@
 import { workingAgents } from './FlowPanel';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { memo, startTransition, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { ArrowDown, Bot, ChevronRight, FileDiff, FileText, Leaf, Network, Pencil, Pin, Search, Send, Square, Star, Terminal, Wrench, X } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import type { Session, State, Subagent } from './shared';
@@ -391,7 +392,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
-      <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150">
+      <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-[border-color] focus-within:border-border-strong">
         {slash.menu}{mentions.menu}
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. Type / for saved prompts, @ for files" {...slash.aria}
           onKeyDown={(e) => {
@@ -598,7 +599,9 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       if (['session.jumpLatest', 'jumpLatest', 'jumpToLatest'].includes(d?.id ?? d?.action ?? '')) jump();
       // Find needs every turn on the page, so it shows the whole conversation while open.
       if (d?.id === 'chat.files') setFilesOpen(true);
-      if (d?.id === 'session.find') { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); setFindOpen(true); }
+      // A custom event gets React's default priority, which renders after the next keydown; flushSync mounts the bar and
+      // focuses it now so the first letter typed lands in the box. The full chat renders after, in a transition.
+      if (d?.id === 'session.find') { pinned.current = false; flushSync(() => setFindOpen(true)); startTransition(() => setVisibleCount(Number.MAX_SAFE_INTEGER)); }
       if (d?.id === 'session.prevTurn' || d?.id === 'session.nextTurn') {
         pinned.current = false;
         const dir = d.id === 'session.nextTurn' ? 1 : -1;

@@ -163,6 +163,7 @@ test('slash inserts a saved prompt in the New chat box', async ({ page }) => {
   await expect(menu).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(box).toHaveValue(/^Review the changes/);
+  await expect(page.getByRole('button', { name: 'Save prompt', exact: true })).toBeVisible();
 });
 
 test('? opens the shortcut sheet and j opens a chat', async ({ page }) => {
@@ -210,10 +211,24 @@ test('header Files and Share and every bulk action show a word, not just an icon
 test('Ctrl+F finds words across the chat', async ({ page }) => {
   await openChat(page, A);
   await page.locator('main').click({ position: { x: 40, y: 200 } });
+  // Type at once: letters typed right after Ctrl+F must land in the box, not the page or the composer.
   await page.keyboard.press('Control+f');
-  await expect(page.getByRole('search', { name: 'Find in this chat' }).getByRole('textbox')).toBeFocused();
   await page.keyboard.type('release');
-  await expect(page.getByRole('search', { name: 'Find in this chat' }).getByRole('status')).toHaveText(/^1 of \d+$/);
+  const find = page.getByRole('search', { name: 'Find in this chat' });
+  await expect(find.getByRole('textbox')).toHaveValue('release');
+  await expect(find.getByRole('textbox')).toBeFocused();
+  await expect(find.getByRole('status')).toHaveText(/^1 of \d+$/);
+  await expect(find.getByRole('button', { name: 'Next match (Enter)' })).toBeVisible();
+  // Reopened, the palette starts empty even when typed into at once.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('alpha');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+k');
+  await page.keyboard.type('beta');
+  await expect(page.getByRole('combobox', { name: 'Command palette' }).or(page.getByRole('textbox', { name: 'Command palette' }))).toHaveValue('beta');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+f');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('search', { name: 'Find in this chat' })).toHaveCount(0);
 });

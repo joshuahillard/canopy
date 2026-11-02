@@ -66,7 +66,7 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
     onKeyDown,
     /** Spread on the textarea so screen readers follow the highlighted option. */
     aria: open ? { role: 'combobox' as const, 'aria-expanded': true, 'aria-controls': listId, 'aria-activedescendant': optionId(Math.min(idx, count - 1)), 'aria-autocomplete': 'list' as const } : {},
-    saveButton: <IconButton icon={BookmarkPlus} label="Save as a prompt" disabled={!text.trim() || query !== null} onClick={() => setManaging({ draft: text })} />,
+    saveButton: <Button variant="ghost" icon={BookmarkPlus} title="Save this message as a prompt you can insert with /" disabled={!text.trim() || query !== null} onClick={() => setManaging({ draft: text })}>Save prompt</Button>,
     dialog: <PromptsDialog open={!!managing} draft={managing?.draft} onClose={() => { setManaging(null); textarea.current?.focus(); }} />,
   };
 }

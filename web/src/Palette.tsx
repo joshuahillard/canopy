@@ -93,12 +93,10 @@ export function Palette({
   const listRef = useRef<HTMLUListElement>(null);
   const reduce = useReducedMotion();
 
+  // Clear on close, not on open: letters typed right after Ctrl+K would otherwise join the last query before it clears.
   useEffect(() => {
-    if (open) {
-      setQ('');
-      setIdx(0);
-      input.current?.focus();
-    }
+    if (open) input.current?.focus();
+    else { setQ(''); setIdx(0); }
   }, [open]);
 
   const all = useMemo(() => buildItems(sessions), [sessions]);
