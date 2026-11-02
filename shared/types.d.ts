@@ -27,6 +27,8 @@ export interface Subagent {
   usageMessageIds: string[];
   agent_id: string;
   agent_type: string | null;
+  /** Model a Codex wrapper ran, from the codex exec header in its transcript. */
+  engine_model?: string;
   /** agent_id of the dispatching subagent for crew, else the session key. */
   parent: string;
   prompt: string | null;

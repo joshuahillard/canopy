@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createAgentUsage, newTranscript, readTranscript } from "./agentUsage.mjs";
+import { addLine, createAgentUsage, newTranscript, readTranscript, withTranscript } from "./agentUsage.mjs";
 import { createServer } from "./server.mjs";
 import { emptyState, reduce } from "../shared/reduce.mjs";
 
@@ -104,4 +104,16 @@ test("an agent id with path characters is never read, and engine wrappers keep t
   state = reduce(emptyState(), { ts: "2026-11-01T10:00:00.000Z", host: "MAIN-PC", event: "SubagentStart", session_id: SID, agent_id: "a1", agent_type: "codex" });
   await usage.refresh(state);
   assert.equal(usage.apply(state), state, "a codex wrapper never takes the wrapper transcript's Claude model");
+});
+
+test("a codex wrapper takes the model from the codex exec header in its tool result", () => {
+  const t = newTranscript();
+  const line = { type: "user", message: { content: [{ type: "tool_result", content: "workdir: C:/x\nmodel: gpt-6-astra\nprovider: openai\napproval: never" }] } };
+  addLine(t, Buffer.from(JSON.stringify(line)));
+  assert.equal(t.engineModel, "gpt-6-astra");
+  assert.equal(t.model, null, "the header never becomes the wrapper's Claude model");
+  const sub = { agent_id: "a1", agent_type: "codex", model: null };
+  assert.equal(withTranscript(sub, t).engine_model, "gpt-6-astra");
+  const plain = { ...sub, agent_type: "foreman-light" };
+  assert.equal(withTranscript(plain, t), plain, "a non-wrapper never gets engine_model");
 });
