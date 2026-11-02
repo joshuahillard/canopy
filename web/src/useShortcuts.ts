@@ -38,9 +38,14 @@ export function useShortcuts(handlers: Handlers, overrides: Overrides): void {
 
       if (document.querySelector('[role="dialog"],[aria-modal="true"]') && id !== 'app.palette') return;
       if (isEditable(document.activeElement) && keys !== 'Escape' && !/^(Mod|Alt)[+]/.test(keys)) return;
+      // An open menu or list owns Escape; it closes before anything stops.
+      if (keys === 'Escape' && document.querySelector('[role="menu"],[role="listbox"]')) return;
 
-      e.preventDefault();
-      e.stopPropagation();
+      // Escape also closes menus, popovers and pages, so it runs the action and keeps travelling.
+      if (keys !== 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
       const fn = handlersRef.current[id];
       if (fn) fn();
       else window.dispatchEvent(new CustomEvent(COMMAND_EVENT, { detail: { id } }));
