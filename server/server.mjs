@@ -25,11 +25,6 @@ const MIME = {
 };
 
 const normIp = (a = "") => a.replace(/^::ffff:/, "");
-// slice 5: loopback plus private LAN ranges; the firewall rule narrows this to the local subnet.
-const defaultAllow = (addr) => {
-  const ip = normIp(addr);
-  return ip === "127.0.0.1" || ip === "::1" || /^(10(\.\d{1,3}){3}|192\.168(\.\d{1,3}){2}|172\.(1[6-9]|2\d|3[01])(\.\d{1,3}){2})$/.test(ip);
-};
 
 const crossSite = (req) => {
   if (!req.headers.origin) return false;
@@ -61,8 +56,13 @@ export function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAllow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
+  // slice 5: loopback plus the ip of each configured machine, read live so setup edits apply.
+  allow ??= (addr) => {
+    const ip = normIp(addr);
+    return ip === "127.0.0.1" || ip === "::1" || setup.get().machines.some((m) => m.ip && normIp(m.ip) === ip);
+  };
   const started = Date.now();
   let state = emptyState();
   // slice 5: last event per host, and [host, ts] for the last 24 h, for /api/health
