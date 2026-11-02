@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { motion, useReducedMotion } from 'motion/react';
 import { Chat } from './Chat';
-import { Home } from './Home';
 import { Palette } from './Palette';
 import { RightPanel } from './RightPanel';
 import { Sidebar } from './Sidebar';
-import { NewChatPage, listenForNewChat } from './NewSession';
+import { listenForNewChat, type NewChatHost } from './NewSession';
 import { StatusStrip } from './StatusStrip';
-import { Settings, applyAppearance, useSettings } from './Settings';
+import { applyAppearance, useSettings } from './Settings';
 import { formatKeys, resolveBindings } from './shortcuts';
 import { useShortcuts } from './useShortcuts';
 import type { Handlers } from './useShortcuts';
@@ -25,6 +24,16 @@ import { Tabs } from './Tabs';
 import { mergeLive } from './Sidebar';
 import { useTitles } from './useSession';
 import { cleanTitle } from './sessions';
+
+const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
+const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
+const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
+
+const pageFallback = (
+  <div className="flex h-full min-h-[12rem] items-center justify-center text-[13px] text-text-3" role="status">
+    Loading…
+  </div>
+);
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 const NAV_KEY = 'canopy.nav';
@@ -414,6 +423,8 @@ function App() {
     document.title = title;
   }, [active, home, listFilter, settingsOpen, state, lives, titles]);
 
+  const newChatInitialHost: NewChatHost = listFilter === 'STREAM-PC' || listFilter === 'MAIN-PC' ? listFilter : 'MAIN-PC';
+
   const centerMin = centerColumnMin(vw);
 
   const shellCls = [
@@ -466,8 +477,10 @@ function App() {
           onOpenListDrawer={() => setListDrawerOpen(true)} />
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
           {newChat ? (
-            <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} state={state}
-              onStarted={openChat} onCancel={() => setNewChatPage(null)} />
+            <Suspense fallback={pageFallback}>
+              <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} initialHost={newChatInitialHost} state={state}
+                onStarted={openChat} onCancel={() => setNewChatPage(null)} />
+            </Suspense>
           ) : home ? (
             <>
               {chatNotFound && (
@@ -475,8 +488,10 @@ function App() {
                   Chat not found.
                 </p>
               )}
-              <Home state={state} events={events} range={range} t={t} live={live} now={clock}
-                onScrub={setT} onLive={goLive} onOpen={openChat} />
+              <Suspense fallback={pageFallback}>
+                <Home state={state} events={events} range={range} t={t} live={live} now={clock}
+                  onScrub={setT} onLive={goLive} onOpen={openChat} />
+              </Suspense>
             </>
           ) : (
             <Chat session={session} sessionKey={active} state={state} live={live} active
@@ -493,8 +508,10 @@ function App() {
       </motion.aside>
       <Palette open={palette} sessions={paletteSessions} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
-      <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings}
-        section={settingsSection} onSection={(id) => { setSettingsSection(id); pushRoute({ settingsSection: id }); }} />
+      <Suspense fallback={null}>
+        <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings}
+          section={settingsSection} onSection={(id) => { setSettingsSection(id); pushRoute({ settingsSection: id }); }} />
+      </Suspense>
     </div>
   );
 }

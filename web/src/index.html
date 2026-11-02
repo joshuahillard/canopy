@@ -9,6 +9,12 @@
 </head>
 <body>
 <a class="skip-link" href="#main" onclick="var m=document.getElementById('main');if(m){m.focus();}return true;">Skip to main content</a>
+<style>
+  .aw-boot { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #111113; color: #ededef; font-family: system-ui, sans-serif; }
+  .aw-boot__mark { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg, #215ed7, #6d91e6); opacity: 0.9; }
+  .aw-boot__name { font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+  .aw-boot__hint { font-size: 13px; color: #a0a0a8; }
+</style>
 <!--
 VISUAL SYSTEM (Canopy): a page of Library Nook (LibraryNookUI nook.css, Cupertino dark). Window #0b0b0c, page #111113, raised #18181b, hover #202024.
 One hairline rgba(255,255,255,0.08). Text #ededef, muted #a0a0a8, faint #6e6e76. Accent fill #215ed7, accent text #6d91e6.
@@ -18,7 +24,13 @@ Page header: banner with an 80px fade into the page, 24px bold title. Measure 70
 Status hues keep their meaning, softened for the black: working blue, waiting amber, done green, stale red, idle and ended gray. MAIN-PC violet, STREAM-PC teal.
 Tokens and the mapping table: src/ui/tokens.css. Primitives: src/ui (Button, IconButton, Segmented, Panel, GlassOverlay, PageHeader).
 -->
-<div id="root"></div>
-<script src="app.js" defer></script>
+<div id="root">
+  <div class="aw-boot" aria-live="polite" role="status">
+    <div class="aw-boot__mark" aria-hidden="true"></div>
+    <div class="aw-boot__name">Canopy</div>
+    <div class="aw-boot__hint">Loading…</div>
+  </div>
+</div>
+<script type="module" src="app.js"></script>
 </body>
 </html>

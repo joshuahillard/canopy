@@ -117,6 +117,14 @@ function rebucket(data: HomeBucket[], size: number): HomeBucket[] {
 }
 
 /** Two-host area chart for Home. 5-minute buckets, soft monotone curves, quiet axes, no animation on updates. */
+/** Tail for Home activity legend: distinguishes probe failure, idle host, and no probe data. */
+export function activityLegendSuffix(probe: { ok: boolean } | undefined, eventSum: number): string {
+  if (!probe) return ': No data';
+  if (!probe.ok) return ': Offline';
+  if (eventSum > 0) return '';
+  return ': Idle';
+}
+
 export function HostActivityChart({ data, height = 160 }: { data: HomeBucket[]; height?: number }) {
   const d = rebucket(data, 5);
   const sum = (h: 'MAIN-PC' | 'STREAM-PC') => data.reduce((a, x) => a + x[h], 0);

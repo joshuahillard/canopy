@@ -13,7 +13,7 @@ const insightsLogic = { name: 'insights-logic', setup(b) {
 const options = {
   plugins: [insightsLogic],
   alias: { '@': path.resolve('src') },
-  entryPoints: { app: 'src/main.tsx', live: 'src/live/entry.tsx' }, outdir: 'dist', bundle: true, format: 'iife',
+  entryPoints: { app: 'src/main.tsx', live: 'src/live/entry.tsx' }, outdir: 'dist', bundle: true, format: 'esm', splitting: true,
   platform: 'browser', target: 'es2022', minify: true, logLevel: 'info',
   define: { 'process.env.NODE_ENV': '"production"' },
 };

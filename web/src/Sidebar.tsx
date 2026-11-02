@@ -11,6 +11,8 @@ import { cleanTitle, fmtElapsed } from './sessions';
 import { archiveSession, deleteSession, liveKey, renameSession, unarchiveSession } from './api';
 import type { LiveSessionInfo, LiveStatus } from './api';
 import { useLiveSessions, useTitles } from './useSession';
+import { isWorking } from './numbers';
+import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
 
@@ -119,10 +121,46 @@ const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-
 const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
 const hostColor = (h: string) => (h === 'STREAM-PC' ? 'var(--stream)' : 'var(--main)');
 
+const hostDisplayName = (h: string) => (h === 'STREAM-PC' ? 'Stream-PC' : h === 'MAIN-PC' ? 'Main-PC' : h);
+
+const statusColor = (status: SessionStatus) => {
+  if (status === 'working') return 'var(--working)';
+  if (status === 'waiting') return 'var(--waiting)';
+  if (status === 'stale') return 'var(--stale)';
+  return 'var(--text-3)';
+};
+
 function statusLabel(status: SessionStatus): string {
   if (status === 'working') return 'Working';
-  if (status === 'waiting') return 'Waiting on you';
+  if (status === 'waiting') return 'Waiting';
+  if (status === 'stale') return 'Stale';
   return 'Idle';
+}
+
+function rowWorker(r: Row) {
+  return {
+    status: r.status,
+    last_seen: new Date(r.last).toISOString(),
+    updated: r.live?.updated,
+    started: r.live?.updated,
+  };
+}
+
+function machineReachLabel(host: string, engines: { hosts?: Record<string, { ok: boolean }> } | null, rows: Row[]): string {
+  const info = engines?.hosts?.[host];
+  if (!info) return 'No data';
+  if (!info.ok) return 'Offline';
+  const onHost = rows.filter((r) => r.host === host);
+  if (onHost.some((r) => isWorking(rowWorker(r)))) return 'Online';
+  return 'Idle';
+}
+
+function machineReachDot(host: string, engines: { hosts?: Record<string, { ok: boolean }> } | null, rows: Row[]): string {
+  const label = machineReachLabel(host, engines, rows);
+  if (label === 'Online') return 'var(--done)';
+  if (label === 'Offline') return 'var(--stale)';
+  if (label === 'Idle') return 'var(--text-3)';
+  return 'var(--border)';
 }
 
 function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
@@ -282,6 +320,7 @@ export function Sidebar(p: {
   footer?: ReactNode;
 }) {
   const { sessions: lives, refresh } = useLiveSessions();
+  const { data: enginesData } = useEngines();
   const reduce = useReducedMotion();
   const [query, setQuery] = useState('');
   const [filter, setFilterState] = useState(() => p.listFilter ?? localStorage.getItem(FILTER_KEY) ?? 'all');
@@ -330,7 +369,7 @@ export function Sidebar(p: {
     });
     if (r.live && r.live.archived !== on) (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id)).catch((e) => console.error(e)).finally(refresh);
   };
-  const working = rows.filter((r) => r.status === 'working');
+  const working = rows.filter((r) => isWorking(rowWorker(r)));
   const waiting = rows.filter((r) => r.status === 'waiting');
   const project = projects.find((x) => x.id === filter);
   const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : rows;
@@ -443,7 +482,9 @@ export function Sidebar(p: {
 
   const tile = (r: Row) => {
     const active = r.key === p.activeKey && !p.home;
-    const isWorking = r.status === 'working';
+    const isWorkingRow = isWorking(rowWorker(r));
+    const showHost = filter === 'all';
+    const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
     return (
       <motion.div key={r.key} layout={!reduce} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative"
           onContextMenu={(e) => {
@@ -482,7 +523,7 @@ export function Sidebar(p: {
               <ModelLogo model={r.model} />
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className={`ml-auto flex shrink-0 items-center gap-1 tabular-nums ${r.live ? 'group-hover:invisible group-focus-within:invisible' : ''}`}>
-                {isWorking ? (
+                {isWorkingRow ? (
                   <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
                     <CanopyMark size={12} blooming />
                     Working
@@ -499,24 +540,26 @@ export function Sidebar(p: {
                 )}
               </span>
             </span>
-            <span className={`line-clamp-2 text-[13.5px] font-medium leading-snug ${active || isWorking ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
+            <span className={`line-clamp-2 text-[13.5px] font-medium leading-snug ${active || isWorkingRow ? 'text-text' : 'text-text-2'}`}>{r.title}</span>
             <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
               <GitBranch size={12} aria-hidden className="shrink-0" />
-              <span className="truncate">{r.branch ? `${r.project}/${r.branch}` : r.project}</span>
-              {(() => {
-                const st = statusLabel(r.status);
-                const hostName = r.host === 'STREAM-PC' ? 'Stream-PC' : r.host === 'MAIN-PC' ? 'Main-PC' : r.host;
-                const tip = `${st}, ${hostName}`;
-                return (
-                  <span
-                    className="ml-auto size-1.5 shrink-0 rounded-full"
-                    style={{ background: hostColor(r.host) }}
-                    title={tip}
-                    aria-label={tip}
-                    role="img"
-                  />
-                );
-              })()}
+              <span className="truncate">{pathLabel}</span>
+              {showHost && <span className="shrink-0 text-text-3">{hostDisplayName(r.host)}</span>}
+              <span className="ml-auto flex shrink-0 items-center gap-1.5">
+                <span
+                  className="aw-nav-machine-dot"
+                  style={{ background: statusColor(r.status) }}
+                  aria-hidden
+                />
+                <span className="text-[11px] tabular-nums">{statusLabel(r.status)}</span>
+                <span
+                  className="aw-nav-machine-dot"
+                  style={{ background: hostColor(r.host) }}
+                  title={hostDisplayName(r.host)}
+                  aria-label={hostDisplayName(r.host)}
+                  role="img"
+                />
+              </span>
             </span>
           </button>
         )}
@@ -603,18 +646,22 @@ export function Sidebar(p: {
               </button>
               {machineProjects.map((x) => {
                 const mine = rows.filter((r) => inProject(r, x));
-                const busy = mine.filter((r) => r.status === 'working').length;
+                const busy = mine.filter((r) => isWorking(rowWorker(r))).length;
                 const sel = filter === x.id;
+                const reach = x.host ? machineReachLabel(x.host, enginesData, rows) : '';
+                const dot = x.host ? machineReachDot(x.host, enginesData, rows) : 'var(--border)';
                 return (
                   <div key={x.id} className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
                     {renamingProject === x.id ? (
                       <div className={navCls}>{projectInput}</div>
                     ) : (
-                      <button type="button" data-nav aria-pressed={sel} title={x.name} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+                      <button type="button" data-nav aria-pressed={sel} title={x.name} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
                         <Monitor size={16} style={{ color: hostColor(x.host!) }} />
                         {!navCompact && (
                           <>
+                            <span className="aw-nav-machine-dot" style={{ background: dot }} aria-hidden />
                             <span className="min-w-0 flex-1 truncate">{x.name}</span>
+                            <span className="aw-nav-machine-status">{reach}</span>
                             {busy > 0 && <span className="text-[12px] tabular-nums" style={{ color: 'var(--working)' }}>{busy} working</span>}
                             {!busy && <Count n={mine.length} />}
                           </>
