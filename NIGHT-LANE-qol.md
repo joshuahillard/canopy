@@ -82,3 +82,7 @@ READY 5aef590 @ file mentions with server-side folder allow list and safe git li
 - The first e2e run after 5aef590 failed once in the star and pin test (37 s run while the PC was busy); three reruns of both suites passed 15 of 15. Raised the QoL spec's expect timeout to 10 s in b2178a4.
 
 READY b2178a4 @ file mentions (supersedes 5aef590), e2e timeout
+- Slice 16: palette commands for the open chat (copy summary, copy or download markdown, files changed); Up in an empty composer recalls your last message.
+- Grok on 12 to 15: 4 findings, all fixed in f3d730e (git errors other than no repo or no git list nothing, so the walk never skips .gitignore inside a repo; Ctrl+Enter is not taken by the @ or / menus; turn keys jump at once and page back past the oldest shown turn).
+
+READY f3d730e Palette chat commands, Up to recall, Grok fixes for slices 12 to 15
