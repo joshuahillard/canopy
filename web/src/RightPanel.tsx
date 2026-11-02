@@ -19,7 +19,7 @@ export function RightPanel({ session, open, onClose }: { session: Session | null
     };
   }, [open]);
   if (!open) return null;
-  return <aside ref={rootRef} aria-label="Canopy panel" className="aw-canopy-panel glass-plane flex h-full min-h-0 shrink-0 flex-col" style={{ width: 'min(400px, 100vw)' }}>
+  return <aside ref={rootRef} aria-label="Canopy panel" className="aw-canopy-panel glass-plane flex h-full min-h-0 shrink-0 flex-col" style={{ width: 'min(var(--panel-w, 400px), 100vw)' }}>
     <div className="aw-canopy-panel-head">
       <span className="text-[13px] font-medium text-text">Canopy</span>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
