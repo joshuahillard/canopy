@@ -38,6 +38,8 @@ export const skeletonCss = `
 /* Rows: the folder and model list grid, 24px per row like .dg-table */
 .dk-rows { display: flex; flex-direction: column; }
 .dk-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, 88px) 52px 56px; gap: 10px; align-items: center; height: 24px; min-width: 0; }
+.dk-rows-two .dk-row { height: 45px; }
+.dk-rows-two .dk-row .dk-line:first-child { box-shadow: 0 14px 0 -2px var(--dk-shape); }
 .dk-row .dk-share { height: 4px; border-radius: 999px; background: var(--dk-shape); overflow: hidden; }
 .dk-row .dk-share i { display: block; height: 100%; border-radius: 999px; background: color-mix(in srgb, var(--text-3) 22%, transparent); }
 .dk-row .dk-n { margin-left: auto; width: 36px; }

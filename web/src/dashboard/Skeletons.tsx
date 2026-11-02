@@ -91,9 +91,10 @@ export function BarsSkeleton({ height = 220 }: { height?: number }) {
 
 // ---- Rows ------------------------------------------------------------------
 
-export function RowsSkeleton({ rows = 6 }: { rows?: number }) {
+/** `twoLine` matches the two-line rows of Most expensive chats. */
+export function RowsSkeleton({ rows = 6, twoLine = false }: { rows?: number; twoLine?: boolean }) {
   return (
-    <Root className="dk-rows">
+    <Root className={twoLine ? 'dk-rows dk-rows-two' : 'dk-rows'}>
       {Array.from({ length: rows }, (_, i) => (
         <div className="dk-row" key={i}>
           <span className="dk-line" style={{ width: `${48 + vary(i) * 40}%` }} />
@@ -129,8 +130,8 @@ export function HeatmapSkeleton() {
   return (
     <div className="dk dk-heat" role="status" aria-label="Loading" aria-busy="true" ref={ref}>
       <svg className="dk-svg" width={gridW} height={gridH} aria-hidden>
-        {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => <rect key={h} x={gutter + h * step} y={1} width={14} height={8} rx={2} />)}
-        {Array.from({ length: 7 }, (_, r) => <rect key={r} x={0} y={top + r * step + cell / 2 - 4} width={20} height={8} rx={2} />)}
+        {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => <rect key={`h-${h}`} x={gutter + h * step} y={1} width={14} height={8} rx={2} />)}
+        {Array.from({ length: 7 }, (_, r) => <rect key={`d-${r}`} x={0} y={top + r * step + cell / 2 - 4} width={20} height={8} rx={2} />)}
         {Array.from({ length: 7 }, (_, r) =>
           Array.from({ length: 24 }, (_, c) => (
             <rect key={`${r}-${c}`} x={gutter + c * step} y={top + r * step} width={cell} height={cell} rx={cell >= 14 ? 3 : 2} />

@@ -29,7 +29,7 @@ export function Panel({ id, title, meta, children, scanning }: { id: string; tit
   );
 }
 
-const SKELETONS = { graph: () => <BlockGraphSkeleton />, bars: () => <BarsSkeleton />, rows: (n: number) => <RowsSkeleton rows={n} />, heat: () => <HeatmapSkeleton />, tile: () => <TileSkeleton /> };
+const SKELETONS = { graph: () => <BlockGraphSkeleton />, bars: () => <BarsSkeleton />, rows: (n: number) => <RowsSkeleton rows={n} />, chats: (n: number) => <RowsSkeleton rows={n} twoLine />, heat: () => <HeatmapSkeleton />, tile: () => <TileSkeleton /> };
 
 /** A skeleton while history loads or the first scan runs, then a plain message when the widget has nothing to show. */
 export function Pending({ usage, empty = 'No usage in this range', kind = 'rows', rows = 6 }: { usage: UsageResponse | null; empty?: string; kind?: keyof typeof SKELETONS; rows?: number }) {
@@ -330,7 +330,7 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
       <div className="dg-tile-head"><p className="hm-label">Agent working time, {RANGE_LABEL[range].toLowerCase()}</p>{slot}</div>
       <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
       <p className="hm-context">{(usage && !usage.scanning ? periodChange(usage.days, range, now, 'activeMinutes') : null) ?? RANGE_LABEL[range]}</p>
-      {days.length > 1 && <p className="hm-context">About {fmtMinutes(perDay)} per active day in the {RANGE_LABEL[range].toLowerCase()}</p>}
+      {days.length > 1 && usage && !usage.scanning && <p className="hm-context">About {fmtMinutes(perDay)} per active day in the {RANGE_LABEL[range].toLowerCase()}</p>}
       {range === 'year' && days.length > 1 && <BlockGraph values={values} end={dayKey(now)} format={fmtMinutes} label="Agent minutes per day" compact />}
       {range !== 'today' && range !== 'year' && <Sparkline values={series} label={`Agent minutes per day, ${RANGE_LABEL[range]}`} height={44} />}
       <p className="hm-context dg-basis">Minutes in which an agent wrote a message, summed across chats. A rough measure of the time agents worked for you.</p>
