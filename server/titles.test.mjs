@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { asksOf, cleanTitle, createTitler, fitTitle, needsTitle } from "./titles.mjs";
+import { asksOf, cleanTitle, createTitler, fitTitle, isFiller, needsTitle, promptFor, TITLE_VERSION as V } from "./titles.mjs";
 
 const session = (...asks) => ({ trail: asks.map((text) => ({ kind: "ask", text, ts: "", iteration: 0 })) });
 
@@ -13,19 +13,46 @@ test("asksOf skips task notifications and tool trail", () => {
   assert.deepEqual(asksOf(s), ["fix codex"]);
 });
 
-test("needsTitle retitles young chats, then every 5 asks", () => {
+test("needsTitle retitles after asks 1 to 3, every third ask, and when idle after 3 new asks", () => {
   assert.equal(needsTitle(undefined, 0), false);
   assert.equal(needsTitle(undefined, 1), true);
-  assert.equal(needsTitle({ title: "t", n: 1 }, 2), true);
-  assert.equal(needsTitle({ title: "t", n: 3 }, 4), false);
-  assert.equal(needsTitle({ title: "t", n: 3 }, 8), true);
+  assert.equal(needsTitle({ title: "t", n: 1, v: V }, 2), true);
+  assert.equal(needsTitle({ title: "t", n: 3, v: V }, 4), false);
+  assert.equal(needsTitle({ title: "t", n: 3, v: V }, 6), true);
+  assert.equal(needsTitle({ title: "t", n: 4, v: V }, 9), true);
+  assert.equal(needsTitle({ title: "t", n: 4, v: V }, 8), false, "busy chat waits for the third ask");
+  assert.equal(needsTitle({ title: "t", n: 4, v: V }, 8, 0, true), true, "idle chat with 4 new asks");
+  assert.equal(needsTitle({ title: "t", n: 4, v: V }, 5, 0, true), false, "idle with only 1 new ask");
+  assert.equal(needsTitle({ title: "t", n: 5, v: V }, 5, 0, true), false);
+});
+
+test("a title without the current version is stale and waits for retryAt", () => {
+  assert.equal(needsTitle({ title: "Old", n: 5 }, 5), true);
+  assert.equal(needsTitle({ title: "Old", n: 5, retryAt: 2000 }, 5, 1000), false);
+  assert.equal(needsTitle({ title: "Old", n: 5, v: V }, 5), false);
+});
+
+test("filler asks are recognised", () => {
+  for (const f of ["stop", "Yes", "continue", "is that it?", "go ahead", "C:/Users/joshb/Documents/Handoff.md", "..."]) assert.equal(isFiller(f), true, f);
+  for (const f of ["fix titles", "redesign the whole app", "stop the Dash process"]) assert.equal(isFiller(f), false, f);
+});
+
+test("the prompt has the first ask, the latest topical asks and the first reply sentence", () => {
+  const s = session("build the Canopy sidebar", "redesign the app shell", "stop", "yes", "is that it?", "add dark mode", "tune search", "wire up folders");
+  s.trail.push({ kind: "say", text: "Done with the shell. More detail follows.", ts: "", iteration: 0 });
+  const p = promptFor(s);
+  assert.match(p, /First message:\n- build the Canopy sidebar/);
+  assert.match(p, /- add dark mode\n- tune search\n- wire up folders/);
+  assert.doesNotMatch(p, /redesign the app shell|- stop|- yes|is that it/);
+  assert.match(p, /Done with the shell\./);
+  assert.doesNotMatch(p, /More detail/);
 });
 
 test("a chat whose title call failed retries after the wait, even with no new ask", () => {
   assert.equal(needsTitle({ title: "", n: 1 }, 1), true, "an old cache entry with no title retries");
   assert.equal(needsTitle({ title: "", n: 1, retryAt: 2000 }, 1, 1000), false);
   assert.equal(needsTitle({ title: "", n: 1, retryAt: 2000 }, 1, 3000), true);
-  assert.equal(needsTitle({ title: "Done", n: 1 }, 1), false);
+  assert.equal(needsTitle({ title: "Done", n: 1, v: V }, 1), false);
 });
 
 test("titles keep whole words within 36 characters so each fits one list line", () => {
@@ -36,7 +63,7 @@ test("titles keep whole words within 36 characters so each fits one list line", 
   assert.equal(fitTitle("Review nightly deploy logs now. Extra words"), "Review nightly deploy logs now");
   assert.equal(fitTitle("A".repeat(40)), "A".repeat(36));
   assert.equal(fitTitle("-".repeat(40)), "-".repeat(36), "a cut that strips to nothing keeps the raw cut");
-  assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1 }, 1), true, "a long stored title is written again");
+  assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1, v: V }, 1), true, "a long stored title is written again");
   assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1, retryAt: 2000 }, 1, 1000), false);
 });
 
@@ -56,6 +83,7 @@ test("titler writes titles once per change and persists them", async () => {
   assert.equal(prompts.length, 1);
   assert.deepEqual(t.titles(), { a: "Canopy sidebar folders" });
   assert.deepEqual(createTitler({ file, run: async () => "x" }).titles(), { a: "Canopy sidebar folders" });
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).a.v, V);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -74,5 +102,36 @@ test("a failed title call is saved and tried again after the wait without a new 
   while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
   assert.equal(calls, 2);
   assert.deepEqual(t.titles(), { a: "Folder support" });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a vague reply keeps the previous title, or the first ask cut at a word", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  fs.writeFileSync(file, JSON.stringify({ a: { title: "Canopy sidebar", n: 1, v: V } }));
+  const t = createTitler({ file, run: async () => "Continuing chat with no clear topic" });
+  t.scan({ sessions: { a: session("x", "y"), b: session("rework the whole Canopy sidebar and search panel") } });
+  while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(t.titles().a, "Canopy sidebar");
+  assert.equal(t.titles().b, "rework the whole Canopy sidebar and");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("old-version titles are retitled once, two calls at a time", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
+  const file = path.join(dir, "titles.json");
+  const old = {};
+  const sessions = {};
+  for (let i = 0; i < 6; i++) { old[`s${i}`] = { title: "Old", n: 1 }; sessions[`s${i}`] = session("ask " + i); }
+  fs.writeFileSync(file, JSON.stringify(old));
+  let live = 0, peak = 0, calls = 0;
+  const t = createTitler({ file, run: async () => { calls++; peak = Math.max(peak, ++live); await new Promise((r) => setTimeout(r, 10)); live--; return "New title"; } });
+  t.scan({ sessions });
+  while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(calls, 6);
+  assert.equal(peak, 2);
+  t.scan({ sessions });
+  assert.equal(calls, 6, "no second pass");
+  assert.equal(Object.values(t.titles()).every((x) => x === "New title"), true);
   fs.rmSync(dir, { recursive: true, force: true });
 });
