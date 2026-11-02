@@ -2,7 +2,9 @@
 // Run from the repo root after `cd web && npm run build`:
 //   web/node_modules/.bin/playwright test e2e/qol.spec.mjs
 // Each run seeds a scratch events folder under the OS temp dir and serves the built app on a free port.
-import { test, expect } from '../web/node_modules/@playwright/test/index.mjs';
+import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
+// Other lanes build and test on this PC at night; give each check room on a busy machine.
+const expect = baseExpect.configure({ timeout: 10_000 });
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
