@@ -634,7 +634,7 @@ export function Sidebar(p: {
             }}
           />
         )}
-        {tagging === r.key && <TagEditor chatKey={r.key} onClose={() => { setTagging(null); refocusTile(r.key); }} />}
+        {tagging === r.key && <TagEditor chatKey={r.key} onClose={(refocus = true) => { setTagging(null); if (refocus) refocusTile(r.key); }} />}
         <AnimatePresence>
           {deleteKey === r.key && (
             <DeleteConfirm title={r.title} onCancel={() => cancelDelete(r.key)} onConfirm={() => confirmDelete(r)} />

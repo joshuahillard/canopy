@@ -23,7 +23,8 @@ export function BudgetWatch({ state }: { state: State }) {
     if (!(prefs.runawayUsd > 0)) return;
     const tick = () => {
       const now = Date.now();
-      const working = Object.values(stateRef.current.sessions).filter((s) => s.status === 'working');
+      // A worker can spend while its parent reads idle or waiting, so a running subagent counts too.
+      const working = Object.values(stateRef.current.sessions).filter((s) => s.status === 'working' || Object.values(s.subagents ?? {}).some((a) => a.status === 'working'));
       const hits = runaway(samples.current, Object.fromEntries(working.map((s) => [s.key, sessionCost(s)])), now, getNotify().runawayUsd);
       for (const [k, at] of warned.current) if (now - at > 10 * 60_000) warned.current.delete(k);
       for (const h of hits) {
@@ -55,6 +56,8 @@ export function BudgetWatch({ state }: { state: State }) {
         if (dead || !Number.isFinite(cost)) return;
         const t = nextWarning(cost, budget, firedToday());
         if (t === null) return;
+        // In quiet hours with Canopy out of sight, wait: marking it now would mean nobody ever sees it.
+        if (inQuietHours(getNotify()) && document.hidden) return;
         markFired(t);
         const text = t >= 1
           ? `Today's estimated cost is ${money(cost)}, over your ${money(budget)} daily budget.`
