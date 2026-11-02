@@ -19,14 +19,14 @@ const iso = (daysAgo, hour = 12) => { const d = new Date(); d.setDate(d.getDate(
 const localDay = (daysAgo) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 /** One Claude Code transcript: assistant messages on the given days, one Agent dispatch and one Bash call. */
-function transcript(cwd, days) {
+function transcript(cwd, days, scale = 1) {
   const lines = [];
   days.forEach((ago, i) => {
     lines.push({ type: 'user', timestamp: iso(ago, 10), cwd, message: { role: 'user', content: 'go' } });
     lines.push({ type: 'assistant', timestamp: iso(ago, 10), cwd, message: {
       model: i % 2 ? 'claude-sonnet-5-5' : 'claude-opus-5-5', id: `msg_${ago}`, role: 'assistant',
       content: [{ type: 'tool_use', id: `tool_${ago}`, name: i === 0 ? 'Agent' : 'Bash', input: { subagent_type: 'Explore', command: 'ls' } }],
-      usage: { input_tokens: 2000 * (i + 1), output_tokens: 500, cache_read_input_tokens: 10000, cache_creation_input_tokens: 0 },
+      usage: { input_tokens: 2000 * (i + 1) * scale, output_tokens: 500, cache_read_input_tokens: 10000, cache_creation_input_tokens: 0 },
     } });
     lines.push({ type: 'user', timestamp: iso(ago, 10), cwd, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `tool_${ago}`, is_error: false, content: 'ok' }] } });
   });
@@ -40,6 +40,8 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(dir, 'codex'), { recursive: true });
   fs.writeFileSync(path.join(claude, 'dash-e2e-1.jsonl'), transcript('C:/work/demo', [1, 2, 3, 9, 40]));
   fs.writeFileSync(path.join(claude, 'dash-e2e-2.jsonl'), transcript('C:/work/other', [1, 5]));
+  // One expensive day, so the Typical days scale has a spike to cut.
+  fs.writeFileSync(path.join(claude, 'dash-e2e-3.jsonl'), transcript('C:/work/spike', [4], 400));
   process.env.CLAUDE_PROJECTS = path.join(dir, 'claude');
   process.env.CODEX_SESSIONS = path.join(dir, 'codex');
   process.env.AGENT_WATCH_USAGE_CACHE = path.join(dir, 'usage-cache.json');
@@ -68,8 +70,8 @@ const open = async (page) => {
 test('usage block graph shows the scanned days and opens a day with Enter', async ({ page }) => {
   await open(page);
   const graph = page.locator('[data-widget="usageGraph"]');
-  await expect(graph).toContainText('6 active days');
-  await expect(graph).toContainText('Read from 2 Claude Code transcripts');
+  await expect(graph).toContainText('7 active days');
+  await expect(graph).toContainText('Read from 3 Claude Code transcripts');
   await expect(graph.locator(`.dg-bg-cell[data-day="${localDay(1)}"]`)).toHaveAttribute('aria-label', /tokens|K|M|\d/);
   const svg = graph.locator('.dg-bg-svg');
   await svg.focus();
@@ -138,6 +140,27 @@ test('a copied layout pastes back under a free name and bad text is refused', as
   await input.fill(text);
   await page.getByRole('button', { name: 'Add layout' }).click();
   await expect(page.getByRole('combobox', { name: 'Layout' })).toHaveValue(/\(shared\)$/);
+});
+
+test('Typical days scale cuts the spike and lists it under the cost chart', async ({ page }) => {
+  await open(page);
+  const chart = page.locator('[data-widget="costByDay"]');
+  await expect(chart.locator('.recharts-surface').first()).toBeVisible();
+  await expect(chart).not.toContainText('Above the scale');
+  await chart.getByRole('radio', { name: 'Typical days' }).click();
+  await expect(chart).toContainText('Above the scale:');
+});
+
+test('a chart chunk that fails to load leaves Home up with a reload link', async ({ page }) => {
+  await page.route(/chunk-.*\.js$/, async (route) => {
+    const res = await route.fetch();
+    const body = await res.text();
+    if (body.includes('recharts')) return route.abort();
+    return route.fulfill({ response: res, body });
+  });
+  await open(page);
+  await expect(page.locator('[data-widget="costByDay"]')).toContainText('This chart could not load.');
+  await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
 });
 
 test('a daily budget draws on the cost chart and the month tile', async ({ page }) => {
