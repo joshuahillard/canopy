@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -287,7 +288,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow = defaultAl
         if (pathname === "/api/repos/day") return json(res, 200, await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") }));
         if (pathname === "/api/usage" || pathname === "/api/repos") {
           const usage = await (await loadModule("./usage.mjs")).getUsage();
-          if (pathname === "/api/usage") return json(res, 200, usage);
+          if (pathname === "/api/usage") {
+            const body = pack(usage);
+            return cachedJson(req, res, body, `"usage-${createHash("sha1").update(body.text).digest("base64url").slice(0, 16)}"`);
+          }
           const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
           return json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
         }
