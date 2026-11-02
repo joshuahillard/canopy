@@ -21,6 +21,7 @@ import { hostColor, hostLabel, hostNames, useMachines } from './machines';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
+import { AGE_OPTIONS, asAge, filterByAge } from './listFilter';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
 export { NewSession as NewSessionDialog } from './NewSession';
@@ -31,6 +32,8 @@ interface Row {
   status: SessionStatus; last: number; since: number; live?: LiveSessionInfo; archived?: boolean;
   /** No message from Josh yet; these stay out of the list and live in tabs. */
   empty?: boolean;
+  /** A run started by a script (claude -p), not a chat Josh typed into. */
+  headless?: boolean;
 }
 
 const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd || 'Unknown project';
@@ -62,7 +65,8 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
       // Blank Stop messages (a hook round-trip test) are not activity; a tool call is, even without text.
-      empty: !s.ask?.trim() && !s.trail.some((t) => t.kind !== 'start' && t.kind !== 'end' && (t.kind === 'tool' || t.text?.trim())),
+      headless: !!(s as { headless?: boolean }).headless,
+      empty: (s as { empty?: boolean }).empty ?? (!s.ask?.trim() && !s.trail.some((t) => t.kind !== 'start' && t.kind !== 'end' && (t.kind === 'tool' || t.text?.trim()))),
     });
     if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
   }
@@ -84,6 +88,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       since: hook?.since ?? Date.parse(live.updated),
       live,
       archived: live.archived,
+      headless: hook?.headless ?? false,
       empty: hook?.empty ?? false,
     });
   }
@@ -139,6 +144,8 @@ const readJson = <T,>(key: string, fallback: T): T => {
   try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback; } catch { return fallback; }
 };
 const FILTER_KEY = 'canopy.filter';
+const AGE_KEY = 'canopy.listAge';
+const RUNS_KEY = 'canopy.runsOpen';
 const loadProjects = (): Project[] => {
   try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
 };
@@ -353,6 +360,10 @@ export function Sidebar(p: {
   const { data: enginesData } = useEngines();
   const reduce = useReducedMotion();
   const [query, setQuery] = useState('');
+  const [age, setAge] = useState(() => asAge(localStorage.getItem(AGE_KEY)));
+  const [runsOpen, setRunsOpen] = useState(() => localStorage.getItem(RUNS_KEY) === '1');
+  useEffect(() => { localStorage.setItem(AGE_KEY, age); }, [age]);
+  useEffect(() => { localStorage.setItem(RUNS_KEY, runsOpen ? '1' : '0'); }, [runsOpen]);
   const [filter, setFilterState] = useState(() => p.listFilter ?? localStorage.getItem(FILTER_KEY) ?? 'all');
   useEffect(() => { setFilterState(p.listFilter); }, [p.listFilter]);
   const setFilter = (id: string) => {
@@ -404,15 +415,17 @@ export function Sidebar(p: {
   // Rows, counts, the machine list and the working tray wait for every input that decides them, so the first list drawn is the final one.
   const ready = p.ready && listSettled && machinesLoaded;
   const all = useMemo(() => !ready ? [] : mergeLive(p.state, lives, titles)
-    .filter((r) => !deletedKeys[r.key] && isListed(r, p.activeKey))
-    .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [ready, p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey]);
-  const rows = useMemo(() => all.filter((r) => !r.archived), [all]);
+    .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey) || !!marks[r.key]?.pinned))
+    .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [ready, p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey, marks]);
+  // Headless runs are not chats: they never reach the list, the working tray or the counts.
+  const rows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
+  const runs = useMemo(() => all.filter((r) => !r.archived && r.headless), [all]);
   useEffect(() => {
     const markAll = () => markAllSeen(Object.fromEntries(all.map((r) => [r.key, r.last])));
     window.addEventListener(MARK_ALL_EVENT, markAll);
     return () => window.removeEventListener(MARK_ALL_EVENT, markAll);
   }, [all]);
-  const archived = useMemo(() => all.filter((r) => r.archived), [all]);
+  const archived = useMemo(() => all.filter((r) => r.archived && !r.headless), [all]);
   const setArchived = (r: Row, on: boolean) => {
     setArchivedKeys((m) => {
       const next = { ...m };
@@ -430,12 +443,16 @@ export function Sidebar(p: {
   const customProjects = ready ? projects.filter((x) => !x.host) : [];
   const project = [...machineProjects, ...customProjects].find((x) => x.id === filter);
   const scoped = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? rows.filter((r) => inProject(r, project)) : markFilter(filter, rows, marks) ?? rows;
-  const shown = useMemo(() => {
+  const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hit = q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`.toLowerCase().includes(q)) : scoped;
     // Pinned chats lead the list; the sort is stable, so recency holds inside each group.
     return [...hit].sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
   }, [scoped, query, marks]);
+  const ageActive = !query.trim() && filter !== 'inbox' && filter !== 'archived';
+  const aged = ageActive ? filterByAge(matched, age, p.now, (r) => !!marks[r.key]?.pinned || r.key === p.activeKey) : { shown: matched, hidden: 0 };
+  const shown = aged.shown;
+  const shownRuns = ageActive ? filterByAge(project ? runs.filter((r) => inProject(r, project)) : runs, age, p.now, () => false).shown : [];
   const bulk = useChatSelection(useMemo(() => shown.map((r) => r.key), [shown]));
   const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
 
@@ -599,8 +616,8 @@ export function Sidebar(p: {
               <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
                 {isWorkingRow ? (
                   <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
-                    <CanopyMark size={12} blooming />
                     Working
+                    <CanopyMark size={12} blooming />
                   </span>
                 ) : r.status === 'waiting' ? (
                   <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--waiting)' }}>
@@ -857,12 +874,12 @@ export function Sidebar(p: {
                   className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
                 >
                   <span className="flex items-start gap-1.5 text-[12.5px] font-medium leading-4 text-text">
-                    <CanopyMark size={12} blooming className="mt-0.5 shrink-0" />
                     {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
                     <span className="line-clamp-2 min-w-0 flex-1 break-words">{breakable(wordCut(r.title, 44))}</span>
+                    <CanopyMark size={12} blooming className="mt-0.5 shrink-0" />
                   </span>
-                  {step && <span className="line-clamp-2 break-words pl-5 font-mono text-[12px] leading-4 text-text-3">{breakable(wordCut(step, 44))}</span>}
-                  <span className="flex items-center gap-1.5 pl-5 text-[12px] text-text-3">
+                  {step && <span className="line-clamp-2 break-words font-mono text-[12px] leading-4 text-text-3">{breakable(wordCut(step, 44))}</span>}
+                  <span className="flex items-center gap-1.5 text-[12px] text-text-3">
                     <span className="size-1.5 rounded-full" style={{ background: hostColor(r.host) }} aria-hidden />
                     {hostLabel(r.host)}
                     <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
@@ -927,6 +944,14 @@ export function Sidebar(p: {
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
+          {ageActive && (
+            <div className="mb-1 flex items-center justify-between gap-2 px-3 py-1 text-[12px] text-text-3">
+              <label htmlFor="canopy-age">Show</label>
+              <select id="canopy-age" data-testid="age-filter" value={age} onChange={(e) => setAge(asAge(e.target.value))} className="h-7 rounded-[4px] border border-border bg-transparent px-2 text-[12px] text-text-2">
+                {AGE_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </div>
+          )}
           {ready && shown.length === 0 && (
             <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
@@ -987,6 +1012,21 @@ export function Sidebar(p: {
               {(grouped ? loose.filter((r) => !marks[r.key]?.pinned) : loose).map(tile)}
             </AnimatePresence>
           </motion.div>
+          {aged.hidden > 0 && (
+            <button type="button" onClick={() => setAge('all')} className="px-3 py-2 text-left text-[12px] text-text-3 underline-offset-2 hover:text-text-2 hover:underline">
+              {aged.hidden} older chat{aged.hidden === 1 ? '' : 's'} hidden
+            </button>
+          )}
+          {shownRuns.length > 0 && (
+            <div className="mt-2 border-t border-border pt-1">
+              <button type="button" data-nav aria-expanded={runsOpen} onClick={() => setRunsOpen((o) => !o)} className={`${navCls} text-text-2`}>
+                <motion.span animate={{ rotate: runsOpen ? 90 : 0 }} transition={reduce ? { duration: 0 } : leafSpring} className="flex"><ChevronRight size={14} aria-hidden /></motion.span>
+                <span className="min-w-0 flex-1 truncate">Runs</span>
+                <Count n={shownRuns.length} />
+              </button>
+              {runsOpen && <div className="flex flex-col gap-0.5">{shownRuns.map(tile)}</div>}
+            </div>
+          )}
         </div>
         <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
           onArchive={(keys) => { for (const r of all) if (keys.includes(r.key)) setArchived(r, true); }} />

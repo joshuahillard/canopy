@@ -666,9 +666,16 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       </div>
     </div>
     </div>
-    {away && <div className="flex shrink-0 justify-end border-t border-border px-6 py-2"><Button icon={ArrowDown} onClick={jump}>Jump to latest</Button></div>}
     <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? localHost()} sessionId={session?.session_id} title={title} />
-    <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} />
+    <div className="relative shrink-0">
+      {away && (
+        <button type="button" onClick={jump} className="absolute bottom-full left-1/2 z-10 mb-2 inline-flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full border border-border px-3 text-[13px] text-text-2 hover:text-text"
+          style={{ background: 'var(--overlay)', backdropFilter: 'var(--overlay-filter)', WebkitBackdropFilter: 'var(--overlay-filter)', boxShadow: 'var(--shadow-2)' }}>
+          <ArrowDown size={14} aria-hidden />Latest
+        </button>
+      )}
+      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} />
+    </div>
   </section>;
 }
 
