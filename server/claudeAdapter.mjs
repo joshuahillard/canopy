@@ -55,7 +55,7 @@ export function permissionResult(allow, input, message) {
     : { behavior: "deny", message: message || "User declined tool execution." };
 }
 
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+export const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 function resultText(content) {
   if (typeof content === "string") return content;

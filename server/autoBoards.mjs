@@ -39,7 +39,7 @@ export const DEFAULT_AUTO = {
   tags: { machine: false, model: false, branch: false },
 };
 
-const safeFolder = (f) => typeof f === "string" && f.trim() && !path.isAbsolute(f) && !/^[a-zA-Z]:/.test(f) && !f.split(/[\\/]/).includes("..");
+export const safeFolder = (f) => typeof f === "string" && f.trim() && !path.isAbsolute(f) && !/^[a-zA-Z]:/.test(f) && !f.split(/[\\/]/).includes("..");
 
 /** A full, valid config from any partial input; throws a message for a bad value. */
 export function normalizeAuto(input = {}, base = DEFAULT_AUTO) {

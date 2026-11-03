@@ -1,3 +1,4 @@
+import { isObj } from "./claudeAdapter.mjs";
 import { envVar } from "./platform.mjs";
 import fs from "node:fs";
 import path from "node:path";
@@ -26,7 +27,6 @@ export function codexCommand() {
   return ["codex"];
 }
 
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 export function createCodexParser({ model } = {}) {
   let lastText = null;

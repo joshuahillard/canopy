@@ -1,4 +1,5 @@
 import { claudeProjects } from "./homes.mjs";
+import { num } from "./usage.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -28,7 +29,6 @@ const WRAPPERS = new Set(["codex", "cursor", "grok"]);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const emptyTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
-const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, engineModel: null, cursorModel: null, codexTokens: 0, codexTotals: new Set(), cursorTokens: 0, results: new Set(), tokens: emptyTokens(), byModel: {} });
 

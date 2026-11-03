@@ -1,3 +1,4 @@
+import { isObj } from "./claudeAdapter.mjs";
 import { platform, envVar } from "./platform.mjs";
 
 
@@ -16,7 +17,6 @@ export function cursorCommand() {
   return platform.cursorCommand();
 }
 
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 function toolName(key) {
   const base = key.replace(/ToolCall$/, "");

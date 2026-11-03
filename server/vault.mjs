@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { boardRoute, isKanban, parseBoard, sha1 } from "./board.mjs";
-import { normalizeAuto, syncAutoBoards } from "./autoBoards.mjs";
+import { normalizeAuto, syncAutoBoards, safeFolder } from "./autoBoards.mjs";
+import { crossSite } from "./httpGuard.mjs";
 
 const NO_VAULT = "No vault linked. Pick one in Settings.";
 const SKIP_DIRS = new Set(["node_modules"]);
@@ -12,11 +13,6 @@ const INDEX_TTL = 30_000;
 const json = (res, code, obj) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify(obj));
-};
-
-const crossSite = (req) => {
-  if (!req.headers.origin) return false;
-  try { return new URL(req.headers.origin).host !== req.headers.host; } catch { return true; }
 };
 
 // Resolves to the parsed object, or null after it already answered with an error.
@@ -70,8 +66,6 @@ function defaultObsidianConfig() {
   if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "obsidian", "obsidian.json");
   return path.join(os.homedir(), ".config", "obsidian", "obsidian.json");
 }
-
-const safeFolder = (f) => typeof f === "string" && f.trim() !== "" && !path.isAbsolute(f) && !/^[a-zA-Z]:/.test(f) && !f.split(/[\\/]/).includes("..");
 
 function frontmatterOf(text) {
   const m = /^﻿?\s*---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);

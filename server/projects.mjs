@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { writeAtomic } from "./vault.mjs";
+import { crossSite } from "./httpGuard.mjs";
 import { platform } from "./platform.mjs";
 
 const MAX_LOGO = 2 * 1024 * 1024;
@@ -24,11 +25,6 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const json = (res, code, obj) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify(obj));
-};
-
-const crossSite = (req) => {
-  if (!req.headers.origin) return false;
-  try { return new URL(req.headers.origin).host !== req.headers.host; } catch { return true; }
 };
 
 /** Reads at most `max` bytes. Resolves null after answering 413 when the body is larger. */

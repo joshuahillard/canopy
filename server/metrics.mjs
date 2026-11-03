@@ -5,15 +5,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { dashboardActivity, estimatedCost, tokenCount } from "../web/src/numbers.ts";
 import { setMachines } from "../web/src/machines.ts";
+import { dayKey, num } from "./usage.mjs";
 
 const LESSONS = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "lessons.md");
 const MIN = 60000;
 const BUCKETS = 120;
 
-const dayKey = (ms) => {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
 const toMs = (v) => (v instanceof Date ? v.getTime() : typeof v === "number" ? v : Date.parse(v));
 
 // Trails without mirrored duplicates (subagent events are copied into the session trail with agent_id).
@@ -61,7 +58,6 @@ function readEventDays(from, to) {
 }
 
 const emptyTok = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
-const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 // Usage from AssistantText events with ts in [from, to), deduped by message_id like the reducer.
 // The model is the event's own, else the last one seen for the same host, session and agent.
