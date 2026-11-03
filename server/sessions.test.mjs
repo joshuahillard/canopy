@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "./server.mjs";
+import { spawn } from "node:child_process";
+import { createSessionManager } from "./sessions.mjs";
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-claude.mjs");
 
@@ -552,5 +554,112 @@ test("idle and never-started chats are stopped with plain notes", async () => {
     assert.equal(by.fresh.note, "Canopy closed before this chat started; it cannot be resumed.");
   } finally {
     await cleanup(t, ...[t.server, second?.server].filter(Boolean));
+  }
+});
+
+// ---- child lifecycle (direct manager) ----
+const SLOW = path.join(path.dirname(FAKE), "slow-codex.mjs");
+
+function direct(opts = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-life-"));
+  const dir = path.join(root, "sessions");
+  const cwd = path.join(root, "work");
+  fs.mkdirSync(cwd);
+  const argvFile = path.join(root, "argv.json");
+  const m = createSessionManager({ dir, command: [process.execPath, FAKE], env: { FAKE_CLAUDE_ARGV_FILE: argvFile }, engineCommands: { codex: [process.execPath, SLOW] }, ...opts });
+  return { root, dir, cwd, argvFile, m };
+}
+const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(25); } throw new Error("timeout"); };
+const pidDead = (pid) => { try { process.kill(pid, 0); return false; } catch { return true; } };
+
+test("a transcript or meta write failure does not take the manager down", async () => {
+  const t = direct();
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const { id } = t.m.create({ cwd: t.cwd, prompt: "hello" });
+    await until(() => t.m.get(id).session.status === "idle");
+    await t.m.shutdown();
+    fs.rmSync(path.join(t.dir, `${id}.jsonl`));
+    fs.mkdirSync(path.join(t.dir, `${id}.jsonl`));
+    fs.rmSync(path.join(t.dir, `${id}.json`));
+    fs.mkdirSync(path.join(t.dir, `${id}.json`));
+    const before = t.m.get(id).transcript.length;
+    t.m.update(id, { title: "still works" });
+    t.m.send(id, "after the disk broke");
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "user" && e.text === "after the disk broke"));
+    assert.ok(t.m.get(id).transcript.length > before);
+    assert.equal(t.m.get(id).session.title, "still works");
+  } finally {
+    console.error = quiet;
+    await t.m.shutdown();
+    fs.rmSync(t.root, { recursive: true, force: true });
+  }
+});
+
+test("install-server.ps1 restarts the task far more than three times", () => {
+  const ps = fs.readFileSync(path.join(path.dirname(FAKE), "..", "..", "deploy", "install-server.ps1"), "utf8");
+  assert.match(ps, /-RestartCount 999\b/);
+});
+
+test("shutdown kills a live Claude child and a turn child, and records pids while running", async () => {
+  const t = direct();
+  try {
+    const a = t.m.create({ cwd: t.cwd, prompt: "one" });
+    await until(() => t.m.get(a.id).session.status === "idle");
+    const pidA = t.m.get(a.id).session.pid;
+    assert.ok(pidA > 0);
+    const b = t.m.create({ cwd: t.cwd, model: "gpt-6-luna", prompt: "two" });
+    const pidB = t.m.get(b.id).session.pid;
+    assert.ok(pidB > 0);
+    await t.m.shutdown();
+    assert.ok(pidDead(pidA), "claude child is gone");
+    assert.ok(pidDead(pidB), "codex child is gone");
+    assert.equal(t.m.get(a.id).session.pid, undefined);
+  } finally {
+    await t.m.shutdown();
+    fs.rmSync(t.root, { recursive: true, force: true });
+  }
+});
+
+test("a chat whose old process is still running is not resumed on boot", async () => {
+  const t = direct();
+  const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore" });
+  try {
+    fs.mkdirSync(t.dir, { recursive: true });
+    fs.writeFileSync(path.join(t.dir, "orph.json"), JSON.stringify({ id: "orph", cwd: t.cwd, model: null, mode: "default", title: "orph", archived: false, status: "running", claudeSessionId: "sess-9", pid: helper.pid }));
+    fs.writeFileSync(path.join(t.dir, "dead.json"), JSON.stringify({ id: "dead", cwd: t.cwd, model: null, mode: "default", title: "dead", archived: false, status: "running", claudeSessionId: "sess-8", pid: 2147483000 }));
+    const m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], env: { FAKE_CLAUDE_ARGV_FILE: t.argvFile } });
+    await until(() => m.get("dead").session.note === "Canopy was closed during this turn; resumed.");
+    await sleep(300);
+    assert.equal(m.get("orph").session.note, "Still running from before Canopy restarted; resumes on your next message.");
+    assert.equal(m.get("orph").session.status, "stopped");
+    const spawns = fs.readFileSync(t.argvFile + ".jsonl", "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.equal(spawns.length, 1, "only the dead-pid chat spawned");
+    assert.equal(spawns[0][spawns[0].indexOf("--resume") + 1], "sess-8");
+    assert.equal(pidDead(helper.pid), false, "the old process was not killed");
+    await m.shutdown();
+  } finally {
+    helper.kill();
+    fs.rmSync(t.root, { recursive: true, force: true });
+  }
+});
+
+test("stop then an immediate send finishes idle with no error from the killed turn", async () => {
+  const t = direct();
+  try {
+    const { id } = t.m.create({ cwd: t.cwd, model: "gpt-6-luna", prompt: "first" });
+    await until(() => t.m.get(id).session.pid);
+    t.m.stop(id);
+    t.m.send(id, "second");
+    await until(() => t.m.get(id).session.status === "idle", 8000);
+    await sleep(300);
+    const types = t.m.get(id).transcript.map((e) => e.type);
+    assert.ok(!types.includes("error"), types.join(","));
+    assert.equal(t.m.get(id).session.status, "idle");
+    assert.equal(t.m.get(id).transcript.filter((e) => e.type === "result").length, 1);
+  } finally {
+    await t.m.shutdown();
+    fs.rmSync(t.root, { recursive: true, force: true });
   }
 });
