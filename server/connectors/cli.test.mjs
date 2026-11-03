@@ -1,0 +1,102 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { makePlatform } from "../platform.mjs";
+import { safeDetail, cliAuth, defaultCtx } from "./cli.mjs";
+import claude from "./claude/index.mjs";
+import codex from "./codex/index.mjs";
+import cursor from "./cursor/index.mjs";
+import grok from "./grok/index.mjs";
+import github from "./github/index.mjs";
+
+const mac = makePlatform({ platform: "darwin", home: "/Users/x", env: {} });
+const win = makePlatform({ platform: "win32", home: "C:\\Users\\x", env: { LOCALAPPDATA: "C:\\L" }, exists: () => false });
+
+// Fake runner: `which` calls succeed for names in `have`; other calls are answered by the first matching prefix in `answers`.
+function fakeCtx(have, answers = {}, extra = {}) {
+  const calls = [];
+  const run = async (file, args) => {
+    calls.push([file, ...args]);
+    if (file === "/bin/sh") {
+      const name = args[1].split(" ").pop();
+      return have.includes(name) ? { code: 0, stdout: `${name}\n`, stderr: "" } : { code: 1, stdout: "", stderr: "" };
+    }
+    const key = [file, ...args].join(" ");
+    const hit = Object.entries(answers).find(([k]) => key.startsWith(k));
+    return hit ? hit[1] : { code: 1, stdout: "", stderr: "" };
+  };
+  const authCalls = [];
+  return { ctx: defaultCtx({ platform: mac, run, auth: async (...a) => { authCalls.push(a); }, ...extra }), calls, authCalls };
+}
+
+test("safeDetail keeps the last line, hides URLs, caps length", () => {
+  assert.equal(safeDetail("a\nopen https://x.com/y?code=1 now\n\n"), "open sign-in link now");
+  assert.equal(safeDetail("z".repeat(500)).length, 240);
+  assert.equal(safeDetail(""), "");
+});
+
+test("cliAuth resolves on exit 0 and rejects with a safe detail", async () => {
+  await cliAuth(process.execPath, ["-e", "process.exit(0)"], 5000);
+  await assert.rejects(
+    cliAuth(process.execPath, ["-e", "console.error('visit https://a.b/c?token=SECRET'); process.exit(3)"], 5000),
+    (e) => e.message === "visit sign-in link");
+});
+
+test("cliAuth times out", async () => {
+  await assert.rejects(cliAuth(process.execPath, ["-e", "setTimeout(()=>{},60000)"], 200), /timed out/);
+});
+
+test("claude status parses auth status JSON", async () => {
+  const { ctx } = fakeCtx(["claude"], { "claude auth status": { code: 0, stdout: '{"loggedIn":true,"authMethod":"claude.ai"}', stderr: "" } });
+  assert.deepEqual(await claude.status(ctx), { installed: true, signedIn: true, detail: "Signed in with claude.ai" });
+  const out = fakeCtx(["claude"], { "claude auth status": { code: 1, stdout: '{"loggedIn":false}', stderr: "" } });
+  assert.equal((await claude.status(out.ctx)).signedIn, false);
+});
+
+test("missing CLI reports not installed and sign-in throws", async () => {
+  const { ctx } = fakeCtx([]);
+  assert.deepEqual(await codex.status(ctx), { installed: false, signedIn: false, detail: "Codex CLI not installed" });
+  await assert.rejects(codex.signIn(ctx), /not installed/);
+});
+
+test("codex and cursor status", async () => {
+  const c = fakeCtx(["codex"], { "codex login status": { code: 0, stdout: "Logged in using ChatGPT\n", stderr: "" } });
+  assert.equal((await codex.status(c.ctx)).detail, "Logged in using ChatGPT");
+  const cu = fakeCtx(["cursor-agent"], { "cursor-agent status": { code: 0, stdout: "Logged in as a@b.c\n", stderr: "" } });
+  assert.deepEqual(await cursor.status(cu.ctx), { installed: true, signedIn: true, detail: "Logged in as a@b.c" });
+  const no = fakeCtx(["cursor-agent"], { "cursor-agent status": { code: 0, stdout: "Not logged in\n", stderr: "" } });
+  assert.equal((await cursor.status(no.ctx)).signedIn, false);
+});
+
+test("cursor on Windows uses the agent.ps1 command when present", async () => {
+  const { ctx, calls, authCalls } = fakeCtx([], { powershell: { code: 0, stdout: "Logged in as x\n", stderr: "" } }, { platform: win, exists: () => true });
+  assert.equal((await cursor.status(ctx)).signedIn, true);
+  assert.equal(calls[0][0], "powershell.exe");
+  assert.ok(calls[0].includes("-File") && calls[0].at(-1) === "status");
+  await cursor.signIn(ctx);
+  assert.equal(authCalls[0][1].at(-1), "login");
+  assert.equal(authCalls[0][2], 600_000);
+});
+
+test("grok has no status command and signs in with --oauth", async () => {
+  const { ctx, authCalls } = fakeCtx(["grok"]);
+  assert.deepEqual(await grok.status(ctx), { installed: true, signedIn: false, detail: "Sign-in state unknown" });
+  await grok.signIn(ctx);
+  assert.deepEqual(authCalls[0], ["grok", ["login", "--oauth"], 600_000]);
+  await grok.signOut(ctx);
+  assert.equal(authCalls[1][2], 30_000);
+});
+
+test("github status, sign-in args and actions", async () => {
+  const { ctx, authCalls, calls } = fakeCtx(["gh"], {
+    "gh auth status": { code: 0, stdout: "github.com\n  Logged in to github.com account me (keyring)\n", stderr: "" },
+    "git status": { code: 0, stdout: " M a.js\n?? b\n", stderr: "" },
+    "gh pr list": { code: 0, stdout: '[{"number":1,"title":"t","url":"u","state":"OPEN"}]', stderr: "" },
+  });
+  assert.equal((await github.status(ctx)).detail, "Signed in as me");
+  await github.signIn(ctx);
+  assert.deepEqual(authCalls[0][1], ["auth", "login", "--web", "--hostname", "github.com"]);
+  assert.deepEqual(await github.actions.status.run(ctx, { path: "/r" }), { files: [" M a.js", "?? b"] });
+  assert.equal((await github.actions.prs.run(ctx, { path: "/r" })).prs[0].number, 1);
+  assert.ok(calls.some((c) => c[0] === "gh" && c.includes("--limit")));
+  await assert.rejects(github.actions.prs.run(ctx, {}), /path is required/);
+});

@@ -1,0 +1,113 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createConnectors, validate } from "./index.mjs";
+import { makePlatform } from "../platform.mjs";
+
+const linux = makePlatform({ platform: "linux", env: {} });
+
+const good = (id, statusSrc = "") => `export default { id: "${id}", name: "N", icon: "x", group: "Tools", auth: "token",
+  fields: [{ key: "t", label: "T", type: "secret" }],
+  status: ${statusSrc || 'async (ctx) => ({ installed: true, signedIn: !!(await ctx.secrets.get("t")), detail: "d" })'},
+  async signIn(ctx, input) { if (input.t === "bad") throw new Error("bad token"); await ctx.secrets.set("t", input.t); },
+  async signOut(ctx) { await ctx.secrets.remove("t"); },
+  actions: { look: { kind: "read", label: "Look", run: async (ctx, a) => ({ a }) }, change: { kind: "write", label: "Change", run: async () => ({ done: true }) } } };`;
+
+function setup() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-conn-scratch-"));
+  const mk = (dir, id, src) => { fs.mkdirSync(path.join(tmp, dir, id), { recursive: true }); fs.writeFileSync(path.join(tmp, dir, id, "index.mjs"), src); };
+  return { tmp, mk, cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) };
+}
+
+const store = new Map();
+const secrets = {
+  get: async (s, a) => store.get(`${s}/${a}`) ?? null,
+  set: async (s, a, v) => void store.set(`${s}/${a}`, v),
+  remove: async (s, a) => store.delete(`${s}/${a}`),
+};
+
+function call(h, method, url, body) {
+  return new Promise((resolve) => {
+    const json = (_res, code, obj) => resolve({ code, body: obj });
+    const handled = h.handle({ method, body }, {}, new URL(url, "http://x"), { json, readBody: (req, _r, cb) => cb(req.body ?? {}) });
+    if (!handled) resolve({ handled: false });
+  });
+}
+
+test("loader reads dirs and extraDir, skips bad connectors with errors", async () => {
+  const t = setup();
+  t.mk("a", "alpha", good("alpha"));
+  t.mk("a", "broken", "export default { id: 'broken' };");
+  t.mk("a", "throws", "throw new Error('boom');");
+  t.mk("a", "zdupe", good("alpha"));
+  t.mk("b", "beta", good("beta"));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], extraDir: path.join(t.tmp, "b"), secrets, platform: linux });
+  await c.loaded;
+  assert.deepEqual([...c.connectors.keys()].sort(), ["alpha", "beta"]);
+  assert.equal(c.errors.length, 3);
+  await createConnectors({ dirs: [], extraDir: path.join(t.tmp, "missing") }).loaded;
+  t.cleanup();
+});
+
+test("validate rejects bad shapes", () => {
+  assert.match(validate({}), /id/);
+  assert.match(validate({ id: "a", name: "n", icon: "i", group: "g", auth: "nope", fields: [], status() {}, signIn() {}, signOut() {}, actions: {} }), /auth/);
+});
+
+test("the shipped connectors all load", async () => {
+  const c = createConnectors({ secrets });
+  await c.loaded;
+  assert.deepEqual([...c.connectors.keys()].sort(), ["claude", "codex", "cursor", "github", "grok"]);
+  assert.deepEqual(c.errors, []);
+});
+
+test("routes: list, signin pending then done, signout, actions", async () => {
+  const t = setup();
+  t.mk("a", "alpha", good("alpha"));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets, platform: linux });
+  assert.equal((await call(c, "GET", "/api/other")).handled, false);
+
+  let r = await call(c, "GET", "/api/connectors");
+  assert.equal(r.code, 200);
+  assert.equal(r.body[0].status.signedIn, false);
+  assert.deepEqual(r.body[0].actions.map((a) => a.name), ["look", "change"]);
+
+  r = await call(c, "POST", "/api/connectors/alpha/signin", { t: "tok" });
+  assert.deepEqual([r.code, r.body], [202, { pending: true }]);
+  await c.pending("alpha");
+  r = await call(c, "GET", "/api/connectors");
+  assert.equal(r.body[0].status.signedIn, true);
+  assert.equal(r.body[0].status.pending, false);
+  assert.equal(store.get("canopy/alpha/t"), "tok");
+
+  r = await call(c, "POST", "/api/connectors/alpha/signout", {});
+  assert.deepEqual(r.body, { ok: true });
+  assert.equal((await call(c, "GET", "/api/connectors")).body[0].status.signedIn, false);
+
+  await call(c, "POST", "/api/connectors/alpha/signin", { t: "bad" });
+  await c.pending("alpha");
+  assert.equal((await call(c, "GET", "/api/connectors")).body[0].status.error, "bad token");
+
+  r = await call(c, "POST", "/api/connectors/alpha/actions/look", { x: 1 });
+  assert.deepEqual(r.body, { a: { x: 1 } });
+  assert.equal((await call(c, "POST", "/api/connectors/alpha/actions/change", {})).code, 400);
+  assert.deepEqual((await call(c, "POST", "/api/connectors/alpha/actions/change", { confirm: true })).body, { done: true });
+  assert.equal((await call(c, "POST", "/api/connectors/alpha/actions/nope", {})).code, 404);
+  assert.equal((await call(c, "POST", "/api/connectors/zzz/signin", {})).code, 404);
+  t.cleanup();
+});
+
+test("status is cached for 30 s and refresh=1 bypasses it", async () => {
+  const t = setup();
+  t.mk("a", "alpha", good("alpha", "async () => { globalThis.__connN = (globalThis.__connN ?? 0) + 1; return { installed: true, signedIn: false, detail: '' }; }"));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets });
+  globalThis.__connN = 0;
+  await call(c, "GET", "/api/connectors");
+  await call(c, "GET", "/api/connectors");
+  assert.equal(globalThis.__connN, 1);
+  await call(c, "GET", "/api/connectors?refresh=1");
+  assert.equal(globalThis.__connN, 2);
+  t.cleanup();
+});
