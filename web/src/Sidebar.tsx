@@ -620,13 +620,13 @@ export function Sidebar(p: {
                       className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
                     >
                       {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
-                      {/* One 12 px icon column, so title, step and model lines start at the same indent. */}
-                      <span className="flex items-start gap-1.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
-                      <span className="flex items-start gap-1.5 text-[12px] leading-4 text-text-2">
+                      {/* The step and model lines start where the title text starts (12 px duck + 10 px gap). */}
+                      <span className="flex items-start gap-2.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
+                      <span className="flex items-start gap-1.5 pl-[22px] text-[12px] leading-4 text-text-2">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span>
                         <span className="line-clamp-2 min-w-0 flex-1 break-words">{step ? breakable(wordCut(step, 44)) : 'Thinking'}</span>
                       </span>
-                      <span className="flex items-center gap-1.5 text-[12px] text-text-3">
+                      <span className="flex items-center gap-1.5 pl-[22px] text-[12px] text-text-3">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span>
                         {modelLabel(r.model)} · {hostLabel(r.host)}
                         <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
