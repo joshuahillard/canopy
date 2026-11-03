@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import { acceptWebSocket } from "./ws.mjs";
+import { platform } from "./platform.mjs";
 
 export const isLoopback = (addr = "") => addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
 
@@ -15,7 +16,8 @@ export function resolveCwd(cwd) {
 const defaultSpawn = async (file, args, opts) => (await import("@lydell/node-pty")).spawn(file, args, opts);
 
 export function attachTerminal(ws, { cwd, spawnPty = defaultSpawn, terminals }) {
-  const ready = Promise.resolve(spawnPty("powershell.exe", ["-NoLogo"], { name: "xterm-256color", cols: 80, rows: 24, cwd: resolveCwd(cwd), env: process.env }));
+  const sh = platform.shell();
+  const ready = Promise.resolve(spawnPty(sh.file, sh.args, { name: "xterm-256color", cols: 80, rows: 24, cwd: resolveCwd(cwd), env: process.env }));
   let pty = null;
   let closed = false;
   const kill = () => { try { pty?.kill(); } catch {} };

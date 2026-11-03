@@ -1,5 +1,6 @@
 import { claudeProjects, codexSessions } from "./homes.mjs";
 import fs from "node:fs";
+import { platform } from "./platform.mjs";
 import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
@@ -29,7 +30,7 @@ function resolveOpts(opts = {}) {
     claudeRoot: opts.claudeRoot ?? claudeProjects(),
     codexRoot: opts.codexRoot ?? codexSessions(),
     cachePath: opts.cachePath ?? process.env.AGENT_WATCH_USAGE_CACHE
-      ?? path.join(process.env.LOCALAPPDATA ?? home, "AgentWatch", "usage-cache.json"),
+      ?? platform.dataPath("usage-cache.json"),
   };
 }
 

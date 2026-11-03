@@ -3,9 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { platform } from "./platform.mjs";
 
 export const defaultSecretsDir = () =>
-  process.env.CANOPY_SECRETS_DIR ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch");
+  process.env.CANOPY_SECRETS_DIR ?? platform.dataRoot;
 
 const secret = () => randomBytes(32).toString("base64url");
 
@@ -54,7 +55,7 @@ export const isLoopback = (addr = "") => ["127.0.0.1", "::1", "::ffff:127.0.0.1"
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const auth = createAuth();
   const cmd = process.argv[2];
-  if (cmd === "link") console.log(`http://${process.env.COMPUTERNAME ?? os.hostname()}:${process.env.PORT ?? 8790}/?token=${auth.accessToken()}`);
+  if (cmd === "link") console.log(`http://${platform.machineName}:${process.env.PORT ?? 8790}/?token=${auth.accessToken()}`);
   else if (cmd === "hook-header") { auth.accessToken(); console.log(auth.headerFile); }
   else { console.error("usage: node server/auth.mjs link | hook-header"); process.exit(1); }
 }

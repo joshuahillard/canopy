@@ -30,6 +30,7 @@ export function makePlatform({ platform = process.platform, env = process.env, h
     dataRoot,
     dataPath: (...parts) => p.join(dataRoot, ...parts),
     machineName,
+    python: win ? "python" : "python3",
     curl: win ? "curl.exe" : "curl",
     // Interactive terminal shell.
     shell: () => win ? { file: "powershell.exe", args: ["-NoLogo"] } : { file: env.SHELL || (mac ? "/bin/zsh" : "/bin/bash"), args: ["-l"] },

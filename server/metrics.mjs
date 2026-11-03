@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
+import { platform } from "./platform.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { dashboardActivity, estimatedCost, tokenCount } from "../web/src/numbers.ts";
@@ -25,9 +26,8 @@ function trails(state) {
   return out;
 }
 
-const localAppData = () => process.env.LOCALAPPDATA ?? process.cwd();
-const eventsDir = () => process.env.AGENT_WATCH_DATA ?? path.join(localAppData(), "AgentWatch", "events");
-const sessionsLogDir = () => process.env.AGENT_WATCH_SESSIONS ?? path.join(localAppData(), "AgentWatch", "sessions");
+const eventsDir = () => process.env.AGENT_WATCH_DATA ?? platform.dataPath("events");
+const sessionsLogDir = () => process.env.AGENT_WATCH_SESSIONS ?? platform.dataPath("sessions");
 const midnight = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 const addDays = (ms, n) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
 

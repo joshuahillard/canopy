@@ -43,3 +43,8 @@ test("linux follows XDG_DATA_HOME and SHELL; LOCALAPPDATA is ignored off Windows
 test("CANOPY_DATA_ROOT overrides every OS", () => {
   for (const platform of ["win32", "darwin", "linux"]) assert.equal(makePlatform({ platform, env: { CANOPY_DATA_ROOT: "/tmp/c" }, home: "/h", hostname: "h", exists: none }).dataRoot, "/tmp/c");
 });
+
+test("python is python on Windows and python3 elsewhere", () => {
+  assert.equal(makePlatform({ platform: "win32", env: {}, home: "C:/u", hostname: "b", exists: () => false }).python, "python");
+  assert.equal(makePlatform({ platform: "darwin", env: {}, home: "/Users/u", hostname: "b", exists: () => false }).python, "python3");
+});

@@ -1,4 +1,4 @@
-import path from "node:path";
+import { platform } from "./platform.mjs";
 
 export const CURSOR_MODELS = ["composer-2.5", "grok-4.7-high", "grok-4.7-xhigh"];
 
@@ -14,8 +14,7 @@ export function buildCursorArgs({ model, mode = "default", cwd, resume, prompt }
 
 export function cursorCommand() {
   if (process.env.AGENT_WATCH_CURSOR) return [process.env.AGENT_WATCH_CURSOR];
-  const base = process.env.LOCALAPPDATA || "";
-  return ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(base, "cursor-agent", "agent.ps1")];
+  return platform.cursorCommand();
 }
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);

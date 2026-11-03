@@ -1,8 +1,9 @@
 // Finds the agent CLIs (Claude, Codex, Cursor, Grok) on each configured machine and the models each one offers.
 // Runs one PowerShell probe per machine: locally, or over ssh for the others. Results are cached on disk.
 import fs from "node:fs";
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 import { defaultConfig, localName } from "./setup.mjs";
+import { platform } from "./platform.mjs";
 
 // The local machine plus every other machine that has an ssh target.
 export const hostsFrom = (config) => config.machines.filter((m) => m.local || (m.ssh && process.env.CANOPY_STANDALONE !== "1")).map(({ name, local, ssh }) => ({ name, local, ssh }));
@@ -42,6 +43,47 @@ const encoded = Buffer.from(PROBE, "utf16le").toString("base64");
 export function probeArgs(host, local = localName()) {
   const ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded];
   return host.local || host.name === local ? ps : ["ssh", "-o", "ConnectTimeout=6", "-o", "BatchMode=yes", "--", host.ssh, ...ps];
+}
+
+const execText = (cmd, args, timeoutMs = 30_000) => new Promise((resolve) => {
+  execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 8 << 20, windowsHide: true }, (err, out) => resolve(err ? null : String(out)));
+});
+
+const firstLine = (t) => String(t ?? "").split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
+
+/** Probe for macOS and Linux: plain child processes, same JSON shape as the PowerShell probe. exec(cmd, args) resolves to stdout or null. */
+export async function probePosix({ exec = execText, plat = platform } = {}) {
+  const where = async (name) => { const [c, a] = plat.whichCommand(name); return firstLine(await exec(c, a)); };
+  const r = {};
+  const claude = await where("claude");
+  if (claude) r.claude = { path: claude, version: firstLine(await exec(claude, ["--version"])) };
+  const codex = await where("codex");
+  if (codex) {
+    let models = [];
+    try {
+      const j = JSON.parse(await exec(codex, ["debug", "models"]));
+      models = (j.models ?? j).filter((m) => m.visibility !== "hide").map((m) => ({ id: m.slug, label: m.display_name, blurb: m.description }));
+    } catch {}
+    r.codex = { path: codex, version: firstLine(await exec(codex, ["--version"])), models };
+  }
+  const [cursorBin, ...cursorArgs] = plat.cursorCommand();
+  const cursor = await where(cursorBin);
+  if (cursor) {
+    const models = String(await exec(cursor, [...cursorArgs, "models"]) ?? "").split(/\r?\n/).flatMap((l) => {
+      const m = /^\s*([\w.\-]+) - (.+?)\s*$/.exec(l);
+      return m ? [{ id: m[1], label: m[2].replace(/\s*\(current\)|\s*\(default\)/g, "").replace(/[^\x20-\x7E]/g, "").replace(/\s+/g, " ").trim() }] : [];
+    });
+    r.cursor = { path: cursor, version: firstLine(await exec(cursor, [...cursorArgs, "--version"])), models };
+  }
+  const grok = await where("grok");
+  if (grok) {
+    const models = String(await exec(grok, ["models"]) ?? "").split(/\r?\n/).flatMap((l) => {
+      const m = /^\s*[*-]\s+([\w.\-]+)/.exec(l);
+      return m ? [{ id: m[1], label: m[1] }] : [];
+    });
+    r.grok = { path: grok, version: firstLine(await exec(grok, ["--version"])), models };
+  }
+  return JSON.stringify(r);
 }
 
 function run([cmd, ...args], timeoutMs = 120_000) {
@@ -86,7 +128,7 @@ export function normalize(raw) {
 }
 
 /** hosts is a list or a function returning one, so config edits apply on the next refresh. */
-export function createEngines({ file, hosts = HOSTS, probe = (h) => run(probeArgs(h)) } = {}) {
+export function createEngines({ file, hosts = HOSTS, probe = (h) => (!platform.win && (h.local || h.name === localName()) ? probePosix() : run(probeArgs(h))) } = {}) {
   let data = { updated: null, hosts: {} };
   try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
   let running = null;

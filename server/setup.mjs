@@ -3,14 +3,16 @@ import { claudeHome } from "./homes.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeAtomic } from "./vault.mjs";
+import { platform } from "./platform.mjs";
+import { execFile } from "node:child_process";
 
 export const ENGINE_IDS = ["claude", "codex", "cursor", "grok"];
 
 export const configPathFor = (dataDir) => process.env.CANOPY_CONFIG ?? path.join(dataDir, "..", "canopy.json");
 
-export const localName = () => (process.env.COMPUTERNAME || os.hostname()).toUpperCase();
+export const localName = () => platform.machineName;
 
 export function defaultConfig() {
   return {
@@ -152,9 +154,22 @@ export function detect({ engines, local = localName(), claudeSettings, obsidian 
   };
 }
 
+/** Runs tools/install_hooks.py --repair against this server. Exit 0 prints JSON {ok, changed}. */
+export function hooksRepair({ port = 8790, py = platform.python, run = execFile } = {}) {
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "tools", "install_hooks.py");
+  return new Promise((resolve) => {
+    run(py, ["-I", script, "--repair", "--url", `http://localhost:${port}`], { windowsHide: true, timeout: 30_000 }, (err, out, errOut) => {
+      let body = null;
+      try { body = JSON.parse(String(out)); } catch {}
+      if (!err && body) return resolve(body);
+      resolve({ ok: false, error: body?.error ?? (String(errOut || err?.message || "hook repair failed").trim().split(String.fromCharCode(10)).pop()) });
+    });
+  });
+}
+
 /** CLI: node server/setup.mjs --history-since now|off|<date> [--url http://127.0.0.1:8790]
  *  Asks the running server first so it applies the cutoff at once; with no server it writes canopy.json. */
-export async function cli(argv, { dataDir = process.env.AGENT_WATCH_DATA ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "events"), log = console.log } = {}) {
+export async function cli(argv, { dataDir = process.env.AGENT_WATCH_DATA ?? platform.dataPath("events"), log = console.log } = {}) {
   const at = argv.indexOf("--history-since");
   if (at < 0 || !argv[at + 1]) { log("usage: node server/setup.mjs --history-since now|off|<date> [--url <server>]"); return 2; }
   const arg = argv[at + 1];

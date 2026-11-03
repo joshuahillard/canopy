@@ -23,8 +23,9 @@ import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
 import { createVault } from "./vault.mjs"; // board lane
 import { createProjects, importMonocode } from "./projects.mjs"; // projects lane
-import { configPathFor, createSetup, detect, detectHooks, localName } from "./setup.mjs"; // slice 5
+import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs"; // slice 5
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
+import { platform } from "./platform.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -399,7 +400,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (!(hook ? auth.hasHook(req) : auth.hasAccess(req))) {
         if (hook) { res.writeHead(401); return res.end(); }
         res.writeHead(401, { "content-type": "text/html; charset=utf-8" });
-        return res.end("<!doctype html><title>Canopy</title><p>Canopy needs its access link. On MAIN-PC run: <code>node server/auth.mjs link</code>");
+        return res.end("<!doctype html><title>Canopy</title><p>Canopy needs its access link. On the machine running Canopy, run: <code>node server/auth.mjs link</code>");
       }
     }
     // Another site may link to the app, but may not call the API, hooks or sockets from its pages.
@@ -451,6 +452,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return; // projects lane
 
     // slice 5: Canopy's own config; /api/config/ belongs to the Claude config routes
+    if (pathname === "/api/setup/hooks/repair" && req.method === "POST") {
+      if (crossSite(req)) { res.writeHead(403); return res.end(); }
+      const r = await hooksRepair({ port: Number(req.headers.host?.split(":")[1]) || 8790 });
+      return json(res, r.ok ? 200 : 500, r);
+    }
     if (pathname === "/api/setup" && req.method === "PUT") {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       return readBody(req, res, (b) => { try {
@@ -674,8 +680,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
 export function main() {
   const port = Number(process.env.PORT ?? 8790);
-  const dataDir = process.env.AGENT_WATCH_DATA ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "events");
-  const sessionsDir = process.env.AGENT_WATCH_SESSIONS ?? path.join(process.env.LOCALAPPDATA ?? process.cwd(), "AgentWatch", "sessions");
+  const dataDir = process.env.AGENT_WATCH_DATA ?? platform.dataPath("events");
+  const sessionsDir = process.env.AGENT_WATCH_SESSIONS ?? platform.dataPath("sessions");
   const titler = createTitler({ file: path.join(dataDir, "..", "titles.json") });
   const setup = createSetup({ file: configPathFor(dataDir) }); // slice 5
   const engines = createEngines({ file: path.join(dataDir, "..", "engines.json"), hosts: () => hostsFrom(setup.get()) });

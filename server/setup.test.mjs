@@ -189,3 +189,14 @@ test("detect reports probing while the engine probe runs", () => {
   const engines = { get: () => ({ hosts: {} }), busy: () => true };
   assert.equal(detect({ engines, local: "BOX", claudeSettings: "none", obsidian: "none" }).probing, true);
 });
+
+test("hooksRepair runs install_hooks.py --repair and returns its JSON", async () => {
+  const { hooksRepair } = await import("./setup.mjs");
+  let seen;
+  const run = (py, args, opts, cb) => { seen = [py, args]; cb(null, '{"ok":true,"changed":["x"]}', ""); };
+  assert.deepEqual(await hooksRepair({ port: 9000, py: "python3", run }), { ok: true, changed: ["x"] });
+  assert.equal(seen[0], "python3");
+  assert.deepEqual(seen[1].slice(0, 1).concat(seen[1].slice(-3)), ["-I", "--repair", "--url", "http://localhost:9000"]);
+  const bad = (py, args, opts, cb) => cb(new Error("boom"), "", "no python");
+  assert.deepEqual(await hooksRepair({ run: bad }), { ok: false, error: "no python" });
+});

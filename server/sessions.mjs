@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { platform, killTree } from "./platform.mjs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -18,14 +19,6 @@ function defaultTitle(prompt) {
   const stripped = prompt.replace(/^(\s*<[^>]*>)+/, "");
   const line = stripped.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "Untitled";
   return line.slice(0, 60);
-}
-
-function killTree(child) {
-  if (!child?.pid) return;
-  if (process.platform === "win32") {
-    const k = spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-    k.on("error", () => child.kill());
-  } else child.kill();
 }
 
 export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true } = {}) {
@@ -141,7 +134,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     let child;
     try {
       child = spawn(cmd[0], [...cmd.slice(1), ...buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume })], {
-        cwd: s.meta.cwd, env: childEnv, stdio: "pipe", windowsHide: true,
+        cwd: s.meta.cwd, env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win,
       });
     } catch (err) {
       s.queue = [];
@@ -237,7 +230,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const t0 = Date.now();
     let child;
     try {
-      child = spawn(base[0], [...base.slice(1), ...args], { cwd, env: childEnv, stdio: "pipe", windowsHide: true });
+      child = spawn(base[0], [...base.slice(1), ...args], { cwd, env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win });
     } catch (err) {
       s.queue = [];
       emit(s, { type: "error", message: String(err.message || err) });
