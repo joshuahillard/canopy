@@ -5,7 +5,6 @@ import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftO
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
-import { WorkingDuck } from './mascot/Duck';
 import { trayStep } from './workingTray';
 import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
@@ -14,7 +13,7 @@ import { fmtElapsed, sessionTitle } from './sessions';
 import { archiveSession, deleteSession, liveKey, renameSession, unarchiveSession } from './api';
 import type { LiveSessionInfo } from './api';
 import { useListSettled, useLiveSessions, useTitles } from './useSession';
-import { dashboardActivity, isWorking } from './numbers';
+import { dashboardActivity, holdWorking, isWorking } from './numbers';
 import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
@@ -457,7 +456,9 @@ export function Sidebar(p: {
   // Chats with any working agent, parent or subagent, in the last 30 minutes: the same rule Home uses for "N agents in M chats".
   const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
   // A chat stays in the working tray until its turn ends (its own status), not only while recent activity counts it.
-  const working = rows.filter((r) => workingKeys.has(r.key) || r.status === 'working');
+  const traySeen = useRef(new Map<string, number>()).current;
+  const heldKeys = holdWorking(rows, new Set(rows.filter((r) => workingKeys.has(r.key) || r.status === 'working').map((r) => r.key)), traySeen, p.now);
+  const working = rows.filter((r) => heldKeys.has(r.key));
   const sessionsByKey = useMemo(() => new Map(Object.values(p.state.sessions).map((s) => [s.key, s])), [p.state]);
   const waiting = rows.filter((r) => r.status === 'waiting');
   // One project per machine, kept in projects.json on the server. Without that API, each machine still gets a plain entry.
@@ -618,13 +619,15 @@ export function Sidebar(p: {
                       className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
                     >
                       {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
-                      <span className="flex items-start gap-1.5"><WorkingDuck cwd={r.cwd} host={r.host} /><span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
+                      {/* One 12 px icon column, so title, step and model lines start at the same indent. */}
+                      <span className="flex items-start gap-1.5"><span data-row-mark="working" className="aw-logo-working flex h-4 w-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span><span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
                       <span className="flex items-start gap-1.5 text-[12px] leading-4 text-text-2">
+                        <span className="flex h-4 w-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span>
                         <span className="line-clamp-2 min-w-0 flex-1 break-words">{step ? breakable(wordCut(step, 44)) : 'Thinking'}</span>
                       </span>
                       <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-                        <span className="flex size-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span>
-                        {hostLabel(r.host)}
+                        <span className="w-3 shrink-0" aria-hidden />
+                        {modelLabel(r.model)} · {hostLabel(r.host)}
                         <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
                       </span>
                     </button>
@@ -635,7 +638,7 @@ export function Sidebar(p: {
 
   const tile = (r: Row) => {
     const active = r.key === p.activeKey && !p.home;
-    const isWorkingRow = workingKeys.has(r.key);
+    const isWorkingRow = heldKeys.has(r.key);
     const unread = !active && isUnread(seen, r.key, r.last, r.status);
     const showHost = filter === 'all';
     const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
@@ -682,7 +685,7 @@ export function Sidebar(p: {
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[var(--shadow-1)]' : ''}`}
           >
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-              {isWorkingRow ? <span data-row-mark="working" className="flex size-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span> : <ModelLogo model={r.model} />}
+              {isWorkingRow ? <span data-row-mark="working" className="aw-logo-working flex size-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span> : <ModelLogo model={r.model} />}
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
                 {isWorkingRow ? null : r.status === 'waiting' ? (

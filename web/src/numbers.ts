@@ -17,7 +17,8 @@ type Worker = {
 
 export function isWorking(worker: Worker, now = Date.now()): boolean {
   const age = now - lastActivity(worker);
-  return worker.status === 'working' && age >= 0 && age <= WORKING_WINDOW_MS;
+  // The UI clock ticks once a second, so a step that lands between ticks reads as slightly in the future.
+  return worker.status === 'working' && age >= -5_000 && age <= WORKING_WINDOW_MS;
 }
 
 export function lastActivity(worker: Omit<Worker, 'status'>): number {
@@ -106,4 +107,13 @@ export function chatTotals(session: Session | null, results: TranscriptResult[])
     cost: costs.length && costs.every(cost => cost !== null) ? costs.reduce<number>((sum, cost) => sum + cost!, 0) : null,
     estimated: results.some(result => result.costUsd === undefined),
   };
+}
+
+/** A turn's Stop often comes seconds before the chat carries on (a stop hook, a worker's result, a message sent mid-turn),
+ *  so a chat stays in Working this long after it last counted as working. Waiting and ended chats leave at once. */
+export const TRAY_HOLD_MS = 45_000;
+export function holdWorking(rows: { key: string; status: string }[], workingNow: Set<string>, seen: Map<string, number>, now: number): Set<string> {
+  for (const k of workingNow) seen.set(k, now);
+  return new Set(rows.filter((r) => workingNow.has(r.key)
+    || (r.status !== 'waiting' && r.status !== 'ended' && now - (seen.get(r.key) ?? -Infinity) < TRAY_HOLD_MS)).map((r) => r.key));
 }

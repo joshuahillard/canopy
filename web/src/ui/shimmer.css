@@ -42,4 +42,8 @@ html[data-theme="light"] .shimmer-text { --shimmer-band: color-mix(in srgb, var(
 @keyframes cm-sway-l { from { transform: rotate(8deg); } to { transform: rotate(-4deg); } }
 @keyframes cm-sway-r { from { transform: rotate(4deg); } to { transform: rotate(-8deg); } }
 @keyframes cm-nod { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
+/* A working chat row turns its model logo slowly, so the row says which model is working. */
+.aw-logo-working > * { animation: aw-logo-turn 2.8s linear infinite; }
+@keyframes aw-logo-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .aw-logo-working > * { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .cm-bloom .cm-stem, .cm-bloom .cm-leaf, .cm-bloom .cm-bud { animation: none; } }
