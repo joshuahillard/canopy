@@ -29,7 +29,7 @@ let counter = 0;
 
 function make(id: string, cwd: string, model: string | null, mode: PermissionMode | null, title: string | null, status: ServerStatus): Sess {
   const s: Sess = {
-    info: { id, cwd, host: 'MAIN-PC', model, mode, title, renamed: false, status: 'idle', archived: false, created: now(), updated: now(), claudeSessionId: `claude-${id}` },
+    info: { id, cwd, host: 'DESKTOP-1', model, mode, title, renamed: false, status: 'idle', archived: false, created: now(), updated: now(), claudeSessionId: `claude-${id}` },
     status, busy: false,
     events: [], sockets: new Set(), timers: [], turns: 0, pending: null, seq: 0, evSeq: 0,
   };
@@ -60,7 +60,7 @@ function get(id: string): Sess {
 }
 
 function seed() {
-  const s = make('demo', 'C:/Users/joshb/Documents/Personal/agent-watch', 'claude-opus-5-5', 'default', 'Demo live session', 'idle');
+  const s = make('demo', 'C:/Users/sam/code/canopy', 'claude-opus-5-5', 'default', 'Demo live session', 'idle');
   const t = (n: number) => new Date(Date.now() - (10 - n) * 60000).toISOString();
   const evs: Record<string, unknown>[] = [
     { type: 'init', ts: t(0), claudeSessionId: 'claude-demo', model: 'claude-opus-5-5' },
