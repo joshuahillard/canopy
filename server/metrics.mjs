@@ -28,7 +28,6 @@ const sessionsLogDir = () => envVar("SESSIONS") ?? platform.dataPath("sessions")
 const midnight = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 const addDays = (ms, n) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
 
-// Parsed jsonl files, cached by size and mtime.
 const fileCache = new Map();
 function readJsonl(file) {
   try {
