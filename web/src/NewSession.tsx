@@ -28,7 +28,7 @@ export function SessionPickers({ model, mode, disabled, lockEngine, onModel, onM
   const pm = PERMISSION_MODES.find((x) => x.id === mode);
   return <div className="flex flex-wrap items-center gap-2">
     <ModelPicker value={model} disabled={disabled} lockEngine={lockEngine} onSelect={onModel} />
-    <Menu label="Permissions" title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
+    <Menu label={`${pm?.label ?? 'Default permissions'}, permissions`} title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
       trigger={<><Shield size={13} className="text-text-3" aria-hidden /><span>{pm?.label ?? 'Default permissions'}</span></>} />
   </div>;
 }
@@ -110,12 +110,12 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
     finally { starting.current = false; setBusy(false); }
   };
 
-  return <section aria-label="New chat" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } }}
+  return <section aria-labelledby="new-chat-heading" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } }}
     className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-surface px-4 sm:px-8">
     <LeafBreeze />
     <div className="mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">
       <CanopyMark size={44} sprout className="mb-3 ml-1" />
-      <h1 className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel(host)}?</h1>
+      <h1 id="new-chat-heading" className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel(host)}?</h1>
       <form onSubmit={e => { e.preventDefault(); void start(); }} className="cg-glass cg-composer relative rounded-[12px] px-3 pb-2.5 pt-2 transition-[border-color]">
         {slash.menu}{mentions.menu}
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">

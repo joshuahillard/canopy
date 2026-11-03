@@ -181,3 +181,10 @@ test('resize splitters sit inside a labelled region', () => {
   const src = readFileSync(join(SRC, 'main.tsx'), 'utf8');
   assert.match(src, /role="region" aria-label="Resize handles"[^>]*>\s*\{geom\.showNavSplitter/);
 });
+
+test('label-in-name: New chat section is named by its visible heading; permissions label starts with visible text', () => {
+  const src = readFileSync(join(SRC, 'NewSession.tsx'), 'utf8');
+  assert.match(src, /<section aria-labelledby="new-chat-heading"/);
+  assert.match(src, /<h1 id="new-chat-heading"/);
+  assert.match(src, /<Menu label=\{`\$\{pm\?\.label \?\? 'Default permissions'\}, permissions`\}/);
+});
