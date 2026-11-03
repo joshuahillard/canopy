@@ -164,7 +164,7 @@ test('drawer description keeps card tokens and a backdrop click saves the draft'
   await dialog.getByLabel('Card description').fill('See [[Team Notes]] first');
   await page.mouse.click(5, 450);
   await expect(dialog).toHaveCount(0);
-  await expect.poll(fileText).toMatch(/- \[ \] Tagged card #docs @\{2030-01-15\}\r\n    See \[\[Team Notes\]\] first/);
+  await expect.poll(fileText).toMatch(/- \[ \] Tagged card #docs @\{2030-01-15\}\r\n(    updated:: \d{4}-\d{2}-\d{2}\r\n)?    See \[\[Team Notes\]\] first/);
 });
 
 test('archive done cards writes the Obsidian archive section and restore brings a card back', async ({ page }) => {
@@ -639,7 +639,7 @@ test('deleting the card below some prose can be undone, and after the delete a n
     await page.getByRole('region', { name: /^Next/ }).getByRole('button', { name: 'Add card' }).first().click();
     await page.getByLabel('New card text').fill('Three');
     await page.keyboard.press('Enter');
-    await expect.poll(read).toContain('- [ ] One\n- [ ] Three\n\nKeep me\n');
+    await expect.poll(read).toMatch(/- \[ \] One\n- \[ \] Three\n(    updated:: \d{4}-\d{2}-\d{2}\n)?\nKeep me\n/);
   } finally {
     fs.rmSync(path.join(dir, 'vault', notes));
   }
