@@ -411,6 +411,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     // Another site may link to the app, but may not call the API, hooks or sockets from its pages.
     if (fromBrowserElsewhere(req) && (req.headers["sec-fetch-mode"] !== "navigate" || /^\/(api|hooks|ws)\//.test(pathname))) { res.writeHead(403); return res.end(); }
+    if (req.method !== "GET" && req.method !== "HEAD" && crossSite(req)) { res.writeHead(403); return res.end(); }
 
     if (req.method === "POST" && pathname.startsWith("/hooks/")) {
       // Hooks come from curl on a configured machine; a browser always adds Origin or Sec-Fetch-Site.
