@@ -22,6 +22,7 @@ export interface LiveSessionInfo {
   created: string;         // ISO
   updated: string;         // ISO
   claudeSessionId: string | null; // Claude's own session_id, matches hook Session.session_id
+  account?: string | null; // connector account id; null is the default account
 }
 
 /** Normalized stream events from WebSocket /ws/sessions/:id (snake or camel fields from the server are normalized by normalizeEvent). */
@@ -40,7 +41,7 @@ export type SessionEvent =
   | { type: 'status'; ts: string; status: LiveStatus; busy: boolean }
   | { type: 'title'; ts: string; title: string };
 
-export interface CreateSessionBody { cwd: string; model?: string; mode?: PermissionMode; prompt: string; title?: string }
+export interface CreateSessionBody { cwd: string; model?: string; mode?: PermissionMode; prompt: string; title?: string; account?: string }
 
 /** True when the page runs with ?mock=1; every call below then goes to mock/sessionMock.ts. */
 export const MOCK_SESSIONS: boolean = new URLSearchParams(location.search).get('mock') === '1';
@@ -252,6 +253,7 @@ function toInfo(j: Rec): LiveSessionInfo {
     created,
     updated: str(j.last) ?? str(j.updated) ?? str(j.updated_at) ?? str(j.last_seen) ?? created,
     claudeSessionId: str(j.claude_session_id) ?? str(j.claudeSessionId) ?? str(j.sessionId) ?? null,
+    account: str(j.account) ?? null,
   };
 }
 
@@ -264,6 +266,11 @@ export async function listDirs(path: string): Promise<DirListing> {
 export async function createSession(body: CreateSessionBody): Promise<{ id: string }> {
   if (MOCK_SESSIONS) return mock.mockCreate(body);
   const j = await http('POST', 'api/sessions', body);
+  return { id: String(j.id) };
+}
+/** Stops this chat and starts a new one on another model or account, seeded with the conversation. Returns the new chat's id. */
+export async function transferSession(id: string, body: { model: string; account?: string }): Promise<{ id: string }> {
+  const j = await http('POST', `${sid(id)}/transfer`, body);
   return { id: String(j.id) };
 }
 export async function sendMessage(id: string, text: string): Promise<void> {

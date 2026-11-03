@@ -10,6 +10,8 @@ import {
 import { buildCodexArgs, codexCommand, createCodexParser } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
 import { sshCommand, SSH_OPTS } from "./handoff.mjs";
+import { accounts as sharedAccounts } from "./accounts.mjs";
+import { handoffBrief } from "./modelHandoff.mjs";
 
 const LIVE = new Set(["starting", "running", "waiting", "idle"]);
 
@@ -23,7 +25,7 @@ function defaultTitle(prompt) {
   return line.slice(0, 60);
 }
 
-export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn } = {}) {
+export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts() } = {}) {
   const cmd = command?.length ? command : [envVar("CLAUDE") || "claude"];
   const sessions = new Map();
   let ctl = 0;
@@ -139,8 +141,16 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     }
   }
 
+  // The account's env, or null after reporting the error when the account is gone.
+  function accountEnv(s) {
+    try { return accounts.env(s.meta.account); }
+    catch (err) { s.queue = []; emit(s, { type: "error", message: err.message }); setStatus(s, "error", false); return null; }
+  }
+
   function spawnChild(s, resume) {
-    const childEnv = { ...process.env, ...env };
+    const acctEnv = accountEnv(s);
+    if (!acctEnv) return;
+    const childEnv = { ...process.env, ...env, ...acctEnv };
     delete childEnv.CLAUDECODE;
     s.stopping = false;
     s.restarting = false;
@@ -245,7 +255,9 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const base = engineCommands[engine] ?? (engine === "codex" ? codexCommand() : cursorCommand());
     const args = engine === "codex" ? buildCodexArgs({ model, mode, cwd, resume }) : buildCursorArgs({ model, mode, cwd, resume, prompt: text });
     const parse = engine === "codex" ? createCodexParser({ model }) : createCursorParser({ model });
-    const childEnv = { ...process.env, ...env };
+    const acctEnv = accountEnv(s);
+    if (!acctEnv) return;
+    const childEnv = { ...process.env, ...env, ...acctEnv };
     delete childEnv.CLAUDECODE;
     if (engine === "cursor") { delete childEnv.MSYSTEM; delete childEnv.SHELL; }
     s.stopping = false;
@@ -390,8 +402,10 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   });
 
   const api = {
-    create({ cwd, model, mode = "default", prompt, title, host } = {}) {
+    create({ cwd, model, mode = "default", prompt, title, host, account } = {}) {
       const remote = host !== undefined && host !== localHost();
+      if (account != null && (typeof account !== "string" || accounts.connectorOf(account) !== engineOf(model))) throw fail(400, "account belongs to another engine");
+      if (remote && account != null && account !== engineOf(model)) throw fail(409, "Other accounts only run on this machine yet.");
       if (host !== undefined && !machines().some((m) => m.name === host)) throw fail(400, "host must be a configured machine");
       if (remote && engineOf(model) !== "claude") throw fail(409, "Only Claude chats can run on another machine yet.");
       if (typeof cwd !== "string" || !cwd || (remote ? /["\r\n`$%^&|<>]/.test(cwd) : !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory())) throw fail(400, "cwd must be an existing directory");
@@ -400,7 +414,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       if (!SESSION_MODES.includes(mode)) throw fail(400, "invalid mode");
       const now = new Date().toISOString();
       const s = newState({
-        id: randomUUID(), host: host ?? localHost(), cwd, model: model || null, mode,
+        id: randomUUID(), host: host ?? localHost(), cwd, model: model || null, mode, account: account ?? null,
         title: (typeof title === "string" && title.trim()) || defaultTitle(prompt),
         claudeSessionId: null, status: "starting", created: now, last: now, archived: false, note: null,
       });
@@ -411,6 +425,26 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       spawnChild(s);
       if (alive(s)) sendTurn(s, prompt);
       return view(s);
+    },
+
+    /** Moves a chat to another model or account: stops it and starts a new chat seeded with the conversation so far. */
+    transfer(id, { model, account } = {}) {
+      const s = need(id);
+      if (hostOf(s) !== localHost()) throw fail(409, "Only chats on this machine can move to another model yet.");
+      if (s.meta.handoffTo) throw fail(409, "This chat was already handed off.");
+      const from = s.meta.model || "Claude";
+      const next = this.create({
+        cwd: s.meta.cwd, model, account, mode: s.meta.mode, title: s.meta.title,
+        prompt: handoffBrief(s.meta, loadLog(s), from),
+      });
+      this.stop(id);
+      const t = sessions.get(next.id);
+      t.meta.handoffFrom = id;
+      save(t);
+      s.meta.handoffTo = next.id;
+      s.meta.note = `Handed off to ${model || "Claude"}.`;
+      save(s);
+      return this.get(next.id, 0).session;
     },
 
     send(id, text) {

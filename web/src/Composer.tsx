@@ -7,7 +7,8 @@ import { SessionPickers } from './NewSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
 import { ComposerDuck, useDuckColor } from './mascot/Duck';
-import { updateSession, type LiveSessionInfo, type PermissionMode } from './api';
+import { liveKey, transferSession, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
+import { engineOf } from './models';
 import type { PendingPermission, SessionHandle } from './useSession';
 
 export const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -35,12 +36,11 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   liveId: string | null; info: LiveSessionInfo | null; handle: SessionHandle; active: boolean; refresh: () => void;
   text: string; setText: (text: string) => void; textarea: RefObject<HTMLTextAreaElement | null>;
 }) {
-  const [model, setModel] = useState(info?.model ?? '');
+  const model = info?.model ?? '';
   const [mode, setMode] = useState<PermissionMode | ''>(info?.mode ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
-  useEffect(() => { setModel(info?.model ?? ''); }, [info?.model]);
   useEffect(() => { setMode(info?.mode ?? ''); }, [info?.mode]);
   useLayoutEffect(() => {
     const el = textarea.current;
@@ -72,14 +72,23 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
     window.addEventListener(COMMAND_EVENT, onCommand);
     return () => window.removeEventListener(COMMAND_EVENT, onCommand);
   }, [active]);
-  const choose = async (patch: { model?: string; mode?: PermissionMode }) => {
+  // Switching the model or the account always hands the chat off: this chat stops and a new one picks up the conversation.
+  const handOff = async (next: { model: string; account?: string }) => {
+    if (!liveId || saving) return;
+    setSaving(true); setError('');
+    try {
+      const { id } = await transferSession(liveId, { model: next.model || 'claude-opus-5-5', ...(next.account ? { account: next.account } : {}) });
+      window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: liveKey(id) }));
+    } catch (e) { setError(`Could not hand off: ${errorText(e)}`); }
+    finally { setSaving(false); }
+  };
+  const choose = async (patch: { mode: PermissionMode }) => {
     if (!liveId || saving) return;
     setSaving(true); setError(''); setSaved(false);
     try {
       await updateSession(liveId, patch);
       refresh();
-      if (patch.model) setModel(patch.model);
-      if (patch.mode) setMode(patch.mode);
+      setMode(patch.mode);
       setSaved(true);
     } catch (e) { setError(`Could not save choice: ${errorText(e)}`); }
     finally { setSaving(false); }
@@ -111,7 +120,8 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
             } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <SessionPickers lockEngine model={model} mode={mode} disabled={saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />
+          <SessionPickers model={model} mode={mode} account={info?.account} disabled={saving || !info} onModel={(value) => { if (value !== model) void handOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })}
+            onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) void handOff({ model, account }); }} />
           <div className="ml-auto flex items-center gap-2">
             {slash.saveButton}
             {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>Stop</Button>}

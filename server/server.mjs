@@ -392,7 +392,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   }
 
   function sessionRoute(req, res, pathname) {
-    const m = /^\/api\/sessions(?:\/([^/]+)(?:\/(send|permission|stop|archive|unarchive))?)?$/.exec(pathname);
+    const m = /^\/api\/sessions(?:\/([^/]+)(?:\/(send|permission|stop|archive|unarchive|transfer))?)?$/.exec(pathname);
     if (!m) return false;
     let id = m[1];
     if (id !== undefined) { try { id = decodeURIComponent(id); } catch { json(res, 400, { error: "bad id" }); return true; } }
@@ -417,6 +417,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       else return false;
     } else if (method !== "POST") return false;
     else if (action === "send") readBody(req, res, (b) => run(202, () => sessions.send(id, b.text)));
+    else if (action === "transfer") readBody(req, res, (b) => run(201, () => sessions.transfer(id, b)));
     else if (action === "permission") readBody(req, res, (b) => run(200, () => { sessions.permission(id, b.requestId, !!b.allow, b.message); return { ok: true }; }));
     else run(200, () => (action === "stop" ? sessions.stop(id) : action === "unarchive" ? sessions.unarchive(id) : sessions.archive(id)));
     return true;

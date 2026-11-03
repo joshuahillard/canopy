@@ -10,7 +10,7 @@ const POLL_MS = 2000;
 const CAP_MS = 10 * 60 * 1000;
 
 /** Starts a connector's browser sign-in and polls until it finishes. One run per click. */
-export function useSignIn(id: string, onDone?: () => void) {
+export function useSignIn(id: string, onDone?: () => void, account?: string) {
   const [phase, setPhase] = useState<SignInPhase>('idle');
   const [error, setError] = useState('');
   const [prompt, setPrompt] = useState<Prompt>(null);
@@ -31,7 +31,7 @@ export function useSignIn(id: string, onDone?: () => void) {
       setPhase(p); setError(err);
       if (p === 'done') done.current?.();
     };
-    try { await signInConnector(id); }
+    try { await signInConnector(id, account ? { account } : {}); }
     catch (e) {
       const m = e instanceof Error ? e.message : '';
       if (!/\b409\b|already/i.test(m)) return finish('error', m || 'Could not start sign-in.');
@@ -40,7 +40,8 @@ export function useSignIn(id: string, onDone?: () => void) {
     const poll = async () => {
       if (!live.current) { running.current = false; return; }
       try {
-        const s = (await getConnectors(true)).find((c) => c.id === id)?.status;
+        const c = (await getConnectors(true)).find((x) => x.id === id);
+        const s = account ? c?.accounts.find((a) => a.id === account)?.status : c?.status;
         if (s && !s.pending) return finish(s.signedIn ? 'done' : 'error', s.signedIn ? '' : s.error || 'Sign-in did not finish. Try again.');
         if (live.current) setPrompt(s?.prompt ?? null);
       } catch { /* keep polling until the cap */ }
@@ -48,7 +49,7 @@ export function useSignIn(id: string, onDone?: () => void) {
       timer.current = setTimeout(() => void poll(), POLL_MS);
     };
     timer.current = setTimeout(() => void poll(), POLL_MS);
-  }, [id]);
+  }, [id, account]);
 
   return { phase, error, prompt, start };
 }

@@ -6,7 +6,7 @@ export default cliConnector({
   parse(r) {
     try {
       const j = JSON.parse(r.stdout);
-      return { signedIn: !!j.loggedIn, detail: j.loggedIn ? `Signed in with ${j.authMethod ?? "account"}` : "Not signed in" };
+      return { signedIn: !!j.loggedIn, detail: !j.loggedIn ? "Not signed in" : j.email ? `Signed in as ${j.email}` : `Signed in with ${j.authMethod ?? "account"}` };
     } catch { return { signedIn: false, detail: "Sign-in state unknown" }; }
   },
 });

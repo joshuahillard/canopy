@@ -81,3 +81,9 @@
 .ab-chip:focus-visible, .ab-result:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 .ab-result { display: flex; justify-content: space-between; gap: 8px; text-align: left; font-size: 12px; padding: 6px 8px; border-radius: var(--radius-s); }
 .ab-result:hover { background: var(--hover); }
+.cn-acct { padding-left: 56px; padding-top: 10px; padding-bottom: 10px; }
+.pv-row + .cn-acct { border-top-style: dashed; }
+.cn-acct-name { font-size: 13px; color: var(--text); background: none; border: 0; padding: 0; border-radius: var(--radius-s); text-align: left; cursor: text; }
+.cn-acct-name:hover { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }
+.cn-acct-name:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.cn-acct-input { height: 26px; font-size: 13px; width: 220px; }

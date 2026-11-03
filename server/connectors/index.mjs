@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { platform as realPlatform } from "../platform.mjs";
 import { defaultCtx, runCommand, cliAuth } from "./cli.mjs";
 import { keychain } from "./keychain.mjs";
+import { accounts as sharedAccounts } from "../accounts.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STATUS_TTL = 30_000;
@@ -24,7 +25,7 @@ export function validate(c) {
   return null;
 }
 
-export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatform, run = runCommand, auth = cliAuth, secrets = keychain, exists = fs.existsSync, openUrl } = {}) {
+export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatform, run = runCommand, auth = cliAuth, secrets = keychain, exists = fs.existsSync, openUrl, accounts = sharedAccounts() } = {}) {
   const all = extraDir ? [...dirs, extraDir] : dirs;
   const connectors = new Map();
   const errors = [];
@@ -32,9 +33,12 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
   const pending = new Map();
   const failed = new Map();
 
-  const ctxFor = (id) => defaultCtx({
-    platform, run, auth, exists, ...(openUrl && { openUrl }),
-    progress: (prompt) => { const e = pending.get(id); if (e) e.prompt = prompt; },
+  // Pending, failed and cached state are keyed by account id; a default account's id is the connector id.
+  const ctxFor = (id, acct = id) => defaultCtx({
+    platform, exists, ...(openUrl && { openUrl }),
+    run: (f, a, o = {}) => run(f, a, { ...o, env: accounts.env(acct) }),
+    auth: (f, a, ms, o = {}) => auth(f, a, ms, { ...o, env: accounts.env(acct) }),
+    progress: (prompt) => { const e = pending.get(acct); if (e) e.prompt = prompt; },
     secrets: {
       get: (key) => secrets.get("canopy", `${id}/${key}`),
       set: (key, value) => secrets.set("canopy", `${id}/${key}`, value),
@@ -60,30 +64,35 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     }
   })();
 
-  async function rawStatus(c) {
+  async function rawStatus(c, acct) {
     try {
-      const s = await c.status(ctxFor(c.id));
+      const s = await c.status(ctxFor(c.id, acct));
       return { installed: !!s.installed, signedIn: !!s.signedIn, detail: String(s.detail ?? ""), ...(s.failed ? { failed: true } : {}) };
     } catch (err) { return { installed: false, signedIn: false, detail: String(err.message).slice(0, 240), failed: true }; }
   }
 
   // CLI status checks take seconds on Windows. Concurrent callers share one check, and an
   // expired entry is served at once while a fresh check runs behind it.
-  function statusOf(c, refresh) {
-    const hit = cache.get(c.id);
+  function statusOf(c, refresh, acct = c.id) {
+    const hit = cache.get(acct);
     if (hit?.running) return hit.running;
     if (!refresh && hit && Date.now() - hit.at < STATUS_TTL) return Promise.resolve(hit.value);
     // A failed check (timeout, crash) is shown but not trusted: the next request checks again.
-    const running = rawStatus(c).then(({ failed, ...value }) => { cache.set(c.id, { at: failed ? 0 : Date.now(), value }); return value; });
-    cache.set(c.id, { ...hit, running });
+    const running = rawStatus(c, acct).then(({ failed, ...value }) => { cache.set(acct, { at: failed ? 0 : Date.now(), value }); return value; });
+    cache.set(acct, { ...hit, running });
     return !refresh && hit && "value" in hit ? Promise.resolve(hit.value) : running;
   }
 
+  const statusView = async (c, refresh, acct) => {
+    const s = await statusOf(c, refresh, acct);
+    return { ...s, pending: pending.has(acct), prompt: pending.get(acct)?.prompt ?? null, error: failed.get(acct) ?? null };
+  };
+
   async function view(c, refresh) {
-    const s = await statusOf(c, refresh);
+    const accts = await Promise.all(accounts.list(c.id).map(async (a) => ({ ...a, status: await statusView(c, refresh, a.id) })));
     return {
       id: c.id, name: c.name, icon: c.icon, group: c.group, auth: c.auth, fields: c.fields,
-      status: { ...s, pending: pending.has(c.id), prompt: pending.get(c.id)?.prompt ?? null, error: failed.get(c.id) ?? null },
+      status: accts[0].status, accounts: accts, multiAccount: accounts.multi(c.id),
       actions: Object.entries(c.actions).map(([name, a]) => ({ name, kind: a.kind, label: a.label })),
     };
   }
@@ -91,25 +100,38 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
   const list = async (refresh = false) => { await loaded; return Promise.all([...connectors.values()].map((c) => view(c, refresh))); };
 
   // Runs in the background; a CLI login can take minutes.
-  function startBackground(c, op, fn) {
-    if (pending.has(c.id)) return false;
-    failed.delete(c.id);
-    const p = Promise.resolve().then(fn).catch((err) => { failed.set(c.id, String(err.message).slice(0, 240)); })
-      .finally(() => { pending.delete(c.id); cache.delete(c.id); });
-    pending.set(c.id, { op, p });
+  function startBackground(acct, op, fn) {
+    if (pending.has(acct)) return false;
+    failed.delete(acct);
+    const p = Promise.resolve().then(fn).catch((err) => { failed.set(acct, String(err.message).slice(0, 240)); })
+      .finally(() => { pending.delete(acct); cache.delete(acct); });
+    pending.set(acct, { op, p });
     return true;
   }
 
-  const signIn = (id, input = {}) => {
-    const c = connectors.get(id);
-    return startBackground(c, "signin", () => c.signIn(ctxFor(id), input));
+  const accountOf = (id, acct) => {
+    if (acct === undefined || acct === null || acct === id) return id;
+    if (accounts.connectorOf(acct) !== id) throw Object.assign(new Error("unknown account"), { status: 404 });
+    return acct;
   };
 
-  async function signOut(id) {
-    const c = connectors.get(id);
-    failed.delete(id);
-    await c.signOut(ctxFor(id));
-    cache.delete(id);
+  const signIn = (id, { account, ...input } = {}) => {
+    const c = connectors.get(id), acct = accountOf(id, account);
+    return startBackground(acct, "signin", () => c.signIn(ctxFor(id, acct), input));
+  };
+
+  async function signOut(id, account) {
+    const c = connectors.get(id), acct = accountOf(id, account);
+    failed.delete(acct);
+    await c.signOut(ctxFor(id, acct));
+    cache.delete(acct);
+    return { ok: true };
+  }
+
+  async function removeAccount(id, account) {
+    const acct = accountOf(id, account);
+    await signOut(id, acct).catch(() => {});
+    accounts.remove(acct);
     return { ok: true };
   }
 
@@ -124,7 +146,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
 
   function handle(req, res, url, { json, readBody }) {
     const u = typeof url === "string" ? new URL(url, "http://x") : url;
-    const m = /^\/api\/connectors(?:\/([^/]+)(?:\/(signin|signout|actions\/([^/]+)))?)?$/.exec(u.pathname);
+    const m = /^\/api\/connectors(?:\/([^/]+)(?:\/(signin|signout|accounts(?:\/([^/]+))?|actions\/([^/]+)))?)?$/.exec(u.pathname);
     if (!m) return false;
     const fail = (err) => json(res, err.status ?? 500, { error: err.message });
     const run1 = (fn) => Promise.resolve().then(fn).catch(fail);
@@ -134,18 +156,24 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
       run1(async () => json(res, 200, await list(u.searchParams.get("refresh") === "1")));
       return true;
     }
-    if (req.method !== "POST" || !m[2]) { json(res, 405, { error: "method not allowed" }); return true; }
-    let id, name;
-    try { id = decodeURIComponent(m[1]); name = m[3] && decodeURIComponent(m[3]); } catch { json(res, 400, { error: "bad id" }); return true; }
+    const verb = m[2]?.startsWith("accounts") ? "accounts" : m[2];
+    // PATCH renames and DELETE removes one account; everything else is POST.
+    const allowed = verb === "accounts" && m[3] ? ["PATCH", "DELETE"] : ["POST"];
+    if (!verb || !allowed.includes(req.method)) { json(res, 405, { error: "method not allowed" }); return true; }
+    let id, acct, name;
+    try { id = decodeURIComponent(m[1]); acct = m[3] && decodeURIComponent(m[3]); name = m[4] && decodeURIComponent(m[4]); } catch { json(res, 400, { error: "bad id" }); return true; }
     run1(async () => {
       await loaded;
       if (!connectors.has(id)) return json(res, 404, { error: "unknown connector" });
       readBody(req, res, (body) => run1(async () => {
-        if (m[2] === "signin") {
+        if (verb === "signin") {
           if (!signIn(id, body)) return json(res, 409, { error: "sign-in already running" });
           return json(res, 202, { pending: true });
         }
-        if (m[2] === "signout") return json(res, 200, await signOut(id));
+        if (verb === "signout") return json(res, 200, await signOut(id, body.account));
+        if (verb === "accounts" && !acct) return json(res, 201, accounts.add(id, body.name));
+        if (verb === "accounts" && req.method === "PATCH") { accounts.rename(accountOf(id, acct), body.name); return json(res, 200, { ok: true }); }
+        if (verb === "accounts") return json(res, 200, await removeAccount(id, acct));
         return json(res, 200, await action(id, name, body));
       }));
     });

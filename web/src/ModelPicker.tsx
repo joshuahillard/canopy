@@ -71,8 +71,8 @@ export function useEngines(): { engines: FoundEngine[]; data: EnginesResponse | 
   return { engines, data, refresh: () => load({ method: 'POST' }) };
 }
 
-export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
-  value: string; onSelect: (id: string) => void; disabled?: boolean; lockEngine?: boolean;
+export function ModelPicker({ value, onSelect, disabled }: {
+  value: string; onSelect: (id: string) => void; disabled?: boolean;
 }) {
   const { engines } = useEngines();
   const reduce = useReducedMotionLive();
@@ -80,7 +80,7 @@ export function ModelPicker({ value, onSelect, disabled, lockEngine }: {
   const current = engineOf(value);
   // Settings > Providers can hide an engine from the picker; the engine of the current value always stays.
   const hidden = open ? hiddenEngines() : [];
-  const shown = lockEngine && value ? engines.filter((e) => e.id === current) : engines.filter((e) => e.id === current || !hidden.includes(e.id));
+  const shown = engines.filter((e) => e.id === current || !hidden.includes(e.id));
   const [tab, setTab] = useState<PickerEngine>(current);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);

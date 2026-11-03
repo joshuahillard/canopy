@@ -1,11 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Folder, FolderOpen, GitBranch, Shield } from 'lucide-react';
+import { ArrowUp, Folder, FolderOpen, GitBranch, Shield, UserRound } from 'lucide-react';
 import { FolderBrowser } from './FolderBrowser';
 import { Menu } from './ui';
 import { CanopyMark } from './CanopyMark';
 import { LeafBreeze } from './LeafBreeze';
 import type { MenuEntry } from './ui';
-import { MODELS, PERMISSION_MODES } from './models';
+import { MODELS, PERMISSION_MODES, engineOf } from './models';
 import { ModelPicker } from './ModelPicker';
 import type { State } from './shared';
 import { createSession, liveKey } from './api';
@@ -17,18 +17,24 @@ import { useFileMentions } from './qol/FileMentions';
 import { hostLabel, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
+import { useAccounts } from './connectors/api';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
-export function SessionPickers({ model, mode, disabled, lockEngine, onModel, onMode }: {
-  model: string; mode: PermissionMode | ''; disabled?: boolean;
-  /** An open chat keeps its engine, so only offer models from it. */
-  lockEngine?: boolean;
+export function SessionPickers({ model, mode, account, disabled, onModel, onMode, onAccount }: {
+  model: string; mode: PermissionMode | ''; account?: string | null; disabled?: boolean;
   onModel: (model: string) => void; onMode: (mode: PermissionMode) => void;
+  /** Shown only when the model's CLI has more than one account. */
+  onAccount?: (account: string) => void;
 }) {
   const pm = PERMISSION_MODES.find((x) => x.id === mode);
+  const accounts = useAccounts(engineOf(model));
+  const acct = accounts.find((a) => a.id === account) ?? accounts[0];
   return <div className="flex flex-wrap items-center gap-2">
-    <ModelPicker value={model} disabled={disabled} lockEngine={lockEngine} onSelect={onModel} />
+    <ModelPicker value={model} disabled={disabled} onSelect={onModel} />
+    {onAccount && accounts.length > 1 && acct && <Menu label={`${acct.name}, account`} title="Account this chat runs on" disabled={disabled} value={acct.id}
+      entries={accounts.map((a) => ({ value: a.id, label: a.name, secondary: a.status.signedIn ? a.status.detail : 'Not signed in', disabled: !a.status.signedIn }))}
+      onSelect={onAccount} trigger={<><UserRound size={13} className="text-text-3" aria-hidden /><span>{acct.name}</span></>} />}
     <Menu label={`${pm?.label ?? 'Default permissions'}, permissions`} title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
       trigger={<><Shield size={13} className="text-text-3" aria-hidden /><span>{pm?.label ?? 'Default permissions'}</span></>} />
   </div>;
@@ -78,6 +84,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   const [cwd, setCwd] = useState(() => initialCwd ?? (load('aw.newSession.cwd') || defaults.cwd));
   const [model, setModel] = useState(() => [load('aw.newSession.model'), defaults.model].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
   const [mode, setMode] = useState<PermissionMode>(() => ([load('aw.newSession.mode'), defaults.permissionMode].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
+  const [account, setAccount] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
   const [prompt, setPrompt] = useState('');
   const promptBox = useRef<HTMLTextAreaElement>(null);
@@ -105,7 +112,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
     setBusy(true);
     setError('');
     try {
-      const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim() });
+      const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim(), ...(account ? { account } : {}) });
       save('aw.newSession.cwd', cwd.trim());
       save(RECENT_KEY, JSON.stringify([cwd.trim(), ...readRecent().filter(p => p !== cwd.trim())].slice(0, 8)));
       save('aw.newSession.model', model);
@@ -144,7 +151,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
           onKeyDown={e => { if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
-          <SessionPickers model={model} mode={mode} disabled={busy} onModel={setModel} onMode={setMode} />
+          <SessionPickers model={model} mode={mode} account={account} disabled={busy} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); setModel(m); }} onMode={setMode} onAccount={setAccount} />
           <span className="ml-auto">{slash.saveButton}</span>
           <button type="submit" disabled={!canStart} aria-label={busy ? 'Starting' : 'Send'} title="Send (Enter)"
             className="grid size-8 place-items-center rounded-[var(--radius-s)] bg-[var(--accent-fill)] text-white disabled:opacity-40">

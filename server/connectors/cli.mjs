@@ -19,10 +19,10 @@ const launch = (file, args, opts) => /\.(cmd|bat)$/i.test(file)
   : spawn(file, args, opts);
 
 // Run a command and capture output.
-export function runCommand(file, args, { timeout = 30_000, cwd, stdin } = {}) {
+export function runCommand(file, args, { timeout = 30_000, cwd, stdin, env } = {}) {
   return new Promise((resolve) => {
     let child;
-    try { child = launch(file, args, { cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] }); }
+    try { child = launch(file, args, { cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], ...(env && { env: { ...process.env, ...env } }) }); }
     catch (err) { return resolve({ code: -1, stdout: "", stderr: err.message }); }
     let stdout = "", stderr = "", done = false;
     const finish = (code) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, stdout, stderr }); };
@@ -37,9 +37,9 @@ export function runCommand(file, args, { timeout = 30_000, cwd, stdin } = {}) {
 }
 
 // Spawn the CLI's own login/logout: stdin null, stdout ignored, stderr tail kept. Rejects with a safe detail.
-export function cliAuth(file, args, timeoutMs, { onStderr } = {}) {
+export function cliAuth(file, args, timeoutMs, { onStderr, env } = {}) {
   return new Promise((resolve, reject) => {
-    const child = launch(file, args, { cwd: realPlatform.home, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+    const child = launch(file, args, { cwd: realPlatform.home, windowsHide: true, stdio: ["ignore", "ignore", "pipe"], ...(env && { env: { ...process.env, ...env } }) });
     let tail = "", done = false;
     const end = (err) => { if (done) return; done = true; clearTimeout(timer); killTree(child); err ? reject(new Error(err)) : resolve(); };
     const timer = setTimeout(() => end("Sign-in timed out. Please try again."), timeoutMs);
