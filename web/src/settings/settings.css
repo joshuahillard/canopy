@@ -33,6 +33,8 @@
 .st-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 999px; background: var(--text-2); transition: transform 150ms var(--ease-out); }
 .st-sw[aria-checked="true"] { background: var(--accent-fill); border-color: var(--accent-fill); }
 .st-sw[aria-checked="true"]::after { transform: translateX(14px); background: var(--on-accent); }
+.st-range { width: 160px; accent-color: var(--accent-fill); }
+.st-range:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 .st-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
 

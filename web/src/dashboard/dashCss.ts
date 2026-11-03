@@ -29,7 +29,7 @@ export const dashCss = `
 @supports not (backdrop-filter: blur(1px)) { .dg-tip { background: var(--raised); } }
 
 /* Shared chart tooltip (recharts custom content) */
-.dg-chart-tip { background: var(--overlay); -webkit-backdrop-filter: var(--overlay-filter); backdrop-filter: var(--overlay-filter); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--overlay-shadow); padding: 5px 8px; font-size: 12px; line-height: 15px; color: var(--text); }
+.dg-chart-tip { border-radius: 8px; padding: 5px 8px; font-size: 12px; line-height: 15px; color: var(--text); }
 .dg-chart-tip-h { color: var(--text-2); margin-bottom: 2px; }
 .dg-chart-tip-row { display: flex; align-items: center; gap: 6px; }
 .dg-chart-tip-row i { width: 7px; height: 7px; border-radius: 2px; flex: none; }
@@ -219,7 +219,7 @@ export const dashCss = `
 .dg-info-btn { width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid var(--border-strong); background: transparent; color: var(--text-2); font: italic 600 12px/1 serif; cursor: help; display: inline-flex; align-items: center; justify-content: center; }
 .dg-info-btn:hover { color: var(--text); background: var(--hover); }
 .dg-info-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.dg-info-tip { position: fixed; z-index: 60; transform: translateX(-50%); width: max-content; max-width: 280px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--raised); box-shadow: var(--overlay-shadow); color: var(--text); font: 400 12px/17px inherit; font-family: inherit; white-space: normal; text-align: left; pointer-events: none; }
+.dg-info-tip { position: fixed; z-index: 60; transform: translateX(-50%); width: max-content; max-width: 280px; padding: 8px 10px; border-radius: 8px; color: var(--text); font: 400 12px/17px inherit; font-family: inherit; white-space: normal; text-align: left; pointer-events: none; }
 .dg-info-tip[hidden] { display: none; }
 .dg-scanning { color: var(--text-3); font-size: 12px; }
 /* Today summary */

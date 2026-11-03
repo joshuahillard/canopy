@@ -436,7 +436,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
-      <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-[border-color] focus-within:border-border-strong">
+      <div className="cg-glass cg-composer relative rounded-[var(--radius-m)] p-3 transition-[border-color]">
         {slash.menu}{mentions.menu}
         {duckLive && mascot && <ComposerDuck busy={handle.busy} color={duck.color} swatch={duck.swatch} reduced={reduced || document.documentElement.classList.contains('nk-reduce-motion')} onGone={() => setDuckLive(false)} />}
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. Type / for saved prompts, @ for files" {...slash.aria}
@@ -701,8 +701,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? localHost()} sessionId={session?.session_id} title={title} />
     <div className="relative shrink-0">
       {away && (
-        <button type="button" onClick={jump} className="absolute bottom-full left-1/2 z-10 mb-2 inline-flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full border border-border px-3 text-[13px] text-text-2 hover:text-text"
-          style={{ background: 'var(--overlay)', backdropFilter: 'var(--overlay-filter)', WebkitBackdropFilter: 'var(--overlay-filter)', boxShadow: 'var(--shadow-2)' }}>
+        <button type="button" onClick={jump} className="glass absolute bottom-full left-1/2 z-10 mb-2 inline-flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 text-[13px] text-text-2 hover:text-text">
           <ArrowDown size={14} aria-hidden />Latest
         </button>
       )}

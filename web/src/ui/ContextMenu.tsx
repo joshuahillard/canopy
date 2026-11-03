@@ -105,13 +105,13 @@ export function ContextMenuHost() {
     <div
       ref={ref}
       role="menu"
+      className="glass"
       aria-label="Context menu"
       tabIndex={-1}
       onKeyDown={onKey}
       onContextMenu={(e) => e.preventDefault()}
       style={{
         position: 'fixed', left: pos.left, top: pos.top, width: W, zIndex: 80, padding: 4, borderRadius: 6, fontSize: 13, outline: 'none',
-        background: 'var(--raised)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-2, var(--overlay-shadow))',
       }}
     >
       {menu.choices.map((c, i) => (

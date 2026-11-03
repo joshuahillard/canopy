@@ -12,6 +12,17 @@ export function Switch({ on, label, busy, onChange }: { on: boolean; label: stri
   return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={busy} className="st-sw" onClick={() => onChange(!on)} />;
 }
 
+export function Slider({ value, label, low, high, onChange }: { value: number; label: string; low: string; high: string; onChange: (v: number) => void }) {
+  return (
+    <div className="flex items-center gap-2 text-[12px] text-text-2">
+      <span aria-hidden>{low}</span>
+      <input type="range" min={0} max={100} step={5} value={value} aria-label={label} aria-valuetext={`${value} percent solid`} className="st-range" onChange={(e) => onChange(Number(e.target.value))} />
+      <span aria-hidden>{high}</span>
+      <output className="w-8 text-right text-[13px] tabular-nums text-text" aria-hidden>{value}</output>
+    </div>
+  );
+}
+
 export async function call<T>(url: string, method = 'GET', body?: unknown): Promise<{ ok: boolean; status: number; data: T | null; error?: string }> {
   try {
     const r = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });

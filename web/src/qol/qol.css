@@ -19,10 +19,10 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 /* Tailwind does not emit bg-[var(--bg)], so the chat list drawer at tablet width was see-through. */
 .aw-list-drawer { background-color: var(--bg); }
 .aw-time { height: 30px; padding: 0 8px; border-radius: var(--radius-s); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font-variant-numeric: tabular-nums; }
-.aw-toast { position: absolute; right: 0; top: 40px; z-index: 31; white-space: nowrap; padding: 6px 10px; border-radius: var(--radius-s); background: var(--raised); border: 1px solid var(--border); box-shadow: var(--overlay-shadow); font-size: 12.5px; color: var(--text); animation: aw-enter 150ms ease-out 1; }
+.aw-toast { position: absolute; right: 0; top: 40px; z-index: 31; white-space: nowrap; padding: 6px 10px; border-radius: var(--radius-s); font-size: 12.5px; color: var(--text); animation: aw-enter 150ms ease-out 1; }
 .aw-reconnect { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 720px);
-  padding: 7px 8px 7px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow);
-  backdrop-filter: blur(16px) saturate(1.4); font-size: 13px; white-space: nowrap; color: var(--text); animation: aw-enter 180ms ease-out 1; }
+  padding: 7px 8px 7px 14px; border-radius: 999px;
+  font-size: 13px; white-space: nowrap; color: var(--text); animation: aw-enter 180ms ease-out 1; }
 .aw-reconnect.is-back { padding-right: 14px; color: var(--text); }
 .aw-reconnect.is-back svg { color: var(--done); }
 .aw-reconnect-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--hover); color: var(--text); font-size: 12.5px; white-space: nowrap; }
@@ -49,11 +49,11 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 .aw-path-start { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .aw-diff > div { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; padding-left: 22px; text-indent: -22px; }
 .aw-tour { position: fixed; right: 20px; bottom: 20px; z-index: 65; width: min(360px, calc(100vw - 32px)); padding: 16px 16px 14px; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); backdrop-filter: blur(18px) saturate(1.4); animation: aw-enter 200ms ease-out 1; }
+  animation: aw-enter 200ms ease-out 1; }
 .aw-tour-ring { position: fixed; z-index: 64; pointer-events: none; border-radius: 12px; box-shadow: 0 0 0 2px var(--accent-text), 0 0 0 6px color-mix(in srgb, var(--accent-fill) 25%, transparent); transition: all 320ms cubic-bezier(0.22, 1, 0.36, 1); }
 .aw-unread-dot { display: inline-block; width: 7px; height: 7px; margin: 0 6px 1px 0; border-radius: 999px; background: var(--accent-text); vertical-align: middle; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-fill) 22%, transparent); }
 .aw-findbar { position: absolute; top: 8px; right: 24px; z-index: 20; display: flex; align-items: center; gap: 4px; width: min(420px, calc(100% - 48px)); height: 40px; padding: 0 4px 0 12px;
-  border-radius: 10px; border: 1px solid var(--border); background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); backdrop-filter: blur(16px) saturate(1.4); animation: aw-enter 150ms ease-out 1; }
+  border-radius: 10px; animation: aw-enter 150ms ease-out 1; }
 /* The chat composer and the find box mark focus on their frame (border), like New chat, not with a ring inside it. */
 .aw-findbar:focus-within { border-color: var(--border-strong); }
 [data-composer]:focus-visible, .aw-findbar input:focus-visible { outline: none; }
@@ -64,7 +64,7 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 fieldset:disabled .st-sw { filter: grayscale(1); opacity: 0.55; }
 .aw-list-head-actions .nk-icon-btn[aria-label="Mark all as read"] { color: var(--accent-text); }
 .aw-away { position: fixed; right: 20px; bottom: 20px; z-index: 66; width: min(380px, calc(100vw - 32px)); padding: 12px 10px 10px 14px; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); backdrop-filter: blur(18px) saturate(1.4); animation: aw-enter 200ms ease-out 1; }
+  animation: aw-enter 200ms ease-out 1; }
 .aw-list [data-selected] { box-shadow: inset 0 0 0 1px var(--accent-text); background: color-mix(in srgb, var(--accent-fill) 14%, transparent); }
 .aw-bulkbar { display: flex; flex-direction: column; gap: 4px; margin: 0 8px 8px; padding: 6px 6px 4px 8px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); animation: aw-enter 150ms ease-out 1; }

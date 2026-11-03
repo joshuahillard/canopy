@@ -136,9 +136,42 @@
   --color-model-fable: #a8366f; --color-model-grok: #4f49bd;
   --shadow-raised: 0 8px 24px rgba(20,40,28,0.16);
 }
-.glass { background: var(--overlay); -webkit-backdrop-filter: var(--overlay-filter); backdrop-filter: var(--overlay-filter); box-shadow: var(--overlay-shadow); border: 1px solid var(--border); }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .glass { background: var(--raised); } }
-@media (prefers-reduced-transparency: reduce) { .glass { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+/* Canopy glass: the one material for every floating surface. Frosted translucent base, four hues pooling at different corners
+   (sage, moss, amber, teal), a top-edge sheen, a soft offset shadow. Tiers set the hue strength (--cg-kt), blur px (--cg-bt) and
+   base opacity (--cg-pt): .glass / .cg-glass-sm for small menus and tips (crisp text), .cg-glass for dialogs, cards and the
+   composer, .aw-attention for the Working bubble (full). The Settings > Appearance Glass to solid slider sets --cg-strength (1 glass, 0 solid) on
+   the root; every tier scales by it, and at 0 the surface is solid and html.cg-solid turns backdrop-filter off. */
+:root { --cg-strength: 1; }
+.glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile {
+  --cg-kt: 0.4; --cg-bt: 12; --cg-pt: 84;
+  --cg-k: calc(var(--cg-kt) * var(--cg-strength));
+  --cg-a: color-mix(in srgb, var(--accent-fill) calc(34% * var(--cg-k)), transparent);
+  --cg-b: color-mix(in srgb, var(--done) calc(22% * var(--cg-k)), transparent);
+  --cg-c: color-mix(in srgb, var(--waiting) calc(22% * var(--cg-k)), transparent);
+  --cg-d: color-mix(in srgb, color-mix(in srgb, var(--accent-text) 60%, #3fa7b5) calc(30% * var(--cg-k)), transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-text) calc(30% * var(--cg-k)), var(--glass-edge));
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, calc(0.22 * var(--cg-k))), rgba(255, 255, 255, 0) 38%),
+    radial-gradient(120% 90% at 0% 0%, var(--cg-a), transparent 60%),
+    radial-gradient(90% 80% at 100% 100%, var(--cg-d), transparent 62%),
+    radial-gradient(70% 60% at 100% 0%, var(--cg-c), transparent 70%),
+    radial-gradient(80% 70% at 0% 100%, var(--cg-b), transparent 70%),
+    color-mix(in srgb, var(--raised) calc(100% - (100 - var(--cg-pt)) * var(--cg-strength) * 1%), transparent);
+  -webkit-backdrop-filter: blur(calc(var(--cg-bt) * var(--cg-strength) * 1px)) saturate(160%); backdrop-filter: blur(calc(var(--cg-bt) * var(--cg-strength) * 1px)) saturate(160%);
+  box-shadow: var(--glass-highlight), inset 0 -1px 0 color-mix(in srgb, var(--accent-fill) calc(18% * var(--cg-k)), transparent),
+    0 10px 28px -12px rgba(16, 40, 28, 0.35), 0 2px 6px -2px rgba(16, 40, 28, 0.18);
+}
+.nk-panel, .hm-section, .hm-tile { --cg-kt: 0.3; --cg-bt: 10; --cg-pt: 80; }
+.cg-glass, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar { --cg-kt: 0.75; --cg-bt: 18; --cg-pt: 72; }
+.aw-attention { --cg-kt: 1; --cg-bt: 18; --cg-pt: 62; }
+html.cg-solid :is(.glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.cg-composer:focus-within { border-color: var(--border-strong); }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile { background: var(--raised); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .skip-link {
   position: absolute; left: 0; top: 0; z-index: 1000;

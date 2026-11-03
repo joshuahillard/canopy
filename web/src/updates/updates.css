@@ -1,6 +1,6 @@
 .up-stack { position: fixed; top: calc(var(--aw-shell-head, 44px) + 8px); right: 12px; z-index: 50; /* under dialogs (scrim 55), so a bubble never covers a dialog button */ width: min(340px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .up-stack > * { pointer-events: auto; }
-.up-card { position: relative; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); color: var(--text); box-shadow: var(--overlay-shadow); overflow: hidden; font-size: 13px; }
+.up-card { position: relative; border-radius: var(--radius-m); color: var(--text); overflow: hidden; font-size: 13px; }
 .up-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
 .up-title { flex: 1; min-width: 0; font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .up-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }

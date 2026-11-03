@@ -1,0 +1,44 @@
+// Settings > Appearance Glass to solid slider.
+//   web/node_modules/.bin/playwright test e2e/glass.spec.mjs --reporter=line
+import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
+const expect = baseExpect.configure({ timeout: 10_000 });
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from '../server/server.mjs';
+
+let dir, server, base;
+test.use({ viewport: { width: 1400, height: 1000 } });
+
+test.beforeAll(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-glass-'));
+  server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+
+test.afterAll(async () => {
+  server.closeClients();
+  const closed = new Promise((r) => server.close(r));
+  server.closeAllConnections();
+  await closed;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('the Glass to solid slider sets the root property, turns blur off at Solid, and survives a reload', async ({ page }) => {
+  await page.goto(`${base}/?view=settings&section=appearance`);
+  const slider = page.getByRole('slider', { name: 'Glass to solid' });
+  const root = () => page.evaluate(() => ({ s: getComputedStyle(document.documentElement).getPropertyValue('--cg-strength').trim(), solid: document.documentElement.classList.contains('cg-solid') }));
+  await expect(slider).toHaveValue('0');
+  await slider.focus();
+  await page.keyboard.press('End');
+  await expect(slider).toHaveValue('100');
+  expect(await root()).toEqual({ s: '0', solid: true });
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
+  await expect(slider).toHaveValue('50');
+  expect(await root()).toEqual({ s: '0.5', solid: false });
+  await page.reload();
+  await expect(page.getByRole('slider', { name: 'Glass to solid' })).toHaveValue('50');
+  expect(await root()).toEqual({ s: '0.5', solid: false });
+});

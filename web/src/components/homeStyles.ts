@@ -16,7 +16,7 @@ export const homeCss = `
   .hm-dash-widget { grid-column: span 1 !important; }
 }
 
-.hm-tile { background: transparent; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 16px 0 12px; display: flex; flex-direction: column; gap: 8px; min-height: 148px; height: 100%; min-width: 0; }
+.hm-tile { border-radius: var(--radius-m); padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 148px; height: 100%; min-width: 0; }
 .hm-label { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-num { font-size: 44px; font-weight: 500; line-height: 48px; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-context { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -30,7 +30,7 @@ export const homeCss = `
 .hm-stats span { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
 .hm-stats b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
 
-.hm-section { display: flex; flex-direction: column; min-width: 0; padding-top: 2px; border-top: 1px solid var(--border); }
+.hm-section { display: flex; flex-direction: column; min-width: 0; padding: 2px 16px 12px; border-radius: var(--radius-m); }
 .hm-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 0 12px; }
 .hm-section h2 { margin: 0; font-size: 14px; font-weight: 500; line-height: 18px; color: var(--text); }
 .hm-section-meta { font-size: 12px; color: var(--text-3); white-space: nowrap; }

@@ -116,7 +116,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
     <div className="mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">
       <CanopyMark size={44} sprout className="mb-3 ml-1" />
       <h1 className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel(host)}?</h1>
-      <form onSubmit={e => { e.preventDefault(); void start(); }} className="relative rounded-[12px] border border-border bg-raised px-3 pb-2.5 pt-2 shadow-[var(--shadow-1)] transition-[border-color,box-shadow] focus-within:border-border-strong focus-within:shadow-[var(--shadow-2)]">
+      <form onSubmit={e => { e.preventDefault(); void start(); }} className="cg-glass cg-composer relative rounded-[12px] px-3 pb-2.5 pt-2 transition-[border-color]">
         {slash.menu}{mentions.menu}
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
           <div className="flex min-w-0 max-w-[70%] items-center gap-0.5 rounded-[var(--radius-s)] border border-transparent px-1 hover:bg-hover focus-within:border-[var(--accent-text)]">

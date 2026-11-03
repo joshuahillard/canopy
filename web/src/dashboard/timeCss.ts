@@ -16,7 +16,7 @@ export const timeCss = `
 .pr-bar i { display: block; width: 100%; border-radius: 2px 2px 0 0; background: color-mix(in srgb, var(--accent-fill) 70%, transparent); transition: height .7s cubic-bezier(.22,1,.36,1), background .2s; }
 .pr-bar:hover i, .pr-bar[data-last] i { background: var(--accent-text); }
 /* Cost and token tiles sit below the productivity block, so they stay small. */
-.hm-dash-widget[data-widget="costToday"] .hm-tile, .hm-dash-widget[data-widget="tokensToday"] .hm-tile { min-height: 0; gap: 4px; padding: 12px 0 8px; }
+.hm-dash-widget[data-widget="costToday"] .hm-tile, .hm-dash-widget[data-widget="tokensToday"] .hm-tile { min-height: 0; gap: 4px; padding: 12px 16px 8px; }
 .hm-dash-widget[data-widget="costToday"] .hm-num, .hm-dash-widget[data-widget="tokensToday"] .hm-num { font-size: 26px; line-height: 30px; }
 .hm-dash-widget[data-widget="costToday"] .dg-spark { height: 24px; }
 
@@ -40,7 +40,7 @@ button.tp-row { cursor: pointer; }
 .tp-fill { display: block; height: 100%; border-radius: 4px; transition: width .8s cubic-bezier(.22,1,.36,1); }
 .tp-time { text-align: right; color: var(--text); font-weight: 500; white-space: nowrap; }
 .tp-pct { text-align: right; color: var(--text-2); font-size: 12px; }
-.tp-pop { position: absolute; z-index: 30; left: 120px; top: calc(100% - 4px); display: none; flex-direction: column; gap: 2px; min-width: 190px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--raised); box-shadow: var(--overlay-shadow); color: var(--text-2); font-size: 12px; line-height: 16px; pointer-events: none; }
+.tp-pop { position: absolute; z-index: 30; left: 120px; top: calc(100% - 4px); display: none; flex-direction: column; gap: 2px; min-width: 190px; padding: 8px 10px; border-radius: 8px; color: var(--text-2); font-size: 12px; line-height: 16px; pointer-events: none; }
 .tp-pop b { color: var(--text); font-weight: 500; }
 .tp-pop-hint { color: var(--accent-text); }
 .tp-item:hover .tp-pop, .tp-item:focus-within .tp-pop { display: flex; }

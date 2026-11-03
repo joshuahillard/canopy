@@ -5,7 +5,7 @@ import { GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
 import { MODELS, PERMISSION_MODES } from './models';
-import { Field, Hint, Row, Switch } from './settings/ui';
+import { Field, Hint, Row, Slider, Switch } from './settings/ui';
 import { ProvidersSection } from './settings/Providers';
 import { ConnectionsSection } from './settings/Connections';
 import { McpSection } from './settings/Mcp';
@@ -24,6 +24,8 @@ export interface AppSettings {
   textSize: TextSize; sound: boolean; bindings: Overrides;
   sessions: { model: string; permissionMode: string; cwd: string };
   accent?: string; density?: 'comfortable' | 'compact'; motion?: 'full' | 'reduced'; titleLines?: 1 | 2; theme?: Theme;
+  /** How solid surfaces are: 0 is full glass (the default), 100 is solid with no blur or tint. */
+  solid?: number;
   /** While workers run, the agent tree takes the screen and the chat shrinks. */
   followWorkers?: boolean;
   /** The duck that plays along the top of the composer while a turn runs. Off only when false. */
@@ -64,6 +66,8 @@ const SCALE: Record<TextSize, number> = { small: 0.9, default: 1, large: 1.125 }
 
 const known = (ids: string[], v: unknown, fallback: string) => (ids.includes(v as string) ? (v as string) : fallback);
 
+export const solidPercent = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 0);
+
 export function readSettings(): AppSettings {
   try {
     const p = JSON.parse(readSettingsRaw() ?? '{}');
@@ -74,6 +78,7 @@ export function readSettings(): AppSettings {
       textSize: known(SIZES.map((s) => s.value), p.textSize, d.textSize) as TextSize,
       sound: typeof p.sound === 'boolean' ? p.sound : d.sound,
       theme: known(THEMES.map((t) => t.value), p.theme, 'system') as Theme,
+      solid: solidPercent(p.solid),
       bindings: { ...p.bindings },
       sessions: {
         ...d.sessions,
@@ -129,6 +134,9 @@ export function applyAppearance(s: AppSettings): void {
   root.style.setProperty('--focus-ring', text);
   root.classList.toggle('nk-compact', s.density === 'compact');
   root.classList.toggle('nk-reduce-motion', s.motion === 'reduced');
+  const solid = solidPercent(s.solid);
+  root.style.setProperty('--cg-strength', String((100 - solid) / 100));
+  root.classList.toggle('cg-solid', solid === 100);
   root.classList.toggle('nk-title-1', s.titleLines === 1);
 }
 
@@ -159,6 +167,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
           ))}
         </div>
       </Field>
+      <Row label="Glass or solid" hint="How frosted menus, dialogs, cards and the composer look. All the way to Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
       <Row label="Text size"><Segmented label="Text size" value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
       <Row label="Density"><Segmented label="Density" value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
       <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>

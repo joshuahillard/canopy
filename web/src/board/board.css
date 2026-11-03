@@ -269,4 +269,5 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 .bd-page h1:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 
 /* Card and list menus open over card text; a solid fill keeps every item readable (glass let titles show through, B21). */
-.bd-menu.glass { background: var(--raised); }
+/* Card menus stay solid: card text must never show through (board.spec 1712 px check). */
+.bd-menu.glass { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }

@@ -19,6 +19,7 @@
   else if (s.textSize === 'large') d.style.zoom = '1.125';
   if (s.density === 'compact') d.classList.add('nk-compact');
   if (s.motion === 'reduced') d.classList.add('nk-reduce-motion');
+  if (typeof s.solid === 'number' && isFinite(s.solid)) { var g = Math.min(100, Math.max(0, Math.round(s.solid))); d.style.setProperty('--cg-strength', String((100 - g) / 100)); if (g === 100) d.classList.add('cg-solid'); }
   var w = innerWidth, q = new URLSearchParams(location.search);
   var chat = !!q.get('chat') && q.get('view') !== 'settings';
   // Mirrors shellGeometry in layout.tsx, so a linked chat's docked Canopy panel has its column from the first frame.
