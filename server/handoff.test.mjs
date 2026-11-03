@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHandoff, sshCommand } from "./handoff.mjs";
+import { createHandoff, sshCommand, sshGitHubUrl } from "./handoff.mjs";
 import { createSessionManager } from "./sessions.mjs";
 
 const machines = [{ name: "A", label: "a", local: true }, { name: "B", label: "b", local: false }];
@@ -152,4 +152,11 @@ test("the remote command line cds, sets env and quotes", () => {
   assert.equal(sshCommand("C:/Users/josh/My Repo", ["git", "commit-tree", "abc", "-m", "a b"], { GIT_INDEX_FILE: "C:/x/idx" }),
     'cd /d "C:\\Users\\josh\\My Repo" && set GIT_INDEX_FILE=C:/x/idx&& git commit-tree abc -m "a b"');
   assert.equal(sshCommand("/home/j", ["claude", "--x"]), 'cd "/home/j" && claude --x');
+});
+
+test("sshGitHubUrl maps GitHub HTTPS URLs to SSH and ignores others", () => {
+  assert.equal(sshGitHubUrl("https://github.com/joshuahillard/x"), "git@github.com:joshuahillard/x.git");
+  assert.equal(sshGitHubUrl("https://github.com/joshuahillard/x/"), "git@github.com:joshuahillard/x.git");
+  assert.equal(sshGitHubUrl("git@github.com:joshuahillard/x.git"), null);
+  assert.equal(sshGitHubUrl("https://example.com/a/b"), null);
 });

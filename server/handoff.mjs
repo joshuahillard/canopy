@@ -46,9 +46,19 @@ const under = (p, folder) => {
   return a.toLowerCase() === b.toLowerCase() || a.toLowerCase().startsWith(b.toLowerCase() + "/") ? a.slice(b.length) : null;
 };
 
+/** SSH form of a github.com HTTPS URL, or null. Remote hosts have no HTTPS credentials but do have SSH keys. */
+export function sshGitHubUrl(url) {
+  const m = /^https:\/\/github\.com\/(.+?)(\.git)?\/?$/.exec(String(url).trim());
+  return m ? `git@github.com:${m[1]}.git` : null;
+}
+
 export function createHandoff({ sessions, machines, projects, runner = createRunner(machines), homes, now = () => new Date() }) {
   const home = homes ?? ((host) => machineHome(machines().find((m) => m.name === host)));
   const git = (host, cwd, argv, env) => runner.run(host, ["git", ...argv], { cwd, env });
+  const remoteFor = async (host, cwd) => {
+    if (!runner.remote(host)) return "origin";
+    return sshGitHubUrl((await git(host, cwd, ["remote", "get-url", "origin"])).stdout) ?? "origin";
+  };
 
   const exists = async (host, p) => {
     if (!runner.remote(host)) return fs.existsSync(p);
@@ -103,7 +113,7 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
       await rm(from, index);
     }
     const ref = `canopy-handoff/${claudeId.slice(0, 8)}-${stamp(now())}`;
-    const push = await g(["push", "origin", `${commit.stdout.trim()}:refs/heads/${ref}`]);
+    const push = await g(["push", await remoteFor(from, cwd), `${commit.stdout.trim()}:refs/heads/${ref}`]);
     if (push.code) throw conflict("push-failed", `Could not push the work to GitHub: ${lastLine(push)}`);
     if (dirty) await g(["stash", "push", "-u", "-m", `canopy handoff ${ref}`]);
     return { ref, dirty, branch: branch.stdout.trim() };
@@ -124,7 +134,7 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
       if (r.code) throw conflict(code, `${what}: ${lastLine(r)} The work is on GitHub as ${staged.ref}.`);
       return r;
     };
-    await step(["fetch", "origin", `refs/heads/${staged.ref}`], "apply-failed", `Could not fetch from GitHub on ${to}`);
+    await step(["fetch", await remoteFor(to, cwd), `refs/heads/${staged.ref}`], "apply-failed", `Could not fetch from GitHub on ${to}`);
     const sha = (await g(["rev-parse", "FETCH_HEAD"])).stdout.trim();
     const base = (await step(["rev-parse", "FETCH_HEAD^"], "apply-failed", "Could not read the staged commit")).stdout.trim();
     if (staged.branch && staged.branch !== "HEAD") {
