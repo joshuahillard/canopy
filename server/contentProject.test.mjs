@@ -51,7 +51,17 @@ test("pathsFromTool Read/Edit/Grep", () => {
 test("pathsFromTool Bash/PowerShell", () => {
   assert.deepEqual(pathsFromTool("Bash", { command: 'cat "C:/Users/joshb/Documents/Library Nook/x.md"' }), ["C:/Users/joshb/Documents/Library Nook"]);
   assert.deepEqual(pathsFromTool("PowerShell", { command: "Get-Content 'C:\\a b\\c.txt'" }), ["C:/a b"]);
-  assert.deepEqual(pathsFromTool("Bash", { command: "ls /c/Users/joshb/repo" }), ["C:/Users/joshb/repo"]);
+  assert.deepEqual(pathsFromTool("Bash", { command: "ls /c/Users/joshb/repo" }, { platform: "win32" }), ["C:/Users/joshb/repo"]);
+});
+
+test("pathsFromTool on macOS: /Users paths, ~ expansion, no drive-letter rewrite", () => {
+  const mac = { platform: "darwin", home: "/Users/josh" };
+  assert.deepEqual(pathsFromTool("Read", { file_path: "/Users/josh/Documents/Personal/agent-watch/server/x.mjs" }, mac), ["/Users/josh/Documents/Personal/agent-watch/server"]);
+  assert.deepEqual(pathsFromTool("Read", { file_path: "~/notes/a.md" }, mac), ["/Users/josh/notes"]);
+  assert.deepEqual(pathsFromTool("Bash", { command: 'cat "/Users/josh/Documents/Library Nook/x.md"' }, mac), ["/Users/josh/Documents/Library Nook"]);
+  assert.deepEqual(pathsFromTool("Bash", { command: "ls ~/Documents/Personal/repo" }, mac), ["/Users/josh/Documents/Personal/repo"]);
+  assert.deepEqual(pathsFromTool("Bash", { command: "ls /c/whatever" }, mac), []);
+  assert.deepEqual(pathsFromTool("Read", { file_path: "/a/b/c.txt" }, mac), ["/a/b"]);
 });
 
 test("scratch, home and Documents classification", () => {

@@ -5,23 +5,34 @@ import path from "node:path";
 const fwd = (p) => p.replace(/\\/g, "/");
 const roots = new Map();
 
-const toWin = (p) => (/^\/[A-Za-z]\//.test(p) ? `${p[1].toUpperCase()}:${p.slice(2)}` : p);
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const trim = (p) => p.replace(/\/+$/, "");
 
-export function pathsFromTool(name, input = {}) {
+// Absolute paths in shell commands: drive letters and Git Bash /c/ on Windows; home, volume and system roots on macOS and Linux.
+const WIN_CMD = /(?:[A-Za-z]:[\\/]|\/[a-z]\/)[^"'`|;&<>\r\n]*/g;
+const POSIX_CMD = /(?:~|\/(?:Users|home|Volumes|private|opt|tmp|var|srv|mnt))\/[^"'`|;&<>\r\n]*/g;
+
+/** Folders a tool call touched. `platform` and `home` default to this machine; tests pass others. */
+export function pathsFromTool(name, input = {}, { platform = process.platform, home = os.homedir() } = {}) {
+  const win = platform === "win32";
+  const clean = (raw) => {
+    let p = fwd(raw.trim());
+    if (win && /^\/[A-Za-z]\//.test(p)) p = `${p[1].toUpperCase()}:${p.slice(2)}`;
+    if (p.startsWith("~/")) p = fwd(home) + p.slice(1);
+    return p;
+  };
   const out = new Set();
   for (const k of ["file_path", "path", "notebook_path"]) {
     const v = input[k];
     if (typeof v !== "string") continue;
-    const p = toWin(fwd(v));
+    const p = clean(v);
     if (!/^[A-Za-z]:\//.test(p) && !p.startsWith("/")) continue;
     out.add(isDir(p) ? trim(p) : path.posix.dirname(p));
   }
   if ((name === "Bash" || name === "PowerShell") && typeof input.command === "string") {
-    const found = input.command.match(/(?:[A-Za-z]:[\\/]|\/[a-z]\/)[^"'`|;&<>\r\n]*/g) ?? [];
+    const found = input.command.match(win ? WIN_CMD : POSIX_CMD) ?? [];
     for (const raw of found.slice(0, 5)) {
-      const p = trim(toWin(fwd(raw.trim())));
+      const p = trim(clean(raw));
       out.add(path.posix.extname(p) ? path.posix.dirname(p) : p);
     }
   }
