@@ -66,3 +66,20 @@ test('API activity timestamps keep long-running engines working in the sidebar',
   assert.equal(dashboardActivity({ sessions: {} }, lives, now).agentsWorking, 1);
   assert.equal(mergeLive({ sessions: {} }, lives)[0].status, 'working');
 });
+
+test('Working holds a chat through a Stop that is followed by more work', async () => {
+  const { holdWorking, TRAY_HOLD_MS } = await import('./numbers.ts');
+  const seen = new Map();
+  const t0 = 1_000_000;
+  assert.deepEqual([...holdWorking([{ key: 'a', status: 'working' }], new Set(['a']), seen, t0)], ['a']);
+  assert.deepEqual([...holdWorking([{ key: 'a', status: 'idle' }], new Set(), seen, t0 + 6_000)], ['a']);
+  assert.deepEqual([...holdWorking([{ key: 'a', status: 'idle' }], new Set(), seen, t0 + TRAY_HOLD_MS)], []);
+  assert.deepEqual([...holdWorking([{ key: 'a', status: 'waiting' }], new Set(), seen, t0 + 1_000)], []);
+  assert.deepEqual([...holdWorking([{ key: 'b', status: 'idle' }], new Set(), seen, t0)], []);
+});
+
+test('A worker step newer than the last clock tick still counts as working', async () => {
+  const { isWorking } = await import('./numbers.ts');
+  const now = Date.parse('2026-11-03T04:54:08.000Z');
+  assert.equal(isWorking({ status: 'working', last_seen: '2026-11-03T04:54:08.826Z' }, now), true);
+});
