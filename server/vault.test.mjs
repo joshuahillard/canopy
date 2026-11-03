@@ -16,6 +16,7 @@ write(".obsidian/secret.md", "deploy secret");
 write("Notes/Deploy Guide.md", "---\ntitle: Deploy Guide\naliases: [Ship It]\n---\nHow to ship.");
 write("Notes/Random.md", "Talks about the deploy guide in the body only.");
 write("Notes/Chat Log.md", "See [chat](http://x/?chat=" + encodeURIComponent("proj/abc") + ") and sess-123.");
+write("Canopy/Boards/Auto/proj.md", "---\nkanban-plugin: basic\n---\n\n## Backlog\n\n- [ ] [Chat](http://x/?chat=" + encodeURIComponent("proj/abc") + ")\n");
 write("Boards/Old.md", "---\nkanban-plugin: basic\n---\n\n## A\n\n- [ ] one\n\n");
 write("Notes/Ruled Board.md", "---\r\nkanban-plugin: basic\r\n---\r\n\r\n***\r\n\r\n## Doing\r\n\r\n## Done\r\n\r\n\r\n***\r\n\r\n## Archive\r\n\r\n- [x] gone\r\n");
 
@@ -119,7 +120,7 @@ test("boards: list, create, get, stale put 409, put", async () => {
   assert.equal((await call("POST", "/api/boards", { title: "Lane" })).status, 409);
 
   const list = (await call("GET", "/api/boards")).body.boards;
-  assert.deepEqual(list.map((b) => b.path).sort(), ["Boards/Lane.md", "Boards/Old.md", "Notes/Ruled Board.md"]);
+  assert.deepEqual(list.map((b) => b.path).sort(), ["Boards/Lane.md", "Boards/Old.md", "Canopy/Boards/Auto/proj.md", "Notes/Ruled Board.md"]);
   assert.equal(list.find((b) => b.path === "Boards/Old.md").cards, 1);
 
   assert.equal((await call("GET", "/api/boards/file?path=Notes/Random.md")).status, 400);

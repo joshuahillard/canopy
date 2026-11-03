@@ -192,8 +192,10 @@ export function createVault({ configFile, obsidianConfig } = {}) {
   function mentions(key, id) {
     const needles = [key, id, key && "chat=" + encodeURIComponent(key)].filter(Boolean);
     if (!needles.length) return [];
+    const own = auto().folder + "/";
     const out = [];
     for (const n of getIndex()) {
+      if (n.path.startsWith(own)) continue;
       const hit = needles.map((s) => [s, n.text.indexOf(s)]).find(([, i]) => i >= 0);
       if (hit) out.push({ path: n.path, title: n.title, snippet: snippetAt(n.text, hit[1], hit[0].length) });
     }
