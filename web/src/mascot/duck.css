@@ -164,3 +164,15 @@
 /* The small duck standing in for a project's folder icon. */
 .duck-icon { width: 17px; height: 15px; flex-shrink: 0; }
 .duck-icon .duck-eye { animation: none; }
+
+/* Carl pacing the tendril under a running agent in the Canopy panel. */
+.carl-walk { position: relative; display: block; height: 20px; margin-top: 6px; }
+.carl-tendril { position: absolute; left: 0; right: 0; bottom: 1px; width: 100%; height: 6px; overflow: visible; }
+.carl-tendril path { fill: none; stroke: color-mix(in srgb, var(--done) 70%, var(--stream)); stroke-width: 1.4; stroke-linecap: round; opacity: 0.7; }
+.carl-pace { position: absolute; bottom: 2px; left: 0; animation: carl-pace 11s linear infinite; }
+.carl-face { display: block; animation: carl-face 11s step-end infinite; }
+.carl { display: block; width: 19px; height: 17px; }
+@keyframes carl-pace { 0%, 4% { left: 0; } 46%, 54% { left: calc(100% - 19px); } 96%, 100% { left: 0; } }
+@keyframes carl-face { 0% { transform: scaleX(1); } 50% { transform: scaleX(-1); } }
+.nk-reduce-motion .carl-pace, .nk-reduce-motion .carl-face { animation: none; }
+@media (prefers-reduced-motion: reduce) { .carl-pace, .carl-face { animation: none; } }

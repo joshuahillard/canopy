@@ -44,7 +44,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   useEffect(() => { setMode(info?.mode ?? ''); }, [info?.mode]);
   useLayoutEffect(() => {
     const el = textarea.current;
-    if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 192)}px`; }
+    if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }
   }, [text]);
   const slash = useSlashPrompts(text, setText, textarea);
   const duck = useDuckColor(info?.cwd ?? cwd, info?.host);
@@ -90,7 +90,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
       <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } }))}>Start a Canopy chat in this folder</Button>
     </div>
   </div>;
-  return <div className="shrink-0 px-6 pb-4 pt-3">
+  return <div className="min-h-0 overflow-y-auto px-6 pb-4 pt-3">
     <div className="mx-auto max-w-[760px] text-[14px]">
       {handle.pending && <PermissionCard key={handle.pending.requestId} pending={handle.pending} onAnswer={handle.answer} />}
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
@@ -109,7 +109,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
               const last = [...handle.items].reverse().find((i) => i.kind === 'user');
               if (last?.kind === 'user' && last.text) { e.preventDefault(); setText(last.text); return; }
             } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
-          className="block min-h-12 w-full resize-none border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
+          className="block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <SessionPickers lockEngine model={model} mode={mode} disabled={saving || !info} onModel={(value) => void choose({ model: value })} onMode={(value) => void choose({ mode: value })} />
           <div className="ml-auto flex items-center gap-2">

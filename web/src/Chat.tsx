@@ -288,7 +288,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     </div>
     </div>
     <FilesPanel open={filesOpen} onClose={() => setFilesOpen(false)} host={session?.host ?? info?.host ?? localHost()} sessionId={session?.session_id} title={title} />
-    <div className="relative shrink-0">
+    <div className="relative flex max-h-[85%] shrink-0 flex-col">
       {away && (
         <button type="button" onClick={jump} className="glass absolute bottom-full left-1/2 z-10 mb-2 inline-flex h-7 -translate-x-1/2 items-center gap-1.5 rounded-full px-3 text-[13px] text-text-2 hover:text-text">
           <ArrowDown size={14} aria-hidden />Latest

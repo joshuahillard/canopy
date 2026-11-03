@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Folder, FolderOpen, GitBranch, Shield } from 'lucide-react';
 import { FolderBrowser } from './FolderBrowser';
 import { Menu } from './ui';
@@ -81,6 +81,10 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   const [browsing, setBrowsing] = useState(false);
   const [prompt, setPrompt] = useState('');
   const promptBox = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = promptBox.current;
+    if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }
+  }, [prompt]);
   const slash = useSlashPrompts(prompt, setPrompt, promptBox);
   const mentions = useFileMentions(prompt, setPrompt, promptBox, cwd || undefined);
   const [busy, setBusy] = useState(false);
@@ -138,7 +142,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
         </div>
         <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask, build, or describe a task. Type / for saved prompts, @ for files." {...slash.aria}
           onKeyDown={e => { if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
-          className="my-2 block max-h-64 min-h-12 w-full resize-none border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
+          className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
           <SessionPickers model={model} mode={mode} disabled={busy} onModel={setModel} onMode={setMode} />
           <span className="ml-auto">{slash.saveButton}</span>

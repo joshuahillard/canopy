@@ -3,6 +3,8 @@ import type { Session } from '../shared';
 import { usePageVisible } from '../LeafDrift';
 import { buildTree, followSentence, type BranchStatus } from './treeModel.ts';
 import { AgentList } from './AgentList';
+import { useDuckColor } from '../mascot/Duck';
+import { readSettings } from '../Settings';
 
 const STATUS_DOT: Record<BranchStatus, string> = { running: 'var(--working)', quiet: 'var(--waiting)', waiting: 'var(--waiting)', done: 'var(--text-3)', failed: 'var(--stale)' };
 
@@ -18,6 +20,8 @@ export function CanopyTree({ session }: { session: Session; liveId: string | nul
     return () => clearInterval(timer);
   }, [visible]);
 
+  const duck = useDuckColor(session.cwd ?? undefined, session.host);
+  const carl = readSettings().mascot !== false ? duck : null;
   const tree = useMemo(() => buildTree(session, { now }), [session, now]);
   const sentence = followSentence(tree, now);
   // Screen readers hear a change of worker, status or step, not every tick of the age.
@@ -36,6 +40,6 @@ export function CanopyTree({ session }: { session: Session; liveId: string | nul
       <span aria-hidden="true" className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ background: STATUS_DOT[live.status] }} />
       <span className="line-clamp-2 min-w-0 text-[14px] leading-5 text-text">{sentence}</span>
     </div>
-    <div className="min-h-0 flex-1"><AgentList tree={tree} now={now} onOpen={onOpen} /></div>
+    <div className="min-h-0 flex-1"><AgentList tree={tree} now={now} carl={carl} onOpen={onOpen} /></div>
   </div>;
 }
