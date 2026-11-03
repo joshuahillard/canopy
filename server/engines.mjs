@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { spawn, execFile } from "node:child_process";
 import { defaultConfig, localName } from "./setup.mjs";
 import { platform } from "./platform.mjs";
+import { writeAtomic } from "./vault.mjs";
 
 // The local machine plus every other machine that has an ssh target.
 export const hostsFrom = (config) => config.machines.filter((m) => m.local || (m.ssh && process.env.CANOPY_STANDALONE !== "1")).map(({ name, local, ssh }) => ({ name, local, ssh }));
@@ -141,7 +142,7 @@ export function createEngines({ file, hosts = HOSTS, probe = (h) => (!platform.w
         catch (e) { return [h.name, { ok: false, error: e.message, engines: data.hosts[h.name]?.engines ?? {} }]; }
       }));
       data = { updated: new Date().toISOString(), hosts: Object.fromEntries(results) };
-      try { fs.writeFileSync(file, JSON.stringify(data)); } catch {}
+      try { writeAtomic(file, JSON.stringify(data)); } catch {}
       return data;
     })().finally(() => { running = null; });
     return running;
