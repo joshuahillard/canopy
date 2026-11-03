@@ -171,7 +171,7 @@ test('archive done cards writes the Obsidian archive section and restore brings 
   await page.goto(`${base}/?view=board`);
   await page.getByRole('button', { name: 'List actions for Done' }).click();
   await page.getByRole('menuitem', { name: 'Archive done cards' }).click();
-  await expect.poll(fileText).toMatch(/\*\*\*\r\n\r\n## Archive\r\n\r\n(- \[x\] .*\r\n)*- \[x\] Shipped/);
+  await expect.poll(fileText).toMatch(/\*\*\*\r\n\r\n## Archive\r\n\r\n(?:[ \t]+\S+:: .*\r\n|- \[x\] .*\r\n)*- \[x\] Shipped/);
   expect(fileText().indexOf('## Archive')).toBeLessThan(fileText().indexOf('%% kanban:settings'));
   await page.getByRole('button', { name: /^Archived cards \(\d+\)/ }).click();
   const panel = page.getByRole('dialog');

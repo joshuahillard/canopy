@@ -41,14 +41,14 @@ const withBodyKeepingFields = (text: string, body: string) => {
 function Pick({ id, label, value, opts, onPick }: { id: string; label: string; value: string | null; opts: Opt[]; onPick: (v: string | null) => void }) {
   const known = !value || opts.some((o) => o.name === value);
   return (
-    <label className="bd-detail-fld" htmlFor={id}>
-      <span className="bd-detail-label">{label}</span>
+    <div className="bd-detail-fld">
+      <label htmlFor={id} className="bd-detail-label">{label}</label>
       <select id={id} className="bd-detail-select" value={value ?? ''} onChange={(e) => onPick(e.target.value || null)}>
         <option value="">None</option>
         {!known && <option value={value!}>{value}</option>}
         {opts.map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
       </select>
-    </label>
+    </div>
   );
 }
 
