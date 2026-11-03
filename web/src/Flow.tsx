@@ -213,7 +213,7 @@ function Caption({ session, events, reduced, now, onPick }: { session: Session; 
 /** At most this many workers breathe and carry travelling dots; the rest show a still dot. */
 const MAX_ANIMATED = 3;
 
-function Tree({ session, liveId }: { session: Session; liveId: string | null }) {
+function Tree({ session, liveId, landscape }: { session: Session; liveId: string | null; landscape: boolean }) {
   const reduced = useReducedMotionLive();
   const [now, setNow] = useState(Date.now);
   const visible = usePageVisible();
@@ -250,7 +250,7 @@ function Tree({ session, liveId }: { session: Session; liveId: string | null }) 
   }, []);
   // A finished worker keeps its node for four seconds so the ring can settle before it folds away.
   const settling = new Set(Object.values(session.subagents).filter(w => w.status === 'done' && now - (completed.get(w.agent_id) ?? now) < 4000).map(w => w.agent_id));
-  const layout = layoutSession(session, { width: width ?? 400, expanded, settling });
+  const layout = layoutSession(session, { width: width ?? 400, expanded, settling, direction: landscape ? 'right' : 'down' });
   const events = useMemo(() => flowEvents(session, worker => runsOn(worker).label), [session]);
   // Only the three most recently active working workers loop; a quiet one never does.
   const animated = useMemo(() => new Set(Object.values(session.subagents)
@@ -275,10 +275,12 @@ function Tree({ session, liveId }: { session: Session; liveId: string | null }) 
     if (!target) return;
     const node = layout.nodes.find(n => n.id === target.id);
     if (!node || !viewport.current) return;
-    viewport.current.scrollTo({ top: Math.max(0, node.y - (viewport.current.clientHeight - node.h) / 2), behavior: reduced ? 'instant' : 'smooth' });
+    const el = viewport.current;
+    const pos = landscape ? { left: Math.max(0, node.x - (el.clientWidth - node.w) / 2) } : { top: Math.max(0, node.y - (el.clientHeight - node.h) / 2) };
+    el.scrollTo({ ...pos, behavior: reduced ? 'instant' : 'smooth' });
     if (target.focus) nodeRefs.current.get(target.id)?.focus({ preventScroll: true });
     setTarget(null);
-  }, [target, layout, reduced]);
+  }, [target, layout, reduced, landscape]);
   useEffect(() => {
     const highlight = (event: Event) => setHighlighted((event as CustomEvent<{ agentId: string | null }>).detail.agentId);
     window.addEventListener('canopy:highlight', highlight);
@@ -294,9 +296,9 @@ function Tree({ session, liveId }: { session: Session; liveId: string | null }) 
   const workerById = new Map(layout.nodes.map(n => [n.id, n.worker]));
   const foldIds = new Set(layout.nodes.filter(n => n.summary).map(n => n.id));
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
-    <div ref={viewport} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto" style={{ overflowAnchor: 'none' }} aria-label="Canopy worker tree">
-      {width !== null && <div key={String(reduced)} className="relative" style={{ height: layout.bounds.height, width: '100%' }}>
-        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" width={width} height={layout.bounds.height}>
+    <div ref={viewport} className={`min-h-0 min-w-0 flex-1 ${landscape ? 'overflow-auto' : 'overflow-x-hidden overflow-y-auto'}`} style={{ overflowAnchor: 'none' }} aria-label="Canopy worker tree">
+      {width !== null && <div key={String(reduced)} className="relative" style={{ height: layout.bounds.height, width: landscape ? Math.max(width, layout.bounds.width) : '100%' }}>
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" width={landscape ? Math.max(width, layout.bounds.width) : width} height={layout.bounds.height}>
           <AnimatePresence>
             {layout.edges.map(edge => {
               const child = workerById.get(edge.to);
@@ -332,6 +334,6 @@ function Tree({ session, liveId }: { session: Session; liveId: string | null }) 
 }
 
 /** liveId is the Canopy session engine id when this chat is one Canopy runs; only those can be stopped here. */
-export function Flow({ session, liveId = null }: { session: Session; liveId?: string | null }) {
-  return <Tree key={session.key} session={session} liveId={liveId} />;
+export function Flow({ session, liveId = null, landscape = false }: { session: Session; liveId?: string | null; landscape?: boolean }) {
+  return <Tree key={session.key} session={session} liveId={liveId} landscape={landscape} />;
 }

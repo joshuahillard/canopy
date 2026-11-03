@@ -5,7 +5,7 @@ import { GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
 import { MODELS, PERMISSION_MODES } from './models';
-import { Field, Hint, Row } from './settings/ui';
+import { Field, Hint, Row, Switch } from './settings/ui';
 import { ProvidersSection } from './settings/Providers';
 import { ConnectionsSection } from './settings/Connections';
 import { McpSection } from './settings/Mcp';
@@ -22,6 +22,8 @@ export interface AppSettings {
   textSize: TextSize; sound: boolean; bindings: Overrides;
   sessions: { model: string; permissionMode: string; cwd: string };
   accent?: string; density?: 'comfortable' | 'compact'; motion?: 'full' | 'reduced'; titleLines?: 1 | 2; theme?: Theme;
+  /** While workers run, the agent tree takes the screen and the chat shrinks. */
+  followWorkers?: boolean;
   providers?: { hidden?: string[]; model?: Record<string, string>; maskEmails?: boolean };
 }
 
@@ -155,6 +157,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
       <Row label="Text size"><Segmented label="Text size" value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
       <Row label="Density"><Segmented label="Density" value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
       <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
+      <Row label="Follow workers" hint="While workers run, the agent tree takes the screen and the chat shrinks to a narrow column. It goes back 5 seconds after they finish."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
       <Row label="Chat tile titles"><Segmented label="Chat tile titles" value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
       <Hint>Changes apply right away.</Hint>
     </>

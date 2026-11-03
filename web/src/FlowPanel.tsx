@@ -2,6 +2,7 @@ import { PanelRightClose } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Session } from './shared';
 import { CanopyTree } from './canopy/CanopyTree';
+import { Flow } from './Flow';
 import { buildTree } from './canopy/treeModel';
 import { shortAge, tokensLabel } from './canopy/live';
 import { IconButton } from './ui';
@@ -28,13 +29,20 @@ export function WorkersLoading() {
 /** Agents working in a chat, counted from the tree exactly as its Follow line reads them as running. */
 export function workingAgents(session: Session | null, now = Date.now()): number {
   if (!session) return 0;
-  const { trunk, branches } = buildTree(session, { now });
-  const chatActive = trunk.status !== 'done';
-  return (trunk.status === 'running' || trunk.status === 'waiting' ? 1 : 0)
-    + branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet')).length;
+  const { trunk } = buildTree(session, { now });
+  return (trunk.status === 'running' || trunk.status === 'waiting' ? 1 : 0) + workingWorkers(session, now);
 }
 
-export function FlowPanel({ session, load, onClose }: { session: Session; load?: WorkersLoad; onClose: () => void }) {
+/** Subagents working in a chat, the chat itself left out. */
+export function workingWorkers(session: Session | null, now = Date.now()): number {
+  if (!session) return 0;
+  const { trunk, branches } = buildTree(session, { now });
+  const chatActive = trunk.status !== 'done';
+  return branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet')).length;
+}
+
+/** `follow` swaps the agent list for the flow chart while Follow workers gives the panel the screen. */
+export function FlowPanel({ session, load, follow, onClose }: { session: Session; load?: WorkersLoad; follow?: boolean; onClose: () => void }) {
   const [now, setNow] = useState(Date.now);
   const { sessions } = useLiveSessions();
   const managed = sessions.find(s => session.key === `live:${s.id}` || (s.claudeSessionId === session.session_id && s.host === session.host));
@@ -67,6 +75,6 @@ export function FlowPanel({ session, load, onClose }: { session: Session; load?:
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
     </div>
-    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
+    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : follow ? <Flow session={flowSession} liveId={stoppable} landscape /> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
   </section>;
 }

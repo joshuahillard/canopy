@@ -19,6 +19,10 @@ export const BP_LIST = 900;
 export const NAV_RAIL = 56;
 export const CHAT_MIN = 640;
 export const BP_CENTER = 800;
+/** Chat width while Follow workers gives the agent tree the screen. */
+export const FOLLOW_CHAT = 360;
+/** How long the tree keeps the screen after the last worker finishes. */
+export const FOLLOW_LINGER_MS = 5000;
 export const centerColumnMin = (vw: number) => (vw < BP_CENTER ? 0 : Math.min(CHAT_MIN, vw - NAV_RAIL - LIMITS.list[0]));
 const DEFAULT: Layout = { nav: 216, list: 300, panel: 300, navOpen: true, listOpen: true, navPinned: false, navCollapsed: false };
 const KEY = 'canopy.layout.v3';
@@ -45,6 +49,24 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   return [layout, update];
 }
 
+/**
+ * Follow workers: on while workers run in the open chat, off FOLLOW_LINGER_MS after the last one finishes.
+ * Leaving by hand holds until the workers stop or another chat opens.
+ */
+export function useFollowWorkers(enabled: boolean, busy: boolean, chatKey: string): [boolean, () => void] {
+  const [on, setOn] = useState(false);
+  const [left, setLeft] = useState(false);
+  useEffect(() => { setOn(false); setLeft(false); }, [chatKey]);
+  useEffect(() => {
+    if (busy) { if (!left) setOn(true); return; }
+    setLeft(false);
+    const timer = setTimeout(() => setOn(false), FOLLOW_LINGER_MS);
+    return () => clearTimeout(timer);
+  }, [busy, left]);
+  const leave = useCallback(() => { setLeft(true); setOn(false); }, []);
+  return [enabled && on, leave];
+}
+
 export function useViewportWidth(): number {
   const [w, setW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : BP_NAV));
   useEffect(() => {
@@ -67,9 +89,16 @@ export interface ShellGeometry {
   showNavSplitter: boolean;
   showListSplitter: boolean;
   showPanelSplitter: boolean;
+  /** Follow workers is on: menu at its rail, chat list folded, chat at FOLLOW_CHAT, the tree takes the rest. */
+  follow: boolean;
 }
 
-export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, listDrawerOpen: boolean): ShellGeometry {
+export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, listDrawerOpen: boolean, follow = false): ShellGeometry {
+  if (follow && vw >= BP_LIST) {
+    const navW = layout.navOpen ? NAV_RAIL : 0;
+    return { vw, navRail: true, navW, listDrawer: false, listW: 0, panelOverlay: false, panelW: vw - navW - FOLLOW_CHAT,
+      showNavSplitter: false, showListSplitter: false, showPanelSplitter: false, follow: true };
+  }
   const listDrawer = vw < BP_LIST;
   // The chat list never drops below its minimum; the chat and the panel give up room first.
   const listW = listDrawer || !layout.listOpen ? 0 : Math.max(LIMITS.list[0], Math.min(layout.list, vw - NAV_RAIL - CHAT_MIN));
@@ -95,6 +124,7 @@ export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, li
     showNavSplitter: layout.navOpen && !navRail && vw >= BP_NAV,
     showListSplitter: !listDrawer && layout.listOpen,
     showPanelSplitter: panelOpen && !panelOverlay,
+    follow: false,
   };
 }
 

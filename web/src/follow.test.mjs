@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { build } from '../node_modules/esbuild/lib/main.js';
+
+const bundle = await build({
+  stdin: { contents: "export { shellGeometry, FOLLOW_CHAT, NAV_RAIL } from './layout.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  bundle: true, write: false, format: 'esm', platform: 'browser',
+  define: { 'process.env.NODE_ENV': '"production"' },
+  loader: { '.css': 'empty' },
+});
+const { shellGeometry, FOLLOW_CHAT, NAV_RAIL } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+
+const layout = { nav: 216, list: 300, panel: 300, navOpen: true, listOpen: true, navPinned: true, navCollapsed: false };
+
+test('Follow workers folds the menu and list and gives the tree all but a narrow chat', () => {
+  const g = shellGeometry(layout, 1920, true, false, true);
+  assert.equal(g.follow, true);
+  assert.equal(g.navW, NAV_RAIL);
+  assert.equal(g.listW, 0);
+  assert.equal(g.panelOverlay, false);
+  assert.equal(g.panelW, 1920 - NAV_RAIL - FOLLOW_CHAT);
+  assert.equal(g.showPanelSplitter || g.showListSplitter || g.showNavSplitter, false);
+});
+
+test('Follow workers is ignored below the chat list breakpoint and when off', () => {
+  assert.equal(shellGeometry(layout, 800, true, false, true).follow, false);
+  const off = shellGeometry(layout, 1920, true, false);
+  assert.equal(off.follow, false);
+  assert.equal(off.listW, 300);
+});
