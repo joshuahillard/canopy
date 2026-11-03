@@ -2,15 +2,15 @@
 # Run: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\pair-remote.ps1 -Target josh@stream-pc
 param([Parameter(Mandatory)][string]$Target)
 $ErrorActionPreference = 'Stop'
-$dir = if ($env:CANOPY_SECRETS_DIR) { $env:CANOPY_SECRETS_DIR } else { Join-Path $env:LOCALAPPDATA 'AgentWatch' }
-$header = Join-Path $dir 'hook-header'
-if (-not (Test-Path $header)) {
-    & node (Join-Path $PSScriptRoot '..\server\auth.mjs') hook-header | Out-Null
-    if (-not (Test-Path $header)) { throw "Missing $header" }
-}
+# auth.mjs prints the header file path; it honors CANOPY_SECRETS_DIR and the legacy AgentWatch folder.
+$header = (& node (Join-Path $PSScriptRoot '..\server\auth.mjs') hook-header | Select-Object -Last 1)
+if (-not $header -or -not (Test-Path $header)) { throw "Missing hook header file ($header)" }
 # Windows PowerShell 5.1 strips inner quotes from native arguments, so this remote command uses none.
-ssh $Target 'mkdir %LOCALAPPDATA%\AgentWatch 2>nul & exit 0'
+# Old installs: a remote that already has AppData\Local\AgentWatch keeps using that folder.
+$remoteName = (ssh $Target 'if exist %LOCALAPPDATA%\AgentWatch (echo AgentWatch) else (mkdir %LOCALAPPDATA%\Canopy 2>nul & echo Canopy)') | Select-Object -Last 1
 if ($LASTEXITCODE) { throw "Could not create the folder on $Target" }
-scp $header "${Target}:AppData/Local/AgentWatch/hook-header"
+$remoteName = "$remoteName".Trim()
+if ($remoteName -ne 'AgentWatch') { $remoteName = 'Canopy' }
+scp $header "${Target}:AppData/Local/$remoteName/hook-header"
 if ($LASTEXITCODE) { throw "scp to $Target failed" }
 Write-Host "Paired $Target. Its hooks and tailer now send the hook token."

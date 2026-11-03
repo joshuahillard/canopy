@@ -100,8 +100,8 @@ export function DashPreview() {
             detail={(day) => { const d = data.days.find((x) => x.day === day); const ms = d ? Object.keys(d.byModel) : []; return ms.length ? ms.map(modelLabel).join(', ') : 'No usage'; }}
             summary={<>{fmtCost(data.days.reduce((a, d) => a + d.value, 0))} over the past year</>} onSelect={(d) => console.log('select', d)} />
         </Tile>
-        <Tile title="agent-watch, commits" wide>
-          <BlockGraph values={data.commits} end={endKey} format={(v) => `${v} commit${v === 1 ? '' : 's'}`} label="agent-watch commits" color="var(--main)" compact
+        <Tile title="canopy, commits" wide>
+          <BlockGraph values={data.commits} end={endKey} format={(v) => `${v} commit${v === 1 ? '' : 's'}`} label="canopy commits" color="var(--main)" compact
             summary={<>{Object.values(data.commits).reduce((a, b) => a + b, 0)} commits</>} />
         </Tile>
         <Tile title="two-pc, commits" wide>

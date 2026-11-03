@@ -12,7 +12,7 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 beforeEach(_resetRoots);
 
 const mk = (p) => { fs.mkdirSync(p, { recursive: true }); return fwd(p); };
-const main = mk(path.join(tmp, "agent-watch"));
+const main = mk(path.join(tmp, "canopy"));
 mk(path.join(main, ".git", "worktrees", "lane"));
 const wt = mk(path.join(tmp, "lane", "sub"));
 fs.writeFileSync(path.join(tmp, "lane", ".git"), `gitdir: ${main}/.git/worktrees/lane\n`);
@@ -28,12 +28,12 @@ test("worktree .git file resolves to main repo", () => {
 });
 
 test("alias applies", () => {
-  assert.deepEqual(contentProject({ [wt]: 1 }, other, { "agent-watch": "Canopy" }, NS), { name: "Canopy", root: main });
+  assert.deepEqual(contentProject({ [wt]: 1 }, other, { "canopy": "Canopy" }, NS), { name: "Canopy", root: main });
 });
 
 test("most-touched repo wins over cwd repo", () => {
   const r = contentProject({ [wt]: 2, [other]: 1, [bare]: 50 }, other, {}, NS);
-  assert.equal(r.name, "agent-watch");
+  assert.equal(r.name, "canopy");
 });
 
 test("falls back to cwd folder name", () => {
@@ -43,7 +43,7 @@ test("falls back to cwd folder name", () => {
 
 test("pathsFromTool Read/Edit/Grep", () => {
   assert.deepEqual(pathsFromTool("Read", { file_path: "C:\\a\\b\\f.txt" }), ["C:/a/b"]);
-  assert.deepEqual(pathsFromTool("Edit", { file_path: `${t}/agent-watch/f.txt` }), [`${t}/agent-watch`]);
+  assert.deepEqual(pathsFromTool("Edit", { file_path: `${t}/canopy/f.txt` }), [`${t}/canopy`]);
   assert.deepEqual(pathsFromTool("Grep", { path: main }), [main]);
   assert.deepEqual(pathsFromTool("Read", { file_path: "rel/f.txt" }), []);
 });
@@ -56,7 +56,7 @@ test("pathsFromTool Bash/PowerShell", () => {
 
 test("pathsFromTool on macOS: /Users paths, ~ expansion, no drive-letter rewrite", () => {
   const mac = { platform: "darwin", home: "/Users/josh" };
-  assert.deepEqual(pathsFromTool("Read", { file_path: "/Users/josh/Documents/Personal/agent-watch/server/x.mjs" }, mac), ["/Users/josh/Documents/Personal/agent-watch/server"]);
+  assert.deepEqual(pathsFromTool("Read", { file_path: "/Users/josh/Documents/Personal/canopy/server/x.mjs" }, mac), ["/Users/josh/Documents/Personal/canopy/server"]);
   assert.deepEqual(pathsFromTool("Read", { file_path: "~/notes/a.md" }, mac), ["/Users/josh/notes"]);
   assert.deepEqual(pathsFromTool("Bash", { command: 'cat "/Users/josh/Documents/Library Nook/x.md"' }, mac), ["/Users/josh/Documents/Library Nook"]);
   assert.deepEqual(pathsFromTool("Bash", { command: "ls ~/Documents/Personal/repo" }, mac), ["/Users/josh/Documents/Personal/repo"]);
@@ -72,7 +72,7 @@ test("scratch, home and Documents classification", () => {
   const o = { scratch: [scr, path.join(home, "Backups-local")], home };
   assert.deepEqual(contentProject({}, scr, {}, o), { name: "Scratch", root: null });
   assert.deepEqual(contentProject({ [scr]: 9 }, scr, {}, o), { name: "Scratch", root: null });
-  assert.equal(contentProject({ [wt]: 1, [scr]: 9 }, scr, {}, o).name, "agent-watch");
+  assert.equal(contentProject({ [wt]: 1, [scr]: 9 }, scr, {}, o).name, "canopy");
   assert.deepEqual(contentProject({}, bk, {}, o), { name: "Scratch", root: null });
   assert.deepEqual(contentProject({}, home, {}, o), { name: "Other", root: null });
   assert.deepEqual(contentProject({}, docs, {}, o), { name: "Other", root: null });

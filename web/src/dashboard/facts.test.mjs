@@ -50,7 +50,7 @@ test('fallback maps /api/usage and keeps day totals', () => {
     generatedAt: 5, scanning: true, sources: [],
     days: [
       { day: '2026-11-02', byModel: { opus: { tokens: 1000, cost: 3, msgs: 7 } }, byFolder: {}, agents: { Explore: { ok: 2, failed: 1 } }, activeMinutes: 90,
-        bySession: { s1: { tokens: 600, cost: 2, minutes: 40, engine: 'claude', folder: 'C:\\Users\\j\\agent-watch' }, s2: { tokens: 300, cost: 0.5, minutes: 10, engine: 'codex', folder: 'C:/Users/j/Library Nook', old: true } },
+        bySession: { s1: { tokens: 600, cost: 2, minutes: 40, engine: 'claude', folder: 'C:\\Users\\j\\canopy' }, s2: { tokens: 300, cost: 0.5, minutes: 10, engine: 'codex', folder: 'C:/Users/j/Library Nook', old: true } },
         tools: { Bash: { calls: 4, errors: 1 } } },
       { day: '2026-11-03', byModel: { opus: { tokens: 10, cost: 1, msgs: 1 }, 'gpt-6': { tokens: 20, cost: 0, msgs: 2 } }, byFolder: {}, agents: {}, activeMinutes: 5 },
     ],
@@ -61,7 +61,7 @@ test('fallback maps /api/usage and keeps day totals', () => {
   assert.equal(metricTotal(f, 'tokens'), 1030);
   assert.ok(Math.abs(metricTotal(f, 'cost') - 4) < 1e-9);
   assert.equal(metricTotal(f, 'messages'), 10);
-  assert.equal(f.sessions.s1.project, 'agent-watch');
+  assert.equal(f.sessions.s1.project, 'canopy');
   assert.equal(f.sessions.s1.agentMinutes, 40);
   assert.equal(f.sessions.s2.old, true);
   assert.equal(f.rows.find((r) => r.session === 's1').model, 'opus');

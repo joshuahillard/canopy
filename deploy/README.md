@@ -1,8 +1,8 @@
 # Canopy deploy
 
-The app is Canopy. Scheduled task names ("Agent Watch Server", "Agent Watch Tailer", "Agent Watch Watch") and the firewall rule keep the old name.
+The app is Canopy. Scheduled tasks are "Canopy Server", "Canopy Tailer" and "Canopy Watch"; the firewall rule is "Canopy 8790". Installing again removes tasks and the rule that exist under the old "Agent Watch" names.
 
-Windows PowerShell 5.1 scripts. Each task starts at logon through `conhost.exe --headless`, restarts up to 3 times at 1 minute intervals on failure, and has no time limit. Existing tasks are exported to `~/Backups-local/agent-watch-<yyyyMMdd-HHmmss>/task.xml` before replacement. Re-running a script is safe.
+Windows PowerShell 5.1 scripts. Each task starts at logon through `conhost.exe --headless`, restarts up to 3 times at 1 minute intervals on failure, and has no time limit. Existing tasks are exported to `~/Backups-local/canopy-<yyyyMMdd-HHmmss>/task.xml` before replacement. Re-running a script is safe.
 
 ## One-command install
 
@@ -19,7 +19,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-server.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1
 ```
 
-The server script also adds the inbound firewall rule "Agent Watch 8790" (TCP 8790, remote LocalSubnet only, Private profile). That step needs an elevated PowerShell. Without elevation the script skips it and prints the exact command to run elevated. The rule is only needed when other machines send events to this one.
+The server script also adds the inbound firewall rule "Canopy 8790" (TCP 8790, remote LocalSubnet only, Private profile). That step needs an elevated PowerShell. Without elevation the script skips it and prints the exact command to run elevated. The rule is only needed when other machines send events to this one.
 
 ## Other machines (tailer only)
 
@@ -43,10 +43,10 @@ Shows both tasks' state and last result, whether TCP 8790 is listening, and the 
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy\uninstall.ps1
 ```
 
-Removes both tasks and the firewall rule. Rule removal needs elevation; otherwise the script prints the command. Backups are kept. To restore a backed-up task:
+Removes the Canopy tasks and firewall rule, plus any old "Agent Watch" ones. Rule removal needs elevation; otherwise the script prints the command. Backups are kept. To restore a backed-up task:
 
 ```
-Register-ScheduledTask -TaskName "Agent Watch Server" -Xml (Get-Content -Raw <backup>\task.xml | Out-String)
+Register-ScheduledTask -TaskName "Canopy Server" -Xml (Get-Content -Raw <backup>\task.xml | Out-String)
 ```
 
 ## Live reload watcher (server machine)
@@ -60,13 +60,13 @@ cd web
 npm run watch
 ```
 
-Install the logon task (`Agent Watch Watch`, same restart and backup rules as above):
+Install the logon task (`Canopy Watch`, same restart and backup rules as above):
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-watch.ps1
 ```
 
-Output is appended to `%LOCALAPPDATA%\agent-watch\watch.log`.
+Output is appended to `%LOCALAPPDATA%\Canopy\watch.log`.
 
 Stop it by PID. Find the node process whose command line contains `build.mjs --watch`, then stop that PID. Do not stop node by image name:
 
@@ -77,7 +77,7 @@ Stop-Process -Id <ProcessId>
 
 ## LAN token
 
-Requests from other machines must prove a secret. Loopback requests need nothing. On first use the server creates two files in `%LOCALAPPDATA%\AgentWatch` (override with `CANOPY_SECRETS_DIR`), never overwriting existing ones:
+Requests from other machines must prove a secret. Loopback requests need nothing. On first use the server creates two files in `%LOCALAPPDATA%\Canopy` (override with `CANOPY_SECRETS_DIR`; an existing `%LOCALAPPDATA%\AgentWatch` folder keeps being used), never overwriting existing ones:
 
 - `access-token`: lets a browser or the desktop app on another machine use the app and API.
 - `hook-header`: one line, `X-Canopy-Hook-Token: <token>`. Hooks (curl `-H @file`) and the tailer send it on `POST /hooks/*`. It grants nothing else.

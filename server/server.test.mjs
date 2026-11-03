@@ -235,8 +235,8 @@ test("pulls route forwards the optional decoded branch and returns the pulls sha
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-pulls-"));
   const branches = [];
   const payload = { pulls: [{
-    repo: "joshuahillard/agent-watch", number: 12, title: "Canopy", state: "OPEN", isDraft: false,
-    url: "https://github.com/joshuahillard/agent-watch/pull/12", branch: "feature/canopy",
+    repo: "joshuahillard/canopy", number: 12, title: "Canopy", state: "OPEN", isDraft: false,
+    url: "https://github.com/joshuahillard/canopy/pull/12", branch: "feature/canopy",
     checks: { passed: 3, total: 4 }, additions: 42, deletions: 6, reviewRequested: false, updatedAt: new Date().toISOString(),
   }] };
   const server = createServer({
@@ -401,7 +401,7 @@ test("usage facts route passes the range through and rejects bad dates", async (
     const last = calls.at(-1);
     assert.equal(last.from, "2026-11-01");
     assert.equal(last.to, "2026-11-02");
-    assert.deepEqual(last.names, { "agent-watch": "Canopy" });
+    assert.deepEqual(last.names, { "canopy": "Canopy", "agent-watch": "Canopy" });
     for (const q of ["from=yesterday", "to=2026-13-45", "from=2026-1-1"]) {
       assert.equal((await fetch(`http://127.0.0.1:${port}/api/usage/facts?${q}`)).status, 400, q);
     }

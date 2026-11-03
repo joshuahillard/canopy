@@ -46,14 +46,14 @@ test("hiddenFolders is an optional list of non-empty strings", () => {
 
 test("contentNames defaults to the seed, validates, and a file without it reads as the seed", () => {
   const c = defaultConfig();
-  assert.deepEqual(c.contentNames, { "agent-watch": "Canopy" });
+  assert.deepEqual(c.contentNames, { "canopy": "Canopy", "agent-watch": "Canopy" });
   assert.deepEqual(applySetup(c, { contentNames: { " a ": " B " } }).contentNames, { a: "B" });
   for (const contentNames of [null, [], "x", { a: "" }, { a: 1 }, { "": "x" }]) assert.throws(() => applySetup(c, { contentNames }), (e) => e.status === 400);
   const dir = tmp();
   try {
     const file = path.join(dir, "canopy.json");
     fs.writeFileSync(file, JSON.stringify({ user: "x" }));
-    assert.deepEqual(createSetup({ file }).view().contentNames, { "agent-watch": "Canopy" });
+    assert.deepEqual(createSetup({ file }).view().contentNames, { "canopy": "Canopy", "agent-watch": "Canopy" });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

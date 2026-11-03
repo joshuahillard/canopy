@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeAtomic } from "./vault.mjs";
-import { platform } from "./platform.mjs";
+import { platform, envVar } from "./platform.mjs";
 import { execFile } from "node:child_process";
 
 export const ENGINE_IDS = ["claude", "codex", "cursor", "grok"];
@@ -21,7 +21,8 @@ export function defaultConfig() {
     setupDone: false,
     machines: [{ name: localName(), label: os.hostname(), local: true }],
     correctionsQueue: null,
-    contentNames: { "agent-watch": "Canopy" },
+    // "agent-watch" is the folder name in old checkouts.
+    contentNames: { "canopy": "Canopy", "agent-watch": "Canopy" },
   };
 }
 
@@ -169,7 +170,7 @@ export function hooksRepair({ port = 8790, py = platform.python, run = execFile 
 
 /** CLI: node server/setup.mjs --history-since now|off|<date> [--url http://127.0.0.1:8790]
  *  Asks the running server first so it applies the cutoff at once; with no server it writes canopy.json. */
-export async function cli(argv, { dataDir = process.env.AGENT_WATCH_DATA ?? platform.dataPath("events"), log = console.log } = {}) {
+export async function cli(argv, { dataDir = envVar("DATA") ?? platform.dataPath("events"), log = console.log } = {}) {
   const at = argv.indexOf("--history-since");
   if (at < 0 || !argv[at + 1]) { log("usage: node server/setup.mjs --history-since now|off|<date> [--url <server>]"); return 2; }
   const arg = argv[at + 1];

@@ -10,6 +10,7 @@ import { MODELS, engineColor, engineOf, modelInfo } from './models';
 import type { Engine } from './models';
 import { BrandLogo, logoFor } from './logos';
 import { hostLabel } from './machines';
+import { readSettingsRaw } from './Settings';
 
 type PickerEngine = Engine | 'grok';
 export interface FoundModel { id: string; label: string; blurb?: string; hosts: string[]; recommended: boolean }
@@ -57,7 +58,7 @@ export function mergeEngines(data: EnginesResponse | null): FoundEngine[] {
 }
 
 const hiddenEngines = (): string[] => {
-  try { return JSON.parse(localStorage.getItem('agentwatch.settings') ?? '{}').providers?.hidden ?? []; } catch { return []; }
+  try { return JSON.parse(readSettingsRaw() ?? '{}').providers?.hidden ?? []; } catch { return []; }
 };
 
 let cache: EnginesResponse | null = null;

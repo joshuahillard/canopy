@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { platform, killTree } from "./platform.mjs";
+import { platform, killTree, envVar } from "./platform.mjs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -22,7 +22,7 @@ function defaultTitle(prompt) {
 }
 
 export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true } = {}) {
-  const cmd = command?.length ? command : [process.env.AGENT_WATCH_CLAUDE || "claude"];
+  const cmd = command?.length ? command : [envVar("CLAUDE") || "claude"];
   const sessions = new Map();
   let ctl = 0;
 

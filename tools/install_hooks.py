@@ -1,4 +1,4 @@
-"""Register or remove the Agent Watch async command hooks in a Claude settings.json."""
+"""Register or remove the Canopy async command hooks in a Claude settings.json."""
 import argparse
 import re
 import json
@@ -33,6 +33,7 @@ def data_dir(platform=None, env=None, home=None, exists=None):
         base, sep = home.rstrip("/") + "/Library/Application Support", "/"
     else:
         base, sep = env.get("XDG_DATA_HOME") or home.rstrip("/") + "/.local/share", "/"
+    # Old installs: an existing AgentWatch folder keeps being used.
     legacy = base + sep + "AgentWatch"
     return (legacy if exists(legacy) else base + sep + "Canopy"), win and not env.get("CANOPY_DATA_ROOT")
 
@@ -166,11 +167,11 @@ def main(argv=None, **ctx):
     backup = None
     if path.exists():
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        folder = Path(a.backup_dir) / f"agent-watch-{stamp}"
+        folder = Path(a.backup_dir) / f"canopy-{stamp}"
         n = 1
         while folder.exists():
             n += 1
-            folder = Path(a.backup_dir) / f"agent-watch-{stamp}-{n}"
+            folder = Path(a.backup_dir) / f"canopy-{stamp}-{n}"
         backup = folder / "settings.json"
         backup.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, backup)

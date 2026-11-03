@@ -3,7 +3,7 @@ import { DEFAULT_BINDINGS, eventToKeys, resolveBindings } from './shortcuts';
 import type { ActionId, Overrides } from './shortcuts';
 
 export type Handlers = Partial<Record<ActionId, () => void>>;
-export const COMMAND_EVENT = 'agentwatch:command';
+export const COMMAND_EVENT = 'canopy:command';
 
 export function isAppWindow(): boolean {
   return ['standalone', 'minimal-ui', 'window-controls-overlay', 'fullscreen'].some(

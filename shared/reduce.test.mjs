@@ -14,7 +14,7 @@ const run = (events, state = emptyState()) => events.reduce(reduce, state);
 test("main-pc fixture reduces to the expected session", () => {
   const st = run(load("main-pc-session.jsonl"));
   const ses = st.sessions["MAIN-PC:s-main-1"];
-  assert.equal(ses.project, "agent-watch");
+  assert.equal(ses.project, "canopy");
   assert.equal(ses.model, "claude-opus-4-1");
   assert.equal(ses.source, "startup");
   assert.equal(ses.status, "ended");

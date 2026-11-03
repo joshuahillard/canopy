@@ -3,8 +3,8 @@
 # Stops when NIGHT-GATE-PASSED exists in the main repo, or when STOP-NIGHT exists there.
 param([Parameter(Mandatory)][string]$Lane, [int]$WaitPid = 0)
 
-$main = "$env:USERPROFILE\Documents\Personal\agent-watch"
-$dir = if ($Lane -eq 'lead') { $main } else { "$env:USERPROFILE\Documents\Personal\agent-watch-lanes\$Lane" }
+$main = "$env:USERPROFILE\Documents\Personal\canopy"
+$dir = if ($Lane -eq 'lead') { $main } else { "$env:USERPROFILE\Documents\Personal\canopy-lanes\$Lane" }
 $brief = if ($Lane -eq 'lead') { 'CANOPY-NIGHT.md' } else { "NIGHT-LANE-$Lane.md and CANOPY-NIGHT.md" }
 $log = "$env:TEMP\canopy-night\supervisor-$Lane.log"
 New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null

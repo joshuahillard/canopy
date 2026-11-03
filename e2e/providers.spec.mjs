@@ -57,10 +57,10 @@ test('providers lists CLIs, switches the default and hides a provider from the p
   await codex.getByRole('button', { name: 'Use by default' }).click();
   await expect(codex.getByRole('button', { name: 'Default' })).toBeDisabled();
   await expect(claude.getByRole('button', { name: 'Use by default' })).toBeEnabled();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('agentwatch.settings')).sessions.model)).toBe('gpt-6-luna');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('canopy.settings')).sessions.model)).toBe('gpt-6-luna');
 
   await claude.getByRole('switch', { name: 'Show Claude Code in model picker' }).click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('agentwatch.settings')).providers.hidden)).toEqual(['claude']);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('canopy.settings')).providers.hidden)).toEqual(['claude']);
 
   const account = page.getByTestId('account-claude');
   await expect(account).toContainText('test@example.com');

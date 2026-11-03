@@ -1,6 +1,8 @@
 # Prints task state, last run result, port 8790 listener and /healthz.
 # Run: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\status.ps1
-foreach ($name in 'Agent Watch Server', 'Agent Watch Tailer') {
+foreach ($kind in 'Server', 'Tailer') {
+    # Old installs may still use the "Agent Watch" task name.
+    $name = if (Get-ScheduledTask -TaskName "Canopy $kind" -ErrorAction SilentlyContinue) { "Canopy $kind" } else { "Agent Watch $kind" }
     $t = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
     if ($t) {
         $i = Get-ScheduledTaskInfo -TaskName $name

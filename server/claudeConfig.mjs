@@ -1,3 +1,4 @@
+import { envVar } from "./platform.mjs";
 import { claudeJsonPath } from "./homes.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -9,7 +10,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 
 function defaultRun(args) {
   return new Promise((resolve) => {
-    const child = spawn(process.env.AGENT_WATCH_CLAUDE || "claude", args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(envVar("CLAUDE") || "claude", args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "";
     const timer = setTimeout(() => child.kill(), 60_000);
     child.stdout.on("data", (d) => { stdout += d; });

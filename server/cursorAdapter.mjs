@@ -1,4 +1,4 @@
-import { platform } from "./platform.mjs";
+import { platform, envVar } from "./platform.mjs";
 
 export const CURSOR_MODELS = ["composer-2.5", "grok-4.7-high", "grok-4.7-xhigh"];
 
@@ -13,7 +13,7 @@ export function buildCursorArgs({ model, mode = "default", cwd, resume, prompt }
 }
 
 export function cursorCommand() {
-  if (process.env.AGENT_WATCH_CURSOR) return [process.env.AGENT_WATCH_CURSOR];
+  if (envVar("CURSOR")) return [envVar("CURSOR")];
   return platform.cursorCommand();
 }
 

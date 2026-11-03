@@ -1,3 +1,4 @@
+import { envVar } from "./platform.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -16,7 +17,7 @@ export function buildCodexArgs({ model, mode = "default", cwd, resume }) {
 
 // The Windows npm shim is a .cmd that Node refuses to spawn directly; run its JS entry with node instead.
 export function codexCommand() {
-  if (process.env.AGENT_WATCH_CODEX) return [process.env.AGENT_WATCH_CODEX];
+  if (envVar("CODEX")) return [envVar("CODEX")];
   if (process.platform !== "win32") return ["codex"];
   for (const d of (process.env.PATH || "").split(path.delimiter)) {
     const js = path.join(d, "node_modules", "@openai", "codex", "bin", "codex.js");

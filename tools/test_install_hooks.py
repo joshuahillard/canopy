@@ -85,7 +85,7 @@ class InstallTest(unittest.TestCase):
         self.write(EXISTING)
         original = self.settings.read_text(encoding="utf-8")
         out = self.run_cli()
-        files = list(self.backups.glob("agent-watch-*/settings.json"))
+        files = list(self.backups.glob("canopy-*/settings.json"))
         self.assertEqual(len(files), 1)
         self.assertEqual(files[0].read_text(encoding="utf-8"), original)
         self.assertIn(str(files[0]), out)
@@ -131,12 +131,21 @@ class InstallTest(unittest.TestCase):
         for e, items in self.load()["hooks"].items():
             self.assertEqual(items, [ih.entry("http://localhost:8790", e)])
 
+    def test_old_header_path_entry_replaced(self):
+        # Old installs: entries pointing at the AgentWatch header file are replaced by URL.
+        old_cmd = ('curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
+                   '-H "X-Agent-Host: $COMPUTERNAME" -H @"$LOCALAPPDATA/AgentWatch/hook-header" --data-binary @- http://localhost:8790/hooks/Stop')
+        old = {"hooks": {"Stop": [{"hooks": [{"type": "command", "async": True, "timeout": 5, "command": old_cmd}]}]}}
+        self.write(old)
+        self.run_cli()
+        self.assertEqual(self.load()["hooks"]["Stop"], [ih.entry("http://localhost:8790", "Stop")])
+
     def test_backup_unique_same_second(self):
         self.write(EXISTING)
         self.run_cli()
         self.run_cli("--remove")
         self.run_cli()
-        files = list(self.backups.glob("agent-watch-*/settings.json"))
+        files = list(self.backups.glob("canopy-*/settings.json"))
         self.assertEqual(len(files), 3)
 
 

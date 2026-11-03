@@ -141,8 +141,8 @@ fn spawn_server(app: &AppHandle, url: &str) -> Result<Child, String> {
     cmd.arg(&script)
         .env("PORT", port.to_string())
         .env("HOST", "127.0.0.1")
-        .env("AGENT_WATCH_DATA", data.join("data"))
-        .env("AGENT_WATCH_SESSIONS", data.join("sessions"))
+        .env("CANOPY_DATA", data.join("data"))
+        .env("CANOPY_SESSIONS", data.join("sessions"))
         .env("CANOPY_CONFIG", data.join("config.json"))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -167,7 +167,11 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
         return if wait_healthy(url, 30) { Ok(()) } else { Err(format!("Canopy server at {url} is not answering.")) };
     }
     if cfg!(windows) {
-        let _ = quiet(Command::new("schtasks").args(["/Run", "/TN", "Agent Watch Server"])).output();
+        let started = quiet(Command::new("schtasks").args(["/Run", "/TN", "Canopy Server"])).status().map(|s| s.success()).unwrap_or(false);
+        if !started {
+            // "Agent Watch Server" is the task name on old installs.
+            let _ = quiet(Command::new("schtasks").args(["/Run", "/TN", "Agent Watch Server"])).output();
+        }
         if wait_healthy(url, 15) {
             return Ok(());
         }

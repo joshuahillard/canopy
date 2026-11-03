@@ -9,7 +9,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../server/server.mjs';
 
-const REAL_EVENTS = path.join(os.homedir(), 'AppData/Local/AgentWatch/events');
+import { platform } from '../server/platform.mjs';
+const REAL_EVENTS = platform.dataPath('events');
 const BIG = 'MAIN-PC:72ac59e7-78e5-45b8-8d3a-7fd6214c42e1';
 const HOST = 'TEST-PC';
 const SMALL = `${HOST}:core-a`;

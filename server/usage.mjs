@@ -1,6 +1,6 @@
 import { claudeProjects, codexSessions } from "./homes.mjs";
 import fs from "node:fs";
-import { platform } from "./platform.mjs";
+import { platform, envVar } from "./platform.mjs";
 import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
@@ -29,7 +29,7 @@ function resolveOpts(opts = {}) {
   return {
     claudeRoot: opts.claudeRoot ?? claudeProjects(),
     codexRoot: opts.codexRoot ?? codexSessions(),
-    cachePath: opts.cachePath ?? process.env.AGENT_WATCH_USAGE_CACHE
+    cachePath: opts.cachePath ?? envVar("USAGE_CACHE")
       ?? platform.dataPath("usage-cache.json"),
   };
 }
@@ -348,7 +348,7 @@ function startScan(st) {
 const segments = (f) => String(f).replaceAll("\\", "/").toLowerCase().split("/").filter(Boolean);
 
 function respond(st, now, hiddenFolders = [], historySince = null) {
-  // Entries match whole path segments, so "C:/proj/a" never hides "C:/proj/agent-watch".
+  // Entries match whole path segments, so "C:/proj/a" never hides "C:/proj/canopy".
   const hidden = hiddenFolders.map(segments).filter((h) => h.length > 0);
   const shown = (folder) => {
     const f = segments(folder);

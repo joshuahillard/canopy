@@ -1,4 +1,4 @@
-"""Tail Claude Code transcripts and post assistant text to the Agent Watch server."""
+"""Tail Claude Code transcripts and post assistant text to the Canopy server."""
 import argparse
 import json
 import os
@@ -25,6 +25,7 @@ def data_dir(platform=None, env=None, home=None, exists=None):
         base, sep = home.rstrip("/") + "/Library/Application Support", "/"
     else:
         base, sep = env.get("XDG_DATA_HOME") or home.rstrip("/") + "/.local/share", "/"
+    # Old installs: an existing AgentWatch folder keeps being used.
     legacy = base + sep + "AgentWatch"
     return legacy if exists(legacy) else base + sep + "Canopy"
 

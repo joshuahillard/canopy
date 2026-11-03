@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { makePlatform } from "./platform.mjs";
+import { makePlatform, envVar } from "./platform.mjs";
 import path from "node:path";
 
 const none = () => false;
@@ -68,4 +68,10 @@ test("openUrlCommand picks the OS opener", () => {
   assert.deepEqual(cmd("win32"), ["rundll32", ["url.dll,FileProtocolHandler", "https://x"]]);
   assert.deepEqual(cmd("darwin"), ["open", ["https://x"]]);
   assert.deepEqual(cmd("linux"), ["xdg-open", ["https://x"]]);
+});
+
+test("envVar prefers CANOPY_ and falls back to the old AGENT_WATCH_ name", () => {
+  assert.equal(envVar("DATA", { CANOPY_DATA: "new", AGENT_WATCH_DATA: "old" }), "new");
+  assert.equal(envVar("DATA", { AGENT_WATCH_DATA: "old" }), "old");
+  assert.equal(envVar("DATA", {}), undefined);
 });

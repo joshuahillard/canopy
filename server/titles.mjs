@@ -1,3 +1,4 @@
+import { envVar } from "./platform.mjs";
 // Short chat titles ("synopsis") written by Haiku from the chat's asks and latest reply, like a desktop chat sidebar.
 // Runs headless with hooks off and no session file, so title calls never show up as chats.
 import fs from "node:fs";
@@ -53,7 +54,7 @@ export function needsTitle(cached, n, now = Date.now(), idle = false) {
   return n <= 3 || n % 3 === 0 || (idle && n - cached.n >= 3);
 }
 
-export function runClaude(prompt, { command = process.env.AGENT_WATCH_CLAUDE || "claude", timeoutMs = 45_000 } = {}) {
+export function runClaude(prompt, { command = envVar("CLAUDE") || "claude", timeoutMs = 45_000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, [
       "-p", "--model", "haiku", "--no-session-persistence", "--setting-sources", "",

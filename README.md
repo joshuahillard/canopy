@@ -83,7 +83,7 @@ The API behind the setup screen is `GET` and `PUT /api/setup` and `GET /api/setu
 
 The server runs on one machine. Other machines send their events to it.
 
-1. On the server machine, run `deploy\install-server.ps1` once from an elevated PowerShell so it can add the firewall rule "Agent Watch 8790" (TCP 8790, local subnet only, Private network profile).
+1. On the server machine, run `deploy\install-server.ps1` once from an elevated PowerShell so it can add the firewall rule "Canopy 8790" (TCP 8790, local subnet only, Private network profile).
 2. On the other machine, install the hooks pointed at the server: `python -I tools/install_hooks.py --url http://<SERVER-NAME>:8790`.
 3. Optional: on the other machine, install the transcript tailer so Canopy shows assistant text: `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1 -Server http://<SERVER-NAME>:8790`.
 4. Add the machine to the list in setup (or in `canopy.json`) with its computer name, its `ip`, and its `ssh` target if you want its CLIs probed.
@@ -108,20 +108,22 @@ The repo root has no npm dependencies, so there is no root install step. Build t
 
 | Variable | Default | What it points at |
 |---|---|---|
-| `AGENT_WATCH_DATA` | `<data folder>/events` | Event JSONL files |
-| `AGENT_WATCH_SESSIONS` | `<data folder>/sessions` | Chat session logs |
+| `CANOPY_DATA` | `<data folder>/events` | Event JSONL files |
+| `CANOPY_SESSIONS` | `<data folder>/sessions` | Chat session logs |
 | `CANOPY_CONFIG` | `<data folder>/canopy.json` | Canopy settings |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude transcripts (`projects/`), `settings.json` hooks and `.claude.json` |
 | `CODEX_HOME` | `~/.codex` | Codex sessions (`sessions/`) |
-| `AGENT_WATCH_USAGE_CACHE` | `<data folder>/usage-cache.json` | Usage totals cache |
+| `CANOPY_USAGE_CACHE` | `<data folder>/usage-cache.json` | Usage totals cache |
+
+The old `AGENT_WATCH_*` names are still read, for old installs.
 
 To try it with scratch data and leave your real Claude and Codex files alone, point all of them at a temp folder before `npm start`:
 
 ```
 $t = "$env:TEMP\canopy-try"
-$env:AGENT_WATCH_DATA = "$t\events"; $env:AGENT_WATCH_SESSIONS = "$t\sessions"
+$env:CANOPY_DATA = "$t\events"; $env:CANOPY_SESSIONS = "$t\sessions"
 $env:CANOPY_CONFIG = "$t\canopy.json"; $env:CLAUDE_CONFIG_DIR = "$t\claude"; $env:CODEX_HOME = "$t\codex"
-$env:AGENT_WATCH_USAGE_CACHE = "$t\usage-cache.json"
+$env:CANOPY_USAGE_CACHE = "$t\usage-cache.json"
 npm start
 ```
 

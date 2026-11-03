@@ -37,7 +37,7 @@ test.beforeAll(async () => {
   }) + '\n');
   for (const [k, v] of Object.entries({
     CLAUDE_PROJECTS: path.join(dir, 'claude'), CODEX_SESSIONS: path.join(dir, 'codex'),
-    AGENT_WATCH_USAGE_CACHE: path.join(dir, 'usage-cache.json'), CANOPY_CONFIG: path.join(dir, 'canopy.json'),
+    CANOPY_USAGE_CACHE: path.join(dir, 'usage-cache.json'), CANOPY_CONFIG: path.join(dir, 'canopy.json'),
   })) { saved[k] = process.env[k]; process.env[k] = v; }
   server = createServer({ dataDir: events, sessionsDir: path.join(dir, 'sessions') });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));

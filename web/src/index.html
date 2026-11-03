@@ -9,7 +9,8 @@
 // Before first paint: the same theme, text size and density applyAppearance sets, and the shell columns useLayout will draw.
 (function () {
   var d = document.documentElement, s = {}, l = {};
-  try { s = JSON.parse(localStorage.getItem('agentwatch.settings') || '{}') || {}; } catch (e) {}
+  // agentwatch.settings is the key old installs wrote.
+  try { s = JSON.parse(localStorage.getItem('canopy.settings') || localStorage.getItem('agentwatch.settings') || '{}') || {}; } catch (e) {}
   try { l = JSON.parse(localStorage.getItem('canopy.layout') || '{}') || {}; } catch (e) {}
   var t = s.theme === 'light' || s.theme === 'dark' ? s.theme : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   d.dataset.theme = t;

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const SOURCE = process.env.CANOPY_SOURCE_REPO || "joshuahillard/agent-watch";
+const SOURCE = process.env.CANOPY_SOURCE_REPO || "joshuahillard/canopy";
 const TARGET = process.env.CANOPY_UPDATE_REPO || "joshuahillard/canopy-releases";
 const version = (process.argv[2] || "").replace(/^v/, "");
 if (!/^\d+\.\d+\.\d+$/.test(version)) {

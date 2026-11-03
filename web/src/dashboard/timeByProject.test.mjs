@@ -22,7 +22,7 @@ const day = (ago, bySession, agents = {}) => ({
 const sess = (folder, minutes, tokens = 1000, cost = 1) => ({ folder, minutes, tokens, cost, engine: 'claude' });
 const projects = [
   { id: 'MAIN', name: 'Vault', host: 'MAIN', folder: 'C:/Users/j/Library Nook', color: 'green' },
-  { id: 'MAIN2', name: 'Canopy', host: 'MAIN', folder: 'C:/Users/j/agent-watch', color: 'blue' },
+  { id: 'MAIN2', name: 'Canopy', host: 'MAIN', folder: 'C:/Users/j/canopy', color: 'blue' },
   { id: 'MAINALL', name: 'Whole PC', host: 'MAIN', folder: null, color: null },
   { id: 'STREAM', name: 'Stream', host: 'STREAM', folder: 'D:/stuff', color: 'pink' },
 ];
@@ -39,22 +39,22 @@ test('windows cover today, 7 and 30 days and the equal stretch before', () => {
 
 test('time goes to the project whose folder holds the chat, deepest folder first', () => {
   assert.equal(projectOf('MAIN', 'C:\\Users\\j\\Library Nook\\Notes', projects).id, 'MAIN');
-  assert.equal(projectOf('MAIN', 'C:/Users/j/agent-watch/web', projects).id, 'MAIN2');
+  assert.equal(projectOf('MAIN', 'C:/Users/j/canopy/web', projects).id, 'MAIN2');
   assert.equal(projectOf('MAIN', 'C:/elsewhere', projects).id, 'MAINALL');
   assert.equal(projectOf('STREAM', 'C:/elsewhere', projects), null);
   assert.equal(projectOf('MAIN', 'C:/Users/j/Library Nook', [{ ...projects[0], archived: true }]), null);
 });
 
 test('topics use the folder name, and worktree folders count under their repo', () => {
-  assert.equal(topicOf('C:/Users/j/agent-watch'), 'agent-watch');
-  assert.equal(topicOf('C:/Users/j/Personal/agent-watch-lanes/batch4'), 'agent-watch');
+  assert.equal(topicOf('C:/Users/j/canopy'), 'canopy');
+  assert.equal(topicOf('C:/Users/j/Personal/canopy-lanes/batch4'), 'canopy');
   assert.equal(topicOf('C:\\Users\\j\\Library Nook\\'), 'Library Nook');
   assert.equal(topicOf(''), 'Unknown');
 });
 
 test('projects and topics add up the minutes of this PC from the usage scan', () => {
   const usage = [
-    day(1, { a: sess('C:/Users/j/Library Nook', 60, 3000, 3), b: sess('C:/Users/j/agent-watch/web', 30, 1500, 1.5) }),
+    day(1, { a: sess('C:/Users/j/Library Nook', 60, 3000, 3), b: sess('C:/Users/j/canopy/web', 30, 1500, 1.5) }),
     day(2, { a: sess('C:/Users/j/Library Nook', 30, 1000, 1), c: sess('C:/other', 15) }),
     day(20, { z: sess('C:/Users/j/Library Nook', 600) }),
   ];
@@ -138,7 +138,7 @@ test('durations read as minutes or hours and minutes', () => {
 });
 
 test('chats hidden by Start fresh (old: true) are not counted', () => {
-  const d = day(0, { a: sess('C:/Users/j/agent-watch', 30), b: { ...sess('C:/Users/j/agent-watch', 20), old: true } });
+  const d = day(0, { a: sess('C:/Users/j/canopy', 30), b: { ...sess('C:/Users/j/canopy', 20), old: true } });
   const r = productivity(base([d]), 'today', now);
   assert.equal(r.cur.chats, 1);
   assert.equal(r.byProject.reduce((n, s) => n + s.chats, 0), 1);
@@ -154,11 +154,11 @@ const facts = () => ({
   generatedAt: 0, historySince: null,
   rows: [
     frow(1, 'a', 'Canopy', 'C:/Users/j/Library Nook'),
-    frow(1, 'b', 'Canopy', 'C:/Users/j/agent-watch'),
+    frow(1, 'b', 'Canopy', 'C:/Users/j/canopy'),
     frow(2, 'c', 'Vault', 'C:/Users/j/Library Nook', { model: 'gpt-6', cost: 0 }),
     frow(9, 'd', 'Vault', 'C:/Users/j/Library Nook'),
   ],
-  sessions: { a: fsess('Canopy', 'C:/Users/j/Library Nook', 60), b: fsess('Canopy', 'C:/Users/j/agent-watch', 30), c: fsess('Vault', 'C:/Users/j/Library Nook', 20), d: fsess('Vault', 'C:/Users/j/Library Nook', 40) },
+  sessions: { a: fsess('Canopy', 'C:/Users/j/Library Nook', 60), b: fsess('Canopy', 'C:/Users/j/canopy', 30), c: fsess('Vault', 'C:/Users/j/Library Nook', 20), d: fsess('Vault', 'C:/Users/j/Library Nook', 40) },
   activeMinutes: { [key(1)]: 70, [key(2)]: 20, [key(9)]: 40 },
   tools: [], agents: [{ day: key(1), session: 'a', agent: 'foreman', ok: 2, failed: 1 }],
 });
@@ -174,7 +174,7 @@ test('facts: projects use the content project, active time is wall clock, agent 
   assert.equal(p.byProject[0].tokens, 300);
   assert.equal(p.byProject[1].subscription, true);
   assert.equal(p.byProject[0].subscription, false);
-  assert.deepEqual(p.byFolder.map((s) => s.name), ['Library Nook', 'agent-watch']);
+  assert.deepEqual(p.byFolder.map((s) => s.name), ['Library Nook', 'canopy']);
   assert.equal(p.prev.activeMin, 40);
   assert.equal(p.prev.agentMin, 40);
 });

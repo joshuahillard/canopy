@@ -25,7 +25,9 @@ export interface AppSettings {
   providers?: { hidden?: string[]; model?: Record<string, string>; maskEmails?: boolean };
 }
 
-export const SETTINGS_KEY = 'agentwatch.settings';
+export const SETTINGS_KEY = 'canopy.settings';
+// Falls back to the agentwatch.settings key that old installs wrote.
+export const readSettingsRaw = (): string | null => localStorage.getItem(SETTINGS_KEY) ?? localStorage.getItem('agentwatch.settings');
 export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true, bindings: {}, sessions: { model: 'claude-opus-5-5', permissionMode: 'acceptEdits', cwd: '' }, theme: 'system' };
 
 /* fill carries white text at 4.5:1 or more; text is the accent as text on the black, textLight on the paper (4.5:1 on every surface, hover included). */
@@ -58,7 +60,7 @@ const known = (ids: string[], v: unknown, fallback: string) => (ids.includes(v a
 
 export function readSettings(): AppSettings {
   try {
-    const p = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}');
+    const p = JSON.parse(readSettingsRaw() ?? '{}');
     const d = DEFAULT_SETTINGS;
     return {
       ...d,

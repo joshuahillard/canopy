@@ -44,7 +44,7 @@ test.beforeAll(async () => {
   fs.writeFileSync(path.join(claude, 'dash-e2e-3.jsonl'), transcript('C:/work/spike', [4], 400));
   process.env.CLAUDE_PROJECTS = path.join(dir, 'claude');
   process.env.CODEX_SESSIONS = path.join(dir, 'codex');
-  process.env.AGENT_WATCH_USAGE_CACHE = path.join(dir, 'usage-cache.json');
+  process.env.CANOPY_USAGE_CACHE = path.join(dir, 'usage-cache.json');
   server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -391,7 +391,7 @@ test('a machine with no agent history says so', async ({ page }) => {
   const empty = fs.mkdtempSync(path.join(dir, 'empty-'));
   process.env.CLAUDE_PROJECTS = empty;
   process.env.CODEX_SESSIONS = empty;
-  process.env.AGENT_WATCH_USAGE_CACHE = path.join(empty, 'cache.json');
+  process.env.CANOPY_USAGE_CACHE = path.join(empty, 'cache.json');
   await page.goto(`${base}/?view=home`);
   await pickLayout(page, 'Overview');
   await expect(page.locator('[data-widget="usageGraph"]')).toContainText('No agent history on this computer yet', { timeout: 15_000 });

@@ -55,6 +55,9 @@ export function makePlatform({ platform = process.platform, env = process.env, h
   };
 }
 
+// The AGENT_WATCH_ name is for old installs.
+export const envVar = (name, env = process.env) => env["CANOPY_" + name] ?? env["AGENT_WATCH_" + name];
+
 export const platform = makePlatform();
 
 export function killTree(child) {

@@ -26,7 +26,7 @@ import { createProjects, importMonocode } from "./projects.mjs"; // projects lan
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs"; // slice 5
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { handleConnectors } from "./connectors/index.mjs";
-import { platform } from "./platform.mjs";
+import { platform, envVar } from "./platform.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -271,7 +271,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   function serveStatic(req, res, pathname) {
     if (!fs.existsSync(distDir)) {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      return res.end("<!doctype html><title>Agent Watch</title><p>Agent Watch server is running. Build the web app to see the board.</p>");
+      return res.end("<!doctype html><title>Canopy</title><p>Canopy server is running. Build the web app to see the board.</p>");
     }
     let file;
     try { file = path.join(distDir, decodeURIComponent(pathname)); } catch { res.writeHead(400); return res.end(); }
@@ -686,8 +686,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
 export function main() {
   const port = Number(process.env.PORT ?? 8790);
-  const dataDir = process.env.AGENT_WATCH_DATA ?? platform.dataPath("events");
-  const sessionsDir = process.env.AGENT_WATCH_SESSIONS ?? platform.dataPath("sessions");
+  const dataDir = envVar("DATA") ?? platform.dataPath("events");
+  const sessionsDir = envVar("SESSIONS") ?? platform.dataPath("sessions");
   const titler = createTitler({ file: path.join(dataDir, "..", "titles.json") });
   const setup = createSetup({ file: configPathFor(dataDir) }); // slice 5
   const engines = createEngines({ file: path.join(dataDir, "..", "engines.json"), hosts: () => hostsFrom(setup.get()) });
@@ -699,7 +699,7 @@ export function main() {
   const server = createServer({ dataDir, sessionsDir, setup, projects, titler, engines, auth, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   server.listen(port, process.env.HOST || "0.0.0.0", () => {
-    console.log(`agent-watch listening on ${port}, data ${dataDir}`);
+    console.log(`canopy listening on ${port}, data ${dataDir}`);
     void engines.refresh();
   });
 }
