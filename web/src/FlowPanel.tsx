@@ -75,6 +75,6 @@ export function FlowPanel({ session, load, follow, onClose }: { session: Session
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
     </div>
-    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : follow ? <Flow session={flowSession} liveId={stoppable} /> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
+    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : follow ? <Flow session={flowSession} liveId={stoppable} landscape /> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
   </section>;
 }

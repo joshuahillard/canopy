@@ -31,8 +31,13 @@ export interface LayoutNode {
 }
 export interface LayoutEdge { id: string; from: string; to: string; reason: string; path: string; railX?: number }
 
-export function layoutSession(session: Session, { width = 400, expanded = new Set<string>(), settling = new Set<string>() }: {
-  width?: number; expanded?: ReadonlySet<string>; settling?: ReadonlySet<string>;
+/** Horizontal distance between depth columns in the landscape layout; edges curve through it. */
+export const COLUMN_GAP = 56;
+/** Landscape node width. */
+export const LANDSCAPE_NODE_WIDTH = 240;
+
+export function layoutSession(session: Session, { width = 400, expanded = new Set<string>(), settling = new Set<string>(), direction = 'down' }: {
+  width?: number; expanded?: ReadonlySet<string>; settling?: ReadonlySet<string>; direction?: 'down' | 'right';
 } = {}) {
   const nodeWidth = nodeWidthFor(width);
   const columns = Math.max(1, Math.floor((width - PAD * 2 + GAP) / (nodeWidth + GAP)));
@@ -78,6 +83,29 @@ export function layoutSession(session: Session, { width = 400, expanded = new Se
   const byId = new Map(nodes.map(node => [node.id, node]));
   const branches = new Map<string, LayoutNode[]>();
   for (const link of links) branches.set(link.from, [...(branches.get(link.from) || []), byId.get(link.to)!]);
+  if (direction === 'right') {
+    const w = LANDSCAPE_NODE_WIDTH;
+    let slot = GAP, maxDepth = 0;
+    // Leaves take consecutive rows; a parent sits at the middle of its children.
+    function place(id: string, depth: number) {
+      const node = byId.get(id)!;
+      node.w = w;
+      node.x = PAD + depth * (w + COLUMN_GAP);
+      maxDepth = Math.max(maxDepth, depth);
+      const kids = branches.get(id) || [];
+      if (!kids.length) { node.y = slot; slot += NODE_HEIGHT + GAP; return; }
+      kids.forEach(kid => place(kid.id, depth + 1));
+      node.y = (kids[0].y + kids[kids.length - 1].y) / 2;
+    }
+    place(session.key, 0);
+    const edges = links.map(link => {
+      const from = byId.get(link.from)!, to = byId.get(link.to)!;
+      const sx = from.x + from.w, sy = from.y + from.h / 2, tx = to.x, ty = to.y + to.h / 2;
+      const mid = (tx - sx) / 2;
+      return { ...link, path: `M ${sx} ${sy} C ${sx + mid} ${sy}, ${tx - mid} ${ty}, ${tx} ${ty}` } as LayoutEdge;
+    });
+    return { nodes, edges, columns: maxDepth + 1, bounds: { width: PAD * 2 + (maxDepth + 1) * w + maxDepth * COLUMN_GAP, height: slot } };
+  }
   let y = GAP + NODE_HEIGHT + ROW_GAP;
   function placeChildren(parentId: string) {
     let row: LayoutNode[] = [];

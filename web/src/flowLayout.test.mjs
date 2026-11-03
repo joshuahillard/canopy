@@ -226,3 +226,33 @@ test('sessionDuration freezes finished turns and runs working ones to now', asyn
   assert.equal(sessionDuration({ status: 'done', started, ended: '2026-11-01T10:05:00Z', last_seen: '2026-11-01T11:00:00Z' }, now), 5 * 60000);
   assert.equal(sessionDuration({ status: 'done' }, now), 0);
 });
+
+test('landscape layout runs left to right with depth columns', () => {
+  const s = session(3);
+  s.subagents.a0.status = 'done'; // keep it simple: nest a1 under a0, a2 under a1
+  for (const w of Object.values(s.subagents)) w.status = 'working';
+  s.subagents.a1.parent = 'a0';
+  s.subagents.a2.parent = 'a1';
+  const shallow = layoutSession(session(3), { width: 1600, direction: 'right' });
+  const deep = layoutSession(s, { width: 1600, direction: 'right' });
+  const at = id => deep.nodes.find(n => n.id === id);
+  assert.ok(at('a0').x > at('H:s').x && at('a1').x > at('a0').x && at('a2').x > at('a1').x);
+  const sibs = shallow.nodes.filter(n => n.id !== 'H:s');
+  assert.equal(new Set(sibs.map(n => n.x)).size, 1);
+  assert.equal(new Set(sibs.map(n => n.y)).size, 3);
+  for (const e of deep.edges) {
+    const a = deep.nodes.find(n => n.id === e.from), b = deep.nodes.find(n => n.id === e.to);
+    assert.ok(b.x >= a.x + a.w);
+    assert.ok(e.path.startsWith(`M ${a.x + a.w} ${a.y + a.h / 2} `));
+    assert.ok(e.path.endsWith(` ${b.x} ${b.y + b.h / 2}`));
+  }
+  assert.ok(deep.bounds.width > shallow.bounds.width);
+  assertNoOverlapLandscape(deep);
+});
+
+function assertNoOverlapLandscape(layout) {
+  for (const [i, a] of layout.nodes.entries()) {
+    assert.ok(a.x + a.w <= layout.bounds.width && a.y + a.h <= layout.bounds.height);
+    for (const b of layout.nodes.slice(i + 1)) assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
+  }
+}
