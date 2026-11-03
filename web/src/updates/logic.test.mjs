@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareSemver, isNewer, parsePending, resolvePending, nextAppUpdate, firstLine } from './logic.ts';
+import { compareSemver, isNewer, whatsNew, nextAppUpdate, firstLine } from './logic.ts';
 
 test('semver compare', () => {
   assert.ok(isNewer('1.10.0', '1.9.9'));
@@ -12,14 +12,12 @@ test('semver compare', () => {
   assert.ok(!isNewer('nope', '1.0.0'));
 });
 
-test('pending update resolution', () => {
-  assert.deepEqual(parsePending('{"from":"1.0.0","to":"1.1.0"}'), { from: '1.0.0', to: '1.1.0' });
-  assert.equal(parsePending('garbage'), null);
-  assert.equal(parsePending(null), null);
-  const p = { from: '1.0.0', to: '1.1.0' };
-  assert.deepEqual(resolvePending(p, '1.1.0'), { updatedTo: '1.1.0', clearPending: true });
-  assert.deepEqual(resolvePending(p, '1.0.0'), { updatedTo: null, clearPending: false });
-  assert.deepEqual(resolvePending(null, '1.1.0'), { updatedTo: null, clearPending: false });
+test('what is new since the last notes seen', () => {
+  assert.deepEqual(whatsNew('0.2.9', '0.2.7', true), { show: '0.2.9', since: '0.2.7', record: null });
+  assert.deepEqual(whatsNew('0.2.9', '0.2.9', true), { show: null, since: null, record: null });
+  assert.deepEqual(whatsNew('0.2.9', null, true), { show: '0.2.9', since: '0.2.3', record: null });
+  assert.deepEqual(whatsNew('0.2.9', null, false), { show: null, since: null, record: '0.2.9' });
+  assert.deepEqual(whatsNew(null, '0.2.7', true), { show: null, since: null, record: null });
 });
 
 test('app update state', () => {

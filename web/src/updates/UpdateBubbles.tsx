@@ -6,7 +6,7 @@ import { Button, GlassOverlay } from '../ui';
 import { ConnectorIcon } from '../connectors/ConnectorIcon';
 import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { Markdown, markdownStyles } from '../markdown';
-import { firstLine, isNewer, nextAppUpdate, parsePending, resolvePending } from './logic';
+import { firstLine, isNewer, nextAppUpdate, whatsNew } from './logic';
 import type { AppUpdateState } from './logic';
 
 declare global {
@@ -16,9 +16,8 @@ declare global {
 interface HarnessUpdate { id: 'claude' | 'codex'; label: string; installed: string; latest: string }
 type RowState = { status: 'idle' } | { status: 'updating' } | { status: 'updated'; version: string } | { status: 'failed'; error: string };
 
-const PENDING_KEY = 'canopy.pendingUpdate';
-const UPDATED_KEY = 'canopy.updatedTo';
-const UPDATED_FROM_KEY = 'canopy.updatedFrom';
+const SEEN_KEY = 'canopy.notesSeen';
+const OLD_KEYS = ['canopy.pendingUpdate', 'canopy.updatedTo', 'canopy.updatedFrom'];
 const DISMISS_KEY = 'canopy.updateDismissed';
 const CHECK_MS = 10 * 60 * 1000;
 const STALL_MS = 120_000;
@@ -115,13 +114,12 @@ function AppUpdateCard({ current }: { current: string }) {
     window.addEventListener('canopy:update-failed', failed);
     return () => { clearTimeout(timer.current); window.removeEventListener('canopy:update-failed', failed); };
   }, []);
-  const start = useCallback((to: string) => {
-    try { localStorage.setItem(PENDING_KEY, JSON.stringify({ from: current, to })); } catch { /* storage blocked */ }
+  const start = useCallback(() => {
     setState(s => nextAppUpdate(s, 'start'));
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setState(s => nextAppUpdate(s, 'timeout')), STALL_MS);
     window.location.assign('/__canopy/update');
-  }, [current]);
+  }, []);
   const [dismissed, setDismissed] = useState(() => { try { return sessionStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; } });
   const dismissX = (
     <button type="button" className="up-x up-corner" aria-label="Dismiss update notification" onClick={() => { try { sessionStorage.setItem(DISMISS_KEY, '1'); } catch { /* storage blocked */ } setDismissed(true); }}><X size={14} /></button>
@@ -157,8 +155,8 @@ function AppUpdateCard({ current }: { current: string }) {
           {state.status === 'updating'
             ? <Button variant="primary" className="up-sm" disabled><Loader size={12} className="up-spin" />Updating</Button>
             : state.status === 'stalled'
-              ? <Button variant="primary" className="up-sm" onClick={() => start(doc.version)}>Retry</Button>
-              : <Button variant="primary" className="up-sm" onClick={() => start(doc.version)}>Update and restart</Button>}
+              ? <Button variant="primary" className="up-sm" onClick={start}>Retry</Button>
+              : <Button variant="primary" className="up-sm" onClick={start}>Update and restart</Button>}
         </div>
       </div>
     </section>
@@ -213,35 +211,31 @@ function WhatsNewCard({ version, since, onDismiss }: { version: string; since: s
   );
 }
 
-function initialUpdatedTo(shell: string | null): string | null {
+function initialWhatsNew(shell: string | null): { show: string | null; since: string | null } {
   try {
+    const seen = localStorage.getItem(SEEN_KEY);
     const q = new URLSearchParams(window.location.search).get('whatsnew');
-    if (q) return q;
-    const pending = parsePending(localStorage.getItem(PENDING_KEY));
-    const r = resolvePending(pending, shell);
-    if (r.clearPending) {
-      localStorage.removeItem(PENDING_KEY);
-      if (r.updatedTo && pending) {
-        localStorage.setItem(UPDATED_KEY, r.updatedTo);
-        localStorage.setItem(UPDATED_FROM_KEY, pending.from);
-      }
-    }
-    return localStorage.getItem(UPDATED_KEY);
-  } catch { return null; }
+    if (q) return { show: q, since: seen };
+    const w = whatsNew(shell, seen, localStorage.getItem('canopy.tour') === 'done');
+    if (w.record) localStorage.setItem(SEEN_KEY, w.record);
+    return w;
+  } catch { return { show: null, since: null }; }
 }
 
 export function UpdateBubbles() {
   const shell = window.__CANOPY_SHELL__?.version ?? null;
-  const [updatedTo, setUpdatedTo] = useState<string | null>(() => initialUpdatedTo(shell));
-  const [updatedFrom] = useState<string | null>(() => { try { return localStorage.getItem(UPDATED_FROM_KEY); } catch { return null; } });
+  const [{ show, since }, setNews] = useState(() => initialWhatsNew(shell));
   const dismiss = () => {
-    try { localStorage.removeItem(UPDATED_KEY); localStorage.removeItem(UPDATED_FROM_KEY); } catch { /* storage blocked */ }
-    setUpdatedTo(null);
+    try {
+      if (show) localStorage.setItem(SEEN_KEY, show);
+      for (const k of OLD_KEYS) localStorage.removeItem(k);
+    } catch { /* storage blocked */ }
+    setNews({ show: null, since: null });
   };
   return (
     <div className="up-stack" role="status">
       <HarnessCard />
-      {updatedTo ? <WhatsNewCard version={updatedTo} since={updatedFrom} onDismiss={dismiss} /> : shell && <AppUpdateCard current={shell} />}
+      {show ? <WhatsNewCard version={show} since={since} onDismiss={dismiss} /> : shell && <AppUpdateCard current={shell} />}
     </div>
   );
 }

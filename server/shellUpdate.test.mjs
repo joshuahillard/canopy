@@ -180,5 +180,6 @@ test("release notes since a version: every newer release up to the target, newes
   const a = await run(su, "/api/shell-update/notes/0.2.7/since/0.2.3");
   assert.equal(a.code, 200);
   assert.deepEqual(JSON.parse(a.body), { version: "0.2.7", date: "2026-11-03", name: "Canopy v0.2.7", markdown: "## Canopy 0.2.7\n\nseven\n\n## Canopy 0.2.6\n\nsix\n\n## Canopy 0.2.4\n\nfour" });
+  assert.equal(JSON.parse((await run(su, "/api/shell-update/notes/0.2.7/since/0.2.6")).body).markdown, "seven");
   assert.equal((await run(su, "/api/shell-update/notes/0.2.7/since/x")).code, 400);
 });

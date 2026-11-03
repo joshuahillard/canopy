@@ -31,20 +31,15 @@ export function isNewer(candidate: string, current: string): boolean {
   return c !== null && c > 0;
 }
 
-export interface PendingUpdate { from: string; to: string }
+// A Mac or PC with no record yet saw notes up to 0.2.3, so it gets every version after that once.
+const FIRST_SINCE = '0.2.3';
 
-export function parsePending(raw: string | null): PendingUpdate | null {
-  if (!raw) return null;
-  try {
-    const o = JSON.parse(raw);
-    return typeof o?.from === 'string' && typeof o?.to === 'string' ? { from: o.from, to: o.to } : null;
-  } catch { return null; }
-}
-
-/** After a restart: a pending update whose target is now running becomes the "updated to" notice. */
-export function resolvePending(pending: PendingUpdate | null, running: string | null): { updatedTo: string | null; clearPending: boolean } {
-  if (pending && running && pending.to === running) return { updatedTo: running, clearPending: true };
-  return { updatedTo: null, clearPending: false };
+/** What's new covers every version after the last one whose notes were closed, however the app was installed.
+ *  A fresh install (no record, tour not done) records the running version and shows nothing. */
+export function whatsNew(running: string | null, seen: string | null, tourDone: boolean): { show: string | null; since: string | null; record: string | null } {
+  if (!running) return { show: null, since: null, record: null };
+  if (seen) return isNewer(running, seen) ? { show: running, since: seen, record: null } : { show: null, since: null, record: null };
+  return tourDone ? { show: running, since: FIRST_SINCE, record: null } : { show: null, since: null, record: running };
 }
 
 export type AppUpdateState =

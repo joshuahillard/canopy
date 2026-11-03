@@ -59,7 +59,8 @@ export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), fetch
           .sort((a, b) => cmp(b.v, a.v));
         if (rels.length) {
           const top = rels[0].rel;
-          const markdown = rels.map(({ rel, v }) => `## Canopy ${v}\n\n${(rel.body ?? "").trim()}`).join("\n\n");
+          const body = (rel) => (rel.body ?? "").trim();
+          const markdown = rels.length === 1 ? body(top) : rels.map(({ rel, v }) => `## Canopy ${v}\n\n${body(rel)}`).join("\n\n");
           return json(res, 200, { version, date: top.published_at ? String(top.published_at).slice(0, 10) : null, name: top.name ?? `v${version}`, markdown });
         }
       }
