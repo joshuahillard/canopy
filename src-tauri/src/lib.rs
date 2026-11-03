@@ -19,6 +19,15 @@ const DEFAULT_URL: &str = "http://127.0.0.1:8790";
 
 struct ServerChild(Mutex<Option<Child>>);
 
+/// Stops the server this app started (the macOS standalone server). A server run by the
+/// Windows task or the macOS launch agent is not ours and keeps running.
+fn stop_server(app: &AppHandle) {
+    if let Some(mut c) = app.state::<ServerChild>().0.lock().unwrap().take() {
+        let _ = c.kill();
+        let _ = c.wait();
+    }
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -204,7 +213,13 @@ fn install_update(app: &AppHandle) {
     let Some((url, token)) = app.state::<Shell>().0.lock().unwrap().clone() else { return };
     let Ok(endpoint) = format!("{url}/api/shell-update/latest.json").parse() else { return };
     let found = tauri::async_runtime::block_on(async {
-        let mut builder = app.updater_builder().endpoints(vec![endpoint])?;
+        // Windows: the plugin starts the installer and exits the process itself; clean up first so the
+        // tray icon goes away. The installer starts the new version when it finishes.
+        let before_exit = app.clone();
+        let mut builder = app.updater_builder().endpoints(vec![endpoint])?.on_before_exit(move || {
+            stop_server(&before_exit);
+            before_exit.cleanup_before_exit();
+        });
         if let Some(t) = &token {
             builder = builder.header("X-Canopy-Token", t)?;
         }
@@ -215,7 +230,12 @@ fn install_update(app: &AppHandle) {
         _ => false,
     };
     if installed {
-        app.restart();
+        // macOS: the new bundle is in place. Stop the old server so the new one serves the new pages,
+        // then restart on the main thread, where the tray and windows can be torn down.
+        let handle = app.clone();
+        if app.run_on_main_thread(move || { stop_server(&handle); handle.restart() }).is_ok() {
+            return;
+        }
     }
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.eval("window.dispatchEvent(new CustomEvent('canopy:update-failed'))");
@@ -319,12 +339,7 @@ pub fn run() {
                 .on_menu_event(|app, e| match e.id.as_ref() {
                     "new_chat" => new_chat(app),
                     "open" => show_main(app),
-                    "quit" => {
-                        if let Some(mut c) = app.state::<ServerChild>().0.lock().unwrap().take() {
-                            let _ = c.kill();
-                        }
-                        app.exit(0);
-                    }
+                    "quit" => app.exit(0),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, e| {
@@ -348,19 +363,12 @@ pub fn run() {
             std::thread::spawn(move || start(handle));
             Ok(())
         })
-        .on_window_event(|w, e| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
-                api.prevent_close();
-                let _ = w.hide();
-            }
-        })
         .build(tauri::generate_context!())
         .expect("error building Canopy")
         .run(|app, e| {
-            // macOS: clicking the dock icon brings the hidden window back.
-            #[cfg(target_os = "macos")]
-            if let tauri::RunEvent::Reopen { .. } = e {
-                show_main(app);
+            // Closing the window quits Canopy on both systems; stop the server it started on the way out.
+            if let tauri::RunEvent::Exit = e {
+                stop_server(app);
             }
             let _ = (app, e);
         });

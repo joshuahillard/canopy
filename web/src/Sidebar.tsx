@@ -5,6 +5,7 @@ import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftO
 import { IconButton } from './ui';
 import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
+import { WorkingDuck } from './mascot/Duck';
 import { trayStep } from './workingTray';
 import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
@@ -617,12 +618,12 @@ export function Sidebar(p: {
                       className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
                     >
                       {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
-                      <span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span>
+                      <span className="flex items-start gap-1.5"><WorkingDuck cwd={r.cwd} host={r.host} /><span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
                       <span className="flex items-start gap-1.5 text-[12px] leading-4 text-text-2">
                         <span className="line-clamp-2 min-w-0 flex-1 break-words">{step ? breakable(wordCut(step, 44)) : 'Thinking'}</span>
                       </span>
                       <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-                        <CanopyMark size={14} blooming className="shrink-0" />
+                        <span className="flex size-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span>
                         {hostLabel(r.host)}
                         <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
                       </span>
@@ -681,7 +682,7 @@ export function Sidebar(p: {
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[var(--shadow-1)]' : ''}`}
           >
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-              {isWorkingRow ? <span data-row-mark="working" className="flex shrink-0"><CanopyMark size={14} blooming /></span> : <ModelLogo model={r.model} />}
+              {isWorkingRow ? <span data-row-mark="working" className="flex size-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span> : <ModelLogo model={r.model} />}
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
                 {isWorkingRow ? null : r.status === 'waiting' ? (
@@ -704,7 +705,7 @@ export function Sidebar(p: {
             {isWorkingRow && (
               <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
                 <Shimmer>Working</Shimmer>
-                <CanopyMark size={12} blooming />
+                <CanopyMark size={12} blooming className="cm-steady" />
               </span>
             )}
             <MarkBadges chatKey={r.key} />
