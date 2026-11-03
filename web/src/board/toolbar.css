@@ -1,0 +1,47 @@
+/* Board toolbar, bulk bar, lanes and the attention layout. Canopy tokens only, so light and dark follow the theme. */
+.tb { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.tb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 28px; }
+.tb-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.tb-grow { flex: 1; }
+.tb-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+.tb-tabs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.tb-tab { height: 28px; padding: 0 10px; border-radius: var(--radius-s); font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
+.tb-tab:hover { background: var(--hover); color: var(--text); }
+.tb-tab[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent-fill); border-radius: var(--radius-s) var(--radius-s) 0 0; }
+.tb-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--accent-fill); }
+.tb-link { height: 28px; padding: 0 8px; font-size: 12.5px; color: var(--text-3); border-radius: var(--radius-s); }
+.tb-link:hover { color: var(--text); background: var(--hover); }
+.tb-name { display: inline-flex; gap: 4px; align-items: center; }
+.tb-name input { height: 28px; width: 150px; }
+.tb-field { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-3); }
+.tb-field select { height: 28px; padding: 0 6px; font-size: 12.5px; border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--raised); color: var(--text); }
+.tb-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; background: transparent; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.tb-chip:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.tb-chip:disabled { opacity: .5; cursor: not-allowed; }
+.tb-chip.is-set { color: var(--text); border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--border)); background: color-mix(in srgb, var(--accent-fill) 12%, transparent); }
+.tb-n { font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 600; }
+.tb button:focus-visible, .tb select:focus-visible, .tb-bulk button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
+.tb-pop { position: relative; }
+.tb-pop-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 190px; max-height: 280px; overflow: auto; padding: 4px; border-radius: var(--radius-m); border: 1px solid var(--border); box-shadow: var(--shadow-l, 0 8px 24px rgb(0 0 0 / .25)); }
+.tb-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; border-radius: var(--radius-s); cursor: pointer; }
+.tb-opt:hover { background: var(--hover); }
+.tb-opt-clear { width: 100%; padding: 6px 8px; font-size: 12.5px; color: var(--text-3); text-align: left; }
+.tb-empty { padding: 8px; font-size: 12.5px; color: var(--text-3); }
+
+.tb-bulk { position: fixed; z-index: 40; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--radius-m); border: 1px solid var(--border-strong); box-shadow: 0 8px 28px rgb(0 0 0 / .3); }
+.tb-bulk-count { font-size: 13px; font-weight: 600; padding-right: 6px; }
+.tb-bulk-due { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text-2); }
+.tb-bulk-due input { height: 30px; }
+
+/* Layout: board area plus optional attention panel. */
+.bd-body { display: flex; flex: 1; min-height: 0; gap: 12px; }
+.bd-body-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.bd-page .bd-col { max-height: calc(100vh - 300px); }
+.bd-lanes { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding-bottom: 16px; }
+.bd-lane { display: flex; flex-direction: column; gap: 4px; width: max-content; min-width: 100%; }
+.bd-lane-head { display: flex; align-items: center; gap: 6px; position: sticky; left: 0; font-size: 13px; font-weight: 600; color: var(--text-2); padding: 2px 4px; }
+.bd-lane-row { display: flex; align-items: flex-start; gap: 8px; }
+.bd-page .bd-lane .bd-col { max-height: 60vh; }
+
+/* Scroll arrows sit at mid-height, clear of the column header strip. */
+.bd-page .bd-scroll-btn { top: 50%; transform: translateY(-50%); }
