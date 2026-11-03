@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { HourHeatmap, MonthForecast, TopChats, type TokenKinds } from './MoreCharts';
 import { Panel, Pending } from './UsageWidgets';
 import { fmtCost } from '../components/homeParts';
+import { factsChatRows } from './factsChats';
 import { hourCells, inRange, monthToDate, sessionRows, type UsageRange } from './usageMath';
 import { useRangeLabel } from './rangeSlot';
 import type { Facts } from './facts';
@@ -51,15 +52,23 @@ export function TopChatsWidget({ usage, now, range, resolve, onOpen, tall = fals
     }
     return out;
   }, [facts]);
-  const rows = useMemo(() => sessionRows(inRange(usage?.days ?? [], range, now), tall ? 16 : 8).map(r => {
-    const chat = resolve(r.id);
-    return {
-      ...r,
-      title: chat?.title ?? `${r.engine === 'codex' ? 'Codex' : 'Claude'} chat in ${lastTwo(r.folder) || 'unknown folder'}`,
-      openable: Boolean(chat),
-      kinds: kinds?.get(r.id),
-    };
-  }), [usage, range, now, resolve, tall, kinds]);
+  const rows = useMemo(() => {
+    const limit = tall ? 16 : 8;
+    const base = facts
+      ? factsChatRows(facts, range, now, limit).map(r => ({ ...r, title: r.title ?? undefined }))
+      : sessionRows(inRange(usage?.days ?? [], range, now), limit).map(r => ({ ...r, project: '', title: undefined as string | undefined }));
+    return base.map(r => {
+      const chat = resolve(r.id);
+      const where = r.project || lastTwo(r.folder) || 'unknown folder';
+      return {
+        ...r,
+        title: chat?.title ?? r.title ?? `${r.engine === 'codex' ? 'Codex' : 'Claude'} chat in ${where}`,
+        project: where,
+        openable: Boolean(chat),
+        kinds: kinds?.get(r.id),
+      };
+    });
+  }, [usage, facts, range, now, resolve, tall, kinds]);
   const keys = useMemo(() => new Map(rows.map(r => [r.id, resolve(r.id)?.key])), [rows, resolve]);
   return (
     <Panel id="dm-chats" title={`Most expensive chats, ${rangeLabel}`} scanning={Boolean(usage?.scanning && rows.length)}>

@@ -59,6 +59,22 @@ function ShareBar({ share, color }: { share: number; color?: string }) {
   return <div className="dg-share" aria-hidden><i style={{ width: `${Math.max(0, Math.min(1, share)) * 100}%`, background: color }} /></div>;
 }
 
+export function ModelBars({ rows }: { rows: ModelRow[] }) {
+  if (!rows.length) return <Empty />;
+  const max = Math.max(...rows.map((r) => r.tokens), 1);
+  return (
+    <div className="dg-folders no-cost" role="list" aria-label="Tokens by model">
+      {rows.map((r) => (
+        <div key={r.model} role="listitem" className="dg-folder">
+          <span className="dg-cell-name" title={r.model}><i style={{ background: modelColor(r.model) }} /><span>{modelLabel(r.model)}</span></span>
+          <ShareBar share={r.tokens / max} color={modelColor(r.model)} />
+          <span className="dg-folder-n">{fmtTokens(r.tokens)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ModelTable({ rows }: { rows: ModelRow[] }) {
   if (!rows.length) return <Empty />;
   return (
@@ -119,10 +135,10 @@ function splitPath(path: string): { head: string; tail: string } {
   return { head: head ? `${head}/` : '', tail };
 }
 
-export function FolderList({ rows }: { rows: FolderRow[] }) {
+export function FolderList({ rows, showCost = true }: { rows: FolderRow[]; showCost?: boolean }) {
   if (!rows.length) return <Empty />;
   return (
-    <div className="dg-folders" role="list" aria-label="Usage by folder">
+    <div className={showCost ? "dg-folders" : "dg-folders no-cost"} role="list" aria-label="Usage by folder">
       {rows.map((r) => {
         const { head, tail } = splitPath(r.path);
         return (
@@ -130,7 +146,7 @@ export function FolderList({ rows }: { rows: FolderRow[] }) {
             <span className="dg-folder-path" title={r.path}><bdi>{head}<b>{tail}</b></bdi></span>
             <ShareBar share={r.share} />
             <span className="dg-folder-n">{fmtTokens(r.tokens)}</span>
-            <span className="dg-folder-n">{r.subscription ? 'subscription' : fmtCost(r.cost)}</span>
+            {showCost && <span className="dg-folder-n">{r.subscription ? 'subscription' : fmtCost(r.cost)}</span>}
           </div>
         );
       })}

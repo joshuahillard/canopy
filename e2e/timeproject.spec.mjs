@@ -72,6 +72,18 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+// Transcripts under the temp dir all count as "Scratch" in the real facts; give each folder its own content project.
+const NAMES = { src: 'Alpha', Alpha: 'Alpha', Beta: 'Beta', Loose: 'Loose' };
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/usage/facts', async (route) => {
+    const f = await (await route.fetch()).json();
+    const name = (folder) => NAMES[folder.split(/[\/]/).filter(Boolean).pop()] ?? 'Scratch';
+    for (const r of f.rows) r.project = name(r.folder);
+    for (const v of Object.values(f.sessions)) v.project = name(v.folder);
+    await route.fulfill({ json: f });
+  });
+});
+
 const range = (page, name) => page.getByRole('radiogroup', { name: 'Range for all widgets' }).getByRole('radio', { name }).click();
 const shot = async (page, name) => { if (process.env.DASH_SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 
@@ -85,19 +97,21 @@ test('Home leads with productivity and the time per project and topic', async ({
   await expect(prod.locator('[data-stat="time"] .pr-num')).toHaveText('45 min');
   await expect(prod.locator('[data-stat="time"]')).toContainText('Yesterday 20 min');
   const where = page.locator('[data-widget="timeByProject"]');
-  const projects = where.getByRole('list', { name: 'Time by project' });
+  const projects = where.getByRole('list', { name: /time by project/i });
   await expect(projects.locator('li')).toHaveCount(3);
   await expect(projects.locator('li').nth(0)).toContainText('Alpha');
   await expect(projects.locator('li').nth(0)).toContainText('30 min');
   await expect(projects.locator('li').nth(0)).toContainText('67%');
   await expect(projects.locator('li').nth(1)).toContainText('Beta');
-  await expect(projects.locator('li').nth(2)).toContainText('No project');
-  const topics = where.getByRole('list', { name: 'Time by topic' });
+  await expect(projects.locator('li').nth(2)).toContainText('Loose');
+  const topics = where.getByRole('list', { name: /time by (folder|topic)/i });
+  await expect(where.getByRole('heading', { name: 'By folder' })).toBeVisible();
   await expect(topics.locator('li').first()).toContainText('src');
-  // The cost and token tiles stay, below the productivity block, and the tooltips carry the explanations.
+  // Overview holds the time and productivity widgets and no cost widgets; Cost has its own layout.
   const order = await page.locator('.hm-dash-widget').evaluateAll((els) => els.map((e) => e.getAttribute('data-widget')));
-  expect(order.indexOf('productivity')).toBeLessThan(order.indexOf('timeByProject'));
-  expect(order.indexOf('timeByProject')).toBeLessThan(order.indexOf('costToday'));
+  expect(order).toContain('productivity');
+  expect(order).toContain('timeByProject');
+  expect(order).not.toContain('costToday');
   await expect(prod.getByRole('button', { name: /^About Productivity/ })).toBeVisible();
   await shot(page, 'home-dark');
 });
@@ -110,34 +124,31 @@ test('changing the range recounts the numbers and the project list', async ({ pa
   await range(page, '7 days');
   await expect(time).toHaveText('1 h 05 min');
   await expect(page.locator('[data-widget="productivity"] [data-stat="time"]')).toContainText('New, nothing in previous 7 days');
-  const alphaRow = page.locator('[data-widget="timeByProject"] [data-project]').first();
+  const alphaRow = page.locator('[data-widget="timeByProject"] .tp-row').first();
   await expect(alphaRow).toContainText('50 min');
   await range(page, 'Today');
   await expect(time).toHaveText('45 min');
 });
 
-test('hovering a project shows time, chats, tokens and cost, and clicking it filters the chat list', async ({ page }) => {
+test('hovering a project shows time, chats and tokens, and rows are not links', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await range(page, 'Today');
-  const row = page.locator('[data-widget="timeByProject"] [data-project]').first();
+  const row = page.locator('[data-widget="timeByProject"] .tp-row').first();
   const tip = page.locator('[data-widget="timeByProject"] .tp-item').first().getByRole('tooltip');
   await expect(tip).toBeHidden();
   await row.hover();
   await expect(tip).toBeVisible();
   await expect(tip).toContainText('30 min across 1 chat');
-  await expect(tip).toContainText('36.0K tokens');
-  await expect(tip).toContainText('Click to show these chats');
+  await expect(tip).toContainText('36.0K input and output tokens');
+  await expect(tip).not.toContainText('Click to show these chats');
   await shot(page, 'home-hover-dark');
-  await row.click();
-  await expect(page).toHaveURL(/view=chats&project=/);
-  await expect(page.getByRole('button', { name: /^Alpha/ }).first()).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('keyboard focus opens the same details', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await range(page, 'Today');
   const item = page.locator('[data-widget="timeByProject"] .tp-item').nth(1);
-  await item.locator('[data-project]').focus();
+  await item.locator('.tp-row').focus();
   await expect(item.getByRole('tooltip')).toContainText('10 min across 1 chat');
 });
 

@@ -54,15 +54,16 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const everything = async (page) => {
+const layout = async (page, name) => {
   await page.goto(`${base}/?view=home`);
   await page.getByRole('button', { name: /^Layout/ }).first().click();
-  await page.getByRole('menuitemradio', { name: 'Everything' }).click();
+  await page.getByRole('menuitemradio', { name }).click();
 };
 
 test('Start fresh hides old chats from events and transcripts, and a new chat still appears', async ({ page }) => {
-  await everything(page);
-  await expect(page.locator('section:has(#hm-recent)')).toContainText('Summarize the old events chat');
+  await layout(page, 'Overview');
+  await expect(page.locator('section:has(#dg-timeline)')).toContainText('Summarize the old events chat');
+  await layout(page, 'Cost');
   await expect(page.locator('section:has(#dm-chats)')).toContainText('Claude chat in', { timeout: 30_000 });
 
   await page.goto(`${base}/?view=settings&section=data`);
@@ -81,9 +82,11 @@ test('Start fresh hides old chats from events and transcripts, and a new chat st
   await hook('Stop', { session_id: 'new-chat', last_assistant_message: 'Hello.' });
   await server.flush();
 
-  await page.goto(`${base}/?view=home`);
-  await expect(page.locator('section:has(#hm-recent)')).toContainText('Brand new chat after the cutoff');
-  await expect(page.locator('section:has(#hm-recent)')).not.toContainText('Summarize the old events chat');
-  await expect(page.locator('section:has(#dm-chats)')).not.toContainText('Claude chat in');
+  await layout(page, 'Overview');
+  await expect(page.locator('section:has(#dg-timeline)')).toContainText('Brand new chat after the cutoff');
+  await expect(page.locator('section:has(#dg-timeline)')).not.toContainText('Summarize the old events chat');
+  await layout(page, 'Cost');
+  // Dashboard widgets count all history (DASH-V2.md), so the old chat's cost stays; only chat lists hide it.
+  await expect(page.locator('section:has(#dm-chats)')).toContainText('Claude chat in', { timeout: 30_000 });
   await expect(page.getByText('Summarize the old events chat')).toHaveCount(0);
 });

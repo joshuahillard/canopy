@@ -282,8 +282,16 @@ test('layout menu lists Overview and Cost, not Everything; Overview has no cost 
   await expect(page.locator('[data-widget="usageGraph"]')).toBeVisible();
   for (const id of COST_WIDGETS) await expect(page.locator(`[data-widget="${id}"]`)).toHaveCount(0);
   expect(await page.locator('.hm-dash-grid [data-widget]').first().getAttribute('data-widget')).toBe('usageGraph');
+  const models = page.locator('[data-widget="models"]');
+  if (await models.count()) {
+    await expect(models).toContainText('Sonnet 5.5');
+    await expect(models).not.toContainText(/\$|Cost/);
+  }
+  const folders = page.locator('[data-widget="folders"]');
+  if (await folders.count()) await expect(folders).not.toContainText(/\$|Cost/);
   await pickLayout(page, 'Cost');
   for (const id of COST_WIDGETS) await expect(page.locator(`[data-widget="${id}"]`)).toHaveCount(1);
+  if (await models.count()) await expect(models).toContainText('Cost');
 });
 
 test('a saved layout with active Everything loads as Overview', async ({ page }) => {
@@ -365,6 +373,7 @@ test('the facts route feeds Where your time went and shows subscription for Code
   await open(page);
   await page.getByRole('radio', { name: '7 days' }).click();
   await expect(page.locator('[data-widget="timeByProject"]')).toContainText('Canopy');
+  await expect(page.locator('[data-widget="timeByProject"]')).toContainText('chat time');
   await pickLayout(page, 'Cost');
   await expect(page.locator('[data-widget="costByProject"]')).toContainText('Canopy');
   await expect(page.locator('[data-widget="costByProject"]')).toContainText('subscription');

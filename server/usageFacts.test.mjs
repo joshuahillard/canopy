@@ -85,13 +85,22 @@ test("project comes from touched paths, not cwd; codex counts tools", async () =
     { type: "response_item", timestamp: at(30, 11, 0), payload: { type: "function_call", name: "shell", arguments: JSON.stringify({ command: ["cat", file] }) } },
     { type: "event_msg", timestamp: at(30, 11, 1), payload: { type: "token_count", info: { last_token_usage: { input_tokens: 500, cached_input_tokens: 400, output_tokens: 20 }, total_token_usage: { n: 1 } } } },
   ]);
-  const res = await facts(opts, { names: { widget: "Widget Pro" } });
+  // The fixture lives under the OS temp dir, which the classifier treats as scratch; point temp elsewhere for this scan.
+  const env = { TEMP: process.env.TEMP, TMP: process.env.TMP, TMPDIR: process.env.TMPDIR };
+  process.env.TEMP = process.env.TMP = process.env.TMPDIR = path.join(dir, "not-the-fixture");
+  let res, projects;
+  try {
+    res = await facts(opts, { names: { widget: "Widget Pro" } });
+    projects = sessionProjects({ widget: "Widget Pro" });
+  } finally {
+    for (const [k, v] of Object.entries(env)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
   assert.equal(res.sessions.aaa.project, "Widget Pro");
   assert.equal(res.sessions.aaa.folder, "C:/elsewhere");
   const cx = res.rows.find((r) => r.engine === "codex");
   assert.deepEqual([cx.input, cx.output, cx.cacheRead, cx.cost], [100, 20, 400, 0]);
   assert.equal(cx.project, "Widget Pro");
   assert.deepEqual(res.tools.find((t) => t.session === "aaa"), { day: dk(30), session: "aaa", tool: "Edit", calls: 1, errors: 0 });
-  assert.equal(sessionProjects({ widget: "Widget Pro" }).aaa, "Widget Pro");
+  assert.equal(projects.aaa, "Widget Pro");
   assert.equal(typeof usageVersion(), "number");
 });

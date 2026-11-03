@@ -4,13 +4,13 @@ import { fileURLToPath } from 'node:url';
 import { build } from '../../node_modules/esbuild/lib/main.js';
 
 const bundle = await build({
-  stdin: { contents: "export * from './facts.ts';", resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts' },
+  stdin: { contents: "export * from './facts.ts'; export * from './factsChats.ts';", resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'location.search': '""', 'process.env.NODE_ENV': '"production"' },
   loader: { '.css': 'empty' },
 });
 const F = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-const { factsFromUsage, dataSetWindow, filterFacts, metricTotal, breakdown, isAllowed, usageFromFacts, facetValues, formatMetric } = F;
+const { factsFromUsage, dataSetWindow, filterFacts, metricTotal, breakdown, isAllowed, usageFromFacts, facetValues, formatMetric, factsChatRows } = F;
 
 const now = new Date(2026, 10, 4, 14, 0, 0).getTime(); // 2026-11-04
 const row = (day, session, over = {}) => ({
@@ -280,4 +280,14 @@ test('formatMetric', () => {
   assert.equal(formatMetric('activeTime', 125), '2 h 05 min');
   assert.equal(formatMetric('agentTime', 45), '45 min');
   assert.equal(formatMetric('chats', 1234), '1,234');
+});
+
+test('factsChatRows includes old sessions, sorts by cost, carries project', () => {
+  const rows = factsChatRows(facts(), 'all', now, 8);
+  assert.deepEqual(rows.map(r => r.id), ['c', 'a', 'b']);
+  const c = rows[0], a = rows[1];
+  assert.equal(c.cost, 5); assert.equal(c.project, 'Canopy');
+  assert.equal(a.cost, 3); assert.equal(a.tokens, 160); assert.equal(a.lastDay, '2026-11-03');
+  assert.equal(rows[2].project, 'Vault'); assert.equal(rows[2].engine, 'codex');
+  assert.equal(factsChatRows(facts(), 'all', now, 1).length, 1);
 });

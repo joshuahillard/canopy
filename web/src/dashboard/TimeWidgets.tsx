@@ -176,7 +176,7 @@ function RankRows({ rows, kind, hot, setHot, total, link }: { rows: Slice[]; kin
   const armed = useArmed();
   const top = rows[0]?.ms || 1;
   return (
-    <ol className="tp-list" aria-label={kind === 'project' ? 'Time by project' : 'Time by topic'}>
+    <ol className="tp-list" aria-label={kind === 'project' ? (link ? 'Time by project' : 'Chat time by project') : (link ? 'Time by topic' : 'Chat time by folder')}>
       {rows.map((r, i) => {
         const key = `${kind}:${r.id ?? r.name}`;
         const color = kind === 'project' ? sliceColor(r, i) : 'var(--accent-fill)';
@@ -225,8 +225,8 @@ function TimePanel({ range, meta, info, projects, topics, link, total }: {
             ))}
           </div>
           <div className="tp-cols">
-            <div><h3 className="tp-sub">By project</h3><RankRows rows={projects} kind="project" hot={hot} setHot={setHot} total={total} link={link} /></div>
-            <div><h3 className="tp-sub">{link ? 'By topic' : 'By folder'}</h3><RankRows rows={topics} kind="topic" hot={hot} setHot={setHot} total={total} link={false} /></div>
+            <div><h3 className="tp-sub">By project{!link && <span className="tp-cap"> (chat time)</span>}</h3><RankRows rows={projects} kind="project" hot={hot} setHot={setHot} total={total} link={link} /></div>
+            <div><h3 className="tp-sub">{link ? 'By topic' : 'By folder'}{!link && <span className="tp-cap"> (chat time)</span>}</h3><RankRows rows={topics} kind="topic" hot={hot} setHot={setHot} total={total} link={false} /></div>
           </div>
         </div>
       )}
@@ -243,11 +243,11 @@ function FactsTimeByProject({ state, now, range, facts }: WidgetProps & { facts:
   const p = useMemo(() => factsProductivity(facts, range, tick), [facts, range, tick]);
   const total = p.cur.agentMin * 60_000;
   const meta = total > 0
-    ? <span className="tp-total dg-num" title="Active time is wall clock. Chat time adds every chat together, so it can be higher.">{fmtDuration(p.cur.activeMin * 60_000)} active, {fmtDuration(total)} in chats</span>
+    ? <span className="tp-total dg-num" title="Active time is wall clock. Chat time adds every chat together, so it can be higher." aria-label={`${fmtDuration(total)} chat time, ${fmtDuration(p.cur.activeMin * 60_000)} active`}>{fmtDuration(total)} chat time, {fmtDuration(p.cur.activeMin * 60_000)} active</span>
     : undefined;
   return (
     <TimePanel range={range} meta={meta} total={total} projects={p.byProject} topics={p.byFolder} link={false}
-      info="Chat time per project and per folder. The project is the repo or area the chat read and edited most, so a chat started in the vault that edits Canopy counts for Canopy. Chat time adds every chat together. Tokens are input and output only; cost is estimated." />
+      info="Chat time per project and per folder. The project is the repo or area the chat read and edited most, so a chat started in the vault that edits Canopy counts for Canopy. Chats that run in parallel add up, so chat time can be higher than the active time on the clock. Tokens are input and output only; cost is estimated." />
   );
 }
 
