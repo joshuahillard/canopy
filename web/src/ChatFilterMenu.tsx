@@ -48,7 +48,7 @@ export function ChatFilterMenu({ value, onChange, age, onAge }: { value: ChatFil
     <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={n ? `Filter chats, ${n} on` : 'Filter chats'} title="Filter chats"
       onClick={() => setOpen((o) => !o)} className={`nk-icon-btn relative${n || open ? ' is-active' : ''}`} style={{ width: 28, height: 28 }}>
       <ListFilter size={16} aria-hidden />
-      {n > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-1 text-[12px] leading-none text-[var(--on-accent)]">{n}</span>}
+      {n > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[9px] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{n}</span>}
     </button>
     {open && <div role="menu" aria-label="Filter chats" style={{ boxShadow: 'var(--glass-highlight), var(--shadow-2)' }} className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-[var(--radius-m)] border border-border bg-[var(--raised)] p-1.5">
       <p className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-text-2">From</p>

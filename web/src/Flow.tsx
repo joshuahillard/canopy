@@ -155,7 +155,7 @@ function SummaryNode({ node, onToggle }: { node: LayoutNode; onToggle: () => voi
   const summary = node.summary!;
   return <button type="button" aria-expanded={summary.expanded} onClick={onToggle}
     className="flex h-full w-full items-center gap-2.5 rounded-[10px] border border-dashed border-border bg-transparent px-2.5 text-left text-text-2 hover:bg-hover focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
-    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-hover text-[12px] tabular-nums text-text-2">{summary.count}</span>
+    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-hover text-[10px] tabular-nums text-text-2">{summary.count}</span>
     <span className="flex min-w-0 flex-1 flex-col">
       <span className="truncate text-[13px] font-medium leading-[18px] text-text-2">{summary.count} finished</span>
       <span className="truncate text-[12px] text-text-3">{tokensLabel(summary.tokens)} · {summary.expanded ? 'hide' : 'show'}</span>
