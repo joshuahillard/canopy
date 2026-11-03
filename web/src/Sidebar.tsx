@@ -849,7 +849,6 @@ export function Sidebar(p: {
                     busy={busy}
                     className={navCls}
                     onSelect={() => setFilter(x.id)}
-                    working={<span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}><Shimmer>Working</Shimmer> <span className="sr-only">chats: </span>{busy}</span>}
                   />
                 );
               })}
@@ -878,8 +877,7 @@ export function Sidebar(p: {
                         <CanopyMark size={16} blooming={busy > 0} />
                         {!navCompact && (
                           <>
-                            <span className="min-w-0 flex-1 truncate">{x.name}</span>
-                            {busy > 0 && <span className="shrink-0 text-[12px] tabular-nums" style={{ color: 'var(--working)' }} title={`${busy} chat${busy === 1 ? '' : 's'} working`}><Shimmer>Working</Shimmer> <span className="sr-only">chats: </span>{busy}</span>}
+                            <span className="min-w-0 flex-1 truncate">{busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
                             {!busy && <Count n={mine.length} />}
                           </>
                         )}
