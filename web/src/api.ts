@@ -4,7 +4,6 @@ import { localHost } from './machines';
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'bypassPermissions';
 export const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
-export const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-fable-5-1', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
 
 export type LiveStatus = 'starting' | 'working' | 'idle' | 'waiting' | 'ended' | 'error';
 export interface SessionTokens { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number }
@@ -287,10 +286,6 @@ export async function unarchiveSession(id: string): Promise<void> {
   if (MOCK_SESSIONS) return;
   await http('POST', `${sid(id)}/unarchive`, {});
 }
-export async function deleteSession(id: string): Promise<void> {
-  if (MOCK_SESSIONS) return mock.mockDelete(id);
-  await http('DELETE', sid(id));
-}
 /** POST /api/chats/delete: removes the chat's transcript and any Canopy session data for good. `key` is the sidebar row key. */
 export async function deleteChatForever(key: string): Promise<void> {
   if (MOCK_SESSIONS) return;
@@ -312,10 +307,6 @@ export async function listSessions(): Promise<LiveSessionInfo[]> {
   const j = MOCK_SESSIONS ? mock.mockList() : await http('GET', 'api/sessions');
   const arr: Rec[] = Array.isArray(j) ? j : Array.isArray(j?.sessions) ? j.sessions : [];
   return arr.map(toInfo);
-}
-export async function getSession(id: string): Promise<LiveSessionInfo> {
-  const j = MOCK_SESSIONS ? mock.mockGet(id) : await http('GET', sid(id));
-  return toInfo(j?.session ?? j);
 }
 
 export interface SessionHandoffBody {
@@ -348,18 +339,6 @@ export async function sessionHandoff(body: SessionHandoffBody): Promise<LiveSess
   try { j = text ? JSON.parse(text) : {}; } catch { /* plain text */ }
   if (!res.ok) throw new HandoffError(str(j.error) ?? text ?? `Handoff failed: ${res.status}`, str(j.code));
   return toInfo(j);
-}
-/** GET /api/models when present (array of ids or {id} objects), else FALLBACK_MODELS. Never rejects. */
-export async function listModels(): Promise<string[]> {
-  if (MOCK_SESSIONS) return FALLBACK_MODELS;
-  try {
-    const j = await http('GET', 'api/models');
-    const arr: unknown[] = Array.isArray(j) ? j : Array.isArray(j?.models) ? j.models : [];
-    const ids = arr.map((m) => (typeof m === 'string' ? m : str((m as Rec)?.id))).filter((m): m is string => !!m);
-    return ids.length ? ids : FALLBACK_MODELS;
-  } catch {
-    return FALLBACK_MODELS;
-  }
 }
 /** Opens the session stream: real WebSocket at ws(s)://<host>/ws/sessions/:id, or the mock socket. */
 export function openSessionSocket(id: string): WebSocket {

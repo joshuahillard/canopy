@@ -39,28 +39,6 @@ export function Sparkline({ values, color, width = 80, height = 24 }: { values: 
   );
 }
 
-export function ToolMix({ events, limit = 6 }: { events: Ev[] | null; limit?: number }) {
-  const counts = new Map<string, number>();
-  for (const e of events ?? []) {
-    if (e.event === 'PreToolUse' && e.tool_name) counts.set(e.tool_name, (counts.get(e.tool_name) ?? 0) + 1);
-  }
-  const rows = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit);
-  if (rows.length === 0) return <Empty />;
-  const max = rows[0][1];
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {rows.map(([name, n]) => (
-        <div key={name} style={{ display: 'grid', gridTemplateColumns: '96px 1fr 40px', alignItems: 'center', gap: 12, fontSize: 13, color: 'var(--color-text-2)' }}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-          <div style={{ height: 8, borderRadius: 999, background: 'var(--color-surface-2)' }}>
-            <div style={{ width: `${(n / max) * 100}%`, height: '100%', borderRadius: 999, background: 'var(--color-accent)' }} />
-          </div>
-          <span style={{ textAlign: 'right' }}>{n}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /** One minute of Home activity: `t` plus an event count per configured host name. */
 export type HomeBucket = { t: number } & Record<string, number>;
@@ -75,15 +53,8 @@ function rebucket(data: HomeBucket[], hosts: string[], size: number): HomeBucket
   return out;
 }
 
-/** Per-host area chart for Home, local machine solid and the rest dashed. 5-minute buckets, soft monotone curves, quiet axes, no animation on updates. */
-/** Tail for Home activity legend: distinguishes probe failure, idle host, and no probe data. */
-export function activityLegendSuffix(probe: { ok: boolean } | undefined, eventSum: number): string {
-  if (!probe) return ': No data';
-  if (!probe.ok) return ': Offline';
-  if (eventSum > 0) return '';
-  return ': Idle';
-}
 
+/** Per-host area chart for Home, local machine solid and the rest dashed. 5-minute buckets, soft monotone curves, quiet axes, no animation on updates. */
 export function HostActivityChart({ data, hosts, height = 240 }: { data: HomeBucket[]; hosts: string[]; height?: number }) {
   const d = rebucket(data, hosts, 5);
   const sum = (h: string) => data.reduce((a, x) => a + x[h], 0);
@@ -110,30 +81,4 @@ export function HostActivityChart({ data, hosts, height = 240 }: { data: HomeBuc
   );
 }
 
-/** Thin right-aligned bars: 6px wide, 4px gap, rounded tops, last 8 samples, scaled to the max. */
-export function ThinBars({ values, color, width = 96, height = 44 }: { values: number[]; color: string; width?: number; height?: number }) {
-  const v = values.slice(-8), max = Math.max(...v, 1), bw = 6, gap = 4;
-  const x0 = width - (v.length * bw + (v.length - 1) * gap);
-  return (
-    <svg className="hm-spark" width={width} height={height} aria-hidden>
-      {v.map((x, i) => { const h = Math.max(4, (x / max) * height); return <rect key={i} x={x0 + i * (bw + gap)} y={height - h} width={bw} height={h} rx={2} fill={color} />; })}
-    </svg>
-  );
-}
 
-/** Small tile chart from a rolling history. Draws nothing under 2 samples. */
-export function TrendChart({ values, color, kind, width = 96, height = 44 }: { values: number[]; color: string; kind: 'area' | 'line' | 'bars'; width?: number; height?: number }) {
-  if (values.length < 2) return null;
-  const max = Math.max(...values, 1), min = kind === 'bars' ? 0 : Math.min(...values);
-  const span = Math.max(max - min, 1e-9), pad = 2;
-  if (kind === 'bars') return <ThinBars values={values} color={color} width={width} height={height} />;
-  const pts = values.map((x, i) => [pad + (i * (width - 2 * pad)) / (values.length - 1), height - pad - ((x - min) / span) * (height - 2 * pad - 4) - 2] as const);
-  const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
-  const fill = `M${pts[0][0].toFixed(1)},${height} L${line.replace(/ /g, ' L')} L${pts[pts.length - 1][0].toFixed(1)},${height} Z`;
-  return (
-    <svg className="hm-spark" width={width} height={height} aria-hidden>
-      <path d={fill} fill={color} fillOpacity={kind === 'area' ? 0.22 : 0.1} />
-      <polyline points={line} fill="none" stroke={color} strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}

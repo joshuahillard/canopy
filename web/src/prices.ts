@@ -9,7 +9,6 @@ export const PRICES: Record<string, Tokens> = {
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, cacheWrite1h: 0.2 },
 };
-export const HAIKU_LONG_PROMPT: Tokens = { input: 0.5, output: 2.5, cacheRead: 0.05, cacheWrite: 0.625, cacheWrite1h: 1 };
 // unverified: unknown models use Sonnet 5.5 as a fallback estimate, not a quoted price.
 export const FALLBACK_PRICE: Tokens = PRICES['claude-sonnet-5-5'];
 

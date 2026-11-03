@@ -31,7 +31,6 @@ export type WidgetId = (typeof WIDGET_IDS)[number];
 /** A layout item is a built-in widget or a custom chart (`chart:<chart id>`). */
 export type ItemId = WidgetId | `chart:${string}`;
 export const isChartItem = (id: string): id is `chart:${string}` => id.startsWith('chart:');
-export const chartIdOf = (id: string) => id.slice('chart:'.length);
 /** 1 = quarter row, 2 = half row, 3 = full row. */
 export type WidgetSize = 1 | 2 | 3;
 export type TileTimeRange = UsageRange;
