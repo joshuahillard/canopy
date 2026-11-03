@@ -42,10 +42,10 @@ test("dashboard time is the same before and after the trim", () => {
   assert.ok(out.trail.some((e) => e.text === `t${secs[51]}`) && out.trail.some((e) => e.text === `t${secs[52]}`), "both sides of the long pause stay");
 });
 
-test("subagent trails are trimmed the same way", () => {
+test("subagent trails are left whole", () => {
   const sub = { agent_id: "a", status: "done", trail: Array.from({ length: 100 }, (_, i) => at(i)) };
   const out = slimState({ sessions: { k: ses("ended", [at(0), at(1)], { a: sub }) } });
-  assert.ok(out.sessions.k.subagents.a.trail.length <= 10);
+  assert.equal(out.sessions.k.subagents.a.trail.length, 100);
   assert.equal(out.sessions.k.subagents.a.agent_id, "a");
 });
 

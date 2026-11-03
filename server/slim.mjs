@@ -30,13 +30,9 @@ export function slimState(state) {
   for (const [key, ses] of Object.entries(state.sessions ?? {})) {
     if (BUSY.has(ses.status)) continue;
     const trail = trim(ses.trail);
-    let subagents = null;
-    for (const [id, sub] of Object.entries(ses.subagents ?? {})) {
-      const t = trim(sub.trail);
-      if (t !== sub.trail) (subagents ??= { ...ses.subagents })[id] = { ...sub, trail: t };
-    }
-    if (trail === ses.trail && !subagents) continue;
-    (sessions ??= { ...state.sessions })[key] = { ...ses, trail, ...(subagents ? { subagents } : {}) };
+    // A worker's own tool steps are what a dispatch opens onto, so subagent trails stay whole.
+    if (trail === ses.trail) continue;
+    (sessions ??= { ...state.sessions })[key] = { ...ses, trail };
   }
   return sessions ? { ...state, sessions } : state;
 }
