@@ -622,9 +622,9 @@ export function Sidebar(p: {
                       {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
                       {/* The step and model lines start where the title text starts (duck column w-3 + gap-2.5 = 1.375rem). */}
                       <span className="flex items-start gap-2.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
-                      <span className="flex items-start gap-1 pl-[1.375rem] text-[12px] leading-4 text-text-2">
+                      <span className="flex items-center gap-1 pl-[1.375rem] text-[12px] leading-4 text-text-2">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span>
-                        <span className="line-clamp-2 min-w-0 flex-1 break-words">{step ? breakable(wordCut(step, 44)) : 'Thinking'}</span>
+                        <span className="min-w-0 flex-1 truncate">{step || 'Thinking'}</span>
                       </span>
                       <span className="flex items-center gap-1 pl-[1.375rem] text-[12px] text-text-3">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span>
