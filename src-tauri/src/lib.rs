@@ -149,6 +149,10 @@ fn spawn_server(app: &AppHandle, url: &str) -> Result<Child, String> {
         .stderr(Stdio::null());
     if cfg!(target_os = "macos") {
         cmd.env("CANOPY_STANDALONE", "1");
+        // Apps opened from the Dock get a short PATH; add the usual CLI folders so gh, claude and codex are found.
+        let home = std::env::var("HOME").unwrap_or_default();
+        let path = std::env::var("PATH").unwrap_or_default();
+        cmd.env("PATH", format!("/opt/homebrew/bin:/usr/local/bin:{home}/.local/bin:{home}/.npm-global/bin:{path}"));
     }
     quiet(&mut cmd)
         .spawn()
