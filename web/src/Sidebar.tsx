@@ -10,7 +10,7 @@ import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
 import { fmtElapsed, sessionTitle } from './sessions';
-import { archiveSession, deleteSession, liveKey, renameSession, unarchiveSession } from './api';
+import { archiveSession, deleteSession, HandoffError, liveKey, renameSession, sessionHandoff, unarchiveSession } from './api';
 import type { LiveSessionInfo } from './api';
 import { useListSettled, useLiveSessions, useTitles } from './useSession';
 import { dashboardActivity, holdWorking, isWorking } from './numbers';
@@ -164,8 +164,12 @@ const CHAT_FILTER_KEY = 'canopy.chatFilter';
 const loadProjects = (): Project[] => {
   try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
 };
-const inProject = (r: Row, p: Project) =>
-  p.host ? r.host === p.host && (!p.sp?.folder || inFolder(r.cwd, p.sp.folder)) : `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
+const inProject = (r: Row, p: Project) => {
+  if (!p.host) return `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
+  const mapped = p.sp?.folders?.[r.host];
+  if (p.sp?.folders && mapped !== undefined) return inFolder(r.cwd, mapped);
+  return r.host === p.host && (!p.sp?.folder || inFolder(r.cwd, p.sp.folder));
+};
 
 const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
@@ -278,10 +282,35 @@ function DeleteConfirm(p: { title: string; onConfirm: () => void; onCancel: () =
   );
 }
 
+function HandoffConfirm(p: { folder: string; onMove: () => void; onCancel: () => void; busy?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  const cancel = useRef(p.onCancel);
+  cancel.current = p.onCancel;
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, []);
+  return (
+    <motion.div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="handoff-label"
+      variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
+      initial="hidden" animate="shown" exit="exit" className="aw-delete-bubble glass">
+      <p id="handoff-label" className="m-0 text-[13px] text-text-2">{p.folder} has no GitHub remote. Move the chat without staging the files?</p>
+      <div className="aw-delete-bubble__actions">
+        <button type="button" data-cancel className="nk-btn nk-btn-ghost" disabled={p.busy} onClick={p.onCancel}>Cancel</button>
+        <button type="button" className="nk-btn nk-btn-danger" disabled={p.busy} onClick={p.onMove}>{p.busy ? 'Moving' : 'Move anyway'}</button>
+      </div>
+    </motion.div>
+  );
+}
+
 function Menu(p: {
   live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
   onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
   chatKey: string; onTags: () => void;
+  handoffTargets?: string[]; handoffErr?: string | null; handoffBusy?: boolean; onHandoff?: (to: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => p.onClose(), [p.onClose]);
@@ -309,6 +338,17 @@ function Menu(p: {
       ))}
       {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
       {!p.folders.length && <span className="block px-2 py-1 text-[12px] text-text-3">Make a folder to sort chats</span>}
+      {!!p.handoffTargets?.length && (
+        <>
+          <div className="my-1 h-px bg-border" role="separator" />
+          {p.handoffTargets.map((h) => (
+            <button key={h} type="button" role="menuitem" disabled={p.handoffBusy} className={itemCls} onClick={() => p.onHandoff?.(h)}>
+              Continue on {hostLabel(h)}
+            </button>
+          ))}
+        </>
+      )}
+      {p.handoffErr && <p role="alert" className="px-2 py-1 text-[12px]" style={{ color: 'var(--stale)' }}>{p.handoffErr}</p>}
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? 'Unarchive' : 'Archive'}</button>
       <div className="my-1 h-px bg-border" role="separator" />
       <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}>Delete</button>
@@ -394,6 +434,9 @@ export function Sidebar(p: {
   const [projectMenu, setProjectMenu] = useState<string | null>(null);
   const [renamingProject, setRenamingProject] = useState<string | null>(null);
   const [menuKey, setMenuKey] = useState<string | null>(null);
+  const [handoffErr, setHandoffErr] = useState<string | null>(null);
+  const [handoffBusy, setHandoffBusy] = useState(false);
+  const [handoffConfirm, setHandoffConfirm] = useState<{ key: string; to: string; folder: string } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [tagging, setTagging] = useState<string | null>(null);
   const marks = useChatMarks();
@@ -506,7 +549,35 @@ export function Sidebar(p: {
   const closeMenu = (refocus = true) => {
     const key = menuKey;
     setMenuKey(null);
+    setHandoffErr(null);
+    setHandoffConfirm(null);
     if (refocus && key) requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-more="${CSS.escape(key)}"]`)?.focus());
+  };
+  const handoffBody = (r: Row, to: string, skipGit?: boolean) => {
+    const extra = skipGit ? { skipGit: true as const } : {};
+    if (r.live?.id) return { to, id: r.live.id, ...extra };
+    const sid = sessionsByKey.get(r.key)?.session_id ?? r.live?.claudeSessionId;
+    if (!sid || !r.cwd) throw new Error('This chat cannot be moved yet.');
+    return { to, source: { host: r.host, session_id: sid, cwd: r.cwd, title: r.title }, ...extra };
+  };
+  const runHandoff = (r: Row, to: string, skipGit?: boolean) => {
+    setHandoffBusy(true);
+    setHandoffErr(null);
+    void sessionHandoff(handoffBody(r, to, skipGit))
+      .then((info) => {
+        setHandoffConfirm(null);
+        closeMenu(false);
+        void refresh();
+        p.onOpen(liveKey(info.id));
+      })
+      .catch((e: unknown) => {
+        if (e instanceof HandoffError && e.code === 'no-remote' && !skipGit) {
+          setHandoffConfirm({ key: r.key, to, folder: baseName(r.cwd) || r.cwd });
+          return;
+        }
+        setHandoffErr(e instanceof Error ? e.message : 'Handoff failed');
+      })
+      .finally(() => setHandoffBusy(false));
   };
   const refocusTile = (key: string) => {
     requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(key)}"]`)?.focus());
@@ -752,6 +823,21 @@ export function Sidebar(p: {
             onRename={() => {
               setDraft(r.title);
               setRenaming(r.key);
+            }}
+            handoffTargets={engineOf(r.model) === 'claude' ? hostNames().filter((h) => h !== r.host) : []}
+            handoffErr={handoffErr}
+            handoffBusy={handoffBusy}
+            onHandoff={(to) => runHandoff(r, to)}
+          />
+        )}
+        {handoffConfirm?.key === r.key && (
+          <HandoffConfirm
+            folder={handoffConfirm.folder}
+            busy={handoffBusy}
+            onCancel={() => setHandoffConfirm(null)}
+            onMove={() => {
+              const row = rows.find((x) => x.key === handoffConfirm.key);
+              if (row) runHandoff(row, handoffConfirm.to, true);
             }}
           />
         )}

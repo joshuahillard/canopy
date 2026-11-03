@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 export interface ServerProject {
   id: string; host: string; name: string; folder: string | null; color: string | null;
   logo: string | null; logoRev: number; pinned: boolean; archived: boolean; isLocal: boolean;
+  folders?: Record<string, string>;
 }
 export interface ProjectsView { local: string; imported: string | null; editor: 'code' | 'cursor' | null; projects: ServerProject[] }
 export interface ProjectsState extends ProjectsView { loaded: boolean; available: boolean }

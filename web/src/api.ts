@@ -312,6 +312,38 @@ export async function getSession(id: string): Promise<LiveSessionInfo> {
   const j = MOCK_SESSIONS ? mock.mockGet(id) : await http('GET', sid(id));
   return toInfo(j?.session ?? j);
 }
+
+export interface SessionHandoffBody {
+  to: string;
+  id?: string;
+  source?: { host: string; session_id: string; cwd: string; title?: string };
+  skipGit?: boolean;
+}
+
+export class HandoffError extends Error {
+  code?: string;
+  constructor(message: string, code?: string) {
+    super(message);
+    this.name = 'HandoffError';
+    this.code = code;
+  }
+}
+
+/** POST /api/sessions/handoff. Returns the session view on the target machine. */
+export async function sessionHandoff(body: SessionHandoffBody): Promise<LiveSessionInfo> {
+  if (MOCK_SESSIONS) throw new HandoffError('Handoff is not available in mock mode');
+  const res = await fetch('api/sessions/handoff', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(120_000),
+  });
+  const text = await res.text();
+  let j: Rec = {};
+  try { j = text ? JSON.parse(text) : {}; } catch { /* plain text */ }
+  if (!res.ok) throw new HandoffError(str(j.error) ?? text ?? `Handoff failed: ${res.status}`, str(j.code));
+  return toInfo(j);
+}
 /** GET /api/models when present (array of ids or {id} objects), else FALLBACK_MODELS. Never rejects. */
 export async function listModels(): Promise<string[]> {
   if (MOCK_SESSIONS) return FALLBACK_MODELS;

@@ -34,7 +34,7 @@ function useBusyRefresh(state: State, now: number, refresh: () => Promise<void>)
 
 function useProductivity(state: State, usage: UsageResponse | null, range: UsageRange, now: number) {
   const { projects, local } = useProjects();
-  const refs: ProjectRef[] = useMemo(() => projects.map((p) => ({ id: p.id, name: p.name, host: p.host, folder: p.folder, color: p.color, archived: p.archived })), [projects]);
+  const refs: ProjectRef[] = useMemo(() => projects.map((p) => ({ id: p.id, name: p.name, host: p.host, folder: p.folder, folders: p.folders, color: p.color, archived: p.archived })), [projects]);
   // The clock ticks every second; a five second step keeps the live numbers moving without recomputing every frame.
   const tick = useBusyRefresh(state, now, refreshUsage);
   const days = usage?.days;

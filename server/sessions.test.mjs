@@ -663,3 +663,40 @@ test("stop then an immediate send finishes idle with no error from the killed tu
     fs.rmSync(t.root, { recursive: true, force: true });
   }
 });
+
+test("a chat on another machine spawns claude through ssh", async () => {
+  const { createSessionManager } = await import("./sessions.mjs");
+  const { EventEmitter } = await import("node:events");
+  const { PassThrough } = await import("node:stream");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-remote-"));
+  const calls = [];
+  const spawnFn = (file, args, opts) => {
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), pid: 1, exitCode: null, signalCode: null, kill() { this.exitCode = 0; setImmediate(() => this.emit("close", 0, null)); } });
+    calls.push({ file, args, opts });
+    return child;
+  };
+  const machines = [{ name: "A", local: true }, { name: "B", local: false, ssh: "josh@stream-pc" }];
+  const mgr = createSessionManager({ dir: path.join(root, "s"), machines: () => machines, spawnFn, command: ["claude-local"] });
+  try {
+    const remote = mgr.create({ host: "B", cwd: "C:/Users/josh/My Repo", prompt: "hi", mode: "default" });
+    assert.equal(remote.host, "B");
+    assert.equal(calls[0].file, "ssh");
+    const ssh = calls[0].args;
+    assert.deepEqual([ssh[0], ssh.at(-2)], ["-T", "josh@stream-pc"]);
+    assert.ok(ssh.join(" ").includes("BatchMode=yes") && ssh.join(" ").includes("ConnectTimeout=15"));
+    assert.ok(ssh.at(-1).startsWith(["cd /d \"C:", "Users", "josh", "My Repo\" && claude --output-format stream-json "].join(String.fromCharCode(92))));
+    assert.equal(calls[0].opts.cwd, undefined);
+
+    const local = mgr.create({ cwd: root, prompt: "hi" });
+    assert.equal(local.host, "A");
+    assert.equal(calls[1].file, "claude-local");
+    assert.equal(calls[1].opts.cwd, root);
+
+    assert.throws(() => mgr.create({ host: "B", cwd: "C:/x", prompt: "hi", model: "gpt-5" }), { status: 409 });
+    assert.throws(() => mgr.create({ host: "Z", cwd: "C:/x", prompt: "hi" }), { status: 400 });
+    assert.throws(() => mgr.create({ host: "B", cwd: 'C:/x" && del *', prompt: "hi" }), { status: 400 });
+  } finally {
+    await mgr.shutdown();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

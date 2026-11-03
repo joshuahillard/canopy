@@ -40,9 +40,9 @@ function cleanMachines(list) {
     if (!name) throw bad("Every machine needs a name.");
     if (seen.has(name)) throw bad(`Machine ${name} is listed twice.`);
     seen.add(name);
-    const ip = optStr(m.ip), ssh = optStr(m.ssh);
+    const ip = optStr(m.ip), ssh = optStr(m.ssh), home = optStr(m.home);
     if (ssh && !SSH_TARGET.test(ssh)) throw bad(`ssh for ${name} must be user@host or host, using letters, digits, dot, dash and underscore.`);
-    return { name, label: optStr(m.label) ?? name, local: m.local === true, ...(ip ? { ip } : {}), ...(ssh ? { ssh } : {}) };
+    return { name, label: optStr(m.label) ?? name, local: m.local === true, ...(ip ? { ip } : {}), ...(ssh ? { ssh } : {}), ...(home ? { home } : {}) };
   });
   if (out.filter((m) => m.local).length !== 1) throw bad("Exactly one machine must be the local machine.");
   return out;
