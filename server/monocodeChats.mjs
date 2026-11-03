@@ -18,18 +18,18 @@ const SQL = `SELECT provider_session_id AS id, updated_at AS at,
 /** Returns lookup(sessionId): true when typed in, false when only agents or an automation wrote to it, undefined when MonoCode does not know it. */
 export function createMonocodeChats({ file = defaultFile(), every = 10_000, now = Date.now } = {}) {
   const typed = new Map();
-  let db = null, since = 0, checked = -Infinity;
+  let since = 0, checked = -Infinity;
+  // Opened per read and closed, so Windows never sees MonoCode's file held open.
   const refresh = () => {
+    if (!fs.existsSync(file)) return;
+    let db;
     try {
-      if (!db) {
-        if (!fs.existsSync(file)) return;
-        db = new (process.getBuiltinModule("node:sqlite").DatabaseSync)(file, { readOnly: true });
-      }
+      db = new (process.getBuiltinModule("node:sqlite").DatabaseSync)(file, { readOnly: true });
       for (const r of db.prepare(SQL).all(since)) {
         typed.set(r.id, r.typed > 0);
         since = Math.max(since, r.at);
       }
-    } catch { db = null; }
+    } catch {} finally { db?.close(); }
   };
   return (id) => {
     if (now() - checked >= every) { checked = now(); refresh(); }
