@@ -99,7 +99,7 @@ test.describe('Working card placement', () => {
   });
 });
 
-test('a working chat row shows the plant mark in place of the model icon; idle rows keep theirs', async ({ page }) => {
+test('a working chat row keeps its model logo; idle rows keep theirs', async ({ page }) => {
   await hook('UserPromptSubmit', { session_id: 'order-x', cwd: 'C:/work/order-x', prompt: 'Keep working too' });
   await hook('PreToolUse', { session_id: 'order-x', cwd: 'C:/work/order-x', tool_name: 'Bash', tool_input: { command: 'sleep 600' }, tool_use_id: 'tu-x' });
   await hook('Stop', { session_id: 'order-b', cwd: 'C:/work/order-b', last_assistant_message: 'Done.' });

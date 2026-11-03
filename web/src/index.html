@@ -96,5 +96,7 @@ Boot skeleton: src/ui/boot.css. main.tsx draws the same blocks while a page chun
   </div>
 </div>
 <script type="module" src="app.js"></script>
+<!-- If the app never starts (the server or its name was briefly unreachable during a reload), try again instead of staying on this screen. -->
+<script>setTimeout(function () { if (!window.__canopyStarted) location.reload(); }, 12000);</script>
 </body>
 </html>

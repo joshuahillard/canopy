@@ -287,6 +287,8 @@ test.describe('working chat shimmer', () => {
     await expect(card).toBeVisible();
     await expect(card.getByText('Working', { exact: true })).toBeVisible();
     await expect(card.getByRole('img', { name: /^\d+ chats? working$/ })).toBeVisible();
-    expect(await card.locator('svg').count(), 'one plant mark per working row, none duplicated').toBe(await card.locator('button').count());
+    const rows = await card.locator('button').count();
+    expect(await card.locator('svg.cm-bloom').count(), 'one plant mark per working row, none duplicated').toBe(rows);
+    expect(await card.locator('svg.duck-waddling').count(), 'one waddling duck per working row').toBe(rows);
   });
 });

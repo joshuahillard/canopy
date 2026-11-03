@@ -226,10 +226,11 @@ test("cacheWrite1h priced at 2x input; cacheWrite at 1.25x", () => {
 });
 
 test("working requires working status and activity within thirty minutes", () => {
-  for (const age of [0, WORKING_WINDOW_MS - 1, WORKING_WINDOW_MS]) {
+  // A step up to 5 s newer than the UI's 1 s clock tick still counts (worker-only chats dropped out of Working on every step).
+  for (const age of [0, -1, -5_000, WORKING_WINDOW_MS - 1, WORKING_WINDOW_MS]) {
     assert.equal(isWorking({ status: "working", last_seen: new Date(now - age).toISOString() }, now), true);
   }
-  for (const age of [WORKING_WINDOW_MS + 1, -1]) {
+  for (const age of [WORKING_WINDOW_MS + 1, -5_001]) {
     assert.equal(isWorking({ status: "working", last_seen: new Date(now - age).toISOString() }, now), false);
   }
   for (const status of ["idle", "waiting", "done", "ended", "stale"]) {

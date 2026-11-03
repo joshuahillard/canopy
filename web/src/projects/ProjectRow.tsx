@@ -1,5 +1,6 @@
+import { Shimmer } from '../ui/Shimmer';
 import { useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Globe, MoreHorizontal, Pin } from 'lucide-react';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
@@ -125,7 +126,7 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
 /** One machine project row: icon, name, folder, globe for a remote PC, chat count, and the settings menu. */
 export function ProjectRow(p: {
   project: ServerProject; selected: boolean; compact: boolean; online: boolean; editor: string | null; fallbackColor: string;
-  count: number; busy: number; className: string; onSelect: () => void; working: ReactNode;
+  count: number; busy: number; className: string; onSelect: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -139,7 +140,7 @@ export function ProjectRow(p: {
         {!p.compact && (
           <>
             <span className="min-w-0 flex-1">
-              <span className="block truncate">{x.name}</span>
+              <span className="block truncate">{p.busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
               <span className="aw-proj-folder">{baseName(x.folder)}</span>
             </span>
             <span className="aw-proj-meta flex shrink-0 items-center gap-2">
@@ -151,7 +152,7 @@ export function ProjectRow(p: {
                 </span>
               )}
               {x.pinned && <Pin size={12} aria-label="Pinned" className="text-text-3" />}
-              {p.busy > 0 ? p.working : p.count > 0 && <span className="text-[12px] tabular-nums text-text-3">{p.count}</span>}
+              {!p.busy && p.count > 0 && <span className="text-[12px] tabular-nums text-text-3">{p.count}</span>}
             </span>
           </>
         )}
