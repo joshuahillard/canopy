@@ -906,7 +906,7 @@ test('an open card menu closes when the lists scroll under it, so it never float
 test('the board title, header actions, search field and first list share one left and right edge', async ({ page }) => {
   for (const width of [1600, 1024, 768]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`${base}/?view=board`);
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
     await expect(page.getByRole('heading', { name: 'E2E Board' })).toBeVisible();
     await expect(page.locator('.bd-search')).toBeVisible();
     const m = await page.evaluate(() => {
@@ -926,7 +926,7 @@ test('a date token that is not a real day shows a Not a date chip and drawer war
   await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
   const before = fileText();
   fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Renew passport @{2026-13-01}\r\n'));
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   await expect(page.getByRole('listitem').filter({ hasText: 'Tagged card' })).toHaveAttribute('aria-label', /^Tagged card, (done, )?due Jan 15, 2030\. /);
   const card = page.getByRole('listitem').filter({ hasText: 'Renew passport' });
   await expect(card.locator('.bd-card-title')).toHaveText('Renew passport');
@@ -952,7 +952,7 @@ test('a card with a real due date and a bad date token shows both chips, names b
   await page.clock.setFixedTime(new Date('2026-11-02T12:00:00'));
   const before = fileText();
   fs.writeFileSync(path.join(dir, 'vault', BOARD), before.replace('## Backlog\r\n\r\n', '## Backlog\r\n\r\n- [ ] Pay bill @{2026-11-05} @{2026-02-30}\r\n'));
-  await page.goto(`${base}/?view=board`);
+  await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
   const card = page.getByRole('listitem').filter({ hasText: 'Pay bill' });
   await expect(card.locator('.bd-card-title')).toHaveText('Pay bill');
   await expect(card.locator('.bd-due')).toHaveText(['Nov 5', 'Not a date']);
