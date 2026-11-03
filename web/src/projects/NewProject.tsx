@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { createProject, SWATCHES } from './projects';
 import type { ServerProject } from './projects';
+import { usePlaced } from './ProjectRow';
 import { hostLabel, hostNames, localHost } from '../machines';
 
 /** The form behind the + on the Projects heading: name, machine, folder and color. */
 export function NewProject({ onClose, onCreated }: { onClose: () => void; onCreated: (p: ServerProject) => void }) {
   const ref = useRef<HTMLFormElement>(null);
+  usePlaced(ref, 12);
   const hosts = hostNames();
   const [name, setName] = useState('');
   const [host, setHost] = useState(localHost() || hosts[0] || '');

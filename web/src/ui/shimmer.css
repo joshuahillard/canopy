@@ -1,27 +1,26 @@
-/* Working text: one soft highlight sweeps across the label. Weight never changes and both stops share one hue:
-   the label rests at a dimmed tint of its colour and the sweep brings it up to the full colour. */
+/* Working text: one wide soft sweep. The label rests at the surrounding text colour and the sweep tints it toward the
+   accent, so there is no step at the edge. Weight is inherited and never animated; wrapped lines share the same look. */
 .shimmer-text {
-  --shimmer-peak: var(--accent-text);
-  --shimmer-rest: color-mix(in srgb, var(--shimmer-peak) 62%, transparent);
   font-weight: inherit;
   font-synthesis: none;
-  background-image: linear-gradient(90deg, var(--shimmer-rest) 0, var(--shimmer-rest) calc(50% - var(--spread, 40px)), var(--shimmer-peak) 50%, var(--shimmer-rest) calc(50% + var(--spread, 40px)), var(--shimmer-rest) 100%);
-  background-size: 250% 100%;
+  background-image: linear-gradient(90deg, var(--text) 0%, var(--text) 25%, var(--accent-text) 50%, var(--text) 75%, var(--text) 100%);
+  background-size: 300% 100%;
   background-repeat: no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  animation: shimmer-text 1.6s linear infinite;
+  animation: shimmer-text 2.4s linear infinite;
 }
 @keyframes shimmer-text {
   from { background-position: 100% center; }
   to { background-position: 0% center; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shimmer-text { animation: none; background-image: none; color: var(--shimmer-peak); -webkit-text-fill-color: currentcolor; }
+  .shimmer-text { animation: none; background-image: none; color: inherit; -webkit-text-fill-color: currentcolor; }
 }
-html[data-theme="dark"] .shimmer-text { --shimmer-peak: var(--text); }
 
 /* CanopyMark blooming loop (seed, stem up, leaves open, bud up, hold, fold back), 3.9 s like the old motion loop. */
 .cm-bloom .cm-stem, .cm-bloom .cm-leaf, .cm-bloom .cm-bud { transform-box: view-box; }

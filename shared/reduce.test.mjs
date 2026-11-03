@@ -146,6 +146,14 @@ test("replayed and equal-time events cannot change the latest session status", (
   assert.equal(resumed.sessions['H:replay'].status, 'working');
 });
 
+test("a Stop in the same millisecond as its prompt ends the turn", () => {
+  const base = { host: 'H', session_id: 'tie', ts: '2026-11-01T10:00:00.000Z' };
+  const st = run([{ ...base, event: 'UserPromptSubmit', prompt: 'Fix it' }, { ...base, event: 'Stop' }]);
+  assert.equal(st.sessions['H:tie'].status, 'idle');
+  const ended = run([{ ...base, event: 'SessionEnd' }, { ...base, event: 'Stop' }]);
+  assert.equal(ended.sessions['H:tie'].status, 'ended');
+});
+
 test("replayed text retains stale status while still adding history and usage", () => {
   const base = { host: 'H', session_id: 'stale-replay' };
   const active = run([{ ...base, ts: '2026-11-01T10:00:00.000Z', event: 'UserPromptSubmit' }]);
