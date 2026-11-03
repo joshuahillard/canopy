@@ -19,8 +19,12 @@ export function sshCommand(cwd, argv, env = {}) {
   return `${cd}${sets}${argv.map(q).join(" ")}`;
 }
 
+/** ssh options that make a dropped connection fail instead of hanging the move. */
+export const SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2"];
+
+// A step that hangs (a stuck ssh connection was seen live) fails after five minutes.
 const exec = (file, args, opts) => new Promise((resolve) => {
-  execFile(file, args, { windowsHide: true, maxBuffer: 16 * 1024 * 1024, ...opts }, (err, stdout, stderr) => {
+  execFile(file, args, { windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: 300_000, ...opts }, (err, stdout, stderr) => {
     resolve({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? err?.message ?? "") });
   });
 });
@@ -33,13 +37,15 @@ export function createRunner(machines) {
     run(host, argv, { cwd, env } = {}) {
       const target = ssh(host);
       if (!target) return exec(argv[0], argv.slice(1), { cwd, env: env ? { ...process.env, ...env } : undefined });
-      return exec("ssh", ["-T", "-o", "BatchMode=yes", target, sshCommand(cwd, argv, env)], {});
+      return exec("ssh", ["-T", ...SSH_OPTS, target, sshCommand(cwd, argv, env)], {});
     },
   };
 }
 
-const lastLine = (r) => (r.stderr || r.stdout).trim().split(/\r?\n/).pop() || "unknown error";
-const stamp = (d) => d.toISOString().replace(/\D/g, "").slice(0, 12);
+// git's own error, not the "hint:" lines it prints after it.
+const lastLine = (r) => (r.stderr || r.stdout).trim().split(/\r?\n/).filter((l) => !l.startsWith("hint:")).pop() || "unknown error";
+// Seconds keep two moves of one chat in the same minute from pushing to the same ref (seen live: rejected push).
+const stamp = (d) => d.toISOString().replace(/\D/g, "").slice(0, 14);
 const slugOf = (p) => p.replace(/[^A-Za-z0-9]/g, "-");
 const under = (p, folder) => {
   const a = p.replace(/\\/g, "/").replace(/\/+$/, ""), b = folder.replace(/\\/g, "/").replace(/\/+$/, "");
@@ -75,9 +81,10 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
   const copyInto = async (from, src, to, dir) => {
     const [a, b] = [runner.remote(from), runner.remote(to)];
     if (!a && !b) return void fs.cpSync(src, path.join(dir, path.basename(src)), { recursive: true });
-    const end = (ssh, p) => (ssh ? `${ssh}:${native(p)}` : p);
+    // Remote ends use forward slashes: Git for Windows' scp sends backslashes doubled and the source is not found.
+    const end = (ssh, p) => (ssh ? `${ssh}:${p.replace(/\\/g, "/")}` : p);
     const local = machines().find((m) => m.local).name;
-    const r = await runner.run(local, ["scp", "-q", "-r", "-o", "BatchMode=yes", end(a, src), end(b, dir)]);
+    const r = await runner.run(local, ["scp", "-q", "-r", ...SSH_OPTS, end(a, src), end(b, dir)]);
     if (r.code) throw conflict("copy-failed", `Could not copy the transcript to ${to}: ${lastLine(r)}`);
   };
 

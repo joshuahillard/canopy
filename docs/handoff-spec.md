@@ -34,7 +34,7 @@ Steps, in a new module server/handoff.mjs with a runner `run(host, argv, { cwd, 
 3. Stage on GitHub (source host, in the repo containing cwd):
    - Not a git repo, or no `origin` remote: 409 `code: "no-remote"` unless `skipGit`.
    - Build a commit without touching the source working tree or index: temp index file (`GIT_INDEX_FILE` in the OS temp dir), `git read-tree HEAD`, `git add -A`, `git write-tree`, `git commit-tree <tree> -p HEAD -m "Canopy handoff: <title> from <host>"`.
-   - Push it: `git push origin <commit>:refs/heads/canopy-handoff/<8 chars of claude id>-<yyyymmddHHMM>`. Push failure: 409 `code: "push-failed"` with git's last stderr line.
+   - Push it: `git push origin <commit>:refs/heads/canopy-handoff/<8 chars of claude id>-<yyyymmddHHMMss>`. Push failure: 409 `code: "push-failed"` with git's last stderr line.
    - Only after a successful push, if the tree was dirty: `git stash push -u -m "canopy handoff <ref>"` so the source is clean and the work is recoverable there too.
 4. Apply on the target host, in the target repo:
    - Repo missing: 409 `code: "no-repo"` naming the folder ("Clone <origin> into <folder> on STREAM-PC first").

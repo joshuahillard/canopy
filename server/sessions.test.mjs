@@ -572,8 +572,10 @@ test("a chat on another machine spawns claude through ssh", async () => {
     const remote = mgr.create({ host: "B", cwd: "C:/Users/josh/My Repo", prompt: "hi", mode: "default" });
     assert.equal(remote.host, "B");
     assert.equal(calls[0].file, "ssh");
-    assert.deepEqual(calls[0].args.slice(0, 4), ["-T", "-o", "BatchMode=yes", "josh@stream-pc"]);
-    assert.ok(calls[0].args[4].startsWith(["cd /d \"C:", "Users", "josh", "My Repo\" && claude --output-format stream-json "].join(String.fromCharCode(92))));
+    const ssh = calls[0].args;
+    assert.deepEqual([ssh[0], ssh.at(-2)], ["-T", "josh@stream-pc"]);
+    assert.ok(ssh.join(" ").includes("BatchMode=yes") && ssh.join(" ").includes("ConnectTimeout=15"));
+    assert.ok(ssh.at(-1).startsWith(["cd /d \"C:", "Users", "josh", "My Repo\" && claude --output-format stream-json "].join(String.fromCharCode(92))));
     assert.equal(calls[0].opts.cwd, undefined);
 
     const local = mgr.create({ cwd: root, prompt: "hi" });

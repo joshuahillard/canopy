@@ -8,7 +8,7 @@ import {
 } from "./claudeAdapter.mjs";
 import { buildCodexArgs, codexCommand, createCodexParser } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
-import { sshCommand } from "./handoff.mjs";
+import { sshCommand, SSH_OPTS } from "./handoff.mjs";
 
 const LIVE = new Set(["starting", "running", "waiting", "idle"]);
 
@@ -141,7 +141,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const ssh = hostOf(s) === localHost() ? null : machines().find((m) => m.name === hostOf(s))?.ssh;
       if (hostOf(s) !== localHost() && !ssh) throw new Error(`${hostOf(s)} has no ssh target in Canopy's setup.`);
       child = ssh
-        ? spawnFn("ssh", ["-T", "-o", "BatchMode=yes", ssh, sshCommand(s.meta.cwd, ["claude", ...args])], { env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win })
+        ? spawnFn("ssh", ["-T", ...SSH_OPTS, ssh, sshCommand(s.meta.cwd, ["claude", ...args])], { env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win })
         : spawnFn(cmd[0], [...cmd.slice(1), ...args], { cwd: s.meta.cwd, env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win });
     } catch (err) {
       s.queue = [];

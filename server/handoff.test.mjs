@@ -55,13 +55,13 @@ test("dirty work arrives on the target as uncommitted changes and the source is 
   assert.equal(moved.host, "B");
   assert.equal(moved.cwd, r.dst);
   assert.equal(moved.id, chat.id);
-  assert.match(moved.note, /^Moved from A to B; work staged on canopy-handoff\/0123abcd-\d{12}\.$/);
+  assert.match(moved.note, /^Moved from A to B; work staged on canopy-handoff\/0123abcd-\d{14}\.$/);
   assert.equal(fs.readFileSync(`${r.dst}/a.txt`, "utf8"), "two\n");
   assert.equal(fs.readFileSync(`${r.dst}/new.txt`, "utf8"), "fresh\n");
   assert.deepEqual(git(r.dst, "status", "--porcelain").split("\n").sort(), [" M a.txt", "?? new.txt"]);
   assert.equal(git(r.src, "status", "--porcelain"), "");
   assert.match(git(r.src, "stash", "list"), /canopy handoff canopy-handoff\/0123abcd-/);
-  assert.match(git(r.origin, "branch", "--list", "canopy-handoff/*"), /canopy-handoff\/0123abcd-\d{12}/);
+  assert.match(git(r.origin, "branch", "--list", "canopy-handoff/*"), /canopy-handoff\/0123abcd-\d{14}/);
   assert.ok(!fs.readdirSync(path.join(r.src, ".git")).some((f) => f.startsWith("canopy-handoff-index")));
 });
 
