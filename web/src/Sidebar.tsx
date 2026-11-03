@@ -479,7 +479,8 @@ export function Sidebar(p: {
     const q = query.trim().toLowerCase();
     const hit = q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`.toLowerCase().includes(q)) : scoped;
     // Pinned chats lead the list; the sort is stable, so start order holds inside each group.
-    return [...hit].sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
+    // The list shows the most recent chat first; the Working card keeps the rows' own order (least recent first).
+    return [...hit].reverse().sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
   }, [scoped, query, marks]);
   const ageActive = !query.trim() && filter !== 'inbox' && filter !== 'archived';
   const aged = ageActive ? filterByAge(matched, age, p.now, (r) => !!marks[r.key]?.pinned || r.key === p.activeKey) : { shown: matched, hidden: 0 };
