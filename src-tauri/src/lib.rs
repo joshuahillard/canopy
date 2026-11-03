@@ -275,6 +275,8 @@ pub fn run() {
                 .title("Canopy")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(800.0, 560.0)
+                // Tauri takes drag events for file drops by default, which stops card and column dragging in the page on Windows.
+                .disable_drag_drop_handler()
                 // The page shows update bubbles only inside the desktop app, and needs its version for them.
                 .initialization_script(&format!("window.__CANOPY_SHELL__={{version:{:?}}};", app.package_info().version.to_string()))
                 .on_navigation({

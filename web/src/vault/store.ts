@@ -1,5 +1,17 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
+export interface AutoColumn { title: string; statuses: ('waiting' | 'working' | 'idle' | 'stale' | 'ended')[]; done: boolean }
+/** Auto boards, server/autoBoards.mjs. */
+export interface AutoBoards {
+  enabled: boolean;
+  groupBy: 'project' | 'machine' | 'model' | 'single';
+  folder: string;
+  columns: AutoColumn[];
+  follow: 'status' | 'manual';
+  days: number;
+  tags: { machine: boolean; model: boolean; branch: boolean };
+}
+
 /** Server vault config, GET and PUT /api/vault. Paths inside the vault use forward slashes. */
 export interface VaultConfig {
   path: string | null;
@@ -8,6 +20,7 @@ export interface VaultConfig {
   boardsFolder: string;
   notesFolder: string;
   defaultBoard: string | null;
+  autoBoards?: AutoBoards;
   error?: string;
 }
 
@@ -23,7 +36,7 @@ export async function loadVault(): Promise<VaultConfig> {
   return current;
 }
 
-export async function saveVault(patch: Partial<Pick<VaultConfig, 'path' | 'boardsFolder' | 'notesFolder' | 'defaultBoard'>>): Promise<VaultConfig> {
+export async function saveVault(patch: Partial<Pick<VaultConfig, 'path' | 'boardsFolder' | 'notesFolder' | 'defaultBoard'>> & { autoBoards?: Partial<AutoBoards> }): Promise<VaultConfig> {
   const r = await fetch('/api/vault', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(body.error ?? `Vault save failed (${r.status})`);
