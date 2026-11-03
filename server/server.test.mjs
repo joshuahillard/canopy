@@ -410,3 +410,59 @@ test("usage facts route passes the range through and rejects bad dates", async (
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("/api/stats keeps events from the last 24 h held in yesterday's UTC file", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const ts = new Date(Date.now() - 2 * 3_600_000).toISOString();
+  const file = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10) + ".jsonl";
+  fs.writeFileSync(path.join(dir, file), JSON.stringify({ ts, host: "MAIN-PC", event: "Stop", session_id: "old" }) + "\n");
+  const server = createServer({ dataDir: dir });
+  const port = await listen(server);
+  try {
+    const stats = await (await fetch(`http://127.0.0.1:${port}/api/stats?minutes=240`)).json();
+    const total = stats.minutes.reduce((n, m) => n + (m.byEvent.Stop ?? 0), 0);
+    assert.equal(total, 1);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("long string fields are clipped at ingest and a burst of events folds into one state", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const server = createServer({ dataDir: dir });
+  const port = await listen(server);
+  try {
+    await Promise.all([
+      post(port, "UserPromptSubmit", { session_id: "b1", cwd: "C:/x", prompt: "p".repeat(50_000) }),
+      ...Array.from({ length: 20 }, (_, i) => post(port, "PreToolUse", { session_id: "b1", cwd: "C:/x", tool_name: "Bash", tool_input: { command: "ls" }, tool_use_id: `t${i}` })),
+    ]);
+    await server.flush();
+    const state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+    assert.equal(state.sessions["MAIN-PC:b1"].tool_count, 20);
+    const line = JSON.parse(fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]), "utf8").split("\n")[0]);
+    assert.equal(line.prompt.length, 8000);
+    const evs = await (await fetch(`http://127.0.0.1:${port}/api/events?limit=500`)).json();
+    assert.equal(evs.length, 21);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("process handlers log failures and shut chats down before exiting", async () => {
+  const { EventEmitter } = await import("node:events");
+  const { installProcessHandlers } = await import("./server.mjs");
+  const proc = new EventEmitter();
+  const logs = [];
+  const calls = [];
+  const server = { sessions: { shutdown: async () => { calls.push("shutdown"); } } };
+  installProcessHandlers(server, { proc, exit: (c) => calls.push(`exit ${c}`), log: (...a) => logs.push(a.join(" ")) });
+  proc.emit("uncaughtException", new Error("boom"));
+  proc.emit("unhandledRejection", new Error("nope"));
+  assert.equal(logs.length, 2);
+  assert.deepEqual(calls, []);
+  proc.emit("SIGTERM");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(calls, ["shutdown", "exit 0"]);
+});
