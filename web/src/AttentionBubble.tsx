@@ -21,7 +21,7 @@ export function AttentionBubble({ chats, onOpen, now, hasWork = false, children 
     setSeen(next);
     onOpen(c.key);
   };
-  return <section aria-label="Needs you and working" className="aw-attention mx-3 mb-2 mt-1 shrink-0">
+  return <section aria-label="Needs you and working" className="aw-attention aw-attention-dock mx-3 mb-2 mt-1 shrink-0">
     {hasWork && <div className={open.length ? 'mb-1 border-b border-border p-1.5' : 'p-1.5'}>{children}</div>}
     {open.length > 0 && <>
     <div className="flex items-center gap-2 px-2.5 pb-1 pt-2 text-[13px] font-medium text-text">

@@ -24,3 +24,13 @@ test('kept rows always show', () => {
   assert.deepEqual(r.shown.map((x) => x.k), ['a', 'd']);
   assert.equal(r.hidden, 2);
 });
+
+test('search keeps only matching rows, pinned or not, and an empty query keeps all', async () => {
+  const { filterByQuery } = await import('./listFilter.ts');
+  const list = [{ t: 'Fix login', pinned: true }, { t: 'Release notes' }, { t: 'Duck' }];
+  const text = (r) => r.t;
+  assert.deepEqual(filterByQuery(list, 'zzz', text), []);
+  assert.deepEqual(filterByQuery(list, '  ZZZ ', text), []);
+  assert.deepEqual(filterByQuery(list, 'rel', text).map(text), ['Release notes']);
+  assert.equal(filterByQuery(list, '   ', text).length, 3);
+});

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
@@ -10,10 +10,10 @@ import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
 import type { CurrentTool, SessionStatus } from '../../shared/types';
 import { fmtElapsed, sessionTitle } from './sessions';
-import { archiveSession, deleteSession, HandoffError, liveKey, renameSession, sessionHandoff, unarchiveSession } from './api';
+import { archiveSession, deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff, unarchiveSession } from './api';
 import type { LiveSessionInfo } from './api';
 import { useListSettled, useLiveSessions, useTitles } from './useSession';
-import { dashboardActivity, holdWorking, isWorking } from './numbers';
+import { dashboardActivity, holdWorking, isWorking, statusWorking } from './numbers';
 import { WorkingDuck } from './mascot/Duck';
 import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
@@ -31,9 +31,11 @@ import { NewProject } from './projects/NewProject';
 import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
-import { AGE_OPTIONS, asAge, filterByAge } from './listFilter';
+import { AGE_OPTIONS, asAge, filterByAge, filterByQuery } from './listFilter';
+import { Toast, type ToastMessage } from './Toast';
 import { AttentionBubble } from './AttentionBubble';
 import { byLast } from './chatOrder';
+import { WINDOW_MIN, windowRows } from './chatWindow';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
@@ -272,11 +274,11 @@ function DeleteConfirm(p: { title: string; onConfirm: () => void; onCancel: () =
       exit="exit"
       className="aw-delete-bubble glass"
     >
-      <p id="delete-chat-label" className="m-0 text-text-2">Delete this chat?</p>
+      <p id="delete-chat-label" className="m-0 text-text-2">Delete this chat forever? It is gone for good and cannot be undone.</p>
       <p id="delete-chat-title" className="aw-delete-bubble__title">{p.title}</p>
       <div className="aw-delete-bubble__actions">
         <button type="button" data-cancel className="nk-btn nk-btn-ghost" onClick={p.onCancel}>Cancel</button>
-        <button type="button" className="nk-btn nk-btn-danger" onClick={p.onConfirm}>Delete</button>
+        <button type="button" className="nk-btn nk-btn-danger" onClick={p.onConfirm}>Delete forever</button>
       </div>
     </motion.div>
   );
@@ -441,7 +443,17 @@ export function Sidebar(p: {
   const [tagging, setTagging] = useState<string | null>(null);
   const marks = useChatMarks();
   const seen = useSeen();
-  const tileOrder = () => [...(listRef.current?.querySelectorAll<HTMLElement>('button[data-chat]') ?? [])].map((t) => t.dataset.chat!);
+  const tileOrder = () => navKeysRef.current;
+  const navKeysRef = useRef<string[]>([]);
+  // Roving tabindex: the chat list is one Tab stop, on the row last focused.
+  const [rovingKey, setRovingKey] = useState<string | null>(null);
+  const pendingFocus = useRef<string | null>(null);
+  // Windowing: the scroll box, the loose list inside it, measured row strides and the visible span.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const looseRef = useRef<HTMLDivElement>(null);
+  const heights = useRef(new Map<string, number>()).current;
+  const [view, setView] = useState({ top: 0, height: 800 });
+  const [, setMeasured] = useState(0);
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
     for (const live of lives) {
@@ -489,7 +501,11 @@ export function Sidebar(p: {
     return () => window.removeEventListener(MARK_ALL_EVENT, markAll);
   }, [all]);
   const archived = useMemo(() => all.filter((r) => r.archived && !r.headless), [all]);
-  const setArchived = (r: Row, on: boolean) => {
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastId = useRef(0);
+  const notify = (text: string, undo?: () => void) => setToast({ id: ++toastId.current, text, undo });
+  const setArchived = (r: Row, on: boolean, quiet = false) => {
+    if (on && !quiet) notify('Chat archived', () => setArchived(r, false));
     setArchivedKeys((m) => {
       const next = { ...m };
       if (on) next[r.key] = true; else delete next[r.key];
@@ -501,7 +517,7 @@ export function Sidebar(p: {
   const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
   // A chat stays in the working tray until its turn ends (its own status), not only while recent activity counts it.
   const traySeen = useRef(new Map<string, number>()).current;
-  const heldKeys = holdWorking(rows, new Set(rows.filter((r) => workingKeys.has(r.key) || r.status === 'working').map((r) => r.key)), traySeen, p.now);
+  const heldKeys = holdWorking(rows, new Set(rows.filter((r) => workingKeys.has(r.key) || statusWorking(r, p.now)).map((r) => r.key)), traySeen, p.now);
   const working = rows.filter((r) => heldKeys.has(r.key));
   const sessionsByKey = useMemo(() => new Map(Object.values(p.state.sessions).map((s) => [s.key, s])), [p.state]);
   const waiting = rows.filter((r) => r.status === 'waiting');
@@ -520,7 +536,7 @@ export function Sidebar(p: {
   const scoped = chatFilter.stages.length && filter !== 'inbox' ? picked.filter((r) => chatFilter.stages.includes(r.status)) : picked;
   const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const hit = q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`.toLowerCase().includes(q)) : scoped;
+    const hit = filterByQuery(scoped, q, (r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`);
     // Pinned chats lead the list; the sort is stable, so start order holds inside each group.
     // The list shows the most recent chat first; the Working card keeps the rows' own order (least recent first).
     return [...hit].reverse().sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
@@ -579,22 +595,38 @@ export function Sidebar(p: {
       })
       .finally(() => setHandoffBusy(false));
   };
-  const refocusTile = (key: string) => {
-    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(key)}"]`)?.focus());
+  const refocusTile = (key: string) => focusKey(key);
+  // Focus a chat row by key. A windowed row is mounted first (it is the roving key, so it is forced into the window).
+  const focusKey = (key: string) => {
+    pendingFocus.current = key;
+    setRovingKey(key);
+    requestAnimationFrame(() => runPendingFocus());
+  };
+  const runPendingFocus = () => {
+    const key = pendingFocus.current;
+    if (!key) return;
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(key)}"]`);
+    if (el) { pendingFocus.current = null; el.focus(); }
   };
   const cancelDelete = (key: string) => {
     setDeleteKey(null);
     refocusTile(key);
   };
   const confirmDelete = (r: Row) => {
-    // Move focus to the neighbouring chat before this tile disappears.
-    const tiles = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-chat]') ?? []);
-    const i = tiles.findIndex((t) => t.dataset.chat === r.key);
-    (tiles[i + 1] ?? tiles[i - 1] ?? listRef.current?.querySelector<HTMLElement>('input[type=search]'))?.focus();
     setDeleteKey(null);
-    setDeletedKeys((m) => ({ ...m, [r.key]: true }));
-    window.dispatchEvent(new CustomEvent('canopy:deleted', { detail: r.key }));
-    if (r.live) deleteSession(r.live.id).catch((e) => console.error(e)).finally(refresh);
+    deleteChatForever(r.key).then(() => {
+      // Move focus to the neighbouring chat before this tile disappears.
+      const order = navKeysRef.current;
+      const i = order.indexOf(r.key);
+      const next = order[i + 1] ?? order[i - 1];
+      if (next) focusKey(next); else listRef.current?.querySelector<HTMLElement>('input[type=search]')?.focus();
+      setDeletedKeys((m) => ({ ...m, [r.key]: true }));
+      window.dispatchEvent(new CustomEvent('canopy:deleted', { detail: r.key }));
+      refresh();
+    }, (e) => {
+      notify(`Could not delete: ${e instanceof Error ? e.message : String(e)}`);
+      refocusTile(r.key);
+    });
   };
   const finishRename = (r: Row, save: boolean) => {
     setRenaming(null);
@@ -638,6 +670,21 @@ export function Sidebar(p: {
 
   const grouped = !query.trim() && filter !== 'inbox' && filter !== 'archived';
   const loose = grouped ? shown.filter((r) => marks[r.key]?.pinned || !folders.some((f) => f.id === folderOf[r.key])) : shown;
+  const pinnedRows = grouped ? loose.filter((r) => marks[r.key]?.pinned) : [];
+  const looseRows = grouped ? loose.filter((r) => !marks[r.key]?.pinned) : loose;
+  const insideOf = (f: ChatFolder) => shown.filter((r) => folderOf[r.key] === f.id && !marks[r.key]?.pinned);
+  // Every chat row in the order it is drawn: pinned, open folders, then the rest.
+  const navKeys = [
+    ...pinnedRows.map((r) => r.key),
+    ...(grouped ? folders.filter((f) => f.open).flatMap((f) => insideOf(f).map((r) => r.key)) : []),
+    ...looseRows.map((r) => r.key),
+  ];
+  navKeysRef.current = navKeys;
+  const tabKey = rovingKey && navKeys.includes(rovingKey) ? rovingKey : p.activeKey && navKeys.includes(p.activeKey) ? p.activeKey : navKeys[0];
+  const windowed = looseRows.length >= WINDOW_MIN;
+  const looseKeys = looseRows.map((r) => r.key);
+  const forced = new Set([tabKey, rovingKey, menuKey, renaming, deleteKey, tagging].filter((k): k is string => !!k));
+  const span = windowed ? windowRows({ keys: looseKeys, heights, top: view.top, height: view.height, forced }) : null;
   const moveChat = (key: string, id: string | null) => {
     if (!key) return;
     setFolderOf((m) => {
@@ -709,14 +756,18 @@ export function Sidebar(p: {
     </div>
   );
 
-  const tile = (r: Row) => {
+  const tile = (r: Row, inWindow = false) => {
     const active = r.key === p.activeKey && !p.home;
     const isWorkingRow = heldKeys.has(r.key);
+    // Another app runs this chat (no Canopy session): its text stays at AA contrast, one step brighter than a Canopy chat's meta lines.
+    const ro = !r.live;
+    const meta = ro ? 'text-text-2' : 'text-text-3';
     const unread = !active && isUnread(seen, r.key, r.last, r.status);
     const showHost = filter === 'all';
     const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
     return (
-      <motion.div key={r.key} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative mb-1"
+      <motion.div key={r.key} data-row={r.key} variants={rowVariants} initial={inWindow ? false : 'hidden'} animate="shown" exit="exit" className="group relative mb-1"
+          onFocus={() => setRovingKey(r.key)}
           onContextMenu={(e) => {
           e.preventDefault();
           setMenuKey(r.key);
@@ -743,6 +794,7 @@ export function Sidebar(p: {
             type="button"
             data-nav
             data-chat={r.key}
+            tabIndex={r.key === tabKey ? 0 : -1}
             data-selected={bulk.has(r.key) || undefined}
             draggable
             onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
@@ -750,6 +802,19 @@ export function Sidebar(p: {
             title={r.title}
             onClick={(e) => { if (!bulk.click(e, r.key, tileOrder())) p.onOpen(r.key); }}
             onKeyDown={(e) => {
+              const order = navKeysRef.current;
+              const at = order.indexOf(r.key);
+              if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey) || e.key === 'ArrowRight') {
+                e.preventDefault();
+                setMenuKey(r.key);
+                return;
+              }
+              if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) && at >= 0) {
+                e.preventDefault();
+                const to = e.key === 'Home' ? 0 : e.key === 'End' ? order.length - 1 : Math.min(order.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)));
+                if (order[to] !== r.key) focusKey(order[to]);
+                return;
+              }
               // x selects the focused chat, Shift+x extends the range, as in most mail apps.
               if (e.key.toLowerCase() !== 'x' || e.ctrlKey || e.metaKey || e.altKey) return;
               e.preventDefault();
@@ -757,7 +822,7 @@ export function Sidebar(p: {
             }}
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[var(--shadow-1)]' : ''}`}
           >
-            <span className="flex items-center gap-1.5 text-[12px] text-text-3">
+            <span className={`flex items-center gap-1.5 text-[12px] ${meta}`}>
               {isWorkingRow ? <span data-row-mark="working" className="flex size-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span> : <ModelLogo model={r.model} />}
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
@@ -774,7 +839,7 @@ export function Sidebar(p: {
                 ) : null}
               </span>
             </span>
-            <span className={`line-clamp-2 break-words text-[14px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread ? 'text-text' : 'text-text-2'}`}>
+            <span className={`line-clamp-2 break-words text-[14px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread || ro ? 'text-text' : 'text-text-2'}`}>
               {bulk.has(r.key) && <span className="sr-only">Selected: </span>}
               {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{isWorkingRow ? <Shimmer>{r.title}</Shimmer> : r.title}
             </span>
@@ -785,7 +850,7 @@ export function Sidebar(p: {
               </span>
             )}
             <MarkBadges chatKey={r.key} />
-            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-text-3">
+            <span className={`flex min-w-0 items-center gap-1.5 text-[12px] ${meta}`}>
               <GitBranch size={12} aria-hidden className="shrink-0" />
               {/* The branch wraps out of the one visible line when it does not fit, so no name is cut mid-word. */}
               <span className="flex h-[1lh] min-w-0 flex-wrap items-center overflow-hidden" title={showHost ? `${pathLabel} on ${hostLabel(r.host)}` : pathLabel}>
@@ -802,6 +867,7 @@ export function Sidebar(p: {
               icon={MoreHorizontal}
               label="Chat actions"
               data-more={r.key}
+              tabIndex={-1}
               aria-haspopup="menu"
               aria-expanded={menuKey === r.key}
               onClick={() => setMenuKey(menuKey === r.key ? null : r.key)}
@@ -850,6 +916,35 @@ export function Sidebar(p: {
       </motion.div>
     );
   };
+
+  // Windowing: follow the scroll box, then measure the mounted rows so spacers match real heights.
+  const syncView = () => {
+    const sc = scrollRef.current;
+    if (!sc) return;
+    const loose = looseRef.current;
+    const top = loose ? Math.max(0, sc.getBoundingClientRect().top - loose.getBoundingClientRect().top) : 0;
+    setView((v) => (Math.abs(v.top - top) < 24 && v.height === sc.clientHeight ? v : { top, height: sc.clientHeight }));
+  };
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (!sc || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncView);
+    ro.observe(sc);
+    syncView();
+    return () => ro.disconnect();
+  }, [windowed]);
+  useLayoutEffect(() => {
+    if (!windowed) return;
+    let changed = false;
+    for (const el of looseRef.current?.querySelectorAll<HTMLElement>('[data-row]') ?? []) {
+      const stride = el.getBoundingClientRect().height + 6;
+      const key = el.dataset.row!;
+      if (Math.abs((heights.get(key) ?? 0) - stride) > 0.5) { heights.set(key, stride); changed = true; }
+    }
+    if (changed) setMeasured((n) => n + 1);
+    syncView();
+  });
+  useLayoutEffect(() => { runPendingFocus(); });
 
   return (
     <>
@@ -1015,7 +1110,7 @@ export function Sidebar(p: {
           </span>
         </div>
         <div className="flex items-center gap-1 px-3 pb-2">
-          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
+          <label className="aw-list-search flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
             <Search size={14} aria-hidden />
             <input
               type="search"
@@ -1037,6 +1132,8 @@ export function Sidebar(p: {
           <ChatFilterMenu value={chatFilter} onChange={setChatFilter} age={age} onAge={setAge} />
         </div>
         <div
+          ref={scrollRef}
+          onScroll={syncView}
           className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
@@ -1044,9 +1141,9 @@ export function Sidebar(p: {
           {ready && shown.length === 0 && (
             <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
-          {grouped && loose.filter((r) => marks[r.key]?.pinned).map(tile)}
+          {pinnedRows.map((r) => tile(r))}
           {grouped && folders.map((f) => {
-            const inside = shown.filter((r) => folderOf[r.key] === f.id && !marks[r.key]?.pinned);
+            const inside = insideOf(f);
             const busy = inside.some((r) => r.status === 'working');
             return (
               <div
@@ -1088,7 +1185,7 @@ export function Sidebar(p: {
                       transition={leafFade}
                       className="ml-3 flex flex-col gap-1 overflow-hidden border-l border-border pl-1"
                     >
-                      {inside.length ? inside.map(tile) : <p className="px-3 py-2 text-[12px] text-text-3">Drag a chat here</p>}
+                      {inside.length ? inside.map((r) => tile(r)) : <p className="px-3 py-2 text-[12px] text-text-3">Drag a chat here</p>}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -1096,11 +1193,26 @@ export function Sidebar(p: {
             );
           })}
           {folderEdit === 'new' && <div className={navCls}>{folderInput()}</div>}
-          <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-0.5">
-            <AnimatePresence initial={false}>
-              {(grouped ? loose.filter((r) => !marks[r.key]?.pinned) : loose).map(tile)}
-            </AnimatePresence>
-          </motion.div>
+          {span ? (
+            <div ref={looseRef} className="flex flex-col gap-0.5">
+              {span.indices.map((k, n) => {
+                const gap = span.offsets[k] - span.offsets[n ? span.indices[n - 1] + 1 : 0];
+                return (
+                  <Fragment key={looseKeys[k]}>
+                    {gap > 0 && <div aria-hidden style={{ height: gap }} />}
+                    {tile(looseRows[k], true)}
+                  </Fragment>
+                );
+              })}
+              {span.offsets[looseKeys.length] - span.offsets[span.indices[span.indices.length - 1] + 1] > 0 && <div aria-hidden style={{ height: span.offsets[looseKeys.length] - span.offsets[span.indices[span.indices.length - 1] + 1] }} />}
+            </div>
+          ) : (
+            <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-0.5">
+              <AnimatePresence initial={false}>
+                {looseRows.map((r) => tile(r))}
+              </AnimatePresence>
+            </motion.div>
+          )}
           {aged.hidden > 0 && (
             <button type="button" onClick={() => setAge('all')} className="px-3 py-2 text-left text-[12px] text-text-3 underline-offset-2 hover:text-text-2 hover:underline">
               {aged.hidden} older chat{aged.hidden === 1 ? '' : 's'} hidden
@@ -1108,7 +1220,12 @@ export function Sidebar(p: {
           )}
         </div>
         <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
-          onArchive={(keys) => { for (const r of all) if (keys.includes(r.key)) setArchived(r, true); }} />
+          onArchive={(keys) => {
+            const hit = all.filter((r) => keys.includes(r.key));
+            for (const r of hit) setArchived(r, true, true);
+            notify(hit.length === 1 ? 'Chat archived' : `${hit.length} chats archived`, () => { for (const r of hit) setArchived(r, false, true); });
+          }} />
+        {toast && <Toast toast={toast} onClose={() => setToast((t) => (t?.id === toast.id ? null : t))} />}
         <AttentionBubble chats={rows.filter((r) => r.status === 'waiting')} onOpen={p.onOpen} now={p.now} hasWork={workingInList && working.length > 0}>
 {workingInList && workingCard}
         </AttentionBubble>

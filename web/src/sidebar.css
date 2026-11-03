@@ -8,3 +8,9 @@
 .aw-reopen-rail .aw-reopen-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .aw-center:has(> .aw-reopen-rail) .aw-tabbar { padding-left: 48px; }
 .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { padding-left: 84px; }
+
+/* Working and Needs-you card at the foot of the chat list: never taller than 45% of the column, scrolls inside, so the list above keeps room for rows. */
+.aw-attention.aw-attention-dock { max-height: 45%; overflow-y: auto; overscroll-behavior: contain; }
+
+/* The chat search keeps the app's focus ring for keyboard focus; its inner input has no outline of its own. */
+.aw-list-search:has(input:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }

@@ -22,3 +22,9 @@ export function filterByAge<T extends { last: number }>(rows: T[], age: AgeId, n
   const shown = rows.filter((r) => r.last >= cut || keep(r));
   return { shown, hidden: rows.length - shown.length };
 }
+
+/** Rows whose searchable text contains every typed query exactly as typed (case-insensitive). An empty query keeps all rows; pinned or working rows get no exemption. */
+export function filterByQuery<T>(rows: T[], query: string, text: (r: T) => string): T[] {
+  const q = query.trim().toLowerCase();
+  return q ? rows.filter((r) => text(r).toLowerCase().includes(q)) : rows;
+}

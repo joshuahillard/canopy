@@ -83,3 +83,18 @@ test('A worker step newer than the last clock tick still counts as working', asy
   const now = Date.parse('2026-11-03T04:54:08.000Z');
   assert.equal(isWorking({ status: 'working', last_seen: '2026-11-03T04:54:08.826Z' }, now), true);
 });
+
+test('A chat whose status says working but has had no activity for 30 minutes no longer counts', async () => {
+  const { statusWorking, holdWorking, WORKING_WINDOW_MS, TRAY_HOLD_MS } = await import('./numbers.ts');
+  const now = 10_000_000;
+  assert.equal(statusWorking({ status: 'working', last: now - WORKING_WINDOW_MS }, now), true);
+  assert.equal(statusWorking({ status: 'working', last: now - WORKING_WINDOW_MS - 1 }, now), false);
+  assert.equal(statusWorking({ status: 'idle', last: now }, now), false);
+  // A stuck chat leaves Working one hold after the window ends, instead of staying for good.
+  const seen = new Map();
+  const row = { key: 'x', status: 'working', last: now - WORKING_WINDOW_MS };
+  const live = (t) => new Set(statusWorking({ ...row }, t) ? ['x'] : []);
+  assert.equal(holdWorking([row], live(now), seen, now).has('x'), true);
+  assert.equal(holdWorking([{ ...row, status: 'idle' }], live(now + 1), seen, now + TRAY_HOLD_MS + 1).has('x'), false);
+  assert.equal(holdWorking([row], live(now + 1), seen, now + TRAY_HOLD_MS + 1).has('x'), false);
+});

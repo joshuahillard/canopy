@@ -166,3 +166,25 @@ test('text-3 contrast on #111113 is at least 4.5', () => {
   const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   assert.ok(ratio >= 4.5, `--text-3 ${hex[1]} contrast ${ratio.toFixed(2)} is below 4.5`);
 });
+
+test('skip link precedes the app root so it is the first Tab stop', () => {
+  const html = readFileSync(join(SRC, 'index.html'), 'utf8');
+  assert.ok(html.indexOf('class="skip-link"') > 0 && html.indexOf('class="skip-link"') < html.indexOf('id="root"'));
+});
+
+test('keyboard help list is a focusable labelled scroll region', () => {
+  const src = readFileSync(join(SRC, 'qol/Keyboard.tsx'), 'utf8');
+  assert.match(src, /tabIndex=\{0\} role="region" aria-label="Keyboard shortcut list"/);
+});
+
+test('resize splitters sit inside a labelled region', () => {
+  const src = readFileSync(join(SRC, 'main.tsx'), 'utf8');
+  assert.match(src, /role="region" aria-label="Resize handles"[^>]*>\s*\{geom\.showNavSplitter/);
+});
+
+test('label-in-name: New chat section is named by its visible heading; permissions label starts with visible text', () => {
+  const src = readFileSync(join(SRC, 'NewSession.tsx'), 'utf8');
+  assert.match(src, /<section aria-labelledby="new-chat-heading"/);
+  assert.match(src, /<h1 id="new-chat-heading"/);
+  assert.match(src, /<Menu label=\{`\$\{pm\?\.label \?\? 'Default permissions'\}, permissions`\}/);
+});

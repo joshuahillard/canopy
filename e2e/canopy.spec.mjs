@@ -1,7 +1,7 @@
 // Core screens end-to-end: home, chat, the Canopy tree and sheet, settings, new chat, navigation, narrow widths, archive.
 // Run from the repo root after `cd web && npm run build`:
 //   web/node_modules/.bin/playwright test e2e/canopy.spec.mjs --reporter=line
-// Seeds a scratch copy of this PC's real hook events (never the originals) plus two small chats, served on a free port.
+// Seeds synthetic hook events (a 94-worker chat plus two small chats) in a temp dir, served on a free port. Reads no real data.
 import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
 const expect = baseExpect.configure({ timeout: 10_000 });
 import fs from 'node:fs';
@@ -9,9 +9,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../server/server.mjs';
 
-import { platform } from '../server/platform.mjs';
-const REAL_EVENTS = platform.dataPath('events');
-const BIG = 'MAIN-PC:72ac59e7-78e5-45b8-8d3a-7fd6214c42e1';
+const BIG_HOST = 'MAIN-PC';
+const BIG_ID = '72ac59e7-78e5-45b8-8d3a-7fd6214c42e1';
+const BIG = `${BIG_HOST}:${BIG_ID}`;
 const HOST = 'TEST-PC';
 const SMALL = `${HOST}:core-a`;
 const OTHER = `${HOST}:core-b`;
@@ -42,12 +42,20 @@ test.beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-core-'));
   const events = path.join(dir, 'events');
   fs.mkdirSync(events, { recursive: true });
-  // Only the 94-worker chat's lines: the full 42 MB copy keeps the test server from answering hooks in time.
-  const id = BIG.slice(BIG.indexOf(':') + 1);
-  for (const f of fs.readdirSync(REAL_EVENTS).filter((f) => f.endsWith('.jsonl'))) {
-    const lines = fs.readFileSync(path.join(REAL_EVENTS, f), 'utf8').split('\n').filter((l) => l.includes(id));
-    if (lines.length) fs.writeFileSync(path.join(events, f), lines.join('\n') + '\n');
+  // Synthetic big chat: 94 workers, each started, run one tool and stopped, written as the jsonl the server replays.
+  const lines = [];
+  const t0 = Date.now() - 3_600_000;
+  const add = (i, event, body) => lines.push(JSON.stringify({ ts: new Date(t0 + i * 1000).toISOString(), host: BIG_HOST, event, session_id: BIG_ID, cwd: 'C:/work/big', ...body }));
+  add(0, 'UserPromptSubmit', { prompt: 'Run the big parallel build' });
+  for (let w = 0; w < 94; w++) {
+    const agent_id = `big-w${w}`;
+    add(1 + w * 4, 'SubagentStart', { agent_id, agent_type: 'foreman-worker' });
+    add(2 + w * 4, 'PreToolUse', { agent_id, tool_name: 'Read', tool_input: { file_path: `C:/work/big/file${w}.txt` }, tool_use_id: `tu-${w}` });
+    add(3 + w * 4, 'PostToolUse', { agent_id, tool_name: 'Read', tool_use_id: `tu-${w}` });
+    add(4 + w * 4, 'SubagentStop', { agent_id, last_assistant_message: `Worker ${w} finished.` });
   }
+  add(400, 'Stop', { last_assistant_message: 'All 94 workers finished.' });
+  fs.writeFileSync(path.join(events, `${new Date(t0).toISOString().slice(0, 10)}.jsonl`), lines.join('\n') + '\n');
   await start();
   const a = { session_id: 'core-a', cwd: 'C:/work/core' };
   await hook('UserPromptSubmit', { ...a, prompt: 'Draft the core release notes' });

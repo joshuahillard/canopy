@@ -29,6 +29,7 @@ import { createVault } from "./vault.mjs"; // board lane
 import { createProjects, importMonocode } from "./projects.mjs"; // projects lane
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs"; // slice 5
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
+import { deleteChat } from "./chatDelete.mjs";
 import { handleConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
 
@@ -605,6 +606,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       try { return json(res, 200, await harnessUpdates.update(hu[1])); } catch (err) { return json(res, err.status ?? 500, { error: err.message }); }
     }
 
+    if (pathname === "/api/chats/delete" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => { try { json(res, 200, deleteChat({ key: b.key, state, sessions, localName: localName() })); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     if (pathname.startsWith("/api/sessions")) {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       if (sessionRoute(req, res, pathname)) return;

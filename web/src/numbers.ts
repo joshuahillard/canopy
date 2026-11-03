@@ -117,3 +117,8 @@ export function holdWorking(rows: { key: string; status: string }[], workingNow:
   return new Set(rows.filter((r) => workingNow.has(r.key)
     || (r.status !== 'waiting' && r.status !== 'ended' && now - (seen.get(r.key) ?? -Infinity) < TRAY_HOLD_MS)).map((r) => r.key));
 }
+
+/** A chat whose own status says working counts only while it has had activity inside the working window, the same limit the
+ *  server's working count uses. Otherwise a chat whose Stop never arrived stays in Working forever. */
+export const statusWorking = (row: { status: string; last: number }, now: number): boolean =>
+  row.status === 'working' && now - row.last <= WORKING_WINDOW_MS;
