@@ -30,7 +30,8 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(vault, 'Canopy', 'Boards'), { recursive: true });
   fs.writeFileSync(path.join(vault, BOARD), boardText);
   fs.writeFileSync(path.join(vault, 'Team Notes.md'), `---\ntitle: Team Notes\n---\n\nRelease plan for the team. Chat: ?chat=${encodeURIComponent(KEY)}\n`);
-  fs.writeFileSync(path.join(dir, 'vault.json'), JSON.stringify({ path: vault }));
+  // Auto boards off: the server's 10 s auto-board timer would add Canopy/Boards/Auto/demo.md for the seeded chat, and ?view=board would open it instead of E2E Board on a slow run.
+  fs.writeFileSync(path.join(dir, 'vault.json'), JSON.stringify({ path: vault, autoBoards: { enabled: false } }));
   fs.writeFileSync(path.join(dir, 'obsidian.json'), JSON.stringify({ vaults: { a: { path: vault, ts: 1, open: true } } }));
   server = createServer({
     dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions'),
