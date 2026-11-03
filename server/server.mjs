@@ -153,6 +153,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   });
   let writeChain = Promise.resolve();
   let stateMemo = null;
+  let usageMod = null;
   let eventVersion = 0;
   let queryVersion = 0;
   const eventQueries = new Map();
@@ -164,14 +165,28 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const stateBody = () => {
     const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
     const ownKey = own.join(",");
-    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey) {
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, body: pack(headless.apply(agentUsage.apply(state), own)), version: ++queryVersion };
+    const projVersion = usageMod?.usageVersion?.() ?? 0;
+    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion) {
+      let next = agentUsage.apply(state);
+      const proj = usageMod?.sessionProjects?.(setup.get().contentNames) ?? {};
+      if (Object.keys(proj).length) {
+        next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => [k, proj[s.session_id] ? { ...s, content_project: proj[s.session_id] } : s])) };
+      }
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, body: pack(headless.apply(next, own)), version: ++queryVersion };
     }
     return stateMemo;
   };
   // Subagent model and tokens come from their transcripts; any transcript change is pushed to open streams.
   let usageScan = null;
+  // Kept loaded so chat rows get their content project; the usage module rescans at most every 60 s.
+  const kickUsage = async () => {
+    try {
+      usageMod ??= await loadModule("./usage.mjs");
+      await usageMod.getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
+    } catch {}
+  };
   const scanAgentUsage = () => {
+    kickUsage();
     usageScan ??= agentUsage.refresh(state)
       .then((changed) => { if (changed) for (const c of clients) send(c, "state", state); })
       .catch(() => {})
@@ -488,10 +503,19 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return json(res, 200, await limits.get({ refresh }));
     }
 
-    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/repos" || pathname === "/api/repos/day") {
+    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/usage/facts" || pathname === "/api/repos" || pathname === "/api/repos/day") {
       try {
         // night-dash: usage and repo block graphs
         if (pathname === "/api/repos/day") return json(res, 200, await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") }));
+        if (pathname === "/api/usage/facts") {
+          const [from, to] = ["from", "to"].map((k) => url.searchParams.get(k));
+          for (const d of [from, to]) if (d !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)))) return json(res, 400, { error: "from and to must be YYYY-MM-DD" });
+          const titles = Object.fromEntries(Object.entries(titler?.titles() ?? {}).map(([k, v]) => [k.slice(k.indexOf(":") + 1), v]));
+          const { contentNames, hiddenFolders, historySince } = setup.get();
+          const facts = await (await loadModule("./usage.mjs")).getFacts({ from: from ?? undefined, to: to ?? undefined, hiddenFolders, historySince, names: contentNames, titles, host: localName() });
+          const body = pack(facts);
+          return cachedJson(req, res, body, `W/"facts-${createHash("sha1").update(JSON.stringify({ ...facts, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
+        }
         if (pathname === "/api/usage" || pathname === "/api/repos") {
           const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
           if (pathname === "/api/usage") {

@@ -63,6 +63,8 @@ export interface Session {
   session_id: string;
   cwd: string | null;
   project: string | null;
+  /** Content project (git repo or vault area) from usage facts, when known. */
+  content_project?: string | null;
   model: string | null;
   tokens: Tokens;
   tokensByModel: Record<string, Tokens>;

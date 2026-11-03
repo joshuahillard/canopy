@@ -3,8 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
+import { pathsFromTool, contentProject } from "./contentProject.mjs";
 
-export const CACHE_VERSION = 6;
+export const CACHE_VERSION = 7;
 const DAY_MS = 86_400_000;
 const RESCAN_MS = 60_000;
 const FIRST_SCAN_WRITE_MS = 30_000;
@@ -12,6 +13,7 @@ const ID_MEMORY = 64;
 const NL = 0x0a;
 const CLAUDE_MARKS = [Buffer.from('"usage"'), Buffer.from('"tool_result"')];
 const TOOL_ID_MEMORY = 256;
+const TOUCH_CAP = 200;
 const CODEX_MARKS = [Buffer.from('"turn_context"'), Buffer.from('"session_meta"'), Buffer.from('"token_count"'),
   Buffer.from('"function_call"'), Buffer.from('"custom_tool_call"')];
 
@@ -60,13 +62,13 @@ function sessionOf(file, engine) {
 }
 
 const newFileState = (engine, session) => ({
-  engine, session, size: 0, mtimeMs: 0, offset: 0, ids: [], pending: {}, calls: {}, toolIds: [], codex: { model: null, cwd: null, last: null }, minutes: new Set(), days: {},
+  engine, session, size: 0, mtimeMs: 0, offset: 0, ids: [], pending: {}, calls: {}, toolIds: [], codex: { model: null, cwd: null, last: null }, minutes: new Set(), days: {}, touch: {}, meta: { first: null, last: null, cwd: null },
 });
 
 function dayOf(fileState, ms) {
   const key = dayKey(ms);
   return (fileState.days[key] ??= {
-    byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0, bySession: {}, hours: Array(24).fill(0), tools: {}, cache: {},
+    byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0, bySession: {}, hours: Array(24).fill(0), tools: {}, cache: {}, facts: {},
   });
 }
 
@@ -78,8 +80,26 @@ function addCache(fileState, ms, model, reads, saved) {
   c.reads += reads; c.saved += saved;
 }
 
-function addUsage(fileState, ms, model, folder, tokens, cost) {
+function addTouch(fileState, dirs) {
+  const t = (fileState.touch ??= {});
+  for (const d of dirs ?? []) t[d] = (t[d] ?? 0) + 1;
+  const keys = Object.keys(t);
+  if (keys.length > TOUCH_CAP) {
+    keys.sort((a, b) => t[a] - t[b]);
+    for (const k of keys.slice(0, keys.length - TOUCH_CAP)) delete t[k];
+  }
+}
+
+// parts = [input, output, cacheWrite, cacheRead] for the per-hour facts.
+function addUsage(fileState, ms, model, folder, tokens, cost, parts = [0, 0, 0, 0]) {
   const day = dayOf(fileState, ms);
+  const meta = (fileState.meta ??= { first: null, last: null, cwd: null });
+  meta.first = Math.min(meta.first ?? ms, ms);
+  meta.last = Math.max(meta.last ?? ms, ms);
+  if (!meta.cwd && folder !== "unknown") meta.cwd = folder;
+  const fact = ((day.facts ??= {})[`${new Date(ms).getHours()}|${model}`] ??= [0, 0, 0, 0, 0, 0]);
+  parts.forEach((n, i) => { fact[i] += n; });
+  fact[4] += cost; fact[5]++;
   const m = (day.byModel[model] ??= { tokens: 0, cost: 0, msgs: 0 });
   m.tokens += tokens; m.cost += cost; m.msgs++;
   const f = (day.byFolder[folder] ??= { tokens: 0, cost: 0 });
@@ -105,6 +125,7 @@ function claudeLine(fs_, buf) {
   try { line = JSON.parse(buf.toString("utf8")); } catch { return; }
   const ms = Date.parse(line.timestamp);
   if (!Number.isFinite(ms)) return;
+  if (line.cwd && !(fs_.meta ??= { first: null, last: null, cwd: null }).cwd) fs_.meta.cwd = line.cwd;
   const msg = line.message;
   const content = Array.isArray(msg?.content) ? msg.content : [];
   if (msg?.role === "assistant") {
@@ -115,6 +136,7 @@ function claudeLine(fs_, buf) {
       if (fs_.toolIds.includes(block.id)) continue;
       fs_.toolIds.push(block.id);
       if (fs_.toolIds.length > TOOL_ID_MEMORY) fs_.toolIds.shift();
+      addTouch(fs_, pathsFromTool(block.name, block.input));
       fs_.calls[block.id] = block.name;
       toolOf(fs_, ms, block.name).calls++;
     }
@@ -135,7 +157,8 @@ function claudeLine(fs_, buf) {
         : Math.max(0, num(u.cache_creation_input_tokens) - w1h),
       cacheWrite1h: w1h,
     };
-    addUsage(fs_, ms, msg.model, line.cwd ?? "unknown", tokenCount(t), estimatedCost(msg.model, t));
+    addUsage(fs_, ms, msg.model, line.cwd ?? "unknown", tokenCount(t), estimatedCost(msg.model, t),
+      [t.input, t.output, t.cacheWrite + t.cacheWrite1h, t.cacheRead]);
     const saved = msg.model.startsWith("claude")
       ? estimatedCost(msg.model, { input: t.cacheRead }) - estimatedCost(msg.model, { cacheRead: t.cacheRead }) : 0;
     addCache(fs_, ms, msg.model, t.cacheRead, saved);
@@ -176,6 +199,12 @@ function codexLine(fs_, buf) {
   // Codex logs no reliable failure flag on tool output, so errors stay 0.
   if (line.type === "response_item" && (p.type === "function_call" || p.type === "custom_tool_call") && p.name) {
     toolOf(fs_, ms, p.name).calls++;
+    try {
+      const a = typeof p.arguments === "string" ? JSON.parse(p.arguments) : p.arguments ?? {};
+      const shell = p.name === "shell" || p.name === "shell_command";
+      const cmd = Array.isArray(a.command) ? a.command.join(" ") : a.command;
+      addTouch(fs_, pathsFromTool(shell ? "Bash" : p.name, shell ? { command: cmd } : a));
+    } catch { /* arguments not JSON */ }
     return;
   }
   if (line.type !== "event_msg" || p.type !== "token_count" || !p.info?.last_token_usage) return;
@@ -185,7 +214,8 @@ function codexLine(fs_, buf) {
   if (key === c.last) return;
   c.last = key;
   const tokens = Math.max(0, num(u.input_tokens) - num(u.cached_input_tokens)) + num(u.output_tokens);
-  addUsage(fs_, ms, c.model ?? "unknown", c.cwd ?? "unknown", tokens, 0);
+  addUsage(fs_, ms, c.model ?? "unknown", c.cwd ?? "unknown", tokens, 0,
+    [Math.max(0, num(u.input_tokens) - num(u.cached_input_tokens)), num(u.output_tokens), 0, num(u.cached_input_tokens)]);
   addCache(fs_, ms, c.model ?? "unknown", num(u.cached_input_tokens), 0);
 }
 
@@ -245,6 +275,7 @@ function writeCacheFile(cachePath, files) {
 }
 
 let state = null;
+let version = 0;
 
 function stateFor(opts) {
   const o = resolveOpts(opts);
@@ -309,7 +340,7 @@ async function runScan(st) {
 
 function startScan(st) {
   st.lastScan = Date.now();
-  st.scan = runScan(st).finally(() => { st.scan = null; });
+  st.scan = runScan(st).finally(() => { st.scan = null; version++; });
   return st.scan;
 }
 
@@ -395,3 +426,98 @@ export async function getUsage(opts = {}) {
 
 /** Tests: forget in-memory state so the next call reloads the cache file. */
 export function _resetUsage() { state = null; }
+
+/** Increments each time a scan finishes. */
+export const usageVersion = () => version;
+
+// One entry per session; subagent transcripts fold into their parent.
+function sessionIndex(st, names = {}) {
+  const out = new Map();
+  for (const [p, f] of st.files) {
+    const sub = path.basename(path.dirname(p)) === "subagents";
+    const s = out.get(f.session) ?? { id: f.session, engine: f.engine, touch: {}, cwd: null, first: null, last: null, files: [] };
+    out.set(f.session, s);
+    s.files.push(f);
+    const m = f.meta ?? {};
+    if (m.cwd && (!s.cwd || !sub)) s.cwd = m.cwd;
+    if (m.first != null) s.first = Math.min(s.first ?? m.first, m.first);
+    if (m.last != null) s.last = Math.max(s.last ?? m.last, m.last);
+    for (const [d, n] of Object.entries(f.touch ?? {})) s.touch[d] = (s.touch[d] ?? 0) + n;
+  }
+  for (const s of out.values()) s.project = contentProject(s.touch, s.cwd, names).name;
+  return out;
+}
+
+/** { sessionId: projectName } from memory; starts no scan. */
+export function sessionProjects(names = {}) {
+  if (!state) return {};
+  return Object.fromEntries([...sessionIndex(state, names)].map(([id, s]) => [id, s.project]));
+}
+
+/** Per-hour, per-session facts for the dashboard. Background rescan like getUsage. */
+export async function getFacts(opts = {}) {
+  const { from, to, hiddenFolders = [], historySince = null, names = {}, titles = {}, host } = opts;
+  const st = stateFor(opts);
+  if (!st.scan && Date.now() - st.lastScan >= RESCAN_MS) startScan(st).catch(() => {});
+  const hidden = hiddenFolders.map(segments).filter((h) => h.length > 0);
+  const shown = (folder) => {
+    const f = segments(folder);
+    return !hidden.some((h) => f.some((_, i) => h.every((seg, j) => f[i + j] === seg)));
+  };
+  const inRange = (day) => (!from || day >= from) && (!to || day <= to);
+  const since = Date.parse(historySince ?? "");
+  const rows = new Map();
+  const tools = new Map();
+  const agents = new Map();
+  const sessions = {};
+  const active = new Map();
+  const slot = (map, key, make) => map.get(key) ?? (map.set(key, make()), map.get(key));
+  for (const s of sessionIndex(st, names).values()) {
+    const folder = s.cwd ?? "unknown";
+    const visible = shown(folder);
+    let minutes = 0;
+    let seen = false;
+    for (const f of s.files) {
+      for (const m of f.minutes) {
+        const day = dayKey(m * 60_000);
+        if (inRange(day)) slot(active, day, () => new Set()).add(m);
+      }
+      for (const [day, d] of Object.entries(f.days)) {
+        if (!inRange(day) || !visible) continue;
+        minutes += d.bySession?.[s.id]?.minutes ?? 0;
+        for (const [key, v] of Object.entries(d.facts ?? {})) {
+          const [hour, ...model] = key.split("|");
+          const r = slot(rows, `${day}|${s.id}|${key}`, () => ({
+            day, hour: Number(hour), session: s.id, engine: s.engine, host, model: model.join("|"), folder, project: s.project,
+            input: 0, output: 0, cacheWrite: 0, cacheRead: 0, cost: 0, msgs: 0,
+          }));
+          r.input += v[0]; r.output += v[1]; r.cacheWrite += v[2]; r.cacheRead += v[3]; r.cost += v[4]; r.msgs += v[5];
+          seen = true;
+        }
+        for (const [tool, v] of Object.entries(d.tools ?? {})) {
+          const t = slot(tools, `${day}|${s.id}|${tool}`, () => ({ day, session: s.id, tool, calls: 0, errors: 0 }));
+          t.calls += v.calls; t.errors += v.errors;
+        }
+        for (const [agent, v] of Object.entries(d.agents ?? {})) {
+          const a = slot(agents, `${day}|${s.id}|${agent}`, () => ({ day, session: s.id, agent, ok: 0, failed: 0 }));
+          a.ok += v.ok; a.failed += v.failed;
+        }
+      }
+    }
+    if (seen) {
+      sessions[s.id] = {
+        title: titles[s.id] ?? null, project: s.project, folder, engine: s.engine, host,
+        started: s.first == null ? null : new Date(s.first).toISOString(),
+        last: s.last == null ? null : new Date(s.last).toISOString(),
+        agentMinutes: minutes, old: Number.isFinite(since) && s.first != null && s.first < since,
+      };
+    }
+  }
+  const sortKey = (r) => `${r.day}|${String(r.hour ?? 0).padStart(2, "0")}|${r.session}`;
+  const sorted = (map) => [...map.values()].sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
+  const activeMinutes = Object.fromEntries([...active].sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, set]) => [d, set.size]));
+  return {
+    generatedAt: opts.now ?? Date.now(), historySince, rows: sorted(rows), sessions, activeMinutes,
+    tools: sorted(tools).filter((t) => sessions[t.session]), agents: sorted(agents).filter((a) => sessions[a.session]),
+  };
+}
