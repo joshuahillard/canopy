@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
-import { AnimatePresence, PresenceContext, Reorder, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, PresenceContext, Reorder, useReducedMotion } from 'motion/react';
 import { MessagesSquare, Plus, X } from 'lucide-react';
 import { CanopyMark } from './CanopyMark';
 import { Shimmer } from './ui/Shimmer';
@@ -13,7 +13,6 @@ import { BrandLogo, logoFor } from './logos';
 import { engineOf } from './models';
 import { cleanTitle } from './sessions';
 import { useTitles } from './useSession';
-import { leafIn } from './ui/motion';
 
 /** Only the open chat is a bubble; a long title fades out instead of cutting. Inline so it lands after shell.css and wins. */
 const TAB_CSS = `
@@ -95,8 +94,6 @@ export function Tabs(p: {
     const now = Date.now();
     return new Set(workingChats([...rows.values()], dashboardActivity(p.state, p.lives, now).chats, now).map((c) => c.key));
   }, [rows, p.state, p.lives]);
-
-  const variants = reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn;
 
   const chatActive = p.active !== 'home';
 

@@ -1,5 +1,4 @@
 import { memo, useSyncExternalStore } from 'react';
-import { Activity, GitPullRequest } from 'lucide-react';
 import type { SessionStatus, Tokens } from '../../../shared/types';
 import { sharedPollStore } from '../api';
 import { modelShares } from '../numbers';
@@ -25,9 +24,6 @@ export function usePoll<T>(url: string, everyMs: number, expect?: string[]): T |
   return data && typeof data === 'object' && (!expect || expect.every(key => key in data)) ? data : null;
 }
 
-export function useMetrics(): Metrics | null {
-  return usePoll<Metrics>('api/metrics', 10_000);
-}
 
 export const fmtTokens = (n: number) =>
   n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}K` : String(Math.round(n));
@@ -106,37 +102,3 @@ export function RecentChats({ chats, now, onOpen, showHost = false }: { chats: R
   );
 }
 
-const pullText = (p: Pull) =>
-  p.isDraft ? 'draft' : p.state === 'merged' ? 'merged' : p.reviewRequested ? 'review requested' : p.state;
-
-/** What changed today plus open pull requests, one list, small type icons. */
-export function TodayList({ changes: all, pulls }: { changes: { text: string; value?: number | null }[]; pulls: Pull[] }) {
-  // Counts of zero ("0 rules added", "No failed runs") are left out; a 0% comparison still says something.
-  const changes = all.filter((c) => c.value !== null && (c.value !== 0 || c.text.includes('%')));
-  if (changes.length === 0 && pulls.length === 0) return <p className="hm-empty">Nothing new today</p>;
-  return (
-    <ul className="hm-list">
-      {pulls.slice(0, 4).map((p) => (
-        <li key={`${p.repo}#${p.number}`}>
-          <a className="hm-row" href={p.url} target="_blank" rel="noopener noreferrer">
-            <span className="hm-row-icon"><GitPullRequest size={13} aria-hidden /></span>
-            <span className="hm-row-main">
-              <span className="hm-row-title">{p.title}</span>
-              <span className="hm-row-sub">{p.repo.split('/').pop()} #{p.number}{p.checks.total > 0 ? ` · checks ${p.checks.passed} of ${p.checks.total}` : ''}</span>
-            </span>
-            <span className="hm-row-r">{pullText(p)}</span>
-          </a>
-        </li>
-      ))}
-      {changes.slice(0, 6).map((c, i) => (
-        <li key={i}>
-          <div className="hm-row hm-row-static">
-            <span className="hm-row-icon"><Activity size={13} aria-hidden /></span>
-            <span className="hm-row-main"><span className="hm-row-title">{c.text}</span></span>
-            <span />
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}

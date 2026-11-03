@@ -3,7 +3,8 @@ import os from "node:os";
 import { acceptWebSocket } from "./ws.mjs";
 import { platform } from "./platform.mjs";
 
-export const isLoopback = (addr = "") => addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+import { isLoopback } from "./auth.mjs";
+export { isLoopback };
 
 export const terminalGuard = (req, crossSite) =>
   isLoopback(req.socket?.remoteAddress ?? "") && !!req.headers.origin && !crossSite(req);

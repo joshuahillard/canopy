@@ -18,11 +18,11 @@ const TOUCH_CAP = 200;
 const CODEX_MARKS = [Buffer.from('"turn_context"'), Buffer.from('"session_meta"'), Buffer.from('"token_count"'),
   Buffer.from('"function_call"'), Buffer.from('"custom_tool_call"')];
 
-const dayKey = (ms) => {
+export const dayKey = (ms) => {
   const d = new Date(ms);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
+export const num = (v) => (Number.isFinite(v) && v > 0 ? v : 0);
 
 function resolveOpts(opts = {}) {
   const home = os.homedir();

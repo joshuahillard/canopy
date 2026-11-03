@@ -30,7 +30,7 @@ const exec = (file, args, opts) => new Promise((resolve) => {
 });
 
 /** Runs argv on a host: locally, or through ssh when the machine has an ssh target. */
-export function createRunner(machines) {
+function createRunner(machines) {
   const ssh = (host) => { const m = machines().find((x) => x.name === host); return m && !m.local ? m.ssh ?? null : null; };
   return {
     remote: ssh,

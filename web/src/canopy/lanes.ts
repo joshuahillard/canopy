@@ -1,13 +1,11 @@
 import type { Branch, CanopyTree } from './treeModel.ts';
-import { clampWords, shortAge, tokensLabel } from './live.ts';
+import { clampWords, shortAge } from './live.ts';
 
 /** A lane that needs attention, with the word shown beside its colour. */
 export type Problem = 'failed' | 'quiet' | 'waiting';
-export const PROBLEM_WORD: Record<Problem, string> = { failed: 'Failed', quiet: 'Quiet', waiting: 'Waiting on you' };
 
 /** One phrasing wherever a worker's usage is missing, with the reason for a tooltip. */
 export const USAGE_MISSING = 'Usage not reported';
-export const USAGE_MISSING_WHY = "The engine's hooks did not send a model or token count.";
 
 export interface Lane {
   branch: Branch;
@@ -96,14 +94,7 @@ export function laneLine(b: Branch, now: number): string {
   }
 }
 
-/** Model and tokens: "Opus 5.5 · 12.4k tokens". */
-export function laneMeta(b: Branch): string {
-  const model = b.modelLabel === 'Model unknown' ? null : b.modelLabel;
-  return [model, b.tokens > 0 ? tokensLabel(b.tokens) : USAGE_MISSING].filter(Boolean).join(' · ');
-}
 
-/** Where a lane's bar starts: the chat lane starts with the run, even when its own start was recorded late. */
-export const barStart = (b: Branch, tree: CanopyTree) => (b.parentId ? b.start : runOrigin(tree));
 
 /** Where a lane's bar ends: its return, or the cutoff while it still runs. */
 export const barEnd = (b: Branch, at: number) => Math.max(b.start, b.end ?? at);

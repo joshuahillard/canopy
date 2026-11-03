@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { platform as realPlatform, killTree } from "../platform.mjs";
 
 export const SIGN_IN_MS = 600_000;
-export const SIGN_OUT_MS = 30_000;
+const SIGN_OUT_MS = 30_000;
 
 // Last non-empty line, URLs hidden, whitespace collapsed, 240 chars.
 export function safeDetail(text) {

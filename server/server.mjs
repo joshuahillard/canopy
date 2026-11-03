@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
-import readline from "node:readline";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
@@ -25,13 +24,17 @@ import { MODELS } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
 import { createFsBrowse } from "./fsBrowse.mjs";
-import { createVault } from "./vault.mjs"; // board lane
-import { createProjects, importMonocode } from "./projects.mjs"; // projects lane
-import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs"; // slice 5
+import { createVault } from "./vault.mjs";
+import { createProjects, importMonocode } from "./projects.mjs";
+import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { deleteChat } from "./chatDelete.mjs";
 import { handleConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
+import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen } from "./eventLog.mjs";
+import { normIp, crossSite, proxied, hostOf, fromBrowserElsewhere, cspFor } from "./httpGuard.mjs";
+
+export { cspFor };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
@@ -42,70 +45,11 @@ const MIME = {
   ".ico": "image/x-icon", ".woff2": "font/woff2", ".map": "application/json",
 };
 
-const normIp = (a = "") => a.replace(/^::ffff:/, "");
-
-const crossSite = (req) => {
-  if (!req.headers.origin) return false;
-  try { return new URL(req.headers.origin).host !== req.headers.host; } catch { return true; }
-};
-
-const proxied = (req) => !!(req.headers["x-forwarded-for"] || req.headers.forwarded || req.headers["x-real-ip"]);
-
-const hostOf = (h = "") => { try { return new URL(`http://${h}`).hostname.toLowerCase().replace(/^\[|\]$/g, ""); } catch { return ""; } };
-
-// Fetch metadata: the browser says a page on another site started this request.
-const fromBrowserElsewhere = (req) => req.headers["sec-fetch-site"] === "cross-site";
-
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
   "referrer-policy": "no-referrer",
   "cross-origin-resource-policy": "same-origin",
-};
-
-// Inline scripts in a page are allowed by hash, so no other inline script can run. Browsers hash the text with CRLF read as LF.
-export function cspFor(html) {
-  const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)]
-    .map((m) => `'sha256-${createHash("sha256").update(m[1].replace(/\r\n?/g, "\n")).digest("base64")}'`);
-  return [
-    "default-src 'self'", `script-src 'self' ${hashes.join(" ")}`.trim(), "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:", "font-src 'self' data:", "connect-src 'self' ws: wss:",
-    "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
-  ].join("; ");
-}
-
-const dayFile = (dir, d = new Date()) => path.join(dir, d.toISOString().slice(0, 10) + ".jsonl");
-const clipJson = (v, max) => {
-  const t = typeof v === "string" ? v : JSON.stringify(v);
-  if (t.length <= max) return v;
-  return { _truncated: true, text: t.slice(0, max) };
-};
-
-const parseLine = (l) => { try { return [JSON.parse(l)]; } catch { return []; } };
-
-function readLinesSync(file) {
-  try { return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).flatMap(parseLine); } catch { return []; }
-}
-
-async function readLines(file) {
-  const out = [];
-  try {
-    const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
-    for await (const l of rl) if (l) out.push(...parseLine(l));
-  } catch {}
-  return out;
-}
-
-// Strings in a hook body can be megabytes; clip every top-level string field.
-const clipStrings = (ev, max = 8000) => {
-  for (const k of Object.keys(ev)) if (typeof ev[k] === "string" && ev[k].length > max) ev[k] = ev[k].slice(0, max);
-};
-
-// Events accepted while a rebuild or index build ran may also be on disk already; return only the ones not read.
-const unseen = (base, late) => {
-  if (!late.length) return late;
-  const seen = new Set(base.filter((e) => e.ts >= late[0].ts).map((e) => JSON.stringify(e)));
-  return late.filter((e) => !seen.has(JSON.stringify(e)));
 };
 
 /** Process-level safety net: log what would kill the server, and stop the chats cleanly on SIGINT/SIGTERM. */
@@ -123,7 +67,7 @@ export function installProcessHandlers(server, { proc = process, exit = (code) =
   }
 }
 
-export function parseLessons(text) {
+function parseLessons(text) {
   const lessons = [];
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith("- ")) continue;
@@ -135,7 +79,7 @@ export function parseLessons(text) {
 
 export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
-  // slice 5: loopback plus the ip of each configured machine, read live so setup edits apply.
+  // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
     const ip = normIp(addr);
     return ip === "127.0.0.1" || ip === "::1" || setup.get().machines.some((m) => m.ip && normIp(m.ip) === ip);
@@ -154,7 +98,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   };
   const started = Date.now();
   let state = emptyState();
-  // slice 5: last event per host, and [host, ts] for the last 24 h, for /api/health
+  // last event per host, and [host, ts] for the last 24 h, for /api/health
   const lastByHost = new Map();
   const recent = [];
   let notes = 0;
@@ -350,8 +294,6 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     return since ? out : out.slice(-limit);
   }
-
-  // slice 5
   function health() {
     const cut = prune();
     const counts = {};
@@ -536,7 +478,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         const ev = {
           ...body,
           ts: new Date().toISOString(),
-          host: req.headers["x-agent-host"] || setup.get().machines.find((m) => m.ip === ip)?.name || ip, // slice 5
+          host: req.headers["x-agent-host"] || setup.get().machines.find((m) => m.ip === ip)?.name || ip,
           event,
         };
         if (ev.tool_input !== undefined) ev.tool_input = clipJson(ev.tool_input, 4096);
@@ -551,7 +493,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         eventVersion++;
         eventQueries.clear();
         history.note(ev);
-        note(ev); // slice 5
+        note(ev);
         if (!history.visibleEvent(ev)) return;
         pending.push(ev);
         if (!flushScheduled) { flushScheduled = true; setImmediate(() => { flushScheduled = false; settle(); }); }
@@ -560,7 +502,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return;
     }
 
-    if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return; // projects lane
+    if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return;
 
     // Folder browser for the new-chat composer. Non-loopback callers already passed the access check above.
     if (pathname === "/api/fs/dirs" && req.method === "GET") {
@@ -573,7 +515,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (handleConnectors(req, res, url, { json, readBody }, { extraDir: setup.get().connectorsDir })) return;
     }
 
-    // slice 5: Canopy's own config; /api/config/ belongs to the Claude config routes
+    // Canopy's own config; /api/config/ belongs to the Claude config routes
     if (pathname === "/api/setup/hooks/repair" && req.method === "POST") {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       const r = await hooksRepair({ port: Number(req.headers.host?.split(":")[1]) || 8790 });
@@ -612,11 +554,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (sessionRoute(req, res, pathname)) return;
     }
 
-    if (vault && /^\/api\/(vault|boards)(\/|$)/.test(pathname) && await vault.route(req, res, url)) return; // board lane
+    if (vault && /^\/api\/(vault|boards)(\/|$)/.test(pathname) && await vault.route(req, res, url)) return;
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
     if (pathname === "/api/models") return json(res, 200, MODELS);
-    // slice 5
     if (pathname === "/api/setup") return json(res, 200, setup.view());
     if (pathname === "/api/setup/detect") return json(res, 200, detect({ engines, local: setup.view().localMachine, claudeSettings }));
     if (pathname === "/api/health") return json(res, 200, health());
@@ -816,13 +757,13 @@ export function main() {
   const dataDir = envVar("DATA") ?? platform.dataPath("events");
   const sessionsDir = envVar("SESSIONS") ?? platform.dataPath("sessions");
   const titler = createTitler({ file: path.join(dataDir, "..", "titles.json") });
-  const setup = createSetup({ file: configPathFor(dataDir) }); // slice 5
+  const setup = createSetup({ file: configPathFor(dataDir) });
   const engines = createEngines({ file: path.join(dataDir, "..", "engines.json"), hosts: () => hostsFrom(setup.get()) });
   setInterval(() => void engines.refresh(), 30 * 60_000).unref();
   // Hook commands read the hook-header file, so it must exist before any hook runs.
   const auth = createAuth();
   auth.accessToken();
-  const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode }); // projects lane
+  const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode });
   const server = createServer({ dataDir, sessionsDir, setup, projects, titler, engines, auth, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   installProcessHandlers(server);

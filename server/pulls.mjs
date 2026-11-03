@@ -8,7 +8,7 @@ const TTL = 5 * 60_000;
 
 export function _resetCache() { repoCache = null; ownerCache = null; branchCache.clear(); }
 
-export function defaultRunner(args, { signal } = {}) {
+function defaultRunner(args, { signal } = {}) {
   return new Promise((resolve, reject) => {
     execFile('gh', args, { timeout: 5000, signal, maxBuffer: 8 * 1024 * 1024, windowsHide: true }, (err, stdout) =>
       err ? reject(err) : resolve(stdout));

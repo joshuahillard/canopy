@@ -1,4 +1,3 @@
-export const MODES = ["default", "acceptEdits", "plan", "bypassPermissions"];
 export const MODELS = [
   "claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5", "claude-haiku-5-5",
   "gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna",
@@ -56,7 +55,7 @@ export function permissionResult(allow, input, message) {
     : { behavior: "deny", message: message || "User declined tool execution." };
 }
 
-const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+export const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 function resultText(content) {
   if (typeof content === "string") return content;

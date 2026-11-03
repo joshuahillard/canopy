@@ -1,5 +1,4 @@
 import { motion, useReducedMotion } from 'motion/react';
-import { hostColor } from './machines';
 
 export type Status = 'working' | 'waiting' | 'done' | 'idle' | 'stale' | 'ended';
 
@@ -47,11 +46,3 @@ export function StatusBadge({ status, size = 'md' }: { status: Status; size?: 's
   );
 }
 
-export function MachineBadge({ host }: { host: string }) {
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-2)', whiteSpace: 'nowrap' }}>
-      <span style={{ width: 8, height: 8, borderRadius: 999, background: hostColor(host), flexShrink: 0 }} aria-hidden />
-      {host}
-    </span>
-  );
-}

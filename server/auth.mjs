@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { platform } from "./platform.mjs";
 
-export const defaultSecretsDir = () =>
+const defaultSecretsDir = () =>
   process.env.CANOPY_SECRETS_DIR ?? platform.dataRoot;
 
 const secret = () => randomBytes(32).toString("base64url");

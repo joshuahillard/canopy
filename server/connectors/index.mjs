@@ -122,7 +122,6 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     return a.run(ctxFor(id), args);
   }
 
-  // Returns true when the request belongs to /api/connectors, false otherwise.
   function handle(req, res, url, { json, readBody }) {
     const u = typeof url === "string" ? new URL(url, "http://x") : url;
     const m = /^\/api\/connectors(?:\/([^/]+)(?:\/(signin|signout|actions\/([^/]+)))?)?$/.exec(u.pathname);

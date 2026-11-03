@@ -1,0 +1,182 @@
+import { useEffect, useRef, useCallback } from 'react';
+import type { KeyboardEvent } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { Archive, Folder } from 'lucide-react';
+import { leafIn } from './ui/motion';
+import type { LiveSessionInfo } from './api';
+import { hostLabel } from './machines';
+import { MarkMenuItems } from './qol/MarkUI';
+import type { Project } from './sidebarRows';
+
+export const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
+export const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
+export function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
+    document.addEventListener('mousedown', down);
+    return () => document.removeEventListener('mousedown', down);
+  }, []);
+}
+
+export function menuKeys(ref: React.RefObject<HTMLElement | null>, close: () => void) {
+  return (e: KeyboardEvent) => {
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+    }
+  };
+}
+
+export interface ChatFolder { id: string; name: string; open: boolean }
+
+export function DeleteConfirm(p: { title: string; onConfirm: () => void; onCancel: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  const cancel = useRef(p.onCancel);
+  cancel.current = p.onCancel;
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, []);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); return; }
+    if (e.key !== 'Tab') return;
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('button') ?? []);
+    const k = items.indexOf(document.activeElement as HTMLElement);
+    e.preventDefault();
+    items[(k + (e.shiftKey ? items.length - 1 : 1)) % items.length]?.focus();
+  };
+  return (
+    <motion.div
+      ref={ref}
+      role="alertdialog"
+      aria-modal="true"
+      onKeyDown={onKey}
+      aria-labelledby="delete-chat-label"
+      aria-describedby="delete-chat-title"
+      variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
+      initial="hidden"
+      animate="shown"
+      exit="exit"
+      className="aw-delete-bubble glass"
+    >
+      <p id="delete-chat-label" className="m-0 text-text-2">Delete this chat forever? It is gone for good and cannot be undone.</p>
+      <p id="delete-chat-title" className="aw-delete-bubble__title">{p.title}</p>
+      <div className="aw-delete-bubble__actions">
+        <button type="button" data-cancel className="nk-btn nk-btn-ghost" onClick={p.onCancel}>Cancel</button>
+        <button type="button" className="nk-btn nk-btn-danger" onClick={p.onConfirm}>Delete forever</button>
+      </div>
+    </motion.div>
+  );
+}
+
+export function HandoffConfirm(p: { folder: string; onMove: () => void; onCancel: () => void; busy?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  const cancel = useRef(p.onCancel);
+  cancel.current = p.onCancel;
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, []);
+  return (
+    <motion.div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="handoff-label"
+      variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
+      initial="hidden" animate="shown" exit="exit" className="aw-delete-bubble glass">
+      <p id="handoff-label" className="m-0 text-[13px] text-text-2">{p.folder} has no GitHub remote. Move the chat without staging the files?</p>
+      <div className="aw-delete-bubble__actions">
+        <button type="button" data-cancel className="nk-btn nk-btn-ghost" disabled={p.busy} onClick={p.onCancel}>Cancel</button>
+        <button type="button" className="nk-btn nk-btn-danger" disabled={p.busy} onClick={p.onMove}>{p.busy ? 'Moving' : 'Move anyway'}</button>
+      </div>
+    </motion.div>
+  );
+}
+
+export function Menu(p: {
+  live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
+  onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
+  chatKey: string; onTags: () => void;
+  handoffTargets?: string[]; handoffErr?: string | null; handoffBusy?: boolean; onHandoff?: (to: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => p.onClose(), [p.onClose]);
+  useOutside(ref, () => p.onClose(false));
+  useEffect(() => {
+    const onEsc = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      close();
+    };
+    document.addEventListener('keydown', onEsc);
+    return () => document.removeEventListener('keydown', onEsc);
+  }, [close]);
+  const live = p.live;
+  const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
+  return (
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-56 rounded-[8px] p-1">
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
+      <MarkMenuItems chatKey={p.chatKey} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
+      <div className="my-1 h-px bg-border" role="separator" />
+      {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
+        <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
+          <Folder size={14} aria-hidden /> <span className="truncate">Move to {f.name}</span>
+        </button>
+      ))}
+      {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
+      {!p.folders.length && <span className="block px-2 py-1 text-[12px] text-text-3">Make a folder to sort chats</span>}
+      {!!p.handoffTargets?.length && (
+        <>
+          <div className="my-1 h-px bg-border" role="separator" />
+          {p.handoffTargets.map((h) => (
+            <button key={h} type="button" role="menuitem" disabled={p.handoffBusy} className={itemCls} onClick={() => p.onHandoff?.(h)}>
+              Continue on {hostLabel(h)}
+            </button>
+          ))}
+        </>
+      )}
+      {p.handoffErr && <p role="alert" className="px-2 py-1 text-[12px]" style={{ color: 'var(--stale)' }}>{p.handoffErr}</p>}
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? 'Unarchive' : 'Archive'}</button>
+      <div className="my-1 h-px bg-border" role="separator" />
+      <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}>Delete</button>
+    </div>
+  );
+}
+
+export function ProjectMenu(p: { project: Project; onClose: () => void; onRename: () => void; onRemove?: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useOutside(ref, p.onClose);
+  return (
+    <div ref={ref} role="menu" aria-label="Project actions" onKeyDown={menuKeys(ref, p.onClose)} className="glass absolute right-1 top-8 z-20 w-36 rounded-[8px] p-1">
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRename(); }}>Rename</button>
+      {p.onRemove && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRemove?.(); }}>Remove</button>}
+    </div>
+  );
+}
+
+export function arrowNav(root: React.RefObject<HTMLElement | null>) {
+  return (e: KeyboardEvent) => {
+    if (e.key === 'Escape' || e.defaultPrevented) return;
+    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
+    const navs = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? []);
+    const i = navs.indexOf(e.target as HTMLElement);
+    if (i < 0 || !keys.includes(e.key)) return;
+    e.preventDefault();
+    const next = e.key === 'Home' ? 0 : e.key === 'End' ? navs.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1);
+    navs[next]?.focus();
+  };
+}
+
+export function Count({ n, tone }: { n: number; tone?: string }) {
+  if (!n) return null;
+  return <span className="ml-auto text-[12px] tabular-nums" style={{ color: tone ?? 'var(--text-3)' }}>{n}</span>;
+}

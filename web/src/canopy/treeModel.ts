@@ -70,9 +70,6 @@ export function leafKind(tool: string | undefined): LeafKind {
   return 'other';
 }
 
-export const LEAF_LABEL: Record<LeafKind, string> = {
-  read: 'Reads', edit: 'Edits', search: 'Searches', run: 'Commands', web: 'Web', browser: 'Browser', agent: 'Dispatches', other: 'Other tools',
-};
 
 /** Model and engine for a worker. CLI wrappers carry the real model on a "Model:" prompt line. */
 export function workerModel(worker: Session | Subagent): { id: string | null; label: string; engine: TreeEngine } {

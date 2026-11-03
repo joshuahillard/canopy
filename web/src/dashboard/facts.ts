@@ -47,7 +47,6 @@ export const METRICS = [
   { id: 'agentFailures', label: 'Agent failures', unit: 'count' },
 ] as const;
 export type Metric = (typeof METRICS)[number]['id'];
-export type MetricUnit = (typeof METRICS)[number]['unit'];
 
 export const BREAKDOWNS = [
   { id: 'none', label: 'Total' },

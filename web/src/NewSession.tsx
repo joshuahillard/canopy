@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ArrowUp, Folder, FolderOpen, GitBranch, Shield } from 'lucide-react';
 import { FolderBrowser } from './FolderBrowser';
-import { Button, Menu, Segmented } from './ui';
+import { Menu } from './ui';
 import { CanopyMark } from './CanopyMark';
 import { LeafBreeze } from './LeafBreeze';
 import type { MenuEntry } from './ui';
