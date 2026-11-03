@@ -75,3 +75,19 @@ test("envVar prefers CANOPY_ and falls back to the old AGENT_WATCH_ name", () =>
   assert.equal(envVar("DATA", { AGENT_WATCH_DATA: "old" }), "old");
   assert.equal(envVar("DATA", {}), undefined);
 });
+
+test("npmCliPath: beside node.exe on Windows, under <prefix>/lib elsewhere", () => {
+  const win = makePlatform({ platform: "win32", env: {}, home: "C:\\u", exists: none });
+  assert.equal(win.npmCliPath("C:\\Program Files\\nodejs\\node.exe"), "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js");
+  const mac = makePlatform({ platform: "darwin", env: {}, home: "/Users/s", exists: none });
+  assert.equal(mac.npmCliPath("/opt/homebrew/Cellar/node/22/bin/node"), "/opt/homebrew/Cellar/node/22/lib/node_modules/npm/bin/npm-cli.js");
+});
+
+test("runCommand wraps .cmd/.bat in cmd.exe on Windows only", () => {
+  const win = makePlatform({ platform: "win32", env: {}, home: "C:\\u", exists: none });
+  assert.deepEqual(win.runCommand("C:\\Users\\a b\\claude.cmd", ["update"]), ["cmd.exe", ["/d", "/s", "/c", '""C:\\Users\\a b\\claude.cmd" "update""'], { windowsVerbatimArguments: true }]);
+  assert.deepEqual(win.runCommand("C:\\node.exe", ["x"]), ["C:\\node.exe", ["x"], {}]);
+  assert.throws(() => win.runCommand("claude.cmd", ["a&calc"]), /unsafe/);
+  const mac = makePlatform({ platform: "darwin", env: {}, home: "/Users/s", exists: none });
+  assert.deepEqual(mac.runCommand("/usr/local/bin/claude.cmd", ["update"]), ["/usr/local/bin/claude.cmd", ["update"], {}]);
+});

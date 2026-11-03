@@ -208,3 +208,11 @@ test("POSIX absolute paths are accepted on Linux and Mac, drive letters only req
   assert.equal(cleanFolder(os.tmpdir(), true, linux), os.tmpdir());
   assert.throws(() => cleanFolder("/tmp", true, win), /drive letter/);
 });
+
+test("project state saves whole with no tmp file left behind", async () => {
+  const r = await rig();
+  r.api.view();
+  assert.deepEqual(fs.readdirSync(r.dir).filter((f) => f.endsWith(".tmp")), []);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(r.dir, "projects.json"), "utf8")).version, 1);
+  r.close();
+});

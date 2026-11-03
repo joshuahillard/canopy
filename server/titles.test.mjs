@@ -134,3 +134,14 @@ test("fitTitle never leaves a joining word at the cut", async () => {
   assert.equal(fitTitle("Building agents pilot: steps 1-2 of the plan for today"), "Building agents pilot: steps 1-2");
   assert.equal(fitTitle("Running the FLOW-BRIEF night crew on overnight builds"), "Running the FLOW-BRIEF night crew");
 });
+
+test("title cache saves whole with no tmp file left behind", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-atomic-"));
+  const file = path.join(dir, "titles.json");
+  const t = createTitler({ file, run: async () => "Canopy sidebar folders" });
+  t.scan({ sessions: { a: session("add folders") } });
+  while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(fs.readdirSync(dir), ["titles.json"]);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).a.title, "Canopy sidebar folders");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

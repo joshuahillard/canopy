@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import { createHash } from "node:crypto";
 
+const MAX_PAYLOAD = 1 << 20;
 const GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 function frame(opcode, payload) {
@@ -62,7 +63,23 @@ export function acceptWebSocket(req, socket) {
     finish();
   };
 
+  let partsSize = 0;
+  const tooBig = () => {
+    buf = Buffer.alloc(0);
+    parts = [];
+    partsSize = 0;
+    if (ws.open) {
+      const p = Buffer.alloc(2);
+      p.writeUInt16BE(1009);
+      write(frame(0x8, p));
+    }
+    ws.open = false;
+    socket.destroy();
+    finish();
+  };
+
   const parse = () => {
+    if (closed) return;
     for (;;) {
       if (buf.length < 2) return;
       const fin = (buf[0] & 0x80) !== 0;
@@ -79,6 +96,7 @@ export function acceptWebSocket(req, socket) {
         len = Number(buf.readBigUInt64BE(2));
         off = 10;
       }
+      if (len > MAX_PAYLOAD || partsSize + len > MAX_PAYLOAD) return tooBig();
       const total = off + (masked ? 4 : 0) + len;
       if (buf.length < total) return;
       let payload = buf.subarray(masked ? off + 4 : off, total);
@@ -99,12 +117,14 @@ export function acceptWebSocket(req, socket) {
       } else if (opcode === 0x9) write(frame(0xa, payload));
       else if (opcode === 0x1 || (opcode === 0x0 && parts.length)) {
         parts.push(payload);
+        partsSize += payload.length;
         if (fin) {
+          partsSize = 0;
           const text = Buffer.concat(parts).toString("utf8");
           parts = [];
           ws.emit("message", text);
         }
-      } else if (opcode === 0x2) parts = [];
+      } else if (opcode === 0x2) { parts = []; partsSize = 0; }
     }
   };
 

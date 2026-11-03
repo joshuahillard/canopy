@@ -82,3 +82,13 @@ test("POSIX probe finds CLIs and parses models with an injected runner", async (
   found.delete("grok");
   assert.equal(JSON.parse(await probePosix({ exec, plat })).grok, undefined);
 });
+
+test("engines cache saves whole with no tmp file left behind", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "engines-atomic-"));
+  const file = path.join(dir, "engines.json");
+  const e = createEngines({ file, hosts: [{ name: "A" }], probe: async () => JSON.stringify({ grok: { version: "1", models: [{ id: "grok-4.7", label: "grok-4.7" }] } }) });
+  await e.refresh();
+  assert.deepEqual(fs.readdirSync(dir), ["engines.json"]);
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).hosts.A.ok, true);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

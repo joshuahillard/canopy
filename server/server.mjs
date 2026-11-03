@@ -2,10 +2,11 @@ import { createHash } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
+import readline from "node:readline";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
-import { emptyState, reduce, reduceAll, markStale } from "../shared/reduce.mjs";
+import { emptyState, reduceAll, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { createHeadless } from "./headless.mjs";
 import { acceptWebSocket } from "./ws.mjs";
@@ -17,6 +18,7 @@ import { createShellUpdate } from "./shellUpdate.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { searchEvents } from "./search.mjs";
 import { createHistory } from "./history.mjs";
+import { slimState } from "./slim.mjs";
 import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
@@ -75,12 +77,46 @@ const clipJson = (v, max) => {
   return { _truncated: true, text: t.slice(0, max) };
 };
 
-function readLines(file) {
+const parseLine = (l) => { try { return [JSON.parse(l)]; } catch { return []; } };
+
+function readLinesSync(file) {
+  try { return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).flatMap(parseLine); } catch { return []; }
+}
+
+async function readLines(file) {
+  const out = [];
   try {
-    return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).flatMap((l) => {
-      try { return [JSON.parse(l)]; } catch { return []; }
+    const rl = readline.createInterface({ input: fs.createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });
+    for await (const l of rl) if (l) out.push(...parseLine(l));
+  } catch {}
+  return out;
+}
+
+// Strings in a hook body can be megabytes; clip every top-level string field.
+const clipStrings = (ev, max = 8000) => {
+  for (const k of Object.keys(ev)) if (typeof ev[k] === "string" && ev[k].length > max) ev[k] = ev[k].slice(0, max);
+};
+
+// Events accepted while a rebuild or index build ran may also be on disk already; return only the ones not read.
+const unseen = (base, late) => {
+  if (!late.length) return late;
+  const seen = new Set(base.filter((e) => e.ts >= late[0].ts).map((e) => JSON.stringify(e)));
+  return late.filter((e) => !seen.has(JSON.stringify(e)));
+};
+
+/** Process-level safety net: log what would kill the server, and stop the chats cleanly on SIGINT/SIGTERM. */
+export function installProcessHandlers(server, { proc = process, exit = (code) => process.exit(code), log = console.error } = {}) {
+  proc.on("uncaughtException", (err) => log("uncaughtException:", err?.stack ?? err));
+  proc.on("unhandledRejection", (err) => log("unhandledRejection:", err?.stack ?? err));
+  let closing = false;
+  for (const sig of ["SIGINT", "SIGTERM"]) {
+    proc.on(sig, async () => {
+      if (closing) return;
+      closing = true;
+      try { await server.sessions.shutdown(); } catch (err) { log("shutdown:", err?.message ?? err); }
+      exit(0);
     });
-  } catch { return []; }
+  }
 }
 
 export function parseLessons(text) {
@@ -117,6 +153,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   // slice 5: last event per host, and [host, ts] for the last 24 h, for /api/health
   const lastByHost = new Map();
   const recent = [];
+  let notes = 0;
   const prune = () => {
     const cut = new Date(Date.now() - 86_400_000).toISOString();
     const i = recent.findIndex(([, ts]) => ts >= cut);
@@ -125,25 +162,56 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   };
   const note = (ev) => {
     lastByHost.set(ev.host, { ts: ev.ts, event: ev.event });
-    if (recent.push([ev.host, ev.ts]) % 5000 === 0) prune();
+    recent.push([ev.host, ev.ts]);
+    if (++notes % 1000 === 0) prune();
   };
   // Day files are UTC, so an evening restart in Boston starts a new file; replay yesterday's too.
+  // The full event list is built for /api/events and /api/search, and dropped again after a quiet spell.
   let eventIndex = null;
+  let indexing = null;
+  let late = null;
+  let indexTimer = null;
+  const INDEX_IDLE_MS = 5 * 60_000;
   const history = createHistory({ since: () => setup.get().historySince });
   let historyLoaded = false;
   // First event time of every saved chat, so a chat from before the cutoff stays hidden when a late event arrives.
-  const loadHistory = () => {
+  const loadHistorySync = () => {
     if (historyLoaded || history.cutoff() === null) return;
     historyLoaded = true;
-    for (const e of allEvents()) history.note(e);
+    for (const f of fs.readdirSync(dataDir)) if (f.endsWith(".jsonl")) for (const e of readLinesSync(path.join(dataDir, f))) history.note(e);
   };
-  loadHistory();
-  const replay = [...readLines(dayFile(dataDir, new Date(Date.now() - 86_400_000))), ...readLines(dayFile(dataDir))];
+  const loadHistory = async () => {
+    if (historyLoaded || history.cutoff() === null) return;
+    historyLoaded = true;
+    for (const f of await fs.promises.readdir(dataDir)) if (f.endsWith(".jsonl")) for (const e of await readLines(path.join(dataDir, f))) history.note(e);
+  };
+  loadHistorySync();
+  const recentDayFiles = () => [dayFile(dataDir, new Date(Date.now() - 86_400_000)), dayFile(dataDir)];
+  const replay = recentDayFiles().flatMap(readLinesSync);
   state = reduceAll(state, replay.filter(history.visibleEvent));
   replay.forEach(note);
+  prune();
   titler?.scan(state);
-  let todayKey = new Date().toDateString();
-  let today = readLines(dayFile(dataDir));
+  // Day files are UTC; /api/stats needs the last 24 h across both, whatever the local clock says.
+  const DAY_MS = 86_400_000;
+  const today = replay.filter((ev) => Date.parse(ev.ts) >= Date.now() - DAY_MS);
+  const pruneToday = () => {
+    const cut = new Date(Date.now() - DAY_MS).toISOString();
+    const i = today.findIndex((ev) => ev.ts >= cut);
+    today.splice(0, i < 0 ? today.length : i);
+  };
+  // Live hook events wait here and are folded into the state once per tick; a copy of the state per event is too costly.
+  let pending = [];
+  let flushScheduled = false;
+  const settle = () => {
+    if (pending.length) {
+      const batch = pending;
+      pending = [];
+      state = reduceAll(state, batch);
+      if (batch.some((ev) => ev.event === "UserPromptSubmit")) titler?.scan(state);
+    }
+    return state;
+  };
   const clients = new Set();
   const wsClients = new Set();
   const listFiles = createFileLister();
@@ -166,6 +234,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const pack = (value) => ({ text: JSON.stringify(value), gzip: null });
   const headless = createHeadless();
   const stateBody = () => {
+    settle();
     const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
     const ownKey = own.join(",");
     const projVersion = usageMod?.usageVersion?.() ?? 0;
@@ -175,7 +244,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (Object.keys(proj).length) {
         next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => [k, proj[s.session_id] ? { ...s, content_project: proj[s.session_id] } : s])) };
       }
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, body: pack(headless.apply(next, own)), version: ++queryVersion };
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, body: pack(headless.apply(slimState(next), own)), version: ++queryVersion };
     }
     return stateMemo;
   };
@@ -190,8 +259,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   };
   const scanAgentUsage = () => {
     kickUsage();
-    usageScan ??= agentUsage.refresh(state)
-      .then((changed) => { if (changed) for (const c of clients) send(c, "state", state); })
+    usageScan ??= agentUsage.refresh(settle())
+      .then((changed) => { if (changed) for (const c of clients) send(c, "state", settle()); })
       .catch(() => {})
       .finally(() => { usageScan = null; });
     return usageScan;
@@ -216,19 +285,45 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
   const shownTitles = () => Object.fromEntries(Object.entries(titler?.titles() ?? {}).filter(([k]) => history.visibleKey(k)));
   const shownSessions = () => sessions.list().filter((x) => history.visibleCreated(x.created));
-  const shownEvents = () => (history.cutoff() === null ? allEvents() : allEvents().filter(history.visibleEvent));
+  const shownEvents = async () => (history.cutoff() === null ? allEvents() : (await allEvents()).filter(history.visibleEvent));
 
   function allEvents() {
-    return eventIndex ??= fs.readdirSync(dataDir).filter(f => f.endsWith(".jsonl")).sort()
-      .flatMap(file => readLines(path.join(dataDir, file))).sort((a, b) => a.ts.localeCompare(b.ts));
+    if (eventIndex) {
+      indexTimer.refresh();
+      return Promise.resolve(eventIndex);
+    }
+    return indexing ??= buildIndex().finally(() => { indexing = null; });
+  }
+
+  async function buildIndex() {
+    await writeChain;
+    late = [];
+    const rows = [];
+    for (const f of (await fs.promises.readdir(dataDir)).filter((n) => n.endsWith(".jsonl")).sort()) {
+      for (const e of await readLines(path.join(dataDir, f))) rows.push(e);
+    }
+    rows.sort((a, b) => a.ts.localeCompare(b.ts));
+    const extra = unseen(rows, late);
+    late = null;
+    for (const e of extra) rows.push(e);
+    eventIndex = rows;
+    indexTimer ??= setTimeout(() => { eventIndex = null; }, INDEX_IDLE_MS).unref();
+    indexTimer.refresh();
+    return rows;
   }
 
   // The cutoff moved: rebuild the live state from saved events without the hidden chats and push it to open streams.
+  let rebuilding = null;
   async function applyHistory() {
-    loadHistory();
+    rebuilding = [];
+    await loadHistory();
     await writeChain;
-    const rebuilt = [...readLines(dayFile(dataDir, new Date(Date.now() - 86_400_000))), ...readLines(dayFile(dataDir))];
-    state = reduceAll(emptyState(), rebuilt.filter(history.visibleEvent));
+    const rebuilt = [];
+    for (const f of recentDayFiles()) for (const e of await readLines(f)) rebuilt.push(e);
+    const held = rebuilding;
+    rebuilding = null;
+    pending = [];
+    state = reduceAll(emptyState(), [...rebuilt, ...unseen(rebuilt, held)].filter(history.visibleEvent));
     titler?.scan(state);
     stateMemo = null;
     metricsMemo = null;
@@ -237,10 +332,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     for (const c of clients) send(c, "state", state);
   }
 
-  function listEvents({ since, limit, host, sessionId, agentId, offset }) {
+  async function listEvents({ since, limit, host, sessionId, agentId, offset }) {
     let skipped = 0;
     const out = [];
-    for (const event of allEvents()) {
+    for (const event of await allEvents()) {
       if (!history.visibleEvent(event)) continue;
       if (host && event.host !== host || sessionId && event.session_id !== sessionId) continue;
       if (agentId !== null && (event.agent_id ?? "") !== agentId) continue;
@@ -436,18 +531,20 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         };
         if (ev.tool_input !== undefined) ev.tool_input = clipJson(ev.tool_input, 4096);
         if (ev.tool_response !== undefined) ev.tool_response = clipJson(ev.tool_response, 2048);
+        clipStrings(ev);
         const line = JSON.stringify(ev) + "\n";
         writeChain = writeChain.then(() => fs.promises.appendFile(dayFile(dataDir), line)).catch(() => {});
-        if (new Date().toDateString() !== todayKey) { todayKey = new Date().toDateString(); today = []; }
-        today.push(ev);
+        if (today.push(ev) % 1000 === 0) pruneToday();
         if (eventIndex) eventIndex.push(ev);
+        else late?.push(ev);
+        rebuilding?.push(ev);
         eventVersion++;
         eventQueries.clear();
         history.note(ev);
         note(ev); // slice 5
         if (!history.visibleEvent(ev)) return;
-        state = reduce(state, ev);
-        if (event === "UserPromptSubmit") titler?.scan(state);
+        pending.push(ev);
+        if (!flushScheduled) { flushScheduled = true; setImmediate(() => { flushScheduled = false; settle(); }); }
         for (const c of clients) send(c, "event", ev);
       });
       return;
@@ -551,7 +648,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
           if (!metricsMemo || Date.now() - metricsMemo.at >= 10_000) {
             metricsPending ??= (async () => {
               const { computeMetrics } = await loadModule("./metrics.mjs");
-              metricsMemo = { at: Date.now(), body: pack(computeMetrics(state, shownSessions(), Date.now(), { machines: setup.get().machines, correctionsQueue: setup.get().correctionsQueue })), version: ++queryVersion };
+              metricsMemo = { at: Date.now(), body: pack(computeMetrics(settle(), shownSessions(), Date.now(), { machines: setup.get().machines, correctionsQueue: setup.get().correctionsQueue })), version: ++queryVersion };
             })().finally(() => { metricsPending = null; });
             await metricsPending;
           }
@@ -565,7 +662,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (req.method === "GET" && pathname.startsWith("/api/shell-update/")) return shellUpdate.handle(req, res, pathname);
     if (pathname === "/healthz") {
-      return json(res, 200, { ok: true, sessions: Object.keys(state.sessions).length, uptime: Math.round((Date.now() - started) / 1000) });
+      return json(res, 200, { ok: true, sessions: Object.keys(settle().sessions).length, uptime: Math.round((Date.now() - started) / 1000) });
     }
     if (pathname === "/api/events") {
       const limit = Math.min(2000, Math.max(1, parseInt(url.searchParams.get("limit") ?? "500", 10) || 500));
@@ -574,17 +671,20 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         offset: url.searchParams.has("offset") ? Math.max(0, parseInt(url.searchParams.get("offset"), 10) || 0) : null,
       };
       const key = JSON.stringify(query);
-      let memo = eventQueries.get(key);
-      if (!memo) {
-        // An initial index must include hooks already accepted but not yet flushed.
-        if (!eventIndex) await writeChain;
-        const rows = listEvents(query);
-        const last = rows.at(-1)?.ts;
-        const offset = rows.filter(row => row.ts === last).length + (last === query.since ? query.offset ?? 0 : 0);
-        memo = { body: pack(rows), offset, version: `${eventVersion}-${++queryVersion}` };
+      // The cache holds the pending answer, so identical queries made together share one computation.
+      let pendingMemo = eventQueries.get(key);
+      if (!pendingMemo) {
+        const seenVersion = eventVersion;
+        pendingMemo = listEvents(query).then((rows) => {
+          const last = rows.at(-1)?.ts;
+          const offset = rows.filter(row => row.ts === last).length + (last === query.since ? query.offset ?? 0 : 0);
+          return { body: pack(rows), offset, version: `${seenVersion}-${++queryVersion}` };
+        });
         if (eventQueries.size >= 64) eventQueries.delete(eventQueries.keys().next().value);
-        eventQueries.set(key, memo);
+        eventQueries.set(key, pendingMemo);
+        pendingMemo.catch(() => { if (eventQueries.get(key) === pendingMemo) eventQueries.delete(key); });
       }
+      const memo = await pendingMemo;
       return cachedJson(req, res, memo.body, `"events-${memo.version}"`, { "x-events-offset": String(memo.offset) });
     }
     if (pathname === "/api/version") {
@@ -597,14 +697,13 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       const cwd = url.searchParams.get("cwd") ?? "";
       const norm = (p) => path.resolve(p).toLowerCase();
       // List the folder exactly as a chat recorded it, never the spelling the request sent.
-      const folder = cwd && [...Object.values(state.sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(c => c && norm(c) === norm(cwd));
+      const folder = cwd && [...Object.values(settle().sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(c => c && norm(c) === norm(cwd));
       if (!folder) return json(res, 404, { error: "unknown folder" });
       try { return json(res, 200, { files: rankFiles(await listFiles(folder), url.searchParams.get("q") ?? "", 20) }); }
       catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/search") {
-      if (!eventIndex) await writeChain;
-      try { return json(res, 200, searchEvents(shownEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: shownTitles() })); }
+      try { return json(res, 200, searchEvents(await shownEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: shownTitles() })); }
       catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/lessons") {
@@ -617,6 +716,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       const to = Math.floor(Date.now() / 60000) * 60000;
       const from = to - (n - 1) * 60000;
       const minutes = Array.from({ length: n }, (_, i) => ({ t: from + i * 60000, byHost: {}, byEvent: {} }));
+      pruneToday();
       for (const ev of today) {
         const i = Math.floor((Date.parse(ev.ts) - from) / 60000);
         if (i < 0 || i >= n) continue;
@@ -631,7 +731,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", vary: "Accept-Encoding", ...(compress ? { "content-encoding": "gzip" } : {}) });
       const stream = compress ? createGzip({ flush: zlibConstants.Z_SYNC_FLUSH }) : res;
       if (compress) stream.pipe(res);
-      send(stream, "state", state);
+      send(stream, "state", settle());
       clients.add(stream);
       req.on("close", () => { clients.delete(stream); if (compress) stream.destroy(); });
       return;
@@ -642,7 +742,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   // shared markStale uses a fixed 30 min threshold; shift "now" to emulate a custom one
   const staleShiftMs = staleAfterMs === undefined ? 0 : 30 * 60 * 1000 - staleAfterMs;
   const staleTimer = setInterval(() => {
-    const next = markStale(state, new Date(Date.now() + staleShiftMs).toISOString());
+    const next = markStale(settle(), new Date(Date.now() + staleShiftMs).toISOString());
     if (next === state) return;
     state = next;
     for (const c of clients) send(c, "state", state);
@@ -652,7 +752,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   }, 15_000);
   const usageTimer = setInterval(scanAgentUsage, 10_000);
   // Auto boards: a card per chat on its project's board, kept in step with chat status every 10 s.
-  vault?.setAutoSource?.(() => ({ state, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}` }));
+  vault?.setAutoSource?.(() => ({ state: settle(), titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}` }));
   const autoTimer = setInterval(() => { try { vault?.autoSync?.(); } catch (e) { console.error("auto boards:", e.message); } }, 10_000);
   autoTimer.unref();
   scanAgentUsage();
@@ -683,6 +783,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     clearInterval(pingTimer);
     clearInterval(usageTimer);
     clearInterval(autoTimer);
+    clearTimeout(indexTimer);
     sessions.shutdown();
   });
   server.sessions = sessions;
@@ -712,6 +813,7 @@ export function main() {
   const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode }); // projects lane
   const server = createServer({ dataDir, sessionsDir, setup, projects, titler, engines, auth, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
+  installProcessHandlers(server);
   server.listen(port, process.env.HOST || "0.0.0.0", () => {
     console.log(`canopy listening on ${port}, data ${dataDir}`);
     void engines.refresh();

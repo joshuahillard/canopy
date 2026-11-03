@@ -1,4 +1,5 @@
 import { envVar } from "./platform.mjs";
+import { writeAtomic } from "./vault.mjs";
 // Short chat titles ("synopsis") written by Haiku from the chat's asks and latest reply, like a desktop chat sidebar.
 // Runs headless with hooks off and no session file, so title calls never show up as chats.
 import fs from "node:fs";
@@ -93,7 +94,7 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
   try { cache = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
   const queue = new Map();
 
-  const save = () => { try { fs.writeFileSync(file, JSON.stringify(cache)); } catch {} };
+  const save = () => { try { writeAtomic(file, JSON.stringify(cache)); } catch {} };
 
   async function work() {
     while (queue.size) {

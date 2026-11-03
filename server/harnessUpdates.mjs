@@ -1,6 +1,6 @@
 // Agent CLI update checks and installs for this machine. The install commands are a fixed table, never request input.
 import { execFile } from "node:child_process";
-import path from "node:path";
+import { platform as defaultPlatform } from "./platform.mjs";
 
 const TTL = 30 * 60_000;
 const SEMVER = /\d+\.\d+\.\d+/;
@@ -16,15 +16,15 @@ const cmp = (a, b) => {
   return 0;
 };
 
-const defaultRun = (file, args) => new Promise((resolve, reject) => {
-  execFile(file, args, { windowsHide: true, timeout: 5 * 60_000, maxBuffer: 4 << 20 }, (err) => (err ? reject(err) : resolve()));
+const defaultRun = (file, args, opts = {}) => new Promise((resolve, reject) => {
+  execFile(file, args, { ...opts, windowsHide: true, timeout: 5 * 60_000, maxBuffer: 4 << 20 }, (err) => (err ? reject(err) : resolve()));
 });
 
-export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defaultRun, refresh = async () => {}, claudePath = async () => "claude" } = {}) {
+export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defaultRun, refresh = async () => {}, claudePath = async () => "claude", platform = defaultPlatform, fetchTimeoutMs = 15_000, execPath = process.execPath } = {}) {
   let cache = null;
 
   const latestOf = async (pkg) => {
-    const r = await fetchImpl(`https://registry.npmjs.org/${pkg}/latest`, { headers: { Accept: "application/json" } });
+    const r = await fetchImpl(`https://registry.npmjs.org/${pkg}/latest`, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(fetchTimeoutMs) });
     if (!r.ok) throw new Error(`npm ${r.status}`);
     return parse((await r.json()).version);
   };
@@ -52,8 +52,9 @@ export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defau
     if (!h) throw Object.assign(new Error("unknown harness"), { status: 404 });
     try {
       const latest = await latestOf(h.pkg);
-      if (id === "claude") await run(await claudePath(), ["update"]);
-      else await run(process.execPath, [path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"), "install", "-g", `${h.pkg}@latest`]);
+      const [file, args, opts] = id === "claude" ? platform.runCommand(await claudePath(), ["update"])
+        : platform.runCommand(execPath, [platform.npmCliPath(execPath), "install", "-g", `${h.pkg}@latest`]);
+      await run(file, args, opts);
       cache = null;
       await refresh();
       const v = parse((await installed())?.[id]);

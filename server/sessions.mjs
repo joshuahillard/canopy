@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { platform, killTree, envVar } from "./platform.mjs";
+import { writeAtomic } from "./vault.mjs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -31,8 +32,12 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
 
   function save(s) {
     if (s.removed) return;
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(metaPath(s.meta.id), JSON.stringify({ ...s.meta, queue: s.queue }, null, 2));
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      writeAtomic(metaPath(s.meta.id), JSON.stringify({ ...s.meta, queue: s.queue }, null, 2));
+    } catch (err) {
+      console.error(`canopy: could not save session ${s.meta.id}: ${err.message}`);
+    }
   }
 
   function loadLog(s) {
@@ -58,8 +63,12 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const full = { seq: ++s.seq, ts: new Date().toISOString(), ...event };
     log.push(full);
     s.meta.last = full.ts;
-    fs.mkdirSync(dir, { recursive: true });
-    fs.appendFileSync(logPath(s.meta.id), JSON.stringify(full) + "\n");
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.appendFileSync(logPath(s.meta.id), JSON.stringify(full) + "\n");
+    } catch (err) {
+      console.error(`canopy: could not write transcript for ${s.meta.id}: ${err.message}`);
+    }
     for (const fn of [...s.subs]) {
       try { fn(full); } catch { /* subscriber failure is its own */ }
     }
@@ -87,6 +96,11 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const stdin = s.child?.stdin;
     if (!stdin || stdin.destroyed || !stdin.writable) return false;
     try { stdin.write(JSON.stringify(obj) + "\n"); return true; } catch { return false; }
+  }
+
+  function pidAlive(pid) {
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    try { process.kill(pid, 0); return true; } catch (err) { return err.code === "EPERM"; }
   }
 
   function alive(s) {
@@ -143,18 +157,22 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       return;
     }
     s.child = child;
+    s.meta.pid = child.pid;
+    save(s);
     let finished = false;
     let done;
     s.exited = new Promise((r) => { done = r; });
     const finish = (code, signal) => {
       if (finished) return;
       finished = true;
+      if (s.child !== child) { done(); return; }
       if (s.stdoutBuf.trim()) onLine(s, s.stdoutBuf);
       s.stdoutBuf = "";
-      const restart = s.restarting && !s.stopping && !s.removed;
-      if (code !== 0 && !s.stopping && !restart && s.stderrTail) emit(s, { type: "error", message: s.stderrTail });
+      const restart = s.restarting && !child.stopped && !s.removed;
+      if (code !== 0 && !child.stopped && !restart && s.stderrTail) emit(s, { type: "error", message: s.stderrTail });
       s.pending.clear();
-      if (s.child === child) s.child = null;
+      s.child = null;
+      delete s.meta.pid;
       s.restarting = false;
       if (restart) {
         done();
@@ -169,12 +187,13 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       }
       emit(s, { type: "end", code, signal });
       s.queue = [];
-      setStatus(s, s.stopping || code === 0 ? "stopped" : "error", false);
+      setStatus(s, child.stopped || code === 0 ? "stopped" : "error", false);
       done();
     };
     child.stdin.on("error", () => {});
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
+      if (s.child !== child) return;
       s.stdoutBuf += chunk;
       let i;
       while ((i = s.stdoutBuf.indexOf("\n")) >= 0) {
@@ -223,7 +242,6 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     delete childEnv.CLAUDECODE;
     if (engine === "cursor") { delete childEnv.MSYSTEM; delete childEnv.SHELL; }
     s.stopping = false;
-    s.stdoutBuf = "";
     s.stderrTail = "";
     emit(s, { type: "user", text });
     setStatus(s, "running", true);
@@ -238,11 +256,15 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       return;
     }
     s.child = child;
+    s.meta.pid = child.pid;
+    save(s);
+    let buf = "";
     let sawResult = false;
     let finished = false;
     let done;
     s.exited = new Promise((r) => { done = r; });
     const handle = (line) => {
+      if (s.child !== child) return;
       for (const ev of parse(line)) {
         if (ev.type === "result") { sawResult = true; ev.durationMs ??= Date.now() - t0; }
         if (ev.type === "init" && ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
@@ -253,10 +275,12 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const finish = (code, signal) => {
       if (finished) return;
       finished = true;
-      if (s.stdoutBuf.trim()) handle(s.stdoutBuf);
-      s.stdoutBuf = "";
-      if (s.child === child) s.child = null;
-      if (s.stopping || s.removed) {
+      if (s.child !== child) { done(); return; }
+      if (buf.trim()) handle(buf);
+      buf = "";
+      s.child = null;
+      delete s.meta.pid;
+      if (child.stopped || s.removed) {
         emit(s, { type: "end", code, signal });
         s.queue = [];
         setStatus(s, "stopped", false);
@@ -275,11 +299,11 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     if (engine === "codex") child.stdin.end(text); else child.stdin.end();
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
-      s.stdoutBuf += chunk;
+      buf += chunk;
       let i;
-      while ((i = s.stdoutBuf.indexOf("\n")) >= 0) {
-        const line = s.stdoutBuf.slice(0, i);
-        s.stdoutBuf = s.stdoutBuf.slice(i + 1);
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 1);
         handle(line);
       }
     });
@@ -309,6 +333,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     s.stopping = true;
     s.restarting = false;
     if (!alive(s)) return;
+    s.child.stopped = true;
     if (turnEngine(s)) { killTree(s.child); return; }
     write(s, controlRequest(`stop-${++ctl}`, { subtype: "interrupt" }));
     endInput(s, force);
@@ -320,6 +345,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     let meta;
     try { meta = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")); } catch { continue; }
     if (!meta?.id) continue;
+    const orphan = pidAlive(meta.pid);
+    if (!orphan) delete meta.pid;
     const queued = Array.isArray(meta.queue) ? meta.queue.filter((t) => typeof t === "string" && t.trim()) : [];
     delete meta.queue;
     const s = newState(meta);
@@ -328,6 +355,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const midTurn = ["starting", "running", "waiting"].includes(meta.status) || queued.length > 0;
       meta.status = "stopped";
       if (!meta.claudeSessionId) meta.note = "Canopy closed before this chat started; it cannot be resumed.";
+      else if (orphan && midTurn) meta.note = "Still running from before Canopy restarted; resumes on your next message.";
       else if (!midTurn) meta.note = "Resumes on your next message.";
       else if (!autoResume) { meta.note = "Canopy was closed during this turn."; s.queue = queued; }
       else {
@@ -340,7 +368,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
 
   setImmediate(() => {
     for (const [s, queued] of resumes) {
-      if (s.removed) continue;
+      if (s.removed || alive(s)) continue;
       try {
         api.send(s.meta.id, "Canopy closed while you were working. Continue where you left off.");
         for (const t of queued) api.send(s.meta.id, t);
@@ -498,9 +526,11 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         s.queue = [];
         if (!s.child) continue;
         waits.push(s.exited);
-        if (alive(s)) { if (turnEngine(s)) killTree(s.child); else s.child.kill(); }
+        if (alive(s)) { s.child.stopped = true; killTree(s.child); }
       }
-      return Promise.all(waits).then(() => undefined);
+      let timer;
+      const cap = new Promise((r) => { timer = setTimeout(r, 5000); timer.unref?.(); });
+      return Promise.race([Promise.all(waits), cap]).then(() => { clearTimeout(timer); });
     },
   };
   return api;

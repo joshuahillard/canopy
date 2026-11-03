@@ -138,3 +138,30 @@ test("status clears the missed-token wait so a fresh sign-in is seen at once", a
   await statusOf(su);
   assert.equal(calls.at(-1)[1].Authorization, "Bearer tok");
 });
+
+const hungFetch = (seen) => (url, opts) => new Promise((_, reject) => { seen.push(opts); opts.signal.addEventListener("abort", () => reject(new Error("aborted"))); });
+
+test("a hung GitHub request times out with 502", async () => {
+  const seen = [];
+  const res = await run(createShellUpdate({ fetchImpl: hungFetch(seen), getToken: async () => "t", fetchTimeoutMs: 20 }), "/api/shell-update/latest.json");
+  assert.equal(res.code, 502);
+  assert.ok(seen[0].signal);
+});
+
+test("closing the client response aborts the upstream download", async () => {
+  let upstream;
+  const fetchImpl = async (url, opts) => {
+    if (url.endsWith("/releases/latest")) return new Response(JSON.stringify(release));
+    upstream = opts.signal;
+    return new Response(new ReadableStream({ start() {} }));
+  };
+  const closers = [];
+  const res = mkRes();
+  res.on = (ev, fn) => { if (ev === "close") closers.push(fn); return res; };
+  res.write = () => true;
+  createShellUpdate({ fetchImpl, getToken: async () => "t" }).handle({ headers: { host: "h" } }, res, "/api/shell-update/asset/Canopy_1.0_x64-setup.exe");
+  while (!res.code) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(upstream.aborted, false);
+  closers.forEach((f) => f());
+  assert.equal(upstream.aborted, true);
+});
