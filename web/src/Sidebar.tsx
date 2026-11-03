@@ -1080,7 +1080,7 @@ export function Sidebar(p: {
           </>
         )}
 
-        {!workingInList && working.length > 0 && <div className="px-2 pb-2">{workingCard}</div>}
+        {!workingInList && working.length > 0 && <div className="aw-working-nav shrink-0 px-2 pb-2">{workingCard}</div>}
         {/* mt-auto pins the footer to the bottom before the machine list (the flex-1 block) is drawn. */}
         <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
           <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text${navCompact ? ' w-full justify-center' : ''}`}>

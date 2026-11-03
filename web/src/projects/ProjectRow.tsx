@@ -1,5 +1,5 @@
 import { Shimmer } from '../ui/Shimmer';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Globe, MoreHorizontal, Pin } from 'lucide-react';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
@@ -18,9 +18,25 @@ export function ProjectIcon({ project, busy = false }: { project: ServerProject;
   );
 }
 
+/** Pins a popover to the viewport under its parent (or above it when there is more room) so the nav's overflow never clips it; it scrolls inside when short. */
+export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const a = el?.parentElement?.getBoundingClientRect();
+    if (!el || !a) return;
+    const below = innerHeight - a.bottom - 8, above = a.top - 8;
+    const up = below < 280 && above > below;
+    el.style.left = `${a.left + inset}px`;
+    el.style.width = `${a.width - inset * 2}px`;
+    el.style.maxHeight = `${Math.max(160, up ? above : below)}px`;
+    if (up) el.style.bottom = `${innerHeight - a.top + 4}px`; else el.style.top = `${a.bottom + 4}px`;
+  }, []);
+}
+
 function ProjectMenu({ project, editor, onClose }: { project: ServerProject; editor: string | null; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  usePlaced(ref);
   const [name, setName] = useState(project.name);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
