@@ -24,7 +24,7 @@ export function validate(c) {
   return null;
 }
 
-export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatform, run = runCommand, auth = cliAuth, secrets = keychain, exists = fs.existsSync } = {}) {
+export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatform, run = runCommand, auth = cliAuth, secrets = keychain, exists = fs.existsSync, openUrl } = {}) {
   const all = extraDir ? [...dirs, extraDir] : dirs;
   const connectors = new Map();
   const errors = [];
@@ -33,7 +33,8 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
   const failed = new Map();
 
   const ctxFor = (id) => defaultCtx({
-    platform, run, auth, exists,
+    platform, run, auth, exists, ...(openUrl && { openUrl }),
+    progress: (prompt) => { const e = pending.get(id); if (e) e.prompt = prompt; },
     secrets: {
       get: (key) => secrets.get("canopy", `${id}/${key}`),
       set: (key, value) => secrets.set("canopy", `${id}/${key}`, value),
@@ -82,7 +83,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     const s = await statusOf(c, refresh);
     return {
       id: c.id, name: c.name, icon: c.icon, group: c.group, auth: c.auth, fields: c.fields,
-      status: { ...s, pending: pending.has(c.id), error: failed.get(c.id) ?? null },
+      status: { ...s, pending: pending.has(c.id), prompt: pending.get(c.id)?.prompt ?? null, error: failed.get(c.id) ?? null },
       actions: Object.entries(c.actions).map(([name, a]) => ({ name, kind: a.kind, label: a.label })),
     };
   }

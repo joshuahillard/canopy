@@ -74,7 +74,7 @@ test("release notes: tag lookup, fallback tag, 404, 400, token stays out of the 
   assert.ok(!a.body.includes("secret-tok") && calls.every((u) => !u.includes("secret-tok")));
   const b = await run(su, "/api/shell-update/notes/1.4.0");
   assert.deepEqual(JSON.parse(b.body), { version: "1.4.0", date: null, name: "1.4.0", markdown: "" });
-  assert.ok(calls.includes("https://api.github.com/repos/joshuahillard/agent-watch/releases/tags/v1.4.0"));
+  assert.ok(calls.includes("https://api.github.com/repos/joshuahillard/canopy-releases/releases/tags/v1.4.0"));
   assert.equal((await run(su, "/api/shell-update/notes/9.9.9")).code, 404);
   assert.equal((await run(su, "/api/shell-update/notes/abc")).code, 400);
 });
@@ -96,4 +96,45 @@ test("a missing token is looked up again after a minute, so signing in to gh lat
     await run(su, "/api/shell-update/latest.json");
     assert.equal(calls.at(-1)[1].Authorization, "Bearer tok");
   } finally { Date.now = realNow; }
+});
+
+const statusOf = async (su) => JSON.parse((await run(su, "/api/shell-update/status")).body);
+const fixed = (status, body = "") => async () => new Response(body, { status });
+
+test("status: ok, no-release, needs-sign-in and error", async () => {
+  const st = async (fetchImpl, tok) => statusOf(createShellUpdate({ fetchImpl, getToken: async () => tok }));
+  assert.deepEqual(await st(stub([]), "t"), { state: "ok", connector: "github" });
+  assert.equal((await st(stub([], { assets: [] }), "t")).state, "no-release");
+  assert.equal((await st(fixed(404), "t")).state, "no-release");
+  assert.equal((await st(fixed(404), "")).state, "needs-sign-in");
+  assert.equal((await st(fixed(401), "")).state, "needs-sign-in");
+  const publicNoRelease = async (url) => new Response("", { status: url.endsWith("/releases/latest") ? 404 : 200 });
+  assert.equal((await st(publicNoRelease, "")).state, "no-release");
+  assert.equal((await st(fixed(500), "t")).state, "error");
+  assert.equal((await st(async () => { throw new Error("net"); }, "t")).state, "error");
+});
+
+test("token comes from gh auth token on the injected ctx", async () => {
+  const saved = [process.env.GH_TOKEN, process.env.GITHUB_TOKEN];
+  delete process.env.GH_TOKEN; delete process.env.GITHUB_TOKEN;
+  try {
+    const calls = [];
+    const ctx = {
+      platform: { win: false, whichCommand: (b) => ["which", [b]] },
+      run: async (file, args) => (file === "which" ? { code: 0, stdout: "/x/gh", stderr: "" } : args.join(" ") === "auth token" ? { code: 0, stdout: "ghtok", stderr: "" } : { code: 1, stdout: "", stderr: "" }),
+      exists: () => true,
+    };
+    assert.equal((await statusOf(createShellUpdate({ fetchImpl: stub(calls), ctx }))).state, "ok");
+    assert.equal(calls[0][1].Authorization, "Bearer ghtok");
+  } finally { [process.env.GH_TOKEN, process.env.GITHUB_TOKEN] = saved.map((v) => v ?? undefined); for (const k of ["GH_TOKEN", "GITHUB_TOKEN"]) if (process.env[k] === undefined) delete process.env[k]; }
+});
+
+test("status clears the missed-token wait so a fresh sign-in is seen at once", async () => {
+  const tokens = ["", "tok"];
+  const calls = [];
+  const su = createShellUpdate({ fetchImpl: stub(calls), getToken: async () => tokens.shift() ?? "tok" });
+  assert.equal((await statusOf(su)).state, "ok");
+  assert.ok(!("Authorization" in calls.at(-1)[1]));
+  await statusOf(su);
+  assert.equal(calls.at(-1)[1].Authorization, "Bearer tok");
 });

@@ -133,3 +133,16 @@ test("a failed status check is shown once and checked again on the next call", a
   assert.equal((await c.list())[0].status.signedIn, true);
   t.cleanup();
 });
+
+test("status.prompt shows while sign-in is pending and clears after", async () => {
+  const t = setup();
+  t.mk("a", "alpha", good("alpha").replace('async signIn(ctx, input) {', 'async signIn(ctx, input) { ctx.progress({ code: "ABCD-1234", url: "u" }); await new Promise((r) => setTimeout(r, 50));'));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets, platform: linux });
+  await call(c, "POST", "/api/connectors/alpha/signin", { t: "tok" });
+  let r = await call(c, "GET", "/api/connectors?refresh=1");
+  assert.deepEqual(r.body[0].status.prompt, { code: "ABCD-1234", url: "u" });
+  await c.pending("alpha");
+  r = await call(c, "GET", "/api/connectors");
+  assert.equal(r.body[0].status.prompt, null);
+  t.cleanup();
+});

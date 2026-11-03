@@ -1,0 +1,86 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader } from 'lucide-react';
+import { getConnectors, signInConnector } from './api';
+import type { ConnectorStatus } from './api';
+
+export type SignInPhase = 'idle' | 'waiting' | 'done' | 'error';
+type Prompt = ConnectorStatus['prompt'];
+
+const POLL_MS = 2000;
+const CAP_MS = 10 * 60 * 1000;
+
+/** Starts a connector's browser sign-in and polls until it finishes. One run per click. */
+export function useSignIn(id: string, onDone?: () => void) {
+  const [phase, setPhase] = useState<SignInPhase>('idle');
+  const [error, setError] = useState('');
+  const [prompt, setPrompt] = useState<Prompt>(null);
+  const running = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const live = useRef(true);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => { live.current = true; return () => { live.current = false; clearTimeout(timer.current); }; }, []);
+
+  const start = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
+    setPhase('waiting'); setError(''); setPrompt(null);
+    const finish = (p: SignInPhase, err = '') => {
+      running.current = false;
+      if (!live.current) return;
+      setPhase(p); setError(err);
+      if (p === 'done') done.current?.();
+    };
+    try { await signInConnector(id); }
+    catch (e) {
+      const m = e instanceof Error ? e.message : '';
+      if (!/\b409\b|already/i.test(m)) return finish('error', m || 'Could not start sign-in.');
+    }
+    const deadline = Date.now() + CAP_MS;
+    const poll = async () => {
+      if (!live.current) { running.current = false; return; }
+      try {
+        const s = (await getConnectors(true)).find((c) => c.id === id)?.status;
+        if (s && !s.pending) return finish(s.signedIn ? 'done' : 'error', s.signedIn ? '' : s.error || 'Sign-in did not finish. Try again.');
+        if (live.current) setPrompt(s?.prompt ?? null);
+      } catch { /* keep polling until the cap */ }
+      if (Date.now() >= deadline) return finish('error', 'Sign-in timed out. Try again.');
+      timer.current = setTimeout(() => void poll(), POLL_MS);
+    };
+    timer.current = setTimeout(() => void poll(), POLL_MS);
+  }, [id]);
+
+  return { phase, error, prompt, start };
+}
+
+interface PanelProps {
+  label: string;
+  phase: SignInPhase;
+  error: string;
+  prompt: Prompt;
+  onClick: () => void;
+  className?: string;
+  disabled?: boolean;
+  title?: string;
+}
+
+export function SignInPanel({ label, phase, error, prompt, onClick, className = 'nk-btn nk-btn-primary up-sm', disabled, title }: PanelProps) {
+  return (
+    <div className="si-panel">
+      {(phase === 'idle' || phase === 'error') && <button type="button" className={className} disabled={disabled} title={title} onClick={onClick}>{label}</button>}
+      {phase === 'waiting' && (
+        <div className="si-wait" role="status">
+          <span className="si-line"><Loader size={12} className="up-spin" aria-hidden />Waiting for browser…</span>
+          {prompt && (
+            <span className="si-line">
+              Enter code <span className="si-code">{prompt.code}</span> in the browser
+              <a href={prompt.url} target="_blank" rel="noreferrer">Open GitHub</a>
+            </span>
+          )}
+        </div>
+      )}
+      {phase === 'done' && <span className="si-line" role="status">Signed in</span>}
+      {error && <p role="alert" className="si-err">{error}</p>}
+    </div>
+  );
+}

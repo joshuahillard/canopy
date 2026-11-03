@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { signInConnector, signOutConnector, statusText, useConnectors } from './api';
 import type { Connector } from './api';
 import { ConnectorIcon } from './ConnectorIcon';
+import { SignInPanel, useSignIn } from './useSignIn';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
@@ -11,13 +12,15 @@ function Row({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const s = c.status;
+  const cli = c.auth === 'cli-login';
+  const si = useSignIn(c.id, () => void onChange());
   const needsForm = c.auth === 'token' && c.fields.length > 0;
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true); setErr('');
     try { await fn(); await onChange(); setOpen(false); setVals({}); } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   };
   const signIn = () => (needsForm && !open ? setOpen(true) : void act(() => signInConnector(c.id, vals)));
-  const shownErr = err || s.error;
+  const shownErr = cli ? err : err || s.error;
   return (
     <div className="pv-row" data-testid={`connector-${c.id}`}>
       <div className="flex min-w-0 items-center gap-3">
@@ -37,8 +40,11 @@ function Row({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
             ))}
           </form>
         )}
-        {s.signedIn ? (
+        {s.signedIn && si.phase !== 'done' ? (
           <button type="button" className="pv-ghost" disabled={busy || !s.installed} title={s.installed ? `Sign out of ${c.name}` : `${c.name} is not installed`} onClick={() => void act(() => signOutConnector(c.id))}>Sign out</button>
+        ) : cli ? (
+          <SignInPanel label="Sign in" className="pv-ghost" phase={si.phase} error={si.error} prompt={si.prompt} onClick={() => void si.start()}
+            disabled={!s.installed || !!s.pending} title={s.installed ? `Sign in to ${c.name}` : `Install ${c.name} first`} />
         ) : (
           <button type="button" className="pv-ghost" disabled={busy || !s.installed || !!s.pending} title={s.installed ? `Sign in to ${c.name}` : `Install ${c.name} first`} onClick={signIn}>
             {s.pending ? 'Signing in' : open && needsForm ? 'Connect' : 'Sign in'}

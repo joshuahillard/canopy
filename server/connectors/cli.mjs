@@ -37,21 +37,26 @@ export function runCommand(file, args, { timeout = 30_000, cwd, stdin } = {}) {
 }
 
 // Spawn the CLI's own login/logout: stdin null, stdout ignored, stderr tail kept. Rejects with a safe detail.
-export function cliAuth(file, args, timeoutMs) {
+export function cliAuth(file, args, timeoutMs, { onStderr } = {}) {
   return new Promise((resolve, reject) => {
     const child = launch(file, args, { cwd: realPlatform.home, windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
     let tail = "", done = false;
     const end = (err) => { if (done) return; done = true; clearTimeout(timer); killTree(child); err ? reject(new Error(err)) : resolve(); };
     const timer = setTimeout(() => end("Sign-in timed out. Please try again."), timeoutMs);
-    child.stderr.on("data", (c) => { tail = (tail + c).slice(-65_536); });
+    child.stderr.on("data", (c) => { tail = (tail + c).slice(-65_536); onStderr?.(tail); });
     child.on("error", (e) => end(`Could not start the CLI: ${e.code ?? "error"}`));
     child.on("close", (code) => end(code === 0 ? null : safeDetail(tail) || "The CLI exited unexpectedly"));
   });
 }
 
+function openUrl(url) {
+  const [cmd, args] = realPlatform.openUrlCommand(url);
+  try { spawn(cmd, args, { detached: true, stdio: "ignore", windowsHide: true }).on("error", () => {}).unref(); } catch {}
+}
+
 // Context passed to connectors. Tests override run/auth/exists.
 export function defaultCtx(over = {}) {
-  return { platform: realPlatform, run: runCommand, auth: cliAuth, exists: fs.existsSync, secrets: null, ...over };
+  return { platform: realPlatform, run: runCommand, auth: cliAuth, exists: fs.existsSync, secrets: null, progress: () => {}, openUrl, ...over };
 }
 
 // `where` can list an extensionless npm shim first; prefer something Windows can launch.
@@ -72,8 +77,11 @@ export async function resolveCli(ctx, bin) {
   }
   const [file, args] = p.whichCommand(bin);
   const r = await ctx.run(file, args, { timeout: 10_000 });
+  if (r.code === 0 && r.stdout.trim()) return [pick(p, r.stdout)];
+  const hit = p.cliDirs(bin).find((f) => ctx.exists(f));
+  if (hit) return [hit];
   if (/timed out/.test(r.stderr)) throw new Error("Could not check (timed out)");
-  return r.code === 0 && r.stdout.trim() ? [pick(p, r.stdout)] : null;
+  return null;
 }
 
 // Factory for a "cli-login" connector. statusArgs + parse turn the CLI's status command into signedIn/detail.

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePlatform } from "./platform.mjs";
+import path from "node:path";
 
 const none = () => false;
 
@@ -47,4 +48,24 @@ test("CANOPY_DATA_ROOT overrides every OS", () => {
 test("python is python on Windows and python3 elsewhere", () => {
   assert.equal(makePlatform({ platform: "win32", env: {}, home: "C:/u", hostname: "b", exists: () => false }).python, "python");
   assert.equal(makePlatform({ platform: "darwin", env: {}, home: "/Users/u", hostname: "b", exists: () => false }).python, "python3");
+});
+
+test("cliDirs lists install locations per OS", () => {
+  const mac = makePlatform({ platform: "darwin", env: {}, home: "/Users/u", hostname: "b", exists: none }).cliDirs("gh");
+  assert.equal(mac[0], "/opt/homebrew/bin/gh");
+  assert.ok(mac.includes("/Users/u/.local/bin/gh") && mac.includes("/home/linuxbrew/.linuxbrew/bin/gh"));
+  const env = { APPDATA: "C:/A", LOCALAPPDATA: "C:/L", ProgramFiles: "C:/PF" };
+  const win = makePlatform({ platform: "win32", env, home: "C:/u", hostname: "b", exists: none }).cliDirs("gh");
+  assert.ok(win.includes(path.win32.join("C:/A", "npm", "gh.cmd")));
+  assert.ok(win.includes(path.win32.join("C:/L", "Microsoft", "WinGet", "Links", "gh.exe")));
+  assert.ok(win.includes(path.win32.join("C:/PF", "GitHub CLI", "gh.exe")));
+  const bare = makePlatform({ platform: "win32", env: {}, home: "C:/u", hostname: "b", exists: none }).cliDirs("gh");
+  assert.deepEqual(bare, [path.win32.join("C:/Program Files", "GitHub CLI", "gh.exe"), path.win32.join("C:/Program Files", "GitHub CLI", "gh.cmd")]);
+});
+
+test("openUrlCommand picks the OS opener", () => {
+  const cmd = (platform) => makePlatform({ platform, env: {}, home: "/h", hostname: "b", exists: none }).openUrlCommand("https://x");
+  assert.deepEqual(cmd("win32"), ["rundll32", ["url.dll,FileProtocolHandler", "https://x"]]);
+  assert.deepEqual(cmd("darwin"), ["open", ["https://x"]]);
+  assert.deepEqual(cmd("linux"), ["xdg-open", ["https://x"]]);
 });

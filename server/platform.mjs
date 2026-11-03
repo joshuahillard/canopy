@@ -38,6 +38,18 @@ export function makePlatform({ platform = process.platform, env = process.env, h
     killTreeCommand: (pid) => win ? ["taskkill", ["/PID", String(pid), "/T", "/F"]] : ["kill", ["-TERM", `-${pid}`]],
     // Command that prints the full path of a CLI, or exits non-zero.
     whichCommand: (name) => win ? ["where.exe", [name]] : ["/bin/sh", ["-lc", `command -v ${name}`]],
+    // Places a CLI is usually installed that a GUI-launched app's PATH may miss.
+    cliDirs: (bin) => {
+      if (!win) return ["/opt/homebrew/bin", "/usr/local/bin", p.join(home, ".local", "bin"), p.join(home, ".npm-global", "bin"), p.join(home, ".bun", "bin"), p.join(home, ".claude", "local"), "/home/linuxbrew/.linuxbrew/bin"].map((d) => p.join(d, bin));
+      const dirs = [
+        env.APPDATA && p.join(env.APPDATA, "npm"),
+        env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, "Programs", bin),
+        p.join(env.ProgramFiles || "C:/Program Files", "GitHub CLI"),
+        env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, "Microsoft", "WinGet", "Links"),
+      ].filter(Boolean);
+      return dirs.flatMap((d) => [`${bin}.exe`, `${bin}.cmd`].map((f) => p.join(d, f)));
+    },
+    openUrlCommand: (url) => win ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : mac ? ["open", [url]] : ["xdg-open", [url]],
     // Cursor ships agent.ps1 on Windows and a cursor-agent binary elsewhere.
     cursorCommand: () => win ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", p.join(appDataBase, "cursor-agent", "agent.ps1")] : ["cursor-agent"],
   };

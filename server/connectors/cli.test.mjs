@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePlatform } from "../platform.mjs";
-import { safeDetail, cliAuth, defaultCtx } from "./cli.mjs";
+import { safeDetail, cliAuth, defaultCtx, resolveCli } from "./cli.mjs";
 import claude from "./claude/index.mjs";
 import codex from "./codex/index.mjs";
 import cursor from "./cursor/index.mjs";
@@ -99,4 +99,43 @@ test("github status, sign-in args and actions", async () => {
   assert.equal((await github.actions.prs.run(ctx, { path: "/r" })).prs[0].number, 1);
   assert.ok(calls.some((c) => c[0] === "gh" && c.includes("--limit")));
   await assert.rejects(github.actions.prs.run(ctx, {}), /path is required/);
+});
+
+test("resolveCli falls back to known install dirs when PATH lookup fails", async () => {
+  const miss = async () => ({ code: 1, stdout: "", stderr: "" });
+  const m = makePlatform({ platform: "darwin", home: "/Users/x", env: {} });
+  assert.deepEqual(await resolveCli(defaultCtx({ platform: m, run: miss, exists: (f) => f === "/opt/homebrew/bin/gh" }), "gh"), ["/opt/homebrew/bin/gh"]);
+  const env = { APPDATA: "C:/A", LOCALAPPDATA: "C:/L", ProgramFiles: "C:/PF" };
+  const w = makePlatform({ platform: "win32", home: "C:/u", env, exists: () => false });
+  const npm = w.path.join("C:/A", "npm", "gh.cmd"), links = w.path.join("C:/L", "Microsoft", "WinGet", "Links", "gh.exe");
+  assert.deepEqual(await resolveCli(defaultCtx({ platform: w, run: miss, exists: (f) => f === npm }), "gh"), [npm]);
+  assert.deepEqual(await resolveCli(defaultCtx({ platform: w, run: miss, exists: (f) => f === links }), "gh"), [links]);
+  const timeout = async () => ({ code: -1, stdout: "", stderr: "timed out" });
+  assert.deepEqual(await resolveCli(defaultCtx({ platform: w, run: timeout, exists: (f) => f === links }), "gh"), [links]);
+  await assert.rejects(resolveCli(defaultCtx({ platform: w, run: timeout, exists: () => false }), "gh"), /timed out/);
+});
+
+test("resolveCli prefers PATH and returns null when nothing is found", async () => {
+  const hit = async () => ({ code: 0, stdout: "/usr/bin/gh\n", stderr: "" });
+  const miss = async () => ({ code: 1, stdout: "", stderr: "" });
+  assert.deepEqual(await resolveCli(defaultCtx({ platform: mac, run: hit, exists: () => true }), "gh"), ["/usr/bin/gh"]);
+  assert.equal(await resolveCli(defaultCtx({ platform: mac, run: miss, exists: () => false }), "gh"), null);
+});
+
+test("cliAuth reports stderr to onStderr", async () => {
+  const seen = [];
+  await cliAuth(process.execPath, ["-e", "console.error('hello')"], 10_000, { onStderr: (t) => seen.push(t) });
+  assert.match(seen.join(""), /hello/);
+});
+
+test("github sign-in surfaces the one-time code and opens the URL once", async () => {
+  const progress = [], opened = [];
+  const auth = async (_f, _a, _t, { onStderr }) => {
+    onStderr("! First copy your one-time code: ABCD-1234\n");
+    onStderr("! First copy your one-time code: ABCD-1234\nOpen this URL to continue in your web browser: https://github.com/login/device\n");
+  };
+  const { ctx } = fakeCtx(["gh"], {}, { auth, progress: (p) => progress.push(p), openUrl: (u) => opened.push(u) });
+  await github.signIn(ctx);
+  assert.deepEqual(progress, [{ code: "ABCD-1234", url: "https://github.com/login/device" }]);
+  assert.deepEqual(opened, ["https://github.com/login/device"]);
 });

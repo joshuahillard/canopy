@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export interface ConnectorField { key: string; label: string; type: 'text' | 'secret' }
-export interface ConnectorStatus { installed: boolean; signedIn: boolean; detail: string; pending?: boolean; error?: string }
+export interface ConnectorStatus { installed: boolean; signedIn: boolean; detail: string; pending?: boolean; error?: string; prompt?: { code: string; url: string } | null }
 export interface Connector {
   id: string;
   name: string;

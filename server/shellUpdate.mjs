@@ -1,24 +1,21 @@
 // Serves Tauri shell updates from the private GitHub release, using this machine's token, so clients never need one.
-import { execFile } from "node:child_process";
 import { Readable } from "node:stream";
+import github from "./connectors/github/index.mjs";
+import { defaultCtx } from "./connectors/cli.mjs";
 
-const REPO = () => process.env.CANOPY_UPDATE_REPO || "joshuahillard/agent-watch";
+const REPO = () => process.env.CANOPY_UPDATE_REPO || "joshuahillard/canopy-releases";
 
-// Services started at login (launchd on macOS) get a short PATH without Homebrew, so try the usual gh locations too.
-const GH_PATHS = ["gh", "/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/home/linuxbrew/.linuxbrew/bin/gh"];
-
-function ghToken(paths = GH_PATHS) {
-  const tryAt = (i) => new Promise((resolve) => {
-    if (i >= paths.length) return resolve("");
-    execFile(paths[i], ["auth", "token"], { windowsHide: true, timeout: 10_000 }, (err, out) => {
-      const t = err ? "" : String(out).trim();
-      resolve(t || tryAt(i + 1));
-    });
-  });
-  return tryAt(0);
+// Token from the environment, else the github connector's resolved gh (which also searches the usual install dirs).
+async function ghToken(ctx) {
+  const env = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+  if (env) return env;
+  try {
+    const r = await github.call(ctx, ["auth", "token"], { timeout: 10_000 });
+    return r.code === 0 ? r.stdout.trim() : "";
+  } catch { return ""; }
 }
 
-export function createShellUpdate({ fetchImpl = fetch, getToken = async () => process.env.GH_TOKEN || process.env.GITHUB_TOKEN || ghToken() } = {}) {
+export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), getToken = () => ghToken(ctx) } = {}) {
   let cached;
   let missedAt = 0;
   // No token (no gh, not signed in, or CANOPY_UPDATE_PUBLIC=1) means anonymous requests against a public repo.
@@ -35,8 +32,9 @@ export function createShellUpdate({ fetchImpl = fetch, getToken = async () => pr
     const t = await token();
     return fetchImpl(url, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), Accept: accept, "User-Agent": "canopy" } });
   };
+  const fetchLatest = () => gh(`https://api.github.com/repos/${REPO()}/releases/latest`, "application/vnd.github+json");
   const latest = async () => {
-    const r = await gh(`https://api.github.com/repos/${REPO()}/releases/latest`, "application/vnd.github+json");
+    const r = await fetchLatest();
     if (r.status === 404 || (!r.ok && !(await token()))) return null;
     if (!r.ok) throw new Error(`github ${r.status}`);
     return r.json();
@@ -61,7 +59,20 @@ export function createShellUpdate({ fetchImpl = fetch, getToken = async () => pr
     }
   }
 
+  async function status() {
+    missedAt = 0;
+    try {
+      const r = await fetchLatest();
+      const signedIn = !!(await token());
+      if (r.ok) return (await r.json()).assets?.some((a) => a.name === "latest.json") ? "ok" : "no-release";
+      // A public repo with no release also answers 404; only a repo hidden from us needs a sign-in.
+      if (r.status === 404) return signedIn || (await gh(`https://api.github.com/repos/${REPO()}`, "application/vnd.github+json")).ok ? "no-release" : "needs-sign-in";
+      return r.status === 401 ? "needs-sign-in" : "error";
+    } catch { return "error"; }
+  }
+
   async function handle(req, res, pathname) {
+    if (pathname === "/api/shell-update/status") return json(res, 200, { state: await status(), connector: "github" });
     const m = /^\/api\/shell-update\/notes\/([^/]+)$/.exec(pathname);
     if (m) return notes(res, decodeURIComponent(m[1]));
     try {

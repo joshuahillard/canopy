@@ -32,3 +32,9 @@
 .up-dialog-body { padding: 16px 20px; overflow-y: auto; font-size: 13px; }
 .up-dialog-body p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .up-spin { animation: none; } }
+.si-panel { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: 11px; color: var(--text-2); }
+.si-wait { display: flex; flex-direction: column; gap: 4px; }
+.si-line { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.si-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-weight: 600; color: var(--text); user-select: all; }
+.si-panel a { color: var(--text); text-decoration: underline; }
+.si-err { margin: 0; line-height: 1.4; color: var(--danger, #e5484d); }

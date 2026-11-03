@@ -1,19 +1,40 @@
-import { cliConnector } from "../cli.mjs";
+import { cliConnector, resolveCli, SIGN_IN_MS } from "../cli.mjs";
 
 const repo = (args) => {
   if (!args?.path || typeof args.path !== "string") throw Object.assign(new Error("path is required"), { status: 400 });
   return args.path;
 };
 
+const SIGN_IN_ARGS = ["auth", "login", "--web", "--hostname", "github.com"];
+
 const c = cliConnector({
   id: "github", name: "GitHub", icon: "github", bin: "gh", group: "Tools",
-  signIn: ["auth", "login", "--web", "--hostname", "github.com"], signOut: ["auth", "logout", "--hostname", "github.com"],
+  signIn: SIGN_IN_ARGS, signOut: ["auth", "logout", "--hostname", "github.com"],
   statusArgs: ["auth", "status"],
   parse(r) {
     const m = /Logged in to \S+ account (\S+)/.exec(r.stdout + r.stderr);
     return r.code === 0 ? { signedIn: true, detail: m ? `Signed in as ${m[1]}` : "Signed in" } : { signedIn: false, detail: "Not signed in" };
   },
 });
+
+const DEVICE_URL = "https://github.com/login/device";
+
+// gh prints the one-time code and URL to stderr and may not open a browser itself.
+c.signIn = async (ctx) => {
+  const cli = await resolveCli(ctx, "gh");
+  if (!cli) throw new Error("GitHub CLI not installed");
+  let code, url, sent = false;
+  const onStderr = (text) => {
+    code ??= /(?<![A-Z0-9])([A-Z0-9]{4}-[A-Z0-9]{4})(?![A-Z0-9])/.exec(text)?.[1];
+    url ??= /https:\/\/github\.com\/login\/device\S*/.exec(text)?.[0];
+    if (sent || !code) return;
+    sent = true;
+    url ??= DEVICE_URL;
+    ctx.progress({ code, url });
+    ctx.openUrl(url);
+  };
+  await ctx.auth(cli[0], [...cli.slice(1), ...SIGN_IN_ARGS], SIGN_IN_MS, { onStderr });
+};
 
 c.actions = {
   status: {

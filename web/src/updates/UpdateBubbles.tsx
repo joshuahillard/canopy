@@ -3,6 +3,8 @@ import { Check, Loader, X } from 'lucide-react';
 import { BrandLogo } from '../logos';
 import type { LogoKind } from '../logos';
 import { Button, GlassOverlay } from '../ui';
+import { ConnectorIcon } from '../connectors/ConnectorIcon';
+import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { Markdown, markdownStyles } from '../markdown';
 import { firstLine, isNewer, nextAppUpdate, parsePending, resolvePending } from './logic';
 import type { AppUpdateState } from './logic';
@@ -87,16 +89,24 @@ function AppUpdateCard({ current }: { current: string }) {
   const [doc, setDoc] = useState<{ version: string; notes?: string } | null>(null);
   const [state, setState] = useState<AppUpdateState>({ status: 'idle' });
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const check = useRef<() => Promise<void>>(async () => undefined);
   useEffect(() => {
     let live = true;
-    const check = () => fetch('api/shell-update/latest.json').then(r => (r.status === 200 ? r.json() : null)).then(d => {
-      if (live && typeof d?.version === 'string' && isNewer(d.version, current)) setDoc(d);
-    }).catch(() => undefined);
-    void check();
-    const iv = setInterval(check, CHECK_MS);
-    window.addEventListener('focus', check);
-    return () => { live = false; clearInterval(iv); window.removeEventListener('focus', check); };
+    check.current = async () => {
+      const d = await fetch('api/shell-update/latest.json').then(r => (r.status === 200 ? r.json() : null)).catch(() => null);
+      if (!live) return;
+      if (typeof d?.version === 'string' && isNewer(d.version, current)) { setDoc(d); setNeedsSignIn(false); return; }
+      const st = await fetch('api/shell-update/status').then(r => (r.ok ? r.json() : null)).catch(() => null);
+      if (live) setNeedsSignIn(st?.state === 'needs-sign-in');
+    };
+    const run = () => void check.current();
+    run();
+    const iv = setInterval(run, CHECK_MS);
+    window.addEventListener('focus', run);
+    return () => { live = false; clearInterval(iv); window.removeEventListener('focus', run); };
   }, [current]);
+  const si = useSignIn('github', () => void check.current());
   useEffect(() => {
     // The shell reports a failed download or install right away instead of waiting for the stall timer.
     const failed = () => { clearTimeout(timer.current); setState(s => nextAppUpdate(s, 'timeout')); };
@@ -110,7 +120,20 @@ function AppUpdateCard({ current }: { current: string }) {
     timer.current = setTimeout(() => setState(s => nextAppUpdate(s, 'timeout')), STALL_MS);
     window.location.assign('/__canopy/update');
   }, [current]);
-  if (!doc) return null;
+  if (!doc) {
+    if (!needsSignIn) return null;
+    return (
+      <section className="up-card" aria-label="Canopy update sign-in">
+        <div className="up-main">
+          <div className="up-row" style={{ padding: 0 }}>
+            <ConnectorIcon id="github" icon="github" />
+            <span className="up-label" style={{ whiteSpace: 'normal' }}>Sign in to GitHub to get Canopy updates</span>
+          </div>
+          <SignInPanel label="Sign in to GitHub" phase={si.phase} error={si.error} prompt={si.prompt} onClick={() => void si.start()} />
+        </div>
+      </section>
+    );
+  }
   const sub = firstLine(doc.notes);
   return (
     <section className="up-card" aria-label="App update">
