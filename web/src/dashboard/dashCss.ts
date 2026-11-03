@@ -70,6 +70,7 @@ export const dashCss = `
 /* Folder list */
 .dg-folders { display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 16px; }
 .dg-folder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, 88px) 52px 84px; gap: 10px; align-items: center; min-width: 0; }
+.dg-folders.no-cost .dg-folder { grid-template-columns: minmax(0, 1fr) minmax(48px, 120px) 52px; }
 .dg-folder-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); direction: rtl; text-align: left; }
 .dg-folder-path bdi { direction: ltr; unicode-bidi: isolate; }
 .dg-folder-path b { font-weight: 500; color: var(--text); }

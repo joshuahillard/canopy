@@ -168,6 +168,8 @@ export type ChatRow = {
   id: string;
   title: string;
   folder: string;
+  /** Content project; shown under the chat instead of the folder when set. */
+  project?: string;
   engine: 'claude' | 'codex';
   tokens: number;
   cost: number;
@@ -201,7 +203,7 @@ export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: stri
             <span className="dm-chat-n">{cost}</span>
             <span className="dm-chat-sub">
               <span className="dm-chat-engine">{r.engine}</span>
-              <span className="dm-chat-folder">{folderTail(r.folder)}</span>
+              <span className="dm-chat-folder">{r.project || folderTail(r.folder)}</span>
             </span>
           </>
         );

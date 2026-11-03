@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const fwd = (p) => p.replace(/\\/g, "/");
@@ -47,17 +48,40 @@ export function repoRoot(dir) {
 
 export const _resetRoots = () => roots.clear();
 
-export function contentProject(touch, cwd, names = {}) {
+const norm = (p) => (process.platform === "win32" ? trim(fwd(p)).toLowerCase() : trim(fwd(p)));
+const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
+const within = (p, d) => { const a = norm(p), b = norm(d); return a === b || a.startsWith(`${b}/`); };
+
+export function contentProject(touch, cwd, names = {}, opts = {}) {
   if (!cwd) return { name: "Unknown", root: null };
+  const home = opts.home ?? os.homedir();
+  const scratchDirs = opts.scratch ?? [os.tmpdir(), real(os.tmpdir()), path.join(home, "Backups-local")];
+  const isScratch = (p) => scratchDirs.some((d) => within(p, d));
   const sums = new Map();
   for (const [dir, n] of Object.entries(touch ?? {})) {
+    if (isScratch(dir)) continue;
     const r = repoRoot(dir);
     if (r) sums.set(r, (sums.get(r) ?? 0) + n);
   }
   let root = null;
   let best = 0;
   for (const [r, n] of sums) if (n > best) { root = r; best = n; }
-  root ??= repoRoot(cwd) ?? fwd(cwd);
+  if (!root) {
+    if (isScratch(cwd)) return { name: "Scratch", root: null };
+    root = repoRoot(cwd);
+  }
+  if (!root && within(cwd, path.dirname(home))) {
+    // Under any user's home (old profiles too): home, Documents and Documents/Personal are not projects; a loose
+    // folder under Documents belongs to its first folder there (Documents/Personal/<x>/... -> x).
+    const parts = fwd(cwd).split("/");
+    const at = norm(path.dirname(home)).split("/").length + 1;
+    let top = at + 1;
+    const docs = parts[at]?.toLowerCase() === "documents";
+    if (docs && parts[top]?.toLowerCase() === "personal") top++;
+    if (parts.length <= at || (docs && parts.length <= top)) return { name: "Other", root: null };
+    if (docs) root = parts.slice(0, top + 1).join("/");
+  }
+  root ??= fwd(cwd);
   const base = path.posix.basename(root);
   return { name: names[base] ?? base, root };
 }

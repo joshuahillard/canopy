@@ -413,15 +413,15 @@ export function Home(props: HomeProps) {
       case 'costByDay':
         return wrap(<CostByDayWidget usage={u} now={minute} range={rng} budget={budget} onBudget={setBudget} />);
       case 'models':
-        return wrap(<ModelsWidget usage={u} now={minute} range={rng} />);
+        return wrap(<ModelsWidget usage={u} now={minute} range={rng} showCost={dash.activeLayout === 'Cost'} />);
       case 'agentOutcomes':
         return wrap(<AgentsWidget usage={u} now={minute} range={rng} />);
       case 'folders':
-        return wrap(<FoldersWidget usage={u} now={minute} range={rng} tall={tall} />);
+        return wrap(<FoldersWidget usage={u} now={minute} range={rng} tall={tall} showCost={dash.activeLayout === 'Cost'} />);
       case 'month':
         return wrap(<MonthWidget usage={u} now={minute} budget={budget} />);
       case 'topChats':
-        return wrap(<TopChatsWidget usage={u} now={minute} range={rng} resolve={resolveChat} onOpen={onOpen} tall={tall} />);
+        return wrap(<TopChatsWidget usage={u} facts={fx} now={minute} range={rng} resolve={resolveChat} onOpen={onOpen} tall={tall} />);
       case 'hours':
         return wrap(<HoursWidget usage={u} now={minute} range={rng} />);
       case 'tools':
@@ -429,7 +429,7 @@ export function Home(props: HomeProps) {
       case 'cache':
         return wrap(<CacheWidget usage={u} now={minute} range={rng} />);
       case 'agentTime':
-        return wrap(<AgentTimeWidget usage={u} now={minute} range={rng} />);
+        return wrap(<AgentTimeWidget usage={u} facts={fx} now={minute} range={rng} />);
       default:
         return null;
     }

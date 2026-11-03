@@ -27,6 +27,7 @@ export const timeCss = `
 .tp-seg[data-dim] { opacity: .3; }
 .tp-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 28px; }
 .tp-sub { margin: 0 0 6px; font-size: 12px; font-weight: 500; color: var(--text-3); }
+.tp-cap { font-weight: 400; }
 .tp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .tp-item { position: relative; }
 .tp-row { display: grid; grid-template-columns: minmax(90px, 160px) minmax(40px, 1fr) 72px 36px; gap: 10px; align-items: center; width: calc(100% + 12px); min-height: 32px; padding: 4px 6px; margin: 0 -6px; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text); font-size: 13px; text-align: left; transition: background .15s; }
