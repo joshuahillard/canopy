@@ -66,10 +66,12 @@ const CONNECTORS = [
 
 test('connector rows, sign in post, and rail icon only when signed in', async ({ page }) => {
   const posts = [];
+  await page.route('**/api/engines', (r) => r.fulfill({ json: { updated: null, hosts: { 'TEST-PC': { ok: true, engines: { claude: { version: '2.1.316 (Claude Code)', models: [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] } } } } } }));
   await page.route('**/api/connectors', (r) => r.fulfill({ json: CONNECTORS }));
   await page.route('**/api/connectors/*/signin', (r) => { posts.push(r.request().url()); r.fulfill({ status: 202, json: { pending: true } }); });
   await page.goto(`${base}/?view=settings&section=connections`);
-  await expect(page.getByTestId('connector-claude')).toContainText('Not signed in');
+  await expect(page.getByTestId('connector-claude')).toContainText('2 models available');
+  await expect(page.getByTestId('connector-claude')).not.toContainText('Signed in');
   await expect(page.getByTestId('connector-grok')).toContainText('Not installed');
   await expect(page.getByTestId('connector-grok').getByRole('button', { name: 'Sign in' })).toBeDisabled();
   await expect(page.getByTestId('connector-github')).toContainText('Signed in');

@@ -31,7 +31,7 @@
 .aw-tab-item { flex: 0 0 auto; display: flex; min-width: 0; list-style: none; position: relative; align-items: stretch; }
 .aw-tab {
   display: flex; align-items: center; gap: 6px; height: 100%; min-width: 120px; max-width: 320px; flex: 0 0 auto;
-  width: auto; padding: 0 30px 0 14px; border: none; background: transparent;
+  width: auto; padding: 0 36px 0 14px; border: none; background: transparent;
   color: var(--text-2); font-size: 13px; font-weight: 400; cursor: pointer; text-align: left; position: relative; box-sizing: border-box;
 }
 .aw-tab.is-active { color: var(--text); }
@@ -45,7 +45,7 @@
 .aw-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aw-tab-close {
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-  flex: 0 0 auto; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; margin: 0;
+  flex: 0 0 auto; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; margin: 0;
   border: none; border-radius: var(--radius-s); background: transparent; color: var(--text-3); cursor: pointer; opacity: 0;
 }
 .aw-tab-item:hover .aw-tab-close, .aw-tab-item:focus-within .aw-tab-close, .aw-tab-close:focus-visible { opacity: 1; }
@@ -82,6 +82,10 @@ details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1)
   :focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
   [tabindex="-1"]:focus-visible { outline: none; }
 }
+/* One focus look for fields: the input itself draws no ring; its bordered wrapper (or the input's own border when standalone) takes the accent border. */
+.aw-app :is(input, textarea, select):focus-visible { outline: none; }
+.aw-app :is(input, textarea, select):focus-visible:not([type="checkbox"], [type="radio"], [type="range"]) { border-color: var(--accent-text); }
+.aw-app :is(div, label, span):has(> :is(input, textarea, select):focus-visible) { border-color: var(--accent-text); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .spin-slow, .animate-spin, .animate-pulse, details[open] > :not(summary) { animation: none; }
@@ -114,4 +118,16 @@ html.has-titlebar .aw-app.has-panel-top .aw-panel-inner aside.flex > section.fle
 html.has-titlebar .aw-app.has-panel-top .aw-panel-inner aside.flex > div.flex.h-9 { padding-right: calc(var(--aw-controls-w) + 8px); }
 /* macOS: the traffic lights sit at the left of the nav head. */
 html.tb-mac .aw-nav:not(.is-compact) .aw-nav-head { padding-left: 80px; }
+/* macOS: when the nav head is not under the lights (nav compact or hidden), the first visible row (list head, else tab row) gets the left gap itself. Gap = 80px lights area minus the nav width still left of it. */
+html.tb-mac .aw-app { --aw-mac-gap: 80px; --aw-mac-tab-gap: var(--aw-mac-gap); }
+html.tb-mac .aw-app:has(.aw-nav.is-compact:not([inert])) { --aw-mac-gap: 24px; }
+html.tb-mac .aw-app:has(.aw-nav:not(.is-compact):not([inert])) { --aw-mac-gap: 0px; }
+html.tb-mac .aw-app:has(.aw-list:not([inert]):not(.aw-list-drawer)) { --aw-mac-tab-gap: 0px; }
+/* Compact rail on macOS is narrower than the lights: its head buttons stack under the empty top row. */
+html.tb-mac .aw-nav.is-compact .aw-nav-head { height: auto; flex-direction: column; justify-content: flex-start; padding: var(--aw-shell-head) 4px 4px; }
+html.tb-mac .aw-list-head { padding-left: calc(16px + var(--aw-mac-gap)); }
+html.tb-mac .aw-tabbar { padding-left: var(--aw-mac-tab-gap); }
+html.tb-mac .aw-center > .aw-reopen-rail { left: calc(8px + var(--aw-mac-tab-gap)); }
+html.tb-mac .aw-center:has(> .aw-reopen-rail) .aw-tabbar { padding-left: calc(48px + var(--aw-mac-tab-gap)); }
+html.tb-mac .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { padding-left: calc(84px + var(--aw-mac-tab-gap)); }
 .aw-list-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

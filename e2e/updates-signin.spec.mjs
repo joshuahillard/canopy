@@ -93,3 +93,37 @@ test('update card never mentions a terminal or gh auth', async ({ page }) => {
   const text = await card(page).innerText();
   expect(text).not.toMatch(/terminal|gh auth/i);
 });
+
+test('update card sits below the title row, clear of the window edge and caption buttons', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__CANOPY_SHELL__ = { version: '0.0.1' };
+    window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) };
+  });
+  await stub(page, { gh: { pending: false } });
+  await page.goto(`${base}/`);
+  const c = await card(page).boundingBox();
+  const vw = page.viewportSize().width;
+  expect(c.y).toBeGreaterThanOrEqual(44);
+  expect(vw - (c.x + c.width)).toBeGreaterThanOrEqual(8);
+  for (const b of await page.locator('.aw-tb-btn').all()) {
+    const t = await b.boundingBox();
+    expect(c.y >= t.y + t.height || c.x >= t.x + t.width || c.x + c.width <= t.x).toBe(true);
+  }
+});
+
+test('update card has a dismiss control that hides it for the session', async ({ page }) => {
+  await withShell(page);
+  await stub(page, { gh: { pending: false } });
+  await page.goto(`${base}/`);
+  await expect(card(page)).toBeVisible();
+  const x = card(page).getByRole('button', { name: 'Dismiss update notification' });
+  const b = await x.boundingBox();
+  expect(b.width).toBeGreaterThanOrEqual(24);
+  expect(b.height).toBeGreaterThanOrEqual(24);
+  expect(page.viewportSize().width - (b.x + b.width)).toBeGreaterThanOrEqual(8);
+  await x.click();
+  await expect(card(page)).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.aw-app')).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
+});

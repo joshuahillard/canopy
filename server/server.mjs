@@ -21,6 +21,7 @@ import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
+import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault } from "./vault.mjs"; // board lane
 import { createProjects, importMonocode } from "./projects.mjs"; // projects lane
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs"; // slice 5
@@ -379,6 +380,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
   });
 
+  const fsBrowse = createFsBrowse();
+
   async function handleRequest(req, res) {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const remote = req.socket.remoteAddress ?? "";
@@ -451,6 +454,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
 
     if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return; // projects lane
+
+    // Folder browser for the new-chat composer. Non-loopback callers already passed the access check above.
+    if (pathname === "/api/fs/dirs" && req.method === "GET") {
+      const r = fsBrowse.dirs(url.searchParams.get("path") ?? "");
+      return json(res, r.status, r.body, { "cache-control": "no-store" });
+    }
 
     if (pathname.startsWith("/api/connectors")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }

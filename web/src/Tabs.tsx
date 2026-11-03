@@ -20,6 +20,7 @@ const TAB_CSS = `
 .aw-tab::before { background: transparent; border-color: transparent; box-shadow: none; }
 .aw-tab:not(.is-active):hover::before { background: var(--hover); }
 .aw-tab.is-active::before { background: var(--pill); border-color: color-mix(in srgb, var(--accent-text) 35%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); }
+.aw-tab-item { max-width: 320px; }
 .aw-tab-title { text-overflow: clip; }
 .aw-tab-title.is-clipped {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
@@ -37,14 +38,19 @@ function TabTitle({ title, working }: { title: string; working: boolean }) {
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);
-    return () => ro.disconnect();
+    if (el.parentElement) ro.observe(el.parentElement);
+    // A late title, a shimmer swap or a web font changes the text width without resizing the span.
+    const mo = new MutationObserver(check);
+    mo.observe(el, { childList: true, characterData: true, subtree: true });
+    void document.fonts?.ready.then(check);
+    return () => { ro.disconnect(); mo.disconnect(); };
   }, [title, working]);
   return <span ref={ref} className="aw-tab-title">{working ? <Shimmer text={title}>{title}</Shimmer> : title}</span>;
 }
 
 // AnimatePresence initial={false} would otherwise hand the mark initial=false and freeze its loop at frame 0.
 const TabMark = memo(function TabMark() {
-  return <PresenceContext.Provider value={null}><CanopyMark size={12} blooming className="shrink-0" /></PresenceContext.Provider>;
+  return <PresenceContext.Provider value={null}><CanopyMark size={12} blooming className="aw-tab-mark shrink-0" /></PresenceContext.Provider>;
 });
 
 function tabTitle(key: string, titles: Record<string, string>, row: ReturnType<typeof mergeLive>[number] | undefined, ask: string | undefined): string {
@@ -184,7 +190,7 @@ export function Tabs(p: {
     const row = rows.get(key);
     const session = sessionForKey(p.state, p.lives, key);
     const selected = chatActive && p.active === key;
-    const working = workingKeys.has(key);
+    const working = workingKeys.has(key) || row?.status === 'working';
     const model = row?.model ?? session?.model ?? null;
     const title = tabTitle(key, titles, row, session?.ask ?? undefined);
     const id = `aw-tab-${encodeURIComponent(key)}`;
@@ -213,9 +219,8 @@ export function Tabs(p: {
           onKeyDown={(e) => onTabKey(key, e)}
           onAuxClick={(e) => onAuxClick(key, e)}
         >
-          <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 shrink-0" />
+          {working ? <TabMark /> : <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 shrink-0" />}
           <TabTitle title={title} working={working} />
-          {working && <TabMark />}
         </button>
         <button
           type="button"

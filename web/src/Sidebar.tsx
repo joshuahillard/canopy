@@ -32,6 +32,7 @@ import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks
 import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { AGE_OPTIONS, asAge, filterByAge } from './listFilter';
 import { AttentionBubble } from './AttentionBubble';
+import { byStart } from './chatOrder';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
@@ -40,7 +41,7 @@ export { NewSession as NewSessionDialog } from './NewSession';
 interface Row {
   key: string; title: string; host: string; project: string; cwd: string;
   model: string | null; branch: string | null; tool: CurrentTool | null;
-  status: SessionStatus; last: number; since: number; live?: LiveSessionInfo; archived?: boolean;
+  status: SessionStatus; last: number; since: number; started: number; live?: LiveSessionInfo; archived?: boolean;
   /** No message from Josh yet; these stay out of the list and live in tabs. */
   empty?: boolean;
   /** A run started by a script (claude -p), not a chat Josh typed into. */
@@ -75,6 +76,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       key: s.key, title: titles[s.key] ?? sessionTitle(s), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
+      started: Date.parse(s.started) || last,
       // Blank Stop messages (a hook round-trip test) are not activity; a tool call is, even without text.
       headless: !!(s as { headless?: boolean }).headless,
       empty: (s as { empty?: boolean }).empty ?? (!s.ask?.trim() && !s.trail.some((t) => t.kind !== 'start' && t.kind !== 'end' && (t.kind === 'tool' || t.text?.trim()))),
@@ -97,6 +99,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       status: statuses.get(key)!,
       last: Math.max(Date.parse(live.updated), hook?.last ?? 0),
       since: hook?.since ?? Date.parse(live.updated),
+      started: hook?.started ?? (Date.parse(live.created) || Date.parse(live.updated)),
       live,
       archived: live.archived,
       headless: hook?.headless ?? false,
@@ -430,7 +433,8 @@ export function Sidebar(p: {
   const serverProjects = useProjects();
   // Rows, counts, the machine list and the working tray wait for every input that decides them, so the first list drawn is the final one.
   const ready = p.ready && listSettled && machinesLoaded && serverProjects.loaded;
-  const all = useMemo(() => !ready ? [] : mergeLive(p.state, lives, titles)
+  // Chats keep their place: mergeLive sorts by recent activity (Home needs that), the list sorts by start time.
+  const all = useMemo(() => !ready ? [] : byStart(mergeLive(p.state, lives, titles))
     .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey) || !!marks[r.key]?.pinned))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [ready, p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey, marks]);
   // Headless runs are not chats: they never reach the list, the working tray or the counts.
@@ -471,7 +475,7 @@ export function Sidebar(p: {
   const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hit = q ? scoped.filter((r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`.toLowerCase().includes(q)) : scoped;
-    // Pinned chats lead the list; the sort is stable, so recency holds inside each group.
+    // Pinned chats lead the list; the sort is stable, so start order holds inside each group.
     return [...hit].sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
   }, [scoped, query, marks]);
   const ageActive = !query.trim() && filter !== 'inbox' && filter !== 'archived';
@@ -592,6 +596,41 @@ export function Sidebar(p: {
     />
   );
 
+  // The Working card sits in the nav, just above Settings. With the nav on the icon rail or hidden it moves to the foot of the chat list.
+  const workingInList = navCompact || p.navOpen === false;
+  const workingCard = (
+    <div role="group" aria-label="Chats working" className="aw-working-tray relative">
+                  <div className="flex items-center gap-2 px-2 py-1 pr-9 text-[12px] text-text-2">
+                    <span>Working</span>
+                    <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-1 text-[12px] leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
+                  </div>
+                  {working.map((r) => {
+                    const step = trayStep(r.tool, sessionsByKey.get(r.key));
+                    return (
+                    <button
+                      key={r.key}
+                      type="button"
+                      title={step ? `${r.title}
+    ${step}` : r.title}
+                      onClick={() => p.onOpen(r.key)}
+                      className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
+                    >
+                      {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
+                      <span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span>
+                      <span className="flex items-start gap-1.5 text-[12px] leading-4 text-text-2">
+                        <span className="line-clamp-2 min-w-0 flex-1 break-words">{step ? breakable(wordCut(step, 44)) : 'Thinking'}</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 text-[12px] text-text-3">
+                        <CanopyMark size={14} blooming className="shrink-0" />
+                        {hostLabel(r.host)}
+                        <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
+                      </span>
+                    </button>
+                    );
+                  })}
+    </div>
+  );
+
   const tile = (r: Row) => {
     const active = r.key === p.activeKey && !p.home;
     const isWorkingRow = workingKeys.has(r.key);
@@ -641,7 +680,7 @@ export function Sidebar(p: {
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[var(--shadow-1)]' : ''}`}
           >
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-              <ModelLogo model={r.model} />
+              {isWorkingRow ? <span data-row-mark="working" className="flex shrink-0"><CanopyMark size={14} blooming /></span> : <ModelLogo model={r.model} />}
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
                 {isWorkingRow ? null : r.status === 'waiting' ? (
@@ -855,6 +894,7 @@ export function Sidebar(p: {
           </>
         )}
 
+        {!workingInList && working.length > 0 && <div className="px-2 pb-2">{workingCard}</div>}
         {/* mt-auto pins the footer to the bottom before the machine list (the flex-1 block) is drawn. */}
         <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
           <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text${navCompact ? ' w-full justify-center' : ''}`}>
@@ -876,7 +916,6 @@ export function Sidebar(p: {
           <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
           <span className="aw-list-head-actions">
             {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
-            <ChatFilterMenu value={chatFilter} onChange={setChatFilter} age={age} onAge={setAge} />
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
@@ -884,8 +923,8 @@ export function Sidebar(p: {
             {p.onCollapseList && p.listDrawer && p.listDrawerOpen && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
           </span>
         </div>
-        <div className="px-3 pb-2">
-          <label className="flex h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
+        <div className="flex items-center gap-1 px-3 pb-2">
+          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
             <Search size={14} aria-hidden />
             <input
               type="search"
@@ -904,6 +943,7 @@ export function Sidebar(p: {
               className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3"
             />
           </label>
+          <ChatFilterMenu value={chatFilter} onChange={setChatFilter} age={age} onAge={setAge} />
         </div>
         <div
           className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
@@ -978,38 +1018,8 @@ export function Sidebar(p: {
         </div>
         <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
           onArchive={(keys) => { for (const r of all) if (keys.includes(r.key)) setArchived(r, true); }} />
-        <AttentionBubble chats={rows.filter((r) => r.status === 'waiting')} onOpen={p.onOpen} now={p.now} hasWork={working.length > 0}>
-<div role="group" aria-label="Chats working" className="aw-working-tray">
-              <div className="flex items-center gap-2 px-2 py-1 text-[12px] text-text-2">
-                <span className="size-1.5 rounded-full" style={{ background: 'var(--working)', boxShadow: '0 0 8px var(--working-glow)' }} aria-hidden />
-                <span className="tabular-nums">{working.length} chat{working.length === 1 ? '' : 's'} working</span>
-              </div>
-              {working.map((r) => {
-                const step = trayStep(r.tool, sessionsByKey.get(r.key));
-                return (
-                <button
-                  key={r.key}
-                  type="button"
-                  title={step ? `${r.title}
-${step}` : r.title}
-                  onClick={() => p.onOpen(r.key)}
-                  className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
-                >
-                  {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
-                  <span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span>
-                  <span className="flex items-start gap-1.5 text-[12px] leading-4 text-text-2">
-                    <CanopyMark size={14} blooming className="shrink-0" />
-                    <span className="line-clamp-2 min-w-0 flex-1 break-words">{step ? breakable(wordCut(step, 44)) : 'Thinking'}</span>
-                  </span>
-                  <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-                    <span className="size-1.5 rounded-full" style={{ background: hostColor(r.host) }} aria-hidden />
-                    {hostLabel(r.host)}
-                    <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
-                  </span>
-                </button>
-                );
-              })}
-</div>
+        <AttentionBubble chats={rows.filter((r) => r.status === 'waiting')} onOpen={p.onOpen} now={p.now} hasWork={workingInList && working.length > 0}>
+{workingInList && workingCard}
         </AttentionBubble>
       </section>
     </>

@@ -1,4 +1,4 @@
-.up-stack { position: fixed; top: 12px; right: 12px; z-index: 50; /* under dialogs (scrim 55), so a bubble never covers a dialog button */ width: min(340px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.up-stack { position: fixed; top: calc(var(--aw-shell-head, 44px) + 8px); right: 12px; z-index: 50; /* under dialogs (scrim 55), so a bubble never covers a dialog button */ width: min(340px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .up-stack > * { pointer-events: auto; }
 .up-card { position: relative; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-m); color: var(--text); box-shadow: var(--overlay-shadow); overflow: hidden; font-size: 13px; }
 .up-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
@@ -10,7 +10,7 @@
 .up-err { margin: 0; padding: 0 12px 10px; font-size: 11px; line-height: 1.4; color: var(--text-2); }
 .up-foot { margin: 0; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-3); }
 .up-sm { height: 24px; padding: 0 8px; font-size: 11px; flex: none; }
-.up-x { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text-3); cursor: pointer; }
+.up-x { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border: 0; border-radius: var(--radius-s); background: transparent; color: var(--text-3); cursor: pointer; }
 .up-x:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .up-x:disabled { opacity: .4; cursor: default; }
 .up-link { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px 36px 8px 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -20,7 +20,8 @@
 .up-sub.is-wrap { white-space: normal; }
 .up-main { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .up-actions { display: flex; align-items: center; gap: 8px; }
-.up-corner { position: absolute; top: 6px; right: 6px; }
+.up-corner { position: absolute; top: 4px; right: 8px; }
+.up-corner ~ .up-main { padding-right: 40px; }
 .up-card .up-x:focus-visible, .up-link:focus-visible, .up-card .nk-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 .up-link:focus-visible { outline-offset: -2px; }
 .up-spin { animation: up-spin 900ms linear infinite; }

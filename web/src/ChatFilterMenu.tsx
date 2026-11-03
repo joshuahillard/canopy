@@ -33,9 +33,7 @@ const Item = ({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 /** The chat list's filter: which stages show, and archived or not. A badge counts the filters in use. */
 export function ChatFilterMenu({ value, onChange, age, onAge }: { value: ChatFilter; onChange: (f: ChatFilter) => void; age: AgeId; onAge: (a: AgeId) => void }) {
   const [open, setOpen] = useState(false);
-  const [at, setAt] = useState({ left: 0, top: 0 });
   const root = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
@@ -46,13 +44,13 @@ export function ChatFilterMenu({ value, onChange, age, onAge }: { value: ChatFil
   }, [open]);
   const n = filterCount(value) + (age === DEFAULT_AGE ? 0 : 1);
   const toggle = (id: SessionStatus) => onChange({ ...value, stages: value.stages.includes(id) ? value.stages.filter((s) => s !== id) : [...value.stages, id] });
-  return <div ref={root} className="relative">
+  return <div ref={root} className="relative shrink-0">
     <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={n ? `Filter chats, ${n} on` : 'Filter chats'} title="Filter chats"
-      ref={btn} onClick={() => { const r = btn.current!.getBoundingClientRect(); setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - 232)), top: r.bottom + 6 }); setOpen((o) => !o); }} className={`nk-icon-btn relative${n || open ? ' is-active' : ''}`} style={{ width: 28, height: 28 }}>
+      onClick={() => setOpen((o) => !o)} className={`nk-icon-btn relative${n || open ? ' is-active' : ''}`} style={{ width: 28, height: 28 }}>
       <ListFilter size={16} aria-hidden />
       {n > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-1 text-[12px] leading-none text-[var(--on-accent)]">{n}</span>}
     </button>
-    {open && <div role="menu" aria-label="Filter chats" style={{ left: at.left, top: at.top, boxShadow: 'var(--glass-highlight), var(--shadow-2)' }} className="fixed z-50 w-56 rounded-[var(--radius-m)] border border-border bg-[var(--raised)] p-1.5">
+    {open && <div role="menu" aria-label="Filter chats" style={{ boxShadow: 'var(--glass-highlight), var(--shadow-2)' }} className="absolute right-0 top-full z-50 mt-1.5 w-56 rounded-[var(--radius-m)] border border-border bg-[var(--raised)] p-1.5">
       <p className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-text-2">From</p>
       {AGE_OPTIONS.map((o) => <Item key={o.id} on={age === o.id} onClick={() => onAge(o.id)}>{o.label}</Item>)}
       <div className="my-1.5 border-t border-border" />

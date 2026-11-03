@@ -18,6 +18,7 @@ type RowState = { status: 'idle' } | { status: 'updating' } | { status: 'updated
 
 const PENDING_KEY = 'canopy.pendingUpdate';
 const UPDATED_KEY = 'canopy.updatedTo';
+const DISMISS_KEY = 'canopy.updateDismissed';
 const CHECK_MS = 10 * 60 * 1000;
 const STALL_MS = 120_000;
 
@@ -120,10 +121,16 @@ function AppUpdateCard({ current }: { current: string }) {
     timer.current = setTimeout(() => setState(s => nextAppUpdate(s, 'timeout')), STALL_MS);
     window.location.assign('/__canopy/update');
   }, [current]);
+  const [dismissed, setDismissed] = useState(() => { try { return sessionStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; } });
+  const dismissX = (
+    <button type="button" className="up-x up-corner" aria-label="Dismiss update notification" onClick={() => { try { sessionStorage.setItem(DISMISS_KEY, '1'); } catch { /* storage blocked */ } setDismissed(true); }}><X size={14} /></button>
+  );
+  if (dismissed) return null;
   if (!doc) {
     if (!needsSignIn) return null;
     return (
       <section className="up-card" aria-label="Canopy update sign-in">
+        {dismissX}
         <div className="up-main">
           <div className="up-row" style={{ padding: 0 }}>
             <ConnectorIcon id="github" icon="github" />
@@ -137,6 +144,7 @@ function AppUpdateCard({ current }: { current: string }) {
   const sub = firstLine(doc.notes);
   return (
     <section className="up-card" aria-label="App update">
+      {state.status === 'updating' ? null : dismissX}
       <div className="up-main">
         <div className="up-body">
           <span className="up-title">Update available</span>

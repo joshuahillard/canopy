@@ -97,3 +97,43 @@ test('chat list keeps its minimum width at 1024 px, even with a small saved widt
   const overflow = await head.evaluate((el) => [...el.querySelectorAll('*')].some((c) => c.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5));
   expect(overflow).toBe(false);
 });
+
+// Lights occupy x 0..80. In each layout, the first row content under them must start at x >= 80 (or be the full nav head, which pads itself).
+const MAC_LAYOUTS = [
+  ['full nav', { navOpen: true, listOpen: true, navCollapsed: false, navPinned: true }],
+  ['compact nav, list open', { navOpen: true, listOpen: true, navCollapsed: true }],
+  ['nav hidden, list open', { navOpen: false, listOpen: true }],
+  ['nav hidden, list closed', { navOpen: false, listOpen: false }],
+  ['compact nav, list closed', { navOpen: true, listOpen: false, navCollapsed: true }],
+];
+for (const [name, layout] of MAC_LAYOUTS) {
+  test(`macOS traffic-light area: ${name}`, async ({ page }) => {
+    for (const [event, body] of [['UserPromptSubmit', { prompt: 'First chat' }], ['Stop', { last_assistant_message: 'Done.' }]]) {
+      await fetch(`${base}/hooks/${event}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': 'MAC-PC' }, body: JSON.stringify({ session_id: 'mac-a', cwd: 'C:/work/demo', ...body }) });
+    }
+    await server.flush();
+    await desktop(page, true);
+    await page.addInitScript((l) => localStorage.setItem('canopy.layout.v3', JSON.stringify(l)), layout);
+    await page.setViewportSize({ width: 1712, height: 1000 });
+    await page.goto(`${base}/?chat=${encodeURIComponent('MAC-PC:mac-a')}`);
+    await expect(page.locator('.aw-tabbar')).toBeVisible();
+    await page.waitForTimeout(700);
+    const m = await page.evaluate(() => {
+      const shown = (sel) => { const el = document.querySelector(sel); return !!el && !el.hasAttribute('inert') && el.getBoundingClientRect().width > 0; };
+      const nav = shown('.aw-nav'), list = shown('.aw-list');
+      const x = (sel) => { const el = document.querySelector(sel); return el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft); };
+      const compact = nav && document.querySelector('.aw-nav').classList.contains('is-compact');
+      const row = nav && !compact ? x('.aw-nav-head') : list ? x('.aw-list-head') : null;
+      const rail = document.querySelector('.aw-reopen-btn')?.getBoundingClientRect().left;
+      const tab = document.querySelector('.aw-tab')?.getBoundingClientRect().left;
+      return { nav, compact, list, row, rail, tab };
+    });
+    if (m.compact) {
+      const hit = await page.evaluate(() => [...document.querySelectorAll('.aw-nav button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.top < 44 && r.left < 80; }).length);
+      expect(hit).toBe(0);
+    }
+    if (m.nav && !m.compact) expect(m.row).toBeGreaterThanOrEqual(80);
+    else if (m.list) expect(m.row).toBeGreaterThanOrEqual(80);
+    else expect(Math.min(m.rail ?? 1e9, m.tab ?? 1e9)).toBeGreaterThanOrEqual(80);
+  });
+}

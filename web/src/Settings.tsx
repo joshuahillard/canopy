@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = { textSize: 'default', sound: true,
 /* fill carries white text at 4.5:1 or more; text is the accent as text on the black, textLight on the paper (4.5:1 on every surface, hover included). */
 const ACCENTS = [
   { name: 'Sage', fill: '#3d7a5a', text: '#8cc4a4', textLight: '#2f6b4d' },
-  { name: 'Blue', fill: '#215ed7', text: '#6d91e6', textLight: '#1f55c2' },
+  { name: 'Blue', fill: '#2563eb', text: '#6d91e6', textLight: '#1f55c2' },
   { name: 'Violet', fill: '#6b46c8', text: '#a58ae6', textLight: '#5f3fb8' },
   { name: 'Teal', fill: '#167676', text: '#5fc4c4', textLight: '#126a6a' },
   { name: 'Green', fill: '#24764a', text: '#74c795', textLight: '#1f6b42' },

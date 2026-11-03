@@ -256,6 +256,12 @@ function toInfo(j: Rec): LiveSessionInfo {
   };
 }
 
+export interface DirListing { path: string; parent: string | null; home: string; sep: string; entries: { name: string; path: string }[]; roots: string[] }
+/** Subfolders of a folder on the machine running Canopy. An empty path means the home folder. */
+export async function listDirs(path: string): Promise<DirListing> {
+  return http('GET', `api/fs/dirs?path=${encodeURIComponent(path)}`);
+}
+
 export async function createSession(body: CreateSessionBody): Promise<{ id: string }> {
   if (MOCK_SESSIONS) return mock.mockCreate(body);
   const j = await http('POST', 'api/sessions', body);

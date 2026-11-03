@@ -10,6 +10,11 @@ import { BrandLogo, logoFor } from '../logos';
 import { useLimits } from '../statusbar/UsageMeter';
 import type { Limits } from '../statusbar/UsageMeter';
 import { Switch } from './ui';
+import { Menu } from '../ui';
+import type { MenuEntry } from '../ui';
+import type { PermissionMode } from '../api';
+
+const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
 type P = { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void };
 type EngineId = FoundEngine['id'];
@@ -60,7 +65,6 @@ export function ProvidersSection({ settings, onChange }: P) {
           const isDefault = defaultEngine === id;
           const model = isDefault ? settings.sessions.model : chosen[id] ?? e?.models.find((m) => m.recommended)?.id ?? e?.models[0]?.id ?? '';
           const pick = (m: string) => (isDefault ? setSessions({ model: m }) : setProviders({ model: { ...chosen, [id]: m } }));
-          const versions = e ? hosts.filter((h) => e.versions[h]).map((h) => `${h} ${e.versions[h].replace(/\s*\(.*$/, '')}`).join(', ') : '';
           const runnable = e?.runnable ?? false;
           return (
             <div key={id} className="pv-row" data-testid={`provider-${id}`}>
@@ -71,7 +75,7 @@ export function ProvidersSection({ settings, onChange }: P) {
                   {isDefault && <span className="pv-badge">Default</span>}
                 </div>
                 <p className="pv-sub">
-                  {e ? `${e.models.length} models available. ${versions}${runnable ? '' : '. Canopy lists its models but cannot start its chats yet.'}` : `${label} CLI not found on ${hosts.join(' or ') || 'your PCs'}. Install it, then press Check now.`}
+                  {e ? `${e.models.length} ${e.models.length === 1 ? 'model' : 'models'} available` : `${label} CLI not found on ${hosts.join(' or ') || 'your PCs'}. Install it, then press Check now.`}
                 </p>
               </div>
               <div className="pv-controls">
@@ -102,14 +106,8 @@ export function ProvidersSection({ settings, onChange }: P) {
       <Group title="New chats" hint="Every new chat starts with these. You can change them in the new chat bar.">
         <div className="pv-row pv-row-stack">
           <div className="text-[13px] font-semibold text-text">Default permissions</div>
-          <div role="radiogroup" aria-label="Default permissions" className="st-grid">
-            {PERMISSION_MODES.map((m) => (
-              <button key={m.id} type="button" role="radio" aria-checked={settings.sessions.permissionMode === m.id} className="st-card" onClick={() => setSessions({ permissionMode: m.id })}>
-                <span className="text-[13px] font-semibold text-text">{m.label}</span>
-                <span className="text-[12px] text-text-2">{m.blurb}</span>
-              </button>
-            ))}
-          </div>
+          <Menu label="Default permissions" value={settings.sessions.permissionMode} entries={modeEntries} onSelect={(v) => setSessions({ permissionMode: v as PermissionMode })}
+            trigger={<span>{PERMISSION_MODES.find((m) => m.id === settings.sessions.permissionMode)?.label ?? 'Default permissions'}</span>} />
         </div>
         <div className="pv-row pv-row-stack">
           <div className="text-[13px] font-semibold text-text">Default working folder</div>

@@ -283,5 +283,10 @@ test.describe('working chat shimmer', () => {
     });
     expect(afterWord, 'plant mark svg after the word Working in the row').toBeGreaterThanOrEqual(1);
     await expect(row.locator('[data-shimmer]').first()).toBeVisible();
+    const card = page.getByRole('group', { name: 'Chats working' });
+    await expect(card).toBeVisible();
+    await expect(card.getByText('Working', { exact: true })).toBeVisible();
+    await expect(card.getByRole('img', { name: /^\d+ chats? working$/ })).toBeVisible();
+    expect(await card.locator('svg').count(), 'one plant mark per working row, none duplicated').toBe(await card.locator('button').count());
   });
 });

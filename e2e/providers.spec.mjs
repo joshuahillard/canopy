@@ -49,7 +49,7 @@ test('providers lists CLIs, switches the default and hides a provider from the p
   await expect(page.getByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
   const claude = page.getByTestId('provider-claude');
   const codex = page.getByTestId('provider-codex');
-  await expect(claude).toContainText('2 models available. TEST-PC 2.1.316');
+  await expect(claude).toContainText('2 models available');
   await expect(claude.getByRole('button', { name: 'Default' })).toBeDisabled();
   await expect(page.getByTestId('provider-cursor')).toContainText('Cursor CLI not found on TEST-PC');
 

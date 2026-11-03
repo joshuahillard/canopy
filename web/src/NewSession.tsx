@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Folder, GitBranch, Monitor, Shield } from 'lucide-react';
+import { ArrowUp, Folder, FolderOpen, GitBranch, Shield } from 'lucide-react';
+import { FolderBrowser } from './FolderBrowser';
 import { Button, Menu, Segmented } from './ui';
 import { CanopyMark } from './CanopyMark';
 import { LeafBreeze } from './LeafBreeze';
@@ -13,7 +14,7 @@ import { readSettings } from './Settings';
 import { useLiveSessions } from './useSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
-import { hostLabel, hostNames, localHost, useMachines } from './machines';
+import { hostLabel, localHost, useMachines } from './machines';
 import { useProjects } from './projects/projects';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
@@ -72,11 +73,11 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   useMachines();
   // Chats only start on the local machine; other machines are listed but disabled.
   const host = localHost();
-  const hostMenuEntries: MenuEntry[] = hostNames().map(h => h === host ? { value: h, label: hostLabel(h) } : { value: h, label: hostLabel(h), disabled: true, secondary: remoteNote(h) });
   const [defaults] = useState(() => readSettings().sessions);
   const [cwd, setCwd] = useState(() => initialCwd ?? (load('aw.newSession.cwd') || defaults.cwd));
   const [model, setModel] = useState(() => [load('aw.newSession.model'), defaults.model].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
   const [mode, setMode] = useState<PermissionMode>(() => ([load('aw.newSession.mode'), defaults.permissionMode].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
+  const [browsing, setBrowsing] = useState(false);
   const [prompt, setPrompt] = useState('');
   const promptBox = useRef<HTMLTextAreaElement>(null);
   const slash = useSlashPrompts(prompt, setPrompt, promptBox);
@@ -118,12 +119,18 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
       <form onSubmit={e => { e.preventDefault(); void start(); }} className="relative rounded-[12px] border border-border bg-raised px-3 pb-2.5 pt-2 shadow-[var(--shadow-1)] transition-[border-color,box-shadow] focus-within:border-border-strong focus-within:shadow-[var(--shadow-2)]">
         {slash.menu}{mentions.menu}
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
-          <label className="flex min-w-0 max-w-[60%] items-center gap-1.5 rounded-[var(--radius-s)] px-1 py-1 hover:bg-hover">
-            <Folder size={13} aria-hidden className="shrink-0" />
-            <input aria-label="Folder" list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder="Choose a folder" autoComplete="off" spellCheck={false}
-              size={Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 bg-transparent text-[12px] text-text-2 placeholder:text-text-3 focus:text-text" />
-            <datalist id={projectsId}>{cwds.map(path => <option key={path} value={path}>{base(path)}</option>)}</datalist>
-          </label>
+          <div className="flex min-w-0 max-w-[70%] items-center gap-0.5 rounded-[var(--radius-s)] border border-transparent px-1 hover:bg-hover focus-within:border-[var(--accent-text)]">
+            <label className="flex min-w-0 items-center gap-1.5 py-1">
+              <Folder size={13} aria-hidden className="shrink-0" />
+              <input aria-label="Folder" list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder="Choose a folder" autoComplete="off" spellCheck={false}
+                size={Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 border-0 bg-transparent text-[12px] text-text-2 outline-none placeholder:text-text-3 focus:text-text focus:outline-none focus-visible:outline-none" />
+              <datalist id={projectsId}>{cwds.map(path => <option key={path} value={path}>{base(path)}</option>)}</datalist>
+            </label>
+            <button type="button" aria-label="Browse folders" title="Browse folders on this PC" disabled={busy} onClick={() => setBrowsing(true)}
+              className="grid size-6 shrink-0 place-items-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text">
+              <FolderOpen size={14} aria-hidden />
+            </button>
+          </div>
           <span title={branch ? `Last observed branch: ${branch}` : "Uses the folder's current branch."} className="inline-flex min-w-0 items-center gap-1.5 px-1">
             <GitBranch size={13} aria-hidden className="shrink-0" /><span className="truncate">{branch || 'current branch'}</span>
           </span>
@@ -132,13 +139,6 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
           onKeyDown={e => { if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block max-h-64 min-h-12 w-full resize-none border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
-          <Menu label="Machine" title="Which PC runs this chat" disabled={busy} value={host} entries={hostMenuEntries}
-            onSelect={() => {}}
-            trigger={(
-              <span className="flex min-h-8 items-center gap-1.5 rounded-[var(--radius-s)] border border-border px-2.5 text-[13px] text-text hover:bg-hover">
-                <Monitor size={13} aria-hidden className="text-text-3" />{hostLabel(host)}
-              </span>
-            )} />
           <SessionPickers model={model} mode={mode} disabled={busy} onModel={setModel} onMode={setMode} />
           <span className="ml-auto">{slash.saveButton}</span>
           <button type="submit" disabled={!canStart} aria-label={busy ? 'Starting' : 'Send'} title="Send (Enter)"
@@ -148,6 +148,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
         </div>
       </form>
       {slash.dialog}
+      <FolderBrowser open={browsing} start={cwd.trim()} onClose={() => setBrowsing(false)} onChoose={path => { setCwd(path); setBrowsing(false); }} />
       {mode === 'bypassPermissions' && <p className="mt-2 px-1 text-[12px] text-amber">Full access: the agent can run any command and edit any file in this folder without asking.</p>}
       {initialHost && initialHost !== host && <p className="mt-2 px-1 text-[12px] text-text-2">{remoteNote(initialHost)}</p>}
       {!cwd.trim() && prompt.trim() && <p className="mt-2 px-1 text-[12px] text-amber">Choose a folder to start the chat.</p>}

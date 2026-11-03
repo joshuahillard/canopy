@@ -85,3 +85,80 @@ test('the open tab stays fully visible when tabs overflow', async ({ page }) => 
     }
   }
 });
+
+test('tab close buttons are 24px, inset from the window edge, and clear of caption buttons', async ({ page }) => {
+  await page.addInitScript(() => { window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) }; });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:tab-b`)}`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const vw = 1024;
+  const btns = await page.locator('.aw-tb-btn').all();
+  const close = page.locator('.aw-tab-close').first();
+  await close.waitFor({ state: 'attached' });
+  await page.waitForTimeout(700);
+  for (const el of await page.locator('.aw-tab-close').all()) {
+    const b = await el.boundingBox();
+    expect(b.width).toBeGreaterThanOrEqual(24);
+    expect(b.height).toBeGreaterThanOrEqual(24);
+    expect(b.x).toBeGreaterThanOrEqual(8);
+    expect(vw - (b.x + b.width)).toBeGreaterThanOrEqual(8);
+    for (const tb of btns) {
+      const t = await tb.boundingBox();
+      expect(b.x + b.width <= t.x || b.x >= t.x + t.width || b.y + b.height <= t.y || b.y >= t.y + t.height).toBe(true);
+    }
+  }
+});
+
+for (const mac of [false, true]) {
+  test(`long titles cap at the tab max width and fade (${mac ? 'macOS' : 'Windows controls'})`, async ({ page }) => {
+    await page.addInitScript((isMac) => {
+      if (isMac) Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });
+      window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) };
+    }, mac);
+    await page.setViewportSize({ width: 1712, height: 1000 });
+    await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:tab-a`)}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.waitForTimeout(700);
+    const tab = page.locator('.aw-tab', { hasText: 'Plan the quarterly' });
+    const w = (await tab.boundingBox()).width;
+    expect(w).toBeLessThanOrEqual(320);
+    expect(await tab.evaluate((e) => getComputedStyle(e).maxWidth)).toBe('320px');
+    const title = tab.locator('.aw-tab-title');
+    await expect(title).toHaveClass(/is-clipped/);
+    expect(await title.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('clip');
+    expect(await title.evaluate((e) => getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage)).toContain('linear-gradient');
+  });
+}
+
+test('a working chat shows the Canopy mark in place of the model icon; idle keeps the icon', async ({ page }) => {
+  await hook('UserPromptSubmit', { session_id: 'tab-idle', cwd: 'C:/work/demo', prompt: 'Idle finished job' });
+  await hook('Stop', { session_id: 'tab-idle', last_assistant_message: 'Done.' });
+  await hook('UserPromptSubmit', { session_id: 'tab-work', cwd: 'C:/work/demo', prompt: 'Still running job' });
+  await server.flush();
+  await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:tab-work`)}`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:tab-idle`)}`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:tab-work`)}`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const working = page.locator('.aw-tab', { hasText: 'Still running job' });
+  await expect(working.locator('.aw-tab-mark')).toHaveCount(1);
+  await expect(working.locator('svg:not(.aw-tab-mark)')).toHaveCount(0);
+  const idle = page.locator('.aw-tab', { hasText: 'Idle finished job' });
+  await expect(idle).toHaveCount(1);
+  await expect(idle.locator('.aw-tab-mark')).toHaveCount(0);
+  await expect(idle.locator('svg')).toHaveCount(1);
+});
+
+test('a chat whose status is still working keeps the Canopy mark after recent activity ages out', async ({ page }) => {
+  await hook('UserPromptSubmit', { session_id: 'tab-old', cwd: 'C:/work/demo', prompt: 'Long quiet job' });
+  await server.flush();
+  await page.clock.install({ time: new Date() });
+  await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:tab-old`)}`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const tab = page.locator('.aw-tab', { hasText: 'Long quiet job' });
+  await expect(tab.locator('.aw-tab-mark')).toHaveCount(1);
+  await page.clock.fastForward('02:00');
+  await page.waitForTimeout(300);
+  await expect(tab.locator('.aw-tab-mark')).toHaveCount(1);
+});
