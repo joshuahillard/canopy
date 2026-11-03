@@ -46,7 +46,7 @@ Hook POST to `/hooks/*` -> appended to the UTC day file in `events/` -> `shared/
 |---|---|
 | main.tsx | App shell: sidebar, chat pane, right panel, palette, status strip, shortcuts |
 | Chat.tsx | Chat view. Row model in `chatRows.ts`, tool steps in `ChatSteps.tsx`, composer and permission card in `Composer.tsx` |
-| Sidebar.tsx | Chat and project list |
+| Sidebar.tsx | Chat and project list. Row model in `sidebarRows.tsx`, menus and dialogs in `sidebarMenus.tsx` |
 | useLive.ts | SSE connection to `api/stream`, live state, reconnect backoff, `?mock=1` demo |
 | useSession.ts | Session WebSocket and session history |
 | api.ts | Fetch and WebSocket helpers for `/api/*` and `/ws/sessions/*` |

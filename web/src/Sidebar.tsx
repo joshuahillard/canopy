@@ -1,391 +1,43 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
-import { leafFade, leafIn, leafSpring, leafStagger } from './ui/motion';
+import { leafFade, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
 import { trayStep } from './workingTray';
 import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
-import type { CurrentTool, SessionStatus } from '../../shared/types';
-import { fmtElapsed, sessionTitle } from './sessions';
+import { fmtElapsed } from './sessions';
 import { archiveSession, deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff, unarchiveSession } from './api';
-import type { LiveSessionInfo } from './api';
 import { useListSettled, useLiveSessions, useTitles } from './useSession';
-import { dashboardActivity, holdWorking, isWorking, statusWorking } from './numbers';
+import { dashboardActivity, holdWorking, statusWorking } from './numbers';
 import { WorkingDuck } from './mascot/Duck';
 import { useEngines } from './ModelPicker';
-import { engineColor, engineOf, modelInfo } from './models';
-import { BrandLogo, logoFor } from './logos';
+import { engineOf } from './models';
 import { useConnectors } from './connectors/api';
 import { ConnectorIcon } from './connectors/ConnectorIcon';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openHealth, useHealthRoute } from './healthRoute';
 import { hostColor, hostLabel, hostNames, localHost, useMachines } from './machines';
 import { useProjects } from './projects/projects';
-import { inFolder } from './projects/folder';
-import type { ServerProject } from './projects/projects';
 import { ArchivedProjects, ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';
-import { MarkBadges, MarkMenuItems, MarksNav, TagEditor } from './qol/MarkUI';
+import { MarkBadges, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
-import { AGE_OPTIONS, asAge, filterByAge, filterByQuery } from './listFilter';
+import { asAge, filterByAge, filterByQuery } from './listFilter';
 import { Toast, type ToastMessage } from './Toast';
 import { AttentionBubble } from './AttentionBubble';
 import { byLast } from './chatOrder';
 import { WINDOW_MIN, windowRows } from './chatWindow';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-
+import { AGE_KEY, ago, ARCHIVED_KEY, baseName, breakable, CHAT_FILTER_KEY, DELETED_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, wordCut, isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
+import { navCls, type ChatFolder, DeleteConfirm, HandoffConfirm, Menu, ProjectMenu, arrowNav, Count } from './sidebarMenus';
+export { isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
 export { NewSession as NewSessionDialog } from './NewSession';
 
-interface Row {
-  key: string; title: string; host: string; project: string; cwd: string;
-  model: string | null; branch: string | null; tool: CurrentTool | null;
-  status: SessionStatus; last: number; since: number; started: number; live?: LiveSessionInfo; archived?: boolean;
-  /** No message from Josh yet; these stay out of the list and live in tabs. */
-  empty?: boolean;
-  /** A run started by a script (claude -p), not a chat Josh typed into. */
-  headless?: boolean;
-}
-
-const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd || 'Unknown project';
-const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
-const DAY = 86400000;
-
-/** A chat the sidebar lists: it has a prompt or any activity, or it is the chat open now (by hook key or Canopy live key). */
-export const isListed = (r: { key: string; empty?: boolean; live?: { id: string } }, openKey?: string | null) =>
-  !r.empty || (!!openKey && (r.key === openKey || (!!r.live && liveKey(r.live.id) === openKey)));
-
-type ActivityChat = ReturnType<typeof dashboardActivity>['chats'][number];
-/** Activity for the visible listed chats that have a working agent (parent or subagent) in the last 30 minutes, with its count.
- *  The sidebar's Working list and Home's headline both use this, so their chat counts match. */
-export function workingChats(visible: { key: string; empty?: boolean; status: string }[], chats: ActivityChat[], now: number) {
-  const listed = new Set(visible.filter((r) => isListed(r)).map((r) => r.key));
-  return chats.filter((c) => listed.has(c.key))
-    .map((c) => ({ key: c.key, agents: [{ status: c.status, last_seen: new Date(c.last).toISOString() }, ...c.subagents].filter((w) => isWorking(w, now)).length }))
-    .filter((c) => c.agents > 0);
-}
-
-export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record<string, string> = {}): Row[] {
-  const statuses = new Map(dashboardActivity(state, lives).chats.map(chat => [chat.key, chat.status as SessionStatus]));
-  const rows = new Map<string, Row>();
-  const byClaudeId = new Map<string, string>();
-  for (const s of Object.values(state.sessions)) {
-    const last = Date.parse(s.last_seen);
-    rows.set(s.key, {
-      key: s.key, title: titles[s.key] ?? sessionTitle(s), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
-      model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
-      since: Date.parse(s.ask_at ?? s.started) || last,
-      started: Date.parse(s.started) || last,
-      // Blank Stop messages (a hook round-trip test) are not activity; a tool call is, even without text.
-      headless: !!(s as { headless?: boolean }).headless,
-      empty: (s as { empty?: boolean }).empty ?? (!s.ask?.trim() && !s.trail.some((t) => t.kind !== 'start' && t.kind !== 'end' && (t.kind === 'tool' || t.text?.trim()))),
-    });
-    if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
-  }
-  for (const live of lives) {
-    const hookKey = live.claudeSessionId ? byClaudeId.get(`${live.host}:${live.claudeSessionId}`) : undefined;
-    const hook = hookKey ? rows.get(hookKey) : undefined;
-    const key = hook?.key ?? liveKey(live.id);
-    rows.set(key, {
-      key,
-      title: (live.renamed && live.title) || titles[key] || live.title || hook?.title || 'New session',
-      host: live.host,
-      project: hook?.project ?? baseName(live.cwd),
-      cwd: live.cwd,
-      model: live.model ?? hook?.model ?? null,
-      branch: hook?.branch ?? null,
-      tool: hook?.tool ?? null,
-      status: statuses.get(key)!,
-      last: Math.max(Date.parse(live.updated), hook?.last ?? 0),
-      since: hook?.since ?? Date.parse(live.updated),
-      started: hook?.started ?? (Date.parse(live.created) || Date.parse(live.updated)),
-      live,
-      archived: live.archived,
-      headless: hook?.headless ?? false,
-      empty: hook?.empty ?? false,
-    });
-  }
-  // A chat whose stop event never arrived stays "working"; treat it as idle after 30 quiet minutes.
-  const quiet = Date.now() - 30 * 60_000;
-  for (const r of rows.values()) if (r.status === 'working' && r.last < quiet) r.status = 'idle';
-  return [...rows.values()].sort((a, b) => b.last - a.last);
-}
-
-/** Cuts a working-tray line at the last space or path separator at or before `max`; a word is split only when the head has no break.
- * The line clamp is only a backstop. */
-function wordCut(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const head = text.slice(0, max + 1);
-  const at = Math.max(head.lastIndexOf(' '), head.lastIndexOf('\\'), head.lastIndexOf('/'));
-  return `${text.slice(0, at > 0 ? at : max).trimEnd()}…`;
-}
-
-/** A path wraps after a separator, never inside a folder name. */
-const breakable = (text: string): ReactNode => text.split(/(?<=[\\/])/).map((part, i, all) => <Fragment key={i}>{part}{i < all.length - 1 && <wbr />}</Fragment>);
-
-function ago(last: number, now: number): string {
-  const s = Math.max(0, now - last) / 1000;
-  if (s < 60) return 'now';
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (dayStart(last) === dayStart(now) || s < DAY / 1000) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
-  if (dayStart(last) === dayStart(now) - DAY) return 'Yesterday';
-  return new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-}
-
-/** "claude-opus-5-5[1m]" -> "Opus 5.5", "gpt-6.1-sol" -> "GPT-6.1 Sol"; unknown ids pass through. */
-export function modelLabel(model: string | null): string {
-  if (!model) return 'Claude';
-  const known = modelInfo(model);
-  if (known) return known.label;
-  const m = model.replace(/^claude-/, '').replace(/\[.*\]$/, '');
-  const hit = /^(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?/i.exec(m);
-  if (!hit) return m;
-  return `${hit[1][0].toUpperCase()}${hit[1].slice(1).toLowerCase()} ${hit[2]}${hit[3] ? `.${hit[3]}` : ''}`;
-}
-
-function ModelLogo({ model }: { model: string | null }) {
-  return <BrandLogo kind={logoFor(model)} size={12} />;
-}
-
-interface Project { id: string; name: string; host?: string; match?: string; sp?: ServerProject }
-const PROJECTS_KEY = 'canopy.projects';
-const FOLDERS_KEY = 'canopy.folders';
-const ARCHIVED_KEY = 'canopy.archived';
-const DELETED_KEY = 'canopy.deleted';
-const FOLDER_OF_KEY = 'canopy.folderOf';
-const readJson = <T,>(key: string, fallback: T): T => {
-  try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback; } catch { return fallback; }
-};
-const FILTER_KEY = 'canopy.filter';
-const AGE_KEY = 'canopy.listAge';
-const CHAT_FILTER_KEY = 'canopy.chatFilter';
-const loadProjects = (): Project[] => {
-  try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
-};
-const inProject = (r: Row, p: Project) => {
-  if (!p.host) return `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
-  const mapped = p.sp?.folders?.[r.host];
-  if (p.sp?.folders && mapped !== undefined) return inFolder(r.cwd, mapped);
-  return r.host === p.host && (!p.sp?.folder || inFolder(r.cwd, p.sp.folder));
-};
-
-const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
-const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
-
-const statusColor = (status: SessionStatus) => {
-  if (status === 'working') return 'var(--working)';
-  if (status === 'waiting') return 'var(--waiting)';
-  if (status === 'stale') return 'var(--stale)';
-  return 'var(--text-3)';
-};
-
-function statusLabel(status: SessionStatus): string {
-  if (status === 'working') return 'Working';
-  if (status === 'waiting') return 'Waiting';
-  if (status === 'stale') return 'Stale';
-  return 'Idle';
-}
-
-function rowWorker(r: Row) {
-  return {
-    status: r.status,
-    last_seen: new Date(r.last).toISOString(),
-    updated: r.live?.updated,
-    started: r.live?.updated,
-  };
-}
-
-function machineReachLabel(host: string, engines: { hosts?: Record<string, { ok: boolean }> } | null, rows: Row[]): string {
-  const info = engines?.hosts?.[host];
-  if (!info) return 'No data';
-  if (!info.ok) return 'Offline';
-  const onHost = rows.filter((r) => r.host === host);
-  if (onHost.some((r) => isWorking(rowWorker(r)))) return 'Online';
-  return 'Idle';
-}
-
-function machineReachDot(host: string, engines: { hosts?: Record<string, { ok: boolean }> } | null, rows: Row[]): string {
-  const label = machineReachLabel(host, engines, rows);
-  if (label === 'Online') return 'var(--done)';
-  if (label === 'Offline') return 'var(--stale)';
-  if (label === 'Idle') return 'var(--text-3)';
-  return 'var(--border)';
-}
-
-function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close(); };
-    document.addEventListener('mousedown', down);
-    return () => document.removeEventListener('mousedown', down);
-  }, []);
-}
-
-function menuKeys(ref: React.RefObject<HTMLElement | null>, close: () => void) {
-  return (e: KeyboardEvent) => {
-    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      close();
-    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
-    }
-  };
-}
-
-interface ChatFolder { id: string; name: string; open: boolean }
-
-function DeleteConfirm(p: { title: string; onConfirm: () => void; onCancel: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
-  const cancel = useRef(p.onCancel);
-  cancel.current = p.onCancel;
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, []);
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); return; }
-    if (e.key !== 'Tab') return;
-    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('button') ?? []);
-    const k = items.indexOf(document.activeElement as HTMLElement);
-    e.preventDefault();
-    items[(k + (e.shiftKey ? items.length - 1 : 1)) % items.length]?.focus();
-  };
-  return (
-    <motion.div
-      ref={ref}
-      role="alertdialog"
-      aria-modal="true"
-      onKeyDown={onKey}
-      aria-labelledby="delete-chat-label"
-      aria-describedby="delete-chat-title"
-      variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
-      initial="hidden"
-      animate="shown"
-      exit="exit"
-      className="aw-delete-bubble glass"
-    >
-      <p id="delete-chat-label" className="m-0 text-text-2">Delete this chat forever? It is gone for good and cannot be undone.</p>
-      <p id="delete-chat-title" className="aw-delete-bubble__title">{p.title}</p>
-      <div className="aw-delete-bubble__actions">
-        <button type="button" data-cancel className="nk-btn nk-btn-ghost" onClick={p.onCancel}>Cancel</button>
-        <button type="button" className="nk-btn nk-btn-danger" onClick={p.onConfirm}>Delete forever</button>
-      </div>
-    </motion.div>
-  );
-}
-
-function HandoffConfirm(p: { folder: string; onMove: () => void; onCancel: () => void; busy?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const reduce = useReducedMotion();
-  const cancel = useRef(p.onCancel);
-  cancel.current = p.onCancel;
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, []);
-  return (
-    <motion.div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="handoff-label"
-      variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
-      initial="hidden" animate="shown" exit="exit" className="aw-delete-bubble glass">
-      <p id="handoff-label" className="m-0 text-[13px] text-text-2">{p.folder} has no GitHub remote. Move the chat without staging the files?</p>
-      <div className="aw-delete-bubble__actions">
-        <button type="button" data-cancel className="nk-btn nk-btn-ghost" disabled={p.busy} onClick={p.onCancel}>Cancel</button>
-        <button type="button" className="nk-btn nk-btn-danger" disabled={p.busy} onClick={p.onMove}>{p.busy ? 'Moving' : 'Move anyway'}</button>
-      </div>
-    </motion.div>
-  );
-}
-
-function Menu(p: {
-  live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
-  onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
-  chatKey: string; onTags: () => void;
-  handoffTargets?: string[]; handoffErr?: string | null; handoffBusy?: boolean; onHandoff?: (to: string) => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => p.onClose(), [p.onClose]);
-  useOutside(ref, () => p.onClose(false));
-  useEffect(() => {
-    const onEsc = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      close();
-    };
-    document.addEventListener('keydown', onEsc);
-    return () => document.removeEventListener('keydown', onEsc);
-  }, [close]);
-  const live = p.live;
-  const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
-  return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-56 rounded-[8px] p-1">
-      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
-      <MarkMenuItems chatKey={p.chatKey} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
-      <div className="my-1 h-px bg-border" role="separator" />
-      {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
-        <button key={f.id} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => move(f.id)}>
-          <Folder size={14} aria-hidden /> <span className="truncate">Move to {f.name}</span>
-        </button>
-      ))}
-      {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
-      {!p.folders.length && <span className="block px-2 py-1 text-[12px] text-text-3">Make a folder to sort chats</span>}
-      {!!p.handoffTargets?.length && (
-        <>
-          <div className="my-1 h-px bg-border" role="separator" />
-          {p.handoffTargets.map((h) => (
-            <button key={h} type="button" role="menuitem" disabled={p.handoffBusy} className={itemCls} onClick={() => p.onHandoff?.(h)}>
-              Continue on {hostLabel(h)}
-            </button>
-          ))}
-        </>
-      )}
-      {p.handoffErr && <p role="alert" className="px-2 py-1 text-[12px]" style={{ color: 'var(--stale)' }}>{p.handoffErr}</p>}
-      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? 'Unarchive' : 'Archive'}</button>
-      <div className="my-1 h-px bg-border" role="separator" />
-      <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}>Delete</button>
-    </div>
-  );
-}
-
-function ProjectMenu(p: { project: Project; onClose: () => void; onRename: () => void; onRemove?: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useOutside(ref, p.onClose);
-  return (
-    <div ref={ref} role="menu" aria-label="Project actions" onKeyDown={menuKeys(ref, p.onClose)} className="glass absolute right-1 top-8 z-20 w-36 rounded-[8px] p-1">
-      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRename(); }}>Rename</button>
-      {p.onRemove && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRemove?.(); }}>Remove</button>}
-    </div>
-  );
-}
-
-function arrowNav(root: React.RefObject<HTMLElement | null>) {
-  return (e: KeyboardEvent) => {
-    if (e.key === 'Escape' || e.defaultPrevented) return;
-    const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End'];
-    const navs = Array.from(root.current?.querySelectorAll<HTMLElement>('[data-nav]') ?? []);
-    const i = navs.indexOf(e.target as HTMLElement);
-    if (i < 0 || !keys.includes(e.key)) return;
-    e.preventDefault();
-    const next = e.key === 'Home' ? 0 : e.key === 'End' ? navs.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1);
-    navs[next]?.focus();
-  };
-}
-
-function Count({ n, tone }: { n: number; tone?: string }) {
-  if (!n) return null;
-  return <span className="ml-auto text-[12px] tabular-nums" style={{ color: tone ?? 'var(--text-3)' }}>{n}</span>;
-}
 
 export function Sidebar(p: {
   state: State;
