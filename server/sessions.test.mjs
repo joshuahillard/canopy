@@ -671,7 +671,7 @@ test("a chat on another machine spawns claude through ssh", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-remote-"));
   const calls = [];
   const spawnFn = (file, args, opts) => {
-    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), pid: 1, exitCode: null, signalCode: null, kill() { this.exitCode = 0; setImmediate(() => this.emit("close", 0, null)); } });
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), pid: 2147483001, exitCode: null, signalCode: null, kill() { this.exitCode = 0; setImmediate(() => this.emit("close", 0, null)); } });
     calls.push({ file, args, opts });
     return child;
   };
