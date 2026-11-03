@@ -215,5 +215,29 @@ class EntrypointTest(unittest.TestCase):
         self.assertNotIn("entrypoint", self.events({})[0])
 
 
+class PlatformTest(unittest.TestCase):
+    def test_paths(self):
+        no = lambda p: False
+        self.assertEqual(tailer.data_dir("win32", {"LOCALAPPDATA": "C:\\L"}, "C:\\h", lambda p: True), "C:\\L\\AgentWatch")
+        self.assertEqual(tailer.data_dir("win32", {"LOCALAPPDATA": "C:\\L"}, "C:\\h", no), "C:\\L\\Canopy")
+        self.assertEqual(tailer.data_dir("darwin", {}, "/Users/j", no), "/Users/j/Library/Application Support/Canopy")
+        self.assertEqual(tailer.data_dir("darwin", {}, "/Users/j", lambda p: True), "/Users/j/Library/Application Support/AgentWatch")
+        self.assertEqual(tailer.data_dir("linux", {}, "/h", no), "/h/.local/share/Canopy")
+        self.assertEqual(tailer.data_dir("linux", {"XDG_DATA_HOME": "/x"}, "/h", no), "/x/Canopy")
+        self.assertEqual(tailer.data_dir("linux", {"CANOPY_DATA_ROOT": "/r"}, "/h", no), "/r")
+
+    def test_header_and_state_paths(self):
+        ctx = dict(platform="darwin", env={}, home="/Users/j", exists=lambda p: False)
+        self.assertEqual(tailer.default_hook_header(**ctx), "/Users/j/Library/Application Support/Canopy/hook-header")
+        self.assertEqual(tailer.default_state(**ctx), "/Users/j/Library/Application Support/Canopy/tailer-state.json")
+        w = dict(platform="win32", env={"LOCALAPPDATA": "C:\\L"}, home="C:\\h", exists=lambda p: True)
+        self.assertEqual(tailer.default_hook_header(**w), "C:\\L\\AgentWatch\\hook-header")
+
+    def test_machine_name(self):
+        self.assertEqual(tailer.machine_name("win32", {"COMPUTERNAME": "Main-PC"}, "x"), "MAIN-PC")
+        self.assertEqual(tailer.machine_name("darwin", {"COMPUTERNAME": "ignored"}, "Joshs-MBP.local"), "JOSHS-MBP")
+        self.assertEqual(tailer.machine_name("linux", {}, "box"), "BOX")
+
+
 if __name__ == "__main__":
     unittest.main()

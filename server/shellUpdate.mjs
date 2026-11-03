@@ -12,14 +12,15 @@ function ghToken() {
 
 export function createShellUpdate({ fetchImpl = fetch, getToken = async () => process.env.GH_TOKEN || process.env.GITHUB_TOKEN || ghToken() } = {}) {
   let cached;
-  const token = async () => (cached ||= await getToken());
+  // No token (no gh, not signed in, or CANOPY_UPDATE_PUBLIC=1) means anonymous requests against a public repo.
+  const token = async () => (cached ??= process.env.CANOPY_UPDATE_PUBLIC === "1" ? "" : (await getToken()) || "");
   const gh = async (url, accept) => {
     const t = await token();
-    return fetchImpl(url, { headers: { Authorization: `Bearer ${t}`, Accept: accept, "User-Agent": "canopy" } });
+    return fetchImpl(url, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), Accept: accept, "User-Agent": "canopy" } });
   };
   const latest = async () => {
     const r = await gh(`https://api.github.com/repos/${REPO()}/releases/latest`, "application/vnd.github+json");
-    if (r.status === 404) return null;
+    if (r.status === 404 || (!r.ok && !(await token()))) return null;
     if (!r.ok) throw new Error(`github ${r.status}`);
     return r.json();
   };
@@ -32,7 +33,7 @@ export function createShellUpdate({ fetchImpl = fetch, getToken = async () => pr
     try {
       for (const tag of [`v${version}`, version]) {
         const r = await gh(`https://api.github.com/repos/${REPO()}/releases/tags/${encodeURIComponent(tag)}`, "application/vnd.github+json");
-        if (r.status === 404) continue;
+        if (r.status === 404 || (!r.ok && !(await token()))) continue;
         if (!r.ok) throw new Error(`github ${r.status}`);
         const rel = await r.json();
         return json(res, 200, { version, date: rel.published_at ? String(rel.published_at).slice(0, 10) : null, name: rel.name ?? tag, markdown: rel.body ?? "" });
@@ -44,7 +45,6 @@ export function createShellUpdate({ fetchImpl = fetch, getToken = async () => pr
   }
 
   async function handle(req, res, pathname) {
-    if (!(await token())) return end(res, 503, "no GitHub token available for updates");
     const m = /^\/api\/shell-update\/notes\/([^/]+)$/.exec(pathname);
     if (m) return notes(res, decodeURIComponent(m[1]));
     try {

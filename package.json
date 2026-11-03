@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node server/server.mjs",
-    "test": "node --test \"shared/*.test.mjs\" \"server/*.test.mjs\"",
+    "test": "node --test \"shared/*.test.mjs\" \"server/*.test.mjs\" \"server/connectors/*.test.mjs\"",
     "test:py": "python -I -m unittest discover -s tools -p \"*test*.py\"",
     "tauri": "tauri"
   },

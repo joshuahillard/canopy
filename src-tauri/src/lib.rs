@@ -168,6 +168,17 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
             return Ok(());
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        let plist = std::env::var("HOME").map(|h| PathBuf::from(h).join("Library/LaunchAgents/com.canopy.server.plist"));
+        if plist.map(|p| p.exists()).unwrap_or(false) {
+            let uid = String::from_utf8_lossy(&Command::new("id").arg("-u").output().map(|o| o.stdout).unwrap_or_default()).trim().to_string();
+            let _ = Command::new("launchctl").args(["kickstart", &format!("gui/{uid}/com.canopy.server")]).output();
+            if wait_healthy(url, 15) {
+                return Ok(());
+            }
+        }
+    }
     let child = spawn_server(app, url)?;
     *app.state::<ServerChild>().0.lock().unwrap() = Some(child);
     if wait_healthy(url, 20) {
@@ -358,7 +369,7 @@ mod tests {
     #[test]
     fn ipv4_sorted_before_ipv6() {
         let v6: SocketAddr = "[fe80::1]:8790".parse().unwrap();
-        let v4: SocketAddr = "10.0.0.248:8790".parse().unwrap();
+        let v4: SocketAddr = "192.168.1.20:8790".parse().unwrap();
         let v6b: SocketAddr = "[fe80::2]:8790".parse().unwrap();
         assert_eq!(ipv4_first(vec![v6, v6b, v4]), vec![v4, v6, v6b]);
     }

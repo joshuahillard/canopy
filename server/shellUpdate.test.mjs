@@ -36,8 +36,27 @@ test("asset streams known names and 404s unknown", async () => {
   assert.equal((await run(su, "/api/shell-update/asset/nope.exe")).code, 404);
 });
 
-test("no token gives 503", async () => {
-  assert.equal((await run(createShellUpdate({ fetchImpl: stub([]), getToken: async () => "" }), "/api/shell-update/latest.json")).code, 503);
+test("no token falls back to anonymous public requests", async () => {
+  const calls = [];
+  const res = await run(createShellUpdate({ fetchImpl: stub(calls), getToken: async () => "" }), "/api/shell-update/latest.json");
+  assert.equal(res.code, 200);
+  assert.ok(calls.length && calls.every(([, h]) => !("Authorization" in h)));
+});
+
+test("a stranger with no token and a private repo gets no update, not an error", async () => {
+  const denied = async () => new Response("", { status: 401 });
+  const su = createShellUpdate({ fetchImpl: denied, getToken: async () => "" });
+  assert.equal((await run(su, "/api/shell-update/latest.json")).code, 204);
+  assert.equal((await run(su, "/api/shell-update/asset/x.exe")).code, 404);
+});
+
+test("CANOPY_UPDATE_PUBLIC=1 skips the token even when one exists", async () => {
+  process.env.CANOPY_UPDATE_PUBLIC = "1";
+  try {
+    const calls = [];
+    await run(createShellUpdate({ fetchImpl: stub(calls), getToken: async () => "tok" }), "/api/shell-update/latest.json");
+    assert.ok(calls.every(([, h]) => !("Authorization" in h)));
+  } finally { delete process.env.CANOPY_UPDATE_PUBLIC; }
 });
 
 test("release notes: tag lookup, fallback tag, 404, 400, token stays out of the body", async () => {

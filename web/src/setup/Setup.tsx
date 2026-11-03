@@ -4,6 +4,8 @@ import { Button, IconButton, PageHeader, Panel } from '../ui';
 import { CanopyMark } from '../CanopyMark';
 import { setMachines } from '../machines';
 import { loadVault, saveVault } from '../vault/store.ts';
+import { useConnectors, signInConnector, statusText } from '../connectors/api';
+import { INSTALL_URL } from '../connectors/ConnectorIcon';
 import { getDetect, getHealth, getSetup, putSetup, type Detect, type EngineId, type Health, type Machine, type SetupConfig } from './api';
 
 const ENGINE_LABEL: Record<EngineId, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', grok: 'Grok' };
@@ -109,6 +111,8 @@ function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; fir
   const [vaultPath, setVaultPath] = useState(linked?.path ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const { list: connectors, reload: reloadConnectors } = useConnectors();
+  const models = connectors?.filter((c) => c.group === 'Models');
   const vaults = linked && !det.vaults.some((v) => samePath(v.path, linked.path)) ? [linked, ...det.vaults] : det.vaults;
 
   // On a fresh install the engine probe may still be running; poll until it reports.
@@ -160,15 +164,31 @@ function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; fir
           <span className="su-num" aria-hidden="true">2</span>
           <h2>What Canopy found</h2>
           <div className="su-body">
-            <ul className="su-found" aria-label="Installed agents" aria-busy={det.probing || undefined}>
-              {det.engines.map((e) => (
-                <li key={e.id}>
-                  <span className={`su-dot ${e.installed ? 'is-on' : ''}`} aria-hidden="true" />
-                  <span className="text-text">{ENGINE_LABEL[e.id] ?? e.id}</span>
-                  <span className="su-ver">{e.installed ? (e.version?.replace(/\s*[([].*$/, '') || 'Installed') : det.probing ? 'Checking...' : 'Not installed'}</span>
-                </li>
-              ))}
-            </ul>
+            {models ? (
+              <ul className="su-found" aria-label="Agent CLIs">
+                {models.map((c) => (
+                  <li key={c.id} data-testid={`setup-${c.id}`}>
+                    <span className={`su-dot ${c.status.installed ? 'is-on' : ''}`} aria-hidden="true" />
+                    <span className="text-text">{c.name}</span>
+                    <span className="su-ver">{statusText(c.status)}</span>
+                    {!c.status.installed && INSTALL_URL[c.id] && <a className="text-[12px] underline" href={INSTALL_URL[c.id]} target="_blank" rel="noreferrer">How to install {c.name}</a>}
+                    {c.status.installed && !c.status.signedIn && (
+                      <Button disabled={!!c.status.pending} onClick={() => { void signInConnector(c.id).then(() => reloadConnectors(), (e) => setErr(message(e))); }}>{c.status.pending ? 'Signing in' : 'Sign in'}</Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <ul className="su-found" aria-label="Installed agents" aria-busy={det.probing || undefined}>
+                {det.engines.map((e) => (
+                  <li key={e.id}>
+                    <span className={`su-dot ${e.installed ? 'is-on' : ''}`} aria-hidden="true" />
+                    <span className="text-text">{ENGINE_LABEL[e.id] ?? e.id}</span>
+                    <span className="su-ver">{e.installed ? (e.version?.replace(/\s*[([].*$/, '') || 'Installed') : det.probing ? 'Checking...' : 'Not installed'}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </li>
 

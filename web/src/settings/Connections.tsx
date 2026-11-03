@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Globe, Plus, Trash2 } from 'lucide-react';
 import { getHealth, getSetup, putSetup } from '../setup/api';
+import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
+import { repairHooks } from '../connectors/api';
 import type { Health, Machine } from '../setup/api';
 import { useEngines } from '../ModelPicker';
 
@@ -23,6 +25,7 @@ export function ConnectionsSection() {
   const [name, setName] = useState('');
   const [host, setHost] = useState('');
   const [busy, setBusy] = useState(false);
+  const [hooks, setHooks] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -47,6 +50,7 @@ export function ConnectionsSection() {
 
   return (
     <>
+      <ConnectorsPanel />
       <p className="text-[12px] text-text-2" title="Canopy shows activity from every machine listed here.">Machines that send activity to Canopy.</p>
       <section className="flex flex-col gap-2">
         <div className="flex items-end justify-between gap-4">
@@ -93,6 +97,20 @@ export function ConnectionsSection() {
             );
           })}
           {!machines && !error && <div className="pv-row text-[12px] text-text-2">Loading</div>}
+          <div className="pv-row" data-testid="hooks-row">
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-text">Hooks</div>
+              <p className="pv-sub" style={{ marginTop: 0 }} role="status">{hooks || 'Canopy reads agent activity through hooks on this PC.'}</p>
+            </div>
+            <div className="pv-controls">
+              <button type="button" className="pv-ghost" disabled={busy} title="Check the hooks and fix any that are missing" onClick={async () => {
+                setBusy(true);
+                try { const r = await repairHooks(); setHooks(r.ok ? (r.changed ? 'Hooks repaired.' : 'Hooks are already in place.') : 'Hook repair failed.'); }
+                catch (e) { setHooks(e instanceof Error ? e.message : 'Hook repair failed.'); }
+                finally { setBusy(false); }
+              }}>Repair hooks</button>
+            </div>
+          </div>
         </div>
       </section>
     </>

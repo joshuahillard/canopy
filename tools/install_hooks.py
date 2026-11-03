@@ -1,7 +1,10 @@
 """Register or remove the Agent Watch async command hooks in a Claude settings.json."""
 import argparse
+import re
 import json
+import os
 import shutil
+import socket
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -14,14 +17,53 @@ def target(url, event):
     return f"{url}/hooks/{event}"
 
 
-def child(url, event):
-    cmd = ('curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
-           f'-H "X-Agent-Host: $COMPUTERNAME" -H @"$LOCALAPPDATA/AgentWatch/hook-header" --data-binary @- {target(url, event)}')
+def data_dir(platform=None, env=None, home=None, exists=None):
+    """Same rules as server/platform.mjs dataRoot. Returns (path, is_windows_default_under_LOCALAPPDATA)."""
+    platform = platform or sys.platform
+    env = os.environ if env is None else env
+    home = home or str(Path.home())
+    exists = exists or os.path.exists
+    win = platform == "win32"
+    if env.get("CANOPY_DATA_ROOT"):
+        return env["CANOPY_DATA_ROOT"], False
+    if win:
+        base = env.get("LOCALAPPDATA") or home.rstrip("\\/") + "\\AppData\\Local"
+        sep = "\\"
+    elif platform == "darwin":
+        base, sep = home.rstrip("/") + "/Library/Application Support", "/"
+    else:
+        base, sep = env.get("XDG_DATA_HOME") or home.rstrip("/") + "/.local/share", "/"
+    legacy = base + sep + "AgentWatch"
+    return (legacy if exists(legacy) else base + sep + "Canopy"), win and not env.get("CANOPY_DATA_ROOT")
+
+
+def machine_name(platform=None, env=None, hostname=None):
+    platform = platform or sys.platform
+    env = os.environ if env is None else env
+    name = env.get("COMPUTERNAME") if platform == "win32" else None
+    name = name or hostname or socket.gethostname()
+    return re.sub(r"\.local$", "", name, flags=re.I).upper()
+
+
+def child(url, event, platform=None, env=None, home=None, hostname=None, exists=None):
+    platform = platform or sys.platform
+    env = os.environ if env is None else env
+    root, under_localappdata = data_dir(platform, env, home, exists)
+    if platform == "win32":
+        host = "$COMPUTERNAME"
+        header = f"$LOCALAPPDATA/{Path(root.replace(chr(92), '/')).name}/hook-header" if under_localappdata             else root.replace("\\", "/") + "/hook-header"
+        curl = "curl.exe"
+    else:
+        host = machine_name(platform, env, hostname)
+        header = root + "/hook-header"
+        curl = "curl"
+    cmd = (f'{curl} -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
+           f'-H "X-Agent-Host: {host}" -H @"{header}" --data-binary @- {target(url, event)}')
     return {"type": "command", "command": cmd, "async": True, "timeout": 5}
 
 
-def entry(url, event):
-    return {"hooks": [child(url, event)]}
+def entry(url, event, **ctx):
+    return {"hooks": [child(url, event, **ctx)]}
 
 
 def is_ours(c, tgt):
@@ -53,7 +95,7 @@ def rebuild(items, tgt, want):
     return out, found
 
 
-def apply(data, url, remove):
+def apply(data, url, remove, **ctx):
     changes = []
     hooks = data.get("hooks")
     if not isinstance(hooks, dict):
@@ -62,7 +104,7 @@ def apply(data, url, remove):
         hooks = data["hooks"] = {}
     for event in EVENTS:
         items = hooks.get(event, [])
-        want = None if remove else child(url, event)
+        want = None if remove else child(url, event, **ctx)
         new, found = rebuild(items, target(url, event), want)
         if remove:
             if found:
@@ -82,21 +124,43 @@ def apply(data, url, remove):
     return changes
 
 
-def main(argv=None):
+def check(data, url, **ctx):
+    missing, stale = [], []
+    hooks = data.get("hooks") if isinstance(data.get("hooks"), dict) else {}
+    for event in EVENTS:
+        tgt, want = target(url, event), child(url, event, **ctx)
+        ours = [k for item in hooks.get(event, []) if isinstance(item, dict) and isinstance(item.get("hooks"), list)
+                for k in item["hooks"] if is_ours(k, tgt)]
+        if not ours:
+            missing.append(event)
+        elif ours[0] != want:
+            stale.append(event)
+    return missing, stale
+
+
+def main(argv=None, **ctx):
     home = Path.home()
     p = argparse.ArgumentParser()
     p.add_argument("--settings", default=str(home / ".claude" / "settings.json"))
     p.add_argument("--url", default="http://localhost:8790")
     p.add_argument("--remove", action="store_true")
+    p.add_argument("--check", action="store_true", help="print JSON status, write nothing, exit 1 if not ok")
+    p.add_argument("--repair", action="store_true", help="install or update Canopy hook entries, print JSON")
     p.add_argument("--backup-dir", default=str(home / "Backups-local"))
     a = p.parse_args(argv)
 
     path = Path(a.settings)
     text = path.read_text(encoding="utf-8-sig") if path.exists() else ""
     data = json.loads(text) if text.strip() else {}
-    changes = apply(data, a.url.rstrip("/"), a.remove)
+    url = a.url.rstrip("/")
+    if a.check:
+        missing, stale = check(data, url, **ctx)
+        ok = not missing and not stale
+        print(json.dumps({"ok": ok, "missing": missing, "stale": stale}))
+        return 0 if ok else 1
+    changes = apply(data, url, a.remove, **ctx)
     if not changes:
-        print("no changes")
+        print(json.dumps({"ok": True, "changed": []}) if a.repair else "no changes")
         return 0
 
     backup = None
@@ -113,6 +177,9 @@ def main(argv=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    if a.repair:
+        print(json.dumps({"ok": True, "changed": changes}))
+        return 0
     print("\n".join(changes))
     print(f"backup: {backup}" if backup else "backup: none (settings file did not exist)")
     return 0

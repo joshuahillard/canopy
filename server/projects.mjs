@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { writeAtomic } from "./vault.mjs";
+import { platform } from "./platform.mjs";
 
 const MAX_LOGO = 2 * 1024 * 1024;
 const MAX_JSON = 100_000;
@@ -58,13 +59,13 @@ export function sniffImage(b) {
 const absolute = (p) => /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("/");
 
 /** Local folders must exist; remote ones are only checked as plain absolute paths, since they can end up in an ssh command line. */
-export function cleanFolder(value, local) {
+export function cleanFolder(value, local, plat = platform) {
   if (value === null) return null;
   if (typeof value !== "string" || !value.trim()) throw fail(400, "folder must be a path or null.");
   const folder = value.trim();
   if (!absolute(folder)) throw fail(400, "folder must be an absolute path.");
   if (local) {
-    if (process.platform === "win32" && !/^[A-Za-z]:[\\/]/.test(folder)) throw fail(400, "folder must start with a drive letter on this PC.");
+    if (plat.win && !/^[A-Za-z]:[\\/]/.test(folder)) throw fail(400, "folder must start with a drive letter on this PC.");
     let ok = false;
     try { ok = fs.statSync(folder).isDirectory(); } catch {}
     if (!ok) throw fail(400, "folder must be an existing directory on this PC.");
@@ -100,10 +101,11 @@ const launchDefault = (kind, folder) => {
  */
 export function importMonocode({
   machines,
-  remoteFile = path.join(process.env.APPDATA ?? "", "com.monocode.desktop", "remote-machines.json"),
-  storageDir = path.join(process.env.LOCALAPPDATA ?? "", "com.monocode.desktop", "EBWebView", "Default", "Local Storage", "leveldb"),
+  remoteFile = platform.win ? path.join(process.env.APPDATA ?? "", "com.monocode.desktop", "remote-machines.json") : null,
+  storageDir = platform.win ? path.join(platform.appDataBase, "com.monocode.desktop", "EBWebView", "Default", "Local Storage", "leveldb") : null,
 }) {
   const folders = {};
+  if (!remoteFile && !storageDir) return { folders, source: "defaults" };
   let found = false;
   const local = machines.find((m) => m.local);
   const byEnv = {};

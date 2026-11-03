@@ -1,0 +1,50 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { makePlatform } from "./platform.mjs";
+
+const none = () => false;
+
+test("windows uses LOCALAPPDATA/Canopy, upper-case COMPUTERNAME, powershell and taskkill", () => {
+  const p = makePlatform({ platform: "win32", env: { LOCALAPPDATA: "C:\\Users\\sam\\AppData\\Local", COMPUTERNAME: "DESK-1" }, home: "C:\\Users\\sam", hostname: "Desk-1", exists: none });
+  assert.equal(p.os, "windows");
+  assert.equal(p.dataRoot, "C:\\Users\\sam\\AppData\\Local\\Canopy");
+  assert.equal(p.machineName, "DESK-1");
+  assert.equal(p.curl, "curl.exe");
+  assert.equal(p.shell().file, "powershell.exe");
+  assert.deepEqual(p.killTreeCommand(42), ["taskkill", ["/PID", "42", "/T", "/F"]]);
+  assert.equal(p.whichCommand("claude")[0], "where.exe");
+  assert.match(p.cursorCommand().at(-1), /cursor-agent\\agent\.ps1$/);
+});
+
+test("windows keeps the legacy AgentWatch folder when it exists", () => {
+  const p = makePlatform({ platform: "win32", env: { LOCALAPPDATA: "C:\\L" }, home: "C:\\h", hostname: "x", exists: (d) => d === "C:\\L\\AgentWatch" });
+  assert.equal(p.dataRoot, "C:\\L\\AgentWatch");
+  assert.equal(p.dataPath("events"), "C:\\L\\AgentWatch\\events");
+});
+
+test("mac uses Application Support, hostname without .local, zsh, curl and process-group kill", () => {
+  const p = makePlatform({ platform: "darwin", env: {}, home: "/Users/sam", hostname: "Sams-MacBook.local", exists: none });
+  assert.equal(p.os, "mac");
+  assert.equal(p.dataRoot, "/Users/sam/Library/Application Support/Canopy");
+  assert.equal(p.machineName, "SAMS-MACBOOK");
+  assert.equal(p.curl, "curl");
+  assert.equal(p.shell().file, "/bin/zsh");
+  assert.deepEqual(p.killTreeCommand(42), ["kill", ["-TERM", "-42"]]);
+  assert.deepEqual(p.cursorCommand(), ["cursor-agent"]);
+});
+
+test("linux follows XDG_DATA_HOME and SHELL; LOCALAPPDATA is ignored off Windows", () => {
+  const p = makePlatform({ platform: "linux", env: { XDG_DATA_HOME: "/x/data", SHELL: "/usr/bin/fish", LOCALAPPDATA: "/nope" }, home: "/home/sam", hostname: "box", exists: none });
+  assert.equal(p.dataRoot, "/x/data/Canopy");
+  assert.equal(p.shell().file, "/usr/bin/fish");
+  assert.equal(makePlatform({ platform: "linux", env: {}, home: "/home/sam", hostname: "box", exists: none }).dataRoot, "/home/sam/.local/share/Canopy");
+});
+
+test("CANOPY_DATA_ROOT overrides every OS", () => {
+  for (const platform of ["win32", "darwin", "linux"]) assert.equal(makePlatform({ platform, env: { CANOPY_DATA_ROOT: "/tmp/c" }, home: "/h", hostname: "h", exists: none }).dataRoot, "/tmp/c");
+});
+
+test("python is python on Windows and python3 elsewhere", () => {
+  assert.equal(makePlatform({ platform: "win32", env: {}, home: "C:/u", hostname: "b", exists: () => false }).python, "python");
+  assert.equal(makePlatform({ platform: "darwin", env: {}, home: "/Users/u", hostname: "b", exists: () => false }).python, "python3");
+});

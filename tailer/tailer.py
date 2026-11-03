@@ -2,6 +2,8 @@
 import argparse
 import json
 import os
+import re
+import socket
 import sys
 import time
 import urllib.request
@@ -9,9 +11,35 @@ import urllib.request
 MAX_TEXT = 2000
 
 
-def default_state():
-    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
-    return os.path.join(base, "AgentWatch", "tailer-state.json")
+def data_dir(platform=None, env=None, home=None, exists=None):
+    """Same rules as server/platform.mjs dataRoot."""
+    platform = platform or sys.platform
+    env = os.environ if env is None else env
+    home = home or os.path.expanduser("~")
+    exists = exists or os.path.exists
+    if env.get("CANOPY_DATA_ROOT"):
+        return env["CANOPY_DATA_ROOT"]
+    if platform == "win32":
+        base, sep = env.get("LOCALAPPDATA") or home.rstrip("\\/") + "\\AppData\\Local", "\\"
+    elif platform == "darwin":
+        base, sep = home.rstrip("/") + "/Library/Application Support", "/"
+    else:
+        base, sep = env.get("XDG_DATA_HOME") or home.rstrip("/") + "/.local/share", "/"
+    legacy = base + sep + "AgentWatch"
+    return legacy if exists(legacy) else base + sep + "Canopy"
+
+
+def machine_name(platform=None, env=None, hostname=None):
+    platform = platform or sys.platform
+    env = os.environ if env is None else env
+    name = env.get("COMPUTERNAME") if platform == "win32" else None
+    name = name or hostname or socket.gethostname()
+    return re.sub(r"\.local$", "", name, flags=re.I).upper()
+
+
+def default_state(**ctx):
+    sep = "\\" if (ctx.get("platform") or sys.platform) == "win32" else "/"
+    return data_dir(**ctx) + sep + "tailer-state.json"
 
 
 def log(msg):
@@ -109,8 +137,9 @@ def build_events(line, path, root):
     return [ev]
 
 
-def default_hook_header():
-    return os.path.join(os.environ.get("LOCALAPPDATA", ""), "AgentWatch", "hook-header")
+def default_hook_header(**ctx):
+    sep = "\\" if (ctx.get("platform") or sys.platform) == "win32" else "/"
+    return data_dir(**ctx) + sep + "hook-header"
 
 
 def read_hook_header(path):
@@ -128,7 +157,7 @@ def post(url, ev, verbose, hook_header=None):
         data=json.dumps(ev).encode("utf-8"),
         headers={
             "Content-Type": "application/json",
-            "X-Agent-Host": os.environ.get("COMPUTERNAME", ""),
+            "X-Agent-Host": machine_name(),
         },
         method="POST",
     )

@@ -17,6 +17,8 @@ import { dashboardActivity, isWorking } from './numbers';
 import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
+import { useConnectors } from './connectors/api';
+import { ConnectorIcon } from './connectors/ConnectorIcon';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openHealth, useHealthRoute } from './healthRoute';
 import { hostColor, hostLabel, hostNames, localHost, useMachines } from './machines';
@@ -484,6 +486,7 @@ export function Sidebar(p: {
   const rowFade = reduce ? { duration: 0 } : leafFade;
   const rowVariants = { hidden: { opacity: 0 }, shown: { opacity: 1, transition: rowFade }, exit: { opacity: 0, transition: rowFade } };
   const navCompact = !!p.navRail;
+  const toolConnectors = (useConnectors().list ?? []).filter((c) => c.group !== 'Models' && c.status.signedIn);
   const boardOpen = useBoardRoute().open; // board lane
   const healthOpen = useHealthRoute() && !boardOpen;
   // One menu item lights at a time: an open page (Settings, Board, Health) wins over the list filter, which wins over Home.
@@ -766,6 +769,12 @@ export function Sidebar(p: {
             <Archive size={16} />
             {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
+          {toolConnectors.map((c) => (
+            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>
+              <ConnectorIcon id={c.id} icon={c.icon} size={16} />
+              {!navCompact && c.name}
+            </button>
+          ))}
           <MarksNav filter={navFilter} setFilter={setFilter} compact={navCompact} navCls={navCls} starredCount={rows.filter((r) => marks[r.key]?.starred).length} />
         </div>
 

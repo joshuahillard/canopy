@@ -200,3 +200,11 @@ test("cross-site POST gets 403 and creates nothing", async () => {
   assert.equal((await (await r.call("/api/projects")).json()).projects.length, 2);
   r.close();
 });
+
+test("POSIX absolute paths are accepted on Linux and Mac, drive letters only required on Windows", async () => {
+  const { makePlatform } = await import("./platform.mjs");
+  const linux = makePlatform({ platform: "linux", env: {}, home: "/home/u", hostname: "b", exists: () => false });
+  const win = makePlatform({ platform: "win32", env: {}, home: "C:/u", hostname: "b", exists: () => false });
+  assert.equal(cleanFolder(os.tmpdir(), true, linux), os.tmpdir());
+  assert.throws(() => cleanFolder("/tmp", true, win), /drive letter/);
+});
