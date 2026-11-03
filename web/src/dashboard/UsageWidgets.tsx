@@ -3,16 +3,17 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 // recharts loads in its own chunk, after the block graph and tiles have painted.
 const CostByDayChart = lazy(() => import('./CostChart').then((m) => ({ default: m.CostByDayChart })));
 import { BlockGraph } from './BlockGraph';
-import { AgentOutcomes, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline } from './UsageCharts';
-import { fmtCost, fmtModelCost, fmtTokens } from '../components/homeParts';
-import { agentRows, dailySeries, dayKey, dayValues, folderRows, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
+import { AgentOutcomes, costText, FolderList, LiveStrip, ModelTable, modelLabel, Sparkline, TokenBasis } from './UsageCharts';
+import { fmtCost, fmtTokens } from '../components/homeParts';
+import { agentRows, dailySeries, dayKey, dayValues, folderRows, homeRelative, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { RepoGraph, ReposResponse, UsageDay, UsageResponse } from './usageTypes';
-import { useRangeSlot } from './rangeSlot';
+import { useRangeLabel, useRangeSlot } from './rangeSlot';
 import { BarsSkeleton, BlockGraphSkeleton, HeatmapSkeleton, RowsSkeleton, TileSkeleton } from './Skeletons';
 import type { ChatResolver } from './MoreWidgets';
 import { ExportCsv } from './ToolWidgets';
 import { ChartBoundary } from './ChartBoundary';
 import { Info } from './Info';
+import { isSubscription } from './facts';
 
 const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const prettyDay = (day: string) => {
@@ -20,7 +21,7 @@ const prettyDay = (day: string) => {
   return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
 };
 
-const COST_INFO = 'Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on plans and count as $0 here.';
+const COST_INFO = 'Claude 5.5 models at list prices; older Claude models use the Sonnet 5.5 price as an estimate. Codex and Cursor models run on subscription plans and show as subscription, not $0.';
 const SCANNING_INFO = 'Still reading usage history. These numbers will grow.';
 
 export function Panel({ id, title, meta, children, scanning, info }: { id: string; title: string; meta?: ReactNode; children: ReactNode; scanning?: boolean; info?: string }) {
@@ -45,7 +46,7 @@ export function Pending({ usage, empty = 'No usage in this range', kind = 'rows'
   return <p className="hm-empty dg-pending">{none ? 'No agent history on this computer yet' : empty}</p>;
 }
 
-function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
     <span className="dg-seg" role="radiogroup" aria-label={label}>
       {options.map(([v, text]) => (
@@ -67,18 +68,18 @@ function DayDetail({ day, model, onClose, resolve, onOpen }: { day: UsageDay; mo
     <div className="dg-day" role="region" aria-label={`Usage on ${prettyDay(day.day)}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <div className="dg-day-head">
         <b ref={headRef} tabIndex={-1}>{prettyDay(day.day)}</b>
-        <span>{fmtTokens(tokens)} tokens, {fmtCost(cost)}, {fmtMinutes(day.activeMinutes)} of agent time</span>
+        <span>{fmtTokens(tokens)} tokens (excl. cache reads), {models.length && models.every(([m]) => isSubscription(m)) ? 'subscription' : fmtCost(cost)}, {fmtMinutes(day.activeMinutes)} of agent time</span>
         <button type="button" className="dg-link" onClick={onClose}>Close</button>
       </div>
       <div className="dg-day-cols">
-        <div><h3>{model ? `${modelLabel(model)} only` : 'Models'}</h3>{models.map(([m, x]) => <div key={m} className="dg-day-row"><span>{modelLabel(m)}</span><b>{fmtTokens(x.tokens)}</b><b>{fmtModelCost(m, x.cost)}</b></div>)}</div>
+        <div><h3>{model ? `${modelLabel(model)} only` : 'Models'}</h3>{models.map(([m, x]) => <div key={m} className="dg-day-row"><span>{modelLabel(m)}</span><b>{fmtTokens(x.tokens)}</b><b>{costText(m, x.cost)}</b></div>)}</div>
         <div><h3>{model ? 'Folders, all models' : 'Folders'}</h3>{folders.map(([f, x]) => <div key={f} className="dg-day-row" title={f}><span>{tail(f)}</span><b>{fmtTokens(x.tokens)}</b></div>)}</div>
         <div><h3>{model ? 'Chats, all models' : 'Chats'}</h3>{chats.length ? chats.map(([id, x]) => {
           const chat = resolve(id);
           const label = chat?.title ?? `${x.engine === 'codex' ? 'Codex' : 'Claude'} chat in ${tail(x.folder)}`;
           return chat
-            ? <button key={id} type="button" className="dg-day-row dg-day-open" onClick={() => onOpen(chat.key)} title={`Open ${label}`}><span>{label}</span><b>{fmtCost(x.cost)}</b></button>
-            : <div key={id} className="dg-day-row" title={label}><span>{label}</span><b>{fmtCost(x.cost)}</b></div>;
+            ? <button key={id} type="button" className="dg-day-row dg-day-open" onClick={() => onOpen(chat.key)} title={`Open ${label}`}><span>{label}</span><b>{x.engine === 'codex' ? 'subscription' : fmtCost(x.cost)}</b></button>
+            : <div key={id} className="dg-day-row" title={label}><span>{label}</span><b>{x.engine === 'codex' ? 'subscription' : fmtCost(x.cost)}</b></div>;
         }) : <p className="hm-empty">No chat detail for this day</p>}</div>
       </div>
     </div>
@@ -141,11 +142,11 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
       </span>
     }>
       {days.length === 0 ? (usage && !usage.scanning && usage.sources.every(x => x.files === 0) ? <NoSources /> : <Pending usage={usage} kind="graph" />) : (
-        <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, past year. Press Enter or click a day for detail.`} detail={detail}
+        <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens, excl. cache reads,'} per day, past year. Press Enter or click a day for detail.`} detail={detail}
           onSelect={(day) => setPicked(day === picked ? null : day)}
           summary={
             <span className="dg-summary">
-              <span><b>{fmt(sum)}</b> {metric === 'cost' ? 'estimated' : 'tokens'} in the past year</span>
+              <span><b>{fmt(sum)}</b> {metric === 'cost' ? 'estimated' : 'tokens (excl. cache reads)'} in the past year</span>
               <span><b>{active}</b> active day{active === 1 ? '' : 's'}</span>
               {busiest && <span>Busiest <b>{prettyDay(busiest[0])}</b>, {fmt(busiest[1])}</span>}
               <span title="Consecutive days with any agent usage">Streak <b>{run.current}</b> day{run.current === 1 ? '' : 's'}, longest <b>{run.longest}</b></span>
@@ -307,6 +308,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
   usage: UsageResponse | null; now: number; range: UsageRange; budget: number | null; onBudget: (v: number | null) => void;
 }) {
   const [metric, setMetric] = useState<'cost' | 'tokens'>('cost');
+  const rangeLabel = useRangeLabel(range);
   const [fit, setFit] = useState<'all' | 'typical'>('typical');
   const [draft, setDraft] = useState<string | null>(null);
   const series = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric), [usage, range, now, metric]);
@@ -321,7 +323,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
     setDraft(null);
   };
   return (
-    <Panel id="dg-cost" info={metric === 'cost' ? COST_INFO : undefined} scanning={Boolean(usage?.scanning) && any} title={`${metric === 'cost' ? 'Estimated cost' : 'Tokens'} per day, ${RANGE_LABEL[range].toLowerCase()}`} meta={
+    <Panel id="dg-cost" info={metric === 'cost' ? COST_INFO : undefined} scanning={Boolean(usage?.scanning) && any} title={`${metric === 'cost' ? 'Estimated cost' : 'Tokens (excl. cache reads)'} per day, ${rangeLabel}`} meta={
       <span className="dg-controls">
         {draft == null ? (
           <button type="button" className="dg-link" onClick={() => setDraft(budget ? String(budget) : '')}>
@@ -348,19 +350,21 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
 
 export function ModelsWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
   const rows = useMemo(() => modelRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
+  const rangeLabel = useRangeLabel(range);
   return (
-    <Panel id="dg-models" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`By model, ${RANGE_LABEL[range].toLowerCase()}`} meta={<>{rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : null}<ExportCsv usage={usage} /></>}>
-      {rows.length ? <ModelTable rows={rows} /> : <Pending usage={usage} rows={8} />}
+    <Panel id="dg-models" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`By model, ${rangeLabel}`} meta={<>{rows.length ? `${rows.length} model${rows.length === 1 ? '' : 's'}` : null}<ExportCsv usage={usage} /></>}>
+      {rows.length ? <><ModelTable rows={rows} /><TokenBasis /></> : <Pending usage={usage} rows={8} />}
     </Panel>
   );
 }
 
 export function AgentsWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
   const rows = useMemo(() => agentRows(inRange(usage?.days ?? [], range, now)), [usage, range, now]);
+  const rangeLabel = useRangeLabel(range);
   const ok = rows.reduce((s, r) => s + r.ok, 0), failed = rows.reduce((s, r) => s + r.failed, 0);
   const rate = ok + failed ? Math.round((ok / (ok + failed)) * 100) : null;
   return (
-    <Panel id="dg-agents" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`Agent results, ${RANGE_LABEL[range].toLowerCase()}`} meta={rate != null ? `${rate}% returned without error, ${ok + failed} dispatches` : undefined}>
+    <Panel id="dg-agents" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`Agent results, ${rangeLabel}`} meta={rate != null ? `${rate}% returned without error, ${ok + failed} dispatches` : undefined}>
       {rows.length ? <AgentOutcomes rows={rows} /> : <Pending usage={usage} empty="No agent dispatches in this range" />}
     </Panel>
   );
@@ -368,9 +372,15 @@ export function AgentsWidget({ usage, now, range }: { usage: UsageResponse | nul
 
 export function FoldersWidget({ usage, now, range, tall = false }: { usage: UsageResponse | null; now: number; range: UsageRange; tall?: boolean }) {
   const rows = useMemo(() => folderRows(inRange(usage?.days ?? [], range, now), tall ? 16 : 8), [usage, range, now, tall]);
+  const rangeLabel = useRangeLabel(range);
+  const plan = useMemo(() => {
+    const claude = new Set<string>();
+    for (const d of inRange(usage?.days ?? [], range, now)) for (const x of Object.values(d.bySession ?? {})) if (x.engine !== 'codex') claude.add(homeRelative(x.folder).toLowerCase());
+    return new Set(rows.filter(r => r.cost === 0 && !claude.has(r.path.toLowerCase())).map(r => r.path));
+  }, [usage, range, now, rows]);
   return (
-    <Panel id="dg-folders" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`Busiest folders, ${RANGE_LABEL[range].toLowerCase()}`}>
-      {rows.length ? <FolderList rows={rows} /> : <Pending usage={usage} rows={tall ? 16 : 8} />}
+    <Panel id="dg-folders" scanning={Boolean(usage?.scanning) && rows.length > 0} title={`Busiest folders, ${rangeLabel}`}>
+      {rows.length ? <><FolderList rows={rows.map(r => ({ ...r, subscription: plan.has(r.path) }))} /><TokenBasis /></> : <Pending usage={usage} rows={tall ? 16 : 8} />}
     </Panel>
   );
 }
@@ -382,9 +392,10 @@ export function AgentTimeWidget({ usage, now, range }: { usage: UsageResponse | 
   const series = useMemo(() => dailySeries(days, range, now, 'tokens').map(d => values[d.day] ?? 0), [days, range, now, values]);
   const perDay = days.length ? t.activeMinutes / days.length : 0;
   const slot = useRangeSlot();
+  const rangeLabel = useRangeLabel(range);
   return (
-    <div className="hm-tile" role="group" aria-label={`Agent working time, ${RANGE_LABEL[range]}: ${fmtMinutes(t.activeMinutes)}`}>
-      <div className="dg-tile-head"><p className="hm-label">Agent working time, {RANGE_LABEL[range].toLowerCase()}<Info text="Minutes in which an agent wrote a message, summed across chats. A rough measure of the time agents worked for you." label="About agent working time" /></p>{slot}</div>
+    <div className="hm-tile" role="group" aria-label={`Agent working time, ${rangeLabel}: ${fmtMinutes(t.activeMinutes)}`}>
+      <div className="dg-tile-head"><p className="hm-label">Agent working time, {rangeLabel}<Info text="Agent time: minutes in which an agent wrote a message, summed across chats, so parallel chats add up and it can pass the hours in a day. A rough measure of the time agents worked for you." label="About agent working time" /></p>{slot}</div>
       <div className="hm-num">{usage ? fmtMinutes(t.activeMinutes) : '-'}</div>
       <p className="hm-context">{(usage && !usage.scanning ? periodChange(usage.days, range, now, 'activeMinutes') : null) ?? RANGE_LABEL[range]}</p>
       {days.length > 1 && usage && !usage.scanning && <p className="hm-context">About {fmtMinutes(perDay)} per active day in the {RANGE_LABEL[range].toLowerCase()}</p>}

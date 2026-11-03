@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentRows, dailySeries, dayValues, folderRows, inRange, modelRows, streaks, totals } from './usageMath.ts';
+import { agentRows, costGroups, dailySeries, dayValues, errorRateWords, folderRows, hourTotals, inRange, modelRows, streaks, timelineBars, totals } from './usageMath.ts';
 
 const now = new Date(2026, 10, 2, 1, 0).getTime();
 const day = (d, byModel, extra = {}) => ({ day: d, byModel, byFolder: {}, agents: {}, activeMinutes: 0, ...extra });
@@ -109,4 +109,49 @@ test('homeRelative keeps roots and names empty paths', async () => {
   assert.equal(homeRelative(''), 'unknown');
   assert.equal(homeRelative('/'), '/');
   assert.equal(homeRelative('//?/C:/Users/ana/repo'), '~/repo');
+});
+
+test('error rate in words', () => {
+  assert.equal(errorRateWords(100, 4), '4% errors');
+  assert.equal(errorRateWords(200, 1), '0.5% errors');
+  assert.equal(errorRateWords(10, 0), 'no errors');
+  assert.equal(errorRateWords(2, 5), '100% errors');
+});
+
+test('timeline bars clip to the window and sort newest first', () => {
+  const H = 3600_000, n = 10 * H;
+  const bars = timelineBars([
+    { key: 'old', since: n - 9 * H, last: n - 8 * H },
+    { key: 'long', since: n - 5 * H, last: n - 1 * H },
+    { key: 'edge', since: n - 5 * H, last: n - 3 * H },
+    { key: 'dot', since: n - H, last: n - H },
+    { key: 'gone', since: 0, last: 1 },
+  ], n, 4 * H);
+  assert.deepEqual(bars.map(b => b.key), ['long', 'dot', 'edge']);
+  const long = bars.find(b => b.key === 'long');
+  assert.equal(long.left, 0);
+  assert.ok(Math.abs(long.width - 0.75) < 1e-9);
+  assert.ok(bars.find(b => b.key === 'dot').width >= 0.006);
+});
+
+test('cost groups merge folders and flag subscription-only groups', () => {
+  const plan = (m, e) => e === 'codex' || m.startsWith('gpt');
+  const rows = [
+    { folder: 'C:/Users/Josh/a', project: 'Canopy', engine: 'claude', model: 'claude-opus-5-5', cost: 2 },
+    { folder: 'c:/users/josh/a/', project: 'Canopy', engine: 'claude', model: 'claude-opus-5-5', cost: 1 },
+    { folder: 'C:/Users/Josh/b', project: 'Vault', engine: 'codex', model: 'gpt-6-astra', cost: 0 },
+  ];
+  const byFolder = costGroups(rows, 'folder', plan);
+  assert.equal(byFolder.length, 2);
+  assert.equal(byFolder[0].cost, 3);
+  assert.equal(byFolder[0].subscription, false);
+  const byProject = costGroups(rows, 'project', plan);
+  assert.deepEqual(byProject.map(g => [g.label, g.subscription]), [['Canopy', false], ['Vault', true]]);
+});
+
+test('hour totals pick one day', () => {
+  const r = (day, hour, msgs, input) => ({ day, hour, msgs, input, output: 1, cacheWrite: 0, cacheRead: 0 });
+  const rows = [r('2026-11-02', 3, 2, 10), r('2026-11-02', 3, 1, 5), r('2026-11-01', 3, 9, 9)];
+  assert.equal(hourTotals(rows, '2026-11-02', 'msgs')[3], 3);
+  assert.equal(hourTotals(rows, '2026-11-02', 'tokens')[3], 17);
 });

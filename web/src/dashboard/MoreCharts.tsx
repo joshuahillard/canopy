@@ -163,6 +163,7 @@ export function HourHeatmap({ cells, format, label = 'Activity by weekday and ho
 
 // ---- Top chats -------------------------------------------------------------
 
+export type TokenKinds = { input: number; output: number; cacheWrite: number; cacheRead: number };
 export type ChatRow = {
   id: string;
   title: string;
@@ -173,34 +174,41 @@ export type ChatRow = {
   /** Last local day with activity, 'YYYY-MM-DD'. */
   lastDay: string;
   openable?: boolean;
+  /** Tokens by kind, when the data carries the split. */
+  kinds?: TokenKinds;
 };
 
 const folderTail = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
 
 export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: string) => void }) {
   if (!rows.length) return <div className="dg-empty">No chats yet</div>;
+  const max = Math.max(...rows.map((r) => r.cost), 0);
   return (
-    <ol className="dm-chats" aria-label="Top chats by cost">
+    <ol className="dm-chats" aria-label="Most expensive chats, cost bars">
       {rows.map((r, i) => {
+        const sub = r.engine === 'codex' && r.cost === 0;
+        const cost = sub ? 'subscription' : fmtCost(r.cost);
+        const tokens = r.kinds
+          ? `${fmtTokens(r.kinds.input)} input, ${fmtTokens(r.kinds.output)} output, ${fmtTokens(r.kinds.cacheWrite)} cache write, ${fmtTokens(r.kinds.cacheRead)} cache read`
+          : `${fmtTokens(r.tokens)} tokens, excl. cache reads`;
+        const aria = `${i + 1}. ${r.title}, ${r.engine}, ${cost}, ${tokens}`;
         const body = (
           <>
-            <span className="dm-chat-rank">{i + 1}</span>
-            <span className="dm-chat-main">
-              <span className="dm-chat-title" title={r.title}>{r.title}</span>
-              <span className="dm-chat-sub">
-                <span className="dm-chat-engine">{r.engine}</span>
-                <span className="dm-chat-folder" title={r.folder}>{folderTail(r.folder)}</span>
-              </span>
+            <span className="dm-chat-bar">
+              <i style={{ width: `${max > 0 ? Math.max(2, (r.cost / max) * 100) : 0}%` }} />
+              <span className="dm-chat-title">{r.title}</span>
             </span>
-            <span className="dm-chat-n">{fmtCost(r.cost)}</span>
-            <span className="dm-chat-n dm-chat-tokens">{fmtTokens(r.tokens)}</span>
+            <span className="dm-chat-n">{cost}</span>
+            <span className="dm-chat-sub">
+              <span className="dm-chat-engine">{r.engine}</span>
+              <span className="dm-chat-folder">{folderTail(r.folder)}</span>
+            </span>
           </>
         );
-        const aria = `${i + 1}. ${r.title}, ${r.engine}, ${fmtCost(r.cost)}, ${fmtTokens(r.tokens)} tokens`;
         return (
           <li key={r.id} className="dm-chat">
             {onOpen && r.openable
-              ? <button type="button" className="dm-chat-row dm-chat-btn" onClick={() => onOpen(r.id)} title={`Open ${aria}`}>{body}</button>
+              ? <button type="button" className="dm-chat-row dm-chat-btn" onClick={() => onOpen(r.id)} title={`Open: ${aria}`}>{body}</button>
               : <div className="dm-chat-row" title={aria}>{body}</div>}
           </li>
         );

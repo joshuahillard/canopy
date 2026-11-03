@@ -1,4 +1,5 @@
 import { fmtCost, fmtTokens } from '../components/homeParts';
+import { errorRateWords } from './usageMath';
 
 // ---- Tool table ------------------------------------------------------------
 
@@ -17,25 +18,29 @@ export function ToolTable({ rows }: { rows: ToolRow[] }) {
   const max = Math.max(...rows.map((r) => r.calls), 1);
   const total = rows.reduce((a, r) => a + r.calls, 0) || 1;
   return (
-    <ol className="dt-tools" aria-label="Tool calls by tool">
-      {rows.map((r) => {
-        const label = toolDisplayName(r.name);
-        const sep = label.indexOf(': ');
-        // An error can land on the day after its call, so cap the share at 100%.
-        const rate = r.calls > 0 ? Math.min(100, (r.errors / r.calls) * 100) : 0;
-        const aria = `${label}: ${r.calls.toLocaleString()} calls, ${fmtPct((r.calls / total) * 100)} of all calls${r.errors > 0 ? `, ${r.errors.toLocaleString()} errors (${fmtPct(rate)})` : ', no errors'}`;
-        return (
-          <li key={r.name} className="dt-tool" aria-label={aria}>
-            <span className="dt-tool-name" title={r.name} aria-hidden>
-              {sep > 0 ? <><span>{label.slice(0, sep + 1)}</span> {label.slice(sep + 2)}</> : label}
-            </span>
-            <span className="dt-tool-bar" aria-hidden><i style={{ width: `${(r.calls / max) * 100}%` }} /></span>
-            <span className="dt-tool-n" aria-hidden>{r.calls.toLocaleString()}</span>
-            <span className={`dt-tool-err${r.errors > 0 ? ' is-err' : ''}`} aria-hidden>{r.errors > 0 ? fmtPct(rate) : ''}</span>
-          </li>
-        );
-      })}
-    </ol>
+    <div className="dt-tools-wrap">
+      <div className="dt-tool dt-tool-head" aria-hidden>
+        <span>Tool</span><span /><span className="dt-tool-n">Calls</span><span className="dt-tool-err">Error rate</span>
+      </div>
+      <ol className="dt-tools" aria-label="Tool calls by tool, with error rate">
+        {rows.map((r) => {
+          const label = toolDisplayName(r.name);
+          const sep = label.indexOf(': ');
+          const words = errorRateWords(r.calls, r.errors);
+          const aria = `${label}: ${r.calls.toLocaleString()} calls, ${fmtPct((r.calls / total) * 100)} of all calls, ${words}`;
+          return (
+            <li key={r.name} className="dt-tool" aria-label={aria} title={`${aria}${r.errors > 0 ? ` (${r.errors.toLocaleString()} failed)` : ''}`} tabIndex={0}>
+              <span className="dt-tool-name" aria-hidden>
+                {sep > 0 ? <><span>{label.slice(0, sep + 1)}</span> {label.slice(sep + 2)}</> : label}
+              </span>
+              <span className="dt-tool-bar" aria-hidden><i style={{ width: `${(r.calls / max) * 100}%` }} /></span>
+              <span className="dt-tool-n" aria-hidden>{r.calls.toLocaleString()}</span>
+              <span className={`dt-tool-err${r.errors > 0 ? ' is-err' : ''}`} aria-hidden>{words}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 

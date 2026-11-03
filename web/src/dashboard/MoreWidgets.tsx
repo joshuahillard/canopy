@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
-import { HourHeatmap, MonthForecast, TopChats } from './MoreCharts';
+import { HourHeatmap, MonthForecast, TopChats, type TokenKinds } from './MoreCharts';
 import { Panel, Pending } from './UsageWidgets';
 import { fmtCost } from '../components/homeParts';
-import { hourCells, inRange, monthToDate, RANGE_LABEL, sessionRows, type UsageRange } from './usageMath';
+import { hourCells, inRange, monthToDate, sessionRows, type UsageRange } from './usageMath';
+import { useRangeLabel } from './rangeSlot';
+import type { Facts } from './facts';
 import type { UsageResponse } from './usageTypes';
 
 export type ChatRef = { key: string; title: string };
@@ -15,6 +17,7 @@ const lastTwo = (p: string) => p.split(/[\\/]+/).filter(Boolean).slice(-2).join(
 
 export function HoursWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
   const days = useMemo(() => inRange(usage?.days ?? [], range, now), [usage, range, now]);
+  const rangeLabel = useRangeLabel(range);
   const cells = useMemo(() => hourCells(days), [days]);
   const any = cells.some(r => r.some(v => v > 0));
   const peak = useMemo(() => {
@@ -25,27 +28,41 @@ export function HoursWidget({ usage, now, range }: { usage: UsageResponse | null
   const hourName = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
   const dayName = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][peak.d];
   return (
-    <Panel id="dm-hours" title={`When agents work, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning && any)}>
+    <Panel id="dm-hours" title={`When agents work, ${rangeLabel}`} scanning={Boolean(usage?.scanning && any)}>
       {any ? <HourHeatmap cells={cells} format={fmtMinutes} summary={<span className="dg-summary"><span>Busiest hour: <b>{dayName}, {hourName(peak.h)}</b></span></span>} />
         : <Pending usage={usage} kind="heat" empty="No agent activity in this range" />}
     </Panel>
   );
 }
 
-export function TopChatsWidget({ usage, now, range, resolve, onOpen, tall = false }: {
+export function TopChatsWidget({ usage, now, range, resolve, onOpen, tall = false, facts = null }: {
   usage: UsageResponse | null; now: number; range: UsageRange; resolve: ChatResolver; onOpen: (key: string) => void; tall?: boolean;
+  /** Optional: when it carries the token split, the hover shows tokens by kind. */
+  facts?: Facts | null;
 }) {
+  const rangeLabel = useRangeLabel(range);
+  const kinds = useMemo(() => {
+    if (!facts || facts.derived) return null;
+    const out = new Map<string, TokenKinds>();
+    for (const r of facts.rows) {
+      const k = out.get(r.session) ?? { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
+      k.input += r.input; k.output += r.output; k.cacheWrite += r.cacheWrite; k.cacheRead += r.cacheRead;
+      out.set(r.session, k);
+    }
+    return out;
+  }, [facts]);
   const rows = useMemo(() => sessionRows(inRange(usage?.days ?? [], range, now), tall ? 16 : 8).map(r => {
     const chat = resolve(r.id);
     return {
       ...r,
       title: chat?.title ?? `${r.engine === 'codex' ? 'Codex' : 'Claude'} chat in ${lastTwo(r.folder) || 'unknown folder'}`,
       openable: Boolean(chat),
+      kinds: kinds?.get(r.id),
     };
-  }), [usage, range, now, resolve, tall]);
+  }), [usage, range, now, resolve, tall, kinds]);
   const keys = useMemo(() => new Map(rows.map(r => [r.id, resolve(r.id)?.key])), [rows, resolve]);
   return (
-    <Panel id="dm-chats" title={`Most expensive chats, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning && rows.length)}>
+    <Panel id="dm-chats" title={`Most expensive chats, ${rangeLabel}`} scanning={Boolean(usage?.scanning && rows.length)}>
       {rows.length ? <TopChats rows={rows} onOpen={(id) => { const k = keys.get(id); if (k) onOpen(k); }} />
         : <Pending usage={usage} kind="chats" rows={tall ? 16 : 8} empty="No chats in this range" />}
     </Panel>

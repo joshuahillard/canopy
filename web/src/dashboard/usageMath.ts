@@ -1,10 +1,11 @@
 import type { UsageDay } from './usageTypes';
 
-export type UsageRange = 'today' | 'days7' | 'days30' | 'days90' | 'year';
+/** 'all' is used by widgets pointed at a data set: the set has already cut the days. */
+export type UsageRange = 'today' | 'days7' | 'days30' | 'days90' | 'year' | 'all';
 export const RANGE_LABEL: Record<UsageRange, string> = {
-  today: 'Today', days7: '7 days', days30: '30 days', days90: '90 days', year: '1 year',
+  today: 'Today', days7: '7 days', days30: '30 days', days90: '90 days', year: '1 year', all: 'All time',
 };
-const RANGE_DAYS: Record<UsageRange, number> = { today: 1, days7: 7, days30: 30, days90: 90, year: 365 };
+const RANGE_DAYS: Record<UsageRange, number> = { today: 1, days7: 7, days30: 30, days90: 90, year: 365, all: 36500 };
 
 export const dayKey = (ms: number) => {
   const d = new Date(ms);
@@ -225,4 +226,51 @@ export function periodChange(days: UsageDay[], range: UsageRange, now: number, m
   const pct = Math.round(((current - previous) / previous) * 100);
   const how = pct === 0 ? 'same as' : pct >= 200 ? `${Math.round(current / previous)} times` : `${pct > 0 ? 'up' : 'down'} ${Math.abs(pct)}% on`;
   return `Last ${n} full days ${how} the ${n} before`;
+}
+
+/** "4% errors", "0.5% errors" or "no errors". Capped at 100% because an error can land on the day after its call. */
+export function errorRateWords(calls: number, errors: number): string {
+  if (!(errors > 0) || !(calls > 0)) return 'no errors';
+  const pct = Math.min(100, (errors / calls) * 100);
+  return `${pct < 10 ? Number(pct.toFixed(1)) : Math.round(pct)}% errors`;
+}
+
+export type TimelineChat = { key: string; since: number; last: number };
+/** Bars for a time-axis timeline over the last `spanMs`: left and width as 0..1 of the axis. Chats outside the window are dropped; every bar is at least `minWidth` wide. */
+export function timelineBars<T extends TimelineChat>(chats: T[], now: number, spanMs: number, minWidth = 0.006): (T & { left: number; width: number })[] {
+  const start = now - spanMs;
+  const out: (T & { left: number; width: number })[] = [];
+  for (const c of chats) {
+    const end = Math.min(Math.max(c.last, c.since), now);
+    if (end < start || c.since > now) continue;
+    const a = (Math.max(c.since, start) - start) / spanMs, b = (end - start) / spanMs;
+    const width = Math.max(minWidth, b - a);
+    out.push({ ...c, left: Math.min(a, 1 - width), width });
+  }
+  return out.sort((x, y) => y.last - x.last);
+}
+
+type CostRow = { folder: string; project: string; engine: string; model: string; cost: number };
+/** Cost grouped by content project or by folder (folders merge home-relative, case-insensitive). `subscription` is true when every row in the group is on a plan, so cost 0 means "subscription". */
+export function costGroups(rows: CostRow[], by: 'project' | 'folder', plan: (model: string, engine: string) => boolean): { key: string; label: string; cost: number; subscription: boolean }[] {
+  const map = new Map<string, { key: string; label: string; cost: number; paid: boolean; any: boolean }>();
+  for (const r of rows) {
+    const label = by === 'project' ? r.project || 'Unknown' : homeRelative(r.folder);
+    const key = label.toLowerCase();
+    const g = map.get(key) ?? { key, label, cost: 0, paid: false, any: false };
+    g.cost += r.cost; g.any = true;
+    if (!plan(r.model, r.engine)) g.paid = true;
+    map.set(key, g);
+  }
+  return [...map.values()].map(g => ({ key: g.key, label: g.label, cost: g.cost, subscription: g.any && !g.paid })).sort((a, b) => b.cost - a.cost);
+}
+
+/** Value per local hour 0..23 on one day. */
+export function hourTotals(rows: { day: string; hour: number; msgs: number; input: number; output: number; cacheWrite: number; cacheRead: number }[], day: string, metric: 'msgs' | 'tokens'): number[] {
+  const out = new Array<number>(24).fill(0);
+  for (const r of rows) {
+    if (r.day !== day || r.hour < 0 || r.hour > 23) continue;
+    out[r.hour] += metric === 'msgs' ? r.msgs : r.input + r.output + r.cacheWrite + r.cacheRead;
+  }
+  return out;
 }

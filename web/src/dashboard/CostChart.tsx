@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { fmtCost, fmtTokens } from '../components/homeParts';
 import { modelColor, modelLabel } from './UsageCharts';
+import { isSubscription } from './facts';
 
 // ---- Cost by day -----------------------------------------------------------
 
@@ -33,15 +34,15 @@ function CostTip({ active, payload, label, metric, budget }: {
   if (!active || !payload?.length) return null;
   const f = fmtMetric(metric);
   const axis = (v: number) => (metric === 'cost' ? `$${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(v >= 1 ? 1 : 2)}` : f(v));
-  const rows = payload.filter((p) => p.dataKey !== OVER && Number(p.value) > 0).reverse();
+  const rows = payload.filter((p) => p.dataKey !== OVER && (Number(p.value) > 0 || (metric === 'cost' && isSubscription(String(p.dataKey))))).reverse();
   const total = rows.reduce((a, p) => a + Number(p.value), 0);
   const over = metric === 'cost' && budget != null && total > budget;
   return (
     <div className="dg-chart-tip">
-      <div className="dg-chart-tip-h">{longDay(String(label))}</div>
+      <div className="dg-chart-tip-h">{longDay(String(label))}{metric === 'tokens' && <span className="dg-tip-date"> tokens, excl. cache reads</span>}</div>
       {rows.map((p) => (
         <div className="dg-chart-tip-row" key={String(p.dataKey)}>
-          <i style={{ background: p.color }} /><span>{String(p.dataKey) === OTHER ? OTHER : modelLabel(String(p.dataKey))}</span><b>{f(Number(p.value))}</b>
+          <i style={{ background: p.color }} /><span>{String(p.dataKey) === OTHER ? OTHER : modelLabel(String(p.dataKey))}</span><b>{metric === 'cost' && Number(p.value) === 0 ? 'subscription' : f(Number(p.value))}</b>
         </div>
       ))}
       <div className={`dg-chart-tip-row dg-chart-tip-total${over ? ' dg-chart-tip-over' : ''}`}>
@@ -91,15 +92,15 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
   if (!days.length) return <Empty height={height} />;
   const f = fmtMetric(metric);
   const axis = (v: number) => (metric === 'cost' ? `$${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(v >= 1 ? 1 : 2)}` : f(v));
-  const label = `${metric === 'cost' ? 'Cost' : 'Tokens'} per day, ${days.length} days, total ${f(days.reduce((a, d) => a + d.value, 0))}`;
+  const label = `${metric === 'cost' ? 'Cost' : 'Tokens, excl. cache reads,'} per day, ${days.length} days, total ${f(days.reduce((a, d) => a + d.value, 0))}`;
   return (
     <div>
     <div role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={height}>
-        <BarChart data={data} accessibilityLayer={false} margin={{ top: 12, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
+        <BarChart data={data} accessibilityLayer={false} margin={{ top: 12, right: 4, bottom: 0, left: 4 }} barCategoryGap="28%">
           <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
           <XAxis dataKey="day" tickFormatter={shortDay} tick={TICK} axisLine={false} tickLine={false} minTickGap={28} />
-          <YAxis tickFormatter={axis} tick={TICK} axisLine={false} tickLine={false} width={Math.max(32, axis(yMax).length * 7 + 6)} ticks={[0, yMax / 4, yMax / 2, (yMax * 3) / 4, yMax]} domain={[0, yMax]} allowDataOverflow />
+          <YAxis tickFormatter={axis} tick={TICK} axisLine={false} tickLine={false} width={Math.max(32, axis(yMax).length * 8 + 14)} ticks={[0, yMax / 4, yMax / 2, (yMax * 3) / 4, yMax]} domain={[0, yMax]} allowDataOverflow />
           <Tooltip content={<CostTip metric={metric} budget={showBudget ? budget! : null} />} cursor={{ fill: 'color-mix(in srgb, var(--text-3) 10%, transparent)' }} />
           {keys.map((k, i) => (
             <Bar key={k} dataKey={k} stackId="m" fill={modelColor(k)} isAnimationActive={false}

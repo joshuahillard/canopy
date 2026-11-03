@@ -9,7 +9,7 @@ import { WIDGET_LABELS } from './types';
 // Keyed by string so this compiles while 'tools' and 'cache' land in types.ts.
 const GROUPS: { title: string; ids: string[] }[] = [
   { title: 'Live', ids: ['agentsWorking', 'waitingOnYou', 'liveStrip', 'activity', 'recent', 'today', 'stats'] },
-  { title: 'Usage and cost', ids: ['costToday', 'tokensToday', 'usageGraph', 'costByDay', 'models', 'month', 'cache'] },
+  { title: 'Usage and cost', ids: ['costToday', 'tokensToday', 'usageGraph', 'costByDay', 'costByProject', 'models', 'month', 'cache'] },
   { title: 'Agents', ids: ['agentOutcomes', 'agentTime', 'hours', 'topChats', 'tools', 'folders'] },
   { title: 'Code', ids: ['repoGraphs'] },
 ];
@@ -26,6 +26,7 @@ const DESCRIPTIONS: Record<string, string> = {
   tokensToday: 'Tokens used for the chosen range',
   usageGraph: 'One square per day for the past year, shaded by tokens or cost',
   costByDay: 'Bars for cost and tokens, one per day',
+  costByProject: 'Estimated spend split by the project the work was on',
   models: 'Spend and tokens split by model',
   month: 'Month to date with a projection to month end',
   cache: 'Dollars saved by prompt caching and how much was read from cache',
@@ -50,6 +51,7 @@ const ICONS: Record<string, LucideIcon> = {
   tokensToday: Hash,
   usageGraph: CalendarDays,
   costByDay: TrendingUp,
+  costByProject: DollarSign,
   models: Cpu,
   month: Calendar,
   cache: Database,

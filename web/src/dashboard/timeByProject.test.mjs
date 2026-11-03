@@ -9,7 +9,7 @@ const bundle = await build({
   define: { 'location.search': '""', 'process.env.NODE_ENV': '"production"' },
   loader: { '.css': 'empty' },
 });
-const { productivity, windowOf, activeIntervals, projectOf, topicOf, pctChange, fmtDuration, GAP_CAP_MS } =
+const { factsProductivity, productivity, windowOf, activeIntervals, projectOf, topicOf, pctChange, fmtDuration, GAP_CAP_MS } =
   await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 // Wednesday 2026-11-04, 14:00 local time.
@@ -142,4 +142,59 @@ test('chats hidden by Start fresh (old: true) are not counted', () => {
   const r = productivity(base([d]), 'today', now);
   assert.equal(r.cur.chats, 1);
   assert.equal(r.byProject.reduce((n, s) => n + s.chats, 0), 1);
+});
+
+// Facts: content projects, wall-clock active time and per-day series.
+const frow = (ago, session, project, folder, over = {}) => ({
+  day: key(ago), hour: 10, session, engine: 'claude', host: 'MAIN', model: 'opus', folder, project,
+  input: 100, output: 50, cacheWrite: 0, cacheRead: 0, cost: 1, msgs: 2, ...over,
+});
+const fsess = (project, folder, agentMinutes) => ({ title: null, project, folder, engine: 'claude', host: 'MAIN', started: '', last: '', agentMinutes, old: false });
+const facts = () => ({
+  generatedAt: 0, historySince: null,
+  rows: [
+    frow(1, 'a', 'Canopy', 'C:/Users/j/Library Nook'),
+    frow(1, 'b', 'Canopy', 'C:/Users/j/agent-watch'),
+    frow(2, 'c', 'Vault', 'C:/Users/j/Library Nook', { model: 'gpt-6', cost: 0 }),
+    frow(9, 'd', 'Vault', 'C:/Users/j/Library Nook'),
+  ],
+  sessions: { a: fsess('Canopy', 'C:/Users/j/Library Nook', 60), b: fsess('Canopy', 'C:/Users/j/agent-watch', 30), c: fsess('Vault', 'C:/Users/j/Library Nook', 20), d: fsess('Vault', 'C:/Users/j/Library Nook', 40) },
+  activeMinutes: { [key(1)]: 70, [key(2)]: 20, [key(9)]: 40 },
+  tools: [], agents: [{ day: key(1), session: 'a', agent: 'foreman', ok: 2, failed: 1 }],
+});
+
+test('facts: projects use the content project, active time is wall clock, agent time is the sum', () => {
+  const p = factsProductivity(facts(), 'days7', now, new Set(['a']));
+  assert.equal(p.cur.activeMin, 90);
+  assert.equal(p.cur.agentMin, 110);
+  assert.equal(p.cur.chats, 3);
+  assert.equal(p.cur.finished, 2);
+  assert.equal(p.cur.agents, 3);
+  assert.deepEqual(p.byProject.map((s) => [s.name, s.ms / 60_000, s.chats]), [['Canopy', 90, 2], ['Vault', 20, 1]]);
+  assert.equal(p.byProject[0].tokens, 300);
+  assert.equal(p.byProject[1].subscription, true);
+  assert.equal(p.byProject[0].subscription, false);
+  assert.deepEqual(p.byFolder.map((s) => s.name), ['Library Nook', 'agent-watch']);
+  assert.equal(p.prev.activeMin, 40);
+  assert.equal(p.prev.agentMin, 40);
+});
+
+test('facts: series run per day, 7 to 30 days, ending at the range end', () => {
+  const week = factsProductivity(facts(), 'days7', now);
+  assert.equal(week.series.active.length, 7);
+  assert.equal(week.series.active.at(-1).day, key(0));
+  assert.equal(week.series.active.at(-2).value, 70);
+  assert.equal(week.series.agent.reduce((n, x) => n + x.value, 0), 110);
+  const today = factsProductivity(facts(), 'today', now);
+  assert.equal(today.series.active.length, 7);
+  assert.equal(today.cur.activeMin, 0);
+  const all = factsProductivity(facts(), 'all', now);
+  assert.equal(all.series.active.length, 30);
+  assert.equal(all.prev, null);
+});
+
+test('facts: nothing in range gives empty slices', () => {
+  const p = factsProductivity({ ...facts(), rows: [], sessions: {}, activeMinutes: {}, agents: [] }, 'days7', now);
+  assert.equal(p.byProject.length, 0);
+  assert.equal(p.cur.activeMin, 0);
 });

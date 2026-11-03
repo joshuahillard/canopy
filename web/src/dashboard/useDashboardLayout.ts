@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { WIDGET_LABELS, WIDGET_RANGES, type DashboardItem, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
-import { DEFAULT_PRESET, PRESETS, normalize, defaultLayout, loadLayout, loadSaved, saveLayout, storeSaved, type SavedLayouts } from './storage';
+import { WIDGET_LABELS, rangesOf, type DashboardItem, type ItemId, type TileTimeRange, type WidgetSize } from './types';
+import { DEFAULT_PRESET, MAX_SETS, PRESETS, normalize, normalizeSets, defaultLayout, loadLayout, loadSaved, loadSets, saveLayout, storeSaved, storeSets, type DashboardSets, type SavedLayouts } from './storage';
+import type { CustomChart, DataSet } from './facts';
 
 const RANGE_ORDER: TileTimeRange[] = ['today', 'days7', 'days30', 'days90', 'year'];
-const nearestRange = (id: WidgetId, range: TileTimeRange): TileTimeRange => {
-  const allowed = WIDGET_RANGES[id] ?? [range];
+const nearestRange = (id: ItemId, range: TileTimeRange): TileTimeRange => {
+  const allowed = rangesOf(id) ?? [range];
   if (allowed.includes(range)) return range;
   const at = RANGE_ORDER.indexOf(range);
   return [...allowed].sort((a, b) => Math.abs(RANGE_ORDER.indexOf(a) - at) - Math.abs(RANGE_ORDER.indexOf(b) - at))[0];
@@ -27,6 +28,9 @@ export function useDashboardLayout() {
   const [editing, setEditing] = useState(false);
   const [announce, setAnnounce] = useState('');
   const [layouts, setLayouts] = useState<SavedLayouts>(() => loadSaved());
+  const [sets, setSets] = useState<DashboardSets>(() => loadSets());
+  const { dataSets, charts } = sets;
+  const labelOf = useCallback((id: ItemId) => id.startsWith('chart:') ? charts.find((c) => `chart:${c.id}` === id)?.title ?? 'Chart' : WIDGET_LABELS[id as keyof typeof WIDGET_LABELS], [charts]);
 
   useEffect(() => {
     saveLayout(items);
@@ -37,6 +41,10 @@ export function useDashboardLayout() {
   useEffect(() => {
     storeSaved(layouts);
   }, [layouts]);
+
+  useEffect(() => {
+    storeSets(sets);
+  }, [sets]);
 
   const names = useMemo(() => [...Object.keys(PRESETS), ...Object.keys(layouts.saved).sort()], [layouts.saved]);
 
@@ -57,23 +65,28 @@ export function useDashboardLayout() {
   }, [items]);
 
   /** The current layout as text a teammate can paste. */
-  const exportLayout = useCallback(() => JSON.stringify({ canopyLayout: 1, name: layouts.active, items }), [items, layouts.active]);
+  const exportLayout = useCallback(() => JSON.stringify({ canopyLayout: 1, name: layouts.active, items, dataSets, charts }), [items, layouts.active, dataSets, charts]);
 
   /** Saves a pasted layout under a free name and switches to it. Returns an error message or null. */
   const importLayout = useCallback((text: string): string | null => {
-    let raw: { canopyLayout?: unknown; name?: unknown; items?: unknown };
-    if (text.length > 20000) return 'That layout is too long.';
+    let raw: { canopyLayout?: unknown; name?: unknown; items?: unknown; dataSets?: unknown; charts?: unknown };
+    if (text.length > 60000) return 'That layout is too long.';
     try { raw = JSON.parse(text); } catch { return 'That is not a Canopy layout.'; }
     if (raw?.canopyLayout !== 1 || !Array.isArray(raw.items)) return 'That is not a Canopy layout.';
-    const next = normalize(raw.items);
+    // Imported sets and charts replace local ones with the same id and add the rest.
+    const incoming = normalizeSets({ dataSets: raw.dataSets, charts: raw.charts });
+    const merge = <T extends { id: string }>(mine: T[], theirs: T[]) => [...mine.filter((m) => !theirs.some((t) => t.id === m.id)), ...theirs].slice(0, MAX_SETS);
+    const merged = { dataSets: merge(dataSets, incoming.dataSets), charts: merge(charts, incoming.charts) };
+    const next = normalize(raw.items, new Set(merged.charts.map((c) => c.id)));
     const base = (typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Imported').slice(0, 34);
     let name = PRESETS[base] || layouts.saved[base] ? `${base} (shared)` : base;
     for (let i = 2; PRESETS[name] || layouts.saved[name]; i++) name = `${base} (shared ${i})`;
+    setSets(merged);
     setLayouts((l) => ({ active: name, saved: { ...l.saved, [name]: next } }));
     setItems(next);
     setAnnounce(`Added layout ${name}`);
     return null;
-  }, [layouts.saved]);
+  }, [layouts.saved, dataSets, charts]);
 
   const remove = useCallback((name: string) => {
     if (!layouts.saved[name]) return;
@@ -96,43 +109,43 @@ export function useDashboardLayout() {
     setAnnounce('Dashboard reset to default');
   }, [layouts.active]);
 
-  const setSize = useCallback((id: WidgetId, size: WidgetSize) => {
+  const setSize = useCallback((id: ItemId, size: WidgetSize) => {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, size } : i)));
   }, []);
 
-  const setTall = useCallback((id: WidgetId, tall: boolean) => {
+  const setTall = useCallback((id: ItemId, tall: boolean) => {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, tall } : i)));
   }, []);
 
-  const hide = useCallback((id: WidgetId) => {
+  const hide = useCallback((id: ItemId) => {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, hidden: true } : i)));
   }, []);
 
-  const show = useCallback((id: WidgetId) => {
+  const show = useCallback((id: ItemId) => {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, hidden: false } : i)));
   }, []);
 
-  const setRange = useCallback((id: WidgetId, range: TileTimeRange) => {
+  const setRange = useCallback((id: ItemId, range: TileTimeRange) => {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, range } : i)));
   }, []);
 
   /** Sets every ranged widget to the range, or the nearest one it offers. */
   const setAllRanges = useCallback((range: TileTimeRange) => {
-    setItems((p) => p.map((i) => (WIDGET_RANGES[i.id] ? { ...i, range: nearestRange(i.id, range) } : i)));
+    setItems((p) => p.map((i) => (rangesOf(i.id) && !i.dataSet ? { ...i, range: nearestRange(i.id, range) } : i)));
     setAnnounce(`All widgets set to ${range}`);
   }, []);
 
   /** The header range that would produce every visible widget's current range, else null (Mixed). */
   const commonRange = useMemo(() => {
-    const ranged = items.filter((i) => !i.hidden && WIDGET_RANGES[i.id]);
+    const ranged = items.filter((i) => !i.hidden && !i.dataSet && rangesOf(i.id));
     if (!ranged.length) return null;
     return RANGE_ORDER.find((r) => ranged.every((i) => (i.range ?? 'today') === nearestRange(i.id, r))) ?? null;
   }, [items]);
 
-  const announceMove = useCallback((id: WidgetId, toIndex: number) => {
-    const label = WIDGET_LABELS[id];
+  const announceMove = useCallback((id: ItemId, toIndex: number) => {
+    const label = labelOf(id);
     setAnnounce(`Moved ${label} to position ${toIndex + 1} of ${visible.length}`);
-  }, [visible.length]);
+  }, [visible.length, labelOf]);
 
   const reorder = useCallback((from: number, to: number) => {
     setItems((p) => {
@@ -145,7 +158,7 @@ export function useDashboardLayout() {
     });
   }, [announceMove]);
 
-  const dropOn = useCallback((dragId: WidgetId, targetId: WidgetId) => {
+  const dropOn = useCallback((dragId: ItemId, targetId: ItemId) => {
     const vis = items.filter((i) => !i.hidden);
     const from = vis.findIndex((i) => i.id === dragId);
     const to = vis.findIndex((i) => i.id === targetId);
@@ -153,7 +166,7 @@ export function useDashboardLayout() {
     reorder(from, to);
   }, [items, reorder]);
 
-  const moveByKey = useCallback((id: WidgetId, delta: number) => {
+  const moveByKey = useCallback((id: ItemId, delta: number) => {
     const vis = items.filter((i) => !i.hidden);
     const from = vis.findIndex((i) => i.id === id);
     if (from < 0) return;
@@ -162,7 +175,56 @@ export function useDashboardLayout() {
     reorder(from, to);
   }, [items, reorder]);
 
+  const saveDataSet = useCallback((set: DataSet) => {
+    setSets((p) => ({ ...p, dataSets: p.dataSets.some((d) => d.id === set.id) ? p.dataSets.map((d) => (d.id === set.id ? set : d)) : [...p.dataSets, set].slice(0, MAX_SETS) }));
+    setAnnounce(`Saved data set ${set.name}`);
+  }, []);
+
+  /** Widgets and charts that used the set fall back to the dashboard range. */
+  const deleteDataSet = useCallback((id: string) => {
+    setSets((p) => ({ dataSets: p.dataSets.filter((d) => d.id !== id), charts: p.charts.map((c) => (c.dataSet === id ? { ...c, dataSet: null } : c)) }));
+    setItems((p) => p.map((i) => {
+      if (i.dataSet !== id) return i;
+      const { dataSet: _gone, ...rest } = i;
+      return rest;
+    }));
+    setAnnounce('Deleted data set');
+  }, []);
+
+  const setSource = useCallback((id: ItemId, dataSetId: string | null) => {
+    setItems((p) => p.map((i) => {
+      if (i.id !== id) return i;
+      const { dataSet: _old, ...rest } = i;
+      return dataSetId ? { ...rest, dataSet: dataSetId } : rest;
+    }));
+  }, []);
+
+  const addChart = useCallback((chart: CustomChart) => {
+    setSets((p) => ({ ...p, charts: [...p.charts.filter((c) => c.id !== chart.id), chart].slice(0, MAX_SETS) }));
+    setItems((p) => [...p.filter((i) => i.id !== `chart:${chart.id}`), { id: `chart:${chart.id}`, size: 2, hidden: false }]);
+    setAnnounce(`Added chart ${chart.title}`);
+  }, []);
+
+  const updateChart = useCallback((chart: CustomChart) => {
+    setSets((p) => ({ ...p, charts: p.charts.map((c) => (c.id === chart.id ? chart : c)) }));
+  }, []);
+
+  const removeChart = useCallback((id: string) => {
+    setSets((p) => ({ ...p, charts: p.charts.filter((c) => c.id !== id) }));
+    setItems((p) => p.filter((i) => i.id !== `chart:${id}`));
+    setAnnounce('Removed chart');
+  }, []);
+
   return {
+    dataSets,
+    charts,
+    labelOf,
+    saveDataSet,
+    deleteDataSet,
+    setSource,
+    addChart,
+    updateChart,
+    removeChart,
     items,
     visible,
     hidden,

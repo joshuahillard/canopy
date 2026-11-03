@@ -69,7 +69,7 @@ export const dashCss = `
 
 /* Folder list */
 .dg-folders { display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 16px; }
-.dg-folder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, 88px) 52px 56px; gap: 10px; align-items: center; min-width: 0; }
+.dg-folder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, 88px) 52px 84px; gap: 10px; align-items: center; min-width: 0; }
 .dg-folder-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); direction: rtl; text-align: left; }
 .dg-folder-path bdi { direction: ltr; unicode-bidi: isolate; }
 .dg-folder-path b { font-weight: 500; color: var(--text); }
@@ -221,4 +221,34 @@ export const dashCss = `
 .dg-info-tip { position: fixed; z-index: 60; transform: translateX(-50%); width: max-content; max-width: 280px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--raised); box-shadow: var(--overlay-shadow); color: var(--text); font: 400 12px/17px inherit; font-family: inherit; white-space: normal; text-align: left; pointer-events: none; }
 .dg-info-tip[hidden] { display: none; }
 .dg-scanning { color: var(--text-3); font-size: 12px; }
+/* Today summary */
+.dts { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.dts-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.dts-nums div { display: flex; flex-direction: column; min-width: 0; }
+.dts-n { font-size: 28px; line-height: 32px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.dts-nums span { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.dts-strip { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; height: 56px; align-items: end; }
+.dts-col { display: flex; align-items: flex-end; height: 100%; }
+.dts-col i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--accent-text); }
+.dts-col.is-future i { background: color-mix(in srgb, var(--text-3) 30%, transparent); }
+.dts-col:hover i { filter: brightness(1.2); }
+.dts-axis { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; line-height: 14px; color: var(--text-3); }
+.dts-tip { margin: 2px 0 0; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.dts-bar { display: flex; gap: 2px; height: 10px; }
+.dts-bar i { display: block; height: 100%; min-width: 2px; border-radius: 4px; }
+.dts-changes ul { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.dts-changes li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dts-changes b { font-weight: 500; color: var(--text); }
+
+/* Cost by project or folder */
+.dcb { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; }
+.dcb li { display: grid; grid-template-columns: minmax(80px, 34%) minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-width: 0; padding: 2px 4px; border-radius: var(--radius-s); }
+.dcb li:hover { background: var(--hover); }
+.dcb li:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
+.dcb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.dcb-bar { height: 8px; }
+.dcb-bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent-text); }
+.dcb-n { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dcb-note { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.dg-basis { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--text-3); }
 `;

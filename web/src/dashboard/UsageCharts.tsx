@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { fmtCost, fmtModelCost, fmtTokens } from '../components/homeParts';
 import { modelInfo } from '../models';
+import { isSubscription } from './facts';
 
 // ---- Model helpers ---------------------------------------------------------
 
@@ -38,6 +39,14 @@ export function modelLabel(id: string): string {
 
 export type { CostDay } from './CostChart';
 
+/** A model's cost cell: Codex and GPT run on a subscription, so $0 reads "subscription". */
+export const costText = (model: string, cost: number, engine?: string) => (cost === 0 && isSubscription(model, engine) ? 'subscription' : fmtModelCost(model, cost));
+
+/** One line under any table of /api/usage tokens. */
+export function TokenBasis({ text = 'Tokens: input, output and cache writes, excl. cache reads. Cost includes cache reads.' }: { text?: string }) {
+  return <p className="dg-basis">{text}</p>;
+}
+
 function Empty({ height }: { height?: number }) {
   return <div className="dg-empty" style={{ height }}>No usage yet</div>;
 }
@@ -54,15 +63,15 @@ export function ModelTable({ rows }: { rows: ModelRow[] }) {
   if (!rows.length) return <Empty />;
   return (
     <table className="dg-table" aria-label="Usage by model">
-      <colgroup><col /><col style={{ width: 64 }} /><col style={{ width: 56 }} /><col style={{ width: 74 }} /><col style={{ width: 48 }} /></colgroup>
-      <thead><tr><th>Model</th><th>Share</th><th>Tokens</th><th>Cost</th><th>Msgs</th></tr></thead>
+      <colgroup><col /><col style={{ width: 64 }} /><col style={{ width: 56 }} /><col style={{ width: 86 }} /><col style={{ width: 48 }} /></colgroup>
+      <thead><tr><th>Model</th><th>Share</th><th title="Input, output and cache writes; excludes cache reads">Tokens</th><th>Cost</th><th>Msgs</th></tr></thead>
       <tbody>
         {rows.map((r) => (
           <tr key={r.model}>
             <td className="dg-name"><span className="dg-cell-name" title={r.model}><i style={{ background: modelColor(r.model) }} /><span>{modelLabel(r.model)}</span></span></td>
             <td className="dg-share-cell" title={`${(r.share * 100).toFixed(1)}%`}><ShareBar share={r.share} color={modelColor(r.model)} /></td>
             <td>{fmtTokens(r.tokens)}</td>
-            <td>{fmtModelCost(r.model, r.cost)}</td>
+            <td>{costText(r.model, r.cost)}</td>
             <td>{r.msgs.toLocaleString()}</td>
           </tr>
         ))}
@@ -101,7 +110,7 @@ export function AgentOutcomes({ rows }: { rows: AgentRow[] }) {
 
 // ---- Folder list -----------------------------------------------------------
 
-export type FolderRow = { path: string; tokens: number; cost: number; share: number };
+export type FolderRow = { path: string; tokens: number; cost: number; share: number; subscription?: boolean };
 
 function splitPath(path: string): { head: string; tail: string } {
   const parts = path.replace(/[\\/]+$/, '').split(/[\\/]+/).filter(Boolean);
@@ -121,7 +130,7 @@ export function FolderList({ rows }: { rows: FolderRow[] }) {
             <span className="dg-folder-path" title={r.path}><bdi>{head}<b>{tail}</b></bdi></span>
             <ShareBar share={r.share} />
             <span className="dg-folder-n">{fmtTokens(r.tokens)}</span>
-            <span className="dg-folder-n">{fmtCost(r.cost)}</span>
+            <span className="dg-folder-n">{r.subscription ? 'subscription' : fmtCost(r.cost)}</span>
           </div>
         );
       })}

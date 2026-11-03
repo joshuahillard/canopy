@@ -1,6 +1,7 @@
 import type { Session } from '../../../shared/types';
 import { isWorking, sessionCost, tokenCount } from '../numbers';
 import { inFolder } from '../projects/folder';
+import { breakdown, dataSetWindow, filterFacts, isSubscription, metricTotal, type BreakdownRow, type DataSet, type Facts, type Metric } from './facts';
 import { dayKey, type UsageRange } from './usageMath';
 import type { UsageDay } from './usageTypes';
 
@@ -17,7 +18,7 @@ const RANGE_DAYS: Partial<Record<UsageRange, number>> = { today: 1, days7: 7, da
 export type Interval = [number, number];
 export type ProjectRef = { id: string; name: string; host: string; folder: string | null; color: string | null; archived?: boolean };
 export type Window = { from: number; to: number; prevFrom: number; prevTo: number; days: number };
-export type Slice = { id: string | null; name: string; color: string | null; ms: number; chats: number; tokens: number; cost: number; share: number };
+export type Slice = { id: string | null; name: string; color: string | null; ms: number; chats: number; tokens: number; cost: number; share: number; /** Cost is 0 because the models run on a subscription. */ subscription?: boolean };
 export type Period = { ms: number; chats: number; finished: number; agents: number };
 export type Bucket = { from: number; ms: number };
 export type Productivity = {
@@ -180,4 +181,79 @@ export function pctChange(cur: number, prev: number): number | null {
 export function fmtDuration(ms: number): string {
   const m = Math.round(ms / MINUTE);
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+}
+
+// ---- From usage facts (content projects, wall-clock active time) ----
+
+export type StatKey = 'active' | 'agent' | 'finished' | 'agents';
+export type FactsPeriod = { activeMin: number; agentMin: number; chats: number; finished: number; agents: number };
+export type SeriesPoint = { day: string; value: number };
+export type FactsProductivity = {
+  cur: FactsPeriod; prev: FactsPeriod | null;
+  series: Record<StatKey, SeriesPoint[]>;
+  byProject: Slice[]; byFolder: Slice[];
+};
+
+const dayMs = (key: string) => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d).getTime(); };
+const SERIES_MIN = 7, SERIES_MAX = 30;
+
+function slices(f: Facts, limit: number, otherName: string): Slice[] {
+  const time = breakdown(f, 'agentTime', 'project', { limit });
+  const chats = new Map(breakdown(f, 'chats', 'project').map((r) => [r.key, r.value]));
+  const tokens = new Map(breakdown(f, 'tokensNoCache', 'project').map((r) => [r.key, r.value]));
+  const cost = new Map(breakdown(f, 'cost', 'project').map((r) => [r.key, r]));
+  const total = metricTotal(f, 'agentTime');
+  return time.filter((r) => r.value > 0).map((r) => {
+    const other = r.key === 'other';
+    const members = other ? time.slice(0, -1).map((x) => x.key) : [];
+    const pick = (m: Map<string, number>) => other ? [...m.entries()].filter(([k]) => !members.includes(k)).reduce((n, [, v]) => n + v, 0) : m.get(r.key) ?? 0;
+    const c = other ? [...cost.values()].filter((x) => !members.includes(x.key)) : [cost.get(r.key)].filter(Boolean) as BreakdownRow[];
+    const models = new Set(c.flatMap((x) => Object.keys(x.parts ?? {})));
+    return {
+      id: other ? null : r.key, name: other ? otherName : r.label, color: null, ms: r.value * MINUTE, chats: pick(chats),
+      tokens: pick(tokens), cost: c.reduce((n, x) => n + x.value, 0), share: total ? r.value / total : 0,
+      subscription: models.size > 0 && [...models].every((m) => isSubscription(m)) && c.reduce((n, x) => n + x.value, 0) === 0,
+    };
+  });
+}
+
+/**
+ * Productivity and time per content project from usage facts. Active time is wall clock (activeMinutes); agent time is the
+ * sum of chats. The previous stretch is the same number of days right before the range (null for 'all').
+ * Chart series are per day: the range, widened to at least 7 and at most 30 days ending at the range end.
+ */
+export function factsProductivity(facts: Facts, range: UsageRange, now: number, running: Set<string> = new Set()): FactsProductivity {
+  const w = dataSetWindow(null, range, now);
+  const custom = (from: string, to: string): DataSet => ({ id: '', name: '', range: 'custom', from, to });
+  const measure = (f: Facts): FactsPeriod => {
+    const ids = new Set([...f.rows.map((r) => r.session), ...Object.keys(f.sessions)]);
+    ids.delete('_');
+    return {
+      activeMin: metricTotal(f, 'activeTime'), agentMin: metricTotal(f, 'agentTime'), chats: ids.size,
+      finished: [...ids].filter((id) => !running.has(id)).length, agents: metricTotal(f, 'agentRuns'),
+    };
+  };
+  const cur = filterFacts(facts, null, range, now);
+  const days = Math.round((dayMs(w.to) - dayMs(w.from)) / 86_400_000) + 1;
+  let prev: FactsPeriod | null = null;
+  if (range !== 'all') {
+    const shift = (key: string, n: number) => { const d = new Date(dayMs(key)); d.setDate(d.getDate() + n); return dayKey(d.getTime()); };
+    prev = measure(filterFacts(facts, custom(shift(w.from, -days), shift(w.from, -1)), range, now));
+  }
+  let end = w.to;
+  if (range === 'all') {
+    const last = [...facts.rows.map((r) => r.day), ...Object.keys(facts.activeMinutes)].sort().pop();
+    if (last && last < end) end = last;
+  }
+  const n = Math.min(SERIES_MAX, Math.max(SERIES_MIN, range === 'all' ? SERIES_MAX : days));
+  const d0 = new Date(dayMs(end)); d0.setDate(d0.getDate() - (n - 1));
+  const from = dayKey(d0.getTime());
+  const ext = filterFacts(facts, custom(from, end), range, now);
+  const perDay = (m: Metric): SeriesPoint[] => breakdown(ext, m, 'day', { from, to: end }).map((r) => ({ day: r.key, value: r.value }));
+  const withFolder: Facts = { ...cur, rows: cur.rows.map((r) => ({ ...r, project: topicOf(r.folder) })) };
+  return {
+    cur: measure(cur), prev,
+    series: { active: perDay('activeTime'), agent: perDay('agentTime'), finished: perDay('chats'), agents: perDay('agentRuns') },
+    byProject: slices(cur, MAX_SLICES, 'Other projects'), byFolder: slices(withFolder, MAX_SLICES, 'Other folders'),
+  };
 }

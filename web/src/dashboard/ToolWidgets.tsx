@@ -1,15 +1,17 @@
 import { useMemo } from 'react';
 import { CacheSavings, ToolTable } from './ToolCharts';
 import { Panel, Pending } from './UsageWidgets';
-import { cacheTotals, dailySeries, inRange, RANGE_LABEL, toolRows, usageCsv, type UsageRange } from './usageMath';
+import { useRangeLabel } from './rangeSlot';
+import { cacheTotals, dailySeries, inRange, toolRows, usageCsv, type UsageRange } from './usageMath';
 import type { UsageResponse } from './usageTypes';
 
 
 export function ToolsWidget({ usage, now, range, tall = false }: { usage: UsageResponse | null; now: number; range: UsageRange; tall?: boolean }) {
   const rows = useMemo(() => toolRows(inRange(usage?.days ?? [], range, now), tall ? 20 : 10), [usage, range, now, tall]);
   const calls = rows.reduce((s, r) => s + r.calls, 0);
+  const rangeLabel = useRangeLabel(range);
   return (
-    <Panel id="dt-tools" info="The last column is the share of calls that returned an error. Codex logs do not mark failed calls, so Codex tools show none." title={`Tools agents use, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning) && rows.length > 0}
+    <Panel id="dt-tools" info="Error rate is the share of that tool's calls that returned an error. Codex logs do not mark failed calls, so Codex tools show none." title={`Tools agents use, ${rangeLabel}`} scanning={Boolean(usage?.scanning) && rows.length > 0}
       meta={rows.length ? `Top ${rows.length}, ${calls.toLocaleString()} calls` : undefined}>
       {rows.length ? <ToolTable rows={rows} /> : <Pending usage={usage} rows={tall ? 20 : 10} empty="No tool calls in this range" />}
     </Panel>
@@ -17,6 +19,7 @@ export function ToolsWidget({ usage, now, range, tall = false }: { usage: UsageR
 }
 
 export function CacheWidget({ usage, now, range }: { usage: UsageResponse | null; now: number; range: UsageRange }) {
+  const rangeLabel = useRangeLabel(range);
   const t = useMemo(() => {
     const days = inRange(usage?.days ?? [], range, now);
     const byDay = new Map(days.map(d => [d.day, d]));
@@ -25,7 +28,7 @@ export function CacheWidget({ usage, now, range }: { usage: UsageResponse | null
     return { ...cacheTotals(days), series };
   }, [usage, range, now]);
   return (
-    <Panel id="dt-cache" info="Claude list prices; cache writes not subtracted." title={`Prompt cache savings, ${RANGE_LABEL[range].toLowerCase()}`} scanning={Boolean(usage?.scanning) && t.reads > 0}>
+    <Panel id="dt-cache" info="Claude list prices; cache writes not subtracted." title={`Prompt cache savings, ${rangeLabel}`} scanning={Boolean(usage?.scanning) && t.reads > 0}>
       {t.reads > 0 ? <CacheSavings {...t} /> : <Pending usage={usage} kind="tile" empty="No cache reads in this range" />}
     </Panel>
   );

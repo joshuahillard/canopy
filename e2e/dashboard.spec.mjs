@@ -62,7 +62,7 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// Most tests need every widget, so they use the Everything layout; Overview is the lean default.
+// Overview is the lean default (no cost widgets); the Cost layout holds the cost widgets.
 const pickLayout = async (page, name) => {
   await page.getByRole('button', { name: /^Layout/ }).first().click();
   await page.getByRole('menuitemradio', { name }).click();
@@ -71,10 +71,32 @@ const edit = async (page) => {
   await page.getByRole('button', { name: 'Layout and edit' }).click();
   await page.getByRole('menuitem', { name: 'Edit dashboard' }).click();
 };
-const open = async (page, layout = 'Everything') => {
+const open = async (page, layout = 'Overview') => {
   await page.goto(`${base}/?view=home`);
   await pickLayout(page, layout);
-  await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
+  if (layout === 'Cost') await expect(page.locator('[data-widget="costToday"]')).toBeVisible();
+  else await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
+};
+const COST_WIDGETS = ['costToday', 'costByDay', 'topChats', 'cache', 'month', 'costByProject'];
+const dialogAxe = async (page) => (await new AxeBuilder({ page }).analyze()).violations
+  .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
+const factsJson = () => {
+  const row = (d, session, engine, model, folder, project, cost) => ({ day: localDay(d), hour: 10, session, engine, host: 'MAIN-PC', model, folder, project, input: 3000, output: 800, cacheWrite: 0, cacheRead: 5000, cost, msgs: 4 });
+  return {
+    generatedAt: Date.now(), historySince: null,
+    rows: [
+      row(1, 's1', 'claude', 'claude-opus-5-5', 'C:/work/vault', 'Canopy', 2.5),
+      row(2, 's1', 'claude', 'claude-opus-5-5', 'C:/work/vault', 'Canopy', 1.5),
+      row(1, 's2', 'codex', 'gpt-6.1-sol', 'C:/work/notes', 'Library Nook', 0),
+    ],
+    sessions: {
+      s1: { title: 'Build the dashboard', project: 'Canopy', folder: 'C:/work/vault', engine: 'claude', host: 'MAIN-PC', started: iso(2, 9), last: iso(1, 11), agentMinutes: 120, old: false },
+      s2: { title: 'Notes pass', project: 'Library Nook', folder: 'C:/work/notes', engine: 'codex', host: 'MAIN-PC', started: iso(1, 9), last: iso(1, 10), agentMinutes: 30, old: false },
+    },
+    activeMinutes: { [localDay(1)]: 150, [localDay(2)]: 60 },
+    tools: [{ day: localDay(1), session: 's1', tool: 'Bash', calls: 10, errors: 2 }],
+    agents: [{ day: localDay(1), session: 's1', agent: 'Explore', ok: 3, failed: 1 }],
+  };
 };
 
 test('usage block graph shows the scanned days and opens a day with Enter', async ({ page }) => {
@@ -119,14 +141,13 @@ test('cost chart, model table, agent results and tools reflect the transcripts',
 });
 
 test('header range sets every widget and Mixed returns after one changes', async ({ page }) => {
-  await open(page);
+  await open(page, 'Cost');
   const seven = page.getByRole('radio', { name: '7 days' });
   await seven.click();
   await expect(seven).toHaveAttribute('aria-checked', 'true');
-  await expect(page.locator('[data-widget="models"]')).toContainText('By model, 7 days');
   await expect(page.locator('[data-widget="costToday"]')).toContainText('Estimated cost, 7 days');
   await edit(page);
-  await page.getByRole('combobox', { name: 'By model time range' }).selectOption('days90');
+  await page.locator('[data-widget="costByDay"]').getByRole('combobox', { name: /time range$/ }).selectOption('days90');
   await page.getByRole('button', { name: 'Done' }).last().click();
   await expect(seven).toHaveAttribute('aria-checked', 'false');
 });
@@ -171,7 +192,7 @@ test('a copied layout pastes back under a free name and bad text is refused', as
 });
 
 test('the default Typical days scale cuts the spike and lists it; All days shows it whole', async ({ page }) => {
-  await open(page);
+  await open(page, 'Cost');
   const chart = page.locator('[data-widget="costByDay"]');
   await expect(chart.locator('.recharts-surface').first()).toBeVisible();
   await expect(chart).toContainText('Above the scale:');
@@ -186,13 +207,13 @@ test('a chart chunk that fails to load leaves Home up with a reload link', async
     if (body.includes('recharts')) return route.abort();
     return route.fulfill({ response: res, body });
   });
-  await open(page);
+  await open(page, 'Cost');
   await expect(page.locator('[data-widget="costByDay"]')).toContainText('This chart could not load.');
-  await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
+  await expect(page.locator('[data-widget="costToday"]')).toBeVisible();
 });
 
 test('a daily budget draws on the cost chart and the month tile', async ({ page }) => {
-  await open(page);
+  await open(page, 'Cost');
   await page.getByRole('button', { name: 'Set daily budget' }).click();
   await page.getByRole('textbox', { name: /Daily budget in dollars/ }).fill('20');
   await page.keyboard.press('Enter');
@@ -223,13 +244,20 @@ test('a repo day opens its commit list and Escape returns to the graph', async (
   await expect(first.locator('.dg-bg-svg')).toBeVisible();
 });
 
-test('dashboard and edit mode have no serious or critical axe violations', async ({ page }) => {
+test('dashboard, edit mode, Data sets and Add chart have no serious or critical axe violations', async ({ page }) => {
   await open(page);
-  const scan = async () => (await new AxeBuilder({ page }).analyze()).violations
-    .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
-  expect(await scan()).toEqual([]);
+  expect(await dialogAxe(page)).toEqual([]);
   await edit(page);
-  expect(await scan()).toEqual([]);
+  expect(await dialogAxe(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Data sets', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Data sets' })).toBeVisible();
+  expect(await dialogAxe(page)).toEqual([]);
+  await page.getByRole('button', { name: 'New data set' }).click();
+  expect(await dialogAxe(page)).toEqual([]);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Add chart' }).click();
+  await expect(page.getByRole('dialog', { name: 'Add chart' })).toBeVisible();
+  expect(await dialogAxe(page)).toEqual([]);
 });
 
 test.describe('light theme', () => {
@@ -243,13 +271,120 @@ test.describe('light theme', () => {
   });
 });
 
+test('layout menu lists Overview and Cost, not Everything; Overview has no cost widgets and Cost has them', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await page.getByRole('button', { name: 'Layout and edit' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Overview' })).toBeVisible();
+  await expect(page.getByRole('menuitemradio', { name: 'Cost' })).toBeVisible();
+  await expect(page.getByRole('menuitemradio', { name: 'Everything' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await pickLayout(page, 'Overview');
+  await expect(page.locator('[data-widget="usageGraph"]')).toBeVisible();
+  for (const id of COST_WIDGETS) await expect(page.locator(`[data-widget="${id}"]`)).toHaveCount(0);
+  expect(await page.locator('.hm-dash-grid [data-widget]').first().getAttribute('data-widget')).toBe('usageGraph');
+  await pickLayout(page, 'Cost');
+  for (const id of COST_WIDGETS) await expect(page.locator(`[data-widget="${id}"]`)).toHaveCount(1);
+});
+
+test('a saved layout with active Everything loads as Overview', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('canopy.seeded')) {
+      localStorage.setItem('canopy.seeded', '1');
+      localStorage.setItem('canopy.dashboard.layouts.v1', JSON.stringify({ active: 'Everything', saved: {} }));
+    }
+  });
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator('[data-widget="usageGraph"]')).toBeVisible();
+  for (const id of COST_WIDGETS) await expect(page.locator(`[data-widget="${id}"]`)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Layout and edit' }).click();
+  await expect(page.getByRole('menuitemradio', { name: 'Overview' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('the Tools widget shows an error rate column', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('[data-widget="tools"]')).toContainText('Error rate');
+});
+
+test('data sets: create, list, point a widget at it, rename, delete, survive reload', async ({ page }) => {
+  await open(page);
+  await edit(page);
+  await page.getByRole('button', { name: 'Data sets', exact: true }).click();
+  const dlg = page.locator('dialog.ds-dialog');
+  await dlg.getByRole('button', { name: 'New data set' }).click();
+  await dlg.getByRole('textbox', { name: 'Name' }).fill('E2E window');
+  await dlg.getByLabel('Time frame').selectOption('custom');
+  await dlg.getByLabel('From', { exact: true }).fill(localDay(10));
+  await dlg.getByLabel('To', { exact: true }).fill(localDay(0));
+  await dlg.getByRole('button', { name: 'Save data set' }).click();
+  await expect(page.locator('.ds-list')).toContainText('E2E window');
+  await dlg.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('combobox', { name: 'By model data' }).selectOption({ label: 'E2E window' });
+  await expect(page.locator('[data-widget="models"]')).toContainText('E2E window');
+  await page.getByRole('button', { name: 'Done' }).last().click();
+  await page.reload();
+  await expect(page.locator('[data-widget="models"]')).toContainText('E2E window');
+  await edit(page);
+  await page.getByRole('button', { name: 'Data sets', exact: true }).click();
+  const dlg2 = page.locator('dialog.ds-dialog');
+  await dlg2.getByRole('button', { name: 'Edit E2E window' }).click();
+  await dlg2.getByRole('textbox', { name: 'Name' }).fill('E2E renamed');
+  await dlg2.getByRole('button', { name: 'Save data set' }).click();
+  await expect(page.locator('.ds-list')).toContainText('E2E renamed');
+  await dlg2.getByRole('button', { name: 'Delete E2E renamed' }).click();
+  await expect(page.locator('.ds-empty')).toContainText('No data sets yet');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('[data-widget="models"]')).not.toContainText('E2E');
+  await expect(page.locator('[data-widget="models"]')).toContainText('By model');
+});
+
+test('chart builder: add a bar chart that survives reload, then a single number and a donut by project', async ({ page }) => {
+  await open(page);
+  await edit(page);
+  const add = async (title, metric, by, type) => {
+    await page.getByRole('button', { name: 'Add chart' }).click();
+    const dlg = page.getByRole('dialog', { name: 'Add chart' });
+    await dlg.getByLabel('Metric').selectOption(metric);
+    await dlg.getByLabel('Breakdown').selectOption(by);
+    await dlg.getByRole('radio', { name: type, exact: true }).click();
+    await dlg.getByLabel('Title').fill(title);
+    await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.locator('[data-widget^="chart:"]').filter({ hasText: title })).toHaveCount(1);
+  };
+  await add('E2E tokens per day', 'tokens', 'day', 'Bars');
+  await page.getByRole('button', { name: 'Done' }).last().click();
+  await page.reload();
+  await expect(page.locator('[data-widget^="chart:"]').filter({ hasText: 'E2E tokens per day' })).toHaveCount(1);
+  await edit(page);
+  await add('E2E total chats', 'chats', 'none', 'Single number');
+  await add('E2E tokens by project', 'tokens', 'project', 'Donut');
+  await expect(page.locator('[data-widget^="chart:"]')).toHaveCount(3);
+});
+
+test('the facts route feeds Where your time went and shows subscription for Codex cost', async ({ page }) => {
+  await page.route('**/api/usage/facts', (route) => route.fulfill({ json: factsJson() }));
+  await open(page);
+  await page.getByRole('radio', { name: '7 days' }).click();
+  await expect(page.locator('[data-widget="timeByProject"]')).toContainText('Canopy');
+  await pickLayout(page, 'Cost');
+  await expect(page.locator('[data-widget="costByProject"]')).toContainText('Canopy');
+  await expect(page.locator('[data-widget="costByProject"]')).toContainText('subscription');
+});
+
+test('without the facts route the dashboard still shows numbers from /api/usage', async ({ page }) => {
+  await page.route('**/api/usage/facts', (route) => route.fulfill({ status: 404, json: { error: 'not found' } }));
+  await open(page);
+  await expect(page.locator('[data-widget="models"]')).toContainText('Sonnet 5.5');
+  await expect(page.locator('[data-widget="usageGraph"]')).toContainText('7 active days');
+});
+
+// Last: it points the usage scan at an empty folder for the rest of the run.
 test('a machine with no agent history says so', async ({ page }) => {
   const empty = fs.mkdtempSync(path.join(dir, 'empty-'));
   process.env.CLAUDE_PROJECTS = empty;
   process.env.CODEX_SESSIONS = empty;
   process.env.AGENT_WATCH_USAGE_CACHE = path.join(empty, 'cache.json');
   await page.goto(`${base}/?view=home`);
-  await pickLayout(page, 'Everything');
+  await pickLayout(page, 'Overview');
   await expect(page.locator('[data-widget="usageGraph"]')).toContainText('No agent history on this computer yet', { timeout: 15_000 });
   await expect(page.locator('[data-widget="models"]')).toContainText('No agent history on this computer yet');
 });
