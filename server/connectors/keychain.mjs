@@ -41,6 +41,8 @@ switch ('${op}') {
 
 const encode = (s) => Buffer.from(s, "utf16le").toString("base64");
 
+const q = (v) => `"${String(v).replace(/[\\"]/g, "\\$&")}"`;
+
 export function createKeychain({ platform = realPlatform, run = runCommand } = {}) {
   const win = (op, service, account, stdin) => {
     const script = WIN_SCRIPT(op, `${service}/${account}`, account);
@@ -60,7 +62,9 @@ export function createKeychain({ platform = realPlatform, run = runCommand } = {
     let r;
     if (platform.win) r = await win("set", service, account, secret);
     // `security` has no stdin option for the password; this is the one place it is briefly on a command line.
-    else if (platform.mac) r = await run("security", ["add-generic-password", "-U", "-s", service, "-a", account, "-w", secret]);
+    // security -i reads the command from stdin, so the secret never appears in the process list.
+    else if (platform.mac) r = await run("security", ["-i"], { stdin: `add-generic-password -U -s ${q(service)} -a ${q(account)} -w ${q(secret)}
+` });
     else r = await run("secret-tool", ["store", "--label", `${service} ${account}`, "service", service, "account", account], { stdin: secret });
     if (r.code !== 0) throw new Error("Could not save to the OS keychain");
   }

@@ -25,6 +25,7 @@ import { createVault } from "./vault.mjs"; // board lane
 import { createProjects, importMonocode } from "./projects.mjs"; // projects lane
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs"; // slice 5
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
+import { handleConnectors } from "./connectors/index.mjs";
 import { platform } from "./platform.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -450,6 +451,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
 
     if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return; // projects lane
+
+    if (pathname.startsWith("/api/connectors")) {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      if (handleConnectors(req, res, url, { json, readBody }, { extraDir: setup.get().connectorsDir })) return;
+    }
 
     // slice 5: Canopy's own config; /api/config/ belongs to the Claude config routes
     if (pathname === "/api/setup/hooks/repair" && req.method === "POST") {

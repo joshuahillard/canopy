@@ -13,7 +13,11 @@ const rec = (platform) => {
 test("mac uses security", async () => {
   const { kc, calls } = rec("darwin");
   await kc.set("svc", "acct", "pw");
-  assert.deepEqual(calls[0].args, ["add-generic-password", "-U", "-s", "svc", "-a", "acct", "-w", "pw"]);
+  assert.deepEqual(calls[0].args, ["-i"]);
+  assert.equal(calls[0].stdin, 'add-generic-password -U -s "svc" -a "acct" -w "pw"\n');
+  const quoted = rec("darwin");
+  await quoted.kc.set("svc", "acct", 'p"w\\x');
+  assert.equal(quoted.calls[0].stdin, 'add-generic-password -U -s "svc" -a "acct" -w "p\\"w\\\\x"\n');
   assert.equal(await kc.get("svc", "acct"), "val");
   assert.equal(await kc.remove("svc", "acct"), true);
   assert.equal(calls[2].args[0], "delete-generic-password");
