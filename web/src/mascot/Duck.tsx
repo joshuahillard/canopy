@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { DUCK_H, DUCK_W, INSET, SINK, flyIn, nextLeg, sample, takeoff, type Leg, type Pose } from './duckPlan';
 import { colorOf, useProjects } from '../projects/projects';
 import { inFolder } from '../projects/folder';
@@ -9,29 +9,56 @@ export const DUCK_YELLOW = '#ffd23f';
 /** Orange and coral ducks get a yellow bill so it still shows. */
 const billFor = (swatch: string | null | undefined) => (swatch === 'orange' || swatch === 'coral' ? '#ffd86b' : '#ff9a2e');
 
-/** The duck, facing right, on a 32 x 28 grid with its feet on the bottom edge. */
+/** The duck, facing right, on a 32 x 28 grid with its feet on the bottom edge.
+ *  Drawn soft and shaded: real duck shape and feathers, cute face. */
 export function DuckArt({ color, swatch, className }: { color: string; swatch?: string | null; className?: string }) {
+  const id = useId().replace(/:/g, '');
+  const body = `url(#${id}b)`;
   return (
     <svg viewBox="0 0 32 28" className={`duck-svg ${className ?? ''}`} style={{ '--duck': color, '--bill': billFor(swatch) } as CSSProperties} aria-hidden>
+      <defs>
+        <linearGradient id={`${id}b`} gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="26">
+          <stop offset="0" style={{ stopColor: 'color-mix(in oklab, var(--duck) 72%, #fff)' }} />
+          <stop offset="0.5" style={{ stopColor: 'var(--duck)' }} />
+          <stop offset="1" style={{ stopColor: 'color-mix(in oklab, var(--duck) 78%, #4a2c00)' }} />
+        </linearGradient>
+        <linearGradient id={`${id}w`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" style={{ stopColor: 'color-mix(in oklab, var(--duck) 84%, #4a2c00)' }} />
+          <stop offset="1" style={{ stopColor: 'color-mix(in oklab, var(--duck) 64%, #3a2000)' }} />
+        </linearGradient>
+      </defs>
       <g className="duck-rock">
         <g className="duck-feet">
-          <g className="duck-foot duck-foot-b"><path d="M17.6 23.6v2.6" /><path d="M15.6 27.4c1.2-1.6 3.4-1.6 4.4 0z" /></g>
-          <g className="duck-foot duck-foot-a"><path d="M13 23.8v2.4" /><path d="M11 27.4c1.2-1.6 3.4-1.6 4.4 0z" /></g>
+          <g className="duck-foot duck-foot-b"><path d="M17.4 23.8v2.5" /><path d="M15.2 27.5l2.2-1.3 2.4 1.3q-2.3.7-4.6 0z" /></g>
+          <g className="duck-foot duck-foot-a"><path d="M13 24v2.3" /><path d="M10.8 27.5l2.2-1.3 2.4 1.3q-2.3.7-4.6 0z" /></g>
         </g>
-        <path className="duck-tail duck-fill" d="M6.4 17.6C3.6 16.9 2.5 13.4 3.3 11c2 1.7 4.4 2.6 6.5 3.1z" />
-        <path className="duck-fill" d="M4.8 17.4c0-4.8 4.6-6.4 9.2-5.8 3.4.4 5.6 2 8.4 1.8 4-.2 5.4 2.8 4.8 5.8-.8 4.2-5.4 6.4-11.6 6.4-6.6 0-10.8-3.2-10.8-8.2z" />
-        <ellipse className="duck-shine" cx="10.4" cy="14.6" rx="3" ry="1.1" transform="rotate(-14 10.4 14.6)" />
-        <path className="duck-wing" d="M10.2 16.6c2.4-2 7.4-1.8 9.2.6-1.2 3.4-6 4.2-8.8 2.4 1-.4 1.4-1 1.4-1.4-.8-.2-1.4-.8-1.8-1.6z" />
+        <g className="duck-tail">
+          <path fill={body} d="M7.2 17.4C5.2 16.8 3.4 15.2 2.4 12.6c1.4.5 2.4.4 3.2.9-.2-.9 0-1.6.4-2.2.8 1.4 2 2.6 3.8 3.4z" />
+          <path className="duck-line" d="M3.6 13.4c1 1.2 2.2 2 3.4 2.6M5.8 12c.6 1.4 1.6 2.4 2.8 3.1" />
+        </g>
+        <path fill={body} d="M5 17.6c0-3.6 3.6-5 8.2-4.7 3.8.2 6 1.6 8.6 1.4 3.6-.3 5.6 2.2 5 5.2-.8 3.8-5 5.8-11 5.8-6.2 0-10.8-3.2-10.8-7.7z" />
+        <path className="duck-breast" d="M22.6 18.2c.8.4 1.4.4 2 .1M22.2 20.4c.9.4 1.6.4 2.3 0M20.6 22.4c.9.3 1.6.3 2.3-.1" />
+        <ellipse className="duck-shine" cx="11.2" cy="14.4" rx="3.4" ry="0.9" transform="rotate(-6 11.2 14.4)" />
+        <g className="duck-wing">
+          <path fill={`url(#${id}w)`} d="M20 16.8c-2.6-1.6-8-1.8-12 .2-.9.5-1.6.6-2.4.7 2.2 2.6 6.6 4.4 10.6 3.8 2.4-.4 3.9-2.2 3.8-4.7z" />
+          <path className="duck-speculum" d="M9.4 18.6c1.6.9 3.4 1.3 5.2 1.3" />
+          <path className="duck-line" d="M8 17.4c1.8.2 3.6 0 5.2-.6M10.6 16.4c1.8.4 3.6.4 5.4-.2M6.6 18c2.2 1.4 5 2.2 7.6 2.2" />
+        </g>
         <g className="duck-head">
-          <path className="duck-fill" d="M20.6 3.8c.1-1.7 1.8-2.4 2.7-1.3-1.1 0-1.5.7-1.3 1.3z" />
-          <circle className="duck-fill" cx="21.6" cy="9.6" r="6.4" />
-          <circle className="duck-cheek" cx="23.7" cy="11.8" r="1.5" />
+          <path fill={body} d="M20.6 3.4c.2-1.5 1.8-2 2.6-1.1-1 .1-1.4.6-1.2 1.2z" />
+          <path fill={body} d="M18.8 15.4c-.6-2.4-.6-4-.4-5.4l7.4.6c-.4 1.6-.6 3 0 4.6z" />
+          <circle fill={body} cx="22" cy="8.8" r="6" />
+          <path className="duck-cap" d="M16.4 7.4c.8-3 3.2-4.6 5.8-4.6 2.4 0 4.4 1.4 5.2 3.6-3.4-1-7.6-.6-11 1z" />
+          <circle className="duck-cheek" cx="23.8" cy="11.4" r="1.4" />
           <g className="duck-eye">
-            <ellipse cx="23.4" cy="8.3" rx="1.25" ry="1.45" fill="#1f1a17" />
-            <circle cx="23.85" cy="7.8" r="0.45" fill="#fff" />
+            <ellipse cx="23.6" cy="8.2" rx="1.3" ry="1.5" fill="#1f1a17" />
+            <circle cx="24.05" cy="7.65" r="0.48" fill="#fff" />
+            <circle cx="23.2" cy="8.9" r="0.22" fill="#fff" opacity="0.7" />
           </g>
-          <path className="duck-bill" d="M26.6 9.4c2-.8 4.8-.4 5 1.2.1 1.1-1.2 1.7-3 1.6-1-.1-1.7-.4-2-.8z" />
-          <path className="duck-mouth" d="M27.2 10.9c1.4.2 2.8.1 4-.2" />
+          <path className="duck-bill" d="M26.8 8.8c1.8-.5 3.8-.4 4.9.4.5.4.4 1-.2 1.3-1.4.6-3.4.8-4.8.5-.4-.7-.4-1.5.1-2.2z" />
+          <path className="duck-nail" d="M31.2 9.1c.4.2.6.6.5 1-.1.2-.3.3-.5.4.2-.5.2-.9 0-1.4z" />
+          <path className="duck-mouth" d="M27 10.1c1.5.2 3 .1 4.4-.3" />
+          <circle className="duck-nostril" cx="28.4" cy="9.3" r="0.22" />
         </g>
       </g>
     </svg>
