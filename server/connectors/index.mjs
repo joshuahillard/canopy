@@ -62,8 +62,8 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
   async function rawStatus(c) {
     try {
       const s = await c.status(ctxFor(c.id));
-      return { installed: !!s.installed, signedIn: !!s.signedIn, detail: String(s.detail ?? "") };
-    } catch (err) { return { installed: false, signedIn: false, detail: String(err.message).slice(0, 240) }; }
+      return { installed: !!s.installed, signedIn: !!s.signedIn, detail: String(s.detail ?? ""), ...(s.failed ? { failed: true } : {}) };
+    } catch (err) { return { installed: false, signedIn: false, detail: String(err.message).slice(0, 240), failed: true }; }
   }
 
   // CLI status checks take seconds on Windows. Concurrent callers share one check, and an
@@ -72,7 +72,8 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     const hit = cache.get(c.id);
     if (hit?.running) return hit.running;
     if (!refresh && hit && Date.now() - hit.at < STATUS_TTL) return Promise.resolve(hit.value);
-    const running = rawStatus(c).then((value) => { cache.set(c.id, { at: Date.now(), value }); return value; });
+    // A failed check (timeout, crash) is shown but not trusted: the next request checks again.
+    const running = rawStatus(c).then(({ failed, ...value }) => { cache.set(c.id, { at: failed ? 0 : Date.now(), value }); return value; });
     cache.set(c.id, { ...hit, running });
     return !refresh && hit && "value" in hit ? Promise.resolve(hit.value) : running;
   }

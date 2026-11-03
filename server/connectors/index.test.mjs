@@ -120,3 +120,16 @@ test("concurrent list calls share one status check", async () => {
   assert.equal(globalThis.__slowCalls, 1);
   t.cleanup();
 });
+
+test("a failed status check is shown once and checked again on the next call", async () => {
+  const t = setup();
+  t.mk("a", "flaky", good("flaky", 'async () => { globalThis.__flaky = (globalThis.__flaky ?? 0) + 1; return globalThis.__flaky === 1 ? { installed: true, signedIn: false, detail: "Could not check (timed out)", failed: true } : { installed: true, signedIn: true, detail: "ok" }; }'));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets, platform: linux });
+  const first = (await c.list())[0].status;
+  assert.equal(first.detail, "Could not check (timed out)");
+  assert.equal("failed" in first, false);
+  await c.list(); // serves the failed value while the recheck runs
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await c.list())[0].status.signedIn, true);
+  t.cleanup();
+});
