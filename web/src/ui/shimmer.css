@@ -22,3 +22,16 @@
 }
 html[data-theme="dark"] .shimmer-text { --shimmer-base: var(--text-2); }
 html[data-theme="light"] .shimmer-text { --shimmer-band: color-mix(in srgb, var(--text) 85%, var(--shimmer-base)); }
+
+/* CanopyMark blooming loop (seed, stem up, leaves open, bud up, hold, fold back), 3.9 s like the old motion loop. */
+.cm-bloom .cm-stem, .cm-bloom .cm-leaf, .cm-bloom .cm-bud { transform-box: view-box; }
+.cm-bloom .cm-stem { transform-origin: 12px 22.5px; animation: cm-stem 3.9s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.cm-bloom .cm-leaf { transform-origin: 12px 16.5px; }
+.cm-bloom .cm-leaf-l { animation: cm-leaf-l 3.9s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.cm-bloom .cm-leaf-r { animation: cm-leaf-r 3.9s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.cm-bloom .cm-bud { transform-origin: 12px 16.5px; animation: cm-bud 3.9s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+@keyframes cm-stem { 0% { transform: scaleY(0.15); } 17%, 79% { transform: scaleY(1); } 92%, 100% { transform: scaleY(0.15); } }
+@keyframes cm-leaf-l { 0%, 17% { transform: rotate(55deg) scale(0); } 39%, 79% { transform: rotate(0deg) scale(1); } 92%, 100% { transform: rotate(55deg) scale(0); } }
+@keyframes cm-leaf-r { 0%, 17% { transform: rotate(-55deg) scale(0); } 39%, 79% { transform: rotate(0deg) scale(1); } 92%, 100% { transform: rotate(-55deg) scale(0); } }
+@keyframes cm-bud { 0%, 17% { transform: translateY(3px) scale(0); } 39% { transform: translateY(2px) scale(0.4); } 57%, 79% { transform: translateY(0) scale(1); } 92%, 100% { transform: translateY(3px) scale(0); } }
+@media (prefers-reduced-motion: reduce) { .cm-bloom .cm-stem, .cm-bloom .cm-leaf, .cm-bloom .cm-bud { animation: none; } }
