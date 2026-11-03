@@ -165,3 +165,20 @@ test("closing the client response aborts the upstream download", async () => {
   closers.forEach((f) => f());
   assert.equal(upstream.aborted, true);
 });
+
+test("release notes since a version: every newer release up to the target, newest first; drafts and later versions left out", async () => {
+  const rels = [
+    { tag_name: "v0.2.8", body: "later" },
+    { tag_name: "v0.2.7", name: "Canopy v0.2.7", published_at: "2026-11-03T18:00:00Z", body: "seven" },
+    { tag_name: "v0.2.6", body: "six" },
+    { tag_name: "v0.2.5", draft: true, body: "draft" },
+    { tag_name: "v0.2.4", body: "four" },
+    { tag_name: "v0.2.3", body: "three" },
+  ];
+  const fetchImpl = async (url) => (url.includes("/releases?per_page=") ? new Response(JSON.stringify(rels)) : new Response("", { status: 404 }));
+  const su = createShellUpdate({ fetchImpl, getToken: async () => "t" });
+  const a = await run(su, "/api/shell-update/notes/0.2.7/since/0.2.3");
+  assert.equal(a.code, 200);
+  assert.deepEqual(JSON.parse(a.body), { version: "0.2.7", date: "2026-11-03", name: "Canopy v0.2.7", markdown: "## Canopy 0.2.7\n\nseven\n\n## Canopy 0.2.6\n\nsix\n\n## Canopy 0.2.4\n\nfour" });
+  assert.equal((await run(su, "/api/shell-update/notes/0.2.7/since/x")).code, 400);
+});

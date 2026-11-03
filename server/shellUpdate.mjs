@@ -3,6 +3,8 @@ import { Readable } from "node:stream";
 import github from "./connectors/github/index.mjs";
 import { defaultCtx } from "./connectors/cli.mjs";
 
+// Release versions are plain x.y.z; compare the numeric parts.
+const cmp = (a, b) => { const x = a.split(/[-+]/)[0].split(".").map(Number), y = b.split(/[-+]/)[0].split(".").map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
 const REPO = () => process.env.CANOPY_UPDATE_REPO || "joshuahillard/canopy-releases";
 
 // Token from the environment, else the github connector's resolved gh (which also searches the usual install dirs).
@@ -43,9 +45,24 @@ export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), fetch
 
   const json = (res, code, obj) => end(res, code, JSON.stringify(obj), "application/json");
 
-  async function notes(res, version) {
-    if (!/^\d+\.\d+\.\d+([-.+][\w.]+)?$/.test(version)) return json(res, 400, { error: "invalid version" });
+  async function notes(res, version, since) {
+    const valid = (v) => /^\d+\.\d+\.\d+([-.+][\w.]+)?$/.test(v);
+    if (!valid(version) || (since && !valid(since))) return json(res, 400, { error: "invalid version" });
     try {
+      if (since) {
+        // Every published release after the one the user had, newest first, so a skipped version's notes still show.
+        const r = await gh(`https://api.github.com/repos/${REPO()}/releases?per_page=100`, "application/vnd.github+json");
+        if (!r.ok) throw new Error(`github ${r.status}`);
+        const rels = (await r.json())
+          .map((rel) => ({ rel, v: String(rel.tag_name ?? "").replace(/^v/, "") }))
+          .filter(({ rel, v }) => !rel.draft && valid(v) && cmp(v, since) > 0 && cmp(v, version) <= 0)
+          .sort((a, b) => cmp(b.v, a.v));
+        if (rels.length) {
+          const top = rels[0].rel;
+          const markdown = rels.map(({ rel, v }) => `## Canopy ${v}\n\n${(rel.body ?? "").trim()}`).join("\n\n");
+          return json(res, 200, { version, date: top.published_at ? String(top.published_at).slice(0, 10) : null, name: top.name ?? `v${version}`, markdown });
+        }
+      }
       for (const tag of [`v${version}`, version]) {
         const r = await gh(`https://api.github.com/repos/${REPO()}/releases/tags/${encodeURIComponent(tag)}`, "application/vnd.github+json");
         if (r.status === 404 || (!r.ok && !(await token()))) continue;
@@ -73,8 +90,8 @@ export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), fetch
 
   async function handle(req, res, pathname) {
     if (pathname === "/api/shell-update/status") return json(res, 200, { state: await status(), connector: "github" });
-    const m = /^\/api\/shell-update\/notes\/([^/]+)$/.exec(pathname);
-    if (m) return notes(res, decodeURIComponent(m[1]));
+    const m = /^\/api\/shell-update\/notes\/([^/]+)(?:\/since\/([^/]+))?$/.exec(pathname);
+    if (m) return notes(res, decodeURIComponent(m[1]), m[2] && decodeURIComponent(m[2]));
     try {
       const rel = await latest();
       if (pathname === "/api/shell-update/latest.json") {

@@ -18,6 +18,7 @@ type RowState = { status: 'idle' } | { status: 'updating' } | { status: 'updated
 
 const PENDING_KEY = 'canopy.pendingUpdate';
 const UPDATED_KEY = 'canopy.updatedTo';
+const UPDATED_FROM_KEY = 'canopy.updatedFrom';
 const DISMISS_KEY = 'canopy.updateDismissed';
 const CHECK_MS = 10 * 60 * 1000;
 const STALL_MS = 120_000;
@@ -166,15 +167,15 @@ function AppUpdateCard({ current }: { current: string }) {
 
 interface Notes { version: string; date?: string; name?: string; markdown: string }
 
-function NotesDialog({ version, onClose }: { version: string; onClose: () => void }) {
+function NotesDialog({ version, since, onClose }: { version: string; since: string | null; onClose: () => void }) {
   const [notes, setNotes] = useState<Notes | 'missing' | null>(null);
   useEffect(() => {
     let live = true;
-    fetch(`api/shell-update/notes/${encodeURIComponent(version)}`).then(r => (r.ok ? r.json() : null))
+    fetch(`api/shell-update/notes/${encodeURIComponent(version)}${since ? `/since/${encodeURIComponent(since)}` : ''}`).then(r => (r.ok ? r.json() : null))
       .then(n => { if (live) setNotes(n && typeof n.markdown === 'string' && n.markdown.trim() ? n : 'missing'); })
       .catch(() => { if (live) setNotes('missing'); });
     return () => { live = false; };
-  }, [version]);
+  }, [version, since]);
   const date = notes && notes !== 'missing' && notes.date ? ` · ${new Date(`${notes.date}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}` : '';
   return (
     <GlassOverlay open onClose={onClose} labelledBy="up-notes-title" className="up-dialog">
@@ -195,7 +196,7 @@ function NotesDialog({ version, onClose }: { version: string; onClose: () => voi
   );
 }
 
-function WhatsNewCard({ version, onDismiss }: { version: string; onDismiss: () => void }) {
+function WhatsNewCard({ version, since, onDismiss }: { version: string; since: string | null; onDismiss: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="up-card" aria-label="Update installed">
@@ -207,7 +208,7 @@ function WhatsNewCard({ version, onDismiss }: { version: string; onDismiss: () =
         </span>
       </button>
       <button type="button" className="up-x up-corner" aria-label="Dismiss update notification" onClick={onDismiss}><X size={14} /></button>
-      {open && <NotesDialog version={version} onClose={() => setOpen(false)} />}
+      {open && <NotesDialog version={version} since={since} onClose={() => setOpen(false)} />}
     </section>
   );
 }
@@ -216,10 +217,14 @@ function initialUpdatedTo(shell: string | null): string | null {
   try {
     const q = new URLSearchParams(window.location.search).get('whatsnew');
     if (q) return q;
-    const r = resolvePending(parsePending(localStorage.getItem(PENDING_KEY)), shell);
+    const pending = parsePending(localStorage.getItem(PENDING_KEY));
+    const r = resolvePending(pending, shell);
     if (r.clearPending) {
       localStorage.removeItem(PENDING_KEY);
-      if (r.updatedTo) localStorage.setItem(UPDATED_KEY, r.updatedTo);
+      if (r.updatedTo && pending) {
+        localStorage.setItem(UPDATED_KEY, r.updatedTo);
+        localStorage.setItem(UPDATED_FROM_KEY, pending.from);
+      }
     }
     return localStorage.getItem(UPDATED_KEY);
   } catch { return null; }
@@ -228,14 +233,15 @@ function initialUpdatedTo(shell: string | null): string | null {
 export function UpdateBubbles() {
   const shell = window.__CANOPY_SHELL__?.version ?? null;
   const [updatedTo, setUpdatedTo] = useState<string | null>(() => initialUpdatedTo(shell));
+  const [updatedFrom] = useState<string | null>(() => { try { return localStorage.getItem(UPDATED_FROM_KEY); } catch { return null; } });
   const dismiss = () => {
-    try { localStorage.removeItem(UPDATED_KEY); } catch { /* storage blocked */ }
+    try { localStorage.removeItem(UPDATED_KEY); localStorage.removeItem(UPDATED_FROM_KEY); } catch { /* storage blocked */ }
     setUpdatedTo(null);
   };
   return (
     <div className="up-stack" role="status">
       <HarnessCard />
-      {updatedTo ? <WhatsNewCard version={updatedTo} onDismiss={dismiss} /> : shell && <AppUpdateCard current={shell} />}
+      {updatedTo ? <WhatsNewCard version={updatedTo} since={updatedFrom} onDismiss={dismiss} /> : shell && <AppUpdateCard current={shell} />}
     </div>
   );
 }
