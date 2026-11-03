@@ -1,4 +1,5 @@
-import { lazy, memo, Suspense, useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { getSetup } from './setup/api';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
 import type { HomeBucket } from './Charts';
@@ -120,17 +121,16 @@ const storedKeys = (key: string): Set<string> => {
   } catch { return new Set(); }
 };
 
-/** "10 agents in 4 chats on MAIN-PC. Nothing is waiting on you." Agents are parents plus subagents; chats are the distinct chats they belong to, the same count the sidebar shows. */
-function situation(m: Metrics | null, hosts: string[], working: number, chats: number): string {
-  if (!m) return 'Waiting for the first metrics.';
-  const n = working;
-  // Non-breaking hyphens keep a host name such as MAIN-PC on one line.
-  const where = hostList(hosts).replace(/-/g, '‑');
-  const inChats = ` in ${chats} chat${chats === 1 ? '' : 's'}`;
-  const first = n === 0 ? 'No agents working.' : `${n} agent${n === 1 ? '' : 's'}${inChats}${where ? ` on ${where}` : ''}.`;
-  const w = m.waitingOnYou;
-  const second = w === 0 ? 'Nothing is waiting on you.' : `${w} chat${w === 1 ? ' is' : 's are'} waiting on you.`;
-  return `${first} ${second}`;
+/** The Home title: a greeting that changes once a day, so it stays put while you look at it. */
+export function greeting(user: string, now: Date): string {
+  const name = user.trim();
+  const hour = now.getHours();
+  const timeOfDay = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const lines = name
+    ? [`Welcome back, ${name}`, 'Your work at a glance', `Big day today, ${name}`, `${timeOfDay}, ${name}`, `Good to see you, ${name}`]
+    : ['Welcome back', 'Your work at a glance', 'Big day today', timeOfDay];
+  const day = Math.floor(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 86_400_000);
+  return lines[day % lines.length];
 }
 
 /* Sentiment panel 3: the Edit dashboard border reads at 3:1 (--border-strong), and narrow layouts let tile text wrap instead of clipping. */
@@ -206,6 +206,8 @@ export function Home(props: HomeProps) {
   const unavailable = server === 'offline' || phase === 'error';
   const pending = !unavailable && (server === 'loading' || phase === 'loading');
   const statusText = unavailable ? 'Offline, retrying' : pending ? 'Loading...' : null;
+  const [user, setUser] = useState('');
+  useEffect(() => { const c = new AbortController(); getSetup(c.signal).then((s) => setUser(s.user ?? '')).catch(() => {}); return () => c.abort(); }, []);
   const pr = usePoll<{ pulls: Pull[] }>('/api/pulls', 300_000, P_KEYS);
   const { sessions: lives } = useLiveSessions();
   const titles = useTitles();
@@ -460,7 +462,7 @@ export function Home(props: HomeProps) {
       <style>{homeCss + dashCss + moreCss + timeCss + toolCss + skeletonCss + dataSetCss + customCss + homeFixCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{labelRanges(dash.announce)}</span>
       <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
-        <PageHeader title={statusText ?? situation(m, workingHosts, working ?? 0, workingChats)} subtitle={date} actions={headerActions} />
+        <PageHeader title={greeting(user, new Date(now))} subtitle={date} actions={headerActions} />
         <div
           className="hm-dash-grid"
           style={{ marginTop: 32 }}
