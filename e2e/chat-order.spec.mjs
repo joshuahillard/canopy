@@ -1,4 +1,4 @@
-// Chats keep their place (oldest started on top) and the Filter chats button shows in the docked list and the drawer.
+// The chat list shows the most recent activity first, and new activity on an older chat moves it to the top. Also: the Filter chats button shows in the docked list and the drawer.
 //   cd web && npm run build, then from the repo root: web/node_modules/.bin/playwright test e2e/chat-order.spec.mjs --reporter=line
 import { test, expect } from '../web/node_modules/@playwright/test/index.mjs';
 import fs from 'node:fs';
@@ -34,17 +34,13 @@ test.afterAll(async () => {
 
 const order = (page) => page.locator('[data-chat]').evaluateAll((els) => els.map((e) => e.getAttribute('data-chat').split(':').pop()));
 
-test('new activity in a lower chat leaves the list order alone', async ({ page }) => {
+test('the list is newest first, and activity on an older chat moves it to the top', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
-  await expect.poll(() => order(page)).toEqual(ids);
-  await hook('UserPromptSubmit', { session_id: 'order-c', cwd: 'C:/work/order-c', prompt: 'More from the newest chat' });
-  await hook('Stop', { session_id: 'order-c', cwd: 'C:/work/order-c', last_assistant_message: 'Done.' });
-  await wait(1500);
-  expect(await order(page)).toEqual(ids);
+  const newest = [...ids].reverse();
+  await expect.poll(() => order(page)).toEqual(newest);
   await hook('UserPromptSubmit', { session_id: 'order-a', cwd: 'C:/work/order-a', prompt: 'Back to the oldest' });
-  await wait(1500);
-  expect(await order(page)).toEqual(ids);
+  await expect.poll(() => order(page), { timeout: 10_000 }).toEqual(['order-a', 'order-c', 'order-b']);
 });
 
 for (const [name, width, mac] of [['docked', 1600, false], ['docked on Mac', 1600, true], ['narrow', 1024, false], ['drawer', 800, true]]) {
