@@ -55,11 +55,11 @@ export function stepLabel(step: Step): { label: string; verb: string; noun: stri
     }
     return undefined;
   };
-  const name = step.name.replace(/^mcp__.*?__/, '');
+  const name = (step.name ?? '').replace(/^mcp__.*?__/, '');
   if (name === 'Bash') {
     // Live steps carry the server's summary ("Ran npx tsc"); a raw command stays as typed.
     const description = field('description')?.replace(/^(?:run|ran)\s+/i, '');
-    const text = description || field('command') || fallback.replace(/^Ran /, '') || 'command';
+    const text = description || field('command') || (fallback ?? '').replace(/^Ran /, '') || 'command';
     return { label: `Ran ${text}`, verb: 'Ran', noun: 'command' };
   }
   if (['Read', 'Edit', 'Write'].includes(name)) {
@@ -76,7 +76,7 @@ export function stepLabel(step: Step): { label: string; verb: string; noun: stri
   if (/^(browser_)?click$/.test(name)) return { label: 'Clicked', verb: 'Made', noun: 'click' };
   if (/^(browser_)?navigate$/.test(name)) return { label: 'Opened page', verb: 'Opened', noun: 'page' };
   if (name === 'browser_resize') return { label: 'Resized browser', verb: 'Resized', noun: 'window' };
-  const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_+/g, ' ').toLowerCase();
+  const words = (name ?? '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_+/g, ' ').toLowerCase();
   return { label: `Used ${words}`, verb: 'Ran', noun: 'tool' };
 }
 
@@ -466,6 +466,9 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
   </div>;
 }
 
+// Header buttons draw their own focus ring so it shows on the glass pill, the Files, Share and Canopy buttons included.
+const HEADER_FOCUS = '.aw-chat-head .nk-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); border-radius: var(--radius-s); } .aw-chat-head .nk-btn:focus-visible::before { outline: none; }';
+
 function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, onUpdated, exportData, onFiles, extra }: {
   extra?: ReactNode;
   title: string; loading: boolean; liveId: string | null; chatKey?: string; canopyOpen?: boolean; onToggleCanopy?: () => void; onUpdated: () => void;
@@ -488,12 +491,13 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
     catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
-  return <header className="aw-chat-head shrink-0 px-6 pb-3 pt-5">
-    <div className="flex items-center gap-2">
-      {editing ? <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
+  return <header className="aw-chat-head relative z-20 shrink-0 bg-surface px-6 pb-3 pt-5">
+    <style>{HEADER_FOCUS}</style>
+    <div className="flex flex-nowrap items-center gap-2 [&>*]:shrink-0">
+      {editing ? <form className="!shrink flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
         <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
-      </form> : <h1 title={savedTitle} className="min-w-0 flex-1 line-clamp-2 break-words text-[17px] leading-[24px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
+      </form> : <h1 title={savedTitle} className="!shrink min-w-0 flex-1 basis-0 truncate text-[17px] leading-[24px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
       {(liveId || chatKey) && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
       {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
       {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
