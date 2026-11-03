@@ -1,16 +1,5 @@
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import type { HookEvent } from './shared';
 import { hostColor } from './machines';
-
-type Ev = Pick<HookEvent, 'ts' | 'host' | 'event' | 'tool_name'>;
-
-function Empty({ height }: { height?: number }) {
-  return (
-    <div style={{ height, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-text-3)', fontSize: 13 }}>
-      No activity yet
-    </div>
-  );
-}
 
 const TICK = { fill: 'var(--color-text-3)', fontSize: 12 };
 const TOOLTIP = {

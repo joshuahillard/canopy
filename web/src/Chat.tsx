@@ -2,8 +2,7 @@ import { Shimmer } from './ui/Shimmer';
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { ArrowDown, FileDiff, Network, Pencil, Pin, Star } from 'lucide-react';
-import { motion } from 'motion/react';
-import type { Session, State, Subagent } from './shared';
+import type { Session, State } from './shared';
 import { Button, IconButton } from './ui';
 import { useReducedMotionLive } from './ui/motion';
 import { liveIdFromKey, liveKey, updateSession, type LiveSessionInfo } from './api';
@@ -14,7 +13,7 @@ import { useLiveSessions, useSession, useSessionHistory, useTitles, type ChatIte
 import { Markdown, markdownStyles } from './markdown';
 import { cleanTitle } from './sessions';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
-import { Vine, VineLeaf } from './canopy/Vine';
+import { VineLeaf } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { chatTotals } from './numbers';
 import { useMessageJump } from './qol/useJump';
@@ -190,13 +189,13 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   }, [dispatchTarget, visibleCount, rows, reduced]);
   useMessageJump({ sessionKeys: [session?.key, liveId ? liveKey(liveId) : undefined], rows, loading: loading || handle.loadingEarlier, scroller, reduced, hasEarlier: !!liveId && handle.hasEarlier, loadEarlier: handle.loadEarlier, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
   const visible = usePageVisible();
-  const seenKey = session?.key ?? (liveId ? liveKey(liveId) : undefined);
+  const chatKey = session?.key ?? (liveId ? liveKey(liveId) : undefined);
   // Looking at a chat marks it read, again whenever it changes while open.
   // Store the chat's own last-activity time (server clock), not this browser's clock.
   useEffect(() => {
-    if (!active || !visible || !seenKey) return;
-    markSeen(seenKey, Math.max(Date.parse(session?.last_seen ?? '') || 0, Date.parse(info?.updated ?? '') || 0) || Date.now());
-  }, [active, visible, seenKey, session?.last_seen, info?.updated]);
+    if (!active || !visible || !chatKey) return;
+    markSeen(chatKey, Math.max(Date.parse(session?.last_seen ?? '') || 0, Date.parse(info?.updated ?? '') || 0) || Date.now());
+  }, [active, visible, chatKey, session?.last_seen, info?.updated]);
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && prepend.current) {
@@ -241,7 +240,6 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
 
   const results = handle.items.filter((item): item is Extract<ChatItem, { kind: 'result' }> => item.kind === 'result');
   const { tokens, cost, estimated } = chatTotals(session, results);
-  const lastTurn = [...handle.items].reverse().find(item => item.kind === 'user');
   const firstUser = handle.items.find(item => item.kind === 'user' && item.text.trim() && !item.text.trimStart().startsWith('<') && !isAutomaticContinuation(item.text));
   const firstAsk = (history.firstAsk && !isAutomaticContinuation(history.firstAsk) ? history.firstAsk : undefined) || (firstUser?.kind === 'user' ? firstUser.text : undefined)
     || session?.trail.find(t => t.kind === 'ask' && !t.agent_id && t.iteration === 1 && !isAutomaticContinuation(t.text))?.text;
@@ -250,11 +248,11 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const title = renamed || synopsis || cleanTitle(firstAsk || info?.title || session?.project || (info?.cwd ? basename(info.cwd) : 'Chat'));
   return <section aria-label="Chat" className="relative flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
     <style>{markdownStyles}</style>
-    <Header title={title} loading={loading} liveId={liveId} chatKey={session?.key ?? (liveId ? liveKey(liveId) : undefined)} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
+    <Header title={title} loading={loading} liveId={liveId} chatKey={chatKey} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
       onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}
-      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /><ChatBoardButton sessionKey={session?.key ?? (liveId ? liveKey(liveId) : '')} title={title} /></>} />
+      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={chatKey ?? ''} title={title} /><ChatBoardButton sessionKey={chatKey ?? ''} title={title} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
@@ -281,7 +279,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.kind === 'continuation') return <p key={row.key} className="my-3 text-center text-[12px] text-text-3">Continued automatically</p>;
           return <MessageRow key={row.key} id={row.key} ts={row.ts} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
-            enter={enteringMessages.has(row.key)} retryText={row.retryText} link={seenKey && row.ts ? messageLink(seenKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
+            enter={enteringMessages.has(row.key)} retryText={row.retryText} link={chatKey && row.ts ? messageLink(chatKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
         {busy && <div role="status" className="relative my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
           {handle.pending ? <><VineLeaf index={0} />Waiting on you</> : <><Shimmer>Working</Shimmer><WorkingLeaves /></>}

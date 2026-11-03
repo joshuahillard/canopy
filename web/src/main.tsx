@@ -21,7 +21,7 @@ import { Tour } from './qol/Tour';
 import { BudgetWatch } from './qol/BudgetWatch';
 import { AwayDigest } from './qol/AwayDigest';
 import { useLive } from './useLive';
-import { useLiveSessions } from './useSession';
+import { useLiveSessions, useTitles } from './useSession';
 import { liveIdFromKey } from './api';
 import type { LiveSessionInfo } from './api';
 import type { State } from './shared';
@@ -31,7 +31,6 @@ import { workingWorkers } from './FlowPanel';
 import { Tabs } from './Tabs';
 import { ContextMenuHost } from './ui/ContextMenu';
 import { mergeLive } from './Sidebar';
-import { useTitles } from './useSession';
 import { cleanTitle } from './sessions';
 import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
 import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthRoute';
@@ -162,13 +161,6 @@ const readTabs = (): string[] => {
   } catch {
     return [];
   }
-};
-
-const readNav = (): string => {
-  const chat = new URLSearchParams(location.search).get('chat');
-  if (chat) return chat;
-  const route = parseRoute();
-  return route.active;
 };
 
 function App() {

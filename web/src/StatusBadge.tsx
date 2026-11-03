@@ -1,5 +1,4 @@
 import { motion, useReducedMotion } from 'motion/react';
-import { hostColor } from './machines';
 
 export type Status = 'working' | 'waiting' | 'done' | 'idle' | 'stale' | 'ended';
 

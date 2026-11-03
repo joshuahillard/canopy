@@ -1,5 +1,5 @@
 import type { Branch, CanopyTree } from './treeModel.ts';
-import { clampWords, shortAge, tokensLabel } from './live.ts';
+import { clampWords, shortAge } from './live.ts';
 
 /** A lane that needs attention, with the word shown beside its colour. */
 export type Problem = 'failed' | 'quiet' | 'waiting';

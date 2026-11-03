@@ -5,7 +5,7 @@ import { Shimmer } from './ui/Shimmer';
 import { Markdown } from './markdown';
 import { leafEase, useReducedMotionLive } from './ui/motion';
 import { Vine, VineLeaf, seedOf, useVineLayout } from './canopy/Vine';
-import { LeafDrift, usePageVisible } from './LeafDrift';
+import { usePageVisible } from './LeafDrift';
 import { groupLabel, stepLabel, type DispatchRow, type Step, type ToolRow } from './chatRows';
 
 // Turns rise into place with a small lift and a calm fade.

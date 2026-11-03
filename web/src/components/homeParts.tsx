@@ -1,5 +1,4 @@
 import { memo, useSyncExternalStore } from 'react';
-import { Activity, GitPullRequest } from 'lucide-react';
 import type { SessionStatus, Tokens } from '../../../shared/types';
 import { sharedPollStore } from '../api';
 import { modelShares } from '../numbers';
@@ -102,7 +101,4 @@ export function RecentChats({ chats, now, onOpen, showHost = false }: { chats: R
     </ul>
   );
 }
-
-const pullText = (p: Pull) =>
-  p.isDraft ? 'draft' : p.state === 'merged' ? 'merged' : p.reviewRequested ? 'review requested' : p.state;
 
