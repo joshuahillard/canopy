@@ -51,6 +51,20 @@ test("setup: historySince accepts now, a date, or null and shows in the view", a
   } finally { await close(server); }
 });
 
+test("two quick cutoff changes rebuild one after the other without an error", async () => {
+  const dir = path.join(SCRATCH, "race");
+  const server = createServer({ dataDir: path.join(dir, "events"), sessionsDir: path.join(dir, "sessions") });
+  const port = await listen(server);
+  const errors = [];
+  const onError = (e) => errors.push(e);
+  process.on("unhandledRejection", onError);
+  try {
+    await Promise.all([put(port, { historySince: "now" }), put(port, { historySince: null }), put(port, { historySince: "now" })]);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual(errors, []);
+  } finally { process.off("unhandledRejection", onError); await close(server); }
+});
+
 test("every chat list drops chats from before the cutoff, keeps newer ones, and a new chat appears", async () => {
   const dir = path.join(SCRATCH, "lists");
   const data = path.join(dir, "events");

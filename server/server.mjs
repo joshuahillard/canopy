@@ -262,8 +262,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   }
 
   // The cutoff moved: rebuild the live state from saved events without the hidden chats and push it to open streams.
+  // Rebuilds run one at a time: two quick cutoff changes would otherwise share and clear the same held list.
   let rebuilding = null;
-  async function applyHistory() {
+  let historyChain = Promise.resolve();
+  const applyHistory = () => (historyChain = historyChain.then(rebuildHistory, rebuildHistory));
+  async function rebuildHistory() {
     rebuilding = [];
     await loadHistory();
     await writeChain;
@@ -526,7 +529,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return readBody(req, res, (b) => { try {
         const before = setup.get().historySince;
         const view = setup.put(b);
-        if (view.historySince !== (before ?? null)) void applyHistory();
+        if (view.historySince !== (before ?? null)) applyHistory().catch((e) => console.error("history rebuild failed", e));
         json(res, 200, view);
       } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
