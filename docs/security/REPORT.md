@@ -23,7 +23,7 @@ Tests: root npm test 347 pass, 1 skipped (7b); web security tests 9 pass; web bu
 | shell:true | PASS | only connectors/cli.mjs with fixed args |
 | MCP add as RCE | OPEN by design | token already starts chats that run commands; test 9 |
 | Body cap | PASS | 1 MB, 413 |
-| WS frame cap (audit 4) | OPEN-owned-by-other-lane | server-night; enable test 7b after merge |
+| WS frame cap (audit 4) | FIXED | server-night 8c0ff4c; covered by server/ws.test.mjs |
 | CSP | PASS | no unsafe-eval, no script unsafe-inline, object-src and base-uri none |
 
 ## Desktop shell and updates
@@ -47,7 +47,7 @@ Tests: root npm test 347 pass, 1 skipped (7b); web security tests 9 pass; web bu
 | localStorage | PASS | no token or secret keys; token is an HttpOnly cookie |
 
 ## Counts
-PASS 22, FIXED 9, OPEN 4. No high-severity OPEN.
+PASS 22, FIXED 10, OPEN 3. No high-severity OPEN.
 
 ## Not checked
 Mac run of install.sh and 0700 mode; Windows secrets ACL; headless browser pass.

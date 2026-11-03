@@ -112,7 +112,7 @@ test("7. request body over 1 MB is 413", async () => {
   });
 });
 
-test("7b. oversized WebSocket frame closes the socket", { skip: "OPEN-owned-by-other-lane (ws.mjs)" }, () => {});
+// 7b. Oversized WebSocket frames: covered by server/ws.test.mjs (1009 close).
 
 test("8. CSP", () => {
   const csp = cspFor("<html><script>var a=1</script><script src=x.js></script></html>");
