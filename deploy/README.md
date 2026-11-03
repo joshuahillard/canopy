@@ -97,3 +97,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy\pair-remote.ps1 -Targ
 ```
 
 `node server/auth.mjs hook-header` prints the hook-header path.
+
+## Mac and Linux
+
+```
+bash deploy/install.sh
+bash deploy/uninstall.sh
+```
+
+`install.sh` checks node 24+, npm and python3, builds `web/`, installs the hooks, and on macOS writes the login items `com.canopy.server` and `com.canopy.tailer` to `~/Library/LaunchAgents` (logs in `~/Library/Logs/Canopy/`). On Linux it prints the commands to run. `uninstall.sh` removes the login items and the hooks. Re-running either is safe.
