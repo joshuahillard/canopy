@@ -57,6 +57,12 @@
 .duck[data-pose='waddle'] .duck-foot-b { animation: duck-step 0.42s ease-in-out -0.42s infinite alternate; }
 .duck[data-pose='waddle'] .duck-tail { animation: duck-wag 0.42s ease-in-out infinite alternate; }
 
+/* A project or working chat icon waddles in place while its chats work. */
+.duck-waddling .duck-rock { animation: duck-waddle 0.84s ease-in-out infinite; }
+.duck-waddling .duck-foot-a { animation: duck-step 0.42s ease-in-out infinite alternate; }
+.duck-waddling .duck-foot-b { animation: duck-step 0.42s ease-in-out -0.42s infinite alternate; }
+.duck-waddling .duck-tail { animation: duck-wag 0.42s ease-in-out infinite alternate; }
+
 /* Hopping out of the water or plopping back in: a quick half flap. */
 .duck[data-pose='hop'] .duck-rock { transform: rotate(-9deg); }
 .duck[data-pose='plop'] .duck-rock { transform: rotate(8deg); }
@@ -150,11 +156,11 @@
   to { scale: 1.1 1; opacity: 0; }
 }
 
-.nk-reduce-motion .duck *, .nk-reduce-motion .duck-splash * { animation: none !important; }
+.nk-reduce-motion .duck *, .nk-reduce-motion .duck-splash *, .nk-reduce-motion .duck-waddling * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .duck *, .duck-splash * { animation: none !important; }
+  .duck *, .duck-splash *, .duck-waddling * { animation: none !important; }
 }
 
 /* The small duck standing in for a project's folder icon. */
-.duck-icon { width: 17px; height: 15px; }
+.duck-icon { width: 17px; height: 15px; flex-shrink: 0; }
 .duck-icon .duck-eye { animation: none; }

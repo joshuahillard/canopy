@@ -8,11 +8,11 @@ import { DuckArt } from '../mascot/Duck';
 const itemCls = 'aw-proj-item flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 const baseName = (p: string | null) => (p ? p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p : 'No folder');
 
-export function ProjectIcon({ project, fallbackColor }: { project: ServerProject; fallbackColor: string }) {
+export function ProjectIcon({ project, fallbackColor, busy = false }: { project: ServerProject; fallbackColor: string; busy?: boolean }) {
   const color = colorOf(project.color) ?? fallbackColor;
   return (
     <span className="aw-proj-icon" aria-hidden>
-      {project.logo ? <img src={logoUrl(project)} alt="" /> : <DuckArt className="duck-icon" color={color} swatch={project.color} />}
+      {project.logo ? <img src={logoUrl(project)} alt="" /> : <DuckArt className="duck-icon" color={color} swatch={project.color} waddle={busy} />}
     </span>
   );
 }
@@ -109,7 +109,7 @@ export function ProjectRow(p: {
     <div className="aw-proj group relative" onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
       <button type="button" data-nav aria-pressed={p.selected} title={x.folder ? `${x.name}: ${x.folder}` : x.name} onClick={p.onSelect}
         className={`aw-proj-btn ${p.className} ${p.selected ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}${p.compact ? ' aw-nav-icon' : ''}`}>
-        <ProjectIcon project={x} fallbackColor={p.fallbackColor} />
+        <ProjectIcon project={x} fallbackColor={p.fallbackColor} busy={p.busy > 0} />
         {!p.compact && (
           <>
             <span className="min-w-0 flex-1">

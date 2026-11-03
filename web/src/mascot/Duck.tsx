@@ -11,11 +11,11 @@ const billFor = (swatch: string | null | undefined) => (swatch === 'orange' || s
 
 /** The duck, facing right, on a 32 x 28 grid with its feet on the bottom edge.
  *  Drawn soft and shaded: real duck shape and feathers, cute face. */
-export function DuckArt({ color, swatch, className }: { color: string; swatch?: string | null; className?: string }) {
+export function DuckArt({ color, swatch, className, waddle = false }: { color: string; swatch?: string | null; className?: string; waddle?: boolean }) {
   const id = useId().replace(/:/g, '');
   const body = `url(#${id}b)`;
   return (
-    <svg viewBox="0 0 32 28" className={`duck-svg ${className ?? ''}`} style={{ '--duck': color, '--bill': billFor(swatch) } as CSSProperties} aria-hidden>
+    <svg viewBox="0 0 32 28" className={`duck-svg ${className ?? ''}${waddle ? ' duck-waddling' : ''}`} style={{ '--duck': color, '--bill': billFor(swatch) } as CSSProperties} aria-hidden>
       <defs>
         <linearGradient id={`${id}b`} gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="26">
           <stop offset="0" style={{ stopColor: 'color-mix(in oklab, var(--duck) 72%, #fff)' }} />
@@ -73,6 +73,12 @@ export function useDuckColor(cwd: string | undefined, host: string | undefined):
     .filter((p) => p.folder && (!host || !p.host || p.host === host) && inFolder(cwd, p.folder))
     .sort((a, b) => (b.folder?.length ?? 0) - (a.folder?.length ?? 0))[0];
   return { color: colorOf(owner?.color ?? null) ?? DUCK_YELLOW, swatch: owner?.color ?? null };
+}
+
+/** A small duck in the color of the project that owns `cwd`, waddling in place. */
+export function WorkingDuck({ cwd, host }: { cwd: string; host: string }) {
+  const { color, swatch } = useDuckColor(cwd, host);
+  return <DuckArt className="duck-icon" color={color} swatch={swatch} waddle />;
 }
 
 /** Splash rings and drops where the duck meets the water. */
