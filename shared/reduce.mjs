@@ -239,7 +239,8 @@ function applyEvent(s, ev) {
         put(sub.trail, { ts, kind: "message", text: sub.last_message, agent_id: sub.agent_id });
         break;
       }
-      if (newer && ses.status !== "waiting") ses.status = "idle";
+      // A Stop stamped in the same millisecond as the turn's last event still ends a working turn.
+      if ((newer || (ses.status === "working" && ts === ses.last_seen)) && ses.status !== "waiting") ses.status = "idle";
       ses.current_tool = null;
       ses.last_message = clip(ev.last_assistant_message, 500);
       put(ses.trail, { ts, kind: "message", text: ses.last_message });
