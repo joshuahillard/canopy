@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
 import { emptyState, reduce, reduceAll, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
+import { createHandoff } from "./handoff.mjs";
 import { createHeadless } from "./headless.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
@@ -147,7 +148,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const clients = new Set();
   const wsClients = new Set();
   const listFiles = createFileLister();
-  const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv });
+  const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines });
+  const handoff = createHandoff({ sessions, machines: () => setup.get().machines, projects });
   const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};
   const harnessUpdates = createHarnessUpdates({
     installed: async () => Object.fromEntries(Object.entries(localEngines()).map(([k, v]) => [k, v?.version])),
@@ -356,6 +358,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       try { json(res, code, fn()); } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
     };
     const { method } = req;
+    if (id === "handoff" && !action && method === "POST") {
+      readBody(req, res, (b) => handoff(b).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message, code: err.code })));
+      return true;
+    }
     if (id === undefined) {
       if (method === "POST") readBody(req, res, (b) => run(201, () => sessions.create(b)));
       else if (method === "GET") run(200, () => ({ sessions: shownSessions() }));

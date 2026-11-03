@@ -208,3 +208,29 @@ test("POSIX absolute paths are accepted on Linux and Mac, drive letters only req
   assert.equal(cleanFolder(os.tmpdir(), true, linux), os.tmpdir());
   assert.throws(() => cleanFolder("/tmp", true, win), /drive letter/);
 });
+
+test("folders map to every machine by home folder and PATCH validates them", async () => {
+  const home = os.homedir().split(path.sep).join("/");
+  const two = [{ name: "MAIN-PC", label: "main", local: true }, { name: "STREAM-PC", label: "stream", local: false, ssh: "josh@stream-pc", home: "D:/Users/Stage" }];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "projects-test-"));
+  const folder = path.join(dir, "Library Nook");
+  fs.mkdirSync(folder);
+  const r = await rig({ setup: { get: () => ({ machines: two }) } });
+  try {
+    const own = (await (await r.call("/api/projects")).json()).projects.find((p) => p.id === "MAIN-PC");
+    assert.equal(own.folders["MAIN-PC"], own.folder);
+    assert.equal(own.folders["STREAM-PC"], `D:/Users/Stage${own.folder.split(path.sep).join("/").slice(home.length)}`);
+
+    assert.equal((await put(r, { id: "MAIN-PC", folders: { "STREAM-PC": "D:/Work/Nook" } })).status, 200);
+    const set = (await (await r.call("/api/projects")).json()).projects.find((p) => p.id === "MAIN-PC");
+    assert.equal(set.folders["STREAM-PC"], "D:/Work/Nook");
+
+    for (const bad of [{ "NOPE-PC": "D:/x" }, { "MAIN-PC": path.join(dir, "missing") }, { "STREAM-PC": "relative/path" }, { "STREAM-PC": 'D:/x"; del' }, ["D:/x"], "D:/x"]) {
+      assert.equal((await put(r, { id: "MAIN-PC", folders: bad })).status, 400, JSON.stringify(bad));
+    }
+    assert.equal((await put(r, { id: "MAIN-PC", folders: { "MAIN-PC": folder } })).status, 200);
+  } finally {
+    r.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

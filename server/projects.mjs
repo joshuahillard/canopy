@@ -16,7 +16,7 @@ const COLORS = new Set(["gray", "blue", "coral", "yellow", "green", "pink", "pur
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const MAX_PROJECTS = 100;
 const CREATE_FIELDS = new Set(["name", "host", "folder", "color"]);
-const FIELDS = new Set(["id", "name", "folder", "color", "pinned", "archived", "deleted", "logo"]);
+const FIELDS = new Set(["id", "name", "folder", "folders", "color", "pinned", "archived", "deleted", "logo"]);
 const LOGO_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -148,6 +148,26 @@ function defaultFolder(machine) {
   return user ? `C:\\Users\\${user}\\Documents` : null;
 }
 
+const slashed = (p) => p.replace(/[\\]/g, "/");
+
+/** A machine's home folder, forward slashes: local is this PC's, else machine.home, else C:/Users/<ssh user>. */
+export function machineHome(machine, home = platform.home) {
+  if (machine.local) return slashed(home);
+  if (machine.home) return slashed(machine.home);
+  const user = machine.ssh?.includes("@") ? machine.ssh.split("@")[0] : null;
+  return user ? `C:/Users/${user}` : null;
+}
+
+/** Maps a folder under one machine's home to the same place under another's. Null when it is not under the home. */
+export function mapHome(folder, fromHome, toHome) {
+  if (!folder || !fromHome || !toHome) return null;
+  const f = slashed(folder).replace(/[/]+$/, "");
+  const win = /^[A-Za-z]:/.test(fromHome);
+  const same = (a, b) => (win ? a.toLowerCase() === b.toLowerCase() : a === b);
+  if (same(f, fromHome)) return toHome;
+  return f.length > fromHome.length && f[fromHome.length] === "/" && same(f.slice(0, fromHome.length), fromHome) ? toHome + f.slice(fromHome.length) : null;
+}
+
 export function createProjects({ file, logosDir = path.join(path.dirname(file), "project-logos"), setup, importer, launch = launchDefault, platformEditor = editorExe }) {
   let state = { version: 1, projects: [], imported: null };
   let unreadable = null;
@@ -185,6 +205,19 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
     if (changed) { try { save(); } catch {} }
   }
 
+  /** Every machine's folder for a project: its own, the ones set by hand, and the rest mapped by home folder. */
+  const foldersOf = (p) => {
+    const from = machines().find((m) => m.name === p.host);
+    const out = {};
+    for (const m of machines()) {
+      const mapped = m === from || !p.folder ? null : mapHome(p.folder, machineHome(from, os.homedir()), machineHome(m, os.homedir()));
+      if (mapped) out[m.name] = mapped;
+    }
+    Object.assign(out, p.folders);
+    if (p.folder) out[p.host] = p.folder;
+    return out;
+  };
+
   const view = () => {
     ensure();
     const local = localHost();
@@ -192,7 +225,7 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
       local,
       imported: state.imported,
       editor: platformEditor()?.[0] ?? null,
-      projects: state.projects.filter((p) => !p.deleted && machines().some((m) => m.name === p.host)).map((p) => ({ ...p, isLocal: p.host === local })),
+      projects: state.projects.filter((p) => !p.deleted && machines().some((m) => m.name === p.host)).map((p) => ({ ...p, folders: foldersOf(p), isLocal: p.host === local })),
     };
   };
 
@@ -208,6 +241,16 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
       next.name = body.name.trim();
     }
     if ("folder" in body) next.folder = cleanFolder(body.folder, p.host === localHost());
+    if ("folders" in body) {
+      const f = body.folders;
+      if (!f || typeof f !== "object" || Array.isArray(f)) throw fail(400, "folders must be an object of machine to path.");
+      next.folders = {};
+      for (const [host, value] of Object.entries(f)) {
+        const m = machines().find((x) => x.name === host);
+        if (!m) throw fail(400, `${host} is not a configured machine.`);
+        if (value !== null) next.folders[host] = cleanFolder(value, m.local);
+      }
+    }
     if ("color" in body) {
       if (body.color !== null && !(typeof body.color === "string" && (COLORS.has(body.color) || HEX.test(body.color)))) throw fail(400, "color must be a swatch name, a #rrggbb value or null.");
       next.color = body.color;

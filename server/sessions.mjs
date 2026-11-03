@@ -8,6 +8,7 @@ import {
 } from "./claudeAdapter.mjs";
 import { buildCodexArgs, codexCommand, createCodexParser } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
+import { sshCommand } from "./handoff.mjs";
 
 const LIVE = new Set(["starting", "running", "waiting", "idle"]);
 
@@ -21,10 +22,12 @@ function defaultTitle(prompt) {
   return line.slice(0, 60);
 }
 
-export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true } = {}) {
+export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn } = {}) {
   const cmd = command?.length ? command : [envVar("CLAUDE") || "claude"];
   const sessions = new Map();
   let ctl = 0;
+  const localHost = () => machines().find((m) => m.local)?.name ?? platform.machineName;
+  const hostOf = (s) => s.meta.host ?? localHost();
 
   const metaPath = (id) => path.join(dir, `${id}.json`);
   const logPath = (id) => path.join(dir, `${id}.jsonl`);
@@ -76,6 +79,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   function view(s) {
     return {
       ...s.meta,
+      host: hostOf(s),
       busy: s.busy,
       queued: s.queue.length,
       pending: [...s.pending.values()],
@@ -133,9 +137,12 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     s.stderrTail = "";
     let child;
     try {
-      child = spawn(cmd[0], [...cmd.slice(1), ...buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume })], {
-        cwd: s.meta.cwd, env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win,
-      });
+      const args = buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume });
+      const ssh = hostOf(s) === localHost() ? null : machines().find((m) => m.name === hostOf(s))?.ssh;
+      if (hostOf(s) !== localHost() && !ssh) throw new Error(`${hostOf(s)} has no ssh target in Canopy's setup.`);
+      child = ssh
+        ? spawnFn("ssh", ["-T", "-o", "BatchMode=yes", ssh, sshCommand(s.meta.cwd, ["claude", ...args])], { env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win })
+        : spawnFn(cmd[0], [...cmd.slice(1), ...args], { cwd: s.meta.cwd, env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win });
     } catch (err) {
       s.queue = [];
       emit(s, { type: "error", message: String(err.message || err) });
@@ -355,14 +362,17 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   });
 
   const api = {
-    create({ cwd, model, mode = "default", prompt, title } = {}) {
-      if (typeof cwd !== "string" || !cwd || !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) throw fail(400, "cwd must be an existing directory");
+    create({ cwd, model, mode = "default", prompt, title, host } = {}) {
+      const remote = host !== undefined && host !== localHost();
+      if (host !== undefined && !machines().some((m) => m.name === host)) throw fail(400, "host must be a configured machine");
+      if (remote && engineOf(model) !== "claude") throw fail(409, "Only Claude chats can run on another machine yet.");
+      if (typeof cwd !== "string" || !cwd || (remote ? /["\r\n`$%^&|<>]/.test(cwd) : !fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory())) throw fail(400, "cwd must be an existing directory");
       if (typeof prompt !== "string" || !prompt.trim()) throw fail(400, "prompt is required");
       if (model !== undefined && !validModel(model)) throw fail(400, "invalid model");
       if (!SESSION_MODES.includes(mode)) throw fail(400, "invalid mode");
       const now = new Date().toISOString();
       const s = newState({
-        id: randomUUID(), cwd, model: model || null, mode,
+        id: randomUUID(), host: host ?? localHost(), cwd, model: model || null, mode,
         title: (typeof title === "string" && title.trim()) || defaultTitle(prompt),
         claudeSessionId: null, status: "starting", created: now, last: now, archived: false, note: null,
       });
@@ -424,6 +434,28 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         halt(s, false);
         setStatus(s, "stopped", false);
       }
+      return view(s);
+    },
+
+    /** Moves a chat to another machine: stops it and points it at the same conversation there. Resumes on the next send. */
+    move(id, { host, cwd, note }) {
+      const s = need(id);
+      this.stop(id);
+      Object.assign(s.meta, { host, cwd, note });
+      save(s);
+      return view(s);
+    },
+
+    /** Starts tracking a conversation that ran outside Canopy, idle, on `host`. */
+    adopt({ host, cwd, claudeSessionId, title, note }) {
+      const now = new Date().toISOString();
+      const s = newState({
+        id: randomUUID(), host, cwd, model: null, mode: "default", title: title || "Chat",
+        claudeSessionId, status: "idle", created: now, last: now, archived: false, note,
+      });
+      sessions.set(s.meta.id, s);
+      s.log = [];
+      save(s);
       return view(s);
     },
 
