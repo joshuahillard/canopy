@@ -315,6 +315,7 @@ pub fn run() {
             let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
             #[cfg(not(target_os = "macos"))]
             let builder = builder.decorations(false);
+            #[cfg_attr(not(windows), allow(unused_variables))]
             let window = builder.build()?;
             #[cfg(windows)]
             let _ = window.with_webview(|wv| unsafe {
