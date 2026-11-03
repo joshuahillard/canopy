@@ -1,9 +1,12 @@
 # The app version in src-tauri/tauri.conf.json must match the pushed tag (v1.2.3 -> 1.2.3).
+# A tag builds and publishes the release. A push to main only compiles, to save the Rust cache:
+# GitHub lets tag builds read caches saved on the default branch, but not caches saved by other tags.
 name: desktop
 
 on:
   push:
     tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -25,9 +28,10 @@ jobs:
           - os: windows-latest
             args: ''
             targets: ''
+          # Apple Silicon only; Intel Macs are not supported.
           - os: macos-latest
-            args: '--target universal-apple-darwin'
-            targets: 'aarch64-apple-darwin,x86_64-apple-darwin'
+            args: '--target aarch64-apple-darwin'
+            targets: 'aarch64-apple-darwin'
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -43,10 +47,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: './src-tauri -> target'
+          shared-key: desktop
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - run: npm ci --prefix web
       # Every release ships with notes: release-notes/<version>.md must exist and say something.
+      - name: Warm the Rust cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        run: npm run tauri build -- --no-bundle ${{ matrix.args }}
       - name: Release notes
+        if: startsWith(github.ref, 'refs/tags/')
         id: notes
         shell: bash
         run: |
@@ -54,6 +64,7 @@ jobs:
           test -s "$f" || { echo "::error::Missing $f. Write the release notes before tagging."; exit 1; }
           { echo 'body<<CANOPY_NOTES_EOF'; cat "$f"; echo; echo 'CANOPY_NOTES_EOF'; } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
