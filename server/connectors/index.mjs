@@ -66,12 +66,15 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     } catch (err) { return { installed: false, signedIn: false, detail: String(err.message).slice(0, 240) }; }
   }
 
-  async function statusOf(c, refresh) {
+  // CLI status checks take seconds on Windows. Concurrent callers share one check, and an
+  // expired entry is served at once while a fresh check runs behind it.
+  function statusOf(c, refresh) {
     const hit = cache.get(c.id);
-    if (!refresh && hit && Date.now() - hit.at < STATUS_TTL) return hit.value;
-    const value = await rawStatus(c);
-    cache.set(c.id, { at: Date.now(), value });
-    return value;
+    if (hit?.running) return hit.running;
+    if (!refresh && hit && Date.now() - hit.at < STATUS_TTL) return Promise.resolve(hit.value);
+    const running = rawStatus(c).then((value) => { cache.set(c.id, { at: Date.now(), value }); return value; });
+    cache.set(c.id, { ...hit, running });
+    return !refresh && hit && "value" in hit ? Promise.resolve(hit.value) : running;
   }
 
   async function view(c, refresh) {
