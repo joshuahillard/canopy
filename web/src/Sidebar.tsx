@@ -599,7 +599,7 @@ export function Sidebar(p: {
   // The Working card sits in the nav, just above Settings. With the nav on the icon rail or hidden it moves to the foot of the chat list.
   const workingInList = navCompact || p.navOpen === false;
   const workingCard = (
-    <div role="group" aria-label="Chats working" className="aw-working-tray relative">
+    <div role="group" aria-label="Chats working" className={`aw-working-tray relative${workingInList ? '' : ' aw-attention p-1.5'}`}>
                   <div className="flex items-center gap-2 px-2 py-1 pr-9 text-[12px] text-text-2">
                     <span>Working</span>
                     <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[9px] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
