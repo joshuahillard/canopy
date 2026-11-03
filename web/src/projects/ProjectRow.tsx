@@ -3,16 +3,15 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { Globe, MoreHorizontal, Pin } from 'lucide-react';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
-import { DuckArt } from '../mascot/Duck';
+import { DUCK_YELLOW, DuckArt } from '../mascot/Duck';
 
 const itemCls = 'aw-proj-item flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 const baseName = (p: string | null) => (p ? p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p : 'No folder');
 
-export function ProjectIcon({ project, fallbackColor, busy = false }: { project: ServerProject; fallbackColor: string; busy?: boolean }) {
-  const color = colorOf(project.color) ?? fallbackColor;
+export function ProjectIcon({ project, busy = false }: { project: ServerProject; busy?: boolean }) {
   return (
     <span className="aw-proj-icon" aria-hidden>
-      {project.logo ? <img src={logoUrl(project)} alt="" /> : <DuckArt className="duck-icon" color={color} swatch={project.color} waddle={busy} />}
+      {project.logo ? <img src={logoUrl(project)} alt="" /> : <DuckArt className="duck-icon" color={colorOf(project.color) ?? DUCK_YELLOW} swatch={project.color} waddle={busy} />}
     </span>
   );
 }
@@ -109,7 +108,7 @@ export function ProjectRow(p: {
     <div className="aw-proj group relative" onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
       <button type="button" data-nav aria-pressed={p.selected} title={x.folder ? `${x.name}: ${x.folder}` : x.name} onClick={p.onSelect}
         className={`aw-proj-btn ${p.className} ${p.selected ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}${p.compact ? ' aw-nav-icon' : ''}`}>
-        <ProjectIcon project={x} fallbackColor={p.fallbackColor} busy={p.busy > 0} />
+        <ProjectIcon project={x} busy={p.busy > 0} />
         {!p.compact && (
           <>
             <span className="min-w-0 flex-1">
