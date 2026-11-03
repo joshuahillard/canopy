@@ -19,7 +19,8 @@ import { useConnectors } from './connectors/api';
 import { ConnectorIcon } from './connectors/ConnectorIcon';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openHealth, useHealthRoute } from './healthRoute';
-import { hostColor, hostLabel, hostNames, localHost, useMachines } from './machines';
+import { hostColor, hostLabel, hostNames, localHost } from './machines';
+import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
 import { ArchivedProjects, ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';

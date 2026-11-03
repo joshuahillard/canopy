@@ -43,7 +43,8 @@ import { skeletonCss } from './dashboard/skeletonCss';
 import { SourceLabel, useRangeSlot } from './dashboard/rangeSlot';
 import { sharedPollStore } from './api';
 import { useServerStatus } from './useLive';
-import { hostColor, hostNames, useMachines } from './machines';
+import { hostColor, hostNames } from './machines';
+import { useMachines } from './useMachines';
 
 const P_KEYS = ['pulls'];
 const sum = (a: number[]) => a.reduce((x, y) => x + y, 0);

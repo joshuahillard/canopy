@@ -14,7 +14,8 @@ import { readSettings } from './Settings';
 import { useLiveSessions } from './useSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
-import { hostLabel, localHost, useMachines } from './machines';
+import { hostLabel, localHost } from './machines';
+import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));

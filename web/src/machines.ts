@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from 'react';
-
 /** One machine from canopy.json (GET /api/setup). `name` is the host key events carry. */
 export interface Machine { name: string; label: string; local: boolean; ip?: string; ssh?: string }
 export interface Setup { user: string; setupDone: boolean; machines: Machine[] }
@@ -39,14 +37,14 @@ export function reload(): Promise<void> {
     });
 }
 
-function subscribe(fn: () => void) {
+export function subscribe(fn: () => void) {
   listeners.add(fn);
   if (!loading) void reload();
   return () => { listeners.delete(fn); };
 }
 
-export function useMachines(): MachinesState {
-  return useSyncExternalStore(subscribe, () => state);
+export function machinesState(): MachinesState {
+  return state;
 }
 
 /** Host names, local machine first, then config order. Same array until the config changes. */

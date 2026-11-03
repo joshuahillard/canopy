@@ -34,7 +34,8 @@ import { mergeLive } from './Sidebar';
 import { cleanTitle } from './sessions';
 import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
 import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthRoute';
-import { hostNames, useMachines } from './machines';
+import { hostNames } from './machines';
+import { useMachines } from './useMachines';
 import { HealthPage, SetupScreen } from './setup/Setup';
 import { StatusBar } from './statusbar/StatusBar';
 import { UpdateBubbles } from './updates/UpdateBubbles';
