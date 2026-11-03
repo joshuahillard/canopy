@@ -665,4 +665,5 @@ function Desktop() {
   return <div className="aw-desktop">{desktop && <TitleBar />}<App /></div>;
 }
 
+(window as { __canopyStarted?: boolean }).__canopyStarted = true;
 createRoot(document.getElementById('root')!).render(<Desktop />);
