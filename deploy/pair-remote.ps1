@@ -10,7 +10,7 @@ if (-not $header -or -not (Test-Path $header)) { throw "Missing hook header file
 $remoteName = (ssh $Target 'if exist %LOCALAPPDATA%\AgentWatch (echo AgentWatch) else (mkdir %LOCALAPPDATA%\Canopy 2>nul & echo Canopy)') | Select-Object -Last 1
 if ($LASTEXITCODE) { throw "Could not create the folder on $Target" }
 $remoteName = "$remoteName".Trim()
-if ($remoteName -ne 'AgentWatch') { $remoteName = 'Canopy' }
+if ($remoteName -ne 'AgentWatch') { $remoteName = 'CanopyData' }
 scp $header "${Target}:AppData/Local/$remoteName/hook-header"
 if ($LASTEXITCODE) { throw "scp to $Target failed" }
 Write-Host "Paired $Target. Its hooks and tailer now send the hook token."

@@ -66,7 +66,7 @@ Install the logon task (`Canopy Watch`, same restart and backup rules as above):
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-watch.ps1
 ```
 
-Output is appended to `%LOCALAPPDATA%\Canopy\watch.log`.
+Output is appended to `%LOCALAPPDATA%\CanopyData\watch.log`.
 
 Stop it by PID. Find the node process whose command line contains `build.mjs --watch`, then stop that PID. Do not stop node by image name:
 

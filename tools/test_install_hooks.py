@@ -162,13 +162,13 @@ class PlatformTest(unittest.TestCase):
 
     def test_windows_new_install_uses_canopy(self):
         c = ih.child(self.URL, "Stop", exists=lambda p: False, **self.WIN)["command"]
-        self.assertIn('@"$LOCALAPPDATA/Canopy/hook-header"', c)
+        self.assertIn('@"$LOCALAPPDATA/CanopyData/hook-header"', c)
 
     def test_mac_command(self):
         c = ih.child(self.URL, "Stop", platform="darwin", env={}, home="/Users/j", hostname="Joshs-MBP.local",
                      exists=lambda p: False)["command"]
         self.assertEqual(c, 'curl -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
-                            '-H "X-Agent-Host: JOSHS-MBP" -H @"/Users/j/Library/Application Support/Canopy/hook-header" '
+                            '-H "X-Agent-Host: JOSHS-MBP" -H @"/Users/j/Library/Application Support/CanopyData/hook-header" '
                             '--data-binary @- http://localhost:8790/hooks/Stop')
 
     def test_mac_legacy_dir(self):
@@ -179,10 +179,10 @@ class PlatformTest(unittest.TestCase):
     def test_linux_xdg_and_default(self):
         kw = dict(platform="linux", hostname="box", exists=lambda p: False)
         a = ih.child(self.URL, "Stop", env={"XDG_DATA_HOME": "/x/data"}, home="/home/j", **kw)["command"]
-        self.assertIn('@"/x/data/Canopy/hook-header"', a)
+        self.assertIn('@"/x/data/CanopyData/hook-header"', a)
         self.assertIn("X-Agent-Host: BOX", a)
         b = ih.child(self.URL, "Stop", env={}, home="/home/j", **kw)["command"]
-        self.assertIn('@"/home/j/.local/share/Canopy/hook-header"', b)
+        self.assertIn('@"/home/j/.local/share/CanopyData/hook-header"', b)
 
     def test_data_root_override(self):
         c = ih.child(self.URL, "Stop", platform="linux", env={"CANOPY_DATA_ROOT": "/r/d"}, home="/h", hostname="b")["command"]

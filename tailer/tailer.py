@@ -27,7 +27,7 @@ def data_dir(platform=None, env=None, home=None, exists=None):
         base, sep = env.get("XDG_DATA_HOME") or home.rstrip("/") + "/.local/share", "/"
     # Old installs: an existing AgentWatch folder keeps being used.
     legacy = base + sep + "AgentWatch"
-    return legacy if exists(legacy) else base + sep + "Canopy"
+    return legacy if exists(legacy) else base + sep + "CanopyData"
 
 
 def machine_name(platform=None, env=None, hostname=None):

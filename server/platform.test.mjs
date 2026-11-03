@@ -8,7 +8,7 @@ const none = () => false;
 test("windows uses LOCALAPPDATA/Canopy, upper-case COMPUTERNAME, powershell and taskkill", () => {
   const p = makePlatform({ platform: "win32", env: { LOCALAPPDATA: "C:\\Users\\sam\\AppData\\Local", COMPUTERNAME: "DESK-1" }, home: "C:\\Users\\sam", hostname: "Desk-1", exists: none });
   assert.equal(p.os, "windows");
-  assert.equal(p.dataRoot, "C:\\Users\\sam\\AppData\\Local\\Canopy");
+  assert.equal(p.dataRoot, "C:\\Users\\sam\\AppData\\Local\\CanopyData");
   assert.equal(p.machineName, "DESK-1");
   assert.equal(p.curl, "curl.exe");
   assert.equal(p.shell().file, "powershell.exe");
@@ -26,7 +26,7 @@ test("windows keeps the legacy AgentWatch folder when it exists", () => {
 test("mac uses Application Support, hostname without .local, zsh, curl and process-group kill", () => {
   const p = makePlatform({ platform: "darwin", env: {}, home: "/Users/sam", hostname: "Sams-MacBook.local", exists: none });
   assert.equal(p.os, "mac");
-  assert.equal(p.dataRoot, "/Users/sam/Library/Application Support/Canopy");
+  assert.equal(p.dataRoot, "/Users/sam/Library/Application Support/CanopyData");
   assert.equal(p.machineName, "SAMS-MACBOOK");
   assert.equal(p.curl, "curl");
   assert.equal(p.shell().file, "/bin/zsh");
@@ -36,9 +36,9 @@ test("mac uses Application Support, hostname without .local, zsh, curl and proce
 
 test("linux follows XDG_DATA_HOME and SHELL; LOCALAPPDATA is ignored off Windows", () => {
   const p = makePlatform({ platform: "linux", env: { XDG_DATA_HOME: "/x/data", SHELL: "/usr/bin/fish", LOCALAPPDATA: "/nope" }, home: "/home/sam", hostname: "box", exists: none });
-  assert.equal(p.dataRoot, "/x/data/Canopy");
+  assert.equal(p.dataRoot, "/x/data/CanopyData");
   assert.equal(p.shell().file, "/usr/bin/fish");
-  assert.equal(makePlatform({ platform: "linux", env: {}, home: "/home/sam", hostname: "box", exists: none }).dataRoot, "/home/sam/.local/share/Canopy");
+  assert.equal(makePlatform({ platform: "linux", env: {}, home: "/home/sam", hostname: "box", exists: none }).dataRoot, "/home/sam/.local/share/CanopyData");
 });
 
 test("CANOPY_DATA_ROOT overrides every OS", () => {
