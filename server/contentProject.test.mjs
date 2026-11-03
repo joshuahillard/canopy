@@ -94,3 +94,13 @@ test("worktree and main share a root; two repos stay separate", () => {
   assert.equal(contentProject({ [wt]: 1 }, wt, {}, NS).root, contentProject({ [main]: 1 }, main, {}, NS).root);
   assert.notEqual(contentProject({ [main]: 1 }, main, {}, NS).root, contentProject({ [other]: 1 }, other, {}, NS).root);
 });
+
+test("folders renamed since the chat ran still count toward their project; worktree folders belong to their repo", () => {
+  const home = "/Users/sam";
+  const gone = "/Users/sam/Documents/Personal/agent-watch-old/server";
+  const touch = { [gone]: 5, "/Users/sam/Documents/Personal/agent-watch-old-lanes/board/web": 3 };
+  const names = { "agent-watch-old": "Canopy" };
+  assert.equal(contentProject(touch, "/Users/sam/Documents/Notes Vault", names, { home, scratch: [] }).name, "Canopy");
+  assert.equal(contentProject({}, "/Users/sam/Documents/Personal/agent-watch-old-lanes/qol", names, { home, scratch: [] }).name, "Canopy");
+  assert.equal(contentProject({}, "/Users/sam/Documents/Personal/widget-token", {}, { home, scratch: [] }).name, "widget");
+});

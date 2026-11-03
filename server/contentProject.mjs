@@ -71,7 +71,8 @@ export function contentProject(touch, cwd, names = {}, opts = {}) {
   const sums = new Map();
   for (const [dir, n] of Object.entries(touch ?? {})) {
     if (isScratch(dir)) continue;
-    const r = repoRoot(dir);
+    // A folder that was renamed or deleted since the chat ran has no repo on disk; fall back to its folder under Documents.
+    const r = repoRoot(dir) ?? looseRoot(dir, home)?.root;
     if (r) sums.set(r, (sums.get(r) ?? 0) + n);
   }
   let root = null;
@@ -81,18 +82,27 @@ export function contentProject(touch, cwd, names = {}, opts = {}) {
     if (isScratch(cwd)) return { name: "Scratch", root: null };
     root = repoRoot(cwd);
   }
-  if (!root && within(cwd, path.dirname(home))) {
-    // Under any user's home (old profiles too): home, Documents and Documents/Personal are not projects; a loose
-    // folder under Documents belongs to its first folder there (Documents/Personal/<x>/... -> x).
-    const parts = fwd(cwd).split("/");
-    const at = norm(path.dirname(home)).split("/").length + 1;
-    let top = at + 1;
-    const docs = parts[at]?.toLowerCase() === "documents";
-    if (docs && parts[top]?.toLowerCase() === "personal") top++;
-    if (parts.length <= at || (docs && parts.length <= top)) return { name: "Other", root: null };
-    if (docs) root = parts.slice(0, top + 1).join("/");
+  if (!root) {
+    const loose = looseRoot(cwd, home);
+    if (loose?.other) return { name: "Other", root: null };
+    root = loose?.root ?? null;
   }
   root ??= fwd(cwd);
   const base = path.posix.basename(root);
-  return { name: names[base] ?? base, root };
+  // Worktree folders (<repo>-lanes, <repo>-token) belong to their repo.
+  const repo = base.replace(/-(lanes|token)$/i, "");
+  return { name: names[base] ?? names[repo] ?? names[repo.toLowerCase()] ?? repo, root };
+}
+
+// Under any user's home (old profiles too): home, Documents and Documents/Personal are not projects ({ other: true });
+// a loose folder under Documents belongs to its first folder there (Documents/Personal/<x>/... -> x).
+function looseRoot(p, home) {
+  if (!within(p, path.dirname(home))) return null;
+  const parts = fwd(p).split("/");
+  const at = norm(path.dirname(home)).split("/").length + 1;
+  let top = at + 1;
+  const docs = parts[at]?.toLowerCase() === "documents";
+  if (docs && parts[top]?.toLowerCase() === "personal") top++;
+  if (parts.length <= at || (docs && parts.length <= top)) return { other: true };
+  return docs ? { root: parts.slice(0, top + 1).join("/") } : null;
 }
