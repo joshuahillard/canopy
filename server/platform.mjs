@@ -49,6 +49,16 @@ export function makePlatform({ platform = process.platform, env = process.env, h
       ].filter(Boolean);
       return dirs.flatMap((d) => [`${bin}.exe`, `${bin}.cmd`].map((f) => p.join(d, f)));
     },
+    // npm's CLI script beside a node binary: next to node.exe on Windows, under <prefix>/lib elsewhere.
+    npmCliPath: (execPath) => win ? p.join(p.dirname(execPath), "node_modules", "npm", "bin", "npm-cli.js")
+      : p.join(p.dirname(p.dirname(execPath)), "lib", "node_modules", "npm", "bin", "npm-cli.js"),
+    // [file, args, options] to run a CLI. Windows .cmd/.bat shims cannot be execFile'd directly (EINVAL on Node 20.12+), so go through cmd.exe.
+    runCommand: (file, args = []) => {
+      if (!win || !/\.(cmd|bat)$/i.test(file)) return [file, args, {}];
+      const parts = [file, ...args].map(String);
+      if (parts.some((a) => /["%^&|<>\r\n]/.test(a))) throw new Error("unsafe characters in command");
+      return ["cmd.exe", ["/d", "/s", "/c", `"${parts.map((a) => `"${a}"`).join(" ")}"`], { windowsVerbatimArguments: true }];
+    },
     openUrlCommand: (url) => win ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : mac ? ["open", [url]] : ["xdg-open", [url]],
     // Cursor ships agent.ps1 on Windows and a cursor-agent binary elsewhere.
     cursorCommand: () => win ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", p.join(appDataBase, "cursor-agent", "agent.ps1")] : ["cursor-agent"],

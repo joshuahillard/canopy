@@ -53,3 +53,27 @@ test("update reports a stuck version, failures without detail, and 404 for unkno
   assert.ok(!r.error.includes("abc123"));
   await assert.rejects(() => bad.update("cursor"), (e) => e.status === 404);
 });
+
+import { makePlatform } from "./platform.mjs";
+
+const hung = (calls) => (url, opts) => new Promise((_, reject) => { calls.push(opts); opts.signal.addEventListener("abort", () => reject(opts.signal.reason)); });
+
+test("a hung registry request is aborted by the timeout", async () => {
+  const calls = [];
+  const h = createHarnessUpdates({ installed: async () => ({ claude: "1.0.0" }), fetchImpl: hung(calls), fetchTimeoutMs: 20 });
+  assert.deepEqual(await h.list(), { updates: [] });
+  assert.ok(calls.length > 0 && calls.every((o) => o.signal));
+});
+
+test("update runs npm via the per-OS path and wraps claude.cmd on Windows", async () => {
+  const ran = [];
+  const mk = (platform, execPath, claude) => createHarnessUpdates({
+    installed: async () => ({ claude: "9.9.9", codex: "9.9.9" }), fetchImpl: feed({ "@anthropic-ai/claude-code": "9.9.9", "@openai/codex": "9.9.9" }),
+    run: async (...a) => { ran.push(a); }, platform: makePlatform({ platform, env: {}, home: "/h", exists: () => false }), execPath, claudePath: async () => claude,
+  });
+  await mk("darwin", "/opt/node/bin/node", "/usr/local/bin/claude").update("codex");
+  assert.deepEqual(ran.at(-1), ["/opt/node/bin/node", ["/opt/node/lib/node_modules/npm/bin/npm-cli.js", "install", "-g", "@openai/codex@latest"], {}]);
+  await mk("win32", "C:\\n\\node.exe", "C:\\n\\claude.cmd").update("claude");
+  assert.equal(ran.at(-1)[0], "cmd.exe");
+  assert.equal(ran.at(-1)[2].windowsVerbatimArguments, true);
+});
