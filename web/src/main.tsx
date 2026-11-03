@@ -625,7 +625,7 @@ function App() {
               </Suspense>
             </>
           ) : (
-            <Chat session={session} sessionKey={active} state={state} live={live} active
+            <Chat session={session} sessionKey={active} state={state} live={live} active mascot={settings.mascot !== false}
               onOpenTree={showPanel ? undefined : togglePanel} canopyOpen={showPanel} onToggleCanopy={togglePanel} />
           )}
         </main>
