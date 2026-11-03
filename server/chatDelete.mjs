@@ -6,7 +6,7 @@ const fail = (status, error) => Object.assign(new Error(error), { status });
 const fold = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
 
 /** True when `target` is strictly inside `root` (both already real paths). */
-export function isInside(root, target) {
+function isInside(root, target) {
   const rel = path.relative(fold(root), fold(target));
   return !!rel && rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel);
 }

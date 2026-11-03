@@ -67,7 +67,7 @@ export function installProcessHandlers(server, { proc = process, exit = (code) =
   }
 }
 
-export function parseLessons(text) {
+function parseLessons(text) {
   const lessons = [];
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith("- ")) continue;

@@ -2,7 +2,6 @@ import { envVar } from "./platform.mjs";
 import fs from "node:fs";
 import path from "node:path";
 
-export const CODEX_MODELS = ["gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna"];
 
 const SANDBOX = { bypassPermissions: ["--dangerously-bypass-approvals-and-sandbox"], plan: ["-s", "read-only"] };
 

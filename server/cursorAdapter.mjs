@@ -1,6 +1,5 @@
 import { platform, envVar } from "./platform.mjs";
 
-export const CURSOR_MODELS = ["composer-2.5", "grok-4.7-high", "grok-4.7-xhigh"];
 
 // The prompt is the final argument. bypassPermissions and acceptEdits auto-approve; plan is read-only ask mode.
 export function buildCursorArgs({ model, mode = "default", cwd, resume, prompt }) {

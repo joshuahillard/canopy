@@ -54,7 +54,7 @@ export function needsTitle(cached, n, now = Date.now()) {
   return false;
 }
 
-export function runClaude(prompt, { command = envVar("CLAUDE") || "claude", timeoutMs = 45_000 } = {}) {
+function runClaude(prompt, { command = envVar("CLAUDE") || "claude", timeoutMs = 45_000 } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, [
       "-p", "--model", "haiku", "--no-session-persistence", "--setting-sources", "",

@@ -8,10 +8,10 @@ import { writeAtomic } from "./vault.mjs";
 
 // The local machine plus every other machine that has an ssh target.
 export const hostsFrom = (config) => config.machines.filter((m) => m.local || (m.ssh && process.env.CANOPY_STANDALONE !== "1")).map(({ name, local, ssh }) => ({ name, local, ssh }));
-export const HOSTS = hostsFrom(defaultConfig());
+const HOSTS = hostsFrom(defaultConfig());
 
 // Cursor bills Claude, GPT and Gemini at API list price, so Canopy only offers its own Composer and Grok models.
-export const cursorAllowed = (id) => /^(composer|grok|cursor-grok)/i.test(id);
+const cursorAllowed = (id) => /^(composer|grok|cursor-grok)/i.test(id);
 
 const PROBE = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
@@ -109,7 +109,7 @@ function run([cmd, ...args], timeoutMs = 120_000) {
 
 /** Normalize one machine's probe: arrays stay arrays, Cursor keeps only Composer and Grok. */
 // The Claude CLI has no model list command, so Canopy offers the current Claude lineup when the CLI is installed.
-export const CLAUDE_MODELS = [
+const CLAUDE_MODELS = [
   { id: "claude-opus-5-5", label: "Opus 5.5" },
   { id: "claude-fable-5-1", label: "Fable 5.1" },
   { id: "claude-sonnet-5-5", label: "Sonnet 5.5" },

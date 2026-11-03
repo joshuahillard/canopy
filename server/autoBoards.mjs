@@ -79,11 +79,11 @@ const fileName = (t) => t.replace(/[\\/:*?"<>|#^[\]]/g, "-").replace(/^\.+/, "")
 const tagSafe = (t) => String(t).replace(/[^\p{L}\p{N}_/-]+/gu, "-").replace(/^-+|-+$/g, "");
 const label = (t) => String(t).replace(/[\r\n]+/g, " ").replace(/[[\]]/g, "").trim().slice(0, 90) || "Untitled chat";
 
-export function titleOf(s, titles) {
+function titleOf(s, titles) {
   return titles[s.key] || s.ask?.split("\n").find((l) => l.trim()) || s.project || s.key;
 }
 
-export function cardTextFor(s, cfg, origin, titles) {
+function cardTextFor(s, cfg, origin, titles) {
   const tags = [];
   if (cfg.tags.machine && s.host) tags.push(`#${tagSafe(s.host)}`);
   if (cfg.tags.model && shortModel(s.model)) tags.push(`#${tagSafe(shortModel(s.model))}`);
@@ -196,7 +196,7 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
 }
 
 /** Sessions that belong on auto boards: chats with a prompt, seen inside the window. */
-export function autoSessions(state, cfg, { now = Date.now(), visible = () => true } = {}) {
+function autoSessions(state, cfg, { now = Date.now(), visible = () => true } = {}) {
   const since = now - cfg.days * 86_400_000;
   return Object.values(state.sessions ?? {}).filter((s) => visible(s.key) && (s.ask || s.iterations) && Date.parse(s.last_seen) >= since);
 }
