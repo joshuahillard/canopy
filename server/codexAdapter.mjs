@@ -8,6 +8,7 @@ const SANDBOX = { bypassPermissions: ["--dangerously-bypass-approvals-and-sandbo
 
 // The prompt goes on stdin. A resumed turn takes the thread id as a positional argument.
 export function buildCodexArgs({ model, mode = "default", cwd, resume }) {
+  if (resume && !/^\w[\w.-]*$/.test(String(resume))) throw new Error("bad resume id");
   return [
     "exec", ...(resume ? ["resume", resume] : []), "--json", "-m", model, "--skip-git-repo-check",
     ...(resume ? [] : ["-C", cwd]),
