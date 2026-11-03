@@ -4,6 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import { motion } from 'motion/react';
 import { leafFade, useReducedMotionLive } from './ui/motion';
 import { useLinkVault } from './vault/links'; // board lane
+import { safeHref } from './safeHref';
 
 export function markdownToPlainText(text: string): string {
   const plain = (tokens: Token[]): string => tokens.map(token => {
@@ -25,14 +26,6 @@ export function markdownToPlainText(text: string): string {
   const decoder = document.createElement('textarea');
   decoder.innerHTML = plain(marked.lexer(text)).replace(/</g, '&lt;');
   return decoder.value.trim();
-}
-
-function safeHref(href: string): string | undefined {
-  try {
-    const url = new URL(href, window.location.href);
-    if (url.protocol === 'obsidian:') return /^obsidian:\/\/open\?/.test(url.href) ? url.href : undefined; // board lane: open only
-    return ['http:', 'https:', 'mailto:'].includes(url.protocol) ? url.href : undefined;
-  } catch { return undefined; }
 }
 
 function StreamingText({ text, streaming }: { text: string; streaming: boolean }) {

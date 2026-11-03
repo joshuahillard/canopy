@@ -20,7 +20,7 @@ export function createAuth(dir = defaultSecretsDir()) {
   let cached;
   const load = () => {
     if (cached) return cached;
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     ensure(accessFile, secret());
     ensure(headerFile, `X-Canopy-Hook-Token: ${secret()}\n`);
     cached = {

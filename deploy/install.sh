@@ -37,28 +37,30 @@ AGENTS="$HOME/Library/LaunchAgents"
 LOGS="$HOME/Library/Logs/Canopy"
 mkdir -p "$AGENTS" "$LOGS"
 
+xe() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g' -e "s/'/\&apos;/g"; }
+
 write_plist() { # label, log name, program args...
   local label="$1" log="$2"; shift 2
   local plist="$AGENTS/$label.plist" args=""
-  for a in "$@"; do args="$args    <string>$a</string>"$'\n'; done
+  for a in "$@"; do args="$args    <string>$(xe "$a")</string>"$'\n'; done
   cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>$label</string>
+  <key>Label</key><string>$(xe "$label")</string>
   <key>ProgramArguments</key>
   <array>
 $args  </array>
-  <key>WorkingDirectory</key><string>$REPO</string>
+  <key>WorkingDirectory</key><string>$(xe "$REPO")</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PATH</key><string>$PATH</string>
+    <key>PATH</key><string>$(xe "$PATH")</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$LOGS/$log.log</string>
-  <key>StandardErrorPath</key><string>$LOGS/$log.log</string>
+  <key>StandardOutPath</key><string>$(xe "$LOGS/$log.log")</string>
+  <key>StandardErrorPath</key><string>$(xe "$LOGS/$log.log")</string>
 </dict>
 </plist>
 PLIST

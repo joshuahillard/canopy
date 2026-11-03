@@ -8,7 +8,7 @@ export function buildCursorArgs({ model, mode = "default", cwd, resume, prompt }
     "-p", "--trust", "--workspace", cwd, "--model", model, "--output-format", "stream-json",
     ...(mode === "bypassPermissions" || mode === "acceptEdits" ? ["--force"] : mode === "plan" ? ["--mode=ask"] : []),
     ...(resume ? ["--resume", resume] : []),
-    prompt,
+    "--", prompt,
   ];
 }
 

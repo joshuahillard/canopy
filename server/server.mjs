@@ -48,6 +48,8 @@ const crossSite = (req) => {
   try { return new URL(req.headers.origin).host !== req.headers.host; } catch { return true; }
 };
 
+const proxied = (req) => !!(req.headers["x-forwarded-for"] || req.headers.forwarded || req.headers["x-real-ip"]);
+
 const hostOf = (h = "") => { try { return new URL(`http://${h}`).hostname.toLowerCase().replace(/^\[|\]$/g, ""); } catch { return ""; } };
 
 // Fetch metadata: the browser says a page on another site started this request.
@@ -489,7 +491,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (!allow(remote) || !knownHost(req)) { res.writeHead(403); return res.end(); }
     const url = new URL(req.url, "http://x");
     const { pathname } = url;
-    if (!isLocal(remote)) {
+    if (!isLocal(remote) || proxied(req)) {
       const hook = req.method === "POST" && pathname.startsWith("/hooks/");
       const tokenParam = url.searchParams.get("token");
       if (!hook && req.method === "GET" && tokenParam !== null && !req.headers.origin) {
@@ -510,6 +512,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     // Another site may link to the app, but may not call the API, hooks or sockets from its pages.
     if (fromBrowserElsewhere(req) && (req.headers["sec-fetch-mode"] !== "navigate" || /^\/(api|hooks|ws)\//.test(pathname))) { res.writeHead(403); return res.end(); }
+    if (req.method !== "GET" && req.method !== "HEAD" && crossSite(req)) { res.writeHead(403); return res.end(); }
 
     if (req.method === "POST" && pathname.startsWith("/hooks/")) {
       // Hooks come from curl on a configured machine; a browser always adds Origin or Sec-Fetch-Site.
@@ -701,6 +704,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/files") {
       // Only folders a chat already runs in, so the endpoint never lists an arbitrary directory.
       const cwd = url.searchParams.get("cwd") ?? "";
+      if (cwd.includes("\0") || (cwd && !path.isAbsolute(cwd))) return json(res, 400, { error: "bad cwd" });
       const norm = (p) => path.resolve(p).toLowerCase();
       // List the folder exactly as a chat recorded it, never the spelling the request sent.
       const folder = cwd && [...Object.values(settle().sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(c => c && norm(c) === norm(cwd));
@@ -769,7 +773,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   server.on("upgrade", (req, socket) => {
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
     if (!knownHost(req) || fromBrowserElsewhere(req)) return deny("403 Forbidden");
-    if (!isLocal(req.socket.remoteAddress ?? "") && !auth.hasAccess(req)) return deny("401 Unauthorized");
+    if ((!isLocal(req.socket.remoteAddress ?? "") || proxied(req)) && !auth.hasAccess(req)) return deny("401 Unauthorized");
     if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty });
     if (!allow(req.socket.remoteAddress ?? "") || crossSite(req)) return deny("403 Forbidden");
     const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
