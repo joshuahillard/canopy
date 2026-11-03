@@ -50,7 +50,7 @@ export function createClaudeConfig({
   }
 
   async function pluginAction(id, action) {
-    if (typeof id !== "string" || !/^[\w.-]+@[\w.-]+$/.test(id)) throw fail(400, "bad plugin id");
+    if (typeof id !== "string" || !/^\w[\w.-]*@[\w.-]+$/.test(id)) throw fail(400, "bad plugin id");
     if (!ACTIONS.includes(action)) throw fail(400, "bad action");
     cache = null;
     const r = await run(["plugin", action, id, "-s", "user"]);
@@ -78,7 +78,7 @@ export function createClaudeConfig({
   }
 
   async function mcpAdd(name, config) {
-    if (typeof name !== "string" || !/^[\w-]+$/.test(name)) throw fail(400, "bad server name");
+    if (typeof name !== "string" || !/^\w[\w-]*$/.test(name)) throw fail(400, "bad server name");
     if (!config || typeof config !== "object" || Array.isArray(config) || (!config.command && !config.url)) throw fail(400, "config needs command or url");
     backup();
     const r = await run(["mcp", "add-json", "-s", "user", name, JSON.stringify(config)]);
@@ -87,7 +87,7 @@ export function createClaudeConfig({
   }
 
   async function mcpRemove(name) {
-    if (typeof name !== "string" || !/^[\w-]+$/.test(name)) throw fail(400, "bad server name");
+    if (typeof name !== "string" || !/^\w[\w-]*$/.test(name)) throw fail(400, "bad server name");
     backup();
     const r = await run(["mcp", "remove", "-s", "user", name]);
     if (r.code !== 0) throw fail(400, r.stderr.trim() || r.stdout.trim() || "mcp remove failed");
