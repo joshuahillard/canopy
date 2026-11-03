@@ -145,7 +145,7 @@ test('star, pin and tag a chat, then filter by Starred and by tag', async ({ pag
   await page.getByLabel('Tag name').fill('flaky');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Tags' }).getByRole('button', { name: 'flaky', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await page.getByRole('button', { name: /^Starred/ }).click();
   await expect(page.locator('[data-chat]')).toHaveCount(1);
   await page.getByRole('button', { name: /Show chats tagged flaky/ }).click();
