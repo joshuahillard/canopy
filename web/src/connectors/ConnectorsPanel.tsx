@@ -1,0 +1,71 @@
+import { useState } from 'react';
+import { signInConnector, signOutConnector, statusText, useConnectors } from './api';
+import type { Connector } from './api';
+import { ConnectorIcon } from './ConnectorIcon';
+
+const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
+
+function Row({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [vals, setVals] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const s = c.status;
+  const needsForm = c.auth === 'token' && c.fields.length > 0;
+  const act = async (fn: () => Promise<unknown>) => {
+    setBusy(true); setErr('');
+    try { await fn(); await onChange(); setOpen(false); setVals({}); } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
+  };
+  const signIn = () => (needsForm && !open ? setOpen(true) : void act(() => signInConnector(c.id, vals)));
+  const shownErr = err || s.error;
+  return (
+    <div className="pv-row" data-testid={`connector-${c.id}`}>
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="pv-tile"><ConnectorIcon id={c.id} icon={c.icon} /></span>
+        <div className="min-w-0">
+          <div className="text-[13px] font-semibold text-text">{c.name}</div>
+          <p className="pv-sub" style={{ marginTop: 0 }}>{statusText(s)}{s.detail ? ` · ${s.detail}` : ''}</p>
+          {shownErr && <p role="alert" className="text-[12px]" style={{ color: 'var(--danger, #e5484d)' }}>{shownErr}</p>}
+        </div>
+      </div>
+      <div className="pv-controls">
+        {open && needsForm && (
+          <form className="cn-form" onSubmit={(e) => { e.preventDefault(); void act(() => signInConnector(c.id, vals)); }}>
+            {c.fields.map((f) => (
+              <input key={f.key} className="st-input" aria-label={f.label} placeholder={f.label} type={f.type === 'secret' ? 'password' : 'text'} autoComplete="off"
+                value={vals[f.key] ?? ''} onChange={(e) => setVals((v) => ({ ...v, [f.key]: e.target.value }))} />
+            ))}
+          </form>
+        )}
+        {s.signedIn ? (
+          <button type="button" className="pv-ghost" disabled={busy || !s.installed} title={s.installed ? `Sign out of ${c.name}` : `${c.name} is not installed`} onClick={() => void act(() => signOutConnector(c.id))}>Sign out</button>
+        ) : (
+          <button type="button" className="pv-ghost" disabled={busy || !s.installed || !!s.pending} title={s.installed ? `Sign in to ${c.name}` : `Install ${c.name} first`} onClick={signIn}>
+            {s.pending ? 'Signing in' : open && needsForm ? 'Connect' : 'Sign in'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Settings > Connections: connectors grouped by `group`. */
+export function ConnectorsPanel() {
+  const { list, error, reload } = useConnectors();
+  const groups = [...new Set(list?.map((c) => c.group))];
+  return (
+    <section className="flex flex-col gap-2" aria-label="Connectors">
+      <h4 className="text-[13px] font-semibold text-text">Connectors</h4>
+      {error && <p role="alert" className="text-[12px]" style={{ color: 'var(--danger, #e5484d)' }}>{error}</p>}
+      {groups.map((g) => (
+        <div key={g} className="flex flex-col gap-1">
+          <span className="text-[12px] text-text-3">{g}</span>
+          <div className="pv-card" data-testid={`connectors-${g}`}>
+            {list?.filter((c) => c.group === g).map((c) => <Row key={c.id} c={c} onChange={() => reload()} />)}
+          </div>
+        </div>
+      ))}
+      {!list && !error && <div className="pv-card"><div className="pv-row text-[12px] text-text-2">Loading</div></div>}
+    </section>
+  );
+}
