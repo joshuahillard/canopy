@@ -45,6 +45,8 @@ const crossSite = (req) => {
   try { return new URL(req.headers.origin).host !== req.headers.host; } catch { return true; }
 };
 
+const proxied = (req) => !!(req.headers["x-forwarded-for"] || req.headers.forwarded || req.headers["x-real-ip"]);
+
 const hostOf = (h = "") => { try { return new URL(`http://${h}`).hostname.toLowerCase().replace(/^\[|\]$/g, ""); } catch { return ""; } };
 
 // Fetch metadata: the browser says a page on another site started this request.
@@ -388,7 +390,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (!allow(remote) || !knownHost(req)) { res.writeHead(403); return res.end(); }
     const url = new URL(req.url, "http://x");
     const { pathname } = url;
-    if (!isLocal(remote)) {
+    if (!isLocal(remote) || proxied(req)) {
       const hook = req.method === "POST" && pathname.startsWith("/hooks/");
       const tokenParam = url.searchParams.get("token");
       if (!hook && req.method === "GET" && tokenParam !== null && !req.headers.origin) {
@@ -663,7 +665,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   server.on("upgrade", (req, socket) => {
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
     if (!knownHost(req) || fromBrowserElsewhere(req)) return deny("403 Forbidden");
-    if (!isLocal(req.socket.remoteAddress ?? "") && !auth.hasAccess(req)) return deny("401 Unauthorized");
+    if ((!isLocal(req.socket.remoteAddress ?? "") || proxied(req)) && !auth.hasAccess(req)) return deny("401 Unauthorized");
     if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty });
     if (!allow(req.socket.remoteAddress ?? "") || crossSite(req)) return deny("403 Forbidden");
     const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
