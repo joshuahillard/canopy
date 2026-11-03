@@ -111,3 +111,12 @@ test("status is cached for 30 s and refresh=1 bypasses it", async () => {
   assert.equal(globalThis.__connN, 2);
   t.cleanup();
 });
+
+test("concurrent list calls share one status check", async () => {
+  const t = setup();
+  t.mk("a", "slow", good("slow", 'async () => { globalThis.__slowCalls = (globalThis.__slowCalls ?? 0) + 1; await new Promise((r) => setTimeout(r, 50)); return { installed: true, signedIn: true, detail: "" }; }'));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "a")], secrets, platform: linux });
+  await Promise.all([c.list(), c.list(), c.list()]);
+  assert.equal(globalThis.__slowCalls, 1);
+  t.cleanup();
+});
