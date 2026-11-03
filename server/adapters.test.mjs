@@ -60,12 +60,12 @@ test("codex failed command and turn failure", () => {
 
 test("cursor args per mode and resume", () => {
   const a = { model: "composer-2.5", cwd: "C:/w", prompt: "hi" };
-  assert.deepEqual(buildCursorArgs({ ...a, mode: "default" }), ["-p", "--trust", "--workspace", "C:/w", "--model", "composer-2.5", "--output-format", "stream-json", "hi"]);
+  assert.deepEqual(buildCursorArgs({ ...a, mode: "default" }), ["-p", "--trust", "--workspace", "C:/w", "--model", "composer-2.5", "--output-format", "stream-json", "--", "hi"]);
   assert.ok(buildCursorArgs({ ...a, mode: "bypassPermissions" }).includes("--force"));
   assert.ok(buildCursorArgs({ ...a, mode: "acceptEdits" }).includes("--force"));
   const plan = buildCursorArgs({ ...a, mode: "plan", resume: "C1" });
   assert.ok(plan.includes("--mode=ask") && !plan.includes("--force"));
-  assert.deepEqual(plan.slice(-3), ["--resume", "C1", "hi"]);
+  assert.deepEqual(plan.slice(-4), ["--resume", "C1", "--", "hi"]);
 });
 
 test("cursor events map to normalized events", () => {
