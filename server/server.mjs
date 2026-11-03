@@ -651,6 +651,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     for (const c of clients) send(c, "ping", {});
   }, 15_000);
   const usageTimer = setInterval(scanAgentUsage, 10_000);
+  // Auto boards: a card per chat on its project's board, kept in step with chat status every 10 s.
+  vault?.setAutoSource?.(() => ({ state, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}` }));
+  const autoTimer = setInterval(() => { try { vault?.autoSync?.(); } catch (e) { console.error("auto boards:", e.message); } }, 10_000);
+  autoTimer.unref();
   scanAgentUsage();
   staleTimer.unref();
   pingTimer.unref();
@@ -678,6 +682,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     clearInterval(staleTimer);
     clearInterval(pingTimer);
     clearInterval(usageTimer);
+    clearInterval(autoTimer);
     sessions.shutdown();
   });
   server.sessions = sessions;

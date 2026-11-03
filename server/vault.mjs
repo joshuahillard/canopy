@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { boardRoute, isKanban, parseBoard, sha1 } from "./board.mjs";
+import { normalizeAuto, syncAutoBoards } from "./autoBoards.mjs";
 
 const NO_VAULT = "No vault linked. Pick one in Settings.";
 const SKIP_DIRS = new Set(["node_modules"]);
@@ -115,11 +116,13 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     writeAtomic(configFile, JSON.stringify(config, null, 2));
   };
 
+  const auto = () => { try { return normalizeAuto(config.autoBoards ?? {}); } catch { return normalizeAuto({}); } };
+
   const vaultOk = () => !!config.path && fs.existsSync(config.path) && fs.statSync(config.path).isDirectory();
 
   const view = () => {
     const ok = vaultOk();
-    const out = { path: config.path, name: config.path ? path.basename(config.path) : null, ok, boardsFolder: config.boardsFolder, notesFolder: config.notesFolder, defaultBoard: config.defaultBoard };
+    const out = { path: config.path, name: config.path ? path.basename(config.path) : null, ok, boardsFolder: config.boardsFolder, notesFolder: config.notesFolder, defaultBoard: config.defaultBoard, autoBoards: auto() };
     if (config.path && !ok) out.error = "The linked vault folder does not exist.";
     return out;
   };
@@ -230,6 +233,9 @@ export function createVault({ configFile, obsidianConfig } = {}) {
       if (body.defaultBoard !== null && (typeof body.defaultBoard !== "string" || !safeFolder(body.defaultBoard) || !body.defaultBoard.endsWith(".md"))) return json(res, 400, { error: "defaultBoard must be a vault path ending in .md." });
       next.defaultBoard = body.defaultBoard;
     }
+    if ("autoBoards" in body) {
+      try { next.autoBoards = normalizeAuto(body.autoBoards, auto()); } catch (e) { return json(res, 400, { error: e.message }); }
+    }
     if (next.path !== config.path) invalidate();
     config = next;
     saveConfig();
@@ -262,13 +268,31 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     }
     if (p === "/api/vault/mentions" && m === "GET") return json(res, 200, { notes: mentions(url.searchParams.get("key") ?? "", url.searchParams.get("id") ?? "") });
     if (p === "/api/vault/note" && m === "POST") return writeNote(req, res);
+    if (p === "/api/boards/auto/sync" && m === "POST") {
+      const body = await readBody(req, res);
+      if (!body) return;
+      if (!source) return json(res, 503, { error: "Auto boards are not ready yet." });
+      return json(res, 200, autoSync({ rebuild: body.rebuild === true, force: true }));
+    }
     if (p === "/api/boards" || p.startsWith("/api/boards/")) {
       return boardRoute(req, res, url, { json, readBody, boardsFolder: config.boardsFolder, resolve, allMarkdown, writeAtomic, invalidate });
     }
     return json(res, 404, { error: "Not found." });
   }
 
+  let source = null;
+  /** Writes the auto boards from the current chats. Off or no vault: nothing. `force` runs even when switched off. */
+  function autoSync({ rebuild = false, force = false } = {}) {
+    const cfg = auto();
+    if (!source || !vaultOk() || (!cfg.enabled && !force)) return { boards: [] };
+    const { state, titles, visible, origin } = source();
+    return syncAutoBoards(state, cfg, { resolve, writeAtomic, invalidate, memFile: path.join(path.dirname(configFile), "auto-boards.json") }, { origin, titles, visible, rebuild });
+  }
+
   return {
+    autoSync,
+    /** fn() -> { state, titles, visible(key), origin } */
+    setAutoSource(fn) { source = fn; },
     async route(req, res, url) {
       const p = url.pathname;
       if (!(p === "/api/vault" || p.startsWith("/api/vault/") || p === "/api/boards" || p.startsWith("/api/boards/"))) return false;

@@ -70,3 +70,12 @@
 @media (max-width: 900px) { .pv-row { flex-wrap: wrap; } .pv-controls { flex-wrap: wrap; } .pv-account { padding-left: 16px; } }
 .cn-form { gap: 8px; }
 .cn-form .st-input { flex: 1; min-width: 0; }
+.ab-col { border: 1px solid var(--border); background: var(--raised); border-radius: var(--radius-m); padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.ab-done { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.ab-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ab-chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--text-2); }
+.ab-chip:hover { background: var(--hover); color: var(--text); }
+.ab-chip[aria-pressed="true"] { border-color: var(--accent-fill); color: var(--text); background: color-mix(in srgb, var(--accent-fill) 18%, transparent); }
+.ab-chip:focus-visible, .ab-result:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.ab-result { display: flex; justify-content: space-between; gap: 8px; text-align: left; font-size: 12px; padding: 6px 8px; border-radius: var(--radius-s); }
+.ab-result:hover { background: var(--hover); }

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, ChevronLeft, ChevronRight, ExternalLink, KanbanSquare, Plus, Search, X } from 'lucide-react';
+import { Archive, ChevronLeft, ChevronRight, ExternalLink, KanbanSquare, Plus, Search, Settings2, X } from 'lucide-react';
 import type { State } from '../shared';
 import { Button } from '../ui/buttons';
 import { Menu, type MenuEntry } from '../ui/Menu';
@@ -566,6 +566,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
     {archived.length > 0 && <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-haspopup="dialog" aria-expanded={archiveOpen}>Archived cards ({archived.length})</Button>}
     <Button icon={Plus} onClick={() => setCreating(true)}>New board</Button>
+    <Button icon={Settings2} onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'board' }))}>Board settings</Button>
     {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
   </>;
 
