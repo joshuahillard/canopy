@@ -1036,3 +1036,31 @@ test('at Josh\'s 1712 px window the board reads at a glance: 14 px titles, nothi
     fs.rmSync(abs, { force: true });
   }
 });
+
+test('editing a field in card detail saves the field line and keeps unknown lines and the settings block', async ({ page }) => {
+  const file = 'Canopy/Boards/Field Lines.md';
+  const abs = path.join(dir, 'vault', file);
+  const settings = '{"kanban-plugin":"board","canopy":{"people":[{"name":"Ada Park","color":"blue"},{"name":"Ravi Okafor","color":"teal"}]},"zzz-extra":1}';
+  fs.writeFileSync(abs, [
+    '---', 'kanban-plugin: basic', '---', '', '## Next', '',
+    '- [ ] Alpha card @{2030-03-01}', '    owner:: Ada Park', '    mood:: cheerful', '    Free note kept as is', '',
+    '- [ ] Bravo card', '',
+    '%% kanban:settings', '```', settings, '```', '%%', '',
+  ].join('\n'));
+  try {
+    await page.goto(`${base}/?view=board&board=${encodeURIComponent(file)}`);
+    await page.locator('[data-card-id]').filter({ hasText: 'Alpha card' }).click();
+    const dialog = page.getByRole('dialog', { name: /Card details/ });
+    await dialog.getByLabel('Owner', { exact: true }).selectOption('Ravi Okafor');
+    await expect.poll(() => /owner:: Ravi Okafor/.test(fs.readFileSync(abs, 'utf8'))).toBe(true);
+    const saved = fs.readFileSync(abs, 'utf8');
+    expect(saved).not.toContain('owner:: Ada Park');
+    expect(saved).toContain('mood:: cheerful');
+    expect(saved).toContain('Free note kept as is');
+    expect(saved).toContain('@{2030-03-01}');
+    expect(saved).toContain('"zzz-extra":1');
+    expect(saved).toContain('Bravo card');
+  } finally {
+    fs.rmSync(abs, { force: true });
+  }
+});

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { setField } from "../web/src/board/fields.ts";
 import { parseBoard, serializeBoard, isKanban, plainCardText, boardRoute } from "./board.mjs";
 
 const strip = (b) => ({ ...b, lists: b.lists.map(({ id, ...l }) => ({ ...l, cards: l.cards.map(({ id, ...c }) => c) })) });
@@ -225,4 +226,42 @@ test("a fenced **Complete** line above the first card stays inside its fence", (
   const b = parseBoard(src);
   assert.equal(b.lists[0].complete, false);
   assert.equal(serializeBoard(b), src);
+});
+
+test("a CRLF board with field lines, unknown key, date, tags, archive and canopy settings round trips byte for byte", () => {
+  const src = [
+    "---", "kanban-plugin: basic", "---", "",
+    "## Intake", "",
+    "- [ ] Juniper Labs onboarding #launch @{2026-11-10}",
+    "    owner:: Ada Park",
+    "    client:: Juniper Labs",
+    "    size:: 3",
+    "    blocked:: no",
+    "    legacy-id:: JL-42",
+    "    Call notes: ask about the SSO rollout",
+    "- [ ] Plain card #ops", "", "",
+    "## Doing", "",
+    "- [ ] Report for Ada Park",
+    "    priority:: High",
+    "    acceptance:: report sent", "", "",
+    "***", "", "## Archive", "", "- [x] Old Juniper Labs task", "",
+    "%% kanban:settings", "```",
+    '{"kanban-plugin":"basic","list-collapse":[false,false],"canopy":{"me":"Ada Park","wip":{"Doing":2}}}',
+    "```", "%%", "",
+  ].join("\r\n");
+  const b = parseBoard(src);
+  assert.equal(b.eol, "\r\n");
+  assert.equal(b.lists[0].cards[0].text, "Juniper Labs onboarding #launch @{2026-11-10}\nowner:: Ada Park\nclient:: Juniper Labs\nsize:: 3\nblocked:: no\nlegacy-id:: JL-42\nCall notes: ask about the SSO rollout");
+  assert.equal(JSON.parse(b.settings).canopy.me, "Ada Park");
+  assert.equal(serializeBoard(b), src);
+
+  const card = b.lists[0].cards[0];
+  card.text = setField(card.text, "owner", "Sam Lee");
+  const out = serializeBoard(b);
+  assert.equal(out, src.replace("owner:: Ada Park", "owner:: Sam Lee"));
+  const again = parseBoard(out);
+  assert.deepEqual(strip({ ...again, lists: again.lists.map((l, i) => i ? l : { ...l, cards: l.cards.slice(1) }) }).lists[0].cards, strip(parseBoard(src)).lists[0].cards.slice(1));
+  assert.equal(again.lists[0].cards[0].text.includes("legacy-id:: JL-42"), true);
+  assert.equal(again.archive, b.archive);
+  assert.equal(again.settings, b.settings);
 });

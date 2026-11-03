@@ -129,7 +129,9 @@ export function mergeBoards(base: BoardJson, local: BoardJson, server: BoardJson
     const cs = below.get(l);
     if (cs?.length) l.extraAt = cs.map((b) => b.map((c) => l.cards.indexOf(c)).find((i) => i >= 0) ?? null);
   }
-  return { board: { ...server, lists, archive: mergeArchive(base, local, server) }, dropped };
+  let settings = server.settings;
+  if (local.settings !== base.settings) { if (server.settings === base.settings) settings = local.settings; else dropped++; }
+  return { board: { ...server, lists, archive: mergeArchive(base, local, server), settings }, dropped };
 }
 
 /** Target board with ids taken from source wherever a list title or card text matches by occurrence, so a later merge sees shared ids. */

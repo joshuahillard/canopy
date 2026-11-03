@@ -409,3 +409,18 @@ test('archive: a local archived copy of a text already archived keeps its own ch
   const server = withArchive(reparse(base), base.archive + '\n- [x] Other');
   assert.equal(mergeBoards(base, local, server).board.archive, '***\n\n## Archive\n\n- [x] Repeat\n- [x] Other\n- [ ] Repeat');
 });
+
+test('settings merge three-way: local wins if server unchanged, else server wins and counts a drop', () => {
+  const base = { ...board([list('Todo', ['a'])]), settings: '{"a":1}' };
+  const localOnly = { ...clone(base), settings: '{"a":2}' };
+  const r1 = mergeBoards(base, localOnly, { ...reparse(base), settings: '{"a":1}' });
+  assert.equal(r1.board.settings, '{"a":2}');
+  assert.equal(r1.dropped, 0);
+  const r2 = mergeBoards(base, localOnly, { ...reparse(base), settings: '{"a":3}' });
+  assert.equal(r2.board.settings, '{"a":3}');
+  assert.equal(r2.dropped, 1);
+  const cardEdit = clone(base); cardEdit.lists[0].cards[0].text = 'a2';
+  const r3 = mergeBoards(base, cardEdit, { ...reparse(base), settings: '{"a":4}' });
+  assert.equal(r3.board.settings, '{"a":4}');
+  assert.equal(r3.dropped, 0);
+});

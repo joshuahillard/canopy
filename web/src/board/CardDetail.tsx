@@ -4,6 +4,8 @@ import type { State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { statusColor } from '../StatusBadge';
 import { Button } from '../ui/buttons';
+import { FIELD_KEYS, parseFields, setField, stripFields, type FieldKey } from './fields';
+import type { BoardCfg, Opt } from './boardCfg';
 import { GlassOverlay } from '../ui/GlassOverlay';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
@@ -22,9 +24,50 @@ export interface CardDetailProps {
   onDelete: () => void;
   onOpenChat: (key: string) => void;
   onClose: () => void;
+  cfg: BoardCfg;
+  today: string;
 }
 
-const bodyOf = (text: string) => text.split('\n').slice(1).join('\n');
+const bodyOf = (text: string) => stripFields(text).split('\n').slice(1).join('\n');
+const FIELD_LINE = new RegExp(`^[ \t]*(${FIELD_KEYS.join('|')})::`);
+/** Rebuilds the card as title, its field lines, then the given body, so editing the description never drops fields. */
+const withBodyKeepingFields = (text: string, body: string) => {
+  const [first, ...rest] = text.split('\n');
+  const fields = rest.filter((l) => FIELD_LINE.test(l));
+  const other = setCardBody(stripFields(text), body).split('\n').slice(1);
+  return [first, ...fields, ...other].join('\n');
+};
+
+function Pick({ id, label, value, opts, onPick }: { id: string; label: string; value: string | null; opts: Opt[]; onPick: (v: string | null) => void }) {
+  const known = !value || opts.some((o) => o.name === value);
+  return (
+    <label className="bd-detail-fld" htmlFor={id}>
+      <span className="bd-detail-label">{label}</span>
+      <select id={id} className="bd-detail-select" value={value ?? ''} onChange={(e) => onPick(e.target.value || null)}>
+        <option value="">None</option>
+        {!known && <option value={value!}>{value}</option>}
+        {opts.map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** Commits on blur or Enter. Remounts when the stored value changes from outside. */
+function Typed({ id, label, value, type = 'text', multiline, onCommit, className }: { id: string; label: string; value: string | null; type?: string; multiline?: boolean; onCommit: (v: string | null) => void; className?: string }) {
+  const commit = (el: HTMLInputElement | HTMLTextAreaElement) => { const v = el.value.trim(); if (v !== (value ?? '')) onCommit(v || null); };
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.key === 'Escape') e.currentTarget.value = value ?? '';
+    else if (e.key === 'Enter' && !multiline) { e.preventDefault(); commit(e.currentTarget); }
+  };
+  return (
+    <label className={`bd-detail-fld ${className ?? ''}`} htmlFor={id}>
+      <span className="bd-detail-label">{label}</span>
+      {multiline
+        ? <textarea key={value ?? ''} id={id} className="bd-detail-area" rows={3} defaultValue={value ?? ''} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />
+        : <input key={value ?? ''} id={id} type={type} className="bd-detail-select" defaultValue={value ?? ''} {...(type === 'number' ? { min: 0, step: 'any' } : {})} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />}
+    </label>
+  );
+}
 
 /** Right side sheet with every field of one card. Each field commits on its own through the board's commit path. */
 export function CardDetail(p: CardDetailProps) {
@@ -59,7 +102,9 @@ export function CardDetail(p: CardDetailProps) {
   const textRef = useRef(card.text);
   useEffect(() => { textRef.current = card.text; }, [card.text]);
   const send = (t: string) => { if (t !== textRef.current) { textRef.current = t; p.onText(t); } };
-  const withBody = (t: string) => (bodyDraft !== bodyOf(t) ? setCardBody(t, bodyDraft) : t);
+  const withBody = (t: string) => (bodyDraft !== bodyOf(t) ? withBodyKeepingFields(t, bodyDraft) : t);
+  const fields = useMemo(() => parseFields(card.text), [card.text]);
+  const setF = (key: FieldKey, value: string | null) => send(setField(textRef.current, key, value));
   const commitTitle = () => { if (!skip.current) send(setCardTitle(textRef.current, titleDraft)); };
   const commitBody = () => { if (!skip.current) send(withBody(textRef.current)); };
   const commitRaw = () => { if (skip.current) return; const t = rawDraft.trim(); if (t && t !== card.text) send(t); else setRawDraft(card.text); };
@@ -119,6 +164,30 @@ export function CardDetail(p: CardDetailProps) {
           <label htmlFor={`${id}-body`} className="bd-detail-label">Description</label>
           <textarea id={`${id}-body`} className="bd-detail-area" value={bodyDraft} rows={4} placeholder="Add a description" aria-label="Card description"
             onChange={(e) => setBodyDraft(e.target.value)} onBlur={commitBody} onKeyDown={escapeDrops(() => setBodyDraft(body))} />
+        </div>
+
+        <div className="bd-detail-field">
+          <span className="bd-detail-label" id={`${id}-fields`}>Fields</span>
+          <div className="bd-detail-grid" role="group" aria-labelledby={`${id}-fields`}>
+            <Pick id={`${id}-owner`} label="Owner" value={fields.owner} opts={p.cfg.people} onPick={(v) => setF('owner', v)} />
+            <Pick id={`${id}-owner2`} label="Second owner" value={fields.owner2} opts={p.cfg.people} onPick={(v) => setF('second-owner', v)} />
+            <Pick id={`${id}-client`} label="Client" value={fields.client} opts={p.cfg.options.client} onPick={(v) => setF('client', v)} />
+            <Pick id={`${id}-type`} label="Type" value={fields.type} opts={p.cfg.options.type} onPick={(v) => setF('type', v)} />
+            <Pick id={`${id}-priority`} label="Priority" value={fields.priority} opts={p.cfg.options.priority} onPick={(v) => setF('priority', v)} />
+            <Pick id={`${id}-health`} label="Health" value={fields.health} opts={p.cfg.options.health} onPick={(v) => setF('health', v)} />
+            <Typed id={`${id}-size`} label="Size (points)" type="number" value={fields.size == null ? null : String(fields.size)} onCommit={(v) => setF('size', v)} />
+            <Typed id={`${id}-start`} label="Start" type="date" value={fields.start} onCommit={(v) => setF('start', v)} />
+            <Typed id={`${id}-baseline`} label="Baseline due" type="date" value={fields.baseline} onCommit={(v) => setF('baseline-due', v)} />
+            <Typed id={`${id}-review`} label="Next review" type="date" value={fields.review} onCommit={(v) => setF('next-review', v)} />
+          </div>
+          <Typed id={`${id}-accept`} label="Acceptance criteria" multiline value={fields.accept} onCommit={(v) => setF('acceptance', v)} />
+          <div className="bd-detail-row">
+            <button type="button" className={`bd-detail-done ${fields.blocked ? 'is-on' : ''}`} aria-pressed={fields.blocked} onClick={() => setF('blocked', fields.blocked ? null : 'yes')}>
+              {fields.blocked ? 'Blocked' : 'Mark blocked'}
+            </button>
+            {fields.blocked && <Typed id={`${id}-reason`} label="Reason" className="bd-detail-grow" value={fields.reason} onCommit={(v) => setF('blocked-reason', v)} />}
+          </div>
+          {fields.updated && <p className="bd-detail-meta">Updated {fields.updated}</p>}
         </div>
 
         <div className="bd-detail-field">

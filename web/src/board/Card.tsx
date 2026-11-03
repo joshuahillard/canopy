@@ -1,6 +1,6 @@
 import { useEscape } from './useEscape';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Archive, ArrowRightLeft, Bot, CalendarDays, CalendarX2, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
+import { Archive, ArrowRightLeft, Ban, Bot, CalendarDays, CalendarX2, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { statusColor, type Status } from '../StatusBadge';
@@ -9,6 +9,9 @@ import { modelInfo } from '../models';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
 import { ActionMenu } from './ActionMenu';
+import { Avatar, FieldChip } from './Chips';
+import { parseFields, stripFields } from './fields';
+import { optColor, type BoardCfg, type ShownKey } from './boardCfg';
 import { badDueDate, cardLabel, dueDateLabel, parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type DueState } from './cardText';
 
 export interface CardProps {
@@ -32,9 +35,13 @@ export interface CardProps {
   onDragStart: (e: React.DragEvent) => void;
   onDragEnd: () => void;
   onTagClick?: (tag: string) => void;
+  cfg: BoardCfg;
+  shown: ShownKey[];
+  today: string;
+  selected: boolean;
+  onSelectToggle: () => void;
 }
 
-const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const dueText = (date: string, s: DueState) => (s === 'today' ? 'Today' : s === 'overdue' ? `Overdue · ${date}` : date);
 
 export const modelLabel = (id: string | null | undefined) => (id ? modelInfo(id)?.label ?? id.replace(/\[.*\]$/, '') : null);
@@ -77,15 +84,18 @@ const cancelPendingOpen = () => { window.clearTimeout(pendingOpen); pendingOpen 
 export function Card(p: CardProps) {
   const { card, state, vault, grabbed, editing } = p;
   const links = useMemo(() => parseCardLinks(card.text), [card.text]);
-  const today = localToday();
+  const { today, cfg, shown } = p;
+  const show = (k: ShownKey) => shown.includes(k);
+  const f = useMemo(() => parseFields(card.text), [card.text]);
   const meta = useMemo(() => parseCardMeta(card.text, today), [card.text, today]);
   const [first, ...rest] = card.text.split('\n');
   const title = stripCardMeta(first);
-  const body = stripCardMeta(rest.join('\n'));
+  const body = stripCardMeta(stripFields(card.text).split('\n').slice(1).join('\n'));
   const dueState = card.checked && meta.dueState === 'overdue' ? 'later' : meta.dueState;
   const badDue = badDueDate(card.text);
-  const dueName = meta.due && dueState ? `Due ${dueDateLabel(meta.due, today)}${dueState === 'overdue' ? ', overdue' : dueState === 'today' ? ', today' : ''}` : '';
-  const badName = badDue ? `Due date ${badDue} is not a real day` : '';
+  const showDue = show('due');
+  const dueName = showDue && meta.due && dueState ? `Due ${dueDateLabel(meta.due, today)}${dueState === 'overdue' ? ', overdue' : dueState === 'today' ? ', today' : ''}` : '';
+  const badName = showDue && badDue ? `Due date ${badDue} is not a real day` : '';
   const dueNames = [dueName, badName].filter(Boolean).map((n) => `, d${n.slice(1)}`).join('');
   const ta = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(card.text);
@@ -108,6 +118,13 @@ export function Card(p: CardProps) {
   };
 
   const label = cardLabel(card.text) || 'Untitled card';
+  const fieldChips = (['client', 'type', 'priority', 'health'] as const).flatMap((k) => {
+    const v = f[k];
+    return show(k) && v ? [<FieldChip key={k} label={v} color={optColor(cfg, k, v)} title={`${k[0].toUpperCase()}${k.slice(1)}: ${v}`} />] : [];
+  });
+  const owners = show('owner') ? [f.owner, f.owner2].flatMap((n) => (n ? [<Avatar key={n} name={n} color={optColor(cfg, 'owner', n)} />] : [])) : [];
+  const sizeBadge = show('size') && f.size != null ? <span className="bd-size" title={`Size ${f.size}`}>{f.size}</span> : null;
+  const blockedMark = show('blocked') && f.blocked ? <span className="bd-blocked" title={f.reason ? `Blocked: ${f.reason}` : 'Blocked'} role="img" aria-label="Blocked"><Ban size={12} aria-hidden /></span> : null;
 
   if (editing) {
     const finish = (save: boolean) => {
@@ -129,12 +146,12 @@ export function Card(p: CardProps) {
 
   return (
     <div
-      className={`bd-card ${card.checked ? 'is-done' : ''} ${grabbed ? 'is-grabbed' : ''} ${p.open ? 'is-open' : ''}`}
+      className={`bd-card ${card.checked ? 'is-done' : ''} ${grabbed ? 'is-grabbed' : ''} ${p.open ? 'is-open' : ''} ${p.selected ? 'is-selected' : ''}`}
       aria-current={p.open || undefined}
       data-card-id={card.id}
       role="listitem"
       tabIndex={0}
-      aria-label={`${label}${card.checked ? ', done' : ''}${dueNames}. ${p.position}${grabbed ? '. Grabbed, use arrow keys to move, Space to drop, Escape to cancel' : '. Press Space to pick up, Enter for details'}`}
+      aria-label={`${label}${card.checked ? ', done' : ''}${p.selected ? ', selected' : ''}${dueNames}. ${p.position}${grabbed ? '. Grabbed, use arrow keys to move, Space to drop, Escape to cancel' : '. Press Space to pick up, Enter for details'}`}
       draggable={!editing}
       onDragStart={p.onDragStart}
       onDragEnd={p.onDragEnd}
@@ -143,6 +160,7 @@ export function Card(p: CardProps) {
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a, textarea')) return;
         cancelPendingOpen();
+        if (e.shiftKey || e.ctrlKey || e.metaKey) { e.preventDefault(); p.onSelectToggle(); return; }
         pendingOpen = window.setTimeout(p.onOpen, 220);
       }}
       onDoubleClick={() => { cancelPendingOpen(); p.onEditStart(); }}
@@ -154,7 +172,8 @@ export function Card(p: CardProps) {
         </button>
         <div className="min-w-0 flex-1">
           <div className="bd-card-title" title={label}><span className="bd-card-gap" aria-hidden />{label}</div>
-          {(links.chats.length + links.agents.length + links.notes.length + meta.tags.length) > 0 || dueNames ? (
+          {fieldChips.length > 0 && <div className="bd-fields">{fieldChips}</div>}
+          {(links.chats.length + links.agents.length + links.notes.length + meta.tags.length) > 0 ? (
             <div className="bd-chips">
               {links.chats.map((c, i) => <ChatChip key={`c${c.key}`} showTitle={!!title || i > 0} sessionKey={c.key} label={c.label} state={state} onOpen={() => p.onOpenChat(c.key)} />)}
               {links.agents.map((a, i) => <AgentChip key={`a${a.key}/${a.agentId}`} showTitle={!!title || links.chats.length > 0 || i > 0} sessionKey={a.key} agentId={a.agentId} label={a.label} state={state} onOpen={() => openAgent(a.key, a.agentId)} />)}
@@ -171,16 +190,23 @@ export function Card(p: CardProps) {
                   <span className="bd-chip-title">{t}</span>
                 </button>
               ))}
-              {meta.due && dueState && (
-                <span className={`bd-chip bd-due is-${dueState}`} aria-label={dueName} title={`Due ${meta.due}`}>
-                  <CalendarDays size={11} aria-hidden /><span className="bd-chip-title">{dueText(dueDateLabel(meta.due, today), dueState)}</span>
-                </span>
+            </div>
+          ) : null}
+          {(showDue && ((meta.due && dueState) || badDue)) || sizeBadge || blockedMark || owners.length > 0 ? (
+            <div className="bd-foot">
+              {showDue && meta.due && dueState && (
+              <span className={`bd-due is-${dueState}`} aria-label={dueName} title={`Due ${meta.due}`}>
+              <CalendarDays size={11} aria-hidden /><span className="bd-due-t">{dueText(dueDateLabel(meta.due, today), dueState)}</span>
+              </span>
               )}
-              {badDue && (
-                <span className="bd-chip bd-due is-invalid" aria-label={badName} title={`@{${badDue}} is not a real day. Open the card to ${meta.due ? 'remove it' : 'pick a date'}.`}>
-                  <CalendarX2 size={11} aria-hidden /><span className="bd-chip-title">Not a date</span>
-                </span>
+            {showDue && badDue && (
+              <span className="bd-due is-invalid" aria-label={badName} title={`@{${badDue}} is not a real day. Open the card to ${meta.due ? 'remove it' : 'pick a date'}.`}>
+              <CalendarX2 size={11} aria-hidden /><span className="bd-due-t">Not a date</span>
+              </span>
               )}
+              {sizeBadge}
+              {blockedMark}
+              {owners.length > 0 && <span className="bd-avatars">{owners}</span>}
             </div>
           ) : null}
           {body && <div className="bd-card-body" title={body}>{body}</div>}

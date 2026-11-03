@@ -11,7 +11,15 @@ import { formatKeys, resolveBindings } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { obsidianUrl, useVault } from '../vault/store';
 import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardCard, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
-import { cardLabel, parseCardLinks, parseCardMeta } from './cardText';
+import { cardLabel, parseCardLinks, parseCardMeta, setCardDue } from './cardText';
+import { parseFields, setField, stampBoard, type FieldKey } from './fields';
+import { defaultView, isCollapsed, readCfg, setCollapsed, writeCfg, type BoardCfg, type View } from './boardCfg';
+import { applyView, dropPatch, type VCol, type VLane } from './view';
+import { checkBoard } from './health';
+import { AttentionPanel, HealthBar } from './AttentionPanel';
+import { FieldSettings } from './FieldSettings';
+import { Toolbar } from './Toolbar';
+import { BulkBar, type BulkPatch } from './BulkBar';
 import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
 import { CardDetail } from './CardDetail';
@@ -28,9 +36,10 @@ const NONE = '__none';
 const POLL_MS = 5000;
 const RETRY_MS = [2000, 5000, 10000];
 
-const contentKey = (b: BoardJson) => JSON.stringify([b.archive, b.lists.map((l) => [l.title, l.complete, l.cards.map((c) => [c.text, c.checked])])]);
+const contentKey = (b: BoardJson) => JSON.stringify([b.archive, b.settings, b.lists.map((l) => [l.title, l.complete, l.cards.map((c) => [c.text, c.checked])])]);
 /** A card's name for announcements: its shown title or link label, never raw markdown. */
 const nameOf = (c?: BoardCard) => (c && cardLabel(c.text)) || 'card';
+const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const folderOf = (cwd: string | null) => cwd?.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null;
 
 function moveCard(board: BoardJson, cardId: string, to: DropTarget): BoardJson {
@@ -101,6 +110,10 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const [colDrop, setColDrop] = useState<ColDrop | null>(null);
   const [colBusy, setColBusy] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState({ machine: '', model: '', folder: '', tag: '', q: '' });
+  const [work, setWork] = useState<View | null>(null);
+  const [attention, setAttention] = useState(false);
+  const [fieldsOpen, setFieldsOpen] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const drag = useRef<Drag | null>(null);
   const dirty = useRef<BoardJson | null>(null);
   /** Last board content the server is known to hold, the base for merging an Obsidian change. */
@@ -135,7 +148,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   useEffect(() => {
     if (!path) { setFile(null); return; }
     let live = true;
-    setFile(null); setFileError(null); setGrab(null); setEditingId(null); setDetailId(null); setArchiveOpen(false); dirty.current = null;
+    setFile(null); setFileError(null); setGrab(null); setEditingId(null); setDetailId(null); setArchiveOpen(false); dirty.current = null; setWork(null); setSelected(new Set()); setFieldsOpen(false);
     const ac = new AbortController();
     getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) { base.current = f.board; setFile(f); } }, (e: Error) => { if (live) setFileError(e.message); });
     return () => { live = false; ac.abort(); };
@@ -248,14 +261,15 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
 
   /** Optimistic local update plus queued save. Prose keeps its card from `from` (default the shown board); null keeps the edit's own slots. */
   const commit = useCallback((edit: BoardJson, from: BoardJson | null = fileRef.current?.board ?? null) => {
-    const next = from ? anchorProse(from, edit) : edit;
+    const anchored = from ? anchorProse(from, edit) : edit;
+    const next = stampBoard(fileRef.current?.board ?? null, anchored, localDate());
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
     dirty.current = next;
     void flush();
     return next;
   }, [flush]);
 
-  const busy = Boolean(editingId || detailId || archiveOpen || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
+  const busy = Boolean(selected.size || fieldsOpen || editingId || detailId || archiveOpen || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
   useEffect(() => {
     if (!path || !file) return;
     const ac = new AbortController();
@@ -278,6 +292,11 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   }, [path, file !== null, busy, refreshBoards]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const board = file?.board ?? null;
+  const today = localDate();
+  const cfg = useMemo(() => readCfg(board?.settings ?? null), [board?.settings]);
+  const saved = cfg.views.find((v) => v.name === cfg.view) ?? cfg.views[0] ?? defaultView();
+  const view = work ?? saved;
+  const commitCfg = (next: BoardCfg) => { if (board) commit({ ...board, settings: writeCfg(board.settings, next) }); };
 
   // Filters: sessions linked from cards.
   const cardLinks = useMemo(() => {
@@ -301,7 +320,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     const sorted = (s: Set<string>) => [...s].sort((a, b) => a.localeCompare(b));
     return { machines: sorted(machines), models: sorted(models), folders: sorted(folders), tags: sorted(tags) };
   }, [board, cardLinks, state]);
-  const visible = useMemo(() => {
+  const searchOk = useMemo(() => {
     const out = new Set<string>();
     const q = filter.q.trim().toLowerCase();
     const want = (v: string, get: (k: string) => string | null, keys: string[]) => {
@@ -322,6 +341,32 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     }
     return out;
   }, [board, cardLinks, filter, state]);
+
+  const lanes = useMemo<VLane[]>(() => (board ? applyView(board, cfg, view, today, (c) => searchOk.has(c.id)) : []), [board, cfg, view, today, searchOk]);
+  const visible = useMemo(() => new Set(lanes.flatMap((l) => l.cols.flatMap((c) => c.cards.map((x) => x.id)))), [lanes]);
+  const manual = view.groupBy === 'status' && !view.swimlane && view.sort === 'manual';
+  const plain = view.groupBy === 'status' && !view.swimlane;
+  const uidOf = (lane: VLane, col: VCol) => (plain && col.listId ? col.listId : view.swimlane ? `${lane.key}::${col.key}` : col.key);
+  const colMap = useMemo(() => {
+    const m = new Map<string, { col: VCol; lane: VLane }>();
+    for (const lane of lanes) for (const col of lane.cols) m.set(uidOf(lane, col), { col, lane });
+    return m;
+  }, [lanes]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Card ids in on-screen order, one array per column, for arrow-key navigation and focus repair.
+  const navLists = useMemo(() => lanes.flatMap((l) => l.cols.map((c) => c.cards.map((x) => x.id))), [lanes]);
+  const listOf = (cardId: string) => board?.lists.find((l) => l.cards.some((c) => c.id === cardId))?.id ?? '';
+  const issues = useMemo(() => (board ? checkBoard(board, cfg, today) : []), [board, cfg, today]);
+  const values = useMemo(() => {
+    const out = { owner: new Set<string>(cfg.people.map((p) => p.name)), client: new Set<string>(), type: new Set<string>(), priority: new Set<string>(), health: new Set<string>() };
+    for (const k of ['client', 'type', 'priority', 'health'] as const) for (const o of cfg.options[k]) out[k].add(o.name);
+    for (const l of board?.lists ?? []) for (const c of l.cards) {
+      const f = parseFields(c.text);
+      if (f.owner) out.owner.add(f.owner);
+      if (f.owner2) out.owner.add(f.owner2);
+      for (const k of ['client', 'type', 'priority', 'health'] as const) if (f[k]) out[k].add(f[k]!);
+    }
+    return { owner: [...out.owner], client: [...out.client], type: [...out.type], priority: [...out.priority], health: [...out.health] };
+  }, [board, cfg]);
 
   // Card edits.
   const updateList = (listId: string, fn: (l: BoardList) => BoardList | null) => {
@@ -351,7 +396,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const keepFocus = (cardId: string) => {
     if (!board) return;
     const listId = board.lists.find((l) => l.cards.some((c) => c.id === cardId))?.id;
-    const to = focusAfterRemove(board.lists.map((l) => l.cards.filter((c) => visible.has(c.id)).map((c) => c.id)), cardId);
+    const to = focusAfterRemove(navLists, cardId);
     window.setTimeout(() => {
       const a = document.activeElement;
       if (a && a !== document.body && a.isConnected) return;
@@ -428,15 +473,16 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     const title = nameOf(list.cards[ci]);
     if (e.key === ' ') {
       e.preventDefault();
+      if (!grab && !manual) { setAnnounce('Keyboard move works in the status view with manual sort. Use Move to in the card menu here.'); return; }
       if (!grab) { setGrab({ cardId, origin: board }); setAnnounce(`Picked up ${title}. Arrow keys move it, Space drops, Escape cancels.`); }
-      else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
+      else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board, grab.origin); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
       return;
     }
     if (e.key === 'Enter' && !grab) { e.preventDefault(); setDetailId(cardId); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && !grab) { e.preventDefault(); deleteCard(listId, cardId); return; }
     if (!grab && NAV_KEYS.includes(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
-      const to = focusTarget(board.lists.map((l) => l.cards.filter((c) => visible.has(c.id)).map((c) => c.id)), cardId, e.key);
+      const to = focusTarget(navLists, cardId, e.key);
       if (to) document.querySelector<HTMLElement>(`[data-card-id="${CSS.escape(to)}"]`)?.focus();
       return;
     }
@@ -500,6 +546,11 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     if (!d || d.kind !== 'card' || !board) return;
     e.preventDefault(); e.stopPropagation();
     e.dataTransfer.dropEffect = 'move';
+    if (!manual) {
+      const n = colMap.get(listId)?.col.cards.length ?? 0;
+      setDropAt((cur) => (cur && cur.listId === listId && cur.index === n ? cur : { listId, index: n }));
+      return;
+    }
     const list = board.lists.find((l) => l.id === listId)!;
     let index = list.cards.length;
     for (const slot of el.querySelectorAll<HTMLElement>('.bd-slot')) {
@@ -515,7 +566,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     if (d.kind === 'card') {
-      const n = board.lists.find((l) => l.id === listId)!.cards.length;
+      const n = (manual ? board.lists.find((l) => l.id === listId)?.cards.length : colMap.get(listId)?.col.cards.length) ?? 0;
       setDropAt((cur) => (cur && cur.listId === listId ? cur : { listId, index: n }));
     } else {
       const r = el.getBoundingClientRect();
@@ -523,11 +574,50 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       setColDrop((cur) => (cur && cur.listId === listId && cur.side === side ? cur : { listId, side }));
     }
   };
+  /** A drop in a grouped or sorted view: move to the column's list if it has one and set each field the column stands for. */
+  const dropCard = (b: BoardJson, cardId: string, uid: string): BoardJson => {
+    const t = colMap.get(uid);
+    if (!t) return b;
+    const patch = dropPatch(view, t.col, t.lane);
+    let next = b;
+    const to = patch.listId ? b.lists.find((l) => l.id === patch.listId) : undefined;
+    if (to && listOf(cardId) !== to.id) next = moveCard(next, cardId, { listId: to.id, index: to.cards.length });
+    const keys = Object.keys(patch.set) as FieldKey[];
+    if (!keys.length) return next;
+    return { ...next, lists: next.lists.map((l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text: keys.reduce((tx, k) => setField(tx, k, patch.set[k] ?? null), c.text) } : c)) })) };
+  };
+  const bulkApply = (patch: BulkPatch) => {
+    if (!board || !selected.size) return;
+    const ids = selected;
+    const keys = Object.keys(patch.fields) as FieldKey[];
+    const edit = (c: BoardCard) => {
+      let text = keys.reduce((tx, k) => setField(tx, k, patch.fields[k] ?? null), c.text);
+      if (patch.due !== undefined) text = setCardDue(text, patch.due);
+      return text === c.text ? c : { ...c, text };
+    };
+    let lists = board.lists.map((l) => ({ ...l, cards: l.cards.map((c) => (ids.has(c.id) ? edit(c) : c)) }));
+    if (patch.listId) {
+      const moved = lists.flatMap((l) => l.cards.filter((c) => ids.has(c.id) && l.id !== patch.listId));
+      lists = lists.map((l) => (l.id === patch.listId ? { ...l, cards: [...l.cards, ...moved.map((c) => ({ ...c, checked: l.complete }))] } : { ...l, cards: l.cards.filter((c) => !moved.includes(c)) }));
+    }
+    commit({ ...board, lists });
+    setAnnounce(`Updated ${ids.size} card${ids.size === 1 ? '' : 's'}.`);
+  };
+  const toggleSelect = (id: string) => setSelected((cur) => { const n = new Set(cur); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  useEffect(() => {
+    if (!selected.size) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('[role="menu"],[role="listbox"],[role="dialog"]')) return;
+      setSelected(new Set());
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected.size]);
   const drop = (e: DragEvent) => {
     e.preventDefault();
     const d = drag.current;
     if (board && d?.kind === 'card' && dropAt) {
-      const next = moveCard(board, d.cardId, dropAt);
+      const next = manual ? moveCard(board, d.cardId, dropAt) : dropCard(board, d.cardId, dropAt.listId);
       if (contentKey(next) !== contentKey(board)) commit(next);
     } else if (board && d?.kind === 'column' && colDrop) {
       const next = moveList(board, d.listId, colDrop);
@@ -592,7 +682,52 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   } else if (fileError) {
     content = <Empty title="Could not open this board" text={fileError}><Button onClick={() => openBoard(boards[0].path)}>Open {boards[0].title}</Button></Empty>;
   } else if (board) {
+    const renderCol = (lane: VLane, col: VCol) => {
+      const uid = uidOf(lane, col);
+      const real = col.listId ? board.lists.find((x) => x.id === col.listId) : undefined;
+      const idx = real ? board.lists.indexOf(real) : -1;
+      const virtual = !(plain && real);
+      const realId = real?.id ?? uid;
+      const list: BoardList = manual && real ? real : { id: uid, title: col.title, complete: real?.complete ?? false, cards: col.cards };
+      const collapsed = real ? isCollapsed(board.settings, idx) : cfg.collapsedGroups.includes(col.key);
+      return (
+        <Column key={uid} list={list} listIndex={idx} listCount={board.lists.length} visible={visible} state={state} vault={vault}
+          cfg={cfg} shown={view.shown} today={today} selectedIds={selected} onSelectToggle={toggleSelect}
+          points={col.points} wipLimit={real ? cfg.wip[real.title] ?? null : null} color={col.color} virtual={virtual}
+          collapsed={collapsed}
+          onCollapse={(v) => {
+            if (real) commit({ ...board, settings: setCollapsed(board.settings, board.lists.length, idx, v) });
+            else commitCfg({ ...cfg, collapsedGroups: v ? [...cfg.collapsedGroups, col.key] : cfg.collapsedGroups.filter((k) => k !== col.key) });
+          }}
+          grabbedId={grab?.cardId ?? null} openId={detailId} editingId={editingId} dropAt={dropAt}
+          columnDropBefore={colDrop?.listId === realId && colDrop.side === 'before'} columnDropAfter={colDrop?.listId === realId && colDrop.side === 'after'}
+          onOpenChat={onOpenChat} onTagClick={(t) => setFilter((f) => ({ ...f, tag: t }))}
+          onRename={(t) => updateList(realId, (x) => ({ ...x, title: t }))}
+          onToggleComplete={() => updateList(realId, (x) => ({ ...x, complete: !x.complete }))}
+          onDelete={() => { setColBusy((cur) => ({ ...cur, [uid]: false })); updateList(realId, () => null); }}
+          onMoveList={(dir) => { const t = board.lists[idx + dir]; if (t && real) commit(moveList(board, real.id, { listId: t.id, side: dir < 0 ? 'before' : 'after' })); }}
+          moveTargets={board.lists.filter((x) => x.id !== real?.id).map((x) => ({ id: x.id, title: x.title }))}
+          onMoveCard={(id, to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); refocusCard(id); }}
+          onAddCard={(t) => addCard(realId, t)} addSignal={addReq?.listId === realId ? addReq.n : 0}
+          onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(listOf(id), id, t)}
+          onToggleCard={(id) => toggleCard(listOf(id), id)} onDeleteCard={(id) => deleteCard(listOf(id), id)}
+          onOpenCard={(id) => setDetailId(id)} onArchiveCard={(id) => archive([id], nameOf(col.cards.find((c) => c.id === id)))}
+          onArchiveDone={() => archive(col.cards.filter((c) => c.checked).map((c) => c.id), `done cards from ${col.title}`)}
+          onCardKeyDown={(id, e) => cardKey(listOf(id), id, e)}
+          onCardDragStart={(id, e) => cardDragStart(listOf(id), id, e)} onDragEnd={clearDrag}
+          onDragOverCards={dragOverCards} onDrop={drop}
+          onColumnDragStart={(e) => columnDragStart(realId, e)} onColumnDragOver={(e, el) => columnDragOver(realId, e, el)}
+          onBusy={(b) => setColBusy((cur) => (cur[uid] === b ? cur : { ...cur, [uid]: b }))} />
+      );
+    };
+    const leave = (e: DragEvent<HTMLDivElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } };
     content = <>
+      <HealthBar board={board} cfg={cfg} today={today} />
+      <Toolbar cfg={cfg} view={view} modified={work !== null} values={values} issues={issues.length} attention={attention}
+        onView={(patch) => setWork({ ...view, ...patch })}
+        onSwitch={(name) => { setWork(null); if (name !== cfg.view) commitCfg({ ...cfg, view: name }); }}
+        onSave={(name) => { const v = { ...view, name }; commitCfg({ ...cfg, views: cfg.views.some((x) => x.name === name) ? cfg.views.map((x) => (x.name === name ? v : x)) : [...cfg.views, v], view: name }); setWork(null); setAnnounce(`Saved view ${name}.`); }}
+        onAttention={() => setAttention((a) => !a)} onFields={() => setFieldsOpen(true)} />
       <div className="bd-filters" role="search">
         <label className="bd-search">
           <Search size={13} aria-hidden />
@@ -605,33 +740,30 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         {options.tags.length > 0 && <FilterMenu label="Tag" value={filter.tag} options={options.tags} none="No tag" show={(t) => `#${t}`} onChange={(v) => setFilter({ ...filter, tag: v })} />}
         {(filter.machine || filter.model || filter.folder || filter.tag || filter.q) && <Button variant="ghost" onClick={() => setFilter({ machine: '', model: '', folder: '', tag: '', q: '' })}>Clear</Button>}
       </div>
-      <ColumnScroll reduced={reduced} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } }}>
-        {board.lists.map((l, i) => (
-          <Column key={l.id} list={l} listIndex={i} listCount={board.lists.length} visible={visible} state={state} vault={vault}
-            grabbedId={grab?.cardId ?? null} openId={detailId} editingId={editingId} dropAt={dropAt}
-            columnDropBefore={colDrop?.listId === l.id && colDrop.side === 'before'} columnDropAfter={colDrop?.listId === l.id && colDrop.side === 'after'}
-            onOpenChat={onOpenChat} onTagClick={(t) => setFilter((f) => ({ ...f, tag: t }))}
-            onRename={(t) => updateList(l.id, (x) => ({ ...x, title: t }))}
-            onToggleComplete={() => updateList(l.id, (x) => ({ ...x, complete: !x.complete }))}
-            onDelete={() => { setColBusy((cur) => ({ ...cur, [l.id]: false })); updateList(l.id, () => null); }}
-            onMoveList={(dir) => { const t = board.lists[i + dir]; if (t) commit(moveList(board, l.id, { listId: t.id, side: dir < 0 ? 'before' : 'after' })); }}
-            moveTargets={board.lists.filter((x) => x.id !== l.id).map((x) => ({ id: x.id, title: x.title }))}
-            onMoveCard={(id, to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); refocusCard(id); }}
-            onAddCard={(t) => addCard(l.id, t)} addSignal={addReq?.listId === l.id ? addReq.n : 0}
-            onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(l.id, id, t)}
-            onToggleCard={(id) => toggleCard(l.id, id)} onDeleteCard={(id) => deleteCard(l.id, id)}
-            onOpenCard={(id) => setDetailId(id)} onArchiveCard={(id) => archive([id], nameOf(l.cards.find((c) => c.id === id)))}
-            onArchiveDone={() => archive(l.cards.filter((c) => c.checked).map((c) => c.id), `done cards from ${l.title}`)}
-            onCardKeyDown={(id, e) => cardKey(l.id, id, e)}
-            onCardDragStart={(id, e) => cardDragStart(l.id, id, e)} onDragEnd={clearDrag}
-            onDragOverCards={dragOverCards} onDrop={drop}
-            onColumnDragStart={(e) => columnDragStart(l.id, e)} onColumnDragOver={(e, el) => columnDragOver(l.id, e, el)}
-            onBusy={(b) => setColBusy((cur) => (cur[l.id] === b ? cur : { ...cur, [l.id]: b }))} />
-        ))}
-        <button type="button" className="bd-col-new" onClick={addList}><Plus size={14} aria-hidden />Add list</button>
-      </ColumnScroll>
+      <div className="bd-body">
+        <div className="bd-body-main">
+          {view.swimlane ? (
+            <div className="bd-lanes" onDragLeave={leave}>
+              {lanes.map((lane) => (
+                <section key={lane.key} className="bd-lane" aria-label={lane.title}>
+                  <h2 className="bd-lane-head">{lane.title}<span className="bd-col-count">{lane.cols.reduce((n, c) => n + c.cards.length, 0)}</span></h2>
+                  <div className="bd-lane-row">{lane.cols.map((c) => renderCol(lane, c))}</div>
+                </section>
+              ))}
+            </div>
+          ) : (
+            <ColumnScroll reduced={reduced} onDragLeave={leave}>
+              {(lanes[0]?.cols ?? []).map((c) => renderCol(lanes[0], c))}
+              {plain && <button type="button" className="bd-col-new" onClick={addList}><Plus size={14} aria-hidden />Add list</button>}
+            </ColumnScroll>
+          )}
+        </div>
+        {attention && <AttentionPanel board={board} cfg={cfg} today={today} onClose={() => setAttention(false)} onOpenCard={(id) => setDetailId(id)} />}
+      </div>
+      {selected.size > 0 && <BulkBar count={selected.size} cfg={cfg} values={values} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} onApply={bulkApply} onClear={() => setSelected(new Set())} />}
+      {fieldsOpen && <FieldSettings cfg={cfg} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} onChange={commitCfg} onClose={() => setFieldsOpen(false)} />}
       {detail && (
-        <CardDetail key={detail.card.id} card={detail.card} listId={detail.listId} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} state={state} vault={vault}
+        <CardDetail key={detail.card.id} cfg={cfg} today={today} card={detail.card} listId={detail.listId} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} state={state} vault={vault}
           onText={(t) => setCardText(detail.listId, detail.card.id, t)} onToggle={() => toggleCard(detail.listId, detail.card.id)}
           onMove={(to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, detail.card.id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); }}
           onArchive={() => { setDetailId(null); archive([detail.card.id], nameOf(detail.card)); }}
