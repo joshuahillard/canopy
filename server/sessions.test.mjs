@@ -700,3 +700,31 @@ test("a chat on another machine spawns claude through ssh", async () => {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a chat gets the connector env of the device that started it, never over ssh", async () => {
+  const { createSessionManager } = await import("./sessions.mjs");
+  const { EventEmitter } = await import("node:events");
+  const { PassThrough } = await import("node:stream");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-devenv-"));
+  const calls = [];
+  const spawnFn = (file, args, opts) => {
+    calls.push({ file, opts });
+    return Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), pid: 2147483002, exitCode: null, signalCode: null, kill() { this.exitCode = 0; setImmediate(() => this.emit("close", 0, null)); } });
+  };
+  const keys = { local: "lin_api_mine", abc: "lin_api_theirs" };
+  process.env.LINEAR_API_KEY = "lin_api_host";
+  const machines = [{ name: "A", local: true }, { name: "B", local: false, ssh: "josh@stream-pc" }];
+  const mgr = createSessionManager({ dir: path.join(root, "s"), machines: () => machines, spawnFn, command: ["claude-local"],
+    connectorEnv: (device = "local") => ({ LINEAR_API_KEY: keys[device] }) });
+  try {
+    mgr.create({ cwd: root, prompt: "hi" });
+    mgr.create({ cwd: root, prompt: "hi", device: "abc" });
+    mgr.create({ cwd: root, prompt: "hi", device: "nokey" });
+    mgr.create({ host: "B", cwd: "C:/x", prompt: "hi" });
+    assert.deepEqual(calls.map((c) => c.opts.env.LINEAR_API_KEY), ["lin_api_mine", "lin_api_theirs", undefined, "lin_api_host"]);
+  } finally {
+    delete process.env.LINEAR_API_KEY;
+    await mgr.shutdown();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

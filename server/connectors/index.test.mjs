@@ -59,7 +59,7 @@ test("validate rejects bad shapes", () => {
 test("the shipped connectors all load", async () => {
   const c = createConnectors({ secrets });
   await c.loaded;
-  assert.deepEqual([...c.connectors.keys()].sort(), ["claude", "codex", "cursor", "github", "grok"]);
+  assert.deepEqual([...c.connectors.keys()].sort(), ["claude", "codex", "cursor", "github", "grok", "linear"]);
   assert.deepEqual(c.errors, []);
 });
 
@@ -144,5 +144,43 @@ test("status.prompt shows while sign-in is pending and clears after", async () =
   await c.pending("alpha");
   r = await call(c, "GET", "/api/connectors");
   assert.equal(r.body[0].status.prompt, null);
+  t.cleanup();
+});
+
+test("env() holds a connector's secrets by env name, updated on sign-in and sign-out", async () => {
+  const t = setup();
+  t.mk("d", "envc", good("envc").replace('auth: "token",', 'auth: "token", env: { ENVC_KEY: "t" },'));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "d")], platform: linux, secrets });
+  await c.loaded;
+  assert.deepEqual(c.env(), {});
+  c.signIn("envc", { t: "s3cret" });
+  await c.pending("envc");
+  assert.deepEqual(c.env(), { ENVC_KEY: "s3cret" });
+  await c.signOut("envc");
+  assert.deepEqual(c.env(), {});
+  t.cleanup();
+});
+
+test("a perDevice connector keeps a separate key and env for each device", async () => {
+  const t = setup();
+  t.mk("d", "devc", good("devc").replace('auth: "token",', 'auth: "token", perDevice: true, env: { DEVC_KEY: "t" },'));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "d")], platform: linux, secrets });
+  await c.loaded;
+  c.signIn("devc", { t: "mine" }, "local");
+  await c.pending("devc");
+  c.signIn("devc", { t: "theirs" }, "abc");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(store.get("canopy/devc/t"), "mine");
+  assert.equal(store.get("canopy/devc@abc/t"), "theirs");
+  assert.deepEqual(c.env("local"), { DEVC_KEY: "mine" });
+  assert.deepEqual(c.env("abc"), { DEVC_KEY: "theirs" });
+  assert.deepEqual(c.env("other"), { DEVC_KEY: undefined });
+  const [other] = await c.list(true, "other");
+  assert.equal(other.status.signedIn, false);
+  assert.equal(other.perDevice, true);
+  assert.equal((await c.list(true, "abc"))[0].status.signedIn, true);
+  await c.signOut("devc", undefined, "abc");
+  assert.deepEqual(c.env("abc"), { DEVC_KEY: undefined });
+  assert.deepEqual(c.env("local"), { DEVC_KEY: "mine" });
   t.cleanup();
 });

@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
 /** Per-chat marks Josh sets by hand. They live in this browser, like folders and archive. */
-export interface ChatMark { pinned?: boolean; starred?: boolean; title?: string; tags?: string[] }
+export interface LinkedIssue { id: string; identifier: string; title: string; url: string }
+export interface ChatMark { pinned?: boolean; starred?: boolean; title?: string; tags?: string[]; linear?: LinkedIssue }
 export type ChatMarks = Record<string, ChatMark>;
 
 const KEY = 'canopy.marks';
@@ -38,6 +39,7 @@ export function setMark(key: string, patch: Partial<ChatMark>) {
   if (!merged.tags?.length) delete merged.tags;
   if (!merged.pinned) delete merged.pinned;
   if (!merged.starred) delete merged.starred;
+  if (!merged.linear) delete merged.linear;
   const next = { ...marks };
   if (Object.keys(merged).length) next[key] = merged; else delete next[key];
   publish(next);

@@ -23,9 +23,10 @@ export function readFirstPrompt(file) {
   } catch { return null; } finally { if (fd !== undefined) try { fs.closeSync(fd); } catch {} }
 }
 
-/** Fixes `headless` in the served state: Canopy-started sessions are chats, and a session whose prompt the hooks
+/** Fixes `headless` in the served state: Canopy-started sessions are chats, then `typedIn(id)` (what the chat app knows:
+ *  true when a person typed, false when only agents did, undefined when unknown), then a session whose prompts the hooks
  *  missed falls back to the first prompt in its transcript when that file is on this machine. */
-export function createHeadless({ read = readFirstPrompt, now = Date.now } = {}) {
+export function createHeadless({ read = readFirstPrompt, now = Date.now, typedIn = () => undefined } = {}) {
   const found = new Map();
   const missed = new Map();
   const lookup = (file) => {
@@ -40,8 +41,9 @@ export function createHeadless({ read = readFirstPrompt, now = Date.now } = {}) 
       const own = new Set(canopyIds);
       let out = null;
       for (const [key, ses] of Object.entries(state.sessions)) {
-        const prompt = ses.ask || (ses.transcript_path ? lookup(ses.transcript_path) : null);
-        const headless = isRunPrompt(prompt) && !own.has(ses.session_id);
+        const unseen = !ses.typed && !ses.ran && !!ses.transcript_path;
+        const typed = typedIn(ses.session_id);
+        const headless = !own.has(ses.session_id) && (typed !== undefined ? !typed : ses.headless || (unseen && isRunPrompt(lookup(ses.transcript_path))));
         if (headless === ses.headless) continue;
         out ??= { ...state, sessions: { ...state.sessions } };
         out.sessions[key] = { ...ses, headless };

@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from 'react';
-import { ArrowUp, Folder, HardDrive } from 'lucide-react';
+import { ArrowUp, Folder, FolderOpen, HardDrive } from 'lucide-react';
 import { Button } from './ui';
 import { GlassOverlay } from './ui/GlassOverlay';
-import { listDirs } from './api';
+import { listDirs, pickFolder } from './api';
 import type { DirListing } from './api';
 
 /** Server-backed folder picker: lists subfolders on the PC that runs Canopy. */
@@ -58,4 +58,21 @@ export function FolderBrowser({ open, start, onClose, onChoose }: { open: boolea
       <Button variant="primary" disabled={!dir} onClick={() => dir && onChoose(dir.path)}>Choose this folder</Button>
     </div>
   </GlassOverlay>;
+}
+
+/** Opens the system folder window; a client on another PC, or a PC without one, gets the in-app list instead. */
+export function FolderPickButton({ start, onChoose, disabled, className }: { start: string; onChoose: (path: string) => void; disabled?: boolean; className?: string }) {
+  const [browsing, setBrowsing] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const pick = () => {
+    setPicking(true);
+    pickFolder(start.trim()).then(p => { if (p) onChoose(p); }, () => setBrowsing(true)).finally(() => setPicking(false));
+  };
+  return <>
+    <button type="button" aria-label="Choose a folder" title="Choose a folder" disabled={disabled || picking} onClick={pick}
+      className={className ?? 'grid size-6 shrink-0 place-items-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text'}>
+      <FolderOpen size={14} aria-hidden />
+    </button>
+    <FolderBrowser open={browsing} start={start.trim()} onClose={() => setBrowsing(false)} onChoose={p => { onChoose(p); setBrowsing(false); }} />
+  </>;
 }

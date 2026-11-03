@@ -11,8 +11,11 @@ const push = (arr, item) => {
 };
 
 /** A run is a session a script started, known by the prompt the script sends. Every chat app here (MonoCode, Canopy,
- *  Claude Code) writes the same transcript entrypoint, so the first prompt is the only reliable mark. */
-export const RUN_PROMPTS = [/^You are fresh night session \d+/, /^\/loop\b/, /^Scheduled (daily|weekly|monthly|logon) run\b/i];
+ *  Claude Code) writes the same transcript entrypoint, so the prompts are the only reliable mark. A Mono habit carries
+ *  <habit_run>; a script that pipes a note in starts with its frontmatter. */
+export const RUN_PROMPTS = [/^You are fresh night session \d+/, /^\/loop\b/, /^Scheduled (unattended|daily|weekly|monthly|logon)\b/i, /<habit_run>/, /^---\r?\n/];
+// Scripts and evals work in temp folders; nobody chats there.
+const TEMP_DIR = /^(\/private)?\/tmp(\/|$)|^\/var\/folders\/|[\\/]AppData[\\/]Local[\\/]Temp[\\/]/i;
 export const isRunPrompt = (text) => typeof text === "string" && RUN_PROMPTS.some((r) => r.test(text.trim()));
 
 export const emptyState = () => ({ sessions: {}, updated: new Date(0).toISOString() });
@@ -68,7 +71,7 @@ function newSession(key, host, sessionId, ts) {
     permission_mode: null, source: null, started: ts, last_seen: ts, status: "idle",
     ask: null, ask_at: null, current_tool: null, tool_count: 0, last_message: null,
     subagents: {}, pending_dispatches: [], trail: [], iterations: 0, waiting_reason: null,
-    entrypoint: null, transcript_path: null, headless: false, empty: true,
+    entrypoint: null, transcript_path: null, headless: false, typed: false, ran: false, empty: true,
   };
 }
 
@@ -168,6 +171,9 @@ function applyEvent(s, ev) {
         ses.status = "working";
         ses.waiting_reason = null;
       }
+      if (isRunPrompt(ev.prompt)) ses.ran = true;
+      // Tags and the summary a compacted chat resumes with come from the app, not a person.
+      else if (!/^(<|This session is being continued from a previous conversation)/.test(String(ev.prompt ?? "").trimStart())) ses.typed = true;
       if (String(ev.prompt ?? "").trimStart().startsWith("<")) {
         put(ses.trail, { ts, kind: "ask", text: "Continuing" });
         break;
@@ -300,7 +306,8 @@ function applyEvent(s, ev) {
       put(ses.trail, { ts, kind: "end", text: clip(ev.reason ?? "", 160) });
       break;
   }
-  ses.headless = isRunPrompt(ses.ask);
+  // Listed only once someone typed in it.
+  ses.headless = TEMP_DIR.test(ses.cwd ?? "") || (ses.ran && !ses.typed);
   ses.empty = !ses.ask && !ses.last_message && !ses.tool_count && !Object.keys(ses.subagents).length
     && !ses.trail.some((t) => t.kind === "say" || t.kind === "ask");
   return s;

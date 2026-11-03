@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../ui';
+import { FolderPickButton } from '../FolderBrowser';
 import { Field, Hint, Row, call } from '../settings/ui';
 import { loadKnown, samePath as same, saveVault, useKnownVaults, useVault, vaultState } from './store.ts';
 import type { VaultConfig } from './store.ts';
@@ -81,6 +82,7 @@ export function VaultSection() {
       <Field label="Vault folder">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (path.trim()) void save({ path: path.trim() }); }}>
           <input className="st-input" aria-label="Vault folder path" placeholder="C:/Users/you/Documents/My Vault" value={path} onChange={(e) => setPath(e.target.value)} />
+          <FolderPickButton start={path} disabled={busy} onChoose={(p) => { setPath(p); void save({ path: p }); }} className={'grid size-[30px] shrink-0 place-items-center rounded-[var(--radius-s)] border border-[var(--border-strong)] bg-[var(--raised)] text-text-2 hover:text-text'} />
           <Button type="submit" disabled={busy || !path.trim() || same(vault.path, path.trim())}>Save</Button>
         </form>
       </Field>

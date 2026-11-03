@@ -104,7 +104,7 @@ function Row({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
         <span className="pv-tile"><ConnectorIcon id={c.id} icon={c.icon} /></span>
         <div className="min-w-0">
           <div className="text-[13px] font-semibold text-text">{c.name}</div>
-          <p className="pv-sub" style={{ marginTop: 0 }}>{n > 0 ? `${n} ${n === 1 ? 'model' : 'models'} available` : statusText(s)}</p>
+          <p className="pv-sub" style={{ marginTop: 0 }}>{n > 0 ? `${n} ${n === 1 ? 'model' : 'models'} available` : statusText(s)}{c.perDevice && ' · this device only'}</p>
           {shownErr && <p role="alert" className="text-[12px]" style={{ color: 'var(--danger, #e5484d)' }}>{shownErr}</p>}
         </div>
       </div>

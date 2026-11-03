@@ -59,6 +59,8 @@ export function createKeychain({ platform = realPlatform, run = runCommand } = {
   }
 
   async function set(service, account, secret) {
+    // A line break would end the `security -i` command and start another.
+    if (/[\0-\x1f\x7f]/.test(`${service}${account}${secret}`)) throw new Error("A secret cannot contain line breaks or control characters");
     let r;
     if (platform.win) r = await win("set", service, account, secret);
     // `security` has no stdin option for the password; this is the one place it is briefly on a command line.

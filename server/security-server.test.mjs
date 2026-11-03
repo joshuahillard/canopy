@@ -19,7 +19,7 @@ function req(port, method, url, { headers = {}, body } = {}) {
     const r = http.request({ host: "127.0.0.1", port, method, path: url, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {
       let text = "";
       res.on("data", (c) => { text += c; });
-      res.on("end", () => resolve({ status: res.statusCode, text }));
+      res.on("end", () => resolve({ status: res.statusCode, text, headers: res.headers }));
     });
     r.on("error", reject);
     r.end(body);
@@ -131,5 +131,24 @@ test("9. OPEN by design: a non-local token holder can add an MCP server", async 
     const r = await req(port, "POST", "/api/config/mcp", { headers: { "x-canopy-token": access, "content-type": "application/json" }, body: JSON.stringify({ name: "x", config: { command: "calc" } }) });
     assert.equal(r.status, 200);
     assert.deepEqual(added, ["x"]);
+  });
+});
+
+test("the system folder window only opens for a caller on the Canopy PC", async () => {
+  await withServer({ isLocal: () => false }, async ({ port, access }) => {
+    const r = await req(port, "POST", "/api/fs/pick", { headers: { "x-canopy-token": access, origin: `http://127.0.0.1:${port}`, "content-type": "application/json" }, body: "{}" });
+    assert.equal(r.status, 403);
+    assert.match(r.text, /opens on the PC that runs Canopy/);
+  });
+});
+
+test("another device gets its own HttpOnly device cookie, kept once set", async () => {
+  await withServer({ isLocal: () => false }, async ({ port, access }) => {
+    const headers = { "x-canopy-token": access, origin: `http://127.0.0.1:${port}`, "content-type": "application/json" };
+    const first = await req(port, "POST", "/api/sessions", { headers, body: "{}" });
+    const cookie = String(first.headers["set-cookie"]);
+    assert.match(cookie, /^canopy_device=[A-Za-z0-9_-]{43}; HttpOnly; SameSite=Strict; Path=\//);
+    const again = await req(port, "POST", "/api/sessions", { headers: { ...headers, cookie: cookie.split(";")[0] }, body: "{}" });
+    assert.equal(again.headers["set-cookie"], undefined);
   });
 });

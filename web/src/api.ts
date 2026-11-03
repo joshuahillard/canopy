@@ -263,6 +263,14 @@ export async function listDirs(path: string): Promise<DirListing> {
   return http('GET', `api/fs/dirs?path=${encodeURIComponent(path)}`);
 }
 
+/** Opens the system folder window on the PC that runs Canopy. Resolves null when closed; throws when this client cannot open it. */
+export async function pickFolder(start: string): Promise<string | null> {
+  // No timeout: the window stays open until the user chooses.
+  const res = await fetch('api/fs/pick', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start }) });
+  if (!res.ok) throw new Error(String(res.status));
+  return (await res.json()).path;
+}
+
 export async function createSession(body: CreateSessionBody): Promise<{ id: string }> {
   if (MOCK_SESSIONS) return mock.mockCreate(body);
   const j = await http('POST', 'api/sessions', body);

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Folder, FolderOpen, GitBranch, Shield, UserRound } from 'lucide-react';
-import { FolderBrowser } from './FolderBrowser';
+import { ArrowUp, Folder, GitBranch, Shield, UserRound } from 'lucide-react';
+import { FolderPickButton } from './FolderBrowser';
 import { Menu } from './ui';
 import { CanopyMark } from './CanopyMark';
 import { LeafBreeze } from './LeafBreeze';
@@ -85,7 +85,6 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   const [model, setModel] = useState(() => [load('aw.newSession.model'), defaults.model].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
   const [mode, setMode] = useState<PermissionMode>(() => ([load('aw.newSession.mode'), defaults.permissionMode].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
   const [account, setAccount] = useState<string | null>(null);
-  const [browsing, setBrowsing] = useState(false);
   const [prompt, setPrompt] = useState('');
   const promptBox = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -138,10 +137,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
                 size={Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 border-0 bg-transparent text-[12px] text-text-2 outline-none placeholder:text-text-3 focus:text-text focus:outline-none focus-visible:outline-none" />
               <datalist id={projectsId}>{cwds.map(path => <option key={path} value={path}>{base(path)}</option>)}</datalist>
             </label>
-            <button type="button" aria-label="Browse folders" title="Browse folders on this PC" disabled={busy} onClick={() => setBrowsing(true)}
-              className="grid size-6 shrink-0 place-items-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text">
-              <FolderOpen size={14} aria-hidden />
-            </button>
+            <FolderPickButton start={cwd} disabled={busy} onChoose={setCwd} />
           </div>
           <span title={branch ? `Last observed branch: ${branch}` : "Uses the folder's current branch."} className="inline-flex min-w-0 items-center gap-1.5 px-1">
             <GitBranch size={13} aria-hidden className="shrink-0" /><span className="truncate">{branch || 'current branch'}</span>
@@ -160,7 +156,6 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
         </div>
       </form>
       {slash.dialog}
-      <FolderBrowser open={browsing} start={cwd.trim()} onClose={() => setBrowsing(false)} onChoose={path => { setCwd(path); setBrowsing(false); }} />
       {mode === 'bypassPermissions' && <p className="mt-2 px-1 text-[12px] text-amber">Full access: the agent can run any command and edit any file in this folder without asking.</p>}
       {initialHost && initialHost !== host && <p className="mt-2 px-1 text-[12px] text-text-2">{remoteNote(initialHost)}</p>}
       {!cwd.trim() && prompt.trim() && <p className="mt-2 px-1 text-[12px] text-amber">Choose a folder to start the chat.</p>}

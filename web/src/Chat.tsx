@@ -13,6 +13,7 @@ import { useLiveSessions, useSession, useSessionHistory, useTitles, type ChatIte
 import { Markdown, markdownStyles } from './markdown';
 import { cleanTitle } from './sessions';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
+import { ChatLinearButton } from './connectors/ChatLinearButton';
 import { VineLeaf } from './canopy/Vine';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { chatTotals } from './numbers';
@@ -252,7 +253,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
         started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}
-      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={chatKey ?? ''} title={title} /><ChatBoardButton sessionKey={chatKey ?? ''} title={title} /></>} />
+      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={chatKey ?? ''} title={title} /><ChatBoardButton sessionKey={chatKey ?? ''} title={title} /><ChatLinearButton sessionKey={chatKey ?? ''} lastReply={[...rows].reverse().find((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.mine && !row.streaming)?.text} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>

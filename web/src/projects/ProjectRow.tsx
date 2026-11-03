@@ -4,7 +4,8 @@ import type { KeyboardEvent } from 'react';
 import { Globe, MoreHorizontal, Pin } from 'lucide-react';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
-import { hostLabel, hostNames } from '../machines';
+import { hostLabel, hostNames, localHost } from '../machines';
+import { FolderPickButton } from '../FolderBrowser';
 import { DUCK_YELLOW, DuckArt } from '../mascot/Duck';
 
 const itemCls = 'aw-proj-item flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
@@ -71,8 +72,8 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
   useEffect(() => {
     setFolders(Object.fromEntries(hostNames().map((h) => [h, folderFor(h)])));
   }, [project.folder, project.folders, project.host]);
-  const commitFolder = (host: string) => {
-    const val = folders[host]?.trim() ?? '';
+  const commitFolder = (host: string, picked?: string) => {
+    const val = (picked ?? folders[host])?.trim() ?? '';
     const prev = folderFor(host);
     if (val === prev.trim()) return;
     const next = { ...(project.folders ?? {}), ...Object.fromEntries(hostNames().map((h) => [h, (h === host ? val : folders[h]?.trim() ?? folderFor(h)).trim()])) };
@@ -110,10 +111,13 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
         {hostNames().map((h) => (
           <label key={h} className="mt-1 block text-[12px] text-text-2">
             {hostLabel(h)}
-            <input type="text" spellCheck={false} className="mt-0.5 w-full rounded border border-border bg-[var(--bg)] px-2 py-1 text-[13px] text-text"
+            <span className="mt-0.5 flex items-center gap-1">
+            <input type="text" spellCheck={false} className="w-full rounded border border-border bg-[var(--bg)] px-2 py-1 text-[13px] text-text"
               value={folders[h] ?? ''} placeholder={h === project.host ? 'Project folder on this PC' : `Folder on ${hostLabel(h)}`}
               onChange={(e) => setFolders((m) => ({ ...m, [h]: e.target.value }))} onBlur={() => commitFolder(h)}
               onKeyDown={(e) => { if (e.key === 'Enter') { commitFolder(h); onClose(); } }} />
+            {h === localHost() && <FolderPickButton start={folders[h] ?? ''} onChoose={(p) => { setFolders((m) => ({ ...m, [h]: p })); commitFolder(h, p); }} />}
+            </span>
           </label>
         ))}
       </div>

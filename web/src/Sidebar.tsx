@@ -17,6 +17,7 @@ import { useEngines } from './ModelPicker';
 import { engineOf } from './models';
 import { useConnectors } from './connectors/api';
 import { ConnectorIcon } from './connectors/ConnectorIcon';
+import { ConnectorInbox, InboxBar, useConnectorInbox } from './connectors/ConnectorInbox';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openHealth, useHealthRoute } from './healthRoute';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
@@ -73,6 +74,8 @@ export function Sidebar(p: {
   const { data: enginesData } = useEngines();
   const reduce = useReducedMotion();
   const [query, setQuery] = useState('');
+  const inboxItems = useConnectorInbox();
+  const [inboxSource, setInboxSource] = useState<string | null>(null);
   const [age, setAge] = useState(() => asAge(localStorage.getItem(AGE_KEY)));
   const [chatFilter, setChatFilter] = useState<ChatFilter>(() => { try { return { ...NO_FILTER, ...JSON.parse(localStorage.getItem(CHAT_FILTER_KEY) ?? '{}') }; } catch { return NO_FILTER; } });
   useEffect(() => { localStorage.setItem(AGE_KEY, age); }, [age]);
@@ -185,7 +188,7 @@ export function Sidebar(p: {
   const project = [...machineProjects, ...customProjects].find((x) => x.id === filter);
   // The filter button picks archived or not and which stages show; Inbox and the Archived page keep their own meaning.
   const base = chatFilter.show === 'archived' ? archived : chatFilter.show === 'both' ? [...rows, ...archived] : rows;
-  const picked = filter === 'archived' ? archived : filter === 'inbox' ? waiting : project ? base.filter((r) => inProject(r, project)) : markFilter(filter, base, marks) ?? base;
+  const picked = filter === 'archived' ? archived : filter === 'inbox' ? (inboxSource ? [] : waiting) : project ? base.filter((r) => inProject(r, project)) : markFilter(filter, base, marks) ?? base;
   const scoped = chatFilter.stages.length && filter !== 'inbox' ? picked.filter((r) => chatFilter.stages.includes(r.status)) : picked;
   const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -643,7 +646,7 @@ export function Sidebar(p: {
           </button>
           <button type="button" data-nav aria-pressed={navFilter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${navFilter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
-            {!navCompact && <>Inbox<Count n={waiting.length} tone="var(--waiting)" /></>}
+            {!navCompact && <>Inbox<Count n={waiting.length + inboxItems.length} tone="var(--waiting)" /></>}
           </button>
           <button type="button" data-nav aria-pressed={navFilter === 'archived'} title="Archived" onClick={() => setFilter('archived')} className={`${navCls} ${navFilter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Archive size={16} />
@@ -791,7 +794,9 @@ export function Sidebar(p: {
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
-          {ready && shown.length === 0 && (
+          {filter === 'inbox' && <><InboxBar items={inboxItems} source={inboxSource} onSource={setInboxSource} />
+            <ConnectorInbox items={inboxSource ? inboxItems.filter((i) => i.source === inboxSource) : inboxItems} now={p.now} /></>}
+          {ready && shown.length === 0 && !(filter === 'inbox' && inboxItems.length) && (
             <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
           {pinnedRows.map((r) => tile(r))}

@@ -18,6 +18,7 @@ export function validate(c) {
   if (!AUTHS.includes(c.auth)) return "auth must be cli-login, token or oauth";
   if (!Array.isArray(c.fields) || c.fields.some((f) => !f || typeof f.key !== "string" || typeof f.label !== "string" || !["text", "secret"].includes(f.type))) return "fields are malformed";
   for (const fn of ["status", "signIn", "signOut"]) if (typeof c[fn] !== "function") return `${fn} must be a function`;
+  if (c.env !== undefined && (!c.env || typeof c.env !== "object" || Object.values(c.env).some((k) => typeof k !== "string"))) return "env must map variable names to secret keys";
   if (!c.actions || typeof c.actions !== "object") return "actions must be an object";
   for (const [n, a] of Object.entries(c.actions)) {
     if (!a || !["read", "write"].includes(a.kind) || typeof a.label !== "string" || typeof a.run !== "function") return `action ${n} is malformed`;
@@ -32,19 +33,24 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
   const cache = new Map();
   const pending = new Map();
   const failed = new Map();
+  // Secrets a connector hands to chats as env vars (its `env` map), by slot, read at load, on status checks and after each sign-in or out.
+  const envVals = new Map();
 
-  // Pending, failed and cached state are keyed by account id; a default account's id is the connector id.
-  const ctxFor = (id, acct = id) => defaultCtx({
+  // A perDevice connector keeps one sign-in per device: "local" for this PC, else the id server.mjs gives each other browser.
+  const slotOf = (c, acct, device) => (c.perDevice && device && device !== "local" ? `${acct}@${device}` : acct);
+
+  // Pending, failed and cached state are keyed by slot: the account id, plus @device for perDevice connectors.
+  const ctxFor = (id, acct = id) => { const sec = connectors.get(id)?.perDevice ? acct : id; return defaultCtx({
     platform, exists, ...(openUrl && { openUrl }),
     run: (f, a, o = {}) => run(f, a, { ...o, env: accounts.env(acct) }),
     auth: (f, a, ms, o = {}) => auth(f, a, ms, { ...o, env: accounts.env(acct) }),
     progress: (prompt) => { const e = pending.get(acct); if (e) e.prompt = prompt; },
     secrets: {
-      get: (key) => secrets.get("canopy", `${id}/${key}`),
-      set: (key, value) => secrets.set("canopy", `${id}/${key}`, value),
-      remove: (key) => secrets.remove("canopy", `${id}/${key}`),
+      get: (key) => secrets.get("canopy", `${sec}/${key}`),
+      set: (key, value) => secrets.set("canopy", `${sec}/${key}`, value),
+      remove: (key) => secrets.remove("canopy", `${sec}/${key}`),
     },
-  });
+  }); };
 
   const loaded = (async () => {
     for (const dir of all) {
@@ -62,11 +68,23 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
         } catch (err) { errors.push({ id: e.name, error: String(err.message).slice(0, 240) }); }
       }
     }
+    await Promise.all([...connectors.values()].map((c) => syncEnv(c, c.id)));
   })();
+
+  async function syncEnv(c, slot) {
+    if (!c.env) return;
+    const vals = {};
+    for (const [name, key] of Object.entries(c.env)) {
+      const v = await secrets.get("canopy", `${c.perDevice ? slot : c.id}/${key}`).catch(() => null);
+      if (v) vals[name] = v;
+    }
+    envVals.set(slot, vals);
+  }
 
   async function rawStatus(c, acct) {
     try {
       const s = await c.status(ctxFor(c.id, acct));
+      await syncEnv(c, acct);
       return { installed: !!s.installed, signedIn: !!s.signedIn, detail: String(s.detail ?? ""), ...(s.failed ? { failed: true } : {}) };
     } catch (err) { return { installed: false, signedIn: false, detail: String(err.message).slice(0, 240), failed: true }; }
   }
@@ -88,16 +106,16 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     return { ...s, pending: pending.has(acct), prompt: pending.get(acct)?.prompt ?? null, error: failed.get(acct) ?? null };
   };
 
-  async function view(c, refresh) {
-    const accts = await Promise.all(accounts.list(c.id).map(async (a) => ({ ...a, status: await statusView(c, refresh, a.id) })));
+  async function view(c, refresh, device) {
+    const accts = await Promise.all(accounts.list(c.id).map(async (a) => ({ ...a, status: await statusView(c, refresh, slotOf(c, a.id, device)) })));
     return {
       id: c.id, name: c.name, icon: c.icon, group: c.group, auth: c.auth, fields: c.fields,
-      status: accts[0].status, accounts: accts, multiAccount: accounts.multi(c.id),
+      status: accts[0].status, accounts: accts, multiAccount: accounts.multi(c.id), ...(c.perDevice && { perDevice: true }),
       actions: Object.entries(c.actions).map(([name, a]) => ({ name, kind: a.kind, label: a.label })),
     };
   }
 
-  const list = async (refresh = false) => { await loaded; return Promise.all([...connectors.values()].map((c) => view(c, refresh))); };
+  const list = async (refresh = false, device) => { await loaded; return Promise.all([...connectors.values()].map((c) => view(c, refresh, device))); };
 
   // Runs in the background; a CLI login can take minutes.
   function startBackground(acct, op, fn) {
@@ -115,15 +133,16 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     return acct;
   };
 
-  const signIn = (id, { account, ...input } = {}) => {
-    const c = connectors.get(id), acct = accountOf(id, account);
-    return startBackground(acct, "signin", () => c.signIn(ctxFor(id, acct), input));
+  const signIn = (id, { account, ...input } = {}, device) => {
+    const c = connectors.get(id), acct = slotOf(c, accountOf(id, account), device);
+    return startBackground(acct, "signin", async () => { await c.signIn(ctxFor(id, acct), input); await syncEnv(c, acct); });
   };
 
-  async function signOut(id, account) {
-    const c = connectors.get(id), acct = accountOf(id, account);
+  async function signOut(id, account, device) {
+    const c = connectors.get(id), acct = slotOf(c, accountOf(id, account), device);
     failed.delete(acct);
     await c.signOut(ctxFor(id, acct));
+    await syncEnv(c, acct);
     cache.delete(acct);
     return { ok: true };
   }
@@ -135,16 +154,22 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     return { ok: true };
   }
 
-  async function action(id, name, body = {}) {
+  async function action(id, name, body = {}, device) {
     const c = connectors.get(id);
     const a = Object.hasOwn(c.actions, name) ? c.actions[name] : null;
     if (!a) throw Object.assign(new Error("unknown action"), { status: 404 });
     const { confirm, ...args } = body;
     if (a.kind === "write" && confirm !== true) throw Object.assign(new Error("write action needs confirm:true"), { status: 400 });
-    return a.run(ctxFor(id), args);
+    return a.run(ctxFor(id, slotOf(c, id, device)), args);
   }
 
-  function handle(req, res, url, { json, readBody }) {
+  // Env for a chat a device starts. Another device never inherits this PC's own value: a name it has no key for is unset.
+  const env = (device = "local") => Object.assign({}, ...[...connectors.values()].filter((c) => c.env).map((c) => {
+    const vals = envVals.get(slotOf(c, c.id, device)) ?? {};
+    return c.perDevice && device !== "local" ? Object.fromEntries(Object.keys(c.env).map((n) => [n, vals[n]])) : vals;
+  }));
+
+  function handle(req, res, url, { json, readBody, device }) {
     const u = typeof url === "string" ? new URL(url, "http://x") : url;
     const m = /^\/api\/connectors(?:\/([^/]+)(?:\/(signin|signout|accounts(?:\/([^/]+))?|actions\/([^/]+)))?)?$/.exec(u.pathname);
     if (!m) return false;
@@ -153,7 +178,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
 
     if (!m[1]) {
       if (req.method !== "GET") { json(res, 405, { error: "method not allowed" }); return true; }
-      run1(async () => json(res, 200, await list(u.searchParams.get("refresh") === "1")));
+      run1(async () => json(res, 200, await list(u.searchParams.get("refresh") === "1", device)));
       return true;
     }
     const verb = m[2]?.startsWith("accounts") ? "accounts" : m[2];
@@ -167,25 +192,23 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
       if (!connectors.has(id)) return json(res, 404, { error: "unknown connector" });
       readBody(req, res, (body) => run1(async () => {
         if (verb === "signin") {
-          if (!signIn(id, body)) return json(res, 409, { error: "sign-in already running" });
+          if (!signIn(id, body, device)) return json(res, 409, { error: "sign-in already running" });
           return json(res, 202, { pending: true });
         }
-        if (verb === "signout") return json(res, 200, await signOut(id, body.account));
+        if (verb === "signout") return json(res, 200, await signOut(id, body.account, device));
         if (verb === "accounts" && !acct) return json(res, 201, accounts.add(id, body.name));
         if (verb === "accounts" && req.method === "PATCH") { accounts.rename(accountOf(id, acct), body.name); return json(res, 200, { ok: true }); }
         if (verb === "accounts") return json(res, 200, await removeAccount(id, acct));
-        return json(res, 200, await action(id, name, body));
+        return json(res, 200, await action(id, name, body, device));
       }));
     });
     return true;
   }
 
-  return { list, signIn, signOut, action, handle, errors, loaded, connectors, pending: (id) => pending.get(id)?.p };
+  return { list, signIn, signOut, action, handle, errors, loaded, connectors, env, pending: (id) => pending.get(id)?.p };
 }
 
 let shared;
-// Convenience for server.mjs: handleConnectors(req, res, url, { json, readBody }) using one lazily created registry.
-export function handleConnectors(req, res, url, helpers, options) {
-  shared ??= createConnectors(options);
-  return shared.handle(req, res, url, helpers);
-}
+// One lazily created registry for server.mjs.
+export const sharedConnectors = (options) => (shared ??= createConnectors(options));
+export const handleConnectors = (req, res, url, helpers, options) => sharedConnectors(options).handle(req, res, url, helpers);

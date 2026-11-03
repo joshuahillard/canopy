@@ -5,6 +5,13 @@ const repo = (args) => {
   return args.path;
 };
 
+const REASONS = { review_requested: "Review requested", mention: "Mentioned you", team_mention: "Team mentioned", assign: "Assigned to you", ci_activity: "CI", author: "Your thread", comment: "New comment", subscribed: "Watching", state_change: "State changed" };
+// The API link for a pull request or issue, turned into its page; anything else opens the repository.
+const webUrl = (n) => {
+  const m = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/(pulls|issues)\/(\d+)$/.exec(n.subject.url ?? "");
+  return m ? `https://github.com/${m[1]}/${m[2] === "pulls" ? "pull" : "issues"}/${m[3]}` : `https://github.com/${n.repository.full_name}`;
+};
+
 const SIGN_IN_ARGS = ["auth", "login", "--web", "--hostname", "github.com"];
 
 const c = cliConnector({
@@ -51,6 +58,20 @@ c.actions = {
       const r = await c.call(ctx, ["pr", "list", "--json", "number,title,url,state", "--limit", "20"], { cwd: repo(args), timeout: 30_000 });
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || "gh pr list failed");
       return { prs: JSON.parse(r.stdout || "[]") };
+    },
+  },
+  // GitHub notifications: review requests, mentions, CI and threads you follow.
+  inbox: {
+    kind: "read", label: "Inbox",
+    async run(ctx) {
+      const r = await c.call(ctx, ["api", "notifications?per_page=50"], { timeout: 30_000 });
+      if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || "gh api notifications failed");
+      return {
+        items: JSON.parse(r.stdout || "[]").map((n) => ({
+          id: n.id, title: n.subject.title, url: webUrl(n), at: n.updated_at, unread: n.unread,
+          detail: [REASONS[n.reason] ?? n.reason.replace(/_/g, " "), n.repository.full_name].join(" · "),
+        })),
+      };
     },
   },
 };

@@ -55,3 +55,8 @@ test("live round trip in Credential Manager (Windows only)", { skip: process.pla
   } finally { await kc.remove(svc, "acct"); }
   assert.equal(await kc.get(svc, "acct"), null);
 });
+
+test("set refuses secrets with line breaks", async () => {
+  const k = createKeychain({ platform: { mac: true }, run: async () => ({ code: 0, stdout: "" }) });
+  await assert.rejects(k.set("canopy", "x/key", "a\ndelete-keychain"), /line breaks/);
+});

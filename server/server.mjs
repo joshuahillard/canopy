@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,6 +9,7 @@ import { emptyState, reduceAll, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { createHandoff } from "./handoff.mjs";
 import { createHeadless } from "./headless.mjs";
+import { createMonocodeChats } from "./monocodeChats.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
@@ -23,13 +24,14 @@ import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
+import { pickFolder } from "./folderPicker.mjs";
 import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { deleteChat } from "./chatDelete.mjs";
-import { handleConnectors } from "./connectors/index.mjs";
+import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
 import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen } from "./eventLog.mjs";
 import { normIp, crossSite, proxied, hostOf, fromBrowserElsewhere, cspFor } from "./httpGuard.mjs";
@@ -86,6 +88,13 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   };
   // DNS rebinding defense: answer only to names that mean this computer or a configured machine.
   let ownAddrs = { at: 0, set: new Set() };
+  // The device at the keyboard: "local" on this PC, else a random id this server gives each other browser in an HttpOnly cookie.
+  const deviceOf = (req, res) => {
+    if (isLocal(req.socket.remoteAddress ?? "") && !proxied(req)) return "local";
+    let id = /(?:^|;\s*)canopy_device=([A-Za-z0-9_-]{43})(?:;|$)/.exec(req.headers.cookie ?? "")?.[1];
+    if (!id) { id = randomBytes(32).toString("base64url"); res.setHeader("set-cookie", `canopy_device=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=315360000`); }
+    return createHash("sha256").update(id).digest("hex").slice(0, 24);
+  };
   const knownHost = (req) => {
     const h = hostOf(req.headers.host);
     if (!h) return false;
@@ -163,7 +172,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const clients = new Set();
   const wsClients = new Set();
   const listFiles = createFileLister();
-  const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines });
+  const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
+    connectorEnv: (device) => sharedConnectors({ extraDir: setup.get().connectorsDir }).env(device) });
   const handoff = createHandoff({ sessions, machines: () => setup.get().machines, projects });
   const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};
   const harnessUpdates = createHarnessUpdates({
@@ -181,7 +191,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   let metricsPending = null;
 
   const pack = (value) => ({ text: JSON.stringify(value), gzip: null });
-  const headless = createHeadless();
+  const headless = createHeadless({ typedIn: createMonocodeChats() });
   const stateBody = () => {
     settle();
     const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
@@ -406,7 +416,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return true;
     }
     if (id === undefined) {
-      if (method === "POST") readBody(req, res, (b) => run(201, () => sessions.create(b)));
+      if (method === "POST") readBody(req, res, (b) => run(201, () => sessions.create({ ...b, device: deviceOf(req, res) })));
       else if (method === "GET") run(200, () => ({ sessions: shownSessions() }));
       else return false;
     } else if (!action) {
@@ -514,9 +524,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return json(res, r.status, r.body, { "cache-control": "no-store" });
     }
 
+    // The system folder window opens on the PC that runs Canopy, so only a caller on that PC may open it.
+    if (pathname === "/api/fs/pick" && req.method === "POST") {
+      if (!isLocal(remote) || proxied(req)) return json(res, 403, { error: "The folder window opens on the PC that runs Canopy." });
+      return readBody(req, res, (b) => pickFolder(b.start).then((r) => json(res, 200, r), (err) => json(res, err.status ?? 500, { error: err.message })));
+    }
+
     if (pathname.startsWith("/api/connectors")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (handleConnectors(req, res, url, { json, readBody }, { extraDir: setup.get().connectorsDir })) return;
+      if (handleConnectors(req, res, url, { json, readBody, device: deviceOf(req, res) }, { extraDir: setup.get().connectorsDir })) return;
     }
 
     // Canopy's own config; /api/config/ belongs to the Claude config routes

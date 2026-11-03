@@ -10,6 +10,7 @@ import { BrandLogo, logoFor } from '../logos';
 import { useLimits } from '../statusbar/UsageMeter';
 import type { Limits } from '../statusbar/UsageMeter';
 import { Switch } from './ui';
+import { FolderPickButton } from '../FolderBrowser';
 import { Menu } from '../ui';
 import type { MenuEntry } from '../ui';
 import type { PermissionMode } from '../api';
@@ -111,7 +112,10 @@ export function ProvidersSection({ settings, onChange }: P) {
         </div>
         <div className="pv-row pv-row-stack">
           <div className="text-[13px] font-semibold text-text">Default working folder</div>
-          <input className="st-input" aria-label="Default working folder" placeholder="~/code" value={settings.sessions.cwd} onChange={(ev) => setSessions({ cwd: ev.target.value })} />
+          <div className="flex gap-2">
+            <input className="st-input" aria-label="Default working folder" placeholder="~/code" value={settings.sessions.cwd} onChange={(ev) => setSessions({ cwd: ev.target.value })} />
+            <FolderPickButton start={settings.sessions.cwd} onChoose={(cwd) => setSessions({ cwd })} className={'grid size-[30px] shrink-0 place-items-center rounded-[var(--radius-s)] border border-[var(--border-strong)] bg-[var(--raised)] text-text-2 hover:text-text'} />
+          </div>
           <p className="pv-sub">Leave it empty to choose the folder each time.</p>
         </div>
       </Group>

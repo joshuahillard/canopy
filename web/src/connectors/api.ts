@@ -15,6 +15,8 @@ export interface Connector {
   /** The default account first. Claude and Codex can hold more than one (multiAccount). */
   accounts: ConnectorAccount[];
   multiAccount: boolean;
+  /** Each device signs in on its own; this status is for the device asking. */
+  perDevice?: boolean;
   actions: { name: string; kind: 'read' | 'write'; label: string }[];
 }
 
@@ -37,6 +39,7 @@ export const signOutConnector = (id: string, account?: string) => send<{ ok: boo
 export const addAccount = (id: string, name: string) => send<{ id: string; name: string }>('POST', `/api/connectors/${id}/accounts`, { name });
 export const renameAccount = (id: string, account: string, name: string) => send<{ ok: boolean }>('PATCH', `/api/connectors/${id}/accounts/${encodeURIComponent(account)}`, { name });
 export const removeAccount = (id: string, account: string) => send<{ ok: boolean }>('DELETE', `/api/connectors/${id}/accounts/${encodeURIComponent(account)}`);
+export const runAction = <T,>(id: string, name: string, body: Record<string, unknown> = {}) => send<T>('POST', `/api/connectors/${id}/actions/${name}`, body);
 export const repairHooks = () => request<{ ok: boolean; changed: boolean }>('/api/setup/hooks/repair', { method: 'POST' });
 
 /** One status line: the state, then the CLI's detail when it adds something. A CLI with no status command shows as Installed. */

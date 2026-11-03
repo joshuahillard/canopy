@@ -18,6 +18,19 @@ test("reducer: a run is known by its scripted first prompt; typed chats and miss
   assert.equal(reduce(emptyState(), ev({ hook_event_name: "AssistantText", text: "hi", entrypoint: "sdk-cli" })).sessions["MAIN-PC:s1"].headless, false);
 });
 
+test("reducer: automations stay hidden until someone types in them", () => {
+  const run = (...events) => events.reduce((s, e) => reduce(s, ev(e)), emptyState()).sessions["MAIN-PC:s1"].headless;
+  const habit = { hook_event_name: "UserPromptSubmit", prompt: "<mono>You are Desk</mono>\n<habit_run>You are running one of your habits</habit_run>" };
+  assert.equal(run(habit), true);
+  assert.equal(run(habit, { hook_event_name: "UserPromptSubmit", prompt: "what did you find?" }), false);
+  assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "---\nnode_id: jhv-1\ntitle: Work memory sweep prompt\n---\nSweep." }), true);
+  assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "Scheduled unattended lake refresh for 2026-11-03." }), true);
+  assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "You review a staged git diff", cwd: "/private/tmp/agent-scratch/gate" }), true);
+  assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "<task-notification>done</task-notification>" }), false);
+  assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "Scheduled unattended lake refresh." }, { hook_event_name: "UserPromptSubmit", prompt: "This session is being continued from a previous conversation that ran out of context." }), true);
+  assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "Review this diff", cwd: "/private/tmp" }), true);
+});
+
 test("reducer: empty until an ask, text or tool arrives", () => {
   let s = reduce(emptyState(), ev({ hook_event_name: "SessionStart", source: "startup" }));
   assert.equal(s.sessions["MAIN-PC:s1"].empty, true);
@@ -40,5 +53,29 @@ test("server: Canopy-started sessions are chats, transcript fallback fills a mis
     const h = createHeadless();
     assert.equal(h.apply(state, []).sessions["MAIN-PC:s1"].headless, true, "fallback read");
     assert.equal(h.apply(state, ["s1"]).sessions["MAIN-PC:s1"].headless, false, "Canopy-started");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("MonoCode's record wins: an agent-opened chat stays hidden until someone types in it", async () => {
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  const { createMonocodeChats } = await import("./monocodeChats.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mono-db-"));
+  const file = path.join(dir, "monocode.db");
+  const db = new DatabaseSync(file);
+  db.exec("CREATE TABLE sessions (provider_session_id TEXT, blocks_json TEXT, automation_id TEXT, updated_at INTEGER)");
+  const put = db.prepare("INSERT INTO sessions VALUES (?, ?, ?, ?)");
+  const agent = { role: "user", text: "Draft a reply", appRequestId: "app-1" };
+  put.run("agent", JSON.stringify([agent, { role: "assistant" }]), null, 1);
+  put.run("agent-then-typed", JSON.stringify([agent, { role: "user", text: "make it shorter" }]), null, 2);
+  put.run("auto", JSON.stringify([{ role: "user", text: "Work memory sweep" }]), "a1", 3);
+  put.run("typed", JSON.stringify([{ role: "user", text: "can we fix the folder button" }]), null, 4);
+  db.close();
+  try {
+    const typedIn = createMonocodeChats({ file });
+    assert.deepEqual(["agent", "agent-then-typed", "auto", "typed", "other"].map(typedIn), [false, true, false, true, undefined]);
+    const state = { sessions: { a: { session_id: "agent", ask: "Draft a reply", headless: false }, b: { session_id: "other", ask: "hi", headless: false } } };
+    const out = createHeadless({ read: () => null, typedIn }).apply(state, []);
+    assert.equal(out.sessions.a.headless, true);
+    assert.equal(out.sessions.b.headless, false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

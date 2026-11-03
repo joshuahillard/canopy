@@ -17,3 +17,7 @@
 
 /* The chat search keeps the app's focus ring for keyboard focus; its inner input has no outline of its own. */
 .aw-list-search:has(input:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
+
+/* Inbox source buttons drop their names in a narrow column and keep the logos. */
+.cn-inbox-bar { container-type: inline-size; }
+@container (max-width: 230px) { .cn-inbox-label { display: none; } }
