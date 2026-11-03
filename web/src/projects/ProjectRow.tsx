@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { Globe, MoreHorizontal, Pin } from 'lucide-react';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
+import { hostLabel, hostNames } from '../machines';
 import { DUCK_YELLOW, DuckArt } from '../mascot/Duck';
 
 const itemCls = 'aw-proj-item flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
@@ -48,6 +49,19 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
   const remoteTip = 'Only available for projects on this PC';
   const local = project.isLocal;
   const disabled = (on: boolean, job: () => void) => (e: { preventDefault: () => void }) => { if (!on) { e.preventDefault(); return; } job(); };
+  const folderFor = (host: string) => project.folders?.[host] ?? (host === project.host ? project.folder ?? '' : '');
+  const [folders, setFolders] = useState(() => Object.fromEntries(hostNames().map((h) => [h, folderFor(h)])));
+  useEffect(() => {
+    setFolders(Object.fromEntries(hostNames().map((h) => [h, folderFor(h)])));
+  }, [project.folder, project.folders, project.host]);
+  const commitFolder = (host: string) => {
+    const val = folders[host]?.trim() ?? '';
+    const prev = folderFor(host);
+    if (val === prev.trim()) return;
+    const next = { ...(project.folders ?? {}), ...Object.fromEntries(hostNames().map((h) => [h, (h === host ? val : folders[h]?.trim() ?? folderFor(h)).trim()])) };
+    if (host === project.host) void run(patchProject(project.id, { folder: val || null, folders: next }));
+    else void run(patchProject(project.id, { folders: next }));
+  };
 
   return (
     <div ref={ref} role="dialog" aria-label="Project settings" onKeyDown={keys} className="glass aw-proj-menu">
@@ -72,6 +86,19 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
             <input type="color" aria-label="Custom color" value={/^#[0-9a-f]{6}$/i.test(project.color ?? '') ? project.color! : '#5b9be6'} onChange={(e) => void run(patchProject(project.id, { color: e.target.value }))} />
           </span>
         </div>
+      </div>
+      <div className="aw-proj-sec">
+        Folders on your machines
+        <small>Where this project lives on each PC</small>
+        {hostNames().map((h) => (
+          <label key={h} className="mt-1 block text-[12px] text-text-2">
+            {hostLabel(h)}
+            <input type="text" spellCheck={false} className="mt-0.5 w-full rounded border border-border bg-[var(--bg)] px-2 py-1 text-[13px] text-text"
+              value={folders[h] ?? ''} placeholder={h === project.host ? 'Project folder on this PC' : `Folder on ${hostLabel(h)}`}
+              onChange={(e) => setFolders((m) => ({ ...m, [h]: e.target.value }))} onBlur={() => commitFolder(h)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { commitFolder(h); onClose(); } }} />
+          </label>
+        ))}
       </div>
       <div role="menu" aria-label="Project actions" className="border-t border-border pt-1">
         <button type="button" role="menuitem" className={itemCls} onClick={() => void run(patchProject(project.id, { pinned: !project.pinned }), true)}>{project.pinned ? 'Unpin project' : 'Pin project'}</button>
