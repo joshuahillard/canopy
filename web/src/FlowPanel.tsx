@@ -28,10 +28,16 @@ export function WorkersLoading() {
 /** Agents working in a chat, counted from the tree exactly as its Follow line reads them as running. */
 export function workingAgents(session: Session | null, now = Date.now()): number {
   if (!session) return 0;
+  const { trunk } = buildTree(session, { now });
+  return (trunk.status === 'running' || trunk.status === 'waiting' ? 1 : 0) + workingWorkers(session, now);
+}
+
+/** Subagents working in a chat, the chat itself left out. */
+export function workingWorkers(session: Session | null, now = Date.now()): number {
+  if (!session) return 0;
   const { trunk, branches } = buildTree(session, { now });
   const chatActive = trunk.status !== 'done';
-  return (trunk.status === 'running' || trunk.status === 'waiting' ? 1 : 0)
-    + branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet')).length;
+  return branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet')).length;
 }
 
 export function FlowPanel({ session, load, onClose }: { session: Session; load?: WorkersLoad; onClose: () => void }) {

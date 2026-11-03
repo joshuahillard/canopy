@@ -26,7 +26,8 @@ import { liveIdFromKey } from './api';
 import type { LiveSessionInfo } from './api';
 import type { State } from './shared';
 import { MODELS } from './models';
-import { LIMITS, ReopenRail, Splitter, BP_NAV, shellGeometry, useLayout, useViewportWidth, centerColumnMin } from './layout';
+import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, useViewportWidth, centerColumnMin } from './layout';
+import { workingWorkers } from './FlowPanel';
 import { Tabs } from './Tabs';
 import { ContextMenuHost } from './ui/ContextMenu';
 import { mergeLive } from './Sidebar';
@@ -393,7 +394,9 @@ function App() {
     return () => window.removeEventListener('canopy:deleted', onDeleted);
   }, [closeTab]);
   const paletteSessions = useMemo(() => Object.fromEntries(Object.entries(state.sessions).filter(([k]) => !deleted.has(k))), [state.sessions, deleted]);
-  const togglePanel = useCallback(() => (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
+  // While Follow workers holds the screen, the Canopy toggle leaves it instead.
+  const leaveFollowRef = useRef<(() => void) | null>(null);
+  const togglePanel = useCallback(() => leaveFollowRef.current ? leaveFollowRef.current() : (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
   const openNewChat = useCallback(() => setNewChatPage({}), []);
   const openSettings = useCallback(() => {
     setPalette(false);
@@ -460,8 +463,10 @@ function App() {
   const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !healthOpen && !settingsOpen;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
-  const showPanel = chatRoute && (narrow ? sheetWanted : panelOpen);
-  const closePanel = () => (narrow ? setSheetWanted(false) : setPanelOpen(false));
+  const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkers(session, clock) > 0, active);
+  leaveFollowRef.current = following ? leaveFollow : null;
+  const showPanel = chatRoute && (following || (narrow ? sheetWanted : panelOpen));
+  const closePanel = () => (following ? leaveFollow() : narrow ? setSheetWanted(false) : setPanelOpen(false));
   useEffect(() => {
     if (!chatRoute || !narrow) setSheetWanted(false);
   }, [chatRoute, narrow]);
@@ -487,7 +492,7 @@ function App() {
     })),
   ];
 
-  const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen);
+  const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen, following);
   const { navW, listW, panelOverlay } = geom;
   const panelGrid = panelOverlay || !showPanel ? '0px' : `${geom.panelW}px`;
 
@@ -533,7 +538,7 @@ function App() {
 
   const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;
 
-  const centerMin = centerColumnMin(vw);
+  const centerMin = geom.follow ? FOLLOW_CHAT : centerColumnMin(vw);
 
   const shellCls = [
     'aw-app',
@@ -542,6 +547,7 @@ function App() {
     geom.listDrawer ? 'is-list-drawer' : '',
     listDrawerOpen ? 'is-list-drawer-open' : '',
     panelOverlay ? 'is-panel-overlay' : '',
+    geom.follow ? 'is-follow' : '',
     sheetOpen ? 'is-panel-overlay-open' : '',
     (showPanel && !panelOverlay) || sheetOpen ? 'has-panel-top' : '',
   ].filter(Boolean).join(' ');
@@ -568,7 +574,7 @@ function App() {
         onNewChat={openNewChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
         listFilter={listFilter} onListFilter={changeListFilter}
-        navOpen={layout.navOpen} listOpen={!geom.listDrawer && layout.listOpen} navRail={geom.navRail}
+        navOpen={layout.navOpen} listOpen={!geom.listDrawer && layout.listOpen && !geom.follow} navRail={geom.navRail}
         navPinned={layout.navPinned}
         onPinNav={() => setLayout({ navPinned: !layout.navPinned })}
         listDrawer={geom.listDrawer} listDrawerOpen={listDrawerOpen}

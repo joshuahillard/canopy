@@ -115,3 +115,8 @@ html.has-titlebar .aw-app.has-panel-top .aw-panel-inner aside.flex > div.flex.h-
 /* macOS: the traffic lights sit at the left of the nav head. */
 html.tb-mac .aw-nav:not(.is-compact) .aw-nav-head { padding-left: 80px; }
 .aw-list-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Follow workers: the agent tree has the screen, so running agents sit side by side as cards with more of their latest line. */
+.aw-app.is-follow .aw-agents ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px; padding: 0 14px 0 8px; }
+.aw-app.is-follow .aw-agents li > button { height: 100%; border: 1px solid var(--border); background: var(--bg); }
+.aw-app.is-follow .aw-agents .aw-lane-line { -webkit-line-clamp: 5; line-clamp: 5; }

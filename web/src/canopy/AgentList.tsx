@@ -17,7 +17,7 @@ function Row({ b, now, indent, onOpen }: { b: Branch; now: number; indent: numbe
         <span className="shrink-0 text-[13px]" style={{ color: COLOR[b.status] }}>{WORD[b.status]}</span>
       </span>
       <span className="mt-0.5 block text-[13px] text-text-3">{meta}</span>
-      <span className="mt-1 line-clamp-2 block text-[13px] leading-[1.45] text-text-2">{laneLine(b, now)}</span>
+      <span className="aw-lane-line mt-1 line-clamp-2 block text-[13px] leading-[1.45] text-text-2">{laneLine(b, now)}</span>
     </button>
   </li>;
 }
@@ -35,7 +35,7 @@ export function AgentList({ tree, now, onOpen }: { tree: CanopyTree; now: number
   const { now: running, rest } = laneSections(tree);
   const problems = rest.filter(l => l.branch.status === 'failed' || l.branch.status === 'quiet');
   const done = rest.filter(l => l.branch.status === 'done').reverse();
-  return <div aria-label="Agents" className="h-full overflow-y-auto px-1 pb-4">
+  return <div aria-label="Agents" className="aw-agents h-full overflow-y-auto px-1 pb-4">
     <Section title="Running now" lanes={running} now={now} onOpen={onOpen} />
     <Section title="Needs a look" lanes={problems} now={now} onOpen={onOpen} />
     <Section title="Done" lanes={done.map(l => ({ ...l, indent: 0 }))} now={now} onOpen={onOpen} />
