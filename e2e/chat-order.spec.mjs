@@ -80,9 +80,11 @@ test.describe('Working card placement', () => {
     await expect(card.getByRole('img', { name: /^\d+ chats? working$/ })).toBeVisible();
     await expect(page.locator('nav[aria-label="Canopy"]').getByRole('group', { name: 'Chats working' })).toHaveCount(1);
     await expect(page.locator('section[aria-label="Chats"]').getByRole('group', { name: 'Chats working' })).toHaveCount(0);
-    const c = await card.boundingBox();
+    // Every prompt above is still working, so the card can be taller than its capped nav slot and scroll inside it. The slot is what sits above Settings.
+    const c = await card.locator('xpath=ancestor::*[contains(@class,"aw-working-nav")]').boundingBox();
     const s = await page.locator('nav[aria-label="Canopy"]').getByRole('button', { name: 'Settings', exact: true }).boundingBox();
     expect(c.y + c.height).toBeLessThanOrEqual(s.y + 1);
+    expect(s.y + s.height).toBeLessThanOrEqual(900);
   });
 
   test('nav on the icon rail: the card is in the chat list column', async ({ page }) => {
