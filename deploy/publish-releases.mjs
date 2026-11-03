@@ -17,7 +17,8 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) {
 const tag = `v${version}`;
 const here = path.dirname(fileURLToPath(import.meta.url));
 const notes = path.join(here, "..", "release-notes", `${version}.md`);
-if (!fs.existsSync(notes)) throw new Error(`Missing ${notes}`);
+const check = (...extra) => execFileSync(process.execPath, [path.join(here, "check-release.mjs"), version, ...extra], { stdio: "inherit" });
+check();
 
 const gh = (...args) => execFileSync("gh", args, { stdio: ["ignore", "pipe", "inherit"] }).toString();
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-publish-"));
@@ -25,6 +26,7 @@ try {
   gh("release", "download", tag, "-R", SOURCE, "-D", dir);
   // latest.json points the updater at asset URLs; point them at the public repo. Signatures cover file contents, so they stay valid.
   const latest = path.join(dir, "latest.json");
+  check("--latest", latest);
   fs.writeFileSync(latest, fs.readFileSync(latest, "utf8").replaceAll(`github.com/${SOURCE}/`, `github.com/${TARGET}/`));
   const files = fs.readdirSync(dir).map((f) => path.join(dir, f));
   let exists = true;

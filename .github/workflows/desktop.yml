@@ -1,5 +1,6 @@
-# The app version in src-tauri/tauri.conf.json must match the pushed tag (v1.2.3 -> 1.2.3).
-# A tag builds and publishes the release. A push to main only compiles, to save the Rust cache:
+# A tag runs verify (version in tauri.conf.json and Cargo.toml matches the tag, notes exist, tests pass),
+# builds both platforms into a draft release, then publish checks latest.json and un-drafts it.
+# A push to main only compiles, to save the Rust cache:
 # GitHub lets tag builds read caches saved on the default branch, but not caches saved by other tags.
 name: desktop
 
@@ -17,8 +18,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix web
+      - run: node deploy/check-release.mjs "${GITHUB_REF_NAME}"
+      - run: npm test
+      - run: npm run typecheck --prefix web
+
   release:
     name: ${{ matrix.os }}
+    needs: verify
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
@@ -51,7 +73,6 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - run: npm ci --prefix web
-      # Every release ships with notes: release-notes/<version>.md must exist and say something.
       - name: Warm the Rust cache
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         run: npm run tauri build -- --no-bundle ${{ matrix.args }}
@@ -61,7 +82,6 @@ jobs:
         shell: bash
         run: |
           f="release-notes/${GITHUB_REF_NAME#v}.md"
-          test -s "$f" || { echo "::error::Missing $f. Write the release notes before tagging."; exit 1; }
           { echo 'body<<CANOPY_NOTES_EOF'; cat "$f"; echo; echo 'CANOPY_NOTES_EOF'; } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v0
         if: startsWith(github.ref, 'refs/tags/')
@@ -73,8 +93,25 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: 'Canopy ${{ github.ref_name }}'
           releaseBody: ${{ steps.notes.outputs.body }}
-          releaseDraft: false
+          releaseDraft: true
           prerelease: false
           includeUpdaterJson: true
           tauriScript: 'npm run tauri'
           args: ${{ matrix.args }}
+
+  # Drafts stay hidden until both platforms are in latest.json.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: |
+          gh release download "$GITHUB_REF_NAME" -p latest.json -D "$RUNNER_TEMP"
+          node deploy/check-release.mjs "$GITHUB_REF_NAME" --latest "$RUNNER_TEMP/latest.json"
+      - run: gh release edit "$GITHUB_REF_NAME" --draft=false --latest
