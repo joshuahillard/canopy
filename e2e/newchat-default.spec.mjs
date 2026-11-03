@@ -27,26 +27,26 @@ test.afterAll(async () => {
 
 test('the app opens on the new-chat view with the composer focused', async ({ page }) => {
   await page.goto(base);
-  await expect(page.getByRole('region', { name: 'New chat' })).toBeVisible();
+  await expect(page.getByRole('region', { name: /What should we work on/ })).toBeVisible();
   await expect(page.getByLabel('First prompt')).toBeFocused();
   await page.screenshot({ path: path.join(os.tmpdir(), 'canopy-default', 'start-e2e.png') }).catch(() => {});
 });
 
 test('Home stays reachable and ?view=home skips the new-chat view', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
-  await expect(page.getByRole('region', { name: 'New chat' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: /What should we work on/ })).toHaveCount(0);
   await page.goto(base);
   await page.getByRole('button', { name: 'Canopy home' }).first().click();
-  await expect(page.getByRole('region', { name: 'New chat' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: /What should we work on/ })).toHaveCount(0);
 });
 
 test('Ctrl+N and the canopy:new-chat event open the new-chat view from Home', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
   await page.keyboard.press('Control+n');
-  await expect(page.getByRole('region', { name: 'New chat' })).toBeVisible();
+  await expect(page.getByRole('region', { name: /What should we work on/ })).toBeVisible();
   await page.getByRole('button', { name: 'Canopy home' }).first().click();
-  await expect(page.getByRole('region', { name: 'New chat' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: /What should we work on/ })).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: 'C:/x/y' } })));
   await expect(page.getByRole('combobox', { name: 'Folder' })).toHaveValue('C:/x/y');
 });
@@ -68,7 +68,7 @@ test('the last folder, model and mode come back, and recent folders fill the pic
   });
   await page.goto(base);
   await expect(page.getByRole('combobox', { name: 'Folder' })).toHaveValue('C:/work/last');
-  await expect(page.getByRole('button', { name: /Permissions/ })).toContainText(/plan/i);
+  await expect(page.getByRole('button', { name: /permissions/i })).toContainText(/plan/i);
   const options = await page.locator('datalist option').evaluateAll((o) => o.map((x) => x.value));
   expect(options.slice(0, 2)).toEqual(['C:/work/last', 'C:/work/older']);
 });
