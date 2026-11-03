@@ -33,6 +33,7 @@ import { FindBar } from './qol/FindBar';
 import { stepTurn } from './qol/turns';
 import type { ExportMeta, ExportRow } from './qol/exportChat';
 import { localHost } from './machines';
+import { ComposerDuck, useDuckColor } from './mascot/Duck';
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
@@ -369,8 +370,8 @@ function PermissionCard({ pending, onAnswer }: { pending: PendingPermission; onA
   </section>;
 }
 
-function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, textarea }: {
-  cwd?: string;
+function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, textarea, mascot }: {
+  cwd?: string; mascot: boolean;
   liveId: string | null; info: LiveSessionInfo | null; handle: SessionHandle; active: boolean; refresh: () => void;
   text: string; setText: (text: string) => void; textarea: RefObject<HTMLTextAreaElement | null>;
 }) {
@@ -386,6 +387,11 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
     if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 192)}px`; }
   }, [text]);
   const slash = useSlashPrompts(text, setText, textarea);
+  const duck = useDuckColor(info?.cwd ?? cwd, info?.host);
+  const reduced = useReducedMotionLive();
+  // The duck stays mounted after the turn ends until it has flown off.
+  const [duckLive, setDuckLive] = useState(false);
+  useEffect(() => { if (handle.busy && mascot) setDuckLive(true); }, [handle.busy, mascot]);
   const mentions = useFileMentions(text, setText, textarea, info?.cwd ?? cwd);
   const submit = () => {
     if (!liveId || !text.trim() || saving) return;
@@ -432,6 +438,7 @@ function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, t
       </div>}
       <div className="relative rounded-[var(--radius-m)] border border-border border-t-white/15 bg-[var(--overlay)] p-3 shadow-[var(--overlay-shadow)] backdrop-blur-xl backdrop-saturate-150 transition-[border-color] focus-within:border-border-strong">
         {slash.menu}{mentions.menu}
+        {duckLive && mascot && <ComposerDuck busy={handle.busy} color={duck.color} swatch={duck.swatch} reduced={reduced || document.documentElement.classList.contains('nk-reduce-motion')} onGone={() => setDuckLive(false)} />}
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. Type / for saved prompts, @ for files" {...slash.aria}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
@@ -507,8 +514,8 @@ function LoadAll({ load }: { load: () => Promise<void> }) {
   return null;
 }
 
-function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggleCanopy, active, refresh }: {
-  session: Session | null; info: LiveSessionInfo | null; liveId: string | null; live: boolean; onOpenTree?: () => void; canopyOpen?: boolean; onToggleCanopy?: () => void; active: boolean; refresh: () => void;
+function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggleCanopy, active, refresh, mascot }: {
+  session: Session | null; info: LiveSessionInfo | null; liveId: string | null; live: boolean; onOpenTree?: () => void; canopyOpen?: boolean; onToggleCanopy?: () => void; active: boolean; refresh: () => void; mascot: boolean;
 }) {
   const titles = useTitles();
   const handle = useSession(liveId);
@@ -699,13 +706,13 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           <ArrowDown size={14} aria-hidden />Latest
         </button>
       )}
-      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} />
+      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} mascot={mascot} />
     </div>
   </section>;
 }
 
-export function Chat({ session, state, live, onOpenTree, canopyOpen, onToggleCanopy, sessionKey, active = true }: {
-  session: Session | null; state: State; live: boolean; onOpenTree?: () => void; canopyOpen?: boolean; onToggleCanopy?: () => void; onSplit?: () => void; sessionKey?: string; active?: boolean;
+export function Chat({ session, state, live, onOpenTree, canopyOpen, onToggleCanopy, sessionKey, active = true, mascot = false }: {
+  session: Session | null; state: State; live: boolean; onOpenTree?: () => void; canopyOpen?: boolean; onToggleCanopy?: () => void; onSplit?: () => void; sessionKey?: string; active?: boolean; mascot?: boolean;
 }) {
   const { sessions, refresh } = useLiveSessions();
   const selected = session ? state.sessions[session.key] ?? session : null;
@@ -714,5 +721,5 @@ export function Chat({ session, state, live, onOpenTree, canopyOpen, onToggleCan
   const info = sessions.find((s) => s.id === liveId) ?? null;
   const current = selected ?? (info?.claudeSessionId ? Object.values(state.sessions).find((s) => s.session_id === info.claudeSessionId) ?? null : null);
   if (!liveId && !current) return <div className="flex h-full items-center justify-center text-sm text-text-2">Choose a chat from the sidebar.</div>;
-  return <ChatPane key={liveId ?? current?.key} session={current} info={info} liveId={liveId} live={live} onOpenTree={onOpenTree} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} active={active} refresh={refresh} />;
+  return <ChatPane key={liveId ?? current?.key} session={current} info={info} liveId={liveId} live={live} onOpenTree={onOpenTree} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} active={active} refresh={refresh} mascot={mascot} />;
 }

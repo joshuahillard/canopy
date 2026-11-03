@@ -1,0 +1,160 @@
+/* The composer duck. The stage sits on the composer's top edge and clips everything
+   below it, so a swimming duck floats half under the bar. Sizes are in the duck's
+   32 x 28 grid units inside the svg. */
+.duck-stage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% - 1px);
+  height: 0;
+  pointer-events: none;
+  z-index: 5;
+  clip-path: inset(-180px -90px 0 -90px);
+}
+.duck { position: absolute; left: 0; bottom: 0; will-change: transform, opacity; }
+.duck-flip { position: relative; width: 100%; height: 100%; transform: scaleX(var(--face, 1)); }
+
+.duck-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 0.6px rgb(0 0 0 / 0.5)) drop-shadow(0 1px 0.5px rgb(0 0 0 / 0.25));
+}
+.duck-fill { fill: var(--duck); }
+.duck-wing { transform-box: fill-box; transform-origin: 88% 20%; }
+.duck-line { fill: none; stroke: color-mix(in oklab, var(--duck) 55%, #2a1600); stroke-width: 0.35; stroke-linecap: round; opacity: 0.55; }
+.duck-breast { fill: none; stroke: color-mix(in oklab, var(--duck) 70%, #3a2000); stroke-width: 0.3; stroke-linecap: round; opacity: 0.4; }
+.duck-speculum { fill: none; stroke: color-mix(in oklab, var(--duck) 45%, #fff); stroke-width: 0.7; stroke-linecap: round; opacity: 0.75; }
+.duck-cap { fill: color-mix(in oklab, var(--duck) 82%, #fff); opacity: 0.55; }
+.duck-nail { fill: color-mix(in oklab, var(--bill) 60%, #6a2a00); }
+.duck-nostril { fill: color-mix(in oklab, var(--bill) 45%, #5a2200); }
+.duck-shine { fill: #fff; opacity: 0.3; }
+.duck-cheek { fill: #ff7f9b; opacity: 0.45; }
+.duck-bill { fill: var(--bill); }
+.duck-mouth { fill: none; stroke: color-mix(in oklab, var(--bill) 55%, #7a3300); stroke-width: 0.5; stroke-linecap: round; }
+.duck-foot path:first-child { fill: none; stroke: var(--bill); stroke-width: 1.3; stroke-linecap: round; }
+.duck-foot path:last-child { fill: var(--bill); }
+.duck-foot, .duck-feet { transform-box: fill-box; transform-origin: 50% 0; }
+.duck-eye { transform-box: fill-box; transform-origin: center; animation: duck-blink 4.4s infinite; }
+.duck-rock { transform-box: view-box; transform-origin: 50% 96%; }
+.duck-tail { transform-box: fill-box; transform-origin: 100% 100%; }
+
+/* Swimming: a slow bob and a little wake trailing the tail. */
+.duck[data-pose='swim'] .duck-rock { animation: duck-bob 1.6s ease-in-out infinite; }
+.duck[data-pose='swim'] .duck-foot-a { animation: duck-step 0.5s ease-in-out infinite alternate; }
+.duck[data-pose='swim'] .duck-foot-b { animation: duck-step 0.5s ease-in-out -0.5s infinite alternate; }
+
+/* Dabbling: tips forward at the waterline, head under, tail up and wagging. */
+.duck[data-pose='dabble'] .duck-svg { transform-origin: 50% 69%; animation: duck-dabble 1.9s ease-in-out forwards; }
+.duck[data-pose='dabble'] .duck-tail { animation: duck-wag 0.2s ease-in-out infinite alternate; }
+.duck[data-pose='dabble'] .duck-foot-a { animation: duck-kick 0.24s ease-in-out infinite alternate; }
+.duck[data-pose='dabble'] .duck-foot-b { animation: duck-kick 0.24s ease-in-out -0.24s infinite alternate; }
+
+/* Waddling: rocks side to side, one foot at a time. */
+.duck[data-pose='waddle'] .duck-rock { animation: duck-waddle 0.84s ease-in-out infinite; }
+.duck[data-pose='waddle'] .duck-foot-a { animation: duck-step 0.42s ease-in-out infinite alternate; }
+.duck[data-pose='waddle'] .duck-foot-b { animation: duck-step 0.42s ease-in-out -0.42s infinite alternate; }
+.duck[data-pose='waddle'] .duck-tail { animation: duck-wag 0.42s ease-in-out infinite alternate; }
+
+/* Hopping out of the water or plopping back in: a quick half flap. */
+.duck[data-pose='hop'] .duck-rock { transform: rotate(-9deg); }
+.duck[data-pose='plop'] .duck-rock { transform: rotate(8deg); }
+.duck:is([data-pose='hop'], [data-pose='plop']) .duck-wing { animation: duck-flap 0.16s ease-in-out infinite alternate; }
+
+/* Flying: wings beat, feet tucked, nose up leaving and level coming in. */
+.duck:is([data-pose='takeoff'], [data-pose='flyin']) .duck-wing { animation: duck-flap 0.2s ease-in-out infinite alternate; }
+.duck:is([data-pose='takeoff'], [data-pose='flyin']) .duck-feet { transform: translate(1.5px, -1.6px) scale(0.75, 0.55); }
+.duck[data-pose='takeoff'] .duck-rock { transform: rotate(-11deg); }
+.duck[data-pose='flyin'] .duck-rock { transform: rotate(4deg); }
+.duck[data-pose='flyin'] .duck-head { animation: none; }
+
+/* Landing: wings up to brake, feet out front. */
+.duck[data-pose='land'] .duck-rock { transform: rotate(-14deg); transition: transform 0.2s; }
+.duck[data-pose='land'] .duck-wing { transform: rotate(70deg); transition: transform 0.15s; }
+.duck[data-pose='land'] .duck-feet { transform: translate(2.5px, 0) rotate(-24deg); }
+
+.duck-wake { position: absolute; left: 0; bottom: 8px; width: 12px; height: 4px; display: none; }
+.duck[data-pose='swim'] .duck-wake, .duck[data-pose='dabble'] .duck-wake { display: block; }
+.duck-wake i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 7px;
+  height: 3px;
+  border-top: 1.5px solid rgb(120 170 215 / 0.75);
+  border-radius: 50%;
+  animation: duck-wake 1.3s linear infinite;
+}
+.duck-wake i + i { animation-delay: -0.65s; }
+
+.duck-splash { position: absolute; bottom: 0; width: 0; height: 0; }
+.duck-splash i {
+  position: absolute;
+  left: -1.5px;
+  bottom: 0;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgb(130 185 230 / 0.9);
+  animation: duck-drop 0.62s cubic-bezier(0.3, 0.6, 0.5, 1) forwards;
+}
+.duck-splash i:nth-child(1) { --dx: -11px; --dy: -11px; }
+.duck-splash i:nth-child(2) { --dx: 1px; --dy: -15px; animation-duration: 0.7s; }
+.duck-splash i:nth-child(3) { --dx: 12px; --dy: -10px; }
+.duck-splash b {
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 30px;
+  height: 6px;
+  border: 1.5px solid rgb(130 185 230 / 0.8);
+  border-radius: 50%;
+  translate: -50% 0;
+  animation: duck-ring 0.75s ease-out forwards;
+}
+
+@keyframes duck-blink { 0%, 93%, 100% { transform: scaleY(1); } 95.5% { transform: scaleY(0.1); } }
+@keyframes duck-bob { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-0.9px) rotate(1.5deg); } }
+@keyframes duck-step { from { transform: translateY(0); } to { transform: translateY(-1.6px) rotate(-12deg); } }
+@keyframes duck-kick { from { transform: rotate(-25deg); } to { transform: rotate(25deg); } }
+@keyframes duck-wag { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+@keyframes duck-flap { from { transform: rotate(62deg); } to { transform: rotate(-22deg); } }
+@keyframes duck-waddle {
+  0%, 100% { transform: rotate(-7deg); }
+  25% { transform: translateY(-1px) rotate(0deg); }
+  50% { transform: rotate(7deg); }
+  75% { transform: translateY(-1px) rotate(0deg); }
+}
+@keyframes duck-dabble {
+  0% { transform: rotate(0deg); }
+  18% { transform: rotate(98deg); }
+  30% { transform: rotate(86deg); }
+  42% { transform: rotate(95deg); }
+  54% { transform: rotate(86deg); }
+  66% { transform: rotate(95deg); }
+  80% { transform: rotate(88deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes duck-wake {
+  from { transform: translateX(0) scaleX(1); opacity: 0.9; }
+  to { transform: translateX(-12px) scaleX(1.7); opacity: 0; }
+}
+@keyframes duck-drop {
+  0% { transform: translate(0, 0); opacity: 1; }
+  55% { transform: translate(calc(var(--dx) * 0.8), var(--dy)); opacity: 1; }
+  100% { transform: translate(var(--dx), 4px); opacity: 0; }
+}
+@keyframes duck-ring {
+  from { scale: 0.15 0.4; opacity: 1; }
+  to { scale: 1.1 1; opacity: 0; }
+}
+
+.nk-reduce-motion .duck *, .nk-reduce-motion .duck-splash * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .duck *, .duck-splash * { animation: none !important; }
+}
+
+/* The small duck standing in for a project's folder icon. */
+.duck-icon { width: 17px; height: 15px; }
+.duck-icon .duck-eye { animation: none; }

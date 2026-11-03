@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
-import { Folder, Globe, MoreHorizontal, Pin } from 'lucide-react';
+import { Globe, MoreHorizontal, Pin } from 'lucide-react';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
+import { DuckArt } from '../mascot/Duck';
 
 const itemCls = 'aw-proj-item flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 const baseName = (p: string | null) => (p ? p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p : 'No folder');
@@ -11,7 +12,7 @@ export function ProjectIcon({ project, fallbackColor }: { project: ServerProject
   const color = colorOf(project.color) ?? fallbackColor;
   return (
     <span className="aw-proj-icon" aria-hidden>
-      {project.logo ? <img src={logoUrl(project)} alt="" /> : <Folder size={16} style={{ color }} fill={project.color ? color : 'none'} fillOpacity={0.25} />}
+      {project.logo ? <img src={logoUrl(project)} alt="" /> : <DuckArt className="duck-icon" color={color} swatch={project.color} />}
     </span>
   );
 }
