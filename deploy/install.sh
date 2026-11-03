@@ -51,6 +51,10 @@ write_plist() { # label, log name, program args...
   <array>
 $args  </array>
   <key>WorkingDirectory</key><string>$REPO</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>$PATH</string>
+  </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>StandardOutPath</key><string>$LOGS/$log.log</string>

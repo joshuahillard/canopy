@@ -4,16 +4,33 @@ import { Readable } from "node:stream";
 
 const REPO = () => process.env.CANOPY_UPDATE_REPO || "joshuahillard/agent-watch";
 
-function ghToken() {
-  return new Promise((resolve) => {
-    execFile("gh", ["auth", "token"], { windowsHide: true, timeout: 10_000 }, (err, out) => resolve(err ? "" : String(out).trim()));
+// Services started at login (launchd on macOS) get a short PATH without Homebrew, so try the usual gh locations too.
+const GH_PATHS = ["gh", "/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/home/linuxbrew/.linuxbrew/bin/gh"];
+
+function ghToken(paths = GH_PATHS) {
+  const tryAt = (i) => new Promise((resolve) => {
+    if (i >= paths.length) return resolve("");
+    execFile(paths[i], ["auth", "token"], { windowsHide: true, timeout: 10_000 }, (err, out) => {
+      const t = err ? "" : String(out).trim();
+      resolve(t || tryAt(i + 1));
+    });
   });
+  return tryAt(0);
 }
 
 export function createShellUpdate({ fetchImpl = fetch, getToken = async () => process.env.GH_TOKEN || process.env.GITHUB_TOKEN || ghToken() } = {}) {
   let cached;
+  let missedAt = 0;
   // No token (no gh, not signed in, or CANOPY_UPDATE_PUBLIC=1) means anonymous requests against a public repo.
-  const token = async () => (cached ??= process.env.CANOPY_UPDATE_PUBLIC === "1" ? "" : (await getToken()) || "");
+  // A missing token is retried after a minute, so signing in to gh later works without restarting the server.
+  const token = async () => {
+    if (process.env.CANOPY_UPDATE_PUBLIC === "1") return "";
+    if (cached) return cached;
+    if (Date.now() - missedAt < 60_000) return "";
+    cached = (await getToken()) || "";
+    if (!cached) missedAt = Date.now();
+    return cached;
+  };
   const gh = async (url, accept) => {
     const t = await token();
     return fetchImpl(url, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), Accept: accept, "User-Agent": "canopy" } });

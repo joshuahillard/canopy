@@ -78,3 +78,22 @@ test("release notes: tag lookup, fallback tag, 404, 400, token stays out of the 
   assert.equal((await run(su, "/api/shell-update/notes/9.9.9")).code, 404);
   assert.equal((await run(su, "/api/shell-update/notes/abc")).code, 400);
 });
+
+test("a missing token is looked up again after a minute, so signing in to gh later works without a restart", async () => {
+  const realNow = Date.now;
+  let now = 1_000_000;
+  Date.now = () => now;
+  try {
+    let tokens = ["", "tok"];
+    const calls = [];
+    const su = createShellUpdate({ fetchImpl: stub(calls), getToken: async () => tokens.shift() ?? "tok" });
+    await run(su, "/api/shell-update/latest.json");
+    assert.ok(!("Authorization" in calls.at(-1)[1]));
+    now += 30_000;
+    await run(su, "/api/shell-update/latest.json");
+    assert.ok(!("Authorization" in calls.at(-1)[1]), "no second lookup inside the minute");
+    now += 31_000;
+    await run(su, "/api/shell-update/latest.json");
+    assert.equal(calls.at(-1)[1].Authorization, "Bearer tok");
+  } finally { Date.now = realNow; }
+});
