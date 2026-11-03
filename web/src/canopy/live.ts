@@ -3,7 +3,7 @@ import type { Worker } from '../flowLayout';
 import { tokenCount } from '../numbers.ts';
 
 export interface LiveEvent { id: string; agentId: string; ts: string; text: string }
-export const plainText = (text: string) => text.replace(/[–—]/g, ', ').replace(/\s+/g, ' ').trim();
+export const plainText = (text: string | null | undefined) => (text ?? '').replace(/[–—]/g, ', ').replace(/\s+/g, ' ').trim();
 // Same token rule as Home and the chat header (numbers.ts).
 // Codex and Cursor wrappers carry no engine usage in hooks; the total their engine printed stands in.
 export const countTokens = (worker: Worker) => tokenCount(worker.tokens) || ('engine_tokens' in worker ? worker.engine_tokens ?? 0 : 0);
@@ -14,10 +14,10 @@ export const tokensLabel = (n: number) => `${formatTokens(n)} tokens`;
 /** "general-purpose" reads as "Worker"; "foreman-worker" as "Foreman worker". */
 export function cleanType(type: string | null | undefined): string {
   if (!type || type === 'general-purpose') return 'Worker';
-  const words = type.replace(/[-_]+/g, ' ').trim();
+  const words = (type ?? '').replace(/[-_]+/g, ' ').trim();
   return words[0].toUpperCase() + words.slice(1);
 }
-const sentence = (text: string) => plainText(text).replace(/^Reason:\s*/i, '').replace(/[.\s]+$/, '');
+const sentence = (text: string | null | undefined) => plainText(text).replace(/^Reason:\s*/i, '').replace(/[.\s]+$/, '');
 /** The task names the node: the dispatch description, else its Reason line, else the cleaned agent type. Never cut. */
 export function fullWorkerName(worker: Worker): string {
   if (!('agent_type' in worker)) return 'Main session';
