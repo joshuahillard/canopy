@@ -72,6 +72,7 @@ export async function resolveCli(ctx, bin) {
   }
   const [file, args] = p.whichCommand(bin);
   const r = await ctx.run(file, args, { timeout: 10_000 });
+  if (/timed out/.test(r.stderr)) throw new Error("Could not check (timed out)");
   return r.code === 0 && r.stdout.trim() ? [pick(p, r.stdout)] : null;
 }
 
@@ -89,6 +90,7 @@ export function cliConnector({ id, name, icon, bin, signIn, signOut, statusArgs,
       if (!cli) return { installed: false, signedIn: false, detail: `${name} CLI not installed` };
       if (!statusArgs) return { installed: true, signedIn: false, detail: "Sign-in state unknown" };
       const r = await ctx.run(cli[0], [...cli.slice(1), ...statusArgs], { timeout: 20_000 });
+      if (/timed out/.test(r.stderr)) return { installed: true, signedIn: false, detail: "Could not check (timed out)", failed: true };
       return { installed: true, ...parse(r) };
     },
     async signIn(ctx) {
