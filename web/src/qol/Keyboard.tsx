@@ -91,7 +91,7 @@ export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
       <h2 className="flex-1 text-[15px] font-semibold text-text">Keyboard shortcuts</h2>
       <kbd className="nk-kbd">Esc</kbd>
     </div>
-    <div className="grid max-h-[70vh] gap-x-8 gap-y-5 overflow-y-auto px-5 py-4 sm:grid-cols-2">
+    <div tabIndex={0} role="region" aria-label="Keyboard shortcut list" className="grid max-h-[70vh] gap-x-8 gap-y-5 overflow-y-auto px-5 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:grid-cols-2">
       {groups.map((g) => <section key={g} aria-label={g} className={g === 'Navigate' ? 'sm:row-span-2' : ''}>
         <h3 className="pb-1.5 text-[12px] font-medium uppercase tracking-wide text-text-3">{g}</h3>
         <dl className="flex flex-col">
