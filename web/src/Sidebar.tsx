@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
@@ -35,6 +35,7 @@ import { AGE_OPTIONS, asAge, filterByAge, filterByQuery } from './listFilter';
 import { Toast, type ToastMessage } from './Toast';
 import { AttentionBubble } from './AttentionBubble';
 import { byLast } from './chatOrder';
+import { WINDOW_MIN, windowRows } from './chatWindow';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
@@ -399,7 +400,17 @@ export function Sidebar(p: {
   const [tagging, setTagging] = useState<string | null>(null);
   const marks = useChatMarks();
   const seen = useSeen();
-  const tileOrder = () => [...(listRef.current?.querySelectorAll<HTMLElement>('button[data-chat]') ?? [])].map((t) => t.dataset.chat!);
+  const tileOrder = () => navKeysRef.current;
+  const navKeysRef = useRef<string[]>([]);
+  // Roving tabindex: the chat list is one Tab stop, on the row last focused.
+  const [rovingKey, setRovingKey] = useState<string | null>(null);
+  const pendingFocus = useRef<string | null>(null);
+  // Windowing: the scroll box, the loose list inside it, measured row strides and the visible span.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const looseRef = useRef<HTMLDivElement>(null);
+  const heights = useRef(new Map<string, number>()).current;
+  const [view, setView] = useState({ top: 0, height: 800 });
+  const [, setMeasured] = useState(0);
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
     for (const live of lives) {
@@ -513,8 +524,18 @@ export function Sidebar(p: {
     setMenuKey(null);
     if (refocus && key) requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-more="${CSS.escape(key)}"]`)?.focus());
   };
-  const refocusTile = (key: string) => {
-    requestAnimationFrame(() => listRef.current?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(key)}"]`)?.focus());
+  const refocusTile = (key: string) => focusKey(key);
+  // Focus a chat row by key. A windowed row is mounted first (it is the roving key, so it is forced into the window).
+  const focusKey = (key: string) => {
+    pendingFocus.current = key;
+    setRovingKey(key);
+    requestAnimationFrame(() => runPendingFocus());
+  };
+  const runPendingFocus = () => {
+    const key = pendingFocus.current;
+    if (!key) return;
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(key)}"]`);
+    if (el) { pendingFocus.current = null; el.focus(); }
   };
   const cancelDelete = (key: string) => {
     setDeleteKey(null);
@@ -524,9 +545,10 @@ export function Sidebar(p: {
     setDeleteKey(null);
     deleteChatForever(r.key).then(() => {
       // Move focus to the neighbouring chat before this tile disappears.
-      const tiles = Array.from(listRef.current?.querySelectorAll<HTMLElement>('[data-chat]') ?? []);
-      const i = tiles.findIndex((t) => t.dataset.chat === r.key);
-      (tiles[i + 1] ?? tiles[i - 1] ?? listRef.current?.querySelector<HTMLElement>('input[type=search]'))?.focus();
+      const order = navKeysRef.current;
+      const i = order.indexOf(r.key);
+      const next = order[i + 1] ?? order[i - 1];
+      if (next) focusKey(next); else listRef.current?.querySelector<HTMLElement>('input[type=search]')?.focus();
       setDeletedKeys((m) => ({ ...m, [r.key]: true }));
       window.dispatchEvent(new CustomEvent('canopy:deleted', { detail: r.key }));
       refresh();
@@ -577,6 +599,21 @@ export function Sidebar(p: {
 
   const grouped = !query.trim() && filter !== 'inbox' && filter !== 'archived';
   const loose = grouped ? shown.filter((r) => marks[r.key]?.pinned || !folders.some((f) => f.id === folderOf[r.key])) : shown;
+  const pinnedRows = grouped ? loose.filter((r) => marks[r.key]?.pinned) : [];
+  const looseRows = grouped ? loose.filter((r) => !marks[r.key]?.pinned) : loose;
+  const insideOf = (f: ChatFolder) => shown.filter((r) => folderOf[r.key] === f.id && !marks[r.key]?.pinned);
+  // Every chat row in the order it is drawn: pinned, open folders, then the rest.
+  const navKeys = [
+    ...pinnedRows.map((r) => r.key),
+    ...(grouped ? folders.filter((f) => f.open).flatMap((f) => insideOf(f).map((r) => r.key)) : []),
+    ...looseRows.map((r) => r.key),
+  ];
+  navKeysRef.current = navKeys;
+  const tabKey = rovingKey && navKeys.includes(rovingKey) ? rovingKey : p.activeKey && navKeys.includes(p.activeKey) ? p.activeKey : navKeys[0];
+  const windowed = looseRows.length >= WINDOW_MIN;
+  const looseKeys = looseRows.map((r) => r.key);
+  const forced = new Set([tabKey, rovingKey, menuKey, renaming, deleteKey, tagging].filter((k): k is string => !!k));
+  const span = windowed ? windowRows({ keys: looseKeys, heights, top: view.top, height: view.height, forced }) : null;
   const moveChat = (key: string, id: string | null) => {
     if (!key) return;
     setFolderOf((m) => {
@@ -648,7 +685,7 @@ export function Sidebar(p: {
     </div>
   );
 
-  const tile = (r: Row) => {
+  const tile = (r: Row, inWindow = false) => {
     const active = r.key === p.activeKey && !p.home;
     const isWorkingRow = heldKeys.has(r.key);
     // Another app runs this chat (no Canopy session): its text stays at AA contrast, one step brighter than a Canopy chat's meta lines.
@@ -658,7 +695,8 @@ export function Sidebar(p: {
     const showHost = filter === 'all';
     const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
     return (
-      <motion.div key={r.key} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative mb-1"
+      <motion.div key={r.key} data-row={r.key} variants={rowVariants} initial={inWindow ? false : 'hidden'} animate="shown" exit="exit" className="group relative mb-1"
+          onFocus={() => setRovingKey(r.key)}
           onContextMenu={(e) => {
           e.preventDefault();
           setMenuKey(r.key);
@@ -685,6 +723,7 @@ export function Sidebar(p: {
             type="button"
             data-nav
             data-chat={r.key}
+            tabIndex={r.key === tabKey ? 0 : -1}
             data-selected={bulk.has(r.key) || undefined}
             draggable
             onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
@@ -692,6 +731,19 @@ export function Sidebar(p: {
             title={r.title}
             onClick={(e) => { if (!bulk.click(e, r.key, tileOrder())) p.onOpen(r.key); }}
             onKeyDown={(e) => {
+              const order = navKeysRef.current;
+              const at = order.indexOf(r.key);
+              if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey) || e.key === 'ArrowRight') {
+                e.preventDefault();
+                setMenuKey(r.key);
+                return;
+              }
+              if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) && at >= 0) {
+                e.preventDefault();
+                const to = e.key === 'Home' ? 0 : e.key === 'End' ? order.length - 1 : Math.min(order.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)));
+                if (order[to] !== r.key) focusKey(order[to]);
+                return;
+              }
               // x selects the focused chat, Shift+x extends the range, as in most mail apps.
               if (e.key.toLowerCase() !== 'x' || e.ctrlKey || e.metaKey || e.altKey) return;
               e.preventDefault();
@@ -744,6 +796,7 @@ export function Sidebar(p: {
               icon={MoreHorizontal}
               label="Chat actions"
               data-more={r.key}
+              tabIndex={-1}
               aria-haspopup="menu"
               aria-expanded={menuKey === r.key}
               onClick={() => setMenuKey(menuKey === r.key ? null : r.key)}
@@ -777,6 +830,35 @@ export function Sidebar(p: {
       </motion.div>
     );
   };
+
+  // Windowing: follow the scroll box, then measure the mounted rows so spacers match real heights.
+  const syncView = () => {
+    const sc = scrollRef.current;
+    if (!sc) return;
+    const loose = looseRef.current;
+    const top = loose ? Math.max(0, sc.getBoundingClientRect().top - loose.getBoundingClientRect().top) : 0;
+    setView((v) => (Math.abs(v.top - top) < 24 && v.height === sc.clientHeight ? v : { top, height: sc.clientHeight }));
+  };
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (!sc || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncView);
+    ro.observe(sc);
+    syncView();
+    return () => ro.disconnect();
+  }, [windowed]);
+  useLayoutEffect(() => {
+    if (!windowed) return;
+    let changed = false;
+    for (const el of looseRef.current?.querySelectorAll<HTMLElement>('[data-row]') ?? []) {
+      const stride = el.getBoundingClientRect().height + 6;
+      const key = el.dataset.row!;
+      if (Math.abs((heights.get(key) ?? 0) - stride) > 0.5) { heights.set(key, stride); changed = true; }
+    }
+    if (changed) setMeasured((n) => n + 1);
+    syncView();
+  });
+  useLayoutEffect(() => { runPendingFocus(); });
 
   return (
     <>
@@ -942,7 +1024,7 @@ export function Sidebar(p: {
           </span>
         </div>
         <div className="flex items-center gap-1 px-3 pb-2">
-          <label className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
+          <label className="aw-list-search flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
             <Search size={14} aria-hidden />
             <input
               type="search"
@@ -964,6 +1046,8 @@ export function Sidebar(p: {
           <ChatFilterMenu value={chatFilter} onChange={setChatFilter} age={age} onAge={setAge} />
         </div>
         <div
+          ref={scrollRef}
+          onScroll={syncView}
           className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
@@ -971,9 +1055,9 @@ export function Sidebar(p: {
           {ready && shown.length === 0 && (
             <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
           )}
-          {grouped && loose.filter((r) => marks[r.key]?.pinned).map(tile)}
+          {pinnedRows.map((r) => tile(r))}
           {grouped && folders.map((f) => {
-            const inside = shown.filter((r) => folderOf[r.key] === f.id && !marks[r.key]?.pinned);
+            const inside = insideOf(f);
             const busy = inside.some((r) => r.status === 'working');
             return (
               <div
@@ -1015,7 +1099,7 @@ export function Sidebar(p: {
                       transition={leafFade}
                       className="ml-3 flex flex-col gap-1 overflow-hidden border-l border-border pl-1"
                     >
-                      {inside.length ? inside.map(tile) : <p className="px-3 py-2 text-[12px] text-text-3">Drag a chat here</p>}
+                      {inside.length ? inside.map((r) => tile(r)) : <p className="px-3 py-2 text-[12px] text-text-3">Drag a chat here</p>}
                     </motion.div>
                   )}
                 </AnimatePresence>
@@ -1023,11 +1107,26 @@ export function Sidebar(p: {
             );
           })}
           {folderEdit === 'new' && <div className={navCls}>{folderInput()}</div>}
-          <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-0.5">
-            <AnimatePresence initial={false}>
-              {(grouped ? loose.filter((r) => !marks[r.key]?.pinned) : loose).map(tile)}
-            </AnimatePresence>
-          </motion.div>
+          {span ? (
+            <div ref={looseRef} className="flex flex-col gap-0.5">
+              {span.indices.map((k, n) => {
+                const gap = span.offsets[k] - span.offsets[n ? span.indices[n - 1] + 1 : 0];
+                return (
+                  <Fragment key={looseKeys[k]}>
+                    {gap > 0 && <div aria-hidden style={{ height: gap }} />}
+                    {tile(looseRows[k], true)}
+                  </Fragment>
+                );
+              })}
+              {span.offsets[looseKeys.length] - span.offsets[span.indices[span.indices.length - 1] + 1] > 0 && <div aria-hidden style={{ height: span.offsets[looseKeys.length] - span.offsets[span.indices[span.indices.length - 1] + 1] }} />}
+            </div>
+          ) : (
+            <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-0.5">
+              <AnimatePresence initial={false}>
+                {looseRows.map((r) => tile(r))}
+              </AnimatePresence>
+            </motion.div>
+          )}
           {aged.hidden > 0 && (
             <button type="button" onClick={() => setAge('all')} className="px-3 py-2 text-left text-[12px] text-text-3 underline-offset-2 hover:text-text-2 hover:underline">
               {aged.hidden} older chat{aged.hidden === 1 ? '' : 's'} hidden
