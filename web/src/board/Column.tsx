@@ -1,6 +1,6 @@
 import { useEscape } from './useEscape';
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { Archive, ArrowLeft, ArrowRight, CheckCircle2, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, CheckCircle2, ChevronsLeft, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../ui/buttons';
 import type { State } from '../shared';
 import type { VaultConfig } from '../vault/store';
@@ -8,6 +8,7 @@ import type { BoardList } from './api';
 import { ActionMenu } from './ActionMenu';
 import { Card } from './Card';
 import { ChatPicker } from './ChatPicker';
+import type { BoardCfg, Color, ShownKey } from './boardCfg';
 
 export interface DropTarget { listId: string; index: number }
 
@@ -50,6 +51,18 @@ export interface ColumnProps {
   onColumnDragStart: (e: DragEvent) => void;
   onColumnDragOver: (e: DragEvent, el: HTMLElement) => void;
   onBusy: (busy: boolean) => void;
+  cfg: BoardCfg;
+  shown: ShownKey[];
+  today: string;
+  selectedIds: Set<string>;
+  onSelectToggle: (cardId: string) => void;
+  points: number;
+  wipLimit: number | null;
+  color: Color | null;
+  collapsed: boolean;
+  onCollapse: (collapsed: boolean) => void;
+  /** Grouped column: list.id is the view column key, so no list-level edits or column drag. */
+  virtual: boolean;
 }
 
 export function Column(p: ColumnProps) {
@@ -81,8 +94,8 @@ export function Column(p: ColumnProps) {
     window.setTimeout(() => (back?.isConnected ? back : colEl.current?.querySelector<HTMLElement>('.bd-col-add'))?.focus());
   });
 
-  const shown = list.cards.filter((c) => visible.has(c.id));
-  const hidden = list.cards.length - shown.length;
+  const visibleCards = list.cards.filter((c) => visible.has(c.id));
+  const hidden = list.cards.length - visibleCards.length;
 
   const commitAdd = () => {
     const t = draft.trim();
@@ -90,6 +103,9 @@ export function Column(p: ColumnProps) {
     setDraft('');
     if (!t) setAdding(false);
   };
+
+  const wipState = p.wipLimit ? (list.cards.length > p.wipLimit ? 'over' : list.cards.length === p.wipLimit ? 'at' : null) : null;
+  const colClass = `bd-col ${p.color ? `bd-c-${p.color}` : ''} ${p.virtual ? 'is-virtual' : ''}`;
 
   let header: ReactNode;
   if (confirming) {
@@ -112,23 +128,27 @@ export function Column(p: ColumnProps) {
     );
   } else {
     header = <>
-      <button type="button" className="bd-col-title" title={`${list.title} (double-click to rename, drag to reorder)`} onDoubleClick={() => setRenaming(true)}
-        draggable onDragStart={p.onColumnDragStart} onDragEnd={p.onDragEnd}>
+      <button type="button" className="bd-col-title" title={p.virtual ? list.title : `${list.title} (double-click to rename, drag to reorder)`} onDoubleClick={() => { if (!p.virtual) setRenaming(true); }}
+        draggable={!p.virtual} onDragStart={p.virtual ? undefined : p.onColumnDragStart} onDragEnd={p.onDragEnd}>
         {list.complete && <CheckCircle2 size={13} className="shrink-0 text-[var(--done)]" aria-label="Complete list" />}
         <span className="truncate">{list.title}</span>
-        <span className="bd-col-count" aria-label={`${shown.length} cards`}>{hidden ? `${shown.length}/${list.cards.length}` : list.cards.length}</span>
+        <span className={`bd-col-count ${wipState ? `is-${wipState}` : ''}`} aria-label={`${visibleCards.length} cards${p.wipLimit ? `, limit ${p.wipLimit}` : ''}${wipState === 'over' ? ', over the limit' : wipState === 'at' ? ', at the limit' : ''}`}>{hidden ? `${visibleCards.length}/${list.cards.length}` : list.cards.length}{p.wipLimit ? `/${p.wipLimit}` : ''}</span>
+        {p.points > 0 && <span className="bd-col-points" title={`${p.points} points`} aria-label={`${p.points} points`}>{p.points} pt</span>}
       </button>
       <div className="bd-col-tools">
-        <button type="button" className="nk-icon-btn" aria-label="Add card" title="Add card" onClick={() => { setPicking(false); setAdding(true); }}><Plus size={15} aria-hidden /></button>
+        {!p.virtual && <button type="button" className="nk-icon-btn" aria-label="Add card" title="Add card" onClick={() => { setPicking(false); setAdding(true); }}><Plus size={15} aria-hidden /></button>}
         <ActionMenu label={`List actions for ${list.title}`} trigger={<MoreHorizontal size={15} aria-hidden />} entries={[
-          { label: 'Add card', icon: Plus, onSelect: () => setAdding(true) },
-          { label: 'Add from chat', icon: MessageSquarePlus, onSelect: () => setPicking(true) },
-          { label: 'Rename', icon: Pencil, onSelect: () => setRenaming(true) },
-          ...(p.listIndex > 0 ? [{ label: 'Move left', icon: ArrowLeft, onSelect: () => p.onMoveList(-1) }] : []),
-          ...(p.listIndex < p.listCount - 1 ? [{ label: 'Move right', icon: ArrowRight, onSelect: () => p.onMoveList(1) }] : []),
-          { label: list.complete ? 'Unmark complete list' : 'Mark as complete list', icon: CheckCircle2, onSelect: p.onToggleComplete },
-          ...(list.cards.some((c) => c.checked) ? [{ label: 'Archive done cards', icon: Archive, onSelect: p.onArchiveDone }] : []),
-          { label: 'Delete list', icon: Trash2, danger: true, onSelect: () => (list.cards.length ? setConfirming(true) : p.onDelete()) },
+          { label: 'Collapse', icon: ChevronsLeft, onSelect: () => p.onCollapse(true) },
+          ...(p.virtual ? [] : [
+            { label: 'Add card', icon: Plus, onSelect: () => setAdding(true) },
+            { label: 'Add from chat', icon: MessageSquarePlus, onSelect: () => setPicking(true) },
+            { label: 'Rename', icon: Pencil, onSelect: () => setRenaming(true) },
+            ...(p.listIndex > 0 ? [{ label: 'Move left', icon: ArrowLeft, onSelect: () => p.onMoveList(-1) }] : []),
+            ...(p.listIndex < p.listCount - 1 ? [{ label: 'Move right', icon: ArrowRight, onSelect: () => p.onMoveList(1) }] : []),
+            { label: list.complete ? 'Unmark complete list' : 'Mark as complete list', icon: CheckCircle2, onSelect: p.onToggleComplete },
+          ]),
+          ...(!p.virtual && list.cards.some((c) => c.checked) ? [{ label: 'Archive done cards', icon: Archive, onSelect: p.onArchiveDone }] : []),
+          ...(p.virtual ? [] : [{ label: 'Delete list', icon: Trash2, danger: true, onSelect: () => (list.cards.length ? setConfirming(true) : p.onDelete()) }]),
         ]} />
       </div>
     </>;
@@ -136,19 +156,33 @@ export function Column(p: ColumnProps) {
 
   const indicator = (i: number) => dropAt && dropAt.listId === list.id && dropAt.index === i ? <div key={`ind${i}`} className="bd-drop-line" aria-hidden /> : null;
 
+  if (p.collapsed) {
+    return (
+      <section ref={colEl} className={`${colClass} is-collapsed`} aria-label={`${list.title}, ${list.cards.length} cards, collapsed`} data-list-id={list.id}
+        onDragOver={(e) => { if (colEl.current) p.onColumnDragOver(e, colEl.current); }} onDrop={p.onDrop}>
+        <button type="button" className="bd-col-strip" aria-expanded={false} aria-label={`Expand ${list.title}, ${list.cards.length} cards`} title={`Expand ${list.title}`} onClick={() => p.onCollapse(false)}>
+          <span className="bd-col-bar" aria-hidden />
+          <span className="bd-col-strip-count">{list.cards.length}</span>
+          <span className="bd-col-strip-title">{list.title}</span>
+        </button>
+      </section>
+    );
+  }
+
   return (
-    <section ref={colEl} className={`bd-col ${p.columnDropBefore ? 'drop-before' : ''} ${p.columnDropAfter ? 'drop-after' : ''}`}
+    <section ref={colEl} className={`${colClass} ${p.columnDropBefore ? 'drop-before' : ''} ${p.columnDropAfter ? 'drop-after' : ''}`}
       aria-label={`${list.title}, ${list.cards.length} cards`} data-list-id={list.id}
       onDragOver={(e) => { if (colEl.current) p.onColumnDragOver(e, colEl.current); }}
       onDrop={p.onDrop}>
+      <span className="bd-col-bar" aria-hidden />
       <header className="bd-col-head">{header}</header>
       <div ref={cardsEl} className="bd-cards"
         onDragOver={(e) => { if (cardsEl.current) p.onDragOverCards(list.id, e, cardsEl.current); }}>
         <div className="bd-list" role="list" aria-label={list.title}>
-        {shown.map((c, i) => <div key={c.id} className="bd-slot">
+        {visibleCards.map((c, i) => <div key={c.id} className="bd-slot">
           {indicator(list.cards.indexOf(c))}
           <Card card={c} state={p.state} vault={p.vault} listTitle={list.title}
-            position={`${list.title}, ${i + 1} of ${shown.length}`}
+            position={`${list.title}, ${i + 1} of ${visibleCards.length}`}
             grabbed={grabbedId === c.id} open={p.openId === c.id} editing={editingId === c.id}
             onOpenChat={p.onOpenChat} onTagClick={p.onTagClick}
             onEditStart={() => p.onEditStart(c.id)} onEditEnd={(t) => p.onEditEnd(c.id, t)}
@@ -156,11 +190,12 @@ export function Column(p: ColumnProps) {
             onToggle={() => p.onToggleCard(c.id)} onDelete={() => p.onDeleteCard(c.id)}
             onOpen={() => p.onOpenCard(c.id)} onArchive={() => p.onArchiveCard(c.id)}
             onKeyDown={(e) => p.onCardKeyDown(c.id, e)}
-            onDragStart={(e) => p.onCardDragStart(c.id, e)} onDragEnd={p.onDragEnd} />
+            onDragStart={(e) => p.onCardDragStart(c.id, e)} onDragEnd={p.onDragEnd}
+            cfg={p.cfg} shown={p.shown} today={p.today} selected={p.selectedIds.has(c.id)} onSelectToggle={() => p.onSelectToggle(c.id)} />
         </div>)}
         {indicator(list.cards.length)}
         </div>
-        {shown.length === 0 && !adding && <div className="bd-col-empty">{hidden ? `${hidden} hidden by filters` : 'No cards'}</div>}
+        {visibleCards.length === 0 && !adding && <div className="bd-col-empty">{hidden ? `${hidden} hidden by filters` : 'No cards'}</div>}
         {adding && (
           <div className="bd-card is-editing">
             <textarea ref={addEl} className="bd-card-input" value={draft} rows={1} placeholder="Card text, Enter to add" aria-label="New card text"
@@ -172,10 +207,10 @@ export function Column(p: ColumnProps) {
           </div>
         )}
       </div>
-      <footer className="bd-col-foot">
+      {!p.virtual && <footer className="bd-col-foot">
         <button type="button" className="bd-col-add" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />Add card</button>
         <button type="button" className="bd-col-add" onClick={() => setPicking(true)} aria-haspopup="dialog" aria-expanded={picking}><MessageSquarePlus size={14} aria-hidden />From chat</button>
-      </footer>
+      </footer>}
       {picking && <ChatPicker state={p.state} onPick={(t) => { p.onAddCard(t); setPicking(false); }} onClose={() => setPicking(false)} />}
     </section>
   );
