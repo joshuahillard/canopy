@@ -20,7 +20,8 @@
     "resources": {
       "../server/": "server/",
       "../shared/": "shared/",
-      "../web/dist/": "web/dist/"
+      "../web/dist/": "web/dist/",
+      "../web/src/": "web/src/"
     },
     "windows": { "nsis": { "installMode": "currentUser" } }
   },
