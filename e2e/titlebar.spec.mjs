@@ -75,7 +75,10 @@ test('macOS keeps the traffic lights clear and draws no controls', async ({ page
   await page.goto(base);
   await expect(page.locator('.aw-app')).toBeVisible();
   await expect(page.locator('.aw-titlebar')).toHaveCount(0);
-  expect(await page.locator('.aw-nav-head').first().evaluate((el) => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(80);
+  // The logo is a plain mark on its own row under the lights.
+  const logo = await page.locator('.aw-nav-home').first().boundingBox();
+  expect(logo.y).toBeGreaterThanOrEqual(44);
+  expect(await page.locator('.aw-nav-home').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
 });
 
 test('top row heads share one height and baseline', async ({ page }) => {
@@ -98,7 +101,8 @@ test('chat list keeps its minimum width at 1024 px, even with a small saved widt
   expect(overflow).toBe(false);
 });
 
-// Lights occupy x 0..80. In each layout, the first row content under them must start at x >= 80 (or be the full nav head, which pads itself).
+// Lights occupy x 0..80 of the top 44 px. With the nav shown, no nav button sits there (the logo has its own row below);
+// otherwise the first row content starts at x >= 80.
 const MAC_LAYOUTS = [
   ['full nav', { navOpen: true, listOpen: true, navCollapsed: false, navPinned: true }],
   ['compact nav, list open', { navOpen: true, listOpen: true, navCollapsed: true }],
@@ -128,11 +132,11 @@ for (const [name, layout] of MAC_LAYOUTS) {
       const tab = document.querySelector('.aw-tab')?.getBoundingClientRect().left;
       return { nav, compact, list, row, rail, tab };
     });
-    if (m.compact) {
+    if (m.nav) {
       const hit = await page.evaluate(() => [...document.querySelectorAll('.aw-nav button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.top < 44 && r.left < 80; }).length);
       expect(hit).toBe(0);
     }
-    if (m.nav && !m.compact) expect(m.row).toBeGreaterThanOrEqual(80);
+    if (m.nav && !m.compact) { /* full nav: checked above, nothing clickable under the lights */ }
     else if (m.list) expect(m.row).toBeGreaterThanOrEqual(80);
     else expect(Math.min(m.rail ?? 1e9, m.tab ?? 1e9)).toBeGreaterThanOrEqual(80);
   });
