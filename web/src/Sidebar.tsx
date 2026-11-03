@@ -628,8 +628,8 @@ export function Sidebar(p: {
                       </span>
                       <span className="flex items-center gap-1.5 pl-[1.375rem] text-[12px] text-text-3">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span>
-                        {modelLabel(r.model)} · {hostLabel(r.host)}
-                        <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
+                        <span className="min-w-0 truncate">{modelLabel(r.model)} · {hostLabel(r.host)}</span>
+                        <span className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{fmtElapsed(p.now - r.since)}</span>
                       </span>
                     </button>
                     );
