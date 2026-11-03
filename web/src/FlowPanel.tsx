@@ -2,6 +2,7 @@ import { PanelRightClose } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Session } from './shared';
 import { CanopyTree } from './canopy/CanopyTree';
+import { Flow } from './Flow';
 import { buildTree } from './canopy/treeModel';
 import { shortAge, tokensLabel } from './canopy/live';
 import { IconButton } from './ui';
@@ -40,7 +41,8 @@ export function workingWorkers(session: Session | null, now = Date.now()): numbe
   return branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet')).length;
 }
 
-export function FlowPanel({ session, load, onClose }: { session: Session; load?: WorkersLoad; onClose: () => void }) {
+/** `follow` swaps the agent list for the flow chart while Follow workers gives the panel the screen. */
+export function FlowPanel({ session, load, follow, onClose }: { session: Session; load?: WorkersLoad; follow?: boolean; onClose: () => void }) {
   const [now, setNow] = useState(Date.now);
   const { sessions } = useLiveSessions();
   const managed = sessions.find(s => session.key === `live:${s.id}` || (s.claudeSessionId === session.session_id && s.host === session.host));
@@ -73,6 +75,6 @@ export function FlowPanel({ session, load, onClose }: { session: Session; load?:
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
     </div>
-    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
+    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : follow ? <Flow session={flowSession} liveId={stoppable} /> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
   </section>;
 }

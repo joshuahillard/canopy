@@ -38,7 +38,7 @@ function useChatHistory(key: string | null): { key: string; session: Session | n
   return load?.key === key ? load : null;
 }
 
-export function RightPanel({ session, open, modal, onClose }: { session: Session | null; open: boolean; modal: boolean; onClose: () => void }) {
+export function RightPanel({ session, open, modal, follow, onClose }: { session: Session | null; open: boolean; modal: boolean; follow?: boolean; onClose: () => void }) {
   const rootRef = useRef<HTMLElement>(null);
   const { sessions } = useLiveSessions();
   const status = useServerStatus();
@@ -94,7 +94,7 @@ export function RightPanel({ session, open, modal, onClose }: { session: Session
     },
   } : {};
   return <aside ref={rootRef} tabIndex={-1} aria-label="Canopy panel" {...sheet} className="outline-none flex h-full min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface" style={{ width: 'min(var(--panel-w, 300px), 100vw)' }}>
-    {current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} load={load} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} /></>
+    {current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} load={load} follow={follow} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} /></>
       : <>
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pl-3 pr-1">
           <span className="text-[13px] font-medium text-text">Canopy</span>
