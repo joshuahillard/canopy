@@ -13,17 +13,10 @@ test("asksOf skips task notifications and tool trail", () => {
   assert.deepEqual(asksOf(s), ["fix codex"]);
 });
 
-test("needsTitle retitles after asks 1 to 3, every third ask, and when idle after 3 new asks", () => {
+test("needsTitle titles a chat once and keeps that title as asks grow", () => {
   assert.equal(needsTitle(undefined, 0), false);
   assert.equal(needsTitle(undefined, 1), true);
-  assert.equal(needsTitle({ title: "t", n: 1, v: V }, 2), true);
-  assert.equal(needsTitle({ title: "t", n: 3, v: V }, 4), false);
-  assert.equal(needsTitle({ title: "t", n: 3, v: V }, 6), true);
-  assert.equal(needsTitle({ title: "t", n: 4, v: V }, 9), true);
-  assert.equal(needsTitle({ title: "t", n: 4, v: V }, 8), false, "busy chat waits for the third ask");
-  assert.equal(needsTitle({ title: "t", n: 4, v: V }, 8, 0, true), true, "idle chat with 4 new asks");
-  assert.equal(needsTitle({ title: "t", n: 4, v: V }, 5, 0, true), false, "idle with only 1 new ask");
-  assert.equal(needsTitle({ title: "t", n: 5, v: V }, 5, 0, true), false);
+  for (const n of [2, 3, 6, 9]) assert.equal(needsTitle({ title: "t", n: 1, v: V }, n), false);
 });
 
 test("a title without the current version is stale and waits for retryAt", () => {

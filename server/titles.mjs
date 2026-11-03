@@ -43,15 +43,14 @@ const RETRY_MS = 10 * 60_000;
 const MAX_TITLE = 36;
 const BANNED = /no clear topic|no topic|general chat|untitled|\bunclear\b|new chat|chat about|^(confirming|continuing|checking)\b/i;
 
-/** Title after asks 1, 2 and 3, then after every third ask, and when an idle chat has 3 or more new asks.
+/** A chat is titled once, after its first ask, and keeps that title (Josh 2026-11-03: titles must not change mid chat).
  *  A chat with no title, a title too long for one list line, or a title from an older version titles again;
  *  after a failed call it waits for retryAt. */
-export function needsTitle(cached, n, now = Date.now(), idle = false) {
+export function needsTitle(cached, n, now = Date.now()) {
   if (!n) return false;
   if (!cached) return true;
   if (!cached.title || cached.title.length > MAX_TITLE || cached.v !== TITLE_VERSION) return !(now < cached.retryAt);
-  if (n <= cached.n) return false;
-  return n <= 3 || n % 3 === 0 || (idle && n - cached.n >= 3);
+  return false;
 }
 
 export function runClaude(prompt, { command = envVar("CLAUDE") || "claude", timeoutMs = 45_000 } = {}) {
@@ -127,15 +126,14 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
   }
 
   const api = {
-    /** Queue every session whose asks changed enough to need a new title. Old-version titles are queued too, two calls at a time.
+    /** Queue every session that has no title yet. Old-version titles are queued too, two calls at a time.
      *  A failed call scans again after the retry wait. */
     scan(state) {
       last = state;
       for (const [key, s] of Object.entries(state.sessions ?? {})) {
         const asks = asksOf(s);
         if (!asks.length) { delete cache[key]; continue; }
-        const idle = s.status !== "working" && s.status !== "waiting";
-        if (needsTitle(cache[key], asks.length, Date.now(), idle)) queue.set(key, { n: asks.length, prompt: promptFor(s), first: asks[0] });
+        if (needsTitle(cache[key], asks.length)) queue.set(key, { n: asks.length, prompt: promptFor(s), first: asks[0] });
       }
       drain();
     },
