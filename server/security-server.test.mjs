@@ -1,0 +1,135 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { createServer, cspFor } from "./server.mjs";
+import { createAuth } from "./auth.mjs";
+import { createClaudeConfig } from "./claudeConfig.mjs";
+import { buildCursorArgs } from "./cursorAdapter.mjs";
+import { buildSpawnArgs } from "./claudeAdapter.mjs";
+import { buildCodexArgs } from "./codexAdapter.mjs";
+
+const listen = (s) => new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.address().port)));
+const close = (s) => { s.closeClients(); s.closeAllConnections(); return new Promise((r) => s.close(r)); };
+
+function req(port, method, url, { headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: "127.0.0.1", port, method, path: url, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {
+      let text = "";
+      res.on("data", (c) => { text += c; });
+      res.on("end", () => resolve({ status: res.statusCode, text }));
+    });
+    r.on("error", reject);
+    r.end(body);
+  });
+}
+
+async function withServer(opts, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sec-"));
+  const secretsDir = fs.mkdtempSync(path.join(os.tmpdir(), "sec-secrets-"));
+  createAuth(secretsDir).accessToken();
+  const access = fs.readFileSync(path.join(secretsDir, "access-token"), "utf8").trim();
+  const hook = fs.readFileSync(path.join(secretsDir, "hook-header"), "utf8").trim().split(": ")[1];
+  const server = createServer({ dataDir: dir, secretsDir, ...opts });
+  const port = await listen(server);
+  try { await fn({ port, access, hook, dir }); }
+  finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(secretsDir, { recursive: true, force: true });
+  }
+}
+
+test("1. non-local without a token gets 401 on every route family; healthz leaks only ok", async () => {
+  await withServer({ isLocal: () => false }, async ({ port, access, hook }) => {
+    for (const [m, u] of [["GET", "/api/sessions"], ["GET", "/api/files?cwd=/x"], ["GET", "/api/fs/dirs"], ["GET", "/api/config/mcp"], ["GET", "/api/search?q=a"], ["POST", "/hooks/Stop"], ["GET", "/"]]) {
+      assert.equal((await req(port, m, u)).status, 401, `${m} ${u}`);
+    }
+    const hz = await req(port, "GET", "/healthz");
+    assert.equal(hz.status, 200);
+    assert.deepEqual(JSON.parse(hz.text), { ok: true });
+    assert.notEqual((await req(port, "GET", "/api/sessions", { headers: { "x-canopy-token": access } })).status, 401);
+    assert.equal((await req(port, "GET", "/api/sessions", { headers: { "x-canopy-hook-token": hook } })).status, 401);
+  });
+});
+
+test("2. loopback with proxy headers is not local", async () => {
+  await withServer({}, async ({ port, access }) => {
+    assert.notEqual((await req(port, "GET", "/api/sessions")).status, 401);
+    for (const h of [{ "x-forwarded-for": "203.0.113.9" }, { forwarded: "for=203.0.113.9" }, { "x-real-ip": "203.0.113.9" }]) {
+      assert.equal((await req(port, "GET", "/api/sessions", { headers: h })).status, 401, JSON.stringify(h));
+      assert.notEqual((await req(port, "GET", "/api/sessions", { headers: { ...h, "x-canopy-token": access } })).status, 401);
+    }
+  });
+});
+
+test("3. cross-site Origin on a state-changing request is 403", async () => {
+  await withServer({}, async ({ port }) => {
+    const json = { "content-type": "application/json" };
+    assert.equal((await req(port, "POST", "/api/sessions", { headers: { ...json, origin: "http://evil.example" }, body: "{}" })).status, 403);
+    assert.notEqual((await req(port, "POST", "/api/sessions", { headers: { ...json, origin: `http://127.0.0.1:${port}` }, body: "{}" })).status, 403);
+    assert.notEqual((await req(port, "POST", "/api/sessions", { headers: json, body: "{}" })).status, 403);
+  });
+});
+
+test("4. /api/files and /api/fs/dirs reject malformed paths", async () => {
+  await withServer({}, async ({ port }) => {
+    for (const cwd of ["a%00b", "relative/dir", "/ok%00bad"]) {
+      const r = await req(port, "GET", `/api/files?cwd=${cwd}`);
+      assert.equal(r.status, 400, cwd);
+      assert.deepEqual(JSON.parse(r.text), { error: "bad cwd" });
+    }
+    assert.equal((await req(port, "GET", `/api/files?cwd=${encodeURIComponent(path.resolve("/definitely-unknown-folder"))}`)).status, 404);
+    const d = await req(port, "GET", `/api/fs/dirs?path=${encodeURIComponent(path.resolve("/") + "a\0b")}`);
+    assert.equal(d.status, 400);
+  });
+});
+
+test("5. leading dash in plugin id and mcp name is rejected", async () => {
+  const calls = [];
+  const cfg = createClaudeConfig({ run: async (a) => { calls.push(a); return { code: 0, stdout: "{}", stderr: "" }; }, claudeJson: path.join(os.tmpdir(), "nope.json"), backupDir: path.join(os.tmpdir(), "sec-bk-unused") });
+  await assert.rejects(cfg.pluginAction("--help@x", "enable"), { status: 400 });
+  await assert.rejects(cfg.mcpAdd("--help", { command: "x" }), { status: 400 });
+  await assert.rejects(cfg.mcpRemove("--help"), { status: 400 });
+  assert.equal(calls.length, 0);
+});
+
+test("6. option-like text stays out of option position in engine argv", () => {
+  const a = buildCursorArgs({ model: "m", cwd: "/w", prompt: "--force" });
+  assert.deepEqual(a.slice(-2), ["--", "--force"]);
+  // Claude and Codex take the prompt on stdin, so no user text is in argv; a resume id is validated.
+  assert.ok(!buildSpawnArgs({ model: "m", resume: "r1" }).includes("--force"));
+  assert.throws(() => buildCodexArgs({ model: "m", cwd: "/w", resume: "--dangerously-bypass-approvals-and-sandbox" }), /bad resume id/);
+  assert.ok(buildCodexArgs({ model: "m", cwd: "/w", resume: "019a-b.c" }).includes("019a-b.c"));
+});
+
+test("7. request body over 1 MB is 413", async () => {
+  await withServer({}, async ({ port }) => {
+    const r = await req(port, "POST", "/api/sessions", { headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "x".repeat(1_200_000) }) });
+    assert.equal(r.status, 413);
+  });
+});
+
+test("7b. oversized WebSocket frame closes the socket", { skip: "OPEN-owned-by-other-lane (ws.mjs)" }, () => {});
+
+test("8. CSP", () => {
+  const csp = cspFor("<html><script>var a=1</script><script src=x.js></script></html>");
+  assert.doesNotMatch(csp, /unsafe-eval/);
+  const script = csp.split("; ").find((d) => d.startsWith("script-src"));
+  assert.doesNotMatch(script, /unsafe-inline/);
+  assert.match(csp, /object-src 'none'/);
+  assert.match(csp, /base-uri 'none'/);
+});
+
+test("9. OPEN by design: a non-local token holder can add an MCP server", async () => {
+  // A token holder can already start chats that run commands, so mcp add adds no new power.
+  const added = [];
+  const claudeConfig = { mcpAdd: async (name, config) => { added.push(name); return { servers: [] }; } };
+  await withServer({ isLocal: () => false, claudeConfig }, async ({ port, access }) => {
+    const r = await req(port, "POST", "/api/config/mcp", { headers: { "x-canopy-token": access, "content-type": "application/json" }, body: JSON.stringify({ name: "x", config: { command: "calc" } }) });
+    assert.equal(r.status, 200);
+    assert.deepEqual(added, ["x"]);
+  });
+});

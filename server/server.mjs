@@ -598,6 +598,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/files") {
       // Only folders a chat already runs in, so the endpoint never lists an arbitrary directory.
       const cwd = url.searchParams.get("cwd") ?? "";
+      if (cwd.includes("\0") || (cwd && !path.isAbsolute(cwd))) return json(res, 400, { error: "bad cwd" });
       const norm = (p) => path.resolve(p).toLowerCase();
       // List the folder exactly as a chat recorded it, never the spelling the request sent.
       const folder = cwd && [...Object.values(state.sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(c => c && norm(c) === norm(cwd));
