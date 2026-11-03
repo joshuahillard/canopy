@@ -99,14 +99,14 @@ test.describe('Working card placement', () => {
   });
 });
 
-test('a working chat row shows the plant mark in place of the model icon; idle rows keep theirs', async ({ page }) => {
+test('a working chat row turns its model logo; idle rows keep a still one', async ({ page }) => {
   await hook('UserPromptSubmit', { session_id: 'order-x', cwd: 'C:/work/order-x', prompt: 'Keep working too' });
   await hook('PreToolUse', { session_id: 'order-x', cwd: 'C:/work/order-x', tool_name: 'Bash', tool_input: { command: 'sleep 600' }, tool_use_id: 'tu-x' });
   await hook('Stop', { session_id: 'order-b', cwd: 'C:/work/order-b', last_assistant_message: 'Done.' });
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
   const working = page.locator(`button[data-chat="${HOST}:order-x"]`);
-  await expect(working.locator('[data-row-mark="working"] svg')).toHaveCount(1);
+  await expect(working.locator('[data-row-mark="working"].aw-logo-working svg')).toHaveCount(1);
   const idle = page.locator(`button[data-chat="${HOST}:order-b"]`);
   await expect(idle).toBeVisible();
   await expect(idle.locator('[data-row-mark]')).toHaveCount(0);
