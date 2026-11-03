@@ -2,7 +2,10 @@ use std::{
     net::{SocketAddr, TcpStream, ToSocketAddrs},
     path::PathBuf,
     process::{Child, Command, Stdio},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering::SeqCst},
+        Mutex,
+    },
     thread::sleep,
     time::{Duration, Instant},
 };
@@ -19,13 +22,46 @@ const DEFAULT_URL: &str = "http://127.0.0.1:8790";
 
 struct ServerChild(Mutex<Option<Child>>);
 
-/// Stops the server this app started (the macOS standalone server). A server run by the
-/// Windows task or the macOS launch agent is not ours and keeps running.
-fn stop_server(app: &AppHandle) {
-    if let Some(mut c) = app.state::<ServerChild>().0.lock().unwrap().take() {
-        let _ = c.kill();
-        let _ = c.wait();
+static STARTING: AtomicBool = AtomicBool::new(false);
+static UPDATING: AtomicBool = AtomicBool::new(false);
+
+struct StartGuard;
+impl Drop for StartGuard {
+    fn drop(&mut self) {
+        STARTING.store(false, SeqCst);
     }
+}
+
+/// Stops the server this app started (the macOS standalone server) and its whole process tree.
+/// A server run by the Windows task or the macOS launch agent is not ours and keeps running.
+fn stop_server(app: &AppHandle) {
+    let Some(mut c) = app.state::<ServerChild>().0.lock().unwrap().take() else { return };
+    let pid = c.id();
+    #[cfg(windows)]
+    {
+        let _ = quiet(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"])).output();
+    }
+    #[cfg(unix)]
+    {
+        // Claude children run detached in their own session, so collect them before the server exits.
+        let mut pids = vec![pid];
+        let mut i = 0;
+        while i < pids.len() {
+            let out = Command::new("pgrep").args(["-P", &pids[i].to_string()]).output().map(|o| o.stdout).unwrap_or_default();
+            pids.extend(String::from_utf8_lossy(&out).split_whitespace().filter_map(|p| p.parse::<u32>().ok()));
+            i += 1;
+        }
+        let _ = Command::new("kill").args(["-TERM", &pid.to_string()]).status();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while c.try_wait().ok().flatten().is_none() && Instant::now() < deadline {
+            sleep(Duration::from_millis(100));
+        }
+        for p in &pids[1..] {
+            let _ = Command::new("kill").args(["-KILL", &p.to_string()]).stderr(Stdio::null()).status();
+        }
+    }
+    let _ = c.kill();
+    let _ = c.wait();
 }
 
 fn show_main(app: &AppHandle) {
@@ -196,6 +232,7 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
             }
         }
     }
+    stop_server(app);
     let child = spawn_server(app, url)?;
     *app.state::<ServerChild>().0.lock().unwrap() = Some(child);
     if wait_healthy(url, 20) {
@@ -210,6 +247,9 @@ struct Shell(Mutex<Option<(String, Option<String>)>>);
 
 /// Runs when the page's update bubble navigates to /__canopy/update: download, install, restart.
 fn install_update(app: &AppHandle) {
+    if UPDATING.swap(true, SeqCst) {
+        return;
+    }
     let Some((url, token)) = app.state::<Shell>().0.lock().unwrap().clone() else { return };
     let Ok(endpoint) = format!("{url}/api/shell-update/latest.json").parse() else { return };
     let found = tauri::async_runtime::block_on(async {
@@ -237,12 +277,17 @@ fn install_update(app: &AppHandle) {
             return;
         }
     }
+    UPDATING.store(false, SeqCst);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.eval("window.dispatchEvent(new CustomEvent('canopy:update-failed'))");
     }
 }
 
 fn start(app: AppHandle) {
+    if STARTING.swap(true, SeqCst) {
+        return;
+    }
+    let _guard = StartGuard;
     let url = server_url(&app);
     let token = server_token(&app, &url);
     match ensure_server(&app, &url) {
