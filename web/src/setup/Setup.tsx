@@ -170,7 +170,7 @@ function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; fir
                   <li key={c.id} data-testid={`setup-${c.id}`}>
                     <span className={`su-dot ${c.status.installed ? 'is-on' : ''}`} aria-hidden="true" />
                     <span className="text-text">{c.name}</span>
-                    <span className="su-ver">{statusText(c.status)}{c.status.detail ? ` · ${c.status.detail}` : ''}</span>
+                    <span className="su-ver">{statusText(c.status)}</span>
                     {!c.status.installed && INSTALL_URL[c.id] && <a className="text-[12px] underline" href={INSTALL_URL[c.id]} target="_blank" rel="noreferrer">How to install {c.name}</a>}
                     {c.status.installed && !c.status.signedIn && (
                       <Button disabled={!!c.status.pending} onClick={() => { void signInConnector(c.id).then(() => reloadConnectors(), (e) => setErr(message(e))); }}>{c.status.pending ? 'Signing in' : 'Sign in'}</Button>

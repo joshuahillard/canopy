@@ -31,8 +31,11 @@ export const signInConnector = (id: string, values: Record<string, string> = {})
 export const signOutConnector = (id: string) => request<{ ok: boolean }>(`/api/connectors/${id}/signout`, { method: 'POST' });
 export const repairHooks = () => request<{ ok: boolean; changed: boolean }>('/api/setup/hooks/repair', { method: 'POST' });
 
-export const statusText = (s: ConnectorStatus) =>
-  s.pending ? 'Signing in' : !s.installed ? 'Not installed' : s.signedIn ? 'Signed in' : 'Not signed in';
+/** One status line: the state, then the CLI's detail when it adds something. A CLI with no status command shows as Installed. */
+export const statusText = (s: ConnectorStatus) => {
+  const state = s.pending ? 'Signing in' : !s.installed ? 'Not installed' : s.signedIn ? 'Signed in' : /unknown/i.test(s.detail) ? 'Installed' : 'Not signed in';
+  return s.detail && s.detail.toLowerCase() !== state.toLowerCase() ? `${state} · ${s.detail}` : state;
+};
 
 /** Loads the connector list; polls every 2 s while any connector is pending. */
 export function useConnectors() {
