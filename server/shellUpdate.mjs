@@ -15,7 +15,7 @@ async function ghToken(ctx) {
   } catch { return ""; }
 }
 
-export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), getToken = () => ghToken(ctx) } = {}) {
+export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), fetchTimeoutMs = 15_000, getToken = () => ghToken(ctx) } = {}) {
   let cached;
   let missedAt = 0;
   // No token (no gh, not signed in, or CANOPY_UPDATE_PUBLIC=1) means anonymous requests against a public repo.
@@ -28,9 +28,9 @@ export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), getTo
     if (!cached) missedAt = Date.now();
     return cached;
   };
-  const gh = async (url, accept) => {
+  const gh = async (url, accept, signal = AbortSignal.timeout(fetchTimeoutMs)) => {
     const t = await token();
-    return fetchImpl(url, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), Accept: accept, "User-Agent": "canopy" } });
+    return fetchImpl(url, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), Accept: accept, "User-Agent": "canopy" }, signal });
   };
   const fetchLatest = () => gh(`https://api.github.com/repos/${REPO()}/releases/latest`, "application/vnd.github+json");
   const latest = async () => {
@@ -93,7 +93,12 @@ export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), getTo
       const name = decodeURIComponent(pathname.slice("/api/shell-update/asset/".length));
       const meta = rel?.assets?.find((a) => a.name === name);
       if (!meta) return end(res, 404, "unknown asset");
-      const r = await gh(meta.url, "application/octet-stream");
+      // The timeout covers waiting for headers; the body runs as long as the client keeps reading, and a client disconnect aborts it.
+      const ac = new AbortController();
+      res.on?.("close", () => { if (!res.writableFinished) ac.abort(); });
+      const timer = setTimeout(() => ac.abort(), fetchTimeoutMs);
+      let r;
+      try { r = await gh(meta.url, "application/octet-stream", ac.signal); } finally { clearTimeout(timer); }
       if (!r.ok || !r.body) throw new Error(`github ${r.status}`);
       res.writeHead(200, { "content-type": "application/octet-stream" });
       Readable.fromWeb(r.body).on("error", () => res.destroy()).pipe(res);
