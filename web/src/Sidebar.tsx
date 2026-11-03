@@ -14,6 +14,7 @@ import { archiveSession, deleteSession, liveKey, renameSession, unarchiveSession
 import type { LiveSessionInfo } from './api';
 import { useListSettled, useLiveSessions, useTitles } from './useSession';
 import { dashboardActivity, holdWorking, isWorking } from './numbers';
+import { WorkingDuck } from './mascot/Duck';
 import { useEngines } from './ModelPicker';
 import { engineColor, engineOf, modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
@@ -32,7 +33,7 @@ import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks
 import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { AGE_OPTIONS, asAge, filterByAge } from './listFilter';
 import { AttentionBubble } from './AttentionBubble';
-import { byStart } from './chatOrder';
+import { byLast } from './chatOrder';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
 
@@ -434,7 +435,7 @@ export function Sidebar(p: {
   // Rows, counts, the machine list and the working tray wait for every input that decides them, so the first list drawn is the final one.
   const ready = p.ready && listSettled && machinesLoaded && serverProjects.loaded;
   // Chats keep their place: mergeLive sorts by recent activity (Home needs that), the list sorts by start time.
-  const all = useMemo(() => !ready ? [] : byStart(mergeLive(p.state, lives, titles))
+  const all = useMemo(() => !ready ? [] : byLast(mergeLive(p.state, lives, titles))
     .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey) || !!marks[r.key]?.pinned))
     .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [ready, p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey, marks]);
   // Headless runs are not chats: they never reach the list, the working tray or the counts.
@@ -620,13 +621,13 @@ export function Sidebar(p: {
                     >
                       {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
                       {/* One 12 px icon column, so title, step and model lines start at the same indent. */}
-                      <span className="flex items-start gap-1.5"><span data-row-mark="working" className="aw-logo-working flex h-4 w-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span><span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
+                      <span className="flex items-start gap-1.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[12.5px] font-medium leading-4 text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
                       <span className="flex items-start gap-1.5 text-[12px] leading-4 text-text-2">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span>
                         <span className="line-clamp-2 min-w-0 flex-1 break-words">{step ? breakable(wordCut(step, 44)) : 'Thinking'}</span>
                       </span>
                       <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-                        <span className="w-3 shrink-0" aria-hidden />
+                        <span className="flex h-4 w-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span>
                         {modelLabel(r.model)} · {hostLabel(r.host)}
                         <span className="ml-auto tabular-nums">{fmtElapsed(p.now - r.since)}</span>
                       </span>
@@ -685,7 +686,7 @@ export function Sidebar(p: {
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[var(--shadow-1)]' : ''}`}
           >
             <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-              {isWorkingRow ? <span data-row-mark="working" className="aw-logo-working flex size-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span> : <ModelLogo model={r.model} />}
+              {isWorkingRow ? <span data-row-mark="working" className="flex size-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span> : <ModelLogo model={r.model} />}
               <span className="truncate">{modelLabel(r.model)}</span>
               <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
                 {isWorkingRow ? null : r.status === 'waiting' ? (
