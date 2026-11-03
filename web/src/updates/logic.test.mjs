@@ -33,4 +33,5 @@ test('app update state', () => {
 test('first line of notes', () => {
   assert.equal(firstLine('## Faster start\n\nmore'), 'Faster start');
   assert.equal(firstLine(undefined), '');
+  assert.equal(firstLine('### New\n- Follow workers\n### Fixed\n- x'), 'Follow workers');
 });

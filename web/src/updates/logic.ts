@@ -59,6 +59,9 @@ export function nextAppUpdate(s: AppUpdateState, e: AppUpdateEvent): AppUpdateSt
   return s.status === 'updating' ? { status: 'stalled' } : s;
 }
 
+// Section labels in note-format notes (### New, ### Fixed) are not a summary; the first real line is.
+const SECTIONS = /^(new|changed|fixed|improved|removed)$/i;
+
 export function firstLine(text: string | undefined): string {
-  return (text ?? '').split('\n').map(l => l.replace(/^[#>*\-\s]+/, '').trim()).find(Boolean) ?? '';
+  return (text ?? '').split('\n').map(l => l.replace(/^[#>*\-\s]+/, '').trim()).find(l => l && !SECTIONS.test(l)) ?? '';
 }
