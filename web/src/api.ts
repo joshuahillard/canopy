@@ -291,6 +291,11 @@ export async function deleteSession(id: string): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockDelete(id);
   await http('DELETE', sid(id));
 }
+/** POST /api/chats/delete: removes the chat's transcript and any Canopy session data for good. `key` is the sidebar row key. */
+export async function deleteChatForever(key: string): Promise<void> {
+  if (MOCK_SESSIONS) return;
+  await http('POST', 'api/chats/delete', { key });
+}
 /** PATCH /api/sessions/:id. Model and mode apply on the next spawn or resume; title renames the session. */
 export async function updateSession(id: string, patch: { title?: string; model?: string; mode?: PermissionMode }): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockUpdate(id, patch);
