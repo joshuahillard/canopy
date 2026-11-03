@@ -612,6 +612,7 @@ export function Sidebar(p: {
                       type="button"
                       title={step ? `${r.title}
     ${step}` : r.title}
+                      aria-current={r.key === p.activeKey && !p.home ? 'true' : undefined}
                       onClick={() => p.onOpen(r.key)}
                       className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
                     >
