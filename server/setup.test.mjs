@@ -200,3 +200,10 @@ test("hooksRepair runs install_hooks.py --repair and returns its JSON", async ()
   const bad = (py, args, opts, cb) => cb(new Error("boom"), "", "no python");
   assert.deepEqual(await hooksRepair({ run: bad }), { ok: false, error: "no python" });
 });
+
+test("machine home is kept when set and dropped when blank", () => {
+  const c = defaultConfig();
+  const next = applySetup(c, { machines: [{ local: true }, { name: "R", ssh: "me@r", home: " C:/Users/Josh " }, { name: "S", home: " " }] });
+  assert.equal(next.machines[1].home, "C:/Users/Josh");
+  assert.equal("home" in next.machines[2], false);
+});

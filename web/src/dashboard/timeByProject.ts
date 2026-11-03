@@ -16,7 +16,7 @@ const MINUTE = 60_000;
 const RANGE_DAYS: Partial<Record<UsageRange, number>> = { today: 1, days7: 7, days30: 30 };
 
 export type Interval = [number, number];
-export type ProjectRef = { id: string; name: string; host: string; folder: string | null; color: string | null; archived?: boolean };
+export type ProjectRef = { id: string; name: string; host: string; folder: string | null; folders?: Record<string, string>; color: string | null; archived?: boolean };
 export type Window = { from: number; to: number; prevFrom: number; prevTo: number; days: number };
 export type Slice = { id: string | null; name: string; color: string | null; ms: number; chats: number; tokens: number; cost: number; share: number; /** Cost is 0 because the models run on a subscription. */ subscription?: boolean };
 export type Period = { ms: number; chats: number; finished: number; agents: number };
@@ -66,8 +66,12 @@ export const overlap = (iv: Interval[], from: number, to: number) =>
 export function projectOf(host: string, cwd: string, projects: ProjectRef[]): ProjectRef | null {
   let best: ProjectRef | null = null, bestScore = -2;
   for (const p of projects) {
-    if (p.archived || p.host !== host || !inFolder(cwd, p.folder)) continue;
-    const score = p.folder ? p.folder.replace(/[\\/]+$/, '').length : -1;
+    if (p.archived) continue;
+    const own = p.folders?.[host];
+    if (own === undefined && p.host !== host) continue;
+    const folder = own !== undefined ? own : p.folder;
+    if (!inFolder(cwd, folder)) continue;
+    const score = folder ? folder.replace(/[\\/]+$/, '').length : -1;
     if (score > bestScore) { best = p; bestScore = score; }
   }
   return best;

@@ -198,3 +198,13 @@ test('facts: nothing in range gives empty slices', () => {
   assert.equal(p.byProject.length, 0);
   assert.equal(p.cur.activeMin, 0);
 });
+
+test('projectOf uses per-host folders and falls back to host + folder', () => {
+  const projects = [
+    { id: 'P', name: 'P', host: 'MAIN', folder: 'C:/Users/j/app', folders: { MAIN: 'C:/Users/j/app', STREAM: 'C:/Users/Josh/app' }, color: null },
+    { id: 'Q', name: 'Q', host: 'MAIN', folder: 'C:/Users/j/other', color: null },
+  ];
+  assert.equal(projectOf('STREAM', 'C:/Users/Josh/app/x', projects).id, 'P');
+  assert.equal(projectOf('MAIN', 'C:/Users/j/other/y', projects).id, 'Q');
+  assert.equal(projectOf('STREAM', 'C:/Users/j/other/y', projects), null);
+});
