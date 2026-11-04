@@ -49,7 +49,7 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   return [layout, update];
 }
 
-/** A full page (Board, Automations, Linear work items) shows the chat list at its minimum and the menu on its rail. Derived only: nothing here is saved. */
+/** A full page (Board, Automations, Inbox) shows the chat list at its minimum and the menu on its rail. Derived only: nothing here is saved. */
 export function pageLayout(saved: Layout, pageOpen: boolean, visit: Partial<Layout> = {}): Layout {
   return pageOpen ? { ...saved, list: LIMITS.list[0], navCollapsed: true, ...visit } : saved;
 }

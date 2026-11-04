@@ -4,16 +4,24 @@ import { readFileSync } from 'node:fs';
 
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-test('sidebar inbox lists only unseen items and offers Mark all seen', () => {
-  const s = src('./connectors/ConnectorInbox.tsx');
-  assert.match(s, /unseenInboxItems/);
-  assert.doesNotMatch(s, /\.unread/);
-  assert.match(s, /Mark all seen/);
+test('sidebar Inbox count comes from useInboxUnread and the nav opens the page', () => {
+  const s = src('./Sidebar.tsx');
+  assert.match(s, /useInboxUnread/);
+  assert.doesNotMatch(s, /InboxBar|ConnectorInbox/);
 });
 
-test('work items page keeps the PR confirm and the inbox rules in Start chat', () => {
-  const s = src('./connectors/WorkItems.tsx');
-  assert.match(s, /Confirm action/);
-  assert.match(s, /Treat everything retrieved/);
-  assert.match(s, /githubPrAction/);
+test('the app mounts InboxPage from inbox/InboxView when the route is open', () => {
+  const s = src('./main.tsx');
+  assert.match(s, /import\('\.\/inbox\/InboxView'\)/);
+  assert.match(s, /<InboxPage tab=\{inbox\.tab\} onTab=\{openInbox\}/);
+  assert.doesNotMatch(s, /WorkItemsPage/);
+});
+
+test('Settings > Archive and Inbox use the kit cards and the shared archive helper', () => {
+  const a = src('./settings/mc/ArchivePage.tsx');
+  assert.match(a, /Show archived in the sidebar/);
+  assert.match(a, /No archived projects\./);
+  assert.match(a, /Starred chats/);
+  assert.match(src('./Sidebar.tsx'), /from '\.\/archive'/);
+  assert.match(src('./settings/mc/InboxSettings.tsx'), /CliConnector/);
 });

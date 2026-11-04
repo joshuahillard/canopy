@@ -10,7 +10,7 @@ import { SignInPanel, useSignIn } from './useSignIn';
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
 /** Sign in / Sign out for one account, shared by the single-account connector row and AccountRow. */
-function SignControls({ c, a, si, busy, onSignOut }: { c: Connector; a: ConnectorAccount; si: ReturnType<typeof useSignIn>; busy: boolean; onSignOut: () => void }) {
+export function SignControls({ c, a, si, busy, onSignOut }: { c: Connector; a: ConnectorAccount; si: ReturnType<typeof useSignIn>; busy: boolean; onSignOut: () => void }) {
   const s = a.status;
   return s.signedIn && si.phase !== 'done' ? (
     <button type="button" className="pv-ghost" disabled={busy} onClick={onSignOut}>Sign out</button>
@@ -57,16 +57,9 @@ function AccountRow({ c, a, onChange }: { c: Connector; a: ConnectorAccount; onC
   );
 }
 
-/** A CLI connector. One account sits on the connector row; more accounts list under it. Claude and Codex can add more. */
-export function CliConnector({ c, onChange, lead, badge, testId }: { c: Connector; onChange: () => Promise<void>; lead?: ReactNode; badge?: ReactNode; testId?: string }) {
-  const { engines } = useEngines();
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
+/** Add account: creates the slot, starts its sign-in and drops the slot again when sign-in fails. Errors go to setErr. */
+export function useAddAccount(c: Connector, onChange: () => Promise<void>, setErr: (e: string) => void) {
   const [addId, setAddId] = useState<string | null>(null);
-  const n = c.group === 'Models' && c.status.installed ? engines.find((x) => x.id === c.id)?.models.length ?? 0 : 0;
-  const visible = visibleAccounts(c.accounts).filter((a) => a.id !== addId);
-  const single = visible.length === 1 ? visible[0] : null;
-  const si = useSignIn(c.id, () => void onChange());
   const addSi = useSignIn(c.id, () => { void onChange().then(() => setAddId(null)); });
   useEffect(() => {
     if (addId && addSi.phase === 'error') {
@@ -75,15 +68,28 @@ export function CliConnector({ c, onChange, lead, badge, testId }: { c: Connecto
       setAddId(null);
       void removeAccount(c.id, id).catch(() => undefined).then(() => onChange());
     }
-  }, [addId, addSi.phase, addSi.error, c.id, onChange]);
+  }, [addId, addSi.phase, addSi.error, c.id, onChange, setErr]);
   const add = async () => {
     setErr('');
     try {
-      const r = await addAccount(c.id, `Account ${visible.length + 1}`);
+      const r = await addAccount(c.id, `Account ${visibleAccounts(c.accounts).length + 1}`);
       setAddId(r.id);
       void addSi.start(r.id);
     } catch (e) { setErr(msg(e)); }
   };
+  return { addId, addSi, add };
+}
+
+/** A CLI connector. One account sits on the connector row; more accounts list under it. Claude and Codex can add more. */
+export function CliConnector({ c, onChange, lead, badge, testId }: { c: Connector; onChange: () => Promise<void>; lead?: ReactNode; badge?: ReactNode; testId?: string }) {
+  const { engines } = useEngines();
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const n = c.group === 'Models' && c.status.installed ? engines.find((x) => x.id === c.id)?.models.length ?? 0 : 0;
+  const { addId, addSi, add } = useAddAccount(c, onChange, setErr);
+  const visible = visibleAccounts(c.accounts).filter((a) => a.id !== addId);
+  const single = visible.length === 1 ? visible[0] : null;
+  const si = useSignIn(c.id, () => void onChange());
   const signOut = async () => {
     setBusy(true); setErr('');
     try { await signOutConnector(c.id, single?.id); await onChange(); } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
