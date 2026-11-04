@@ -20,6 +20,7 @@ import { ConnectorIcon } from './connectors/ConnectorIcon';
 import { ConnectorInbox, InboxBar, useConnectorInbox } from './connectors/ConnectorInbox';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openHealth, useHealthRoute } from './healthRoute';
+import { openWorkItems, useWorkItemsRoute } from './connectors/route';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
@@ -215,7 +216,9 @@ export function Sidebar(p: {
   // One menu item lights at a time: an open page (Settings, Board, Health) wins over the list filter, which wins over Home.
   const boardOn = boardOpen && !p.settingsOpen;
   const healthOn = healthOpen && !p.settingsOpen;
-  const navFilter = boardOpen || healthOpen || p.settingsOpen ? '' : filter;
+  const workItemsRoute = useWorkItemsRoute();
+  const workItems = boardOpen || healthOpen || p.settingsOpen ? null : workItemsRoute;
+  const navFilter = boardOpen || healthOpen || workItems || p.settingsOpen ? '' : filter;
   const homeOn = p.home && navFilter !== '' && !['inbox', 'archived', STARRED_FILTER].includes(navFilter);
 
   const closeMenu = (refocus = true) => {
@@ -653,7 +656,7 @@ export function Sidebar(p: {
             {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
           {toolConnectors.map((c) => (
-            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>
+            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} aria-current={workItems === c.id ? 'page' : undefined} onClick={c.id === 'github' || c.id === 'linear' ? () => openWorkItems(c.id as 'github' | 'linear') : () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} ${workItems === c.id ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
               <ConnectorIcon id={c.id} icon={c.icon} size={16} />
               {!navCompact && c.name}
             </button>

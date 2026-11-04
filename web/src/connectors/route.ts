@@ -1,0 +1,45 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import { closeBoard } from '../board/route';
+import { closeHealth } from '../healthRoute';
+
+/** Work items page open state. The URL is ?view=github or ?view=linear; Settings opens over it like it does over health. */
+type WorkItemsId = 'github' | 'linear';
+const url = (id: string) => `?view=${id}`;
+const read = (prev: string | null): string | null => {
+  const view = new URLSearchParams(location.search).get('view');
+  return view === 'github' || view === 'linear' ? view : view === 'settings' ? prev : null;
+};
+let open = read(null);
+const subs = new Set<() => void>();
+const set = (next: string | null) => { open = next; subs.forEach((f) => f()); };
+
+if (typeof window !== 'undefined') window.addEventListener('popstate', () => set(read(open)));
+
+export function openWorkItems(id: WorkItemsId) {
+  closeBoard();
+  closeHealth();
+  if (location.search !== url(id)) history.pushState(null, '', url(id));
+  set(id);
+}
+
+/** Called by app navigation. The caller owns the URL. */
+export function closeWorkItems() {
+  if (open) set(null);
+}
+
+/** After the app writes a settings-only URL change, put ?view back while the page is open. */
+export function keepWorkItemsUrl() {
+  if (open && location.search !== url(open)) history.replaceState(null, '', url(open));
+}
+
+const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+export function useWorkItemsRoute(): string | null {
+  return useSyncExternalStore(subscribe, () => open);
+}
+
+/** For App: keeps ?view in the URL after the app's first URL sync on load. */
+export function useWorkItemsPage(): string | null {
+  const r = useWorkItemsRoute();
+  useEffect(() => { if (open) history.replaceState(null, '', url(open)); }, []);
+  return r;
+}
