@@ -45,7 +45,7 @@ type Lane = { branch: Branch; indent: number };
 function Section({ title, lanes, now, start, carl, onOpen }: { title: string; lanes: Lane[]; now: number; start: number; carl: Carl; onOpen: (id: string) => void }) {
   if (!lanes.length) return null;
   return <section className="mt-4 first:mt-1">
-    <h3 className="px-3 pb-1 text-[13px] font-medium text-text-2">{title}{start > 0 && <span className="text-text-3"> {lanes.length}</span>}</h3>
+    <h3 className="px-3 pb-1 text-[length:var(--fs-row-title)] font-medium text-text">{title}{start > 0 && <span className="text-text-3"> {lanes.length}</span>}</h3>
     <ul>{lanes.map((l, i) => <Row key={l.branch.id} b={l.branch} now={now} indent={l.indent} index={start + i} carl={carl} onOpen={onOpen} />)}</ul>
   </section>;
 }

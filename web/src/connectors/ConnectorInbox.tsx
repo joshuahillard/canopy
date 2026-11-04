@@ -60,7 +60,7 @@ export function ConnectorInbox({ items: all, now }: { items: InboxItem[]; now: n
   const items = withRepo.filter((i) => (!gh || !repo || i.repo === repo) && (!q || `${i.title} ${i.detail}`.toLowerCase().includes(q)));
   if (!all.length) return null;
   return <section aria-label="Linear and GitHub" className="mb-2">
-    <h3 className="px-3 pb-1 pt-2 text-[length:var(--fs-meta)] text-text-2">Linear and GitHub</h3>
+    <h3 className="px-3 pb-1 pt-2 text-[length:var(--fs-meta)] text-text">Linear and GitHub</h3>
     <div className="flex gap-1 px-2 pb-1">
       <input type="search" aria-label="Search inbox" placeholder="Search" value={text} onChange={(e) => setText(e.target.value)} className="h-7 min-w-0 flex-1 rounded-[var(--radius-s)] border border-border bg-transparent px-2 text-[length:var(--fs-meta)] text-text" />
       {gh && <select aria-label="Repository" value={repo} onChange={(e) => setRepo(e.target.value)} className="h-7 min-w-0 max-w-[45%] rounded-[var(--radius-s)] border border-border bg-transparent px-1 text-[length:var(--fs-meta)] text-text">
