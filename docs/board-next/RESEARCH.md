@@ -33,7 +33,7 @@ Links: https://atlassian.design/components/pragmatic-drag-and-drop , https://git
 
 Runner-up: @dnd-kit/core with @dnd-kit/sortable (https://dndkit.com) if we want the library to own keyboard drag too.
 
-No dashboarding library replaces the board itself. The board's real problems were in the sync logic (see LOGIC.md) and in control styling, and no library fixes either.
+No dashboarding library replaces the board itself. The board's real problems were in the sync logic (fixed in server/autoBoards.mjs and Board.tsx on this branch) and in control styling, and no library fixes either.
 
 ## What would change in web/src/board
 
