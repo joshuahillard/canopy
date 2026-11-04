@@ -18,6 +18,8 @@ import { DataSection } from './settings/Data';
 import { WorkItemsPage } from './connectors/WorkItems';
 import { HealthPage } from './setup/Setup';
 import { NotifySettings } from './qol/NotifySettings';
+import { ThemeSection } from './themes/ThemeSection';
+import { applyCustomTheme, clearCustomTheme } from './themes/applyTheme';
 
 export type TextSize = 'small' | 'default' | 'large';
 /** 'system' follows prefers-color-scheme. index.html reads the same key before first paint and sets html[data-theme]. */
@@ -116,6 +118,7 @@ export function resolveTheme(theme: Theme | undefined): 'light' | 'dark' {
 
 export function applyAppearance(s: AppSettings): void {
   const root = document.documentElement;
+  clearCustomTheme(root);
   root.style.zoom = String(SCALE[s.textSize]);
   // One listener while the theme is 'system'; replaced on every apply so it always carries the latest settings.
   if (systemThemeListener) { lightMedia?.removeEventListener('change', systemThemeListener); systemThemeListener = null; }
@@ -140,6 +143,7 @@ export function applyAppearance(s: AppSettings): void {
   root.style.setProperty('--cg-strength', String((100 - solid) / 100));
   root.classList.toggle('cg-solid', solid === 100);
   root.classList.toggle('nk-title-1', s.titleLines === 1);
+  applyCustomTheme(theme);
 }
 
 type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data' | 'github' | 'health';
@@ -177,6 +181,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
       <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
       <Row label="Follow workers" hint="While workers run, the agent tree takes the screen and the chat shrinks to a narrow column. It goes back 5 seconds after they finish."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
       <Row label="Composer duck" hint="A duck in the project's color swims, waddles and flies along the top of the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
+      <ThemeSection />
       <Row label="Chat tile titles"><Segmented label="Chat tile titles" value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
       <Hint>Changes apply right away.</Hint>
     </>
