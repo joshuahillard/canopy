@@ -277,7 +277,6 @@ function ProblemItem({ p, onChanged }: { p: HealthProblem; onChanged: () => void
         <span className="mt-1 block text-[13px] text-text-2">Impact: {p.impact}</span>
         <span className="mt-1 block text-[13px]">Fix: {p.fix.text}</span>
         {p.fix.command && <code className="mt-1 block select-all overflow-x-auto rounded-[var(--radius-s)] px-2 py-1 text-[12px]" style={{ background: 'var(--hover, rgba(127,127,127,.12))' }}>{p.fix.command}</code>}
-        {p.fix.settings && <span className="mt-1 block text-[13px] text-text-2">Settings section: {p.fix.settings}</span>}
         {err && <span role="alert" className="mt-1 block text-[13px] text-stale">{err}</span>}
       </span>
       <span className="flex flex-col items-end gap-2">

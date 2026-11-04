@@ -101,3 +101,8 @@ test("unknown data skips its checks", () => {
   const f = healthy(); f.connectors = null; f.engines.local = null;
   assert.deepEqual(ids(f), []);
 });
+
+test("a sign-in state the CLI cannot report is not a problem", () => {
+  const { problems } = findProblems({ ...healthy(), connectors: [{ id: "grok", name: "Grok", status: { installed: true, signedIn: false, detail: "Sign-in state unknown" } }] }, NOW);
+  assert.equal(problems.length, 0);
+});

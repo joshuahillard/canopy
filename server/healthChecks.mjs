@@ -94,7 +94,7 @@ export function findProblems(facts, now = Date.now()) {
     const s = c.status ?? {};
     const agent = !!AGENTS[c.id];
     const missing = !s.installed && !agent;
-    check(`connector:${c.id}`, `${c.name} connected`, (s.error || missing || (s.installed && !s.signedIn)) && {
+    check(`connector:${c.id}`, `${c.name} connected`, (s.error || missing || (s.installed && !s.signedIn && !/unknown/i.test(s.detail ?? ""))) && {
       severity: agent && !s.signedIn ? "high" : "medium",
       title: missing ? `${c.name} is not installed` : s.error ? `${c.name} sign-in failed` : `${c.name} is not signed in`,
       where: `${agent ? "Agent account" : "Connector"}: ${c.name}`,
