@@ -10,6 +10,7 @@ import { BrandLogo, logoFor, type LogoKind } from './logos';
 import { sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
 import { stopSession } from './api';
+import { sessionTitle } from './sessions';
 import { markdownToPlainText } from './markdown';
 import { activityLabel, cleanType, clampWords, countTokens, currentStep, failed, lastActivity, liveEvents, plainText, shortAge, tokensLabel, type LiveEvent } from './canopy/live';
 
@@ -107,6 +108,16 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
   </div>;
 }
 
+/** Placeholder steps carry no information; the node leaves the line out. */
+const GENERIC_STEPS = new Set(['Working on the request', 'Ready for the next step', 'Finished', 'No recent update']);
+const EDGE_FADE = '24px';
+type Cut = { l: boolean; r: boolean; t: boolean; b: boolean };
+const fadeGradient = (dir: string, start: boolean, end: boolean) => `linear-gradient(${dir}, ${start ? 'transparent' : 'black'} 0, black ${start ? EDGE_FADE : '0px'}, black calc(100% - ${end ? EDGE_FADE : '0px'}), ${end ? 'transparent' : 'black'} 100%)`;
+function fadeStyle(cut: Cut) {
+  const layers = [(cut.l || cut.r) && fadeGradient('to right', cut.l, cut.r), (cut.t || cut.b) && fadeGradient('to bottom', cut.t, cut.b)].filter(Boolean).join(', ');
+  return { maskImage: layers, WebkitMaskImage: layers, maskComposite: 'intersect', WebkitMaskComposite: 'source-in' } as const;
+}
+
 const statusOf = (worker: Worker, now: number): BranchStatus =>
   isDone(worker) ? ('agent_type' in worker && failed(worker) ? 'failed' : 'done') : activityLabel(worker, now).quiet ? 'quiet' : worker.status === 'waiting' ? 'waiting' : 'running';
 
@@ -116,29 +127,34 @@ function WorkerNode({ node, index, sessionKey, highlighted, now, liveId, onSelec
   const done = isDone(worker);
   const isMain = !('agent_type' in worker);
   const status = statusOf(worker, now);
-  const stepText = done ? `${status === 'failed' ? 'Failed after' : 'Done in'} ${elapsed(worker, now)}` : currentStep(worker);
+  const rawStep = done ? '' : currentStep(worker);
+  const stepText = GENERIC_STEPS.has(rawStep) ? '' : rawStep;
   const step = clampWords(stepText, stepBudget(node.w));
+  const title = isMain ? sessionTitle(worker as Session) : '';
+  const label = isMain ? (title && title !== 'New session' ? title : 'Main session') : name;
   const type = isMain ? (worker as Session).host : cleanType((worker as Exclude<Worker, Session>).agent_type);
   const reason = 'reason' in worker ? worker.reason || worker.prompt?.match(/^Reason:\s*(.+)/m)?.[1] : worker.ask;
   const tokens = countTokens(worker);
-  const meta = [plainText(model.label), elapsed(worker, now), tokens > 0 ? tokensLabel(tokens) : null].filter(Boolean).join(' · ');
+  const modelKnown = !!worker.model || model.label !== 'Model unknown' && model.label !== 'Starting' && !!model.title;
+  const meta = [modelKnown ? plainText(model.label) : null, sessionDuration(worker, now) >= 1000 ? elapsed(worker, now) : null, tokens > 0 ? tokensLabel(tokens) : null].filter(Boolean).join(' · ');
   const actions: NodeAction[] = [
     { id: 'chat', label: 'Open chat', run: () => { window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: { key: sessionKey } })); } },
     ...(isMain ? [] : [{ id: 'steps', label: 'Show steps', run: () => { window.dispatchEvent(new CustomEvent('canopy:show-agent', { detail: { agentId: node.id, sessionKey } })); } }]),
     ...(isMain && liveId ? [{ id: 'stop', label: 'Stop', confirm: 'Stop this chat? The session ends now.', run: () => stopSession(liveId) }] : []),
   ];
   return <div className="group relative h-full w-full">
-    <span aria-hidden="true" className="absolute left-3 top-[20px] h-0 w-0" style={done ? { opacity: 0.6 } : undefined}><VineLeaf index={index} running={status === 'running'} failed={status === 'failed'} /></span>
     <button type="button" onClick={onSelect}
       className={`block h-full w-full min-w-0 overflow-hidden rounded-[6px] py-2 pl-7 pr-8 [@media(pointer:coarse)]:pr-14 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${highlighted ? 'bg-hover' : ''}`}
       title={reason ? `Reason: ${plainText(reason)}` : undefined}
-      aria-label={`${plainText(name)}, ${type}, ${model.label}, ${stepText}, ${WORD[status]}`}>
-      <span className="flex items-baseline gap-2">
-        <span className={`min-w-0 flex-1 truncate text-[length:var(--fs-title)] font-medium leading-5 ${done ? 'text-text-2' : 'text-text'}`} title={plainText(name)}>{clampWords(plainText(name), Math.floor((node.w - 110) / 7.2))}</span>
-        <span className="shrink-0 text-[length:var(--fs-body)]" style={{ color: COLOR[status] }}>{WORD[status]}</span>
+      aria-label={[plainText(label), type, meta, stepText, WORD[status]].filter(Boolean).join(', ')}>
+      <span className="relative flex items-center gap-2">
+        {/* The leaf sits on the name line; the button centers its content, so a fixed top would drift. */}
+        <span aria-hidden="true" className="absolute -left-4 top-1/2 h-0 w-0" style={done ? { opacity: 0.6 } : undefined}><VineLeaf index={index} running={status === 'running'} failed={status === 'failed'} /></span>
+        <span className={`min-w-0 truncate text-[length:var(--fs-title)] font-medium leading-5 ${done ? 'text-text-2' : 'text-text'}`} title={plainText(label)}>{clampWords(plainText(label), Math.floor((node.w - 150) / 7.2))}</span>
+        <span className="flex shrink-0 items-center gap-1 text-[length:var(--fs-body)]" style={{ color: COLOR[status] }}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: COLOR[status] }} />{WORD[status]}</span>
       </span>
-      <span className={`block truncate text-[length:var(--fs-body)] leading-[18px] ${done ? 'text-text-3' : 'text-text'}`} title={stepText}>{step}</span>
-      <span className="block truncate text-[length:var(--fs-meta)] leading-[18px] text-text-3" title={model.title}>{meta}</span>
+      {step && <span className="block truncate text-[length:var(--fs-body)] leading-[18px] text-text" title={stepText}>{step}</span>}
+      {meta && <span className="block truncate text-[length:var(--fs-meta)] leading-[18px] text-text-3" title={model.title}>{meta}</span>}
     </button>
     <NodeActions name={plainText(name)} actions={actions} />
   </div>;
@@ -281,6 +297,19 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
   const drag = useRef<{ sx: number; sy: number; x0: number; y0: number; active: boolean } | null>(null);
   const [resume, setResume] = useState(0);
   const [grabbing, setGrabbing] = useState(false);
+  const [cut, setCut] = useState<Cut>({ l: false, r: false, t: false, b: false });
+  useEffect(() => {
+    if (!landscape) return;
+    const update = () => {
+      const { view: v, layout: l } = latest.current;
+      const s = cs.get();
+      const next = { l: cx.get() < -1, r: cx.get() + l.bounds.width * s > v.w + 1, t: cy.get() < -1, b: cy.get() + l.bounds.height * s > v.h + 1 };
+      setCut(prev => (prev.l === next.l && prev.r === next.r && prev.t === next.t && prev.b === next.b ? prev : next));
+    };
+    update();
+    const stops = [cx, cy, cs].map(m => m.on('change', update));
+    return () => stops.forEach(stop => stop());
+  }, [landscape, cx, cy, cs, scale, boundsW, boundsH, width, viewH]);
   const working = landscape ? layout.nodes.filter(n => { const st = statusOf(n.worker, now); return st === 'running' || st === 'waiting'; }).map(n => n.id) : [];
   const workingKey = working.join('\n');
   const layoutKey = `${scale.toFixed(3)}|${boundsW}|${boundsH}|${layout.nodes.length}|${fits}`;
@@ -393,7 +422,7 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
   }, []);
   const workerById = new Map(layout.nodes.map(n => [n.id, n.worker]));
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
-    <div ref={viewport} className={`min-h-0 min-w-0 flex-1 ${landscape ? 'relative overflow-hidden' : 'overflow-x-hidden overflow-y-auto'}`} style={{ overflowAnchor: 'none', cursor: landscape && !fits ? (grabbing ? 'grabbing' : 'grab') : undefined }} aria-label="Canopy worker tree"
+    <div ref={viewport} className={`min-h-0 min-w-0 flex-1 ${landscape ? 'relative overflow-hidden' : 'overflow-x-hidden overflow-y-auto'}`} style={{ overflowAnchor: 'none', cursor: landscape && !fits ? (grabbing ? 'grabbing' : 'grab') : undefined, ...(landscape && !fits && (cut.l || cut.r || cut.t || cut.b) ? fadeStyle(cut) : {}) }} aria-label="Canopy worker tree"
       {...(landscape ? { 'data-follow-viewport': '', 'data-fits': String(fits), onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerCancel: endDrag } : {})}>
       {width !== null && <Stage landscape={landscape} camera={{ cx, cy, cs }} reduced={reduced} offset={offset} offsetX={offsetX} scale={scale} boundsW={boundsW} boundsH={boundsH}>
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" width={boundsW} height={boundsH}>

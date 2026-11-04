@@ -168,7 +168,9 @@ for (const [w, h] of SIZES) {
       const before = await transformOf(page);
       const box = await viewport(page).boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.wheel(0, -300);
+      // Scroll toward the side with room: at the top edge an upward wheel cannot move the camera.
+      const atTop = Number(before.slice(7, -1).split(",")[5]) >= 0;
+      await page.mouse.wheel(0, atTop ? 300 : -300);
       await page.waitForTimeout(300);
       const after = await transformOf(page);
       expect(after, 'wheel changes the camera').not.toBe(before);
@@ -194,3 +196,4 @@ test('SMALL refits when the window grows', async ({ page }) => {
   await expect(viewport(page)).toHaveAttribute('data-fits', 'true');
   await expectFilled(page);
 });
+
