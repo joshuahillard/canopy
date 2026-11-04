@@ -42,6 +42,10 @@ export interface CardProps {
   onSelectToggle: () => void;
 }
 
+/** Chips shown before the rest collapse into +n. */
+const FIELD_CAP = 3;
+const CHIP_CAP = 3;
+
 const dueText = (date: string, s: DueState) => (s === 'today' ? 'Today' : s === 'overdue' ? `Overdue · ${date}` : date);
 
 export const modelLabel = (id: string | null | undefined) => (id ? modelInfo(id)?.label ?? id.replace(/\[.*\]$/, '') : null);
@@ -126,6 +130,24 @@ export function Card(p: CardProps) {
   const sizeBadge = show('size') && f.size != null ? <span className="bd-size" title={`Size ${f.size}`}>{f.size}</span> : null;
   const blockedMark = show('blocked') && f.blocked ? <span className="bd-blocked" title={f.reason ? `Blocked: ${f.reason}` : 'Blocked'} role="img" aria-label="Blocked"><Ban size={12} aria-hidden /></span> : null;
 
+  const linkChips = [
+    ...links.chats.map((c, i) => <ChatChip key={`c${c.key}`} showTitle={!!title || i > 0} sessionKey={c.key} label={c.label} state={state} onOpen={() => p.onOpenChat(c.key)} />),
+    ...links.agents.map((a, i) => <AgentChip key={`a${a.key}/${a.agentId}`} showTitle={!!title || links.chats.length > 0 || i > 0} sessionKey={a.key} agentId={a.agentId} label={a.label} state={state} onOpen={() => openAgent(a.key, a.agentId)} />),
+    ...links.notes.map((n, i) => {
+      const href = obsidianUrl(vault, n.target);
+      const text = !title && !links.chats.length && !links.agents.length && i === 0 ? 'Open in Obsidian' : n.label;
+      return href
+        ? <a key={`n${n.target}`} className="bd-chip" href={href} title={`Open ${n.target} in Obsidian`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} draggable={false}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></a>
+        : <span key={`n${n.target}`} className="bd-chip" title={n.target}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></span>;
+    }),
+    ...meta.tags.map((t) => (
+      <button key={`t${t}`} type="button" className="bd-chip bd-tag" style={{ '--tag-h': tagHue(t) } as React.CSSProperties} title={`#${t}`} aria-label={`Tag ${t}, filter by tag`}
+        onClick={(e) => { e.stopPropagation(); p.onTagClick?.(t); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
+        <span className="bd-chip-title">{t}</span>
+      </button>
+    )),
+  ];
+
   if (editing) {
     const finish = (save: boolean) => {
       if (ended.current) return;
@@ -172,42 +194,26 @@ export function Card(p: CardProps) {
         </button>
         <div className="min-w-0 flex-1">
           <div className="bd-card-title" title={label}><span className="bd-card-gap" aria-hidden />{label}</div>
-          {fieldChips.length > 0 && <div className="bd-fields">{fieldChips}</div>}
-          {(links.chats.length + links.agents.length + links.notes.length + meta.tags.length) > 0 ? (
-            <div className="bd-chips">
-              {links.chats.map((c, i) => <ChatChip key={`c${c.key}`} showTitle={!!title || i > 0} sessionKey={c.key} label={c.label} state={state} onOpen={() => p.onOpenChat(c.key)} />)}
-              {links.agents.map((a, i) => <AgentChip key={`a${a.key}/${a.agentId}`} showTitle={!!title || links.chats.length > 0 || i > 0} sessionKey={a.key} agentId={a.agentId} label={a.label} state={state} onOpen={() => openAgent(a.key, a.agentId)} />)}
-              {links.notes.map((n, i) => {
-                const href = obsidianUrl(vault, n.target);
-                const text = !title && !links.chats.length && !links.agents.length && i === 0 ? 'Open in Obsidian' : n.label;
-                return href
-                  ? <a key={`n${n.target}`} className="bd-chip" href={href} title={`Open ${n.target} in Obsidian`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} draggable={false}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></a>
-                  : <span key={`n${n.target}`} className="bd-chip" title={n.target}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></span>;
-              })}
-              {meta.tags.map((t) => (
-                <button key={`t${t}`} type="button" className="bd-chip bd-tag" style={{ '--tag-h': tagHue(t) } as React.CSSProperties} title={`#${t}`} aria-label={`Tag ${t}, filter by tag`}
-                  onClick={(e) => { e.stopPropagation(); p.onTagClick?.(t); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
-                  <span className="bd-chip-title">{t}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {(showDue && ((meta.due && dueState) || badDue)) || sizeBadge || blockedMark || owners.length > 0 ? (
+          {fieldChips.length > 0 || (showDue && ((meta.due && dueState) || badDue)) || sizeBadge || blockedMark || owners.length > 0 ? (
             <div className="bd-foot">
+              <div className="bd-fields">{fieldChips.slice(0, FIELD_CAP)}{fieldChips.length > FIELD_CAP && <span className="bd-more" title={fieldChips.slice(FIELD_CAP).map((c) => c.props.title).join(', ')}>+{fieldChips.length - FIELD_CAP}</span>}</div>
               {showDue && meta.due && dueState && (
-              <span className={`bd-due is-${dueState}`} aria-label={dueName} title={`Due ${meta.due}`}>
-              <CalendarDays size={11} aria-hidden /><span className="bd-due-t">{dueText(dueDateLabel(meta.due, today), dueState)}</span>
-              </span>
+                <span className={`bd-due is-${dueState}`} aria-label={dueName} title={`Due ${meta.due}`}>
+                  <CalendarDays size={11} aria-hidden /><span className="bd-due-t">{dueText(dueDateLabel(meta.due, today), dueState)}</span>
+                </span>
               )}
-            {showDue && badDue && (
-              <span className="bd-due is-invalid" aria-label={badName} title={`@{${badDue}} is not a real day. Open the card to ${meta.due ? 'remove it' : 'pick a date'}.`}>
-              <CalendarX2 size={11} aria-hidden /><span className="bd-due-t">Not a date</span>
-              </span>
+              {showDue && badDue && (
+                <span className="bd-due is-invalid" aria-label={badName} title={`@{${badDue}} is not a real day. Open the card to ${meta.due ? 'remove it' : 'pick a date'}.`}>
+                  <CalendarX2 size={11} aria-hidden /><span className="bd-due-t">Not a date</span>
+                </span>
               )}
               {sizeBadge}
               {blockedMark}
               {owners.length > 0 && <span className="bd-avatars">{owners}</span>}
             </div>
+          ) : null}
+          {linkChips.length > 0 ? (
+            <div className="bd-chips">{linkChips.slice(0, CHIP_CAP)}{linkChips.length > CHIP_CAP && <span className="bd-more" title={`${linkChips.length - CHIP_CAP} more links and tags`}>+{linkChips.length - CHIP_CAP}</span>}</div>
           ) : null}
           {body && <div className="bd-card-body" title={body}>{body}</div>}
         </div>

@@ -14,7 +14,7 @@ import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId
 import { cardLabel, parseCardLinks, parseCardMeta, setCardDue } from './cardText';
 import { parseFields, setField, stampBoard, type FieldKey } from './fields';
 import { defaultView, isCollapsed, readCfg, setCollapsed, writeCfg, type BoardCfg, type View } from './boardCfg';
-import { applyView, dropPatch, type VCol, type VLane } from './view';
+import { applyView, colKey, dropPatch, type VCol, type VLane } from './view';
 import { checkBoard } from './health';
 import { AttentionPanel, HealthBar } from './AttentionPanel';
 import { FieldSettings } from './FieldSettings';
@@ -342,7 +342,15 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     return out;
   }, [board, cardLinks, filter, state]);
 
-  const lanes = useMemo<VLane[]>(() => (board ? applyView(board, cfg, view, today, (c) => searchOk.has(c.id)) : []), [board, cfg, view, today, searchOk]);
+  const lanes = useMemo<VLane[]>(() => {
+    if (!board) return [];
+    const all = applyView(board, cfg, view, today, (c) => searchOk.has(c.id));
+    if (view.groupBy === 'status') return all;
+    // A field group has an unset column; it only shows when some card has no value.
+    const none = colKey(view.groupBy, '');
+    const used = all.some((l) => l.cols.some((c) => c.key === none && c.cards.length));
+    return used ? all : all.map((l) => ({ ...l, cols: l.cols.filter((c) => c.key !== none) }));
+  }, [board, cfg, view, today, searchOk]);
   const visible = useMemo(() => new Set(lanes.flatMap((l) => l.cols.flatMap((c) => c.cards.map((x) => x.id)))), [lanes]);
   const manual = view.groupBy === 'status' && !view.swimlane && view.sort === 'manual';
   const plain = view.groupBy === 'status' && !view.swimlane;
@@ -610,8 +618,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       if (e.key !== 'Escape' || document.querySelector('[role="menu"],[role="listbox"],[role="dialog"]')) return;
       setSelected(new Set());
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [selected.size]);
   const drop = (e: DragEvent) => {
     e.preventDefault();
@@ -727,19 +735,20 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         onView={(patch) => setWork({ ...view, ...patch })}
         onSwitch={(name) => { setWork(null); if (name !== cfg.view) commitCfg({ ...cfg, view: name }); }}
         onSave={(name) => { const v = { ...view, name }; commitCfg({ ...cfg, views: cfg.views.some((x) => x.name === name) ? cfg.views.map((x) => (x.name === name ? v : x)) : [...cfg.views, v], view: name }); setWork(null); setAnnounce(`Saved view ${name}.`); }}
-        onAttention={() => setAttention((a) => !a)} onFields={() => setFieldsOpen(true)} />
-      <div className="bd-filters" role="search">
+        onAttention={() => setAttention((a) => !a)} onFields={() => setFieldsOpen(true)}
+        search={
         <label className="bd-search">
           <Search size={13} aria-hidden />
           <input value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} placeholder="Search cards" aria-label="Search cards" />
           {filter.q && <button type="button" className="nk-icon-btn" aria-label="Clear search" onClick={() => setFilter({ ...filter, q: '' })}><X size={13} aria-hidden /></button>}
         </label>
+        }>
         {(options.machines.length > 0 || filter.machine) && <FilterMenu label="Machine" value={filter.machine} options={options.machines} onChange={(v) => setFilter({ ...filter, machine: v })} />}
         {(options.models.length > 0 || filter.model) && <FilterMenu label="Model" value={filter.model} options={options.models} onChange={(v) => setFilter({ ...filter, model: v })} />}
         {(options.folders.length > 0 || filter.folder) && <FilterMenu label="Folder" value={filter.folder} options={options.folders} onChange={(v) => setFilter({ ...filter, folder: v })} />}
         {options.tags.length > 0 && <FilterMenu label="Tag" value={filter.tag} options={options.tags} none="No tag" show={(t) => `#${t}`} onChange={(v) => setFilter({ ...filter, tag: v })} />}
         {(filter.machine || filter.model || filter.folder || filter.tag || filter.q) && <Button variant="ghost" onClick={() => setFilter({ machine: '', model: '', folder: '', tag: '', q: '' })}>Clear</Button>}
-      </div>
+      </Toolbar>
       <div className="bd-body">
         <div className="bd-body-main">
           {view.swimlane ? (
@@ -778,7 +787,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   }
 
   return (
-    <div className="bd-page" data-now={now}>
+    <div className={`bd-page ${selected.size ? 'has-bulk' : ''}`} data-now={now}>
       <PageHeader title={title} subtitle={subtitle} actions={actions || undefined} />
       {creating && (
         <form className="bd-newboard" onSubmit={(e) => { e.preventDefault(); void submitNew(); }}>
