@@ -222,3 +222,15 @@ for (const win of [false, true]) {
     expect(inView).toBe(true);
   });
 }
+
+test('opening a chat twice, by the list and by its link, leaves one tab', async ({ page }) => {
+  await page.setViewportSize({ width: 1712, height: 1000 });
+  await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:tab-b`)}`);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const before = await page.getByRole('tab').count();
+  await page.locator(`[data-chat="${HOST}:tab-b"]`).click();
+  await page.evaluate((k) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: k })), `${HOST}:tab-b`);
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('tab')).toHaveCount(before);
+  await expect(page.locator('.aw-tab.is-active')).toHaveCount(1);
+});

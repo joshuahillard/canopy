@@ -36,7 +36,7 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
       const saved = localStorage.getItem(KEY);
       const parsed = JSON.parse(saved ?? localStorage.getItem(OLD_KEY) ?? '{}') as Partial<Layout>;
       if (saved === null && parsed.panel !== undefined) parsed.panel = Math.min(parsed.panel, DEFAULT.panel);
-      const merged = { ...DEFAULT, ...parsed, navPinned: !!parsed.navPinned, navCollapsed: !!parsed.navCollapsed };
+      const merged = { ...DEFAULT, ...parsed, listOpen: true, navPinned: !!parsed.navPinned, navCollapsed: !!parsed.navCollapsed };
       return { ...merged, list: clamp('list', merged.list) };
     } catch { return DEFAULT; }
   });
@@ -188,17 +188,13 @@ export function ReopenRail({ layout, onChange, geom, onOpenListDrawer }: {
   onOpenListDrawer?: () => void;
 }) {
   const showNav = !layout.navOpen;
-  const showList = !geom.listDrawer && !layout.listOpen;
   const showListDrawer = geom.listDrawer && !!onOpenListDrawer;
-  if (!showNav && !showList && !showListDrawer) return null;
+  if (!showNav && !showListDrawer) return null;
   return (
     <div className="aw-reopen-rail">
       {showNav && <IconButton className="aw-reopen-btn" icon={PanelLeftOpen} label="Show sidebar" onClick={() => onChange({ navOpen: true })} />}
       {showListDrawer && (
         <IconButton className="aw-reopen-btn" icon={MessagesSquare} label="Open chat list" onClick={onOpenListDrawer} />
-      )}
-      {showList && (
-        <IconButton className="aw-reopen-btn" icon={MessagesSquare} label="Show chat list" onClick={() => onChange({ listOpen: true })} />
       )}
     </div>
   );
