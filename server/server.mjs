@@ -609,7 +609,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
     if (pathname.startsWith("/api/automation")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res) })) return;
+      if (automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res), local: isLocal(req.socket.remoteAddress ?? "") && !proxied(req) })) return;
     }
 
     // Canopy's own config; /api/config/ belongs to the Claude config routes
