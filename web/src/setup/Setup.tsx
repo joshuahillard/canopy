@@ -1,15 +1,12 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Plus, RefreshCw, X } from 'lucide-react';
 import { Button, IconButton, PageHeader, Panel } from '../ui';
-import { CanopyMark } from '../CanopyMark';
 import { setMachines } from '../machines';
-import { loadVault, saveVault } from '../vault/store.ts';
 import { useConnectors, signInConnector, statusText } from '../connectors/api';
 import { INSTALL_URL } from '../connectors/ConnectorIcon';
-import { getDetect, getHealth, getSetup, putSetup, type Detect, type EngineId, type Health, type Machine, type SetupConfig } from './api';
+import { getDetect, getHealth, getSetup, putSetup, type Detect, type EngineId, type Health, type HealthProblem, type Machine, type SetupConfig } from './api';
 
 const ENGINE_LABEL: Record<EngineId, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', grok: 'Grok' };
-const samePath = (a: string | null | undefined, b: string) => (a ?? '').replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase();
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not reach the Canopy server.');
 
 function rel(iso: string | null, now: number): string {
@@ -79,41 +76,26 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-const loadSetup = (signal: AbortSignal) => Promise.all([getSetup(signal), getDetect(signal), loadVault()]);
+const loadSetup = (signal: AbortSignal) => Promise.all([getSetup(signal), getDetect(signal)]);
 
-/** First run: name and machine, what Canopy found, vault and other machines. Finish or Skip both mark setup done. */
-export function SetupScreen({ onDone }: { onDone: () => void }) {
+/** Onboarding step: name, this machine, what Canopy found and other machines. Next saves; Skip saves nothing. */
+export function MachineStep({ onNext, onSkip }: { onNext: () => void; onSkip: () => void }) {
   const { data, error, retry } = useLoad(loadSetup);
-  return (
-    <main id="main" tabIndex={-1} className="su-page outline-none">
-      <div className="su-card">
-        <header className="su-head">
-          <CanopyMark size={28} sprout />
-          <h1>Welcome to Canopy</h1>
-          <p className="text-[14px] text-text-2">Three short steps. Everything here can be changed later in Settings.</p>
-        </header>
-        {error ? <Failed error={error} onRetry={retry} />
-          : data ? <SetupForm cfg={data[0]} firstDetect={data[1]} linked={data[2].path ? { name: data[2].name ?? data[2].path, path: data[2].path } : null} onDone={onDone} />
-          : <Skeleton rows={6} label="Looking at this machine" />}
-      </div>
-    </main>
-  );
+  return error ? <Failed error={error} onRetry={retry} />
+    : data ? <SetupForm cfg={data[0]} firstDetect={data[1]} onNext={onNext} onSkip={onSkip} />
+    : <Skeleton rows={6} label="Looking at this machine" />;
 }
 
-type Vault = { name: string; path: string };
-
-function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; firstDetect: Detect; linked: Vault | null; onDone: () => void }) {
+function SetupForm({ cfg, firstDetect, onNext, onSkip }: { cfg: SetupConfig; firstDetect: Detect; onNext: () => void; onSkip: () => void }) {
   const [det, setDet] = useState(firstDetect);
   const local = cfg.machines.find((m) => m.local) ?? { name: cfg.localMachine, label: det.hostname, local: true };
   const [user, setUser] = useState(cfg.user || det.user);
   const [label, setLabel] = useState(local.label || det.hostname);
   const [others, setOthers] = useState<Machine[]>(cfg.machines.filter((m) => !m.local));
-  const [vaultPath, setVaultPath] = useState(linked?.path ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const { list: connectors, reload: reloadConnectors } = useConnectors();
   const models = connectors?.filter((c) => c.group === 'Models');
-  const vaults = linked && !det.vaults.some((v) => samePath(v.path, linked.path)) ? [linked, ...det.vaults] : det.vaults;
 
   // On a fresh install the engine probe may still be running; poll until it reports.
   useEffect(() => {
@@ -129,7 +111,7 @@ function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; fir
 
   const save = async (patch: Parameters<typeof putSetup>[0]) => {
     setBusy(true); setErr('');
-    try { setMachines(await putSetup(patch)); onDone(); }
+    try { setMachines(await putSetup(patch)); onNext(); }
     catch (e) { setErr(message(e)); setBusy(false); }
   };
 
@@ -141,11 +123,7 @@ function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; fir
     const names = machines.map((m) => m.name);
     if (names.some((n) => !n)) { setErr('Every machine needs a computer name.'); return; }
     if (new Set(names).size !== names.length) { setErr('Two machines have the same computer name.'); return; }
-    if (!samePath(linked?.path, vaultPath)) {
-      setBusy(true); setErr('');
-      try { await saveVault({ path: vaultPath || null }); } catch (e) { setErr(message(e)); setBusy(false); return; }
-    }
-    await save({ user: user.trim() || det.user, setupDone: true, machines });
+    await save({ user: user.trim() || det.user, machines });
   };
 
   return (
@@ -194,27 +172,8 @@ function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; fir
 
         <li className="su-step">
           <span className="su-num" aria-hidden="true">3</span>
-          <h2>Vault and other machines</h2>
+          <h2>Other machines</h2>
           <div className="su-body">
-            <fieldset className="su-field">
-              <legend className="su-label">Obsidian vault (optional)</legend>
-              {vaults.length === 0
-                ? <p className="text-[13px] text-text-2">No Obsidian vaults found on this PC. Link one later from Settings.</p>
-                : (
-                  <div className="vt-list">
-                    {[...vaults, { name: linked ? 'No vault (unlinks the current one)' : 'No vault for now', path: '' }].map((v) => (
-                      <label key={v.path} className="vt-pick">
-                        <input type="radio" name="vault" value={v.path} checked={samePath(vaultPath, v.path)} onChange={() => setVaultPath(v.path)} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] text-text">{v.name}</span>
-                          {v.path && <span className="block text-[12px] text-text-2" style={{ overflowWrap: 'anywhere' }}>{v.path}</span>}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                )}
-            </fieldset>
-
             <fieldset className="su-field">
               <legend className="su-label">Other machines (optional)</legend>
               {others.length === 0 && <p className="text-[13px] text-text-2">Only this machine for now. Add another PC if it also runs agents.</p>}
@@ -234,8 +193,8 @@ function SetupForm({ cfg, firstDetect, linked, onDone }: { cfg: SetupConfig; fir
 
       {err && <p role="alert" className="text-[13px] text-stale">{err}</p>}
       <div className="su-actions">
-        <Button variant="ghost" disabled={busy} onClick={() => void save({ setupDone: true })}>Skip for now</Button>
-        <Button variant="primary" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Finish'}</Button>
+        <Button variant="ghost" disabled={busy} onClick={onSkip}>Skip for now</Button>
+        <Button variant="primary" type="submit" disabled={busy}>{busy ? 'Saving...' : 'Next'}</Button>
       </div>
     </form>
   );
@@ -274,7 +233,7 @@ export function HealthPage() {
         <PageHeader title="Health" subtitle={checked} actions={<Button icon={RefreshCw} onClick={retry}>Refresh</Button>} />
         {error && !data && <Failed error={error} onRetry={retry} />}
         {!error && !data && <Skeleton rows={5} label="Checking the server" />}
-        {data && <HealthBody h={data} now={now} stale={error} adding={adding} addErr={addErr} onAdd={addMachine} />}
+        {data && <HealthBody h={data} now={now} stale={error} adding={adding} addErr={addErr} onAdd={addMachine} onChanged={retry} />}
       </div>
     </div>
   );
@@ -287,10 +246,69 @@ function breakablePath(path: string): ReactNode {
   return parts.map((part, i) => <Fragment key={i}>{part}{i < parts.length - 1 && <wbr />}</Fragment>);
 }
 
-function HealthBody({ h, now, stale, adding, addErr, onAdd }: { h: Health; now: number; stale: string; adding: string | null; addErr: string; onAdd: (name: string) => void }) {
+const SEVERITY = { high: 'Needs work now', medium: 'Needs attention', low: 'Minor' } as const;
+const DOT = { high: 'var(--stale)', medium: 'var(--waiting)', low: 'var(--ended)' } as const;
+
+/** One problem: what is wrong, where, the evidence, the impact, and the fix with its one-click action when there is one. */
+function ProblemItem({ p, onChanged }: { p: HealthProblem; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const act = p.fix.action;
+  const run = async () => {
+    if (!act) return;
+    setBusy(true); setErr('');
+    try {
+      const r = await fetch(act.url, { method: act.method, headers: { 'content-type': 'application/json' }, body: act.body === undefined ? undefined : JSON.stringify(act.body) });
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `Request failed (${r.status})`);
+      onChanged();
+      setTimeout(onChanged, 3000);
+    } catch (e) { setErr(message(e)); }
+    setBusy(false);
+  };
+  return (
+    <li className="hl-row" style={{ alignItems: 'start' }}>
+      <span className="hl-dot" style={{ background: DOT[p.severity], marginTop: 5 }} aria-hidden="true" />
+      <span className="min-w-0">
+        <span className="hl-name">{p.title}</span>
+        <span className="block hl-meta"><span className="sr-only">{SEVERITY[p.severity]}. </span>{SEVERITY[p.severity]} · {p.where}</span>
+        {p.evidence.length > 0 && <ul className="m-0 mt-1 list-none p-0 hl-meta">{p.evidence.map((e, i) => <li key={i} className="hl-path" style={PATH_STYLE}>{e}</li>)}</ul>}
+        <span className="mt-1 block text-[13px] text-text-2">Impact: {p.impact}</span>
+        <span className="mt-1 block text-[13px]">Fix: {p.fix.text}</span>
+        {p.fix.command && <code className="mt-1 block select-all overflow-x-auto rounded-[var(--radius-s)] px-2 py-1 text-[12px]" style={{ background: 'var(--hover, rgba(127,127,127,.12))' }}>{p.fix.command}</code>}
+        {p.fix.settings && <span className="mt-1 block text-[13px] text-text-2">Settings section: {p.fix.settings}</span>}
+        {err && <span role="alert" className="mt-1 block text-[13px] text-stale">{err}</span>}
+      </span>
+      <span className="flex flex-col items-end gap-2">
+        {act && <Button disabled={busy} onClick={run}>{busy ? 'Working...' : act.label}</Button>}
+        {p.fix.settings && <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: p.fix.settings }))}>Open settings</Button>}
+      </span>
+    </li>
+  );
+}
+
+function Problems({ h, onChanged }: { h: Health; onChanged: () => void }) {
+  const problems = h.problems ?? [], ok = h.ok ?? [];
+  if (!h.problems) return null;
+  return (
+    <Panel title={problems.length ? `Needs work (${problems.length})` : 'Workflow'}>
+      {problems.length === 0
+        ? <p role="status" className="text-[13px] text-text-2">All good. Nothing in your workflow needs work.</p>
+        : <ul className="hl-rows">{problems.map((p) => <ProblemItem key={p.id} p={p} onChanged={onChanged} />)}</ul>}
+      {ok.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-[13px] text-text-2">All good ({ok.length})</summary>
+          <ul className="hl-rows mt-2">{ok.map((o) => <li key={o.id} className="hl-row"><span className="hl-dot is-active" aria-hidden="true" /><span className="hl-name">{o.title}</span></li>)}</ul>
+        </details>
+      )}
+    </Panel>
+  );
+}
+
+function HealthBody({ h, now, stale, adding, addErr, onAdd, onChanged }: { h: Health; now: number; stale: string; adding: string | null; addErr: string; onAdd: (name: string) => void; onChanged: () => void }) {
   return (
     <>
       {stale && <p role="status" className="text-[13px] text-stale">Last refresh failed: {stale}. Showing the previous result.</p>}
+      <Problems h={h} onChanged={onChanged} />
       <div className="hl-grid">
         <Panel title="Server">
           <dl className="hl-dl">
