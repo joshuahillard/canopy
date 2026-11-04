@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCheck, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { Button, IconButton, Menu, Panel, Segmented } from '../ui';
-import { Markdown } from '../markdown';
+import { Markdown, markdownStyles } from '../markdown';
 import { safeHref } from '../safeHref';
 import { ago } from '../sidebarRows';
 import { useProjects } from '../projects/projects';
@@ -34,8 +34,7 @@ const prActions = (i: InboxItem): { id: GithubPrAction; label: string }[] => {
 
 function ProjectPicker({ value, onChange }: { value: string; onChange: (folder: string) => void }) {
   const { projects } = useProjects();
-  const entries = projects.filter((p) => p.isLocal && p.folder && !p.archived).map((p) => ({ value: p.folder!, label: p.name }));
-  if (!entries.length) return null;
+  const entries = [{ value: '', label: 'No project' }, ...projects.filter((p) => p.isLocal && p.folder && !p.archived).map((p) => ({ value: p.folder!, label: p.name }))];
   const current = entries.find((e) => e.value === value) ?? entries[0];
   return <Menu label="Project" title="Project for the chat" trigger={<span className="truncate">{current.label}</span>} entries={entries} value={current.value} onSelect={onChange} width={240} />;
 }
@@ -62,7 +61,7 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   const ref = inboxItemRef(item);
   const Status = statusIcon(item);
   const status = item.provider === 'linear' ? item.state : inboxItemStatus(item);
-  const cwd = projects.find((p) => p.isLocal && p.folder === folder)?.folder ?? projects.find((p) => p.isLocal && p.folder && !p.archived)?.folder ?? undefined;
+  const cwd = projects.find((p) => p.isLocal && p.folder === folder)?.folder ?? undefined;
   const start = (prompt: string) => fire('canopy:new-chat', { cwd, prompt });
   const pick = (f: string) => { setFolder(f); try { localStorage.setItem(PROJECT_KEY, f); } catch { /* quota */ } };
   const run = async (action: GithubPrAction) => {
@@ -72,6 +71,7 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
   const people = [item.author, ...item.assignees.map((a) => a.login)].filter((v, i, a): v is string => !!v && a.indexOf(v) === i);
 
   return <article aria-label={`${ref} ${item.title}`} className="min-h-0 min-w-0 flex-1 overflow-y-auto p-6">
+    <style>{markdownStyles}</style>
     <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-[length:var(--fs-meta)] text-[color:var(--text-2)]">
       <InboxProviderMark provider={item.provider} size={14} />
       <Status size={14} aria-hidden />

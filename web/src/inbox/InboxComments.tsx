@@ -7,14 +7,17 @@ import type { InboxComment, InboxItem } from '../connectors/inboxModel';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Could not post the comment.');
 
+const NL = String.fromCharCode(10);
+const quoteOf = (body: string) => '> ' + (body.split(NL)[0] ?? '').trim() + NL + NL;
+
 function post(item: InboxItem, body: string, parentId?: string) {
   return item.provider === 'linear'
     ? runAction('linear', 'comment', { issueId: item.id, body, ...(parentId && { parentId }) })
     : runAction('github', 'comment', { kind: item.kind, repo: item.repo, number: item.number, body });
 }
 
-function ReplyBox({ item, parentId, onDone, onCancel, autoFocus }: { item: InboxItem; parentId?: string; onDone: () => void; onCancel?: () => void; autoFocus?: boolean }) {
-  const [text, setText] = useState('');
+function ReplyBox({ item, parentId, quote, onDone, onCancel, autoFocus }: { item: InboxItem; parentId?: string; quote?: string; onDone: () => void; onCancel?: () => void; autoFocus?: boolean }) {
+  const [text, setText] = useState(quote ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const send = async () => {
@@ -34,12 +37,12 @@ function ReplyBox({ item, parentId, onDone, onCancel, autoFocus }: { item: Inbox
 
 function Comment({ c, item, depth, onPosted }: { c: InboxComment; item: InboxItem; depth: number; onPosted: () => void }) {
   const [replying, setReplying] = useState(false);
-  const canReply = item.provider === 'linear' && depth === 0;
+  const canReply = depth === 0;
   return <li className={depth ? 'ml-4 border-l border-[var(--border)] pl-3' : ''}>
     <p className="text-[length:var(--fs-meta)] text-[color:var(--text-2)]"><span className="font-medium text-[color:var(--text-primary)]">{c.author}</span> · {ago(Date.parse(c.createdAt) || Date.now(), Date.now())}</p>
     <div className="text-[length:var(--fs-body)] text-[color:var(--text-primary)]"><Markdown text={c.body} /></div>
     {canReply && !replying && <button type="button" className="mt-1 text-[length:var(--fs-meta)] text-[color:var(--text-2)] underline" onClick={() => setReplying(true)}>Reply</button>}
-    {replying && <ReplyBox item={item} parentId={c.id} autoFocus onCancel={() => setReplying(false)} onDone={() => { setReplying(false); onPosted(); }} />}
+    {replying && <ReplyBox item={item} parentId={c.id} quote={item.provider === 'github' ? quoteOf(c.body) : undefined} autoFocus onCancel={() => setReplying(false)} onDone={() => { setReplying(false); onPosted(); }} />}
     {c.replies?.length > 0 && <ul className="mt-2 flex flex-col gap-3">{c.replies.map((r) => <Comment key={r.id} c={r} item={item} depth={depth + 1} onPosted={onPosted} />)}</ul>}
   </li>;
 }
