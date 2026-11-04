@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Workflow } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -12,18 +12,19 @@ import { fmtElapsed } from './sessions';
 import { archiveSession, deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff, unarchiveSession } from './api';
 import { useListSettled, useLiveSessions, useTitles } from './useSession';
 import { dashboardActivity, holdWorking, statusWorking } from './numbers';
-import { WorkingDuck } from './mascot/Duck';
+import { DUCK_YELLOW, DuckArt, WorkingDuck } from './mascot/Duck';
 import { useEngines } from './ModelPicker';
 import { engineOf } from './models';
 import { useConnectors } from './connectors/api';
 import { ConnectorIcon } from './connectors/ConnectorIcon';
 import { ConnectorInbox, InboxBar, useConnectorInbox } from './connectors/ConnectorInbox';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
-import { openHealth, useHealthRoute } from './healthRoute';
+import { openWorkItems, useWorkItemsRoute } from './connectors/route';
+import { openAutomations, useAutomationsRoute } from './automationsRoute';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
-import { ArchivedProjects, ProjectRow } from './projects/ProjectRow';
+import { ArchivedProjects, ProjectIcon, ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';
 import { MarkBadges, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
@@ -209,13 +210,14 @@ export function Sidebar(p: {
   const rowFade = reduce ? { duration: 0 } : leafFade;
   const rowVariants = { hidden: { opacity: 0 }, shown: { opacity: 1, transition: rowFade }, exit: { opacity: 0, transition: rowFade } };
   const navCompact = !!p.navRail;
-  const toolConnectors = (useConnectors().list ?? []).filter((c) => c.group !== 'Models' && c.status.signedIn);
+  const toolConnectors = (useConnectors().list ?? []).filter((c) => c.group !== 'Models' && c.id !== 'github' && c.status.signedIn);
   const boardOpen = useBoardRoute().open; // board lane
-  const healthOpen = useHealthRoute() && !boardOpen;
-  // One menu item lights at a time: an open page (Settings, Board, Health) wins over the list filter, which wins over Home.
+  const autoOn = useAutomationsRoute() && !boardOpen && !p.settingsOpen;
+  // One menu item lights at a time: an open page (Settings, Board) wins over the list filter, which wins over Home.
   const boardOn = boardOpen && !p.settingsOpen;
-  const healthOn = healthOpen && !p.settingsOpen;
-  const navFilter = boardOpen || healthOpen || p.settingsOpen ? '' : filter;
+  const workItemsRoute = useWorkItemsRoute();
+  const workItems = boardOpen || p.settingsOpen ? null : workItemsRoute;
+  const navFilter = boardOpen || workItems || p.settingsOpen ? '' : filter;
   const homeOn = p.home && navFilter !== '' && !['inbox', 'archived', STARRED_FILTER].includes(navFilter);
 
   const closeMenu = (refocus = true) => {
@@ -508,7 +510,7 @@ ${projectTip(r)}` : r.title}
             )}
             <MarkBadges chatKey={r.key} />
             <span className={`flex min-w-0 items-center gap-1.5 text-[12px] ${meta}`}>
-              <GitBranch size={12} aria-hidden className="shrink-0" />
+              <WorkingDuck cwd={r.cwd} host={r.host} waddle={false} />
               {/* The branch wraps out of the one visible line when it does not fit, so no name is cut mid-word. */}
               <span className="flex h-[1lh] min-w-0 flex-wrap items-center overflow-hidden" title={showHost ? `${pathLabel} on ${hostLabel(r.host)}` : pathLabel}>
                 <span className="min-w-0 max-w-full truncate">{r.project}</span>
@@ -642,9 +644,9 @@ ${projectTip(r)}` : r.title}
             <KanbanSquare size={16} />
             {!navCompact && 'Board'}
           </button>
-          <button type="button" data-nav aria-current={healthOn ? 'page' : undefined} title="Health" onClick={openHealth} className={`${navCls} ${healthOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-            <Activity size={16} />
-            {!navCompact && 'Health'}
+          <button type="button" data-nav aria-current={autoOn ? 'page' : undefined} title="Automations" onClick={openAutomations} className={`${navCls} ${autoOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <Workflow size={16} />
+            {!navCompact && 'Automations'}
           </button>
           <button type="button" data-nav aria-pressed={navFilter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${navFilter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
@@ -655,7 +657,7 @@ ${projectTip(r)}` : r.title}
             {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
           {toolConnectors.map((c) => (
-            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>
+            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} aria-current={workItems === c.id ? 'page' : undefined} onClick={c.id === 'linear' ? () => openWorkItems('linear') : () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} ${workItems === c.id ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
               <ConnectorIcon id={c.id} icon={c.icon} size={16} />
               {!navCompact && c.name}
             </button>
@@ -713,7 +715,7 @@ ${projectTip(r)}` : r.title}
                       <div className={navCls}>{projectInput}</div>
                     ) : (
                       <button type="button" data-nav aria-pressed={sel} title={x.name} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-                        <CanopyMark size={16} blooming={busy > 0} />
+                        <DuckArt className="duck-icon" color={DUCK_YELLOW} waddle={busy > 0} />
                         {!navCompact && (
                           <>
                             <span className="min-w-0 flex-1 truncate">{busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
@@ -757,7 +759,7 @@ ${projectTip(r)}` : r.title}
         className={`aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${p.listDrawer ? ' aw-list-drawer' : ''}${p.listDrawerOpen ? ' is-open' : ''}`}
       >
         <div className="aw-list-head">
-          <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
+          <h2 className={`text-[15px] font-semibold text-text${project?.sp ? ' flex items-center gap-2' : ' truncate'}`}>{project?.sp && <ProjectIcon project={project.sp} />}<span className="truncate">{heading}</span></h2>
           <span className="aw-list-head-actions">
             {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />

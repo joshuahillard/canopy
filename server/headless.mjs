@@ -37,13 +37,14 @@ export function createHeadless({ read = readFirstPrompt, now = Date.now, typedIn
     return p;
   };
   return {
-    apply(state, canopyIds = []) {
+    apply(state, canopyIds = [], hidden = []) {
       const own = new Set(canopyIds);
+      const forced = new Set(hidden);
       let out = null;
       for (const [key, ses] of Object.entries(state.sessions)) {
         const unseen = !ses.typed && !ses.ran && !!ses.transcript_path;
         const typed = typedIn(ses.session_id);
-        const headless = !own.has(ses.session_id) && (typed !== undefined ? !typed : ses.headless || (unseen && isRunPrompt(lookup(ses.transcript_path))));
+        const headless = forced.has(ses.session_id) || (!own.has(ses.session_id) && (typed !== undefined ? !typed : ses.headless || (unseen && isRunPrompt(lookup(ses.transcript_path)))));
         if (headless === ses.headless) continue;
         out ??= { ...state, sessions: { ...state.sessions } };
         out.sessions[key] = { ...ses, headless };

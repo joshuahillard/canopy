@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
 import { pathsFromTool, contentProject } from "./contentProject.mjs";
-import { detectProject } from "./topic.mjs";
+import { RENAME_RETRY } from "./vault.mjs";
 
 export const CACHE_VERSION = 7;
 const DAY_MS = 86_400_000;
@@ -264,16 +264,23 @@ function loadCache(cachePath) {
   }
 }
 
-function writeCache(cachePath, files) {
-  try { writeCacheFile(cachePath, files); } catch { /* disk full or locked; the next scan retries */ }
+async function writeCache(cachePath, files) {
+  try { await writeCacheFile(cachePath, files); } catch { /* disk full or locked; the next scan retries */ }
 }
 
-function writeCacheFile(cachePath, files) {
-  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+// Async so the 3.5 MB write never holds the event loop. Sets become arrays up front: a JSON.stringify replacer is far slower.
+async function writeCacheFile(cachePath, files) {
+  await fs.promises.mkdir(path.dirname(cachePath), { recursive: true });
   const tmp = `${cachePath}.${process.pid}.tmp`;
-  const body = { version: CACHE_VERSION, files: Object.fromEntries(files) };
-  fs.writeFileSync(tmp, JSON.stringify(body, (_, v) => (v instanceof Set ? [...v] : v)));
-  fs.renameSync(tmp, cachePath);
+  const plain = {};
+  for (const [p, f] of files) plain[p] = { ...f, minutes: [...f.minutes] };
+  await fs.promises.writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, files: plain }));
+  for (let i = 0; ; i++) {
+    try { return await fs.promises.rename(tmp, cachePath); } catch (err) {
+      if (i >= 4 || !RENAME_RETRY.has(err.code)) { await fs.promises.rm(tmp, { force: true }); throw err; }
+      await new Promise((r) => setTimeout(r, 20 * 2 ** i));
+    }
+  }
 }
 
 let state = null;
@@ -301,7 +308,7 @@ async function runScan(st) {
     for (const key of Object.keys(f.days)) if (key < oldest) delete f.days[key];
     const firstMinute = Math.floor((Date.now() - 400 * DAY_MS) / 60_000);
     for (const m of f.minutes) if (m < firstMinute) f.minutes.delete(m);
-    if (f.gone && !Object.keys(f.days).length) st.files.delete(p);
+    if (f.gone && !Object.keys(f.days).length) { st.files.delete(p); st.dirty = true; }
   }
   const counts = { claude: { files: claude.length, scanned: 0 }, codex: { files: codex.length, scanned: 0 } };
   st.sources = [{ engine: "claude", ...counts.claude }, { engine: "codex", ...counts.codex }];
@@ -324,6 +331,7 @@ async function runScan(st) {
         work.head = head;
         work.mtimeMs = stat.mtimeMs;
         st.files.set(file, work);
+        st.dirty = true;
       } catch {
         continue;
       }
@@ -331,11 +339,13 @@ async function runScan(st) {
     counts[engine].scanned++;
     tally();
     if (first && Date.now() - st.lastWrite >= FIRST_SCAN_WRITE_MS) {
-      writeCache(cachePath, st.files);
+      await writeCache(cachePath, st.files);
       st.lastWrite = Date.now();
     }
   }
-  writeCache(cachePath, st.files);
+  // A scan that read nothing new leaves the cache file as it is.
+  if (st.dirty) await writeCache(cachePath, st.files);
+  st.dirty = false;
   st.lastWrite = Date.now();
   st.firstDone = true;
 }
@@ -452,17 +462,15 @@ function sessionIndex(st, names = {}) {
 
 /** { sessionId: projectName } from memory; starts no scan.
  *  With extra = { ctx, input(id) -> { key, ask, title, git_branch, cwd } | null } each value is the topic detector result instead. */
-export function sessionProjects(names = {}, extra) {
-  if (!state && !extra?.ctx) return {};
-  const idx = state ? sessionIndex(state, names) : new Map();
-  if (!extra?.ctx) return Object.fromEntries([...idx].map(([id, s]) => [id, s.project]));
-  const out = {};
-  for (const id of new Set([...idx.keys(), ...(extra.ids ?? [])])) {
-    const s = idx.get(id);
-    const meta = extra.input?.(id);
-    if (meta) out[id] = detectProject({ ...meta, cwd: s?.cwd ?? meta.cwd, touch: s?.touch ?? {} }, { names, ...extra.ctx });
-  }
-  return out;
+export function sessionProjects(names = {}) {
+  if (!state) return {};
+  return Object.fromEntries([...sessionIndex(state, names)].map(([id, s]) => [id, s.project]));
+}
+
+/** { sessionId: { touch, cwd } } from memory, for the project detector; starts no scan. */
+export function sessionFacts(names = {}) {
+  if (!state) return {};
+  return Object.fromEntries([...sessionIndex(state, names)].map(([id, s]) => [id, { touch: s.touch, cwd: s.cwd }]));
 }
 
 /** Per-hour, per-session facts for the dashboard. Background rescan like getUsage. */

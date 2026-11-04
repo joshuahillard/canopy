@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Bell, BookOpen, Bot, Database, Globe, KanbanSquare, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
+import { Activity, Bell, BookOpen, Bot, Database, Github, Globe, KanbanSquare, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
 import { GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
@@ -15,7 +15,11 @@ import { VaultSection } from './vault/VaultSettings'; // board lane
 import { BoardSection } from './board/BoardSettings';
 import { openBoard } from './board/route';
 import { DataSection } from './settings/Data';
+import { WorkItemsPage } from './connectors/WorkItems';
+import { HealthPage } from './setup/Setup';
 import { NotifySettings } from './qol/NotifySettings';
+import { ThemeSection } from './themes/ThemeSection';
+import { applyCustomTheme, clearCustomTheme } from './themes/applyTheme';
 
 export type TextSize = 'small' | 'default' | 'large';
 /** 'system' follows prefers-color-scheme. index.html reads the same key before first paint and sets html[data-theme]. */
@@ -114,6 +118,7 @@ export function resolveTheme(theme: Theme | undefined): 'light' | 'dark' {
 
 export function applyAppearance(s: AppSettings): void {
   const root = document.documentElement;
+  clearCustomTheme(root);
   root.style.zoom = String(SCALE[s.textSize]);
   // One listener while the theme is 'system'; replaced on every apply so it always carries the latest settings.
   if (systemThemeListener) { lightMedia?.removeEventListener('change', systemThemeListener); systemThemeListener = null; }
@@ -138,9 +143,10 @@ export function applyAppearance(s: AppSettings): void {
   root.style.setProperty('--cg-strength', String((100 - solid) / 100));
   root.classList.toggle('cg-solid', solid === 100);
   root.classList.toggle('nk-title-1', s.titleLines === 1);
+  applyCustomTheme(theme);
 }
 
-type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data';
+type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data' | 'github' | 'health';
 const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -152,6 +158,8 @@ const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'vault', label: 'Obsidian vault', icon: BookOpen }, // board lane
   { id: 'board', label: 'Board', icon: KanbanSquare },
   { id: 'data', label: 'Data', icon: Database },
+  { id: 'github', label: 'GitHub', icon: Github },
+  { id: 'health', label: 'Health', icon: Activity },
 ];
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
@@ -173,6 +181,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
       <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
       <Row label="Follow workers" hint="While workers run, the agent tree takes the screen and the chat shrinks to a narrow column. It goes back 5 seconds after they finish."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
       <Row label="Composer duck" hint="A duck in the project's color swims, waddles and flies along the top of the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
+      <ThemeSection />
       <Row label="Chat tile titles"><Segmented label="Chat tile titles" value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
       <Hint>Changes apply right away.</Hint>
     </>
@@ -219,6 +228,8 @@ export function Settings({ open, onClose, settings, onChange, section: requested
           {section === 'vault' && <VaultSection />}
           {section === 'board' && <BoardSection onOpenBoard={(p) => { onClose(); openBoard(p); }} />}
           {section === 'data' && <DataSection />}
+          {section === 'github' && <WorkItemsPage id="github" embedded />}
+          {section === 'health' && <HealthPage embedded />}
           {section === 'notifications' && <NotifySettings sound={settings.sound} onSound={(sound) => onChange({ sound })} />}
           {section === 'shortcuts' && <ShortcutsSection settings={settings} onChange={onChange} />}
         </div>

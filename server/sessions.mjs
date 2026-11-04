@@ -126,7 +126,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         if (ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
         setStatus(s, s.busy ? "running" : "idle");
       } else if (ev.type === "permission_request") {
-        s.pending.set(ev.requestId, { requestId: ev.requestId, toolName: ev.toolName, input: ev.input });
+        s.pending.set(ev.requestId, { requestId: ev.requestId, toolName: ev.toolName, input: ev.input, toolUseId: ev.toolUseId });
         setStatus(s, "waiting");
       } else if (ev.type === "permission_cancel") {
         s.pending.delete(ev.requestId);

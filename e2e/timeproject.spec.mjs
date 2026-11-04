@@ -124,18 +124,26 @@ test('changing the range recounts the numbers and the project list', async ({ pa
   await range(page, '7 days');
   await expect(time).toHaveText('1 h 05 min');
   await expect(page.locator('[data-widget="productivity"] [data-stat="time"]')).toContainText('New, nothing in previous 7 days');
-  const alphaRow = page.locator('[data-widget="timeByProject"] .tp-row').first();
+  const alphaRow = page.locator('[data-widget="timeByProject"]').getByRole('list', { name: /time by project/i }).locator('li').first();
   await expect(alphaRow).toContainText('50 min');
   await range(page, 'Today');
   await expect(time).toHaveText('45 min');
 });
 
-test('hovering a project shows time, chats and tokens, and rows are not links', async ({ page }) => {
+test('hovering a project slice or legend row shows time, chats and tokens, and rows are not links', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await range(page, 'Today');
-  const row = page.locator('[data-widget="timeByProject"] .tp-row').first();
-  const tip = page.locator('[data-widget="timeByProject"] .tp-item').first().getByRole('tooltip');
-  await expect(tip).toBeHidden();
+  const where = page.locator('[data-widget="timeByProject"]');
+  const row = where.getByRole('list', { name: /time by project/i }).locator('.cc-leg-btn').first();
+  const tip = where.getByRole('tooltip');
+  await expect(tip).toHaveCount(0);
+  await expect(row).not.toHaveRole('button');
+  // The ring's middle is empty, so point at the top of the ring, where the first slice starts.
+  const slice = where.locator('circle[data-slice]').first();
+  const box = await slice.boundingBox();
+  await slice.hover({ position: { x: box.width / 2 + 3, y: 2 } });
+  await expect(tip).toContainText('30 min across 1 chat');
+  await page.mouse.move(0, 0);
   await row.hover();
   await expect(tip).toBeVisible();
   await expect(tip).toContainText('30 min across 1 chat');
@@ -147,9 +155,9 @@ test('hovering a project shows time, chats and tokens, and rows are not links', 
 test('keyboard focus opens the same details', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   await range(page, 'Today');
-  const item = page.locator('[data-widget="timeByProject"] .tp-item').nth(1);
-  await item.locator('.tp-row').focus();
-  await expect(item.getByRole('tooltip')).toContainText('10 min across 1 chat');
+  const where = page.locator('[data-widget="timeByProject"]');
+  await where.getByRole('list', { name: /time by project/i }).locator('.cc-leg-btn').nth(1).focus();
+  await expect(where.getByRole('tooltip')).toContainText('10 min across 1 chat');
 });
 
 test('reduced motion shows the final numbers at once', async ({ browser }) => {
@@ -159,8 +167,6 @@ test('reduced motion shows the final numbers at once', async ({ browser }) => {
   await page.getByRole('radiogroup', { name: 'Range for all widgets' }).getByRole('radio', { name: 'Today' }).click();
   const time = page.locator('[data-widget="productivity"] [data-stat="time"] .pr-num');
   await expect(time).toHaveText('45 min', { timeout: 1500 });
-  const fill = await page.locator('.tp-fill').first().evaluate((el) => getComputedStyle(el).transitionDuration);
-  expect(fill).toBe('0s');
   await ctx.close();
 });
 

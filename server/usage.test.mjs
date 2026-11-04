@@ -214,3 +214,14 @@ test("cache reads and savings follow the price table, once per message", async (
   assert.ok(Math.abs(days[D1].cache["claude-opus-5-5"].saved - 1000 * (p.input - p.cacheRead) / 1e6) < 1e-12);
   assert.deepEqual(days[D1].cache["gpt-5.5"], { reads: 400, saved: 0 });
 });
+
+test("a rescan that reads nothing new leaves the cache file alone", async () => {
+  _resetUsage();
+  const opts = scratch("unchanged");
+  await scanUsage(opts);
+  const before = fs.statSync(opts.cachePath).mtimeMs;
+  await new Promise((r) => setTimeout(r, 30));
+  await scanUsage(opts);
+  assert.equal(fs.statSync(opts.cachePath).mtimeMs, before);
+  assert.equal(fs.readdirSync(path.dirname(opts.cachePath)).some((n) => n.endsWith(".tmp")), false);
+});

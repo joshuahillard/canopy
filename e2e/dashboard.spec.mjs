@@ -281,7 +281,7 @@ test('layout menu lists Overview and Cost, not Everything; Overview has no cost 
   await pickLayout(page, 'Overview');
   await expect(page.locator('[data-widget="usageGraph"]')).toBeVisible();
   for (const id of COST_WIDGETS) await expect(page.locator(`[data-widget="${id}"]`)).toHaveCount(0);
-  expect(await page.locator('.hm-dash-grid [data-widget]').first().getAttribute('data-widget')).toBe('usageGraph');
+  expect(await page.locator('.hm-dash-grid [data-widget]').first().getAttribute('data-widget')).toBe('repoGraphs');
   const models = page.locator('[data-widget="models"]');
   if (await models.count()) {
     await expect(models).toContainText('Sonnet 5.5');

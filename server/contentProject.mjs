@@ -61,12 +61,16 @@ export const _resetRoots = () => roots.clear();
 
 const norm = (p) => (process.platform === "win32" ? trim(fwd(p)).toLowerCase() : trim(fwd(p)));
 const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
+let realTmp = null;
 const within = (p, d) => { const a = norm(p), b = norm(d); return a === b || a.startsWith(`${b}/`); };
 
 export function contentProject(touch, cwd, names = {}, opts = {}) {
   if (!cwd) return { name: "Unknown", root: null };
   const home = opts.home ?? os.homedir();
-  const scratchDirs = opts.scratch ?? [os.tmpdir(), real(os.tmpdir()), path.join(home, "Backups-local")];
+  // realpath is a blocking call, so the temp folder's real path is looked up once per temp folder.
+  const tmp = os.tmpdir();
+  if (realTmp?.[0] !== tmp) realTmp = [tmp, real(tmp)];
+  const scratchDirs = opts.scratch ?? [tmp, realTmp[1], path.join(home, "Backups-local")];
   const isScratch = (p) => scratchDirs.some((d) => within(p, d));
   const sums = new Map();
   for (const [dir, n] of Object.entries(touch ?? {})) {

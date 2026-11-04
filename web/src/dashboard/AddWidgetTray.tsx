@@ -10,7 +10,7 @@ import { WIDGET_LABELS } from './types';
 const GROUPS: { title: string; ids: string[] }[] = [
   { title: 'Live', ids: ['agentsWorking', 'waitingOnYou', 'liveStrip', 'activity', 'recent', 'today', 'stats'] },
   { title: 'Usage and cost', ids: ['costToday', 'tokensToday', 'usageGraph', 'costByDay', 'costByProject', 'models', 'month', 'cache'] },
-  { title: 'Agents', ids: ['agentOutcomes', 'agentTime', 'hours', 'topChats', 'tools', 'folders'] },
+  { title: 'Agents', ids: ['agentOutcomes', 'cloudAgents', 'agentTime', 'hours', 'topChats', 'tools', 'folders'] },
   { title: 'Code', ids: ['repoGraphs'] },
 ];
 
@@ -31,6 +31,7 @@ const DESCRIPTIONS: Record<string, string> = {
   month: 'Month to date with a projection to month end',
   cache: 'Dollars saved by prompt caching and how much was read from cache',
   agentOutcomes: 'Dispatches that returned or failed, per agent type',
+  cloudAgents: 'Local and cloud agent runs, by source',
   agentTime: 'Hours agents spent working for you',
   hours: 'Heatmap of weekday and hour when agents are busiest',
   topChats: 'The chats that cost the most',
