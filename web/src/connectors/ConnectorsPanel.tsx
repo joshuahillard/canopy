@@ -34,7 +34,7 @@ function AccountRow({ c, a, onChange }: { c: Connector; a: ConnectorAccount; onC
             onKeyDown={(e) => { if (e.key === 'Enter') saveName(); if (e.key === 'Escape') setName(null); }} />
         )}
         <p className="pv-sub" style={{ marginTop: 2 }}>{statusText(s)}</p>
-        {(err || s.error) && <p role="alert" className="text-[12px]" style={{ color: 'var(--danger, #e5484d)' }}>{err || s.error}</p>}
+        {(err || s.error) && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{err || s.error}</p>}
       </div>
       <div className="pv-controls">
         {s.signedIn && si.phase !== 'done' ? (
@@ -65,11 +65,11 @@ function CliConnector({ c, onChange }: { c: Connector; onChange: () => Promise<v
         <div className="flex min-w-0 items-center gap-3">
           <span className="pv-tile"><ConnectorIcon id={c.id} icon={c.icon} /></span>
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-text">{c.name}</div>
+            <div className="text-[length:var(--fs-body)] font-semibold text-text">{c.name}</div>
             <p className="pv-sub" style={{ marginTop: 0 }}>
               {!c.status.installed ? statusText(c.status) : [n > 0 && `${n} ${n === 1 ? 'model' : 'models'}`, `${accounts.length} ${accounts.length === 1 ? 'account' : 'accounts'}`].filter(Boolean).join(' · ')}
             </p>
-            {err && <p role="alert" className="text-[12px]" style={{ color: 'var(--danger, #e5484d)' }}>{err}</p>}
+            {err && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{err}</p>}
           </div>
         </div>
         {c.multiAccount && c.status.installed && (
@@ -103,9 +103,9 @@ function Row({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
       <div className="flex min-w-0 items-center gap-3">
         <span className="pv-tile"><ConnectorIcon id={c.id} icon={c.icon} /></span>
         <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-text">{c.name}</div>
-          <p className="pv-sub" style={{ marginTop: 0 }}>{n > 0 ? `${n} ${n === 1 ? 'model' : 'models'} available` : statusText(s)}{c.perDevice && ' · this device only'}</p>
-          {shownErr && <p role="alert" className="text-[12px]" style={{ color: 'var(--danger, #e5484d)' }}>{shownErr}</p>}
+          <div className="text-[length:var(--fs-body)] font-semibold text-text">{c.name}</div>
+          <p className="pv-sub" style={{ marginTop: 0 }}>{n > 0 ? `${n} ${n === 1 ? 'model' : 'models'}` : statusText(s)}{c.perDevice && ' · this device only'}</p>
+          {shownErr && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{shownErr}</p>}
         </div>
       </div>
       <div className="pv-controls">
@@ -138,11 +138,11 @@ export function ConnectorsPanel() {
   const groups = [...new Set(list?.map((c) => c.group))];
   return (
     <section className="flex flex-col gap-2" aria-label="Connectors">
-      <h4 className="text-[13px] font-semibold text-text">Connectors</h4>
-      {error && <p role="alert" className="text-[12px]" style={{ color: 'var(--danger, #e5484d)' }}>{error}</p>}
+      <h4 className="text-[length:var(--fs-body)] font-semibold text-text">Connectors</h4>
+      {error && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{error}</p>}
       {groups.map((g) => (
         <div key={g} className="flex flex-col gap-1">
-          <span className="text-[12px] text-text-3">{g}</span>
+          <span className="text-[length:var(--fs-meta)] text-text-3">{g}</span>
           <div className="pv-card" data-testid={`connectors-${g}`}>
             {list?.filter((c) => c.group === g).map((c) => c.auth === 'cli-login'
               ? <CliConnector key={c.id} c={c} onChange={() => reload()} />
@@ -150,7 +150,7 @@ export function ConnectorsPanel() {
           </div>
         </div>
       ))}
-      {!list && !error && <div className="pv-card"><div className="pv-row text-[12px] text-text-2">Loading</div></div>}
+      {!list && !error && <div className="pv-card"><div className="pv-row text-[length:var(--fs-meta)] text-text-2">Loading</div></div>}
     </section>
   );
 }

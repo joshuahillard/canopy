@@ -62,7 +62,7 @@ export function Build({ choice, onDone, onBack }: { choice: Choice; onDone: (mad
         {busy ? <LeafDrift busy /> : !reduced && !failed && <LeafBreeze count={5} />}
         <DuckArt color={DUCK_YELLOW} waddle={busy && !reduced} className="ob-duck" />
       </div>
-      <div role="status" aria-live="polite" className="text-[13px] text-text-2">
+      <div role="status" aria-live="polite" className="text-[length:var(--fs-body)] text-text-2">
         {failed ? 'That did not finish.' : busy ? 'Setting up your folder...' : 'Folder ready.'}
       </div>
       <ul ref={container} className="ob-steps" aria-label="Steps">
@@ -76,7 +76,7 @@ export function Build({ choice, onDone, onBack }: { choice: Choice; onDone: (mad
       </ul>
       {failed && (
         <div className="flex flex-col gap-3" role="alert">
-          <p className="text-[13px] text-text">{error || session.error || 'The agent stopped before it finished.'}</p>
+          <p className="text-[length:var(--fs-body)] text-text">{error || session.error || 'The agent stopped before it finished.'}</p>
           <div className="su-actions">
             <Button variant="ghost" onClick={onBack}>Back</Button>
             <span className="flex gap-2">

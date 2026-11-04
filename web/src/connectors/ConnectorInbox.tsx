@@ -40,7 +40,7 @@ export function InboxBar({ items, source, onSource }: { items: InboxItem[]; sour
       const n = items.filter((i) => i.source === s.id).length;
       return <button key={s.id} type="button" aria-pressed={source === s.id} title={on ? `Show only ${s.name}` : `Connect ${s.name}`}
         onClick={() => (on ? onSource(source === s.id ? null : s.id) : openConnections())}
-        className={`inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--radius-s)] border border-border px-2 text-[12px] ${source === s.id ? 'bg-[var(--raised)] text-text' : 'text-text-2 hover:bg-hover'}${on ? '' : ' opacity-60'}`}>
+        className={`inline-flex h-7 min-w-0 items-center gap-1.5 rounded-[var(--radius-s)] border border-border px-2 text-[length:var(--fs-meta)] ${source === s.id ? 'bg-[var(--raised)] text-text' : 'text-text-2 hover:bg-hover'}${on ? '' : ' opacity-60'}`}>
         <ConnectorIcon id={s.id} icon={s.icon} size={14} /><span className="cn-inbox-label truncate">{s.name}</span>{n > 0 && <span className="text-text-3">{n}</span>}
       </button>;
     })}
@@ -60,10 +60,10 @@ export function ConnectorInbox({ items: all, now }: { items: InboxItem[]; now: n
   const items = withRepo.filter((i) => (!gh || !repo || i.repo === repo) && (!q || `${i.title} ${i.detail}`.toLowerCase().includes(q)));
   if (!all.length) return null;
   return <section aria-label="Linear and GitHub" className="mb-2">
-    <h3 className="px-3 pb-1 pt-2 text-[12px] text-text-3">Linear and GitHub</h3>
+    <h3 className="px-3 pb-1 pt-2 text-[length:var(--fs-meta)] text-text-2">Linear and GitHub</h3>
     <div className="flex gap-1 px-2 pb-1">
-      <input type="search" aria-label="Search inbox" placeholder="Search" value={text} onChange={(e) => setText(e.target.value)} className="h-7 min-w-0 flex-1 rounded-[var(--radius-s)] border border-border bg-transparent px-2 text-[12px] text-text" />
-      {gh && <select aria-label="Repository" value={repo} onChange={(e) => setRepo(e.target.value)} className="h-7 min-w-0 max-w-[45%] rounded-[var(--radius-s)] border border-border bg-transparent px-1 text-[12px] text-text">
+      <input type="search" aria-label="Search inbox" placeholder="Search" value={text} onChange={(e) => setText(e.target.value)} className="h-7 min-w-0 flex-1 rounded-[var(--radius-s)] border border-border bg-transparent px-2 text-[length:var(--fs-meta)] text-text" />
+      {gh && <select aria-label="Repository" value={repo} onChange={(e) => setRepo(e.target.value)} className="h-7 min-w-0 max-w-[45%] rounded-[var(--radius-s)] border border-border bg-transparent px-1 text-[length:var(--fs-meta)] text-text">
         <option value="">All repos</option>{repos.map((r) => <option key={r} value={r}>{r}</option>)}
       </select>}
     </div>
@@ -72,8 +72,8 @@ export function ConnectorInbox({ items: all, now }: { items: InboxItem[]; now: n
         <a href={safeHref(i.url)} target="_blank" rel="noreferrer" className="flex items-start gap-2 rounded-[var(--radius-s)] px-3 py-1.5 hover:bg-hover">
           <span className="mt-0.5 shrink-0"><ConnectorIcon id={i.source} icon={i.icon} size={14} /></span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] text-text">{i.title}</span>
-            <span className="block truncate text-[12px] text-text-3">{i.detail} · {ago(Date.parse(i.at), now)}</span>
+            <span className="block truncate text-[length:var(--fs-body)] text-text">{i.title}</span>
+            <span className="block truncate text-[length:var(--fs-meta)] text-text-2">{i.detail} · {ago(Date.parse(i.at), now)}</span>
           </span>
         </a>
       </li>)}

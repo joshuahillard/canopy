@@ -1,11 +1,11 @@
 import { Button } from '../ui';
 
 const CARDS = [
-  { title: 'Chats', text: 'Your conversations with agents, kept in one list.' },
-  { title: 'Agent tree and vine', text: 'Every worker an agent starts shows up live, one leaf per step.' },
-  { title: 'Working', text: 'What is running right now, on every machine.' },
-  { title: 'Board', text: 'Your Kanban boards from the vault.' },
-  { title: 'Inbox', text: 'Things that need you, like a question or a permission.' },
+  { title: 'Chats', text: 'Your agent conversations.' },
+  { title: 'Agent tree and vine', text: 'Every worker, live.' },
+  { title: 'Working', text: 'What runs now, on every machine.' },
+  { title: 'Board', text: 'Your boards from the vault.' },
+  { title: 'Inbox', text: 'What needs you.' },
 ];
 
 export function Welcome({ onNext, onSkipTour }: { onNext: () => void; onSkipTour: () => void }) {
