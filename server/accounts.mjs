@@ -32,10 +32,13 @@ function linkShared(provider, home) {
   for (const e of entries) {
     if (own.includes(e.name)) continue;
     const dest = path.join(home, e.name);
-    if (fs.lstatSync(dest, { throwIfNoEntry: false })) continue;
     const src = path.join(base(), e.name);
+    // Windows without Developer Mode refuses file symlinks, so a hard link or copy stands in and is redone when the shared file is newer.
+    const d = fs.lstatSync(dest, { throwIfNoEntry: false });
+    if (d && (d.isSymbolicLink() || d.isDirectory() || d.mtimeMs >= (fs.statSync(src, { throwIfNoEntry: false })?.mtimeMs ?? 0))) continue;
+    if (d) fs.unlinkSync(dest);
     try { fs.symlinkSync(src, dest, e.isDirectory() ? "junction" : "file"); }
-    catch { if (!e.isDirectory()) fs.copyFileSync(src, dest); }
+    catch { if (!e.isDirectory()) { try { fs.linkSync(src, dest); } catch { fs.copyFileSync(src, dest); } } }
   }
   // Claude keeps global state (MCP servers, trusted folders) in .claude.json; start from a copy without the sign-in.
   if (provider === "claude" && !fs.existsSync(path.join(home, ".claude.json"))) {
