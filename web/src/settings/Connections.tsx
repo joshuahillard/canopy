@@ -63,7 +63,7 @@ export function ConnectionsSection() {
             <form className="pv-row cn-form" onSubmit={(e) => { e.preventDefault(); void add(); }}>
               <input className="st-input" aria-label="Machine name" placeholder="Name, e.g. LAPTOP" title="The name the machine reports as its host" value={name} onChange={(e) => setName(e.target.value)} />
               <input className="st-input" aria-label="Host" placeholder="Host, e.g. josh@laptop" title="SSH target, user@host or host. Optional." value={host} onChange={(e) => setHost(e.target.value)} />
-              <button type="submit" className="pv-ghost" disabled={busy || !name.trim()}>Save</button>
+              <button type="submit" className="pv-ghost" disabled={busy || !machines || !name.trim()}>Save</button>
               <button type="button" className="pv-ghost" onClick={() => setAdding(false)}>Cancel</button>
             </form>
           )}

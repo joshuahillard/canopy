@@ -18,7 +18,10 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAFUlEQVR
 const hook = (event, body) => fetch(`${base}/hooks/${event}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': localName() }, body: JSON.stringify(body) });
 
 test.beforeAll(async () => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-projects-'));
+  // Chats under a temp directory are runs, not chats (shared/reduce.mjs TEMP_DIR), so the project folder lives under the repo instead.
+  const scratch = path.join(import.meta.dirname, '..', '.e2e-scratch');
+  fs.mkdirSync(scratch, { recursive: true });
+  dir = fs.mkdtempSync(path.join(scratch, 'projects-'));
   folder = path.join(dir, 'Library Nook');
   fs.mkdirSync(folder);
   fs.mkdirSync(path.join(dir, 'events'));
@@ -41,6 +44,7 @@ test.afterAll(async () => {
   server.closeAllConnections?.();
   await new Promise((r) => server.close(r));
   fs.rmSync(dir, { recursive: true, force: true });
+  try { fs.rmdirSync(path.dirname(dir)); } catch {}
 });
 
 const main = (page) => page.getByRole('button', { name: /^Main-PC/ });
@@ -159,12 +163,12 @@ test('the + on the Projects heading creates a project; bad folders show the serv
   await expect(form.getByLabel('Project name')).toBeFocused();
   await form.getByLabel('Project name').fill('Side quest');
   await expect(form.getByLabel('Machine')).toHaveValue(localName());
-  await form.getByLabel('Folder').fill(path.join(dir, 'missing').split(path.sep).join('/'));
+  await form.getByPlaceholder('C:/Users/you/project').fill(path.join(dir, 'missing').split(path.sep).join('/'));
   await form.getByRole('radio', { name: 'Coral' }).click();
   await shot(page, 'new-project');
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(form.getByRole('alert')).toContainText('existing directory');
-  await form.getByLabel('Folder').fill(made.split(path.sep).join('/'));
+  await form.getByPlaceholder('C:/Users/you/project').fill(made.split(path.sep).join('/'));
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(form).toBeHidden();
   const row = page.getByRole('button', { name: /^Side quest/ });
@@ -183,10 +187,10 @@ test('a remote project takes a typed path and rejects shell characters; Escape c
   const form = page.getByRole('dialog', { name: 'New project' });
   await form.getByLabel('Project name').fill('Stage');
   await form.getByLabel('Machine').selectOption('STREAM-PC');
-  await form.getByLabel('Folder').fill('C:/work/$(x)');
+  await form.getByPlaceholder('Absolute path on that machine').fill('C:/work/$(x)');
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(form.getByRole('alert')).toContainText('characters a remote path cannot use');
-  await form.getByLabel('Folder').fill('C:/work/stage');
+  await form.getByPlaceholder('Absolute path on that machine').fill('C:/work/stage');
   await form.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('button', { name: /^Stage/ })).toBeVisible();
   await page.getByRole('button', { name: 'New project' }).click();
