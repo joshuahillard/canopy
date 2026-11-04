@@ -183,6 +183,7 @@ export function plainCardText(line) {
 const parsed = new Map();
 function* kanbanFiles(ctx) {
   for (const f of ctx.allMarkdown()) {
+    if (ctx.skipPrefix && f.path.startsWith(ctx.skipPrefix)) continue;
     let hit = parsed.get(f.abs);
     if (!hit || hit.mtime !== f.mtime) {
       let text;

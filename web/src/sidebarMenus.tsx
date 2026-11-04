@@ -105,7 +105,7 @@ export function HandoffConfirm(p: { folder: string; onMove: () => void; onCancel
 export function Menu(p: {
   live?: LiveSessionInfo; folders: ChatFolder[]; folderId?: string; archived: boolean; onArchive: (archived: boolean) => void;
   onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
-  chatKey: string; onTags: () => void;
+  chatKey: string; onTags: () => void; projects?: Array<{ name: string; folder: string }>;
   handoffTargets?: string[]; handoffErr?: string | null; handoffBusy?: boolean; onHandoff?: (to: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -121,6 +121,10 @@ export function Menu(p: {
     return () => document.removeEventListener('keydown', onEsc);
   }, [close]);
   const live = p.live;
+  const setProject = (name: string | null, root: string | null) => {
+    p.onClose(false);
+    void fetch('api/chats/project', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: p.chatKey, name, root }) });
+  };
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
     <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-56 rounded-[8px] p-1">
@@ -133,6 +137,12 @@ export function Menu(p: {
         </button>
       ))}
       {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
+      {p.projects?.map((x) => (
+        <button key={x.name} type="button" role="menuitem" className={`${itemCls} h-auto min-h-7 gap-2 py-1`} onClick={() => setProject(x.name, x.folder)}>
+          <Folder size={14} className="shrink-0" aria-hidden /> <span className="break-words">Move to project {x.name}</span>
+        </button>
+      ))}
+      {!!p.projects?.length && <button type="button" role="menuitem" className={itemCls} onClick={() => setProject(null, null)}>Project: Automatic</button>}
       {!p.folders.length && <span className="block px-2 py-1 text-[12px] text-text-3">Make a folder to sort chats</span>}
       {!!p.handoffTargets?.length && (
         <>

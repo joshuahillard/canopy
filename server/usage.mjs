@@ -460,10 +460,17 @@ function sessionIndex(st, names = {}) {
   return out;
 }
 
-/** { sessionId: projectName } from memory; starts no scan. */
+/** { sessionId: projectName } from memory; starts no scan.
+ *  With extra = { ctx, input(id) -> { key, ask, title, git_branch, cwd } | null } each value is the topic detector result instead. */
 export function sessionProjects(names = {}) {
   if (!state) return {};
   return Object.fromEntries([...sessionIndex(state, names)].map(([id, s]) => [id, s.project]));
+}
+
+/** { sessionId: { touch, cwd } } from memory, for the project detector; starts no scan. */
+export function sessionFacts(names = {}) {
+  if (!state) return {};
+  return Object.fromEntries([...sessionIndex(state, names)].map(([id, s]) => [id, { touch: s.touch, cwd: s.cwd }]));
 }
 
 /** Per-hour, per-session facts for the dashboard. Background rescan like getUsage. */

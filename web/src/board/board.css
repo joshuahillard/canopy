@@ -86,7 +86,7 @@
 .bd-card:hover .bd-card-more, .bd-card:focus-within .bd-card-more, .bd-card-more.is-active { opacity: 1; }
 
 /* Chips */
-.bd-chips { display: flex; flex-wrap: nowrap; overflow: hidden; gap: 4px; margin-top: 4px; min-width: 0; }
+.bd-chips { display: flex; flex-wrap: wrap; overflow: hidden; gap: 4px; margin-top: 4px; min-width: 0; }
 .bd-chips > * { flex: 0 1 auto; min-width: 0; }
 .bd-card-title + .bd-chips { margin-top: 4px; }
 .bd-chip {

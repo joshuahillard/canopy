@@ -54,10 +54,10 @@ export function needsTitle(cached, n, now = Date.now()) {
   return false;
 }
 
-export function runClaude(prompt, { command = envVar("CLAUDE") || "claude", timeoutMs = 45_000 } = {}) {
+export function runClaude(prompt, { command = envVar("CLAUDE") || "claude", timeoutMs = 45_000, model = "haiku" } = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, [
-      "-p", "--model", "haiku", "--no-session-persistence", "--setting-sources", "",
+      "-p", "--model", model, "--no-session-persistence", "--setting-sources", "",
       "--settings", '{"disableAllHooks":true}', "--tools", "",
     ], { stdio: "pipe", windowsHide: true, cwd: process.env.TEMP || undefined });
     let out = "";

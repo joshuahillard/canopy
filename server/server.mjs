@@ -16,6 +16,8 @@ import { createLimits } from "./limits.mjs";
 import { createCloudAgents } from "./cloudAgents.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler, runClaude } from "./titles.mjs";
+import { createTopicClassifier } from "./topicClassifier.mjs";
+import { knownProjects, createOverrides, detectProject } from "./topic.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
 import { findProblems } from "./healthChecks.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
@@ -29,7 +31,7 @@ import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
 import { pickFolder } from "./folderPicker.mjs";
 import { createFsBrowse } from "./fsBrowse.mjs";
-import { createVault, scaffoldPlan, scaffoldPrompt, writeScaffold } from "./vault.mjs";
+import { createVault, scaffoldPlan, scaffoldPrompt, writeAtomic, writeScaffold } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
 import { createThemes } from "./themes.mjs";
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
@@ -85,7 +87,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 } } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -201,22 +203,49 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
   const pack = (value) => ({ text: JSON.stringify(value), gzip: null });
   const headless = createHeadless({ typedIn: createMonocodeChats() });
+  const overridesFile = path.join(dataDir, "..", "project-overrides.json");
+  const ovStore = createOverrides({ file: overridesFile, writeAtomic });
+  const overrides = ovStore.get;
+  const setOverride = (body) => { ovStore.set(body ?? {}); stateMemo = null; };
   const stateBody = () => {
     settle();
     const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
     const hidden = automations.hiddenSessions();
     const ownKey = `${own.join(",")}|${hidden.claudeIds.join(",")}`;
     const projVersion = usageMod?.usageVersion?.() ?? 0;
-    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion) {
+    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion || stateMemo.ov !== ovStore.version() || stateMemo.tc !== topicClassifier.version?.()) {
       let next = agentUsage.apply(state);
-      // Content projects walk every transcript's folders; work them out again only when a usage scan or the names change.
+      // Touched folders walk every transcript; read them again only when a usage scan or the names change. Detection is cached per chat.
       const names = setup.get().contentNames;
-      if (projMemo?.version !== projVersion || projMemo.names !== names) projMemo = { version: projVersion, names, proj: usageMod?.sessionProjects?.(names) ?? {} };
-      const { proj } = projMemo;
-      if (Object.keys(proj).length) {
-        next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => [k, proj[s.session_id] ? { ...s, content_project: proj[s.session_id] } : s])) };
+      if (projMemo?.version !== projVersion || projMemo.names !== names) projMemo = { version: projVersion, names, facts: usageMod?.sessionFacts?.(names) ?? {}, det: new Map() };
+      const vaultView = vault?.view?.();
+      const vaultRoot = vaultView?.ok ? vaultView.path : null;
+      const known = knownProjects({ projects: projects.view().projects.map((p) => ({ name: p.name, folder: p.folder, host: p.host })), vaultRoot, names });
+      const titles = titler?.titles() ?? {};
+      const ctx = { names, known, vaultRoot, overrides: overrides(), cached: (k, t, a) => topicClassifier.get(k, t, a) };
+      const proj = {};
+      // Projects are worked out once the usage module has loaded (it holds the touched folders).
+      if (usageMod) for (const s of Object.values(next.sessions)) {
+        if (!s.session_id) continue;
+        const f = projMemo.facts[s.session_id];
+        const title = titles[s.key] ?? "";
+        const sig = `${title}|${(s.ask ?? "").slice(0, 300)}|${(s.iterations ?? 0) > 1}|${ovStore.version()}|${topicClassifier.version?.()}|${vaultRoot}`;
+        let hit = projMemo.det.get(s.session_id);
+        if (hit?.sig !== sig) projMemo.det.set(s.session_id, hit = { sig, r: detectProject({ key: s.key, cwd: f?.cwd ?? s.cwd, git_branch: s.git_branch, ask: s.ask, iterations: s.iterations, title, touch: f?.touch ?? {} }, ctx) });
+        proj[s.session_id] = hit.r;
       }
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, body: pack(headless.apply(slimState(next), own, hidden.claudeIds)), version: ++queryVersion };
+      if (Object.keys(proj).length) {
+        const toQueue = [];
+        next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => {
+          const r = proj[s.session_id];
+          if (!r) return [k, s];
+          if (typeof r === "string") return [k, { ...s, content_project: r }];
+          if (!r.drop && !/^(moved|title mentions|model)/.test(r.why ?? "") && (r.name === "Unsorted" || r.why?.startsWith("ran in") || !r.root || (vaultRoot && r.root.replace(/\\/g, "/").toLowerCase() === vaultRoot.replace(/\\/g, "/").toLowerCase())) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
+          return [k, { ...s, content_project: r.name, content_root: r.root, project_why: r.why, topic_drop: r.drop, topic_feature: r.feature }];
+        })) };
+        if (toQueue.length) topicClassifier.queue(toQueue, known.map((x) => x.name));
+      }
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(slimState(next), own, hidden.claudeIds)), version: ++queryVersion };
     }
     return stateMemo;
   };
@@ -616,6 +645,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       try { return json(res, 200, await harnessUpdates.update(hu[1])); } catch (err) { return json(res, err.status ?? 500, { error: err.message }); }
     }
 
+    if (pathname === "/api/chats/project" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => { try { setOverride(b); json(res, 200, { ok: true }); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     if (pathname === "/api/chats/delete" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => { try { json(res, 200, deleteChat({ key: b.key, state, sessions, localName: localName() })); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     if (pathname.startsWith("/api/sessions")) {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
@@ -794,7 +824,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   }, 15_000);
   const usageTimer = setInterval(scanAgentUsage, 10_000);
   // Auto boards: a card per chat on its project's board, kept in step with chat status every 10 s.
-  vault?.setAutoSource?.(() => ({ state: settle(), titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}` }));
+  vault?.setAutoSource?.(() => ({ state: stateBody().next, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}` }));
   const autoTimer = setInterval(() => { try { vault?.autoSync?.(); } catch (e) { console.error("auto boards:", e.message); } }, 10_000);
   autoTimer.unref();
   scanAgentUsage();
@@ -856,7 +886,7 @@ export function main() {
   auth.accessToken();
   const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode });
   const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
-  const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
+  const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, topicClassifier: createTopicClassifier({ file: path.join(dataDir, "..", "topic-cache.json") }), claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   installProcessHandlers(server);
   server.listen(port, process.env.HOST || "0.0.0.0", () => {
