@@ -2,6 +2,7 @@ import { PanelRightClose } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { FlowPanel, WORKERS_FAILED, WorkersLoading } from './FlowPanel';
 import { PrStrip } from './PrStrip';
+import { Explorer } from './Explorer';
 import { emptyState, reduce, type HookEvent, type Session } from './shared';
 import { listEvents, liveIdFromKey } from './api';
 import { useLiveSessions } from './useSession';
@@ -94,7 +95,7 @@ export function RightPanel({ session, open, modal, follow, onClose }: { session:
     },
   } : {};
   return <aside ref={rootRef} tabIndex={-1} aria-label="Canopy panel" {...sheet} className="outline-none flex h-full min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface" style={{ width: 'min(var(--panel-w, 300px), 100vw)' }}>
-    {current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} load={load} follow={follow} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} /></>
+    {current ? <><div className="min-h-0 flex-1"><FlowPanel key={current.key} session={current} load={load} follow={follow} onClose={onClose} /></div><PrStrip key={current.key} branch={current.git_branch} />{current.cwd && <Explorer cwd={current.cwd} />}</>
       : <>
         <div className="flex h-9 shrink-0 items-center justify-between border-b border-border pl-3 pr-1">
           <span className="text-[13px] font-medium text-text">Canopy</span>

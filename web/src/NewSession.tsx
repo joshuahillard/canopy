@@ -55,6 +55,7 @@ const base = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() 
 
 export interface NewChatPageProps {
   initialCwd?: string;
+  initialPrompt?: string;
   initialHost?: string;
   onStarted: (key: string) => void;
   onCancel: () => void;
@@ -62,19 +63,19 @@ export interface NewChatPageProps {
   state?: State;
 }
 
-export interface NewChatRequest { cwd?: string }
+export interface NewChatRequest { cwd?: string; prompt?: string }
 
 /** Register in the shell effect; return this cleanup from the effect. Pass detail.cwd as initialCwd. */
 export function listenForNewChat(onNewChat: (detail: NewChatRequest) => void): () => void {
   const listener = (event: Event) => {
     const detail = (event as CustomEvent<NewChatRequest>).detail;
-    onNewChat({ cwd: typeof detail?.cwd === 'string' ? detail.cwd : undefined });
+    onNewChat({ cwd: typeof detail?.cwd === 'string' ? detail.cwd : undefined, prompt: typeof detail?.prompt === 'string' ? detail.prompt : undefined });
   };
   window.addEventListener('canopy:new-chat', listener);
   return () => window.removeEventListener('canopy:new-chat', listener);
 }
 
-export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, state }: NewChatPageProps) {
+export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted, onCancel, state }: NewChatPageProps) {
   const projectsId = useId();
   const { sessions } = useLiveSessions();
   useMachines();
@@ -85,7 +86,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   const [model, setModel] = useState(() => [load('aw.newSession.model'), defaults.model].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
   const [mode, setMode] = useState<PermissionMode>(() => ([load('aw.newSession.mode'), defaults.permissionMode].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
   const [account, setAccount] = useState<string | null>(null);
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(initialPrompt ?? '');
   const promptBox = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = promptBox.current;

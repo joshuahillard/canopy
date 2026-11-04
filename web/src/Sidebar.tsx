@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -19,7 +19,7 @@ import { useConnectors } from './connectors/api';
 import { ConnectorIcon } from './connectors/ConnectorIcon';
 import { ConnectorInbox, InboxBar, useConnectorInbox } from './connectors/ConnectorInbox';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
-import { openHealth, useHealthRoute } from './healthRoute';
+import { openWorkItems, useWorkItemsRoute } from './connectors/route';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
@@ -209,13 +209,13 @@ export function Sidebar(p: {
   const rowFade = reduce ? { duration: 0 } : leafFade;
   const rowVariants = { hidden: { opacity: 0 }, shown: { opacity: 1, transition: rowFade }, exit: { opacity: 0, transition: rowFade } };
   const navCompact = !!p.navRail;
-  const toolConnectors = (useConnectors().list ?? []).filter((c) => c.group !== 'Models' && c.status.signedIn);
+  const toolConnectors = (useConnectors().list ?? []).filter((c) => c.group !== 'Models' && c.id !== 'github' && c.status.signedIn);
   const boardOpen = useBoardRoute().open; // board lane
-  const healthOpen = useHealthRoute() && !boardOpen;
-  // One menu item lights at a time: an open page (Settings, Board, Health) wins over the list filter, which wins over Home.
+  // One menu item lights at a time: an open page (Settings, Board) wins over the list filter, which wins over Home.
   const boardOn = boardOpen && !p.settingsOpen;
-  const healthOn = healthOpen && !p.settingsOpen;
-  const navFilter = boardOpen || healthOpen || p.settingsOpen ? '' : filter;
+  const workItemsRoute = useWorkItemsRoute();
+  const workItems = boardOpen || p.settingsOpen ? null : workItemsRoute;
+  const navFilter = boardOpen || workItems || p.settingsOpen ? '' : filter;
   const homeOn = p.home && navFilter !== '' && !['inbox', 'archived', STARRED_FILTER].includes(navFilter);
 
   const closeMenu = (refocus = true) => {
@@ -640,10 +640,6 @@ export function Sidebar(p: {
             <KanbanSquare size={16} />
             {!navCompact && 'Board'}
           </button>
-          <button type="button" data-nav aria-current={healthOn ? 'page' : undefined} title="Health" onClick={openHealth} className={`${navCls} ${healthOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-            <Activity size={16} />
-            {!navCompact && 'Health'}
-          </button>
           <button type="button" data-nav aria-pressed={navFilter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${navFilter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
             {!navCompact && <>Inbox<Count n={waiting.length + inboxItems.length} tone="var(--waiting)" /></>}
@@ -653,7 +649,7 @@ export function Sidebar(p: {
             {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
           {toolConnectors.map((c) => (
-            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>
+            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} aria-current={workItems === c.id ? 'page' : undefined} onClick={c.id === 'linear' ? () => openWorkItems('linear') : () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} ${workItems === c.id ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
               <ConnectorIcon id={c.id} icon={c.icon} size={16} />
               {!navCompact && c.name}
             </button>
