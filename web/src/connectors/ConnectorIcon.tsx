@@ -1,8 +1,8 @@
-import { Github, Plug, Terminal, type LucideIcon } from 'lucide-react';
+import { Plug, Terminal, type LucideIcon } from 'lucide-react';
 import { BrandLogo, type LogoKind } from '../logos';
 
-const BRANDS: Record<string, LogoKind> = { claude: 'claude', codex: 'codex', cursor: 'cursor', grok: 'grok', linear: 'linear' };
-const ICONS: Record<string, LucideIcon> = { github: Github, terminal: Terminal };
+const BRANDS: Record<string, LogoKind> = { claude: 'claude', codex: 'codex', cursor: 'cursor', grok: 'grok', linear: 'linear', github: 'github' };
+const ICONS: Record<string, LucideIcon> = { terminal: Terminal };
 
 /** Brand logo when the connector has one, else the lucide icon named by the server, else a plug. */
 export function ConnectorIcon({ id, icon, size = 15 }: { id: string; icon: string; size?: number }) {
