@@ -50,7 +50,7 @@ test("pathsFromTool Read/Edit/Grep", () => {
 
 test("pathsFromTool Bash/PowerShell", () => {
   assert.deepEqual(pathsFromTool("Bash", { command: 'cat "C:/Users/joshb/Documents/Library Nook/x.md"' }, { platform: "win32" }), ["C:/Users/joshb/Documents/Library Nook"]);
-  assert.deepEqual(pathsFromTool("PowerShell", { command: "Get-Content 'C:\\a b\\c.txt'" }), ["C:/a b"]);
+  assert.deepEqual(pathsFromTool("PowerShell", { command: "Get-Content 'C:\\a b\\c.txt'" }, { platform: "win32" }), ["C:/a b"]);
   assert.deepEqual(pathsFromTool("Bash", { command: "ls /c/Users/joshb/repo" }, { platform: "win32" }), ["C:/Users/joshb/repo"]);
 });
 

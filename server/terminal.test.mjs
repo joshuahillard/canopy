@@ -8,6 +8,7 @@ import net from "node:net";
 import { createServer } from "./server.mjs";
 import { createAuth } from "./auth.mjs";
 import { isLoopback, terminalGuard, resolveCwd, attachTerminal } from "./terminal.mjs";
+import { platform } from "./platform.mjs";
 
 const req = (addr, origin, host = "localhost:8790") => ({ socket: { remoteAddress: addr }, headers: { host, ...(origin ? { origin } : {}) } });
 const cross = (r) => { try { return new URL(r.headers.origin).host !== r.headers.host; } catch { return true; } };
@@ -44,7 +45,7 @@ test("attachTerminal pipes data, input, resize; kills on close", async () => {
   let args;
   attachTerminal(ws, { cwd: os.tmpdir(), terminals, spawnPty: (...a) => { args = a; return pty; } });
   await flush();
-  assert.equal(args[0], "powershell.exe");
+  assert.equal(args[0], platform.shell().file);
   assert.equal(terminals.size, 1);
   pty.data("hello");
   assert.deepEqual(ws.sent, ["hello"]);
@@ -101,15 +102,15 @@ test("server: remote client with access token gets the terminal, others do not",
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
   const secretsDir = path.join(dir, "secrets");
   const auth = createAuth(secretsDir);
-  const token = auth.accessToken();
+  const issued = auth.accessToken();
   const server = createServer({ dataDir: dir, spawnPty: () => fakePty(), isLocal: () => false, secretsDir, auth });
   const port = await new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port)));
   const same = `http://127.0.0.1:${port}`;
   try {
-    assert.match(await rawUpgrade(port, { "x-canopy-token": token, Origin: same }), /101/);
+    assert.match(await rawUpgrade(port, { "x-canopy-token": issued, Origin: same }), /101/);
     assert.match(await rawUpgrade(port, { Origin: same }), /401/);
-    assert.match(await rawUpgrade(port, { "x-canopy-token": token, Origin: "http://evil.example" }), /403/);
-    assert.match(await rawUpgrade(port, { "x-canopy-token": token }), /403/);
+    assert.match(await rawUpgrade(port, { "x-canopy-token": issued, Origin: "http://evil.example" }), /403/);
+    assert.match(await rawUpgrade(port, { "x-canopy-token": issued }), /403/);
   } finally {
     server.closeClients(); server.closeAllConnections(); await new Promise((r) => server.close(r));
   }
