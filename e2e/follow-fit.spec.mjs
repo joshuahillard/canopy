@@ -73,6 +73,14 @@ test.beforeAll(async () => {
       }
     }
   }
+
+  // 10 workers with 6 crews each = 70 agents: too tall to fit at the readable floor, so the camera pans.
+  const h = { session_id: 'fit-huge', cwd: 'C:/work/huge' };
+  await hook('UserPromptSubmit', { ...h, prompt: 'Huge crew' });
+  for (let w = 1; w <= 10; w++) {
+    await spawn(h, null, `hw${w}`, w === 2 || w === 9);
+    for (let c = 1; c <= 6; c++) await spawn(h, `hw${w}`, `hw${w}c${c}`, (w === 2 && c === 3) || (w === 9 && c === 5));
+  }
   await server.flush();
 });
 
@@ -150,8 +158,28 @@ for (const [w, h] of SIZES) {
       await shot(page, 'small', w, h);
     });
 
-    test('LARGE overflows, follows work, pauses on wheel, reduced motion', async ({ page }) => {
+    test('LARGE fits with tight gaps, no pan, readable at 2560', async ({ page }) => {
       await open(page, 'fit-large');
+      if (w === 2560) await expect(viewport(page)).toHaveAttribute('data-fits', 'true');
+      if ((await viewport(page).getAttribute('data-fits')) === 'true') {
+        await expectFilled(page);
+        const before = await transformOf(page);
+        await page.waitForTimeout(1500);
+        expect(await transformOf(page), 'no pan when the graph fits').toBe(before);
+      }
+      if (w === 2560) {
+        const scale = await scaleOf(page);
+        const name = await page.evaluate(() => {
+          const el = [...document.querySelectorAll('[data-agent-id="w1"] *')].find((e) => [...e.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim() === 'w1'));
+          return el ? parseFloat(getComputedStyle(el).fontSize) : 0;
+        });
+        expect(name * scale, 'node name rendered px at 2560').toBeGreaterThanOrEqual(14);
+      }
+      await shot(page, 'large', w, h);
+    });
+
+    test('HUGE overflows, follows work, pauses on wheel, reduced motion', async ({ page }) => {
+      await open(page, 'fit-huge');
       await expect(viewport(page)).toHaveAttribute('data-fits', 'false');
       await page.waitForTimeout(2000);
       const inside = await page.evaluate(() => {
@@ -162,14 +190,14 @@ for (const [w, h] of SIZES) {
           return r.left >= v.left && r.right <= v.right && r.top >= v.top && r.bottom <= v.bottom;
         }).length;
       });
+      await shot(page, 'huge', w, h);
       expect(inside, 'working nodes fully inside the viewport').toBeGreaterThanOrEqual(1);
-      await shot(page, 'large', w, h);
 
       const before = await transformOf(page);
       const box = await viewport(page).boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       // Scroll toward the side with room: at the top edge an upward wheel cannot move the camera.
-      const atTop = Number(before.slice(7, -1).split(",")[5]) >= 0;
+      const atTop = Number(before.slice(7, -1).split(',')[5]) >= 0;
       await page.mouse.wheel(0, atTop ? 300 : -300);
       await page.waitForTimeout(300);
       const after = await transformOf(page);
