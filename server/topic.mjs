@@ -15,7 +15,7 @@ const TRIVIAL_TITLE = /\b(ping|greeting|test chat|reply test)\b/i;
 
 function scratchPath(p, scratchDirs) {
   if (scratchDirs.some((d) => within(p, d))) return true;
-  return fwd(p).split("/").some((seg) => /-scratch$/i.test(seg) || seg.toLowerCase() === "probe");
+  return fwd(p).split("/").some((seg) => /(^|[-_.])scratch([-_.]|$)/i.test(seg) || seg.toLowerCase() === "probe");
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -67,7 +67,8 @@ export function detectProject(s, ctx = {}) {
   // 3 touch vote over repo roots
   const vaultRoot = ctx.vaultRoot ? trim(ctx.vaultRoot) : null;
   const vaultName = vaultRoot ? (names[path.posix.basename(vaultRoot)] ?? path.posix.basename(vaultRoot)) : null;
-  const isVault = (root) => !!(vaultRoot && root && within(root, vaultRoot));
+  // Any Obsidian vault counts, not only the one linked in Settings: chats often run from a vault folder.
+  const isVault = (root) => !!root && ((vaultRoot && within(root, vaultRoot)) || fs.existsSync(`${root}/.obsidian`));
   const sums = new Map();
   for (const [dir, n] of touches) {
     if (scratchPath(dir, scratchDirs)) continue;
@@ -80,15 +81,16 @@ export function detectProject(s, ctx = {}) {
   }
   let vote = null;
   for (const [root, e] of sums) if (!vote || e.n > vote.n) vote = { root, ...e };
-  if (vote && isVault(vote.root)) vote = { ...vote, root: vaultRoot, name: vaultName };
+  if (vote && vaultRoot && within(vote.root, vaultRoot)) vote = { ...vote, root: vaultRoot, name: vaultName };
 
   const cwdRes = cwd ? resolve(cwd) : { name: "Other", root: null };
-  const cwdOut = isVault(cwdRes.root) || (vaultRoot && cwd && within(cwd, vaultRoot))
+  const cwdOut = vaultRoot && cwd && within(cwd, vaultRoot)
     ? { name: vaultName, root: vaultRoot, vault: true }
+    : isVault(cwdRes.root) ? { name: cwdRes.name, root: cwdRes.root, vault: true }
     : { name: cwdRes.root ? cwdRes.name : "Other", root: cwdRes.root, vault: false };
 
   const weak = (c) => !c || c.name === "Other" || isVault(c.root);
-  if (vote && !weak(vote)) return out(vote.name, vote.root, `edits in ${path.posix.basename(vote.root)} repo`);
+  if (vote && !weak(vote)) return out(vote.name, vote.root, `edits in ${labeled(vote.name, vote.root)} repo`);
 
   // 4 keyword match when the evidence is the vault, Other or nothing
   const candidate = vote ?? cwdOut;
@@ -109,7 +111,7 @@ export function detectProject(s, ctx = {}) {
   }
   const base = vote ?? cwdOut;
   if (!base.root || base.name === "Other") return out("Unsorted", null, "no clear project");
-  return out(base.name, base.root, `${vote ? "edits in" : "ran in"} ${path.posix.basename(base.root)} ${vote ? "repo" : "folder"}`);
+  return out(base.name, base.root, `${vote ? "edits in" : "ran in"} ${labeled(base.name, base.root)} ${vote ? "repo" : "folder"}`);
 }
 
 function frontmatter(text) {
@@ -157,10 +159,24 @@ export function knownProjects({ projects = [], vaultRoot = null, names = {}, now
     const shown = auto ? contentProject({}, folder, names, { home, scratch }).name : p.name;
     add(shown, root, [p.name, path.posix.basename(root), path.posix.basename(folder)]);
   }
+  // Repos under Documents/Personal; worktree and token folders belong to their repo.
+  const personal = path.join(home ?? os.homedir(), "Documents", "Personal");
+  try {
+    for (const f of fs.readdirSync(personal, { withFileTypes: true })) {
+      if (!f.isDirectory() || /-(lanes|token)$|scratch|backup/i.test(f.name) || !fs.existsSync(path.join(personal, f.name, ".git"))) continue;
+      const root = fwd(path.join(personal, f.name));
+      add(names[f.name] ?? f.name, root, [f.name.replace(/[-_]/g, " ")]);
+    }
+  } catch {}
   if (vaultRoot) {
+    // Hub notes and hub topic folders (10 Hub/<area>/<topic>/); a trailing number is optional ("AION 2" also matches "AION").
     try {
       for (const f of fs.readdirSync(path.join(vaultRoot, "10 Hub"), { withFileTypes: true })) {
         if (f.isFile() && f.name.endsWith(".md")) add(f.name.slice(0, -3), null, []);
+        if (!f.isDirectory()) continue;
+        for (const t of fs.readdirSync(path.join(vaultRoot, "10 Hub", f.name), { withFileTypes: true })) {
+          if (t.isDirectory()) add(t.name, null, [t.name.replace(/\s+\d+$/, "")]);
+        }
       }
     } catch {}
     try {

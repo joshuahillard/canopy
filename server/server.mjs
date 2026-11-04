@@ -219,12 +219,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
           const r = proj[s.session_id];
           if (!r) return [k, s];
           if (typeof r === "string") return [k, { ...s, content_project: r }];
-          if (!r.drop && !/^(moved|title mentions|model)/.test(r.why ?? "") && (r.name === "Other" || r.name === "Unsorted" || r.root === vaultRoot || !r.root) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
+          if (!r.drop && !/^(moved|title mentions|model)/.test(r.why ?? "") && (r.name === "Unsorted" || r.why?.startsWith("ran in") || !r.root || (vaultRoot && r.root.replace(/\\/g, "/").toLowerCase() === vaultRoot.replace(/\\/g, "/").toLowerCase())) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
           return [k, { ...s, content_project: r.name, content_root: r.root, project_why: r.why, topic_drop: r.drop, topic_feature: r.feature }];
         })) };
         if (toQueue.length) topicClassifier.queue(toQueue, known.map((x) => x.name));
       }
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), body: pack(headless.apply(slimState(next), own)), version: ++queryVersion };
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), next, body: pack(headless.apply(slimState(next), own)), version: ++queryVersion };
     }
     return stateMemo;
   };
@@ -747,7 +747,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   }, 15_000);
   const usageTimer = setInterval(scanAgentUsage, 10_000);
   // Auto boards: a card per chat on its project's board, kept in step with chat status every 10 s.
-  vault?.setAutoSource?.(() => ({ state: settle(), titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}` }));
+  vault?.setAutoSource?.(() => ({ state: stateBody().next, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}` }));
   const autoTimer = setInterval(() => { try { vault?.autoSync?.(); } catch (e) { console.error("auto boards:", e.message); } }, 10_000);
   autoTimer.unref();
   scanAgentUsage();

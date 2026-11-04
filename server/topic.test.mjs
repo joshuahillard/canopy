@@ -135,3 +135,13 @@ test("mode-folder probe with empty ask still drops", () => {
   const r = detectProject(chat({ cwd: `${home}/Documents/Personal/plan`, ask: "" }), ctx());
   assert.equal(r.drop, true);
 });
+
+test("edits in an Obsidian vault that is not the linked one are weak; a named repo in the prompt wins", () => {
+  const other = `${root}/OtherVault`;
+  fs.mkdirSync(`${other}/.obsidian`, { recursive: true });
+  fs.mkdirSync(`${other}/.git`, { recursive: true });
+  fs.mkdirSync(`${other}/Notes`, { recursive: true });
+  const known = [{ name: "Canopy", root: `${root}/canopy`, words: ["Canopy"] }];
+  const r = detectProject({ key: "v", cwd: other, ask: "as I work on canopy, sum up the day", touch: { [`${other}/Notes`]: 3 }, iterations: 4 }, { known, vaultRoot: `${root}/vault`, scratch: [] });
+  assert.equal(r.name, "Canopy");
+});
