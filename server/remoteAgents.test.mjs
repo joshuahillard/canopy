@@ -64,6 +64,7 @@ test("starts a background Remote Control session on the login with the soul, rul
     assert.equal(opts.cwd, t.project);
     assert.deepEqual(args.slice(0, 9), ["--bg", "--remote-control", "Desk", "--model", "claude-opus-5-5", "--effort", "high", "--permission-mode", "auto"]);
     assert.equal(args.at(-1), "Run the habit");
+    assert.equal(args.at(-3), "--settings", "a list flag right before the prompt would swallow it");
     const at = (flag) => args[args.indexOf(flag) + 1];
     assert.equal(at("--add-dir"), t.home);
     assert.equal(fs.readFileSync(at("--append-system-prompt-file"), "utf8"), "# Desk soul\n\n---\n\nShared rules\n");

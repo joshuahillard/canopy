@@ -99,7 +99,8 @@ export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "
     const f = files(a);
     const args = [
       "--bg", "--remote-control", a.name, "--model", a.model, "--effort", a.effort, "--permission-mode", "auto",
-      "--add-dir", home, "--append-system-prompt-file", f.prompt, "--settings", f.settings, "--mcp-config", f.mcp,
+      // --add-dir and --mcp-config take lists, so a single-value flag ends them before the prompt.
+      "--add-dir", home, "--mcp-config", f.mcp, "--append-system-prompt-file", f.prompt, "--settings", f.settings,
       ...(prompt ? [prompt] : []),
     ];
     const out = await run(args, { env: env(), cwd: where });
