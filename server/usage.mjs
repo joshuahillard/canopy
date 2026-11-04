@@ -453,13 +453,14 @@ function sessionIndex(st, names = {}) {
 /** { sessionId: projectName } from memory; starts no scan.
  *  With extra = { ctx, input(id) -> { key, ask, title, git_branch, cwd } | null } each value is the topic detector result instead. */
 export function sessionProjects(names = {}, extra) {
-  if (!state) return {};
-  const idx = sessionIndex(state, names);
+  if (!state && !extra?.ctx) return {};
+  const idx = state ? sessionIndex(state, names) : new Map();
   if (!extra?.ctx) return Object.fromEntries([...idx].map(([id, s]) => [id, s.project]));
   const out = {};
-  for (const [id, s] of idx) {
+  for (const id of new Set([...idx.keys(), ...(extra.ids ?? [])])) {
+    const s = idx.get(id);
     const meta = extra.input?.(id);
-    if (meta) out[id] = detectProject({ ...meta, cwd: s.cwd ?? meta.cwd, touch: s.touch }, { names, ...extra.ctx });
+    if (meta) out[id] = detectProject({ ...meta, cwd: s?.cwd ?? meta.cwd, touch: s?.touch ?? {} }, { names, ...extra.ctx });
   }
   return out;
 }

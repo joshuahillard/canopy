@@ -36,7 +36,7 @@ test("permission-mode cwd drops", () => {
 
 test("scratch cwd, empty ask and greeting drop", () => {
   assert.equal(detectProject(chat({ cwd: `${root}/x-scratch/a` }), ctx()).drop, true);
-  assert.equal(detectProject(chat({ cwd: vault, ask: "" }), ctx()).drop, true);
+  assert.equal(detectProject(chat({ cwd: vault, ask: "", title: "" }), ctx()).drop, true);
   assert.equal(detectProject(chat({ ask: "ping" }), ctx()).drop, true);
   assert.equal(detectProject(chat({ title: "Reply test" }), ctx()).drop, true);
 });
@@ -114,4 +114,24 @@ test("createOverrides sets, clears and validates", () => {
   assert.equal(o.version(), 2);
   for (const bad of [{}, { key: "a", name: 5 }, { key: "a", name: " " }, { key: "a", name: "x", root: 3 }]) assert.throws(() => o.set(bad), { status: 400 });
   assert.equal(o.version(), 2);
+});
+
+test("empty ask with canopy touches gives canopy", () => {
+  const r = detectProject(chat({ ask: "", title: "", iterations: 35, touch: { [`${canopy}/server`]: 9 } }), ctx());
+  assert.deepEqual([r.name, r.drop], ["canopy", false]);
+});
+
+test("empty ask, titled, no touches gives Unsorted and is kept", () => {
+  const r = detectProject(chat({ cwd: `${root}/misc`, ask: "", title: "Windows Activation Reappears" }), ctx());
+  assert.deepEqual([r.name, r.why, r.drop], ["Unsorted", "no clear project", false]);
+});
+
+test("empty ask in a vault subfolder resolves to the vault", () => {
+  const r = detectProject(chat({ cwd: sub, ask: "", title: "Kanban Board Auto-Creation" }), ctx());
+  assert.deepEqual([r.name, r.drop], ["Library Nook", false]);
+});
+
+test("mode-folder probe with empty ask still drops", () => {
+  const r = detectProject(chat({ cwd: `${home}/Documents/Personal/plan`, ask: "" }), ctx());
+  assert.equal(r.drop, true);
 });

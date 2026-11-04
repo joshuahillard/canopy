@@ -59,8 +59,9 @@ export function detectProject(s, ctx = {}) {
   const inScratch = (cwd && scratchPath(cwd, scratchDirs)) || (total > 0 && scratchTouches * 2 > total);
   const mode = MODES.has(path.posix.basename(trim(cwd)).toLowerCase());
   const ask = (s.ask ?? "").trim();
-  if (inScratch || mode || !ask || TRIVIAL_ASK.test(ask) || TRIVIAL_TITLE.test(s.title ?? "")) {
-    return out(inScratch ? "Scratch" : "Other", null, "test or trivial chat", true);
+  const title = (s.title ?? "").trim();
+  if (inScratch || mode || TRIVIAL_ASK.test(ask) || TRIVIAL_TITLE.test(title) || (!ask && !title && total === 0 && (s.iterations ?? 0) <= 1)) {
+    return out(inScratch ? "Scratch" : "Unsorted", null, "test or trivial chat", true);
   }
 
   // 3 touch vote over repo roots
@@ -101,13 +102,13 @@ export function detectProject(s, ctx = {}) {
   if (!vote && !weak(cwdOut)) return out(cwdOut.name, cwdOut.root, `ran in ${path.posix.basename(cwdOut.root)} folder`);
 
   // 6 model answer, only for the vault or Other
-  if (cached?.drop) return out("Other", null, "test or trivial chat", true);
+  if (cached?.drop) return out("Unsorted", null, "test or trivial chat", true);
   if (cached?.project && cached.project !== "Other") {
     const k = known.find((x) => x.name.toLowerCase() === cached.project.toLowerCase());
     return out(k?.name ?? cached.project, k?.root, `model: ${k?.name ?? cached.project}`);
   }
   const base = vote ?? cwdOut;
-  if (!base.root) return out(base.name, null, "no folder");
+  if (!base.root || base.name === "Other") return out("Unsorted", null, "no clear project");
   return out(base.name, base.root, `${vote ? "edits in" : "ran in"} ${path.posix.basename(base.root)} ${vote ? "repo" : "folder"}`);
 }
 

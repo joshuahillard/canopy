@@ -211,15 +211,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       const titles = titler?.titles() ?? {};
       const byId = Object.fromEntries(Object.values(next.sessions).map((s) => [s.session_id, s]));
       const ctx = { known, vaultRoot, overrides: overrides(), cached: (k, t, a) => topicClassifier.get(k, t, a) };
-      const input = (id) => { const s = byId[id]; return s && { key: s.key, cwd: s.cwd, git_branch: s.git_branch, ask: s.ask, title: titles[s.key] ?? "" }; };
-      const proj = usageMod?.sessionProjects?.(setup.get().contentNames, { ctx, input }) ?? {};
+      const input = (id) => { const s = byId[id]; return s && { key: s.key, cwd: s.cwd, git_branch: s.git_branch, ask: s.ask, iterations: s.iterations, title: titles[s.key] ?? "" }; };
+      const proj = usageMod?.sessionProjects?.(setup.get().contentNames, { ctx, input, ids: Object.keys(byId) }) ?? {};
       if (Object.keys(proj).length) {
         const toQueue = [];
         next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => {
           const r = proj[s.session_id];
           if (!r) return [k, s];
           if (typeof r === "string") return [k, { ...s, content_project: r }];
-          if (!r.drop && !/^(moved|title mentions|model)/.test(r.why ?? "") && (r.name === "Other" || r.root === vaultRoot || !r.root) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
+          if (!r.drop && !/^(moved|title mentions|model)/.test(r.why ?? "") && (r.name === "Other" || r.name === "Unsorted" || r.root === vaultRoot || !r.root) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
           return [k, { ...s, content_project: r.name, content_root: r.root, project_why: r.why, topic_drop: r.drop, topic_feature: r.feature }];
         })) };
         if (toQueue.length) topicClassifier.queue(toQueue, known.map((x) => x.name));
