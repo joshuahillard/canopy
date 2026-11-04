@@ -9,12 +9,24 @@ import { spawn } from "node:child_process";
 export const TITLE_VERSION = 2;
 const CONCURRENCY = 2;
 
-const PROMPT = "Write a sidebar title for this chat, like a good email subject. It names the main subject and the current work: 3 to 6 words, at most 34 characters. Use concrete nouns (the project, feature, file or system). No filler verbs such as Confirming, Continuing or Checking, and never \"chat about\". Plain words, no quotes, no ending period. Reply with the title only.\n\n";
+const PROMPT = "Write a sidebar title for this chat: as little text as possible. 2 to 4 words (never more than 5), at most 28 characters, sentence case (only the first word and proper names capitalized). Name the specific subject and the work with concrete nouns (the project, feature, file or system). Never just a project name, and never generic words such as help, question, request, inquiry, discussion, review, issue, greeting or chat. No filler verbs such as Confirming, Continuing or Checking. When the first message is a pasted log, error or slash command, title the user's intent, not the pasted text. Plain words, no quotes, no \"Title:\" prefix, no ending period. Reply with the title only.\n\n";
+
+const BLOB_LINE = /^\s*(at\s+\S+\s*\(|\d{4}-\d\d-\d\d|\[?(error|warn|info|debug|trace)\b|traceback|\$ |>>> |[{}\[\]<]|[A-Za-z]:[\/]|\/[\w.-]+\/|\s{4,}\S)/i;
+
+/** The words that carry the user's intent: drops a leading slash command, image placeholders, fenced code and
+ *  log or stack lines of a pasted blob. A blob with no intent line left keeps its first line. */
+export function intentOf(text) {
+  const t = String(text).replace(/```[\s\S]*?(```|$)/g, "\n").replace(/\[(Image|Pasted text)[^\]]*\]/gi, " ").replace(/^\s*\/[\w:-]+\s*/, "");
+  const lines = t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const prose = lines.filter((l) => !BLOB_LINE.test(l) && /[a-z]{3}/i.test(l));
+  return (prose.length ? prose : lines).slice(0, 3).join(" ").replace(/https?:\/\/\S+/g, "").replace(/\s+/g, " ").trim();
+}
 
 export function asksOf(session) {
   return (session.trail ?? [])
     .filter((t) => t.kind === "ask" && t.text && t.text !== "Continuing" && !t.text.trimStart().startsWith("<"))
-    .map((t) => t.text.replace(/\s+/g, " ").trim().slice(0, 400));
+    .map((t) => intentOf(t.text).slice(0, 400))
+    .filter(Boolean);
 }
 
 const FILLER = /^(stop|pause|cancel|yes|yep|yeah|no|nope|ok|okay|sure|continue|go|go on|go ahead|proceed|do it|keep going|next|again|retry|done|thanks?|thank you|is that it|is that all|that it|what now)( (it|that|please|now|on))?$/;
@@ -42,7 +54,7 @@ export function promptFor(session) {
 const RETRY_MS = 10 * 60_000;
 // The chat list fits about 36 characters of title on one line at its narrowest width.
 const MAX_TITLE = 36;
-const BANNED = /no clear topic|no topic|general chat|untitled|\bunclear\b|new chat|chat about|^(confirming|continuing|checking)\b/i;
+const BANNED = /^(help|question|greeting|hello|hi|request|issue)\b|^(test|chat)$|\b(chat start|check-?in)$|no clear topic|no topic|general chat|untitled|\bunclear\b|new chat|chat about|^(confirming|continuing|checking)\b/i;
 
 /** A chat is titled once, after its first ask, and keeps that title (Josh 2026-11-03: titles must not change mid chat).
  *  A chat with no title, a title too long for one list line, or a title from an older version titles again;
@@ -83,8 +95,24 @@ export const fitTitle = (title) => {
   return cut.replace(/(\s+(of|on|for|to|and|or|the|a|an|in|with|at|by|from|into|via))+$/i, "").replace(/[\s,;:.-]+$/, "") || cut || title.slice(0, MAX_TITLE);
 };
 
-export const cleanTitle = (raw) =>
-  fitTitle(String(raw).split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.replace(/^["'#*\s]+|["'.*\s]+$/g, "") ?? "");
+const TRAIL_FILLER = /(\s+(request|inquiry|question|discussion|chat|help|session|conversation))+$/i;
+const MAX_WORDS = 5;
+
+/** Sentence case: when every long word is Capitalized (Title Case), plain Capitalized words after the first are lowercased; acronyms, digits and names with inner capitals stay. */
+const sentenceCase = (title) => {
+  const words = title.split(" ");
+  const titleCased = words.length > 2 && words.filter((w) => w.length > 3).every((w) => /^[A-Z]/.test(w));
+  return titleCased ? words.map((w, i) => (i > 0 && /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w)).join(" ") : title;
+};
+
+export const cleanTitle = (raw) => {
+  let t = String(raw).split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.replace(/^["'#*\s]+|["'.*\s]+$/g, "") ?? "";
+  t = t.replace(/^title:\s*/i, "").replace(TRAIL_FILLER, "").trim();
+  return fitTitle(sentenceCase(t.split(/\s+/).slice(0, MAX_WORDS).join(" ")));
+};
+
+/** Fallback when the model gives nothing usable: the first ask cut to five words, no leading politeness. */
+export const fallbackTitle = (ask) => cleanTitle(intentOf(ask).replace(/^((please|can you|could you|i want you to|i need you to|let'?s)\s+)+/i, ""));
 
 export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {}) {
   let cache = {};
@@ -113,7 +141,7 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
         }
         continue;
       }
-      if (BANNED.test(title)) title = old || fitTitle(job.first);
+      if (BANNED.test(title)) title = old || fallbackTitle(job.first);
       cache[key] = { title, n: job.n, v: TITLE_VERSION };
       save();
     }
