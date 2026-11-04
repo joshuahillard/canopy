@@ -38,23 +38,19 @@ const readBody = (req, res) => new Promise((resolve) => {
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
-// With expectVersion, re-hashes the file right before the rename and returns false if it changed.
+// With expectVersion, re-hashes the file before every rename attempt and returns false if it changed.
 export function writeAtomic(file, text, expectVersion) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, text);
-  if (expectVersion != null && sha1(fs.readFileSync(file)) !== expectVersion) {
-    fs.rmSync(tmp, { force: true });
-    return false;
-  }
-  renameRetry(tmp, file);
-  return true;
+  return renameRetry(tmp, file, expectVersion == null ? null : () => sha1(fs.readFileSync(file)) === expectVersion);
 }
 
 // Windows refuses to rename over a file another process has open. Wait a little and try again; on failure drop the temp file.
 export const RENAME_RETRY = new Set(["EPERM", "EACCES", "EBUSY"]);
-function renameRetry(tmp, file) {
+function renameRetry(tmp, file, unchanged) {
   for (let i = 0; ; i++) {
-    try { return fs.renameSync(tmp, file); } catch (err) {
+    if (unchanged && !unchanged()) { fs.rmSync(tmp, { force: true }); return false; }
+    try { fs.renameSync(tmp, file); return true; } catch (err) {
       if (i >= 4 || !RENAME_RETRY.has(err.code)) { fs.rmSync(tmp, { force: true }); throw err; }
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 * 2 ** i);
     }
@@ -117,7 +113,7 @@ const STORAGE_IDS = new Set(["icloud", "gdrive", "dropbox", "onedrive", "local"]
 export function scaffoldPlan({ id, path: root } = {}) {
   const inFolder = id === "obsidian" || id === "folder";
   if (!inFolder && !STORAGE_IDS.has(id)) throw fail(400, "Unknown storage choice.");
-  if (typeof root !== "string" || !path.isAbsolute(root) && !path.win32.isAbsolute(root)) throw fail(400, "The folder must be an absolute path.");
+  if (typeof root !== "string" || !path.isAbsolute(root)) throw fail(400, "The folder must be an absolute path.");
   const base = inFolder ? "Canopy/" : "";
   const vaultPath = inFolder ? root : path.join(root, "Canopy");
   const boardsFolder = base + "Boards", notesFolder = base + "Chats";
@@ -161,9 +157,12 @@ export function writeScaffold(plan) {
     const abs = path.resolve(root, rel);
     const r = path.relative(root, abs);
     if (!r || r.startsWith("..") || path.isAbsolute(r)) throw fail(400, "The path must stay inside the folder.");
+    const real = path.relative(realRoot, realOf(abs));
+    if (!real || real.startsWith("..") || path.isAbsolute(real)) throw fail(400, "The path must stay inside the folder.");
     return abs;
   };
   fs.mkdirSync(root, { recursive: true });
+  const realRoot = fs.realpathSync.native(root);
   for (const d of plan.dirs) fs.mkdirSync(inside(d), { recursive: true });
   const wrote = [];
   for (const f of plan.files) {

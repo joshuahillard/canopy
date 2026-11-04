@@ -1,10 +1,10 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { createVault, writeAtomic } from "./vault.mjs";
+import { createVault, writeAtomic, scaffoldPlan, writeScaffold } from "./vault.mjs";
 import { sha1 } from "./board.mjs";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "vault-test-"));
@@ -170,4 +170,37 @@ test("writeAtomic leaves no temp file when the rename fails", () => {
     assert.throws(() => writeAtomic(path.join(d, "taken"), "x"));
     assert.deepEqual(fs.readdirSync(d), ["taken"]);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("writeAtomic re-checks the version before each rename retry", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-retry-"));
+  const f = path.join(d, "b.md");
+  fs.writeFileSync(f, "old");
+  const real = fs.renameSync;
+  let calls = 0;
+  const m = mock.method(fs, "renameSync", (a, b) => {
+    if (calls++ === 0) { fs.writeFileSync(f, "editor save"); throw Object.assign(new Error("busy"), { code: "EBUSY" }); }
+    return real(a, b);
+  });
+  try {
+    assert.equal(writeAtomic(f, "mine", sha1(Buffer.from("old"))), false);
+    assert.equal(fs.readFileSync(f, "utf8"), "editor save");
+    assert.deepEqual(fs.readdirSync(d), ["b.md"]);
+  } finally { m.mock.restore(); fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("writeScaffold refuses a folder that is a junction to outside the root", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-scaf-"));
+  try {
+    const vroot = path.join(d, "vault"), outside = path.join(d, "outside");
+    fs.mkdirSync(vroot); fs.mkdirSync(outside);
+    fs.symlinkSync(outside, path.join(vroot, "Canopy"), "junction");
+    const plan = scaffoldPlan({ id: "folder", path: vroot });
+    assert.throws(() => writeScaffold(plan), (e) => e.status === 400);
+    assert.deepEqual(fs.readdirSync(outside), []);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("scaffoldPlan rejects a Windows absolute path on other systems", { skip: process.platform === "win32" }, () => {
+  assert.throws(() => scaffoldPlan({ id: "folder", path: String.raw`C:\x` }), (e) => e.status === 400);
 });
