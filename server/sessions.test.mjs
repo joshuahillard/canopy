@@ -759,3 +759,27 @@ for (const mode of SESSION_MODES) {
     });
   }
 }
+
+test("connector env stays out of unattended, bypassPermissions and auto chats", async () => {
+  const { createSessionManager } = await import("./sessions.mjs");
+  const { EventEmitter } = await import("node:events");
+  const { PassThrough } = await import("node:stream");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-noenv-"));
+  const calls = [];
+  const spawnFn = (file, args, opts) => {
+    calls.push(opts.env.LINEAR_API_KEY);
+    return Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), pid: 2147483003, exitCode: null, signalCode: null, kill() { this.exitCode = 0; setImmediate(() => this.emit("close", 0, null)); } });
+  };
+  const mgr = createSessionManager({ dir: path.join(root, "s"), spawnFn, command: ["claude-local"], connectorEnv: () => ({ LINEAR_API_KEY: "lin_api_x" }) });
+  try {
+    mgr.create({ cwd: root, prompt: "hi" });
+    mgr.create({ cwd: root, prompt: "hi", mode: "acceptEdits" });
+    mgr.create({ cwd: root, prompt: "hi", mode: "bypassPermissions" });
+    mgr.create({ cwd: root, prompt: "hi", mode: "auto" });
+    mgr.create({ cwd: root, prompt: "hi", unattended: true });
+    assert.deepEqual(calls, ["lin_api_x", "lin_api_x", undefined, undefined, undefined]);
+  } finally {
+    await mgr.shutdown();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
