@@ -67,7 +67,7 @@ test('Providers has Accounts, Usage and privacy, then Agent CLIs, in that order,
   const tops = await page.evaluate(() => ['Providers', 'Accounts', 'Usage and privacy', 'Agent CLIs', 'New chats', 'Your machines'].map((t) => [...document.querySelectorAll('h4')].find((h) => h.textContent === t)?.getBoundingClientRect().top ?? -1));
   expect(tops.every((t, i) => t > 0 && (i === 0 || t > tops[i - 1]))).toBe(true);
   await expect(page.getByTestId('machines')).toBeVisible();
-  for (const t of ['Claude usage', 'Tools', 'Privacy', 'Connectors']) await expect(page.getByRole('heading', { name: t, level: 4 })).toHaveCount(0);
+  for (const t of ['Claude usage', 'Tools', 'Privacy', 'Connectors']) await expect(page.getByRole('heading', { name: t, level: 4, exact: true })).toHaveCount(0);
   await expect(page.getByTestId('github-section')).toHaveCount(0);
   await expect(page.getByTestId('accounts-claude').locator('xpath=..')).toHaveClass(/cg-glass/);
 });
@@ -119,7 +119,7 @@ test('Agent CLIs lists every provider, installed or not, and switches default an
   await expect(page.getByTestId('provider-opencode').getByRole('button', { name: 'Use by default' })).toBeDisabled();
 
   await codex.getByRole('button', { name: 'Codex model for new chats' }).click();
-  await page.getByRole('menuitemradio', { name: 'GPT-6-Luna' }).click();
+  await page.getByRole('menuitemradio', { name: 'GPT-6 Luna' }).click();
   await codex.getByRole('button', { name: 'Use by default' }).click();
   await expect(codex.locator('.pv-badge')).toHaveText('Default');
   await expect(claude.getByRole('button', { name: 'Use by default' })).toBeEnabled();
@@ -141,10 +141,12 @@ test('the scope menu starts on Global', async ({ page }) => {
   await page.keyboard.press('Escape');
 });
 
-test('old github links land on Providers with no GitHub section', async ({ page }) => {
+test('old github links open Settings > Inbox, not a Providers section', async ({ page }) => {
   await stubConnectors(page);
   await page.goto(`${base}/?view=github`);
-  await expect(page.getByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page).toHaveURL(/view=inbox&tab=github/);
+  await page.goto(`${base}/?view=settings&section=providers`);
   await expect(page.getByTestId('github-section')).toHaveCount(0);
+  await expect(page.getByTestId('provider-github')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Pull requests and issues/ })).toHaveCount(0);
 });
