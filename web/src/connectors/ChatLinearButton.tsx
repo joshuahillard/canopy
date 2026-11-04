@@ -10,7 +10,7 @@ import { safeHref } from '../safeHref';
 import { pickIssue } from './linearPick';
 import type { Picked } from './linearPick';
 
-type Issue = LinkedIssue & { state?: { name: string } };
+type Issue = LinkedIssue & { state?: string; stateType?: string };
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
 const picks = new Map<string, Picked<Issue>>();
@@ -84,7 +84,7 @@ function LinearDialog({ sessionKey, target, linked, lastReply, startPicking, onC
       <ul aria-label="Issues" className="mb-3 max-h-[40vh] min-h-24 overflow-y-auto rounded-[var(--radius-s)] border border-border">
         {issues?.map((i) => <li key={i.id}>
           <button type="button" onClick={() => link(i)} className="flex w-full items-baseline gap-2 px-2 py-1.5 text-left text-[length:var(--fs-body)] hover:bg-hover">
-            <span className="shrink-0 text-text-3">{i.identifier}</span><span className="min-w-0 flex-1 truncate">{i.title}</span>{i.state && <span className="shrink-0 text-[length:var(--fs-meta)] text-text-3">{i.state.name}</span>}
+            <span className="shrink-0 text-text-3">{i.identifier}</span><span className="min-w-0 flex-1 truncate">{i.title}</span>{i.state && <span className="shrink-0 text-[length:var(--fs-meta)] text-text-3">{i.state}</span>}
           </button>
         </li>)}
         {issues?.length === 0 && <li className="px-2 py-3 text-[length:var(--fs-meta)] text-text-3">No issues found.</li>}

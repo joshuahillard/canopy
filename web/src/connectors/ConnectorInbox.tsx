@@ -1,31 +1,39 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { safeHref } from '../safeHref';
 import { ago } from '../sidebarRows';
 import { ConnectorIcon } from './ConnectorIcon';
-import { runAction, useConnectors } from './api';
+import { fetchInboxItems, useConnectors } from './api';
+import { inboxFetchState, inboxItemRef, loadInboxFilters } from './inboxFilters';
+import { markInboxSeen, seedInboxSeen, unseenInboxItems, useInboxSeen } from './inboxSeen';
+import type { InboxItem as ModelItem, InboxProvider } from './inboxModel';
+import { openWorkItem } from './route';
 
-export interface InboxItem { source: string; icon: string; id: string; title: string; detail: string; url: string; at: string; repo?: string }
+export type InboxItem = ModelItem & { source: string; icon: string };
 
-/** Unread Linear and GitHub inbox items for every signed-in connector with an inbox action, newest first. Checks every 2 minutes. */
+/** Unseen GitHub and Linear work items for every signed-in connector, newest first. Checks every 2 minutes.
+ *  The first fetch is remembered as seen, so existing items do not badge; opening an item clears it. */
 export function useConnectorInbox() {
   const { list } = useConnectors();
-  const sources = (list ?? []).filter((c) => c.status.signedIn && c.actions.some((a) => a.name === 'inbox')).map((c) => `${c.id}:${c.icon}`).join(',');
-  const [items, setItems] = useState<InboxItem[]>([]);
+  const seen = useInboxSeen();
+  const sources = (['github', 'linear'] as const).filter((id) => list?.find((c) => c.id === id)?.status.signedIn);
+  const key = sources.join(',');
+  const [all, setAll] = useState<InboxItem[]>([]);
   useEffect(() => {
     let live = true;
-    const load = () => Promise.all(sources.split(',').filter(Boolean).map(async (s) => {
-      const [id, icon] = s.split(':');
-      try {
-        const r = await runAction<{ items: (Omit<InboxItem, 'source' | 'icon'> & { unread: boolean })[] }>(id, 'inbox');
-        return r.items.filter((i) => i.unread).map(({ unread: _, ...i }) => ({ ...i, source: id, icon }));
-      } catch { return []; }
-    })).then((all) => { if (live) setItems(all.flat().sort((a, b) => b.at.localeCompare(a.at))); });
+    const load = () => Promise.all(key.split(',').filter(Boolean).map(async (p) => {
+      // Same query as the provider's page, like MonoCode's unseen poll (useInboxUnseen uses the saved filters).
+      const f = loadInboxFilters(p as InboxProvider);
+      try { return (await fetchInboxItems(p as InboxProvider, { state: inboxFetchState(f), mine: f.assignedToMe })).map((i) => ({ ...i, source: p, icon: p })); } catch { return []; }
+    })).then((r) => { const next = r.flat(); if (live) { setAll(next); void seedInboxSeen(next); } });
     void load();
     const t = setInterval(load, 120_000);
     return () => { live = false; clearInterval(t); };
-  }, [sources]);
-  return items;
+  }, [key]);
+  return useMemo(() => {
+    const hiddenTeams = new Set(seen?.hiddenLinearTeams), hiddenProjects = new Set(seen?.hiddenLinearProjects);
+    const shown = all.filter((i) => i.provider !== 'linear' || (!hiddenTeams.has(i.teamId ?? '') && !hiddenProjects.has(i.projectId?.trim() || '~none')));
+    return (unseenInboxItems(seen, shown) as InboxItem[]).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  }, [all, seen]);
 }
 
 const SOURCES = [{ id: 'github', name: 'GitHub', icon: 'github' }, { id: 'linear', name: 'Linear', icon: 'linear' }];
@@ -49,33 +57,27 @@ export function InboxBar({ items, source, onSource }: { items: InboxItem[]; sour
   </div>;
 }
 
-/** The Inbox section for connector items. Each row opens the item on its own site. */
-export function ConnectorInbox({ items: all, now }: { items: InboxItem[]; now: number }) {
-  const [text, setText] = useState('');
-  const [repo, setRepo] = useState('');
-  const withRepo = useMemo(() => all.map((i) => ({ ...i, repo: i.repo ?? (i.source === 'github' ? i.detail.split(' · ').pop() : undefined) })), [all]);
-  const gh = withRepo.length > 0 && withRepo.every((i) => i.source === 'github');
-  const repos = useMemo(() => [...new Set(withRepo.map((i) => i.repo).filter((r): r is string => !!r))].sort(), [withRepo]);
-  const q = text.trim().toLowerCase();
-  const items = withRepo.filter((i) => (!gh || !repo || i.repo === repo) && (!q || `${i.title} ${i.detail}`.toLowerCase().includes(q)));
-  if (!all.length) return null;
+/** The Inbox section for connector items. Rows are sized like chat rows; a click marks the item seen and opens it. */
+export function ConnectorInbox({ items, now }: { items: InboxItem[]; now: number }) {
+  if (!items.length) return null;
   return <section aria-label="Linear and GitHub" className="mb-2">
-    <h3 className="px-3 pb-1 pt-2 text-[length:var(--fs-meta)] text-text">Linear and GitHub</h3>
-    <div className="flex gap-1 px-2 pb-1">
-      <input type="search" aria-label="Search inbox" placeholder="Search" value={text} onChange={(e) => setText(e.target.value)} className="h-7 min-w-0 flex-1 rounded-[var(--radius-s)] border border-border bg-transparent px-2 text-[length:var(--fs-meta)] text-text" />
-      {gh && <select aria-label="Repository" value={repo} onChange={(e) => setRepo(e.target.value)} className="h-7 min-w-0 max-w-[45%] rounded-[var(--radius-s)] border border-border bg-transparent px-1 text-[length:var(--fs-meta)] text-text">
-        <option value="">All repos</option>{repos.map((r) => <option key={r} value={r}>{r}</option>)}
-      </select>}
+    <div className="flex items-center justify-between px-3 pb-1 pt-2">
+      <h3 className="text-[length:var(--fs-meta)] text-text">Linear and GitHub</h3>
+      <button type="button" onClick={() => void markInboxSeen(items)} className="rounded-[var(--radius-s)] px-1.5 py-0.5 text-[length:var(--fs-meta)] text-text-2 hover:bg-hover">Mark all seen</button>
     </div>
     <ul>
-      {items.map((i) => <li key={`${i.source}:${i.id}`}>
-        <a href={safeHref(i.url)} target="_blank" rel="noreferrer" className="flex items-start gap-2 rounded-[var(--radius-s)] px-3 py-1.5 hover:bg-hover">
-          <span className="mt-0.5 shrink-0"><ConnectorIcon id={i.source} icon={i.icon} size={14} /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[length:var(--fs-body)] text-text">{i.title}</span>
-            <span className="block truncate text-[length:var(--fs-meta)] text-text-2">{i.detail} · {ago(Date.parse(i.at), now)}</span>
+      {items.map((i) => <li key={`${i.provider}:${i.id}`}>
+        <button type="button" onClick={() => { void markInboxSeen([i]); openWorkItem(i.provider, `${i.provider}:${i.id}`); }}
+          className="flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover">
+          <span className="line-clamp-2 break-words text-[length:var(--fs-title)] font-medium leading-snug text-[color:var(--text-primary)]">
+            <span className="aw-unread-dot" role="img" aria-label="Unseen" />{i.title}
           </span>
-        </a>
+          <span className="flex min-w-0 items-center gap-1.5 text-[length:var(--fs-meta)] text-text-2">
+            <span className="flex shrink-0"><ConnectorIcon id={i.source} icon={i.icon} size={12} /></span>
+            <span className="min-w-0 flex-1 truncate">{inboxItemRef(i)} · {i.repo}</span>
+            <span className="shrink-0">{ago(Date.parse(i.updatedAt) || now, now)}</span>
+          </span>
+        </button>
       </li>)}
     </ul>
   </section>;
