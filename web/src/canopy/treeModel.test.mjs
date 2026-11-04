@@ -127,3 +127,16 @@ test('a long worker name is kept whole', () => {
   assert.equal(tree.byId.get('a').name, long);
   assert.equal(tree.byId.get('a').task, null);
 });
+
+test('a 3-level tree keeps every finished sibling as its own branch with the right parent', () => {
+  const done = (id, parent, s) => worker(id, { parent, status: 'done', started: T(s), ended: T(s + 5) });
+  const tree = buildTree(session([
+    done('f', 'H:s', 10), done('c1', 'f', 20), done('c2', 'f', 21), done('w1', 'c1', 30), done('w2', 'c1', 31),
+  ]), { at: Date.parse(T(100)) });
+  assert.equal(tree.branches.length, 5);
+  assert.deepEqual(tree.byId.get('f').children, ['c1', 'c2']);
+  assert.deepEqual(tree.byId.get('c1').children, ['w1', 'w2']);
+  assert.equal(tree.byId.get('w2').parentId, 'c1');
+  assert.equal(tree.byId.get('w2').depth, 3);
+  assert.equal(tree.branches.filter(b => b.status === 'done').length, 5);
+});
