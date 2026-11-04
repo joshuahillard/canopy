@@ -21,15 +21,15 @@
 .tb-chip:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .tb-chip:disabled { color: var(--text-3); border-style: dashed; cursor: not-allowed; }
 .tb-chip.is-set { color: var(--text); border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--border)); background: color-mix(in srgb, var(--accent-fill) 12%, transparent); }
-.tb-n { font-variant-numeric: tabular-nums; font-size: var(--fs-chip); font-weight: var(--fw-semibold); }
+.tb-n { font-variant-numeric: tabular-nums; font-size: var(--fs-meta); font-weight: var(--fw-semibold); }
 .tb button:focus-visible, .tb select:focus-visible, .tb-bulk button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .tb-pop { position: relative; }
 .tb-pop-menu { position: absolute; z-index: 30; top: calc(100% + var(--space-1)); left: 0; min-width: 220px; max-height: min(420px, 60vh); overflow: auto; padding: var(--space-1); border-radius: var(--r-card); border: 1px solid var(--border); box-shadow: var(--shadow-l, 0 8px 24px rgb(0 0 0 / .25)); }
 .tb-grp + .tb-grp { margin-top: var(--space-1); padding-top: var(--space-1); border-top: 1px solid var(--border); }
-.tb-grp-h { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-2); font-size: var(--fs-chip); font-weight: var(--fw-semibold); color: var(--text-2); }
+.tb-grp-h { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-2); font-size: var(--fs-meta); font-weight: var(--fw-semibold); color: var(--text-2); }
 .tb-opt { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-half) var(--space-2); font-size: var(--fs-body); border-radius: var(--r-control); cursor: pointer; }
 .tb-opt:hover { background: var(--hover); }
-.tb-opt-clear { padding: 0 var(--space-1); font-size: var(--fs-chip); font-weight: var(--fw-regular); color: var(--text-2); border-radius: var(--r-chip); }
+.tb-opt-clear { padding: 0 var(--space-1); font-size: var(--fs-meta); font-weight: var(--fw-regular); color: var(--text-2); border-radius: var(--r-chip); }
 .tb-opt-clear:hover { color: var(--text); background: var(--hover); }
 .tb-empty { padding: var(--space-2); font-size: var(--fs-meta); color: var(--text-2); }
 

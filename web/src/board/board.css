@@ -97,7 +97,7 @@
 }
 .bd-chip:hover { background: var(--hover); color: var(--text); border-color: color-mix(in srgb, var(--border), var(--lift) 10%); }
 .bd-chip:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
-.bd-more { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 var(--space-1); font-size: var(--fs-chip); font-weight: var(--fw-semibold); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.bd-more { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 var(--space-1); font-size: var(--fs-meta); font-weight: var(--fw-semibold); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .bd-chip-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
 .bd-chip-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
 .bd-chip-meta { flex: none; color: var(--text-3); padding-left: 5px; border-left: 1px solid var(--border); white-space: nowrap; }
@@ -291,7 +291,7 @@ html[data-theme="light"] .bd-fc, html[data-theme="light"] .bd-avatar, html[data-
 .bd-fc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 10ch; }
 .bd-avatars { display: inline-flex; margin-left: auto; padding-left: var(--space-1); flex: none; }
 .bd-avatars .bd-avatar { --av: 18px; }
-.bd-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--av, 22px); height: var(--av, 22px); border-radius: 999px; font-size: var(--fs-chip); font-weight: var(--fw-semibold); line-height: 1; color: var(--c);
+.bd-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: var(--av, 22px); height: var(--av, 22px); border-radius: 999px; font-size: var(--fs-meta); font-weight: var(--fw-semibold); line-height: 1; color: var(--c);
   background: color-mix(in srgb, var(--c) 20%, var(--raised)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--border)); }
 .bd-avatars .bd-avatar + .bd-avatar { margin-left: -6px; box-shadow: 0 0 0 2px var(--raised); }
 .bd-size { display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 5px; border-radius: var(--radius-s); font-size: var(--fs-meta); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; color: var(--text); background: var(--hover); }
@@ -326,3 +326,5 @@ html[data-theme="light"] .bd-fc, html[data-theme="light"] .bd-avatar, html[data-
 .bd-detail-meta { margin: 0; font-size: var(--text-meta); color: var(--text-3); }
 .bd-detail-done.is-on[aria-pressed="true"] { color: var(--stale); }
 @media (max-width: 480px) { .bd-detail-grid { grid-template-columns: minmax(0, 1fr); } }
+/* Card menus stay solid over cards: card text must never show through a menu (board.spec, Josh 1712 legibility rule). */
+.bd-menu.glass { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
