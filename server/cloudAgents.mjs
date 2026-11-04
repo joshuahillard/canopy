@@ -56,7 +56,12 @@ export function createCloudAgents({ run = defaultRun, now = Date.now, ttlMs = 60
     { source: "github", label: "GitHub Actions", go: async () => (await Promise.all(repos.map(async (r) => parseGithub(await run("gh", ["run", "list", "--repo", r, "--limit", "20", "--json", "databaseId,name,displayTitle,status,conclusion,createdAt,updatedAt,url"]), r)))).flat() },
     { source: "codex", label: "Codex cloud tasks", go: async () => parseCodex(await run("codex", ["cloud", "list", "--json", "--limit", "20"])) },
     { source: "claude", label: "Claude routines (from pushed commits)", go: async () => (await Promise.all(repos.map(async (r) => parseRoutineCommits(await run("gh", ["api", `repos/${r}/commits?per_page=30`]), r)))).flat() },
-    { source: "cursor", label: "Cursor background agents", go: async () => { await run("cursor-agent", ["--version"]); throw new Error("cursor-agent has no listing command that works without an API key"); } },
+    // cursor-agent has no command that lists background agents; Cursor's Background Agents API needs CURSOR_API_KEY. `status` only confirms sign-in.
+    { source: "cursor", label: "Cursor background agents", go: async () => {
+      const [cmd, ...pre] = platform.cursorCommand();
+      const who = (await run(cmd, [...pre, "status"])).replace(/[^ -~]/g, "").trim();
+      throw new Error(`${who || "cursor-agent found"}; the CLI cannot list background agents and the API needs CURSOR_API_KEY`);
+    } },
   ];
 
   async function build() {
