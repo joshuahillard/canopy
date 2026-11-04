@@ -1,5 +1,6 @@
 @import "./attention.css";
 @import "./toolbar.css";
+@import "./detail.css";
 /* Canopy board page. 8 px rhythm, quiet columns, raised cards with a hairline. */
 .bd-page { display: flex; flex-direction: column; min-height: 100%; padding: var(--space-5) var(--space-6); }
 .bd-page .nk-page-header { margin-bottom: var(--space-4); }
@@ -25,7 +26,7 @@
 .bd-columns { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; padding: var(--space-1) var(--space-1) var(--space-4); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0; scroll-padding-inline: calc(var(--control-h-lg) + var(--space-3)) calc(var(--control-h-lg) + var(--space-5)); scroll-snap-type: x proximity; }
 .bd-columns > .bd-col { scroll-snap-align: start; }
 .bd-col {
-  position: relative; container-type: inline-size; display: flex; flex-direction: column; flex: 0 0 var(--bd-col-w, 260px); min-width: var(--board-col-floor); max-height: calc(100vh - 220px);
+  position: relative; container-type: inline-size; display: flex; flex-direction: column; flex: 1 0 var(--bd-col-w, 260px); min-width: var(--board-col-floor); max-height: calc(100vh - 220px);
   border-radius: var(--radius-m); padding: var(--space-2);
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
@@ -345,7 +346,7 @@ html[data-theme="light"] .bd-fc, html[data-theme="light"] .bd-avatar, html[data-
 .bd-detail-done.is-on[aria-pressed="true"] { color: var(--stale); }
 @media (max-width: 480px) { .bd-detail-grid { grid-template-columns: minmax(0, 1fr); } }
 /* Card menus stay solid over cards: card text must never show through a menu (board.spec, Josh 1712 legibility rule). */
-.bd-menu.glass { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.bd-menu.glass { --cg-kt: 0.6; --cg-bt: 32; --cg-pt: 92; } /* same sheet glass as Settings (.nk-overlay) */
 
 /* Narrow columns (five lists at 1712): drop the points label, due icon and size badge first, and show From chat as an icon. */
 @container (max-width: 240px) {
