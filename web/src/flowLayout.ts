@@ -166,19 +166,18 @@ export function fitLandscape(session: Session, view: View, { min = READ_FLOOR, m
   const room = { w: view.w - 2 * FIT_EDGE, h: view.h - 2 * FIT_EDGE };
   const sx = room.w / cw, sy = room.h / ch;
   const fits = Math.min(sx, sy) >= min;
-  // When one axis overflows at the floor, scale up until the other axis fills; the camera pans only the overflow.
-  const scale = Math.min(max, Math.max(min, fits ? Math.min(sx, sy) : sx >= min ? sx : sy >= min ? sy : min));
+  // A graph that cannot fit drops to the readable floor to show as much as it can; the camera pans the rest.
+  const scale = fits ? Math.min(max, Math.min(sx, sy)) : min;
   const cols = tight.columns, rows = tight.rows ?? 1;
   let nodeW = LANDSCAPE_NODE_WIDTH, colGap = TIGHT_COL_GAP, rowGap = TIGHT_ROW_GAP;
   let spareW = room.w / scale - cw;
   if (spareW > 0) {
     nodeW = Math.min(MAX_NODE_W, nodeW + spareW / cols);
     spareW -= (nodeW - LANDSCAPE_NODE_WIDTH) * cols;
-    // Gaps stay tight whenever the graph pans.
-    if (fits && cols > 1 && spareW > 0) colGap += spareW / (cols - 1);
+    if (cols > 1 && spareW > 0) colGap += spareW / (cols - 1);
   }
   const spareH = room.h / scale - ch;
-  if (fits && spareH > 0 && rows > 1) rowGap += spareH / (rows - 1);
+  if (spareH > 0 && rows > 1) rowGap += spareH / (rows - 1);
   const m = FIT_EDGE / scale;
   const layout = layoutSession(session, { direction: 'right', nodeW, colGap, rowGap, margin: { x: m, y: m }, heightOf });
   return { layout, scale, fits, offset: {
