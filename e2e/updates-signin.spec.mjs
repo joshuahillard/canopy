@@ -77,7 +77,7 @@ test('settings connections: GitHub row goes Sign in, Waiting for browser, Signed
   const state = { gh: { pending: false, signedIn: false } };
   await stub(page, state);
   await page.goto(`${base}/?view=settings&section=connections`);
-  const row = page.getByTestId('account-github');
+  const row = page.getByTestId('connector-github');
   await row.getByRole('button', { name: 'Sign in' }).click();
   state.gh = { pending: true, prompt: PROMPT };
   await expect(row).toContainText('Waiting for browser…', { timeout: 15_000 });
