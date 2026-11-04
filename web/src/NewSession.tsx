@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Folder, GitBranch, Shield, UserRound } from 'lucide-react';
+import { ArrowUp, GitBranch, Shield, UserRound } from 'lucide-react';
 import { FolderPickButton } from './FolderBrowser';
 import { Menu } from './ui';
 import { CanopyMark } from './CanopyMark';
+import { WorkingDuck } from './mascot/Duck';
 import { LeafBreeze } from './LeafBreeze';
 import type { MenuEntry } from './ui';
 import { MODELS, PERMISSION_MODES, engineOf } from './models';
@@ -132,7 +133,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
           <div className="flex min-w-0 max-w-[70%] items-center gap-0.5 rounded-[var(--radius-s)] border border-transparent px-1 hover:bg-hover focus-within:border-[var(--accent-text)]">
             <label className="flex min-w-0 items-center gap-1.5 py-1">
-              <Folder size={13} aria-hidden className="shrink-0" />
+              <WorkingDuck cwd={cwd} host={host} waddle={false} />
               <input aria-label="Folder" list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder="Choose a folder" autoComplete="off" spellCheck={false}
                 size={Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 border-0 bg-transparent text-[12px] text-text-2 outline-none placeholder:text-text-3 focus:text-text focus:outline-none focus-visible:outline-none" />
               <datalist id={projectsId}>{cwds.map(path => <option key={path} value={path}>{base(path)}</option>)}</datalist>

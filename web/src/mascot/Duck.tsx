@@ -76,9 +76,9 @@ export function useDuckColor(cwd: string | undefined, host: string | undefined):
 }
 
 /** A small duck in the color of the project that owns `cwd`, waddling in place. */
-export function WorkingDuck({ cwd, host }: { cwd: string; host: string }) {
+export function WorkingDuck({ cwd, host, waddle = true }: { cwd: string; host: string; waddle?: boolean }) {
   const { color, swatch } = useDuckColor(cwd, host);
-  return <DuckArt className="duck-icon" color={color} swatch={swatch} waddle />;
+  return <DuckArt className="duck-icon" color={color} swatch={swatch} waddle={waddle} />;
 }
 
 /** Splash rings and drops where the duck meets the water. */
