@@ -4,6 +4,13 @@ import { scheduleLabel, validate, toPayload, TEMPLATES, applyTemplate, EMPTY_FOR
 
 const ok = { ...EMPTY_FORM, name: 'n', prompt: 'p', cwd: '/x' };
 
+test('permission mode defaults to acceptEdits, goes in the payload and round trips', () => {
+  assert.equal(EMPTY_FORM.permissionMode, 'acceptEdits');
+  assert.equal(toPayload({ ...ok, permissionMode: 'plan' }).mode, 'plan');
+  const a = { name: 'n', prompt: 'p', cwd: '/x', model: null, schedule: null, trigger: { kind: 'linear' }, workspace: { mode: 'current' } };
+  assert.equal(fromAutomation(a).permissionMode, 'acceptEdits');
+  assert.equal(fromAutomation({ ...a, mode: 'plan' }).permissionMode, 'plan');
+});
 test('scheduleLabel covers each kind and trigger', () => {
   assert.equal(scheduleLabel({ kind: 'hourly', minute: 5 }), 'Hourly at :05');
   assert.equal(scheduleLabel({ kind: 'daily', time: '08:00' }), 'Daily at 08:00');
@@ -31,7 +38,7 @@ test('validate ignores the schedule for non-time triggers', () => {
 });
 test('toPayload shapes schedule, trigger and workspace', () => {
   assert.deepEqual(toPayload({ ...ok, scheduleKind: 'weekly', dayOfWeek: 0, time: '07:00', model: 'm' }), {
-    name: 'n', prompt: 'p', cwd: '/x', model: 'm', schedule: { kind: 'weekly', dayOfWeek: 0, time: '07:00' },
+    name: 'n', prompt: 'p', cwd: '/x', model: 'm', mode: 'acceptEdits', schedule: { kind: 'weekly', dayOfWeek: 0, time: '07:00' },
     trigger: { kind: 'time' }, workspace: { mode: 'current' } });
   const p = toPayload({ ...ok, scheduleKind: 'hourly', minute: 15, triggerKind: 'github', workspaceMode: 'existing', workspacePath: ' /w ' });
   assert.deepEqual(p.schedule, { kind: 'hourly', minute: 15 });

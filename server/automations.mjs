@@ -2,6 +2,8 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { platform } from "./platform.mjs";
+import { writeAtomic } from "./vault.mjs";
+import { SESSION_MODES } from "./claudeAdapter.mjs";
 
 export const SENTINEL = "NOTHING_TO_REPORT";
 const MAX_AUTOMATIONS = 20;
@@ -62,6 +64,8 @@ function clean(b) {
   const trigger = b.trigger ?? { kind: "time" };
   if (trigger.kind === "github" ? trigger.event !== "pr" : !["time", "linear"].includes(trigger.kind)) throw fail(400, "unknown trigger");
   const mode = b.workspace?.mode ?? "current";
+  const permission = b.mode ?? "acceptEdits";
+  if (!SESSION_MODES.includes(permission)) throw fail(400, "unknown permission mode");
   if (!["current", "worktree", "existing"].includes(mode)) throw fail(400, "unknown workspace mode");
   const cwd = str(b.cwd, "cwd", 1000);
   return {
@@ -69,6 +73,7 @@ function clean(b) {
     prompt: str(b.prompt, "prompt", 20_000),
     cwd,
     model: str(b.model, "model", 100, false),
+    mode: permission,
     trigger: trigger.kind === "github" ? { kind: "github", event: "pr" } : { kind: trigger.kind },
     schedule: trigger.kind === "time" ? checkSchedule(b.schedule) : null,
     workspace: mode === "existing" ? { mode, path: str(b.workspace.path, "workspace path", 1000) } : { mode },
@@ -96,16 +101,16 @@ export function createAutomations({
 
   const live = new Map();
   const starts = new Set();
+  const cleanups = new Set();
+  let stopping = false;
   let tickTimer = null;
   let pollTimer = null;
   let started = false;
 
   const save = () => {
-    const tmp = `${file}.${process.pid}.tmp`;
     try {
       fs.mkdirSync(platform.path.dirname(file), { recursive: true });
-      fs.writeFileSync(tmp, JSON.stringify(db));
-      fs.renameSync(tmp, file);
+      writeAtomic(file, JSON.stringify(db));
     } catch (err) { console.error(`canopy: could not save automations: ${err.message}`); }
   };
   const find = (id) => db.automations.find((a) => a.id === id) ?? (() => { throw fail(404, "no such automation"); })();
@@ -132,7 +137,7 @@ export function createAutomations({
     const run = {
       id: uid(), automationId: a.id, status: "pending", reason: null, due: null, source: null,
       startedAt: new Date(now()).toISOString(), endedAt: null, sessionId: null, claudeSessionId: null,
-      cwd: null, branch: null, posted: false, needsInput: false, summary: null, error: null, ...fields,
+      cwd: null, repo: null, base: null, branch: null, posted: false, needsInput: false, summary: null, error: null, ...fields,
     };
     db.runs.push(run);
     trim();
@@ -153,6 +158,17 @@ export function createAutomations({
     run.posted = !!text && text !== SENTINEL;
     run.summary = text ? text.slice(0, 500) : null;
     save();
+    if (run.branch) cleanup(run);
+  }
+
+  function cleanup(run) {
+    const p = (async () => {
+      await git(["worktree", "remove", "--force", run.cwd], run.repo);
+      if (!run.base) return;
+      const r = await git(["rev-list", "--count", `${run.base}..${run.branch}`], run.repo);
+      if (r.code === 0 && r.stdout.trim() === "0") await git(["branch", "-D", run.branch], run.repo);
+    })().catch(() => {}).finally(() => cleanups.delete(p));
+    cleanups.add(p);
   }
 
   const armTimeout = (run, l) => {
@@ -193,15 +209,19 @@ export function createAutomations({
       else if (a.workspace.mode === "worktree") {
         const dir = platform.path.join(worktrees, run.id);
         const branch = `canopy-auto/${run.id.slice(0, 8)}`;
+        await git(["worktree", "prune"], a.cwd);
+        const head = await git(["rev-parse", "HEAD"], a.cwd);
         const r = await git(["worktree", "add", dir, "-b", branch], a.cwd);
         if (r.code !== 0) throw new Error(`worktree failed: ${r.stderr.trim() || r.code}`);
         cwd = dir;
-        run.branch = branch;
+        Object.assign(run, { repo: a.cwd, base: head.code === 0 ? head.stdout.trim() : "", branch, cwd: dir });
       }
+      if (stopping && run.status === "pending") end(run, "cancelled", "server stopping");
+      else if (run.status !== "pending" && run.branch) cleanup(run);
       if (run.status !== "pending") return run;
       run.cwd = cwd;
       const item = source ? `\n\nTriggered by: ${source.title}\n${source.url ?? ""}` : "";
-      const view = sessions.create({ cwd, model: a.model || undefined, prompt: `${a.prompt}${item}\n\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}.`, title: a.name });
+      const view = sessions.create({ cwd, model: a.model || undefined, prompt: `${a.prompt}${item}\n\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}.`, title: a.name, mode: a.mode ?? "acceptEdits", device: a.device ?? device });
       run.sessionId = view.id;
       run.status = "running";
       live.set(run.id, { text: "", budget: TIMEOUT_MS });
@@ -215,7 +235,7 @@ export function createAutomations({
   }
 
   function fire(a, { due = null, source = null } = {}) {
-    if (active(a)) return null;
+    if (stopping || active(a)) return null;
     const run = record(a, { due: due === null ? null : new Date(due).toISOString(), source });
     const p = start(run, a, source).finally(() => starts.delete(p));
     starts.add(p);
@@ -249,18 +269,22 @@ export function createAutomations({
 
   const itemsOf = async (a) => {
     if (a.trigger.kind === "github") {
-      const r = await connectors.action("github", "prs", { path: a.cwd }, device);
+      const r = await connectors.action("github", "prs", { path: a.cwd }, a.device ?? device);
       return (r.prs ?? []).filter((p) => !p.state || /^open/i.test(p.state)).map((p) => ({ key: p.url ?? String(p.number), title: `#${p.number} ${p.title}`, url: p.url }));
     }
-    const r = await connectors.action("linear", "issues", {}, device);
+    const r = await connectors.action("linear", "issues", {}, a.device ?? device);
     return (r.issues ?? []).map((i) => ({ key: i.url ?? i.id, title: `${i.identifier ? `${i.identifier} ` : ""}${i.title}`, url: i.url }));
   };
 
   async function poll() {
     for (const a of db.automations) {
       if (!a.enabled || a.trigger.kind === "time") continue;
-      let items;
-      try { items = await itemsOf(a); a.lastError = null; } catch (err) { a.lastError = err.message; continue; }
+      const gen = a.gen;
+      let items, failure;
+      try { items = await itemsOf(a); } catch (err) { failure = err; }
+      if (!db.automations.includes(a) || !a.enabled || a.gen !== gen) continue;
+      if (failure) { a.lastError = failure.message; continue; }
+      a.lastError = null;
       if (!a.polled) { a.polled = true; a.seen = items.map((i) => i.key).slice(-MAX_SEEN); continue; }
       for (const item of items.filter((i) => !a.seen.includes(i.key))) {
         if (active(a)) break;
@@ -279,9 +303,9 @@ export function createAutomations({
   const api = {
     list: () => db.automations.map(view),
 
-    create(body) {
+    create(body, dev = device) {
       if (db.automations.length >= MAX_AUTOMATIONS) throw fail(409, `at most ${MAX_AUTOMATIONS} automations`);
-      const a = { id: uid(), ...clean(body), created: new Date(now()).toISOString(), lastDue: now(), seen: [], polled: false, lastError: null };
+      const a = { id: uid(), ...clean(body), device: dev, gen: 0, created: new Date(now()).toISOString(), lastDue: now(), seen: [], polled: false, lastError: null };
       db.automations.push(a);
       save(); arm();
       return view(a);
@@ -292,7 +316,7 @@ export function createAutomations({
       const next = clean({ ...a, ...patch });
       const reset = next.enabled && !a.enabled || JSON.stringify(next.schedule) !== JSON.stringify(a.schedule);
       if (reset) a.lastDue = now();
-      if (JSON.stringify(next.trigger) !== JSON.stringify(a.trigger)) { a.seen = []; a.polled = false; a.lastError = null; }
+      if (JSON.stringify(next.trigger) !== JSON.stringify(a.trigger)) { a.seen = []; a.polled = false; a.lastError = null; a.gen = (a.gen ?? 0) + 1; }
       Object.assign(a, next);
       save(); arm();
       return view(a);
@@ -308,6 +332,7 @@ export function createAutomations({
 
     async runNow(id) {
       const a = find(id);
+      if (stopping) throw fail(503, "shutting down");
       const p = fire(a);
       if (!p) throw fail(409, "a run is already in progress");
       return p;
@@ -326,6 +351,7 @@ export function createAutomations({
 
     start() {
       started = true;
+      stopping = false;
       for (const r of db.runs) if (ACTIVE.has(r.status) && !live.has(r.id)) { r.status = "failed"; r.error = "server restarted"; r.endedAt = new Date(now()).toISOString(); }
       save();
       armPoll();
@@ -335,9 +361,12 @@ export function createAutomations({
 
     stop() {
       started = false;
+      stopping = true;
       clearTimer(tickTimer); clearTimer(pollTimer);
       for (const l of live.values()) { clearTimer(l.timeout); clearTimer(l.approval); l.unsub?.(); }
       live.clear();
+      for (const r of db.runs) if (r.status === "pending") end(r, "cancelled", "server stopping");
+      return Promise.all([...starts, ...cleanups]);
     },
 
     /** Chats of runs nobody needs to see: Canopy ids and Claude session ids. */
@@ -352,7 +381,7 @@ export function createAutomations({
       return { ids, claudeIds };
     },
 
-    handle(req, res, url, { json, readBody }) {
+    handle(req, res, url, { json, readBody, device: dev }) {
       const m = /^\/api\/(automations|automation-runs)(?:\/([^/]+)(?:\/(run|runs|cancel))?)?$/.exec(url.pathname);
       if (!m) return false;
       const [, root, id, action] = m;
@@ -363,7 +392,7 @@ export function createAutomations({
         reply(200, () => api.cancel(id));
       } else if (!id) {
         if (method === "GET") reply(200, () => ({ automations: api.list(), max: MAX_AUTOMATIONS }));
-        else if (method === "POST") readBody(req, res, (b) => reply(201, () => api.create(b)));
+        else if (method === "POST") readBody(req, res, (b) => reply(201, () => api.create(b, dev)));
         else return false;
       } else if (!action) {
         if (method === "PATCH") readBody(req, res, (b) => reply(200, () => api.update(id, b)));

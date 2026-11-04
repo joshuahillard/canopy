@@ -7,7 +7,7 @@ import { MODELS } from '../models';
 import { useProjects } from '../projects/projects';
 import { call } from '../settings/ui';
 import {
-  DAYS, EMPTY_FORM, MAX_AUTOMATIONS, TEMPLATES, applyTemplate, fromAutomation, scheduleLabel, toPayload, validate,
+  DAYS, EMPTY_FORM, MAX_AUTOMATIONS, PERMISSION_MODES, TEMPLATES, applyTemplate, fromAutomation, scheduleLabel, toPayload, validate,
   type Automation, type Form, type Run,
 } from './model';
 
@@ -99,6 +99,11 @@ function FormPanel({ initial, folders, onSave, onCancel }: {
           <select className={input} value={f.model} onChange={(e) => set('model', e.target.value)}>
             <option value="">Default</option>
             {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        </label>
+        <label className={lbl}>Permission mode
+          <select className={input} value={f.permissionMode} onChange={(e) => set('permissionMode', e.target.value as Form['permissionMode'])}>
+            {PERMISSION_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
         </label>
         <label className={lbl}>Workspace
