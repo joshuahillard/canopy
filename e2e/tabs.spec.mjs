@@ -1,4 +1,4 @@
-// Chat tab row: only the open chat is a bubble, and a long title fades out instead of cutting.
+// Chat tab row: only the open chat is a bubble, and a long title ends in an ellipsis.
 import { test, expect } from '../web/node_modules/@playwright/test/index.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,7 +34,7 @@ test.afterAll(async () => {
 });
 
 for (const scheme of ['dark', 'light']) {
-  test(`only the open tab is a bubble and a long title fades (${scheme})`, async ({ page }) => {
+  test(`only the open tab is a bubble and a long title is ellipsized (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     for (const id of ['tab-b', 'tab-c', 'tab-a']) {
       await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:${id}`)}`);
@@ -49,11 +49,12 @@ for (const scheme of ['dark', 'light']) {
       if (t.active) expect(t.bg).not.toBe('rgba(0, 0, 0, 0)');
       else { expect(t.bg).toBe('rgba(0, 0, 0, 0)'); expect(t.edge).toBe('rgba(0, 0, 0, 0)'); }
     }
-    await expect(page.locator('.aw-tab-title.is-clipped')).toHaveCount(1);
-    await expect(page.locator('.aw-tab-title', { hasText: 'Count spare' })).not.toHaveClass(/is-clipped/);
     const title = page.locator('.aw-tab-title', { hasText: 'Plan the quarterly' });
-    expect(await title.evaluate((e) => getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage)).toContain('linear-gradient');
     expect(await title.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+    expect(await title.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('ellipsis');
+    const item = page.locator('.aw-tab-item', { has: title });
+    expect((await item.boundingBox()).width).toBeLessThanOrEqual(200);
+    expect(await page.locator('.aw-tab', { has: title }).getAttribute('title')).toBe((await title.textContent()).trim());
     expect(await title.evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(12);
     await page.locator('.aw-tabbar').screenshot({ path: path.join(os.tmpdir(), 'batch3-tabs', `tabs-${scheme}.png`) });
   });
@@ -86,6 +87,24 @@ test('the open tab stays fully visible when tabs overflow', async ({ page }) => 
   }
 });
 
+test('ten long-titled tabs shrink to one equal width of at most 200px', async ({ page }) => {
+  const ids = Array.from({ length: 10 }, (_, i) => `eq-${i}`);
+  for (const id of ids) {
+    await hook('UserPromptSubmit', { session_id: id, cwd: 'C:/work/demo', prompt: `${LONG} equal ${id}` });
+    await hook('Stop', { session_id: id, last_assistant_message: 'Done.' });
+  }
+  await server.flush();
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  for (const id of ids) {
+    await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:${id}`)}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  }
+  await page.waitForTimeout(700);
+  const widths = await page.locator('.aw-tab-item').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+  expect(widths.length).toBeGreaterThanOrEqual(10);
+  for (const w of widths) { expect(w).toBeLessThanOrEqual(200); expect(Math.abs(w - widths[0])).toBeLessThanOrEqual(1); }
+});
+
 test('tab close buttons are 24px, inset from the window edge, and clear of caption buttons', async ({ page }) => {
   await page.addInitScript(() => { window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) }; });
   await page.setViewportSize({ width: 1024, height: 768 });
@@ -110,7 +129,7 @@ test('tab close buttons are 24px, inset from the window edge, and clear of capti
 });
 
 for (const mac of [false, true]) {
-  test(`long titles cap at the tab max width and fade (${mac ? 'macOS' : 'Windows controls'})`, async ({ page }) => {
+  test(`long titles cap at the tab max width and end in an ellipsis (${mac ? 'macOS' : 'Windows controls'})`, async ({ page }) => {
     await page.addInitScript((isMac) => {
       if (isMac) Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });
       window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) };
@@ -120,13 +139,13 @@ for (const mac of [false, true]) {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.waitForTimeout(700);
     const tab = page.locator('.aw-tab', { hasText: 'Plan the quarterly' });
-    const w = (await tab.boundingBox()).width;
-    expect(w).toBeLessThanOrEqual(320);
-    expect(await tab.evaluate((e) => getComputedStyle(e).maxWidth)).toBe('320px');
+    const item = page.locator('.aw-tab-item', { has: tab });
+    expect((await item.boundingBox()).width).toBeLessThanOrEqual(200);
+    expect(await item.evaluate((e) => getComputedStyle(e).maxWidth)).toBe('200px');
     const title = tab.locator('.aw-tab-title');
-    await expect(title).toHaveClass(/is-clipped/);
-    expect(await title.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('clip');
-    expect(await title.evaluate((e) => getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage)).toContain('linear-gradient');
+    expect(await tab.getAttribute('title')).toBe((await title.textContent()).trim());
+    expect(await title.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+    expect(await title.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('ellipsis');
   });
 }
 
@@ -162,3 +181,44 @@ test('a chat whose status is still working keeps the Canopy mark after recent ac
   await page.waitForTimeout(300);
   await expect(tab.locator('.aw-tab-mark')).toHaveCount(1);
 });
+
+for (const win of [false, true]) {
+  test(`overflowing tabs get edge arrows instead of scrolling (${win ? 'desktop controls' : 'browser'})`, async ({ page }) => {
+    if (win) await page.addInitScript(() => { window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) }; });
+    const ids = Array.from({ length: 14 }, (_, i) => `ar-${i}`);
+    for (const id of ids) {
+      await hook('UserPromptSubmit', { session_id: id, cwd: 'C:/work/demo', prompt: `${LONG} arrow ${id}` });
+      await hook('Stop', { session_id: id, last_assistant_message: 'Done.' });
+    }
+    await server.flush();
+    await page.setViewportSize({ width: 1300, height: 900 });
+    for (const id of ids) {
+      await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:${id}`)}`);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    }
+    const left = page.getByRole('button', { name: 'Scroll tabs left' });
+    const right = page.getByRole('button', { name: 'Scroll tabs right' });
+    await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:${ids[0]}`)}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.waitForTimeout(1800); // past the active-tab reveal window
+    await expect(left).toHaveCount(0);
+    await expect(right).toHaveCount(1);
+    if (win) {
+      const a = await right.boundingBox();
+      const t = await page.locator('.aw-titlebar').boundingBox();
+      expect(a.x + a.width <= t.x || a.x >= t.x + t.width || a.y + a.height <= t.y || a.y >= t.y + t.height).toBe(true);
+    }
+    for (let i = 0; i < 20 && await right.count(); i++) { await right.click(); await page.waitForTimeout(450); }
+    await expect(right).toHaveCount(0);
+    await expect(left).toHaveCount(1);
+    await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:${ids[0]}`)}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.waitForTimeout(900);
+    const inView = await page.evaluate(() => {
+      const a = document.querySelector('.aw-tab.is-active').getBoundingClientRect();
+      const s = document.querySelector('.aw-tab-scroll').getBoundingClientRect();
+      return a.left >= s.left - 1 && a.right <= s.right + 1;
+    });
+    expect(inView).toBe(true);
+  });
+}
