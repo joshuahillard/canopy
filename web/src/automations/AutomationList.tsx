@@ -11,10 +11,10 @@ function firstLabel(a: Automation): string {
   return t.length > 1 ? `${triggerLabel(t[0])} +${t.length - 1}` : triggerLabel(t[0]);
 }
 
-export function AutomationList({ automations, loading, query, onQuery, activeId, projectName, onSelect, onToggle, onNew, onAllRuns, allRunsActive }: {
+export function AutomationList({ automations, loading, query, onQuery, activeId, projectName, onSelect, onToggle, onNew, onAllRuns, allRunsActive, onAgents, agentsActive, agentName }: {
   automations: Automation[]; loading: boolean; query: string; onQuery: (q: string) => void; activeId: string | null;
   projectName: (cwd: string) => string; onSelect: (id: string) => void; onToggle: (a: Automation, on: boolean) => void;
-  onNew: () => void; onAllRuns: () => void; allRunsActive: boolean;
+  onNew: () => void; onAllRuns: () => void; allRunsActive: boolean; onAgents: () => void; agentsActive: boolean; agentName: (id: string) => string;
 }) {
   return (
     <aside className="glass relative z-[1] flex w-[280px] shrink-0 flex-col overflow-hidden rounded-[var(--r-card)]" aria-label="Automations">
@@ -33,7 +33,7 @@ export function AutomationList({ automations, loading, query, onQuery, activeId,
             <ul className="space-y-0.5">
               {automations.map((a) => {
                 const active = a.id === activeId;
-                const model = MODELS.find((m) => m.id === a.model)?.label ?? 'Default model';
+                const model = a.agent ? `${agentName(a.agent)} cloud agent` : MODELS.find((m) => m.id === a.model)?.label ?? 'Default model';
                 return (
                   <li key={a.id} className={`relative rounded-[var(--radius-s)] ${active ? 'bg-[var(--raised)]' : 'hover:bg-hover'}`}>
                     <button type="button" aria-current={active ? 'true' : undefined} aria-label={`Open ${a.name}`} onClick={() => onSelect(a.id)}
@@ -60,6 +60,7 @@ export function AutomationList({ automations, loading, query, onQuery, activeId,
       </div>
       <div className="shrink-0 border-t border-border p-2">
         <Button variant="ghost" onClick={onAllRuns} aria-pressed={allRunsActive} className="w-full !justify-start">All runs</Button>
+        <Button variant="ghost" onClick={onAgents} aria-pressed={agentsActive} className="w-full !justify-start">Cloud agents</Button>
       </div>
     </aside>
   );

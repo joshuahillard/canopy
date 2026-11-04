@@ -60,9 +60,10 @@ export function RunHistory({ automationId, onOpenChat }: { automationId?: string
             <li key={r.id} className={`${GRID} min-h-11 py-1 text-[length:var(--fs-body)]`}>
               <span className="flex min-w-0 flex-col">
                 <span className="flex min-w-0 items-center gap-2 text-text"><TriggerMark run={r} /><span className="min-w-0 truncate">{runTriggerLabel(r)}</span></span>
-                {(detail || r.sessionId || active) && (
+                {(detail || r.sessionId || r.url || active) && (
                   <span className="flex min-w-0 items-center gap-3 pl-[var(--icon-col)] text-[length:var(--fs-meta)] text-text-2">
                     {detail && <span className="min-w-0 truncate" title={detail}>{detail}</span>}
+                    {r.url && <a className="nk-btn nk-btn-ghost shrink-0 !text-accent-text" href={r.url} target="_blank" rel="noreferrer" title={r.account ?? undefined}>Open on claude.ai</a>}
                     {r.sessionId && <Button variant="ghost" className="shrink-0 !text-accent-text" onClick={() => onOpenChat(liveKey(r.sessionId!))}>Open chat</Button>}
                     {active && <Button variant="ghost" className="shrink-0" onClick={() => void cancelRun(r.id).then((c) => (c.ok ? load() : setErr(c.error ?? 'Cancel failed')))}>Cancel</Button>}
                   </span>

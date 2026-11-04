@@ -18,3 +18,11 @@ export const runNow = (id: string) => call<Run>(`api/automations/${id}/run`, 'PO
 export const listRuns = (id: string) => call<{ runs: Run[] }>(`api/automations/${id}/runs`);
 export const listAllRuns = (limit = 50) => call<{ runs: Run[] }>(`api/automation-runs?limit=${limit}`);
 export const cancelRun = (runId: string) => call(`api/automation-runs/${runId}/cancel`, 'POST');
+
+export interface RemoteAgents {
+  account: { email: string | null; expected: string | null; configDir: string | null; ok: boolean; error: string | null };
+  environment: string | null;
+  agents: { id: string; name: string; cwd: string; model: string; effort: string; lastRun: { account: string; startedAt: string; url: string | null } | null }[];
+}
+export const listRemoteAgents = () => call<RemoteAgents>('api/remote-agents');
+export const startRemoteAgent = (id: string) => call(`api/remote-agents/${id}/start`, 'POST', {});
