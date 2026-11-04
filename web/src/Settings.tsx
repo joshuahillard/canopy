@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Activity, Bell, BookOpen, Bot, Database, Github, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X } from 'lucide-react';
+import { Activity, Bell, BookOpen, Bot, Database, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X } from 'lucide-react';
 import { Button, GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
@@ -14,7 +14,6 @@ import { VaultSection } from './vault/VaultSettings'; // board lane
 import { BoardSection } from './board/BoardSettings';
 import { openBoard } from './board/route';
 import { DataSection } from './settings/Data';
-import { WorkItemsPage } from './connectors/WorkItems';
 import { HealthPage } from './setup/Setup';
 import { NotifySettings } from './qol/NotifySettings';
 import { ThemeSection } from './themes/ThemeSection';
@@ -145,7 +144,7 @@ export function applyAppearance(s: AppSettings): void {
   applyCustomTheme(theme);
 }
 
-type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data' | 'github' | 'health' | 'onboarding';
+type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data' | 'health' | 'onboarding';
 const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -156,7 +155,6 @@ const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'vault', label: 'Obsidian vault', icon: BookOpen }, // board lane
   { id: 'board', label: 'Board', icon: KanbanSquare },
   { id: 'data', label: 'Data', icon: Database },
-  { id: 'github', label: 'GitHub', icon: Github },
   { id: 'health', label: 'Health', icon: Activity },
   { id: 'onboarding', label: 'Onboarding', icon: Sprout },
 ];
@@ -193,7 +191,7 @@ function FocusOnMount({ run }: { run: () => void }) {
 
 export function Settings({ open, onClose, settings, onChange, section: requested, onSection }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void; section: string | null; onSection: (id: Section) => void }) {
   const still = useReducedMotion();
-  const section: Section = SECTIONS.find((s) => s.id === (requested === 'models' || requested === 'connections' ? 'providers' : requested))?.id ?? 'appearance';
+  const section: Section = SECTIONS.find((s) => s.id === (requested === 'models' || requested === 'connections' || requested === 'github' ? 'providers' : requested))?.id ?? 'appearance';
   const setSection = onSection;
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const idx = SECTIONS.findIndex((s) => s.id === section);
@@ -229,13 +227,12 @@ export function Settings({ open, onClose, settings, onChange, section: requested
             <IconButton icon={X} label="Close settings" onClick={onClose} />
           </div>
           {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}
-          {section === 'providers' && <ProvidersSection settings={settings} onChange={onChange} />}
+          {section === 'providers' && <ProvidersSection settings={settings} onChange={onChange} expandGithub={requested === 'github'} />}
           {section === 'mcp' && <McpSection />}
           {section === 'plugins' && <PluginsSection />}
           {section === 'vault' && <VaultSection />}
           {section === 'board' && <BoardSection onOpenBoard={(p) => { onClose(); openBoard(p); }} />}
           {section === 'data' && <DataSection />}
-          {section === 'github' && <WorkItemsPage id="github" embedded />}
           {section === 'health' && <HealthPage embedded />}
           {section === 'onboarding' && (
             <div className="flex flex-col items-start gap-3">

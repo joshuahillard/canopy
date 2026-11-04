@@ -47,6 +47,11 @@
 .pv-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
 .pv-row + .pv-row { border-top: 1px solid var(--border); }
 .pv-row-stack { flex-direction: column; align-items: stretch; gap: 8px; }
+.pv-prov + .pv-prov { border-top: 1px solid var(--border); }
+.pv-prov > .pv-row + .pv-row { border-top: 1px dashed var(--border); }
+.pv-wrap { flex-wrap: wrap; }
+.pv-wrap > .pv-controls { flex: 0 1 auto; flex-wrap: wrap; }
+.pv-expand { border-top: 1px dashed var(--border); padding: var(--space-r-3) var(--space-r-4); }
 .pv-account { padding-left: 52px; }
 .pv-sub { font-size: var(--fs-meta); color: var(--text-2); margin-top: 4px; }
 .pv-controls { display: flex; align-items: center; gap: 8px; flex: none; }

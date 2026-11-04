@@ -5,6 +5,12 @@ const repo = (args) => {
   return args.path;
 };
 
+// Maven work never reaches a personal device: GitHub items from these owners are dropped on the server.
+export const BLOCKED_OWNERS = /^mavenagi/i;
+const ownerOf = (s) => /^(?:https:\/\/github\.com\/)?([^/]+)\//.exec(String(s ?? ""))?.[1] ?? "";
+export const blockedRepo = (s) => BLOCKED_OWNERS.test(ownerOf(s));
+const allowed = (s) => { if (blockedRepo(s)) throw Object.assign(new Error("This repository is hidden on this device."), { status: 403 }); return s; };
+
 const FIELDS = "number,title,url,state,repository,author,assignees,labels,updatedAt";
 const bad = (m) => Object.assign(new Error(m), { status: 400 });
 const checkRepo = (r) => { if (typeof r !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(r)) throw bad("repo must be owner/name"); return r; };
@@ -57,7 +63,7 @@ c.actions = {
     async run(ctx, args) {
       const r = await c.call(ctx, ["pr", "list", "--json", "number,title,url,state", "--limit", "20"], { cwd: repo(args), timeout: 30_000 });
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || "gh pr list failed");
-      return { prs: JSON.parse(r.stdout || "[]") };
+      return { prs: JSON.parse(r.stdout || "[]").filter((p) => !blockedRepo(p.url)) };
     },
   },
   // Pull requests and issues that involve you. Canopy has no per-project repo list, so this searches across repos where MonoCode lists one repo.
@@ -71,7 +77,8 @@ c.actions = {
         return JSON.parse(r.stdout || "[]");
       };
       const flag = state === "all" ? [] : ["--state", "open"];
-      const [prs, issues, merged] = await Promise.all([search("prs", flag), search("issues", flag), state === "open" ? [] : search("prs", ["--merged"])]);
+      const [prs, issues, merged] = (await Promise.all([search("prs", flag), search("issues", flag), state === "open" ? [] : search("prs", ["--merged"])]))
+        .map((list) => list.filter((p) => !blockedRepo(p.repository?.nameWithOwner)));
       const done = new Set(merged.map((p) => p.url));
       const pool = [...prs, ...merged.filter((p) => !prs.some((q) => q.url === p.url))];
       const items = [...pool.map((p) => ({ p, kind: "pr" })), ...issues.map((p) => ({ p, kind: "issue" }))].map(({ p, kind }) => ({
@@ -87,7 +94,7 @@ c.actions = {
   details: {
     kind: "read", label: "Item body and comments",
     async run(ctx, { kind, repo, number } = {}) {
-      const r = await c.call(ctx, [checkKind(kind), "view", checkNumber(number), "--repo", checkRepo(repo), "--json", "body,author,comments"], { timeout: 30_000 });
+      const r = await c.call(ctx, [checkKind(kind), "view", checkNumber(number), "--repo", allowed(checkRepo(repo)), "--json", "body,author,comments"], { timeout: 30_000 });
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh ${kind} view failed`);
       const v = JSON.parse(r.stdout || "{}");
       return {
@@ -101,7 +108,7 @@ c.actions = {
     async run(ctx, { repo, number, action } = {}) {
       const sub = Object.hasOwn(PR_ACTIONS, action) ? PR_ACTIONS[action] : null;
       if (!sub) throw bad("unknown pull request action");
-      const r = await c.call(ctx, ["pr", sub[0], checkNumber(number), "--repo", checkRepo(repo), ...sub.slice(1)], { timeout: 60_000 });
+      const r = await c.call(ctx, ["pr", sub[0], checkNumber(number), "--repo", allowed(checkRepo(repo)), ...sub.slice(1)], { timeout: 60_000 });
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh pr ${action} failed`);
       return { ok: true };
     },

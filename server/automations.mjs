@@ -9,7 +9,8 @@ export const SENTINEL = "NOTHING_TO_REPORT";
 const MAX_AUTOMATIONS = 20;
 const MAX_RUNS = 200;
 const MAX_SEEN = 500;
-const GRACE_MS = 2 * 3600_000;
+const DEFAULT_GRACE_MIN = 120;
+const MAX_TRIGGERS = 8;
 const TIMEOUT_MS = 3600_000;
 const APPROVAL_MS = 12 * 3600_000;
 const POLL_MS = 5 * 60_000;
@@ -17,6 +18,8 @@ const TICK_CAP_MS = 60_000;
 const ACTIVE = new Set(["pending", "running", "waiting"]);
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
+export const EVENTS = { github: ["pull_request_opened", "draft_opened", "issue_opened"], linear: ["issue_created"] };
+const NO_CONNECTOR = ["jira", "gitlab", "azuredevops"];
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** First due time strictly after `afterMs`, in local time. A time that does not exist (spring forward) moves forward; a repeated hour (fall back) fires once. */
@@ -60,26 +63,61 @@ const str = (v, name, max, required = true) => {
   return t || null;
 };
 
-function clean(b) {
-  const trigger = b.trigger ?? { kind: "time" };
-  if (trigger.kind === "github" ? trigger.event !== "pr" : !["time", "linear"].includes(trigger.kind)) throw fail(400, "unknown trigger");
+/** One trigger in its stored shape. Time triggers carry a schedule; github and linear triggers carry an event and optional filters. */
+function cleanTrigger(t, id) {
+  if (!t || typeof t !== "object") throw fail(400, "unknown trigger");
+  if (NO_CONNECTOR.includes(t.kind)) throw fail(400, `${t.kind}: no connector in Canopy`);
+  if (!["time", "github", "linear"].includes(t.kind)) throw fail(400, "unknown trigger");
+  const out = { id: typeof t.id === "string" && t.id ? t.id : id, kind: t.kind, event: "schedule", scheduleKind: "daily", minute: 0, time: "09:00", dayOfWeek: 1, repo: "", branch: "", actor: "" };
+  if (t.kind === "time") {
+    const s = checkSchedule({ kind: t.scheduleKind, minute: t.minute, time: t.time, dayOfWeek: t.dayOfWeek });
+    return { ...out, scheduleKind: s.kind, minute: s.minute ?? 0, time: s.time ?? "09:00", dayOfWeek: s.dayOfWeek ?? 1 };
+  }
+  const event = t.event === "pr" ? "pull_request_opened" : t.event ?? (t.kind === "linear" ? "issue_created" : undefined);
+  if (!EVENTS[t.kind].includes(event)) throw fail(400, `unsupported ${t.kind} event`);
+  return { ...out, event, repo: str(t.repo, "repo", 200, false) ?? "", branch: str(t.branch, "branch", 200, false) ?? "", actor: str(t.actor, "actor", 100, false) ?? "" };
+}
+
+/** Old single-trigger shape: `trigger` plus `schedule`. `id(isTime)` names the trigger it becomes. */
+function legacyTriggers(b, id) {
+  const t = b.trigger ?? { kind: "time" };
+  if (t.kind !== "time") return [{ kind: t.kind, event: t.event, id: id(false) }];
+  const s = checkSchedule(b.schedule);
+  return [{ ...s, kind: "time", scheduleKind: s.kind, id: id(true) }];
+}
+
+function clean(b, prev, uid) {
+  const list = b.triggers ?? legacyTriggers(b, (time) => prev.find((p) => (p.kind === "time") === time)?.id);
+  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_TRIGGERS) throw fail(400, `1 to ${MAX_TRIGGERS} triggers are required`);
+  const triggers = list.map((t) => cleanTrigger(t, uid()));
+  if (new Set(triggers.map((t) => t.id)).size !== triggers.length) throw fail(400, "trigger ids must be unique");
+  const time = triggers.find((t) => t.kind === "time");
+  const event = triggers.find((t) => t.kind !== "time");
   const mode = b.workspace?.mode ?? "current";
   const permission = b.mode ?? "acceptEdits";
   if (!SESSION_MODES.includes(permission)) throw fail(400, "unknown permission mode");
   if (!["current", "worktree", "existing"].includes(mode)) throw fail(400, "unknown workspace mode");
+  const grace = b.missedRunGraceMinutes ?? DEFAULT_GRACE_MIN;
+  if (!Number.isInteger(grace) || grace < 1 || grace > 10_080) throw fail(400, "missedRunGraceMinutes must be 1 to 10080");
   const cwd = str(b.cwd, "cwd", 1000);
   return {
     name: str(b.name, "name", 100),
+    description: str(b.description, "description", 2000, false),
     prompt: str(b.prompt, "prompt", 20_000),
     cwd,
     model: str(b.model, "model", 100, false),
     mode: permission,
-    trigger: trigger.kind === "github" ? { kind: "github", event: "pr" } : { kind: trigger.kind },
-    schedule: trigger.kind === "time" ? checkSchedule(b.schedule) : null,
+    triggers,
+    missedRunGraceMinutes: grace,
+    trigger: event ? (event.kind === "github" ? { kind: "github", event: "pr" } : { kind: "linear" }) : { kind: "time" },
+    schedule: time ? checkSchedule({ ...time, kind: time.scheduleKind }) : null,
     workspace: mode === "existing" ? { mode, path: str(b.workspace.path, "workspace path", 1000) } : { mode },
     enabled: b.enabled !== false,
   };
 }
+
+const matches = (t, item) => ["repo", "branch", "actor"].every((k) => !t[k] || !item[k] || item[k].toLowerCase() === t[k].toLowerCase());
+const runView = (r) => (r.status === "done" && !r.posted ? { ...r, skipped: true } : r);
 
 const defaultGit = (args, cwd) => new Promise((resolve) => {
   execFile("git", args, { cwd, windowsHide: true, timeout: 60_000 }, (err, stdout, stderr) => {
@@ -98,6 +136,18 @@ export function createAutomations({
     const d = JSON.parse(fs.readFileSync(file, "utf8"));
     if (Array.isArray(d.automations) && Array.isArray(d.runs)) db = d;
   } catch { /* missing or corrupt: start empty */ }
+
+  // Records from before multi-trigger carry only `trigger` and `schedule`; build `triggers` from them.
+  for (const a of db.automations) {
+    a.missedRunGraceMinutes ??= DEFAULT_GRACE_MIN;
+    if (Array.isArray(a.triggers)) { a.seeded ??= []; continue; }
+    try { a.triggers = legacyTriggers(a, (time) => `${a.id}-${time ? "time" : "event"}`).map((t) => cleanTrigger(t)); } catch { a.triggers = []; }
+    const ev = a.triggers.find((t) => t.kind !== "time");
+    a.seen = ev ? (a.seen ?? []).map((k) => `${ev.id}|${k}`) : [];
+    a.seeded = ev && a.polled ? [ev.id] : [];
+    delete a.polled;
+  }
+  for (const r of db.runs) { r.trigger ??= r.source ? "event" : "scheduled"; r.event ??= null; }
 
   const live = new Map();
   const starts = new Set();
@@ -118,11 +168,17 @@ export function createAutomations({
   const active = (a) => db.runs.some((r) => r.automationId === a.id && ACTIVE.has(r.status));
   const runsOf = (a) => db.runs.filter((r) => r.automationId === a.id);
 
-  const nextOf = (a) => (a.enabled && a.schedule ? nextDue(a.schedule, a.lastDue) : null);
+  /** Earliest due time after `after` across the automation's time triggers. */
+  const dueAfter = (a, after) => {
+    const dues = a.triggers.filter((t) => t.kind === "time").map((t) => nextDue({ ...t, kind: t.scheduleKind }, after)).filter((d) => d !== null);
+    return dues.length ? Math.min(...dues) : null;
+  };
+  const nextOf = (a) => (a.enabled ? dueAfter(a, a.lastDue) : null);
   const view = (a) => {
     const due = nextOf(a);
-    const { lastDue, seen, polled, ...rest } = a;
-    return { ...rest, nextDue: due === null ? null : new Date(due).toISOString(), lastRun: runsOf(a).at(-1) ?? null };
+    const { lastDue, seen, seeded, ...rest } = a;
+    const last = runsOf(a).at(-1);
+    return { ...rest, nextDue: due === null ? null : new Date(due).toISOString(), lastRun: last ? runView(last) : null };
   };
 
   function trim() {
@@ -135,7 +191,7 @@ export function createAutomations({
 
   function record(a, fields) {
     const run = {
-      id: uid(), automationId: a.id, status: "pending", reason: null, due: null, source: null,
+      id: uid(), automationId: a.id, status: "pending", reason: null, due: null, source: null, trigger: "manual", event: null,
       startedAt: new Date(now()).toISOString(), endedAt: null, sessionId: null, claudeSessionId: null,
       cwd: null, repo: null, base: null, branch: null, posted: false, needsInput: false, summary: null, error: null, ...fields,
     };
@@ -234,9 +290,10 @@ export function createAutomations({
     return run;
   }
 
-  function fire(a, { due = null, source = null } = {}) {
+  function fire(a, { due = null, source = null, event = null } = {}) {
     if (stopping || active(a)) return null;
-    const run = record(a, { due: due === null ? null : new Date(due).toISOString(), source });
+    const trigger = source ? "event" : due !== null ? "scheduled" : "manual";
+    const run = record(a, { due: due === null ? null : new Date(due).toISOString(), source, trigger, event });
     const p = start(run, a, source).finally(() => starts.delete(p));
     starts.add(p);
     return p;
@@ -245,12 +302,12 @@ export function createAutomations({
   async function tick() {
     const t = now();
     for (const a of db.automations) {
-      if (!a.enabled || !a.schedule) continue;
+      if (!a.enabled) continue;
       let latest = null;
-      for (let due = nextDue(a.schedule, a.lastDue); due !== null && due <= t; due = nextDue(a.schedule, due)) latest = due;
+      for (let due = dueAfter(a, a.lastDue); due !== null && due <= t; due = dueAfter(a, due)) latest = due;
       if (latest === null) continue;
       a.lastDue = latest;
-      if (t - latest > GRACE_MS) end(record(a, { due: new Date(latest).toISOString() }), "cancelled", "missed");
+      if (t - latest > a.missedRunGraceMinutes * 60_000) end(record(a, { due: new Date(latest).toISOString(), trigger: "scheduled" }), "cancelled", "missed");
       else fire(a, { due: latest });
     }
     save();
@@ -267,30 +324,40 @@ export function createAutomations({
     tickTimer = setTimer(() => void tick(), Math.min(wait, TICK_CAP_MS));
   }
 
-  const itemsOf = async (a) => {
-    if (a.trigger.kind === "github") {
-      const r = await connectors.action("github", "prs", { path: a.cwd }, a.device ?? device);
+  const itemsOf = async (a, t) => {
+    const dev = a.device ?? device;
+    if (t.kind === "github" && t.event === "pull_request_opened") {
+      const r = await connectors.action("github", "prs", { path: a.cwd }, dev);
       return (r.prs ?? []).filter((p) => !p.state || /^open/i.test(p.state)).map((p) => ({ key: p.url ?? String(p.number), title: `#${p.number} ${p.title}`, url: p.url }));
     }
-    const r = await connectors.action("linear", "issues", {}, a.device ?? device);
+    if (t.kind === "github") {
+      const r = await connectors.action("github", "items", { state: "open" }, dev);
+      return (r.items ?? []).filter((i) => (t.event === "issue_opened" ? i.kind === "issue" : i.kind === "pr" && i.draft))
+        .map((i) => ({ key: i.url ?? i.id, title: `#${i.number} ${i.title}`, url: i.url, repo: i.repo, actor: i.author }));
+    }
+    const r = await connectors.action("linear", "issues", {}, dev);
     return (r.issues ?? []).map((i) => ({ key: i.url ?? i.id, title: `${i.identifier ? `${i.identifier} ` : ""}${i.title}`, url: i.url }));
   };
 
   async function poll() {
-    for (const a of db.automations) {
-      if (!a.enabled || a.trigger.kind === "time") continue;
+    next: for (const a of db.automations) {
+      if (!a.enabled) continue;
       const gen = a.gen;
-      let items, failure;
-      try { items = await itemsOf(a); } catch (err) { failure = err; }
-      if (!db.automations.includes(a) || !a.enabled || a.gen !== gen) continue;
-      if (failure) { a.lastError = failure.message; continue; }
-      a.lastError = null;
-      if (!a.polled) { a.polled = true; a.seen = items.map((i) => i.key).slice(-MAX_SEEN); continue; }
-      for (const item of items.filter((i) => !a.seen.includes(i.key))) {
-        if (active(a)) break;
-        a.seen = [...a.seen, item.key].slice(-MAX_SEEN);
-        fire(a, { source: { title: item.title, url: item.url } });
+      let failure = null;
+      for (const t of a.triggers.filter((x) => x.kind !== "time")) {
+        let items;
+        try { items = (await itemsOf(a, t)).filter((i) => matches(t, i)); } catch (err) { items = null; failure ??= err; }
+        if (!db.automations.includes(a) || !a.enabled || a.gen !== gen) continue next;
+        if (!items) continue;
+        const key = (i) => `${t.id}|${i.key}`;
+        if (!a.seeded.includes(t.id)) { a.seeded.push(t.id); a.seen = [...a.seen, ...items.map(key)].slice(-MAX_SEEN); continue; }
+        for (const item of items.filter((i) => !a.seen.includes(key(i)))) {
+          if (active(a)) break;
+          a.seen = [...a.seen, key(item)].slice(-MAX_SEEN);
+          fire(a, { source: { title: item.title, url: item.url }, event: t.event });
+        }
       }
+      a.lastError = failure ? failure.message : null;
     }
     save();
     await Promise.all(starts);
@@ -305,7 +372,7 @@ export function createAutomations({
 
     create(body, dev = device) {
       if (db.automations.length >= MAX_AUTOMATIONS) throw fail(409, `at most ${MAX_AUTOMATIONS} automations`);
-      const a = { id: uid(), ...clean(body), device: dev, gen: 0, created: new Date(now()).toISOString(), lastDue: now(), seen: [], polled: false, lastError: null };
+      const a = { id: uid(), ...clean(body, [], uid), device: dev, gen: 0, created: new Date(now()).toISOString(), lastDue: now(), seen: [], seeded: [], lastError: null };
       db.automations.push(a);
       save(); arm();
       return view(a);
@@ -313,10 +380,20 @@ export function createAutomations({
 
     update(id, patch) {
       const a = find(id);
-      const next = clean({ ...a, ...patch });
-      const reset = next.enabled && !a.enabled || JSON.stringify(next.schedule) !== JSON.stringify(a.schedule);
-      if (reset) a.lastDue = now();
-      if (JSON.stringify(next.trigger) !== JSON.stringify(a.trigger)) { a.seen = []; a.polled = false; a.lastError = null; a.gen = (a.gen ?? 0) + 1; }
+      const merged = { ...a, ...patch };
+      if (!("triggers" in patch) && ("trigger" in patch || "schedule" in patch)) delete merged.triggers;
+      const next = clean(merged, a.triggers, uid);
+      const timeOf = (x) => JSON.stringify(x.triggers.filter((t) => t.kind === "time"));
+      if (next.enabled && !a.enabled || timeOf(next) !== timeOf(a)) a.lastDue = now();
+      const before = new Map(a.triggers.map((t) => [t.id, JSON.stringify(t)]));
+      const after = new Map(next.triggers.map((t) => [t.id, JSON.stringify(t)]));
+      const drop = new Set([...before.keys()].filter((id) => before.get(id) !== after.get(id)));
+      if (drop.size) {
+        a.seen = a.seen.filter((k) => !drop.has(k.slice(0, k.indexOf("|"))));
+        a.seeded = a.seeded.filter((id) => !drop.has(id));
+        a.lastError = null;
+        a.gen = (a.gen ?? 0) + 1;
+      }
       Object.assign(a, next);
       save(); arm();
       return view(a);
@@ -345,7 +422,8 @@ export function createAutomations({
       return run;
     },
 
-    runs: (id) => runsOf(find(id)).slice().reverse(),
+    runs: (id) => runsOf(find(id)).map(runView).reverse(),
+    allRuns: (limit = 50) => db.runs.slice(-limit).map(runView).reverse(),
     tick,
     poll,
 
@@ -388,10 +466,13 @@ export function createAutomations({
       const { method } = req;
       const reply = (code, fn) => Promise.resolve().then(fn).then((v) => json(res, code, v), (err) => json(res, err.status ?? 500, { error: err.message }));
       if (root === "automation-runs") {
-        if (action !== "cancel" || method !== "POST") return false;
-        reply(200, () => api.cancel(id));
+        if (!id && method === "GET") {
+          const n = Number(url.searchParams.get("limit"));
+          reply(200, () => ({ runs: api.allRuns(Number.isInteger(n) && n > 0 ? Math.min(n, MAX_RUNS) : 50) }));
+        } else if (action === "cancel" && method === "POST") reply(200, () => api.cancel(id));
+        else return false;
       } else if (!id) {
-        if (method === "GET") reply(200, () => ({ automations: api.list(), max: MAX_AUTOMATIONS }));
+        if (method === "GET") reply(200, () => ({ automations: api.list(), max: MAX_AUTOMATIONS, events: EVENTS }));
         else if (method === "POST") readBody(req, res, (b) => reply(201, () => api.create(b, dev)));
         else return false;
       } else if (!action) {

@@ -414,7 +414,7 @@ test("poll drops a result when the trigger changed or the automation was removed
   gates[0]();
   await p;
   const a = JSON.parse(fs.readFileSync(r.file, "utf8")).automations[0];
-  assert.equal(a.polled, false);
+  assert.deepEqual(a.seeded, []);
   assert.deepEqual(a.seen, []);
   const q = r.a.poll();
   r.a.remove(v.id);
@@ -475,4 +475,162 @@ test("save survives a transient rename failure", () => {
   fs.renameSync = (...a) => { if (!thrown++) throw Object.assign(new Error("busy"), { code: "EPERM" }); return real(...a); };
   try { r.a.create(body()); } finally { fs.renameSync = real; }
   assert.equal(JSON.parse(fs.readFileSync(r.file, "utf8")).automations.length, 1);
+});
+
+const timeT = (o = {}) => ({ kind: "time", scheduleKind: "daily", time: "09:30", ...o });
+const reqRes = (method, path) => {
+  const out = {};
+  const url = new URL(path, "http://x");
+  return { out, req: { method }, res: {}, url, ctx: { json: (_r, code, v) => { out.code = code; out.v = v; }, readBody: () => {}, device: "local" } };
+};
+const call = async (r, method, path) => {
+  const h = reqRes(method, path);
+  assert.ok(r.a.handle(h.req, h.res, h.url, h.ctx));
+  await waitFor(() => h.out.code);
+  return h.out;
+};
+const legacyFile = (extra = {}) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-legacy-"));
+  const file = path.join(dir, "automations.json");
+  const a = { id: "L1", name: "Old", prompt: "p", cwd: "/repo", model: null, mode: "acceptEdits", trigger: { kind: "time" }, schedule: { kind: "weekly", dayOfWeek: 3, time: "08:00" }, workspace: { mode: "current" }, enabled: true, device: "local", gen: 0, created: "2026-11-01T00:00:00.000Z", lastDue: at("2026-11-01T00:00:00-04:00"), seen: [], polled: false, lastError: null, ...extra };
+  const runs = [
+    { id: "R1", automationId: "L1", status: "done", source: null, due: "2026-11-02T00:00:00.000Z", startedAt: "2026-11-02T00:00:00.000Z", posted: true },
+    { id: "R2", automationId: "L1", status: "done", source: { title: "t" }, startedAt: "2026-11-03T00:00:00.000Z", posted: false },
+  ];
+  fs.writeFileSync(file, JSON.stringify({ automations: [a], runs }));
+  return file;
+};
+
+test("legacy record load builds triggers[0] and keeps trigger/schedule; old runs are backfilled", () => {
+  const r = rig({ file: legacyFile() });
+  const [v] = r.a.list();
+  assert.equal(v.triggers.length, 1);
+  assert.deepEqual({ ...v.triggers[0], id: 0 }, { id: 0, kind: "time", event: "schedule", scheduleKind: "weekly", minute: 0, time: "08:00", dayOfWeek: 3, repo: "", branch: "", actor: "" });
+  assert.deepEqual(v.schedule, { kind: "weekly", dayOfWeek: 3, time: "08:00" });
+  assert.deepEqual(v.trigger, { kind: "time" });
+  assert.equal(v.missedRunGraceMinutes, 120);
+  const runs = r.a.runs("L1");
+  assert.deepEqual(runs.map((x) => [x.id, x.trigger, x.event]), [["R2", "event", null], ["R1", "scheduled", null]]);
+  assert.equal(runs[0].skipped, true);
+  assert.equal(runs[1].skipped, undefined);
+});
+
+test("legacy github record keeps its seen keys under the new trigger id", async () => {
+  const file = legacyFile({ trigger: { kind: "github", event: "pr" }, schedule: null, seen: ["u1"], polled: true });
+  const r = rig({ file, connectors: { action: async () => ({ prs: [{ number: 1, title: "old", url: "u1", state: "OPEN" }] }) } });
+  assert.equal(r.a.list()[0].triggers[0].event, "pull_request_opened");
+  await r.a.poll();
+  assert.equal(r.made.length, 0);
+});
+
+test("old-shape POST and PATCH are accepted and keep trigger ids", () => {
+  const r = rig();
+  const v = r.a.create(body());
+  assert.equal(v.triggers.length, 1);
+  assert.equal(v.triggers[0].time, "09:30");
+  const id = v.triggers[0].id;
+  const w = r.a.update(v.id, { schedule: { kind: "daily", time: "10:00" } });
+  assert.equal(w.triggers[0].id, id);
+  assert.equal(w.triggers[0].time, "10:00");
+  assert.equal(w.schedule.time, "10:00");
+  assert.equal(r.a.update(v.id, { name: "Renamed" }).triggers[0].time, "10:00");
+});
+
+test("create with a time trigger plus a github trigger; legacy fields derive from them", () => {
+  const r = rig();
+  const v = r.a.create(body({ schedule: undefined, triggers: [timeT(), { kind: "github", event: "issue_opened", repo: "o/r" }], description: "d" }));
+  assert.deepEqual(v.triggers.map((t) => [t.kind, t.event]), [["time", "schedule"], ["github", "issue_opened"]]);
+  assert.equal(v.triggers[1].repo, "o/r");
+  assert.deepEqual(v.trigger, { kind: "github", event: "pr" });
+  assert.deepEqual(v.schedule, { kind: "daily", time: "09:30" });
+  assert.equal(v.description, "d");
+  assert.equal(v.nextDue, new Date(at("2026-11-04T09:30:00-05:00")).toISOString());
+});
+
+test("trigger validation: jira and friends, unknown events, counts, grace", () => {
+  const r = rig();
+  for (const kind of ["jira", "gitlab", "azuredevops"]) {
+    assert.throws(() => r.a.create(body({ schedule: undefined, triggers: [{ kind }] })), (e) => e.status === 400 && /no connector in Canopy/.test(e.message));
+  }
+  for (const bad of [{ triggers: [] }, { triggers: Array.from({ length: 9 }, () => timeT()) }, { triggers: [{ kind: "github", event: "push" }] },
+    { triggers: [{ kind: "github" }] }, { triggers: [{ kind: "linear", event: "x" }] }, { triggers: [timeT({ time: "9" })] }, { triggers: [timeT({ id: "a" }), timeT({ id: "a" })] }, { missedRunGraceMinutes: 0 }]) {
+    assert.throws(() => r.a.create(body({ schedule: undefined, triggers: [timeT()], ...bad })), (e) => e.status === 400, JSON.stringify(bad));
+  }
+});
+
+test("next due is the earliest across time triggers and each fires", async () => {
+  const r = rig();
+  const v = r.a.create(body({ schedule: undefined, triggers: [timeT({ time: "09:30" }), timeT({ time: "09:10" }), { kind: "linear" }] }));
+  assert.equal(v.nextDue, new Date(at("2026-11-04T09:10:00-05:00")).toISOString());
+  r.clock.t = at("2026-11-04T09:11:00-05:00");
+  await r.a.tick();
+  assert.equal(r.made.length, 1);
+  assert.equal(r.a.runs(v.id)[0].due, new Date(at("2026-11-04T09:10:00-05:00")).toISOString());
+  finish(r, "c1");
+  assert.equal(r.a.list()[0].nextDue, new Date(at("2026-11-04T09:30:00-05:00")).toISOString());
+});
+
+test("missed-run grace is per automation", async () => {
+  const r = rig();
+  const v = r.a.create(body({ missedRunGraceMinutes: 10 }));
+  r.clock.t = at("2026-11-04T09:45:00-05:00");
+  await r.a.tick();
+  assert.equal(r.made.length, 0);
+  assert.equal(r.a.runs(v.id)[0].error, "missed");
+  assert.equal(r.a.runs(v.id)[0].trigger, "scheduled");
+});
+
+test("runs record trigger scheduled, manual and event", async () => {
+  const prs = [];
+  const r = rig({ connectors: { action: async () => ({ prs }) } });
+  const v = r.a.create(body({ schedule: undefined, triggers: [timeT(), { kind: "github", event: "pull_request_opened" }] }));
+  await r.a.poll();
+  r.clock.t = at("2026-11-04T09:31:00-05:00");
+  await r.a.tick();
+  assert.deepEqual([r.a.runs(v.id)[0].trigger, r.a.runs(v.id)[0].event], ["scheduled", null]);
+  finish(r, "c1");
+  await r.a.runNow(v.id);
+  assert.deepEqual([r.a.runs(v.id)[0].trigger, r.a.runs(v.id)[0].event], ["manual", null]);
+  finish(r, "c2");
+  prs.push({ number: 5, title: "x", url: "u5", state: "OPEN" });
+  await r.a.poll();
+  assert.deepEqual([r.a.runs(v.id)[0].trigger, r.a.runs(v.id)[0].event], ["event", "pull_request_opened"]);
+});
+
+test("event triggers keep seen keys per trigger and apply filters", async () => {
+  let items = [{ kind: "issue", id: "i1", url: "i1", number: 1, title: "a", repo: "o/r", author: "me" }];
+  const calls = [];
+  const r = rig({ connectors: { action: async (_c, name, b) => { calls.push([name, b]); return { items }; } } });
+  const v = r.a.create(body({ schedule: undefined, triggers: [{ kind: "github", event: "issue_opened", repo: "O/R" }, { kind: "github", event: "draft_opened", actor: "me" }] }));
+  await r.a.poll();
+  assert.deepEqual(calls[0], ["items", { state: "open" }]);
+  items = [...items, { kind: "issue", id: "i2", url: "i2", number: 2, title: "b", repo: "o/r", author: "me" }, { kind: "issue", id: "i3", url: "i3", number: 3, title: "c", repo: "other/x", author: "me" },
+    { kind: "pr", draft: true, id: "p1", url: "p1", number: 4, title: "d", repo: "o/r", author: "you" }, { kind: "pr", draft: false, id: "p2", url: "p2", number: 6, title: "e", repo: "o/r", author: "me" }];
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  assert.match(r.made[0].prompt, /#2 b/);
+  finish(r, "c1");
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  const w = r.a.update(v.id, { triggers: [{ ...r.a.list()[0].triggers[0], actor: "me" }, r.a.list()[0].triggers[1]] });
+  assert.equal(w.triggers[0].actor, "me");
+  const saved = JSON.parse(fs.readFileSync(r.file, "utf8")).automations[0];
+  assert.deepEqual(saved.seeded, [w.triggers[1].id]);
+  assert.ok(saved.seen.every((k) => k.startsWith(`${w.triggers[1].id}|`)));
+});
+
+test("GET /api/automation-runs returns runs across automations, newest first, with a limit; list includes events", async () => {
+  const r = rig();
+  const a = r.a.create(body());
+  const b = r.a.create(body({ name: "B" }));
+  for (const [id, c] of [[a.id, "c1"], [b.id, "c2"], [a.id, "c3"]]) { await r.a.runNow(id); finish(r, c); r.clock.t += 1000; }
+  const all = await call(r, "GET", "/api/automation-runs");
+  assert.equal(all.code, 200);
+  assert.deepEqual(all.v.runs.map((x) => x.sessionId), ["c3", "c2", "c1"]);
+  assert.deepEqual((await call(r, "GET", "/api/automation-runs?limit=2")).v.runs.map((x) => x.sessionId), ["c3", "c2"]);
+  const list = await call(r, "GET", "/api/automations");
+  assert.deepEqual(list.v.events, { github: ["pull_request_opened", "draft_opened", "issue_opened"], linear: ["issue_created"] });
+  assert.equal(list.v.automations.length, 2);
+  const bad = reqRes("PUT", "/api/automation-runs");
+  assert.equal(r.a.handle(bad.req, bad.res, bad.url, bad.ctx), false);
 });

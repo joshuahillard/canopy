@@ -1,5 +1,5 @@
 // Providers settings, laid out like MonoCode's: one card per group, one row per agent CLI or account.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, RotateCw } from 'lucide-react';
 import { PERMISSION_MODES, engineOf } from '../models';
@@ -10,7 +10,9 @@ import { BrandLogo, logoFor } from '../logos';
 import { useLimits } from '../statusbar/UsageMeter';
 import type { Limits } from '../statusbar/UsageMeter';
 import { Switch } from './ui';
-import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
+import { CliConnector, Row } from '../connectors/ConnectorsPanel';
+import { useConnectors } from '../connectors/api';
+import { WorkItemsPage } from '../connectors/WorkItems';
 import { MachinesSection } from './Connections';
 import { FolderPickButton } from '../FolderBrowser';
 import { Menu } from '../ui';
@@ -41,23 +43,28 @@ function Group({ title, hint, action, children }: { title: string; hint?: string
   );
 }
 
-export function ProvidersSection({ settings, onChange }: P) {
+export function ProvidersSection({ settings, onChange, expandGithub }: P & { expandGithub?: boolean }) {
   const { engines, data, refresh } = useEngines();
+  const { list, error, reload } = useConnectors();
   const [busy, setBusy] = useState(false);
+  const [githubOpen, setGithubOpen] = useState(!!expandGithub);
+  useEffect(() => { if (expandGithub) setGithubOpen(true); }, [expandGithub]);
   const hidden = settings.providers?.hidden ?? [];
   const chosen = settings.providers?.model ?? {};
   const defaultEngine = engineOf(settings.sessions.model);
   const setProviders = (p: Partial<NonNullable<AppSettings['providers']>>) => onChange({ providers: { ...settings.providers, ...p } });
   const setSessions = (p: Partial<AppSettings['sessions']>) => onChange({ sessions: { ...settings.sessions, ...p } });
+  const onConnectors = () => reload();
+  const tools = list?.filter((c) => !ALL.some((x) => x.id === c.id)) ?? [];
 
   return (
     <>
       <Group
-        title="Agent CLIs"
-        hint="Installed on any of your PCs."
+        title="Providers"
+        hint="Agent CLIs installed on any of your PCs."
         action={
           <button type="button" className="pv-ghost" disabled={busy} aria-label="Check PCs for agent CLIs" title={data?.updated ? `Checked ${new Date(data.updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not checked yet'}
-            onClick={() => { setBusy(true); void refresh().finally(() => setBusy(false)); }}>
+            onClick={() => { setBusy(true); void Promise.all([refresh(), reload(true)]).finally(() => setBusy(false)); }}>
             <RotateCw size={13} className={busy ? 'animate-spin' : ''} aria-hidden />{busy ? 'Checking' : 'Check now'}
           </button>
         }>
@@ -67,43 +74,66 @@ export function ProvidersSection({ settings, onChange }: P) {
           const model = isDefault ? settings.sessions.model : chosen[id] ?? e?.models.find((m) => m.recommended)?.id ?? e?.models[0]?.id ?? '';
           const pick = (m: string) => (isDefault ? setSessions({ model: m }) : setProviders({ model: { ...chosen, [id]: m } }));
           const runnable = e?.runnable ?? false;
-          return (
-            <div key={id} className="pv-row" data-testid={`provider-${id}`}>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <BrandLogo kind={logoFor(null, id)} size={14} />
-                  <span className="text-[var(--fs-body)] font-semibold text-text">{label}</span>
-                  {isDefault && <span className="pv-badge">Default</span>}
-                </div>
-                <p className="pv-sub">
-                  {e ? `${e.models.length} ${e.models.length === 1 ? 'model' : 'models'} available` : 'Not found'}
-                </p>
-              </div>
-              <div className="pv-controls">
-                {e && (
-                  <label className="pv-select">
-                    <span className="sr-only">{label} model for new chats</span>
-                    <select value={model} onChange={(ev) => pick(ev.target.value)}>
-                      {e.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-                    </select>
-                    <ChevronDown size={13} aria-hidden />
-                  </label>
-                )}
-                {!isDefault && (
-                  <button type="button" className="pv-ghost" disabled={!e || !runnable || !model} title={!e ? 'Not installed' : !runnable ? 'Sign in to use it' : undefined} onClick={() => setSessions({ model })}>Use by default</button>
-                )}
-                {e && (
-                  <span className="flex items-center gap-2 text-[12px] text-text-2">
-                    Show in picker
-                    <Switch on={!hidden.includes(id)} label={`Show ${label} in model picker`} onChange={(on) => setProviders({ hidden: on ? hidden.filter((h) => h !== id) : [...hidden, id] })} />
-                  </span>
-                )}
-              </div>
-            </div>
+          const badge = isDefault ? <span className="pv-badge">Default</span> : null;
+          const lead = (
+            <>
+              {e && (
+                <label className="pv-select">
+                  <span className="sr-only">{label} model for new chats</span>
+                  <select value={model} onChange={(ev) => pick(ev.target.value)}>
+                    {e.models.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+                  </select>
+                  <ChevronDown size={13} aria-hidden />
+                </label>
+              )}
+              {!isDefault && (
+                <button type="button" className="pv-ghost" disabled={!e || !runnable || !model} title={!e ? 'Not installed' : !runnable ? 'Sign in to use it' : undefined} onClick={() => setSessions({ model })}>Use by default</button>
+              )}
+              {e && (
+                <span className="flex items-center gap-2 text-[length:var(--fs-meta)] text-text-2">
+                  Show in picker
+                  <Switch on={!hidden.includes(id)} label={`Show ${label} in model picker`} onChange={(on) => setProviders({ hidden: on ? hidden.filter((h) => h !== id) : [...hidden, id] })} />
+                </span>
+              )}
+            </>
           );
+          const c = list?.find((x) => x.id === id);
+          return c
+            ? <CliConnector key={id} c={c} onChange={onConnectors} lead={lead} badge={badge} testId={`provider-${id}`} />
+            : (
+              <div key={id} className="pv-prov" data-testid={`provider-${id}`}>
+                <div className="pv-row pv-wrap">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="pv-tile"><BrandLogo kind={logoFor(null, id)} size={14} /></span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 text-[length:var(--fs-body)] font-semibold text-text">{label}{badge}</div>
+                      <p className="pv-sub" style={{ marginTop: 0 }}>{error || list ? 'Not installed' : 'Loading'}</p>
+                    </div>
+                  </div>
+                  <div className="pv-controls">{lead}</div>
+                </div>
+              </div>
+            );
         })}
       </Group>
-      <ConnectorsPanel />
+      {tools.length > 0 && (
+        <Group title="Tools" hint="Accounts the app uses for work items and updates.">
+          {tools.map((c) => {
+            const github = c.id === 'github';
+            const lead = github ? (
+              <button type="button" className="pv-ghost" aria-expanded={githubOpen} aria-controls="pv-github" onClick={() => setGithubOpen((o) => !o)}>
+                <ChevronDown size={13} className={githubOpen ? '' : '-rotate-90'} aria-hidden />Pull requests and issues
+              </button>
+            ) : undefined;
+            return (
+              <div key={c.id} className="pv-prov">
+                {c.auth === 'cli-login' ? <CliConnector c={c} onChange={onConnectors} lead={lead} /> : <Row c={c} onChange={onConnectors} lead={lead} />}
+                {github && githubOpen && <div id="pv-github" className="pv-expand" data-testid="github-section"><WorkItemsPage id="github" embedded /></div>}
+              </div>
+            );
+          })}
+        </Group>
+      )}
       <Accounts mask={settings.providers?.maskEmails ?? false} />
       <Group title="New chats" hint="Every new chat starts with these.">
         <div className="pv-row pv-row-stack">
@@ -156,7 +186,7 @@ function Accounts({ mask }: { mask: boolean }) {
   const [revealed, setRevealed] = useState(false);
   const email = limits?.account;
   return (
-    <Group title="Accounts" hint="Claude Code only."
+    <Group title="Claude usage" hint="Limits for your Claude Code account."
       action={<button type="button" className="pv-ghost" disabled={busy} aria-label="Refresh account usage" onClick={() => void load(true)}><RotateCw size={13} className={busy ? 'animate-spin' : ''} aria-hidden /></button>}>
       <div className="pv-row">
         <div className="flex items-center gap-3">

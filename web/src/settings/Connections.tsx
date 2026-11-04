@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Globe, Plus, Trash2 } from 'lucide-react';
 import { getHealth, getSetup, putSetup } from '../setup/api';
-import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
 import { repairHooks } from '../connectors/api';
 import type { Health, Machine } from '../setup/api';
 import { useEngines } from '../ModelPicker';
@@ -116,4 +115,3 @@ export function MachinesSection() {
   );
 }
 
-export const ConnectionsSection = () => <><ConnectorsPanel /><MachinesSection /></>;
