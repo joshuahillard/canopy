@@ -36,6 +36,3 @@
 /* Delete forever: the whole chat title wraps instead of truncating. */
 .aw-delete-bubble .aw-delete-bubble__title { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
 
-/* Working and Needs-you cards are one glass: same fill, edge, radius and shadow; only the Working count keeps the accent. */
-.aw-attention, .aw-working-tray.aw-attention { --cg-kt: 1; --cg-bt: 18; --cg-pt: 62; border-radius: var(--r-card); }
-.aw-working-nav > .aw-working-tray { background: none; border-radius: 0; }

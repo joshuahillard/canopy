@@ -167,13 +167,13 @@
 /* Modal sheets (Settings, palette, card detail) sit over busy pages, so they keep the glass edge and hues but a denser base and a
    stronger blur: page text behind never shows through the sheet's own text. */
 .nk-overlay { --cg-kt: 0.6; --cg-bt: 32; --cg-pt: 92; }
-html.cg-solid :is(.glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.cg-solid :is(.glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile, .bd-col) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .cg-composer:focus-within { border-color: var(--border-strong); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile { background: var(--raised); }
+  .glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile, .bd-col { background: var(--raised); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  .glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile, .bd-col { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .skip-link {
