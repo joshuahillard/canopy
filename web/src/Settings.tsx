@@ -32,7 +32,15 @@ export interface AppSettings {
   followWorkers?: boolean;
   /** The duck that plays along the top of the composer while a turn runs. Off only when false. */
   mascot?: boolean;
-  providers?: { hidden?: string[]; model?: Record<string, string>; maskEmails?: boolean };
+  providers?: {
+    hidden?: string[]; model?: Record<string, string>; maskEmails?: boolean;
+    /** Fill usage meters with what is left (default) instead of what is used. */
+    showRemaining?: boolean;
+    /** Agent CLIs scope: per-project overrides keyed by project folder; Global uses hidden and model above. */
+    projects?: Record<string, { hidden?: string[]; model?: Record<string, string> }>;
+  };
+  /** Settings > Archive: list archived chats alongside active ones in the sidebar. */
+  showArchivedInSidebar?: boolean;
 }
 
 export const SETTINGS_KEY = 'canopy.settings';
