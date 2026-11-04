@@ -1,56 +1,100 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scheduleLabel, validate, toPayload, TEMPLATES, applyTemplate, EMPTY_FORM, fromAutomation } from './model.ts';
+import {
+  newDraft, newTrigger, triggerLabel, automationScheduleLabel, validate, toPayload, normalize, draftFromAutomation, draftFromTemplate,
+  runStatus, runTriggerLabel, formatRunAt, formatRunDuration, nextRunPreview, TRIGGER_KINDS,
+} from './model.ts';
 
-const ok = { ...EMPTY_FORM, name: 'n', prompt: 'p', cwd: '/x' };
+const ok = { ...newDraft('/x'), name: 'n', prompt: 'p' };
+const t = (over) => ({ ...newTrigger('time'), ...over });
 
-test('permission mode defaults to acceptEdits, goes in the payload and round trips', () => {
-  assert.equal(EMPTY_FORM.permissionMode, 'acceptEdits');
-  assert.equal(toPayload({ ...ok, permissionMode: 'plan' }).mode, 'plan');
-  const a = { name: 'n', prompt: 'p', cwd: '/x', model: null, schedule: null, trigger: { kind: 'linear' }, workspace: { mode: 'current' } };
-  assert.equal(fromAutomation(a).permissionMode, 'acceptEdits');
-  assert.equal(fromAutomation({ ...a, mode: 'plan' }).permissionMode, 'plan');
+test('triggerLabel reads as a sentence for each kind', () => {
+  assert.equal(triggerLabel(t({ scheduleKind: 'hourly', minute: 5 })), 'Every hour at :05');
+  assert.equal(triggerLabel(t({ scheduleKind: 'daily', time: '09:00' })), 'Every day at 09:00');
+  assert.equal(triggerLabel(t({ scheduleKind: 'weekdays', time: '08:30' })), 'Every weekday at 08:30');
+  assert.equal(triggerLabel(t({ scheduleKind: 'weekly', dayOfWeek: 0, time: '10:30' })), 'Every Sunday at 10:30');
+  const gh = { ...newTrigger('github'), event: 'pull_request_opened', repo: 'o/r' };
+  assert.equal(triggerLabel(gh), 'When a pull request is opened in o/r');
+  assert.equal(triggerLabel({ ...newTrigger('linear') }), 'When an issue is created');
 });
-test('scheduleLabel covers each kind and trigger', () => {
-  assert.equal(scheduleLabel({ kind: 'hourly', minute: 5 }), 'Hourly at :05');
-  assert.equal(scheduleLabel({ kind: 'daily', time: '08:00' }), 'Daily at 08:00');
-  assert.equal(scheduleLabel({ kind: 'weekdays', time: '08:00' }), 'Weekdays at 08:00');
-  assert.equal(scheduleLabel({ kind: 'weekly', dayOfWeek: 0, time: '10:30' }), 'Sundays at 10:30');
-  assert.equal(scheduleLabel({ kind: 'daily', time: '08:00' }, { kind: 'github', event: 'pr' }), 'On each new GitHub PR');
-  assert.equal(scheduleLabel({ kind: 'daily', time: '08:00' }, { kind: 'linear' }), 'On each new Linear issue');
+test('automationScheduleLabel shows the first trigger and a count', () => {
+  assert.equal(automationScheduleLabel({ triggers: [] }), 'No triggers');
+  assert.equal(automationScheduleLabel({ triggers: [t({})] }), 'Every day at 09:00');
+  assert.equal(automationScheduleLabel({ triggers: [t({}), newTrigger('linear')] }), 'Every day at 09:00 +1');
 });
-test('validate accepts a good form and rejects missing fields', () => {
+test('validate accepts a good draft and rejects bad fields', () => {
   assert.equal(validate(ok), null);
   assert.match(validate({ ...ok, name: ' ' }), /Name/);
   assert.match(validate({ ...ok, prompt: '' }), /Prompt/);
   assert.match(validate({ ...ok, cwd: '' }), /project/);
-});
-test('validate checks time, minute, weekday and workspace path', () => {
-  assert.match(validate({ ...ok, time: '24:00' }), /HH:MM/);
-  assert.match(validate({ ...ok, time: '9:00' }), /HH:MM/);
-  assert.match(validate({ ...ok, scheduleKind: 'hourly', minute: 60 }), /Minute/);
-  assert.equal(validate({ ...ok, scheduleKind: 'hourly', minute: 59, time: 'bad' }), null);
-  assert.match(validate({ ...ok, scheduleKind: 'weekly', dayOfWeek: 7 }), /weekday/);
+  assert.match(validate({ ...ok, triggers: [] }), /trigger/);
+  assert.match(validate({ ...ok, triggers: [t({ time: '24:00' })] }), /HH:MM/);
+  assert.match(validate({ ...ok, triggers: [t({ scheduleKind: 'hourly', minute: 60 })] }), /Minute/);
+  assert.equal(validate({ ...ok, triggers: [t({ scheduleKind: 'hourly', minute: 59, time: 'bad' })] }), null);
+  assert.match(validate({ ...ok, triggers: [t({ scheduleKind: 'weekly', dayOfWeek: 7 })] }), /weekday/);
   assert.match(validate({ ...ok, workspaceMode: 'existing' }), /path/);
+  assert.match(validate({ ...ok, triggers: [newTrigger('jira')] }), /No connector/);
+  assert.equal(validate({ ...ok, triggers: [newTrigger('github')] }), null);
+  assert.equal(TRIGGER_KINDS.filter((k) => !k.supported).length, 3);
 });
-test('validate ignores the schedule for non-time triggers', () => {
-  assert.equal(validate({ ...ok, triggerKind: 'github', time: 'bad' }), null);
+test('normalize builds triggers from a legacy record', () => {
+  const base = { id: 'a', name: 'n', prompt: 'p', cwd: '/x', model: null, enabled: true, workspace: { mode: 'current' } };
+  const time = normalize({ ...base, trigger: { kind: 'time' }, schedule: { kind: 'weekly', dayOfWeek: 2, time: '07:15' } });
+  assert.equal(time.triggers.length, 1);
+  assert.deepEqual([time.triggers[0].kind, time.triggers[0].scheduleKind, time.triggers[0].dayOfWeek, time.triggers[0].time], ['time', 'weekly', 2, '07:15']);
+  assert.equal(time.missedRunGraceMinutes, 120);
+  assert.equal('trigger' in time || 'schedule' in time, false);
+  const gh = normalize({ ...base, trigger: { kind: 'github', event: 'pr' }, schedule: null });
+  assert.deepEqual([gh.triggers[0].kind, gh.triggers[0].event], ['github', 'pull_request_opened']);
+  assert.equal(normalize({ ...base, trigger: { kind: 'linear' } }).triggers[0].event, 'issue_created');
 });
-test('toPayload shapes schedule, trigger and workspace', () => {
-  assert.deepEqual(toPayload({ ...ok, scheduleKind: 'weekly', dayOfWeek: 0, time: '07:00', model: 'm' }), {
-    name: 'n', prompt: 'p', cwd: '/x', model: 'm', mode: 'acceptEdits', schedule: { kind: 'weekly', dayOfWeek: 0, time: '07:00' },
-    trigger: { kind: 'time' }, workspace: { mode: 'current' } });
-  const p = toPayload({ ...ok, scheduleKind: 'hourly', minute: 15, triggerKind: 'github', workspaceMode: 'existing', workspacePath: ' /w ' });
-  assert.deepEqual(p.schedule, { kind: 'hourly', minute: 15 });
-  assert.deepEqual(p.trigger, { kind: 'github', event: 'pr' });
+test('normalize keeps a new-shape record', () => {
+  const a = normalize({ id: 'a', triggers: [{ id: 'x', kind: 'linear', event: 'issue_created' }], missedRunGraceMinutes: 30 });
+  assert.equal(a.triggers[0].id, 'x');
+  assert.equal(a.triggers[0].repo, '');
+  assert.equal(a.missedRunGraceMinutes, 30);
+});
+test('toPayload and draftFromAutomation round trip', () => {
+  const d = { ...ok, model: 'm', permissionMode: 'plan', workspaceMode: 'existing', workspacePath: ' /w ', description: ' d ', triggers: [t({ time: '07:00' }), newTrigger('github')] };
+  const p = toPayload(d);
+  assert.equal(p.mode, 'plan');
   assert.deepEqual(p.workspace, { mode: 'existing', path: '/w' });
-  assert.equal(p.model, null);
+  assert.equal(p.description, 'd');
+  assert.equal(toPayload({ ...ok }).model, null);
+  const back = draftFromAutomation(normalize({ id: 'z', created: 'c', ...p }));
+  assert.deepEqual({ ...back, id: undefined }, { ...d, workspacePath: '/w', description: 'd', id: undefined });
+  assert.equal(back.id, 'z');
 });
-test('templates fill the form and round trip through fromAutomation', () => {
-  assert.equal(TEMPLATES.length, 3);
-  assert.equal(applyTemplate('pr-review').triggerKind, 'github');
-  assert.equal(applyTemplate('linear-triage').triggerKind, 'linear');
-  const f = applyTemplate('repo-summary');
-  assert.equal(f.time, '08:00');
-  assert.equal(fromAutomation(toPayload({ ...f, cwd: '/r' })).time, '08:00');
+test('draftFromTemplate fills the draft and the first trigger', () => {
+  const d = draftFromTemplate({ name: 'N', description: 'D', prompt: 'P', trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekly', time: '10:00', dayOfWeek: 1 } }, '/r');
+  assert.equal(d.cwd, '/r');
+  assert.equal(triggerLabel(d.triggers[0]), 'Every Monday at 10:00');
+  assert.equal(validate(d), null);
+});
+test('runStatus and runTriggerLabel', () => {
+  assert.equal(runStatus({ status: 'done' }), 'succeeded');
+  assert.equal(runStatus({ status: 'done', skipped: true }), 'skipped');
+  assert.equal(runStatus({ status: 'waiting' }), 'waiting');
+  assert.equal(runTriggerLabel({ trigger: 'manual', source: null }), 'Manual');
+  assert.equal(runTriggerLabel({ trigger: 'scheduled', source: null }), 'Scheduled');
+  assert.equal(runTriggerLabel({ trigger: 'event', source: { title: 'PR 4', url: '' } }), 'Event: PR 4');
+  assert.equal(runTriggerLabel({ trigger: 'event', source: null }), 'Event');
+});
+test('formatRunDuration matches the history list', () => {
+  const at = (ms) => new Date(Date.UTC(2026, 0, 1) + ms).toISOString();
+  const run = (status, s, e) => ({ status, startedAt: at(s), endedAt: e == null ? null : at(e) });
+  assert.equal(formatRunDuration(run('done', 0, 30_000)), '< 1m');
+  assert.equal(formatRunDuration(run('done', 0, 5 * 60_000)), '5m');
+  assert.equal(formatRunDuration(run('done', 0, 120 * 60_000)), '2h');
+  assert.equal(formatRunDuration(run('done', 0, 135 * 60_000)), '2h 15m');
+  assert.equal(formatRunDuration(run('running', 0, null), Date.UTC(2026, 0, 1) + 10 * 60_000), '10m');
+  assert.equal(formatRunDuration(run('done', 5, null)), '—');
+  assert.equal(formatRunDuration(run('done', 10, 5)), '—');
+});
+test('formatRunAt and nextRunPreview use day month, 24h time', () => {
+  const d = new Date(2026, 10, 4, 9, 5);
+  assert.match(formatRunAt(d.getTime()), /^4 \S+, 09:05$/);
+  assert.equal(formatRunAt(null), '—');
+  assert.equal(formatRunAt('nope'), '—');
+  assert.match(nextRunPreview(d.toISOString()), /^Next run .*4.*, 09:05/);
 });
