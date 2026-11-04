@@ -101,6 +101,11 @@ jobs:
           includeUpdaterJson: true
           tauriScript: 'npm run tauri'
           args: ${{ matrix.args }}
+      # Start the bundled server the way the app does; a build whose server cannot start fails here, before publish.
+      - name: Smoke the packaged server
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: node deploy/smoke-packaged.mjs --find
 
   # Drafts stay hidden until both platforms are in latest.json.
   publish:
