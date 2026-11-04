@@ -143,8 +143,8 @@ export function layoutSession(session: Session, { width = 400, direction = 'down
 /** Smallest node font is 13 px; 11.5 px rendered is the floor. */
 export const READ_FLOOR = 11.5 / 13;
 export const MAX_NODE_W = 360;
-/** Screen px between a fitted graph and the edge of its box. */
-export const FIT_EDGE = 8;
+/** Screen px between a fitted graph and the edge of its box (--space-r-5). */
+export const FIT_EDGE = 24;
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface View { w: number; h: number }
 type Bounds = { width: number; height: number };

@@ -142,7 +142,7 @@
    composer, .aw-attention for the Working bubble (full). The Settings > Appearance Glass to solid slider sets --cg-strength (1 glass, 0 solid) on
    the root; every tier scales by it, and at 0 the surface is solid and html.cg-solid turns backdrop-filter off. */
 :root { --cg-strength: 1; }
-.glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile {
+.glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile, .bd-col {
   --cg-kt: 0.4; --cg-bt: 12; --cg-pt: 84;
   --cg-k: calc(var(--cg-kt) * var(--cg-strength));
   --cg-a: color-mix(in srgb, var(--accent-fill) calc(34% * var(--cg-k)), transparent);
@@ -161,7 +161,7 @@
   box-shadow: var(--glass-highlight), inset 0 -1px 0 color-mix(in srgb, var(--accent-fill) calc(18% * var(--cg-k)), transparent),
     0 10px 28px -12px rgba(16, 40, 28, 0.35), 0 2px 6px -2px rgba(16, 40, 28, 0.18);
 }
-.nk-panel, .hm-section, .hm-tile { --cg-kt: 0.3; --cg-bt: 10; --cg-pt: 80; }
+.nk-panel, .hm-section, .hm-tile, .bd-col { --cg-kt: 0.3; --cg-bt: 10; --cg-pt: 80; }
 .cg-glass, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar { --cg-kt: 0.75; --cg-bt: 18; --cg-pt: 72; }
 .aw-attention { --cg-kt: 1; --cg-bt: 18; --cg-pt: 62; }
 /* Modal sheets (Settings, palette, card detail) sit over busy pages, so they keep the glass edge and hues but a denser base and a

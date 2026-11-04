@@ -1,12 +1,12 @@
 /* app shell: nav | chat tiles | center (home or chat) | canopy panel */
 :root { --aw-shell-head: 44px; }
-.aw-app { position: relative; display: grid; grid-template-columns: 216px 300px minmax(480px, 1fr) auto; transition: grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1); grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
+.aw-app { overflow-x: clip; position: relative; display: grid; grid-template-columns: 216px 300px minmax(480px, 1fr) auto; transition: grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1); grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
 /* The center fills its column edge to edge; a soft shadow on its left edge sets it above the lists. */
 .aw-center { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); box-shadow: -1px 0 0 var(--border), -10px 0 24px -14px rgba(0,0,0,0.45); z-index: 1; }
 .aw-reopen-rail { position: absolute; left: 8px; top: calc(var(--aw-shell-head) + 4px); z-index: 10; display: flex; flex-direction: column; gap: 4px; }
 .aw-nav-head { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-width: 0; height: var(--aw-shell-head); padding: 0 8px 0 12px; box-sizing: border-box; }
 .aw-nav-head .nk-icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
-.aw-nav-home { display: flex; align-items: center; min-height: 32px; margin-left: -2px; padding: 0 2px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.aw-nav-home { display: flex; align-items: center; min-height: 32px; margin-left: -2px; padding: 0 2px; border: 0; border-radius: var(--r-control); background: transparent; cursor: pointer; }
 /* The wordmark is a plain logo: no hover or current-page fill. It still goes home when clicked. */
 .aw-nav.is-compact .aw-nav-head { justify-content: center; padding: 0 4px; }
 .aw-nav.is-compact .aw-nav-icon { justify-content: center; padding: 0; width: 100%; }
@@ -40,7 +40,7 @@
 .aw-tab::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border-radius: 999px; border: 1px solid var(--glass-edge); background: var(--glass-fill); box-shadow: var(--glass-highlight); transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
 .aw-tab:not(.is-active):hover::before { background: var(--glass-fill-hover); }
 .aw-tab.is-active { font-weight: 500; }
-.aw-tab.is-active::before { background: var(--pill); border-color: color-mix(in srgb, var(--accent-text) 35%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.aw-tab.is-active::before { background: var(--pill); border-color: color-mix(in srgb, var(--accent-text) 35%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px) saturate(160%); backdrop-filter: blur(10px) saturate(160%); }
 .aw-tab:not(.is-active):hover { color: var(--text-2); }
 .aw-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aw-tab-close {
@@ -97,7 +97,7 @@ details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1)
 
 /* The Needs you note on the left: a Canopy green glass card that stays until its chat is opened. */
 /* Working and Needs-you bubble: the full-strength tier of the shared glass material (tokens.css). */
-.aw-attention { position: relative; overflow: hidden; border-radius: 16px; padding: 0 4px 4px; }
+.aw-attention { position: relative; overflow: hidden; border-radius: var(--r-card); padding: 0 4px 4px; }
 .aw-attention button:hover, .aw-attention button[aria-current="true"] { background: color-mix(in srgb, var(--glass-fill-hover) 55%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-text) 22%, transparent), var(--glass-highlight); }
 /* A lone row is the whole card, so marking it as the open chat would draw a box inside the box. */
 .aw-attention button[aria-current="true"]:only-of-type:not(:hover) { background: transparent; box-shadow: none; }

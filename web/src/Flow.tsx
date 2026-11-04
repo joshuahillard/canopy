@@ -274,7 +274,7 @@ function MainEdgePath({ id, path, shift, opacity }: { id: string; path: string; 
 }
 
 function Stage({ landscape, camera, reduced, offset, offsetX, scale, boundsW, boundsH, children }: { landscape: boolean; camera: Camera; reduced: boolean; offset: number; offsetX: number; scale: number; boundsW: number; boundsH: number; children: ReactNode }) {
-  if (landscape) return <motion.div data-follow-camera className="absolute left-0 top-0" style={{ x: camera.cx, y: camera.cy, scale: camera.cs, originX: 0, originY: 0, width: boundsW, height: boundsH }}>{children}</motion.div>;
+  if (landscape) return <motion.div data-follow-camera className="absolute left-0 top-0 [contain:paint]" style={{ x: camera.cx, y: camera.cy, scale: camera.cs, originX: 0, originY: 0, width: boundsW, height: boundsH }}>{children}</motion.div>;
   return <div key={String(reduced)} className="relative" style={{ marginTop: offset, marginLeft: offsetX, height: boundsH * scale, width: boundsW * scale }}>
     <div className="absolute left-0 top-0" style={{ width: boundsW, height: boundsH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>{children}</div>
   </div>;
@@ -460,7 +460,7 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
   const pinMain = landscape && !fits && !!mainNode && mainNode.h > 0 && (fit?.layout.bounds.height ?? 0) * scale > viewH;
   const mainShift = useMainShift(cy, cs, mainNode, viewH, pinMain);
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
-    <div ref={viewport} className={`min-h-0 min-w-0 flex-1 ${landscape ? 'relative overflow-hidden' : 'overflow-x-hidden overflow-y-auto'}`} style={{ overflowAnchor: 'none', cursor: landscape && !fits ? (grabbing ? 'grabbing' : 'grab') : undefined, ...(landscape && !fits && (cut.l || cut.r || cut.t || cut.b) ? fadeStyle(cut) : {}) }} aria-label="Canopy worker tree"
+    <div ref={viewport} className={`min-h-0 min-w-0 flex-1 ${landscape ? 'relative overflow-hidden [contain:paint] [overflow:clip]' : 'overflow-x-hidden overflow-y-auto'}`} style={{ overflowAnchor: 'none', cursor: landscape && !fits ? (grabbing ? 'grabbing' : 'grab') : undefined, ...(landscape && !fits && (cut.l || cut.r || cut.t || cut.b) ? fadeStyle(cut) : {}) }} aria-label="Canopy worker tree"
       {...(landscape ? { 'data-follow-viewport': '', 'data-fits': String(fits), onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerCancel: endDrag } : {})}>
       {width !== null && <Stage landscape={landscape} camera={{ cx, cy, cs }} reduced={reduced} offset={offset} offsetX={offsetX} scale={scale} boundsW={boundsW} boundsH={boundsH}>
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" width={boundsW} height={boundsH}>
