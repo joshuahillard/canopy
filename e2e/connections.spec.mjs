@@ -104,16 +104,16 @@ test('add account starts sign-in at once, shows progress on the connector row an
   });
   await page.goto(`${base}/?view=settings&section=connections`);
   await expect(page.getByTestId('connector-claude')).toContainText('Signed in');
-  await expect(page.getByTestId('connectors-Models').locator('[data-testid^="account-"]')).toHaveCount(0);
+  await expect(page.getByTestId('provider-claude').locator('[data-testid^="account-"]')).toHaveCount(0);
   await page.getByTestId('connector-claude').getByRole('button', { name: 'Add account' }).click();
   await expect(page.getByTestId('connector-claude')).toContainText('Waiting for browser…');
   expect(calls).toEqual(['add', 'signin:acct2']);
-  await expect(page.getByTestId('connectors-Models').locator('[data-testid^="account-"]')).toHaveCount(0);
+  await expect(page.getByTestId('provider-claude').locator('[data-testid^="account-"]')).toHaveCount(0);
   await expect(page.getByTestId('connector-claude').getByRole('button', { name: 'Add account' })).toHaveCount(0);
   // Sign-in finishes: the new row appears.
   list = MULTI([list[0].accounts[0], acct('acct2', false, { signedIn: true })]);
-  await expect(page.getByTestId('connectors-Models').getByTestId('account-acct2')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('connectors-Models').getByTestId('account-claude')).toBeVisible();
+  await expect(page.getByTestId('provider-claude').getByTestId('account-acct2')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('provider-claude').getByTestId('account-claude')).toBeVisible();
   await expect(page.getByTestId('connector-claude')).toContainText('2 accounts');
 });
 
@@ -128,7 +128,7 @@ test('a failed add removes the slot and shows the error on the connector row', a
   await page.getByTestId('connector-claude').getByRole('button', { name: 'Add account' }).click();
   await expect(page.getByTestId('connector-claude').getByRole('alert')).toContainText('Browser did not open');
   await expect.poll(() => calls.join()).toBe('add,signin,remove');
-  await expect(page.getByTestId('connectors-Models').locator('[data-testid^="account-"]')).toHaveCount(0);
+  await expect(page.getByTestId('provider-claude').locator('[data-testid^="account-"]')).toHaveCount(0);
 });
 
 test('a stale unsigned extra account shows no row; signed-in extras show with the default', async ({ page }) => {
@@ -136,12 +136,12 @@ test('a stale unsigned extra account shows no row; signed-in extras show with th
   await page.route(LIST_URL, (r) => r.fulfill({ json: list }));
   await page.goto(`${base}/?view=settings&section=connections`);
   await expect(page.getByTestId('connector-claude')).toContainText('Signed in');
-  await expect(page.getByTestId('connectors-Models').locator('[data-testid^="account-"]')).toHaveCount(0);
+  await expect(page.getByTestId('provider-claude').locator('[data-testid^="account-"]')).toHaveCount(0);
   await page.unroute(LIST_URL);
   list = MULTI([acct('claude', true, { signedIn: true }), acct('acct2', false, { signedIn: true })]);
   await page.route(LIST_URL, (r) => r.fulfill({ json: list }));
   await page.reload();
-  await expect(page.getByTestId('connectors-Models').getByTestId('account-claude')).toBeVisible();
-  await expect(page.getByTestId('connectors-Models').getByTestId('account-acct2')).toBeVisible();
+  await expect(page.getByTestId('provider-claude').getByTestId('account-claude')).toBeVisible();
+  await expect(page.getByTestId('provider-claude').getByTestId('account-acct2')).toBeVisible();
   await expect(page.getByTestId('connector-claude')).toContainText('2 accounts');
 });
