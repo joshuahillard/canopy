@@ -43,7 +43,7 @@ export interface CardProps {
 }
 
 /** Chips shown before the rest collapse into +n. */
-const FIELD_CAP = 3;
+const FIELD_CAP = 2;
 const CHIP_CAP = 3;
 
 const dueText = (date: string, s: DueState) => (s === 'today' ? 'Today' : s === 'overdue' ? `Overdue · ${date}` : date);
@@ -122,7 +122,7 @@ export function Card(p: CardProps) {
   };
 
   const label = cardLabel(card.text) || 'Untitled card';
-  const fieldChips = (['client', 'type', 'priority', 'health'] as const).flatMap((k) => {
+  const fieldChips = (['priority', 'client', 'type', 'health'] as const).flatMap((k) => {
     const v = f[k];
     return show(k) && v ? [<FieldChip key={k} label={v} color={optColor(cfg, k, v)} title={`${k[0].toUpperCase()}${k.slice(1)}: ${v}`} />] : [];
   });
