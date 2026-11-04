@@ -551,7 +551,6 @@ function App() {
 
   return (
     <div className="aw-frame">
-    <TerminalHost open={termOpen} onClose={() => setTermOpen(false)} cwd={session?.cwd ?? undefined}>
     <div
       ref={shellRef}
       className={shellCls}
@@ -595,6 +594,7 @@ function App() {
           showNewChat={geom.listDrawer ? !listDrawerOpen : !layout.listOpen}
           listDrawer={geom.listDrawer}
           onOpenListDrawer={() => setListDrawerOpen(true)} />}
+        <TerminalHost open={termOpen} onClose={() => setTermOpen(false)} cwd={session?.cwd ?? undefined}>
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
           {newChat ? (
             <Suspense fallback={pageFallback}>
@@ -624,6 +624,8 @@ function App() {
               onOpenTree={showPanel ? undefined : togglePanel} canopyOpen={showPanel} onToggleCanopy={togglePanel} />
           )}
         </main>
+        </TerminalHost>
+        <StatusBar session={session} state={state} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
       </div>
       {chatRoute && <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}
         animate={{ width: showPanel ? geom.panelW : 0 }}
@@ -645,8 +647,6 @@ function App() {
           section={settingsSection} onSection={(id) => { setSettingsSection(id); pushRoute({ settingsSection: id }); }} />
       </Suspense>
     </div>
-    </TerminalHost>
-    <StatusBar session={session} state={state} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
     <UpdateBubbles />
     </div>
   );

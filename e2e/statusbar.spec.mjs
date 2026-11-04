@@ -129,6 +129,21 @@ test('dock left persists across reload', async ({ page }) => {
   await expect(again).toHaveAttribute('data-dock', 'bottom');
 });
 
+test('terminal panel and status bar edges match the center column, Canopy panel open and closed', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  for (const open of ['1', '0']) {
+    await page.addInitScript((v) => localStorage.setItem('canopy.panel', v), open);
+    await openChat(page);
+    await openTerminal(page);
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => {
+      const box = (sel) => { const b = document.querySelector(sel).getBoundingClientRect(); return [b.left, b.right]; };
+      return { center: box('.aw-center'), term: box('[data-testid=terminal-panel]'), bar: box('[data-testid=status-bar]') };
+    });
+    for (const k of ['term', 'bar']) for (const i of [0, 1]) expect(Math.abs(r[k][i] - r.center[i])).toBeLessThanOrEqual(1);
+  }
+});
+
 const upgrade = (headers) => new Promise((resolve, reject) => {
   const req = http.request({
     host: '127.0.0.1', port, path: '/ws/terminal', method: 'GET',
