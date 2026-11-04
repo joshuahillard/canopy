@@ -26,28 +26,29 @@
 .bd-columns > .bd-col { scroll-snap-align: start; }
 .bd-col {
   position: relative; container-type: inline-size; display: flex; flex-direction: column; flex: 0 0 var(--bd-col-w, 260px); min-width: var(--board-col-floor); max-height: calc(100vh - 220px);
-  border-radius: var(--radius-m); border: 1px solid transparent;
+  border-radius: var(--radius-m); padding: var(--space-2);
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 .bd-col.drop-before { box-shadow: -3px 0 0 0 var(--accent-fill); }
 .bd-col.drop-after { box-shadow: 3px 0 0 0 var(--accent-fill); }
-.bd-col-head { display: flex; align-items: center; gap: var(--space-1); min-height: 40px; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); }
-.bd-col-title { display: flex; align-items: center; gap: var(--space-half); min-width: 0; flex: 1; height: 32px; padding: 0 var(--space-1); border-radius: var(--radius-s); font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--text); text-align: left; cursor: grab; }
+.bd-col-head { display: flex; align-items: center; gap: var(--space-r-2); min-height: var(--control-h-lg); padding: 0 0 0 var(--space-1); }
+.bd-col-ico { display: grid; place-items: center; flex: none; width: 14px; height: 14px; color: var(--text-2); }
+.bd-col-title { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; flex: 1; height: var(--control-h-lg); padding: 0 var(--space-1); border-radius: var(--r-control); font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text); text-align: left; cursor: grab; }
 .bd-col-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-col-title:hover { background: var(--hover); }
 .bd-col-title:active { cursor: grabbing; }
 .bd-col-title:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
-.bd-col-count { flex: none; margin-left: 2px; font-size: var(--text-meta); font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.bd-col-count { flex: none; font-size: var(--fs-meta); font-weight: var(--fw-regular); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .bd-col-tools { display: flex; align-items: center; gap: 0; }
 .bd-col-rename { flex: 1; margin: var(--space-1); height: 32px; font-weight: 500; }
 .bd-col-confirm { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); font-size: var(--fs-body); color: var(--text-2); }
 /* 4 px of top padding pulled up into the header's bottom padding, so the scroller does not clip the first card's hover lift, focus ring or button hit areas. */
-.bd-cards { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-height: 24px; overflow-y: auto; padding: var(--space-1) var(--space-2) var(--space-2); margin-top: -4px; }
+.bd-cards { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-height: 24px; overflow-y: auto; padding: var(--space-1) 0 var(--space-2); margin-top: -4px; }
 .bd-slot, .bd-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .bd-list:empty { display: none; }
 .bd-col-empty { padding: var(--space-3) var(--space-2); border: 1px dashed var(--border); border-radius: var(--radius-s); font-size: var(--text-meta); color: var(--text-3); text-align: center; }
-.bd-col-foot { display: flex; gap: 2px; padding: 0 var(--space-1) var(--space-1); }
-.bd-col-add, .bd-col-new { display: inline-flex; align-items: center; gap: var(--space-half); height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-s); font-size: var(--fs-body); color: var(--text-3); transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.bd-col-foot { display: flex; gap: 2px; padding: 0; }
+.bd-col-add, .bd-col-new { display: inline-flex; align-items: center; gap: var(--space-r-2); height: var(--control-h-lg); padding: 0 var(--space-3); border-radius: var(--r-control); font-size: var(--fs-body); color: var(--text-3); transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 .bd-col-add { white-space: nowrap; }
 .bd-col-add:hover, .bd-col-new:hover { background: var(--hover); color: var(--text); }
 .bd-col-add:focus-visible, .bd-col-new:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); }
@@ -55,37 +56,52 @@
 
 /* Cards */
 .bd-card {
-  position: relative; padding: var(--space-half) var(--space-2) var(--space-half) var(--space-3); border-radius: var(--radius-s);
-  background: var(--raised); border: 1px solid var(--border); color: var(--text); cursor: grab;
+  position: relative; padding: var(--space-3); border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--raised) 86%, transparent); border: 1px solid var(--border); color: var(--text); cursor: grab;
   transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), opacity var(--dur-base) var(--ease-out);
 }
-.bd-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-leaf); border-color: color-mix(in srgb, var(--border), var(--lift) 8%); }
+.bd-card:hover { background: var(--hover); transform: translateY(-1px); box-shadow: var(--shadow-leaf); border-color: color-mix(in srgb, var(--border), var(--lift) 8%); }
 .bd-card:active { cursor: grabbing; }
 .bd-card:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 .bd-card.is-grabbed { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text), var(--shadow-raised); transform: scale(1.02); z-index: 1; cursor: grabbing; }
 .bd-card.is-done .bd-card-title { color: var(--text-2); }
 .bd-card.is-done .bd-card-title { text-decoration: line-through; text-decoration-color: var(--text-3); }
-.bd-card.is-editing { cursor: text; border-color: var(--accent-text); padding: var(--space-half) var(--space-2); }
-.bd-card-row { display: flex; align-items: flex-start; gap: var(--space-2); }
+.bd-card.is-editing { cursor: text; border-color: var(--accent-text); padding: var(--space-2) var(--space-3); }
+.bd-card-row { display: flex; align-items: flex-start; gap: var(--space-r-2); }
 .bd-card-title { font-size: var(--fs-title); line-height: 19px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.bd-card-body { margin-top: 3px; font-size: var(--fs-meta); line-height: 16px; color: var(--text-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.bd-card-body { margin-top: var(--space-1); font-size: var(--fs-meta); line-height: 1.45; color: var(--text-2); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .bd-card-input { width: 100%; min-height: 24px; resize: none; border: 0; outline: none; background: transparent; color: var(--text); font-size: var(--fs-title); line-height: 20px; padding: 0; overflow: hidden; }
 /* The editing card's accent border is the focus mark; no second ring on the field inside it. */
 .bd-card-input:focus-visible { outline: none; }
 .bd-check {
-  flex: none; width: 14px; height: 14px; margin-top: 3px; border-radius: 4px; border: 1px solid var(--text-3);
+  flex: none; width: 14px; height: 14px; margin-top: 3px; border-radius: var(--r-chip); border: 1px solid var(--border-strong);
   display: inline-flex; align-items: center; justify-content: center; color: transparent;
   transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 .bd-check:hover { border-color: var(--text); }
 .bd-check.is-on { background: var(--done); border-color: var(--done); color: var(--on-done); }
 .bd-check:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
-.bd-card-more { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; opacity: 0; }
+.bd-card-more { position: absolute; top: var(--space-1); right: var(--space-1); width: 24px; height: 24px; opacity: 0; }
 /* A 24 px icon with a 32 px hit target; it reaches up into the gap above the card, not down onto the second title line. */
 .bd-card-more::after { content: ''; position: absolute; inset: -8px -4px 0; }
 /* Keeps the first title line clear of the card menu hit area, so a click on any title word opens the card. */
 .bd-card-gap { float: right; width: 24px; height: 14px; }
 .bd-card:hover .bd-card-more, .bd-card:focus-within .bd-card-more, .bd-card-more.is-active { opacity: 1; }
+
+/* Chat rows and footer: one row per linked chat, then branch, chat count and age. */
+.bd-chatrows { display: flex; flex-direction: column; gap: 0; margin-top: var(--space-1); }
+.bd-chatrow { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; height: 24px; padding: 0; border-radius: var(--r-chip); font-size: var(--fs-meta); color: var(--text); text-align: left; }
+.bd-chatrow:hover .bd-chatrow-t { text-decoration: underline; text-underline-offset: 2px; }
+.bd-chatrow:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
+.bd-chatrow-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; }
+.bd-chatrow-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-chatrow-model { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-quiet); color: var(--text-2); }
+.bd-chatrow-model i { width: 6px; height: 6px; border-radius: 999px; display: block; }
+.bd-meta { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; margin-top: var(--space-1); }
+.bd-branch, .bd-count { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; padding: 0 var(--space-half); border-radius: var(--r-chip); background: var(--hover); color: var(--text-2); font-size: var(--fs-chip); white-space: nowrap; }
+.bd-branch-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bd-count { flex: none; }
+.bd-age { flex: none; margin-left: auto; font-size: var(--fs-quiet); color: var(--text-2); white-space: nowrap; }
 
 /* Chips */
 .bd-chips { display: flex; flex-wrap: nowrap; overflow: hidden; gap: var(--space-1); margin-top: var(--space-1); min-width: 0; }

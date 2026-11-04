@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentCardText, chatCardText, dueDateLabel, parseCardLinks, parseCardMeta, stripCardLinks, stripCardMeta, tagHue } from './cardText.ts';
+import { ageText, agentCardText, cardFoot, chatRows, modelShort, rowStatus, chatCardText, dueDateLabel, parseCardLinks, parseCardMeta, stripCardLinks, stripCardMeta, tagHue } from './cardText.ts';
 
 const origin = 'http://localhost:8790';
 
@@ -154,4 +154,41 @@ test('a picked date replaces the first bad token and drops the other bad ones; y
   assert.equal(badDueDate('Old @{0099-01-01}'), null);
   assert.equal(parseCardMeta('Old @{0099-01-01}', '2026-11-02').due, '0099-01-01');
   assert.equal(badDueDate('Old @{0099-02-29}'), '0099-02-29');
+});
+
+test('modelShort gives a short family name and color token', () => {
+  assert.deepEqual(modelShort('claude-opus-5-5[1m]'), { name: 'Opus', modelVar: 'var(--model-opus)' });
+  assert.deepEqual(modelShort('gpt-6.1-sol'), { name: 'Sol', modelVar: null });
+  assert.deepEqual(modelShort('gpt-5'), { name: 'GPT', modelVar: 'var(--model-codex)' });
+  assert.equal(modelShort(null), null);
+});
+
+test('rowStatus maps session status to a dot', () => {
+  assert.equal(rowStatus(undefined), 'ended');
+  assert.equal(rowStatus({ status: 'ended' }), 'done');
+  assert.equal(rowStatus({ status: 'working' }), 'working');
+  assert.equal(rowStatus({ status: 'weird' }), 'idle');
+});
+
+test('ageText is short and handles bad input', () => {
+  const now = Date.parse('2026-11-04T12:00:00Z');
+  assert.equal(ageText('2026-11-04T11:59:40Z', now), 'now');
+  assert.equal(ageText('2026-11-04T11:48:00Z', now), '12m');
+  assert.equal(ageText('2026-11-04T07:00:00Z', now), '5h');
+  assert.equal(ageText('2026-11-03T08:00:00Z', now), 'yesterday');
+  assert.equal(ageText('2026-11-01T08:00:00Z', now), '3d');
+  assert.equal(ageText('nope', now), '');
+  assert.equal(ageText(null, now), '');
+});
+
+test('chatRows and cardFoot read live sessions', () => {
+  const now = Date.parse('2026-11-04T12:00:00Z');
+  const sessions = {
+    a: { status: 'working', model: 'claude-fable-5-1', git_branch: 'board-next', last_seen: '2026-11-04T11:48:00Z', ask: 'Rebuild' },
+    b: { status: 'ended', model: 'claude-haiku-5-5', git_branch: null, last_seen: '2026-11-03T08:00:00Z', ask: null },
+  };
+  const rows = chatRows([{ key: 'a', label: 'One' }, { key: 'b', label: '' }, { key: 'gone', label: 'Gone' }], sessions);
+  assert.deepEqual(rows.map((r) => [r.status, r.modelName]), [['working', 'Fable'], ['done', 'Haiku'], ['ended', null]]);
+  assert.deepEqual(cardFoot(rows, now), { branch: 'board-next', chats: 3, age: '12m' });
+  assert.deepEqual(cardFoot([], now), { branch: null, chats: 0, age: '' });
 });
