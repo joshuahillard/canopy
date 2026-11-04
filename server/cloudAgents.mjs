@@ -12,13 +12,52 @@ const defaultRun = (cmd, args) => new Promise((resolve, reject) => {
   });
 });
 
+// Cursor API key: the server's environment first; on Windows also the user registry, in case the server started before the key was set.
+// The key is only ever sent in the Authorization header. It is never logged, returned or put in error text.
+const defaultCursorKey = async () => {
+  if (process.env.CURSOR_API_KEY) return process.env.CURSOR_API_KEY.trim();
+  if (process.platform !== "win32") return null;
+  return new Promise((resolve) => execFile("reg.exe", ["query", "HKCU\\Environment", "/v", "CURSOR_API_KEY"], { windowsHide: true, timeout: 5_000 }, (err, stdout) => {
+    resolve(err ? null : /CURSOR_API_KEY\s+REG_(?:EXPAND_)?SZ\s+(\S+)/.exec(String(stdout))?.[1] ?? null);
+  }));
+};
+
+const CURSOR_API = "https://api.cursor.com/v1/agents";
+const CURSOR_DETAIL = 10;
+
+/** Newest Cursor cloud agents, read-only. The list holds no repo or run state, so the newest few also read the agent and its latest run. */
+async function listCursor(key, fetchFn) {
+  const get = async (url) => {
+    const res = await fetchFn(url, { headers: { Authorization: `Bearer ${key}`, Accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(`Cursor API answered ${res.status}${res.status === 401 ? " (key not accepted)" : ""}`);
+    return res.json();
+  };
+  const { items = [] } = await get(`${CURSOR_API}?limit=20`);
+  return Promise.all(items.map(async (a, i) => {
+    let agent = a, run = null;
+    if (i < CURSOR_DETAIL) {
+      [agent, run] = await Promise.all([
+        get(`${CURSOR_API}/${encodeURIComponent(a.id)}`).catch(() => a),
+        a.latestRunId ? get(`${CURSOR_API}/${encodeURIComponent(a.id)}/runs/${encodeURIComponent(a.latestRunId)}`).catch(() => null) : null,
+      ]);
+    }
+    const repoUrl = agent.repos?.[0]?.url ?? null;
+    return {
+      ...blank, id: `cursor:${a.id}`, name: a.name || a.id, source: "cursor",
+      status: run ? mapStatus(run.status) : a.status === "ACTIVE" ? "running" : "unknown",
+      startedAt: ms(run?.createdAt ?? a.createdAt), durationMs: typeof run?.durationMs === "number" ? run.durationMs : null,
+      repo: repoUrl ? repoUrl.replace(/^https?:\/\/(www\.)?github\.com\//, "").replace(/\.git$/, "") : null, url: a.url || null,
+    };
+  }));
+}
+
 const ms = (v) => { const t = typeof v === "number" ? v : Date.parse(v); return Number.isFinite(t) ? t : null; };
 
 export function mapStatus(s, conclusion) {
   const v = String(conclusion || s || "").toLowerCase();
-  if (["success", "completed", "ready", "applied", "done"].includes(v)) return "success";
-  if (["failure", "failed", "error", "cancelled", "timed_out", "startup_failure"].includes(v)) return "failed";
-  if (["in_progress", "running", "active", "busy"].includes(v)) return "running";
+  if (["success", "completed", "ready", "applied", "done", "finished"].includes(v)) return "success";
+  if (["failure", "failed", "error", "cancelled", "timed_out", "startup_failure", "expired"].includes(v)) return "failed";
+  if (["in_progress", "running", "active", "busy", "creating", "waiting_for_background_work"].includes(v)) return "running";
   if (["queued", "pending", "waiting", "requested"].includes(v)) return "queued";
   return "unknown";
 }
@@ -48,7 +87,7 @@ function parseCodex(out) {
   return tasks.map((t) => ({ ...blank, id: `codex:${t.id}`, name: t.title || t.name || String(t.id), source: "codex", status: mapStatus(t.status), startedAt: ms(t.created_at ?? t.createdAt ?? t.updated_at), repo: t.environment_label || t.repo || null, url: t.url || null }));
 }
 
-export function createCloudAgents({ run = defaultRun, now = Date.now, ttlMs = 60_000, repos = ["joshuahillard/agent-ops"] } = {}) {
+export function createCloudAgents({ run = defaultRun, cursorKey = defaultCursorKey, fetch: fetchFn = globalThis.fetch, now = Date.now, ttlMs = 60_000, repos = ["joshuahillard/agent-ops"] } = {}) {
   let cached = null;
   let cachedAt = 0;
 
@@ -56,11 +95,10 @@ export function createCloudAgents({ run = defaultRun, now = Date.now, ttlMs = 60
     { source: "github", label: "GitHub Actions", go: async () => (await Promise.all(repos.map(async (r) => parseGithub(await run("gh", ["run", "list", "--repo", r, "--limit", "20", "--json", "databaseId,name,displayTitle,status,conclusion,createdAt,updatedAt,url"]), r)))).flat() },
     { source: "codex", label: "Codex cloud tasks", go: async () => parseCodex(await run("codex", ["cloud", "list", "--json", "--limit", "20"])) },
     { source: "claude", label: "Claude routines (from pushed commits)", go: async () => (await Promise.all(repos.map(async (r) => parseRoutineCommits(await run("gh", ["api", `repos/${r}/commits?per_page=30`]), r)))).flat() },
-    // cursor-agent has no command that lists background agents; Cursor's Background Agents API needs CURSOR_API_KEY. `status` only confirms sign-in.
-    { source: "cursor", label: "Cursor background agents", go: async () => {
-      const [cmd, ...pre] = platform.cursorCommand();
-      const who = (await run(cmd, [...pre, "status"])).replace(/[^ -~]/g, "").trim();
-      throw new Error(`${who || "cursor-agent found"}; the CLI cannot list background agents and the API needs CURSOR_API_KEY`);
+    { source: "cursor", label: "Cursor cloud agents", go: async () => {
+      const key = await cursorKey();
+      if (!key) throw new Error("CURSOR_API_KEY is not set");
+      return listCursor(key, fetchFn);
     } },
   ];
 
