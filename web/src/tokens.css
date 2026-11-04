@@ -12,7 +12,10 @@
  --space-r-*        spacing in rem on the 14 px root, so indents track the root font
  --icon-col         one icon column; text under an icon starts here (1.625rem)
  --tab-min / --tab-max  tab width floor and cap, ellipsis between
- --r-control / --r-card  radii (alias --radius-s / --radius-m)
+ --r-control / --r-card  radii (alias --radius-s / --radius-m); --r-chip 4px for chips and badges
+ --fs-chip         chip, badge and avatar text, at the floor
+ --control-h-lg    toolbar, search and field height (32 px, the icon button hit target)
+ --space-half      6 px, the one step between --space-1 and --space-2 used by tight rows
 */
 :root {
   --fs-title: 14px; --fs-row-title: 13px; --fs-body: 13px; --fs-meta: 12.5px; --fs-quiet: 11.5px; --fs-floor: 11.5px;
@@ -21,5 +24,6 @@
   --space-r-1: 0.25rem; --space-r-2: 0.5rem; --space-r-3: 0.75rem; --space-r-4: 1rem; --space-r-5: 1.5rem; --space-r-6: 2rem;
   --icon-col: 1.625rem;
   --tab-min: 120px; --tab-max: 200px;
-  --r-control: var(--radius-s); --r-card: var(--radius-m);
+  --r-control: var(--radius-s); --r-card: var(--radius-m); --r-chip: 4px;
+  --fs-chip: var(--fs-floor); --control-h-lg: 32px; --space-half: 6px;
 }
