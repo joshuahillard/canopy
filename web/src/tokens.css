@@ -15,6 +15,7 @@
  --r-control / --r-card  radii (alias --radius-s / --radius-m); --r-chip 4px for chips and badges
  --fs-chip         chip, badge and avatar text, at the floor
  --control-h-lg    toolbar, search and field height (32 px, the icon button hit target)
+ --board-col-min / --board-col-max  Board column width range; columns share the area between them
  --space-half      6 px, the one step between --space-1 and --space-2 used by tight rows
 */
 :root {
@@ -26,4 +27,5 @@
   --tab-min: 120px; --tab-max: 200px;
   --r-control: var(--radius-s); --r-card: var(--radius-m); --r-chip: 4px;
   --fs-chip: var(--fs-floor); --control-h-lg: 32px; --space-half: 6px;
+  --board-col-min: 232px; --board-col-max: 300px;
 }

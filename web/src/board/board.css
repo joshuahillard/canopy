@@ -24,7 +24,7 @@
 /* Columns */
 .bd-columns { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; padding: 4px 56px 16px 4px; margin: -4px -4px 0; scroll-padding-inline: 8px 56px; }
 .bd-col {
-  position: relative; display: flex; flex-direction: column; flex: 0 0 var(--bd-col-w, 260px); min-width: 232px; max-height: calc(100vh - 220px);
+  position: relative; display: flex; flex-direction: column; flex: 0 0 var(--bd-col-w, 260px); min-width: var(--board-col-min); max-height: calc(100vh - 220px);
   border-radius: var(--radius-m); background: color-mix(in srgb, var(--raised) 70%, transparent); border: 1px solid transparent;
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }

@@ -92,7 +92,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
       <div className="cg-glass cg-composer relative rounded-[var(--radius-m)] p-3 transition-[border-color]">
         {slash.menu}{mentions.menu}
         {duckEl}
-        <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. Type / for saved prompts, @ for files" {...slash.aria}
+        <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. / prompts, @ files" {...slash.aria}
           onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
             // Up in an empty box brings back your last message to edit and send again, like a terminal.
