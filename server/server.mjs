@@ -185,6 +185,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   });
   let writeChain = Promise.resolve();
   let stateMemo = null;
+  let projMemo = null;
   let usageMod = null;
   let eventVersion = 0;
   let queryVersion = 0;
@@ -201,7 +202,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     const projVersion = usageMod?.usageVersion?.() ?? 0;
     if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion) {
       let next = agentUsage.apply(state);
-      const proj = usageMod?.sessionProjects?.(setup.get().contentNames) ?? {};
+      // Content projects walk every transcript's folders; work them out again only when a usage scan or the names change.
+      const names = setup.get().contentNames;
+      if (projMemo?.version !== projVersion || projMemo.names !== names) projMemo = { version: projVersion, names, proj: usageMod?.sessionProjects?.(names) ?? {} };
+      const { proj } = projMemo;
       if (Object.keys(proj).length) {
         next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => [k, proj[s.session_id] ? { ...s, content_project: proj[s.session_id] } : s])) };
       }
@@ -238,7 +242,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     res.end(body.text);
   };
 
-  const send = (res, type, data) => res.write(`event: ${type}\ndata: ${type === "state" && data === state ? stateBody().body.text : JSON.stringify(data)}\n\n`);
+  // The state is megabytes; encode its frame once per version, not once per open stream.
+  const send = (res, type, data) => {
+    if (type !== "state" || data !== state) return res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    const body = stateBody().body;
+    return res.write(body.frame ??= Buffer.from(`event: state\ndata: ${body.text}\n\n`));
+  };
   const json = (res, code, obj, headers) => {
     res.writeHead(code, { "content-type": "application/json", ...headers });
     res.end(JSON.stringify(obj));

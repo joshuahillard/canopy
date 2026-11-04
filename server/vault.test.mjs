@@ -162,3 +162,12 @@ test("writeAtomic refuses when the file changed before rename", () => {
   assert.equal(writeAtomic(f, "mine", sha1(Buffer.from("obsidian edit"))), true);
   assert.equal(fs.readFileSync(f, "utf8"), "mine");
 });
+
+test("writeAtomic leaves no temp file when the rename fails", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-rename-"));
+  try {
+    fs.mkdirSync(path.join(d, "taken"));
+    assert.throws(() => writeAtomic(path.join(d, "taken"), "x"));
+    assert.deepEqual(fs.readdirSync(d), ["taken"]);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
