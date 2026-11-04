@@ -441,7 +441,7 @@ test("long string fields are clipped at ingest and a burst of events folds into 
     await server.flush();
     const state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
     assert.equal(state.sessions["MAIN-PC:b1"].tool_count, 20);
-    const line = JSON.parse(fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]), "utf8").split("\n")[0]);
+    const line = fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((e) => typeof e.prompt === "string");
     assert.equal(line.prompt.length, 8000);
     const evs = await (await fetch(`http://127.0.0.1:${port}/api/events?limit=500`)).json();
     assert.equal(evs.length, 21);
