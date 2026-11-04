@@ -268,6 +268,8 @@ function App() {
   const autoOpen = useAutomationsRoute();
   const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen); // Settings is an overlay, not a page
   useEffect(() => { if (board.open || inbox.open) closeAutomations(); }, [board.open, inbox.open]);
+  // A page opened from the nav replaces the new-chat screen; it is the default on a bare load and otherwise wins over pages.
+  useEffect(() => { if (board.open || inbox.open || autoOpen) setNewChatPage(null); }, [board.open, inbox.open, autoOpen]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -404,7 +406,7 @@ function App() {
   // While Follow workers holds the screen, the Canopy toggle leaves it instead.
   const leaveFollowRef = useRef<(() => void) | null>(null);
   const togglePanel = useCallback(() => leaveFollowRef.current ? leaveFollowRef.current() : (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
-  const openNewChat = useCallback(() => setNewChatPage({}), []);
+  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); setNewChatPage({}); }, []);
   const openSettings = useCallback(() => {
     setPalette(false);
     setSettingsOpen(true);
