@@ -25,7 +25,7 @@ export function CloudAgentsWidget({ local, localRunning }: { local: LocalRun[]; 
   const cloudRunning = (cloud?.runs ?? []).filter(r => r.status === 'running').length;
   const cloudCount = cloud?.runs.length ?? 0;
   return (
-    <Panel id="dg-cloud-agents" title="Agents, local and cloud">
+    <Panel id="dg-cloud-agents" title="Cloud agents">
       {!cloud && !local.length ? <p className="hm-empty">Loading...</p> : (
         <>
           <span className="dg-summary"><span>Running now: <b>{localRunning + cloudRunning}</b></span><span>Local: <b>{local.length}</b></span><span>Cloud: <b>{cloudCount}</b></span></span>

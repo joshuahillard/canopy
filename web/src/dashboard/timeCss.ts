@@ -1,9 +1,9 @@
 // Styles for the productivity and time-by-project widgets in ./TimeWidgets.tsx.
 export const timeCss = `
 .pr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-.pr-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); transition: border-color .2s, transform .2s, background .2s; }
+.pr-card { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-m); background: color-mix(in srgb, var(--raised) 40%, transparent); transition: border-color .2s, transform .2s, background .2s; }
 .pr-card:hover { border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--border)); transform: translateY(-1px); }
-.pr-card[data-stat="time"] { background: color-mix(in srgb, var(--accent-fill) 14%, var(--raised)); border-color: color-mix(in srgb, var(--accent-fill) 45%, var(--border)); }
+.pr-card[data-stat="time"] { background: color-mix(in srgb, var(--accent-fill) 16%, transparent); border-color: color-mix(in srgb, var(--accent-fill) 45%, var(--border)); }
 .pr-card .hm-label { white-space: nowrap; }
 .pr-num { font-size: 34px; line-height: 38px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pr-top { display: flex; align-items: center; gap: 8px; min-height: 38px; font-size: 22px; line-height: 28px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -24,12 +24,12 @@ export const toolCss = `
 .dt-gallery { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .dt-group-title { margin: 0 0 6px; font-size: 12px; line-height: 14px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
 .dt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; min-width: 0; }
-.dt-card { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); min-width: 0; }
+.dt-card { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-m); background: color-mix(in srgb, var(--raised) 40%, transparent); min-width: 0; }
 .dt-card-icon { color: var(--text-3); margin-top: 1px; }
 .dt-card-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dt-card-name { font-size: 13px; line-height: 18px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-card-desc { font-size: 12px; line-height: 15px; color: var(--text-2); }
-.dt-card-add { align-self: center; height: 32px; padding: 0 10px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); cursor: pointer; white-space: nowrap; }
+.dt-card-add { align-self: center; height: 32px; padding: 0 10px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: color-mix(in srgb, var(--surface) 50%, transparent); color: var(--text); cursor: pointer; white-space: nowrap; }
 .dt-card-add:hover { background: var(--hover); }
 .dt-card-add:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .dt-gallery-empty { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-3); }

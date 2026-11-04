@@ -58,7 +58,7 @@ export const dashCss = `
 /* Live strip */
 .dg-live { min-width: 0; position: relative; }
 .dg-live-svg { display: block; width: 100%; height: 150px; }
-.dg-live-plot { display: flex; gap: 10px; padding: var(--space-3); background: var(--surface); border-radius: var(--radius-m); box-shadow: var(--shadow-1); }
+.dg-live-plot { display: flex; gap: 10px; padding: var(--space-3); background: color-mix(in srgb, var(--text) 5%, transparent); border: 1px solid color-mix(in srgb, var(--text) 8%, transparent); border-radius: var(--radius-m); }
 .dg-live-area { position: relative; flex: 1; min-width: 0; }
 .dg-live-y { display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; line-height: 14px; color: var(--text-3); font-variant-numeric: tabular-nums; text-align: right; min-width: 24px; }
 .dg-live-grid { stroke: var(--border); stroke-dasharray: 3 4; }
@@ -90,7 +90,7 @@ export const dashCss = `
 .dg-controls { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 /* Segment track and pill mirror .nk-seg: an accent pill with --on-accent text reads at 3:1 or better against the track in both themes.
    Each segment box is the 32 px hit target; the negative margin keeps the 22 px row in the flow and ::before draws the pill. */
-.dg-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--raised); }
+.dg-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: color-mix(in srgb, var(--raised) 45%, transparent); }
 .dg-seg button { position: relative; isolation: isolate; height: 32px; margin: -5px 0; padding: 0 8px; border: 0; background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; }
 .dg-seg button::before { content: ""; position: absolute; inset: 5px 0; z-index: -1; border-radius: calc(var(--radius-s) - 2px); }
 .dg-seg button:hover { color: var(--text); }
@@ -100,9 +100,9 @@ export const dashCss = `
 .dg-seg button:focus-visible::before, .dg-link:focus-visible, .dg-more:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .dg-link { border: 0; background: none; padding: 0; color: var(--accent-text); font-size: 12px; cursor: pointer; white-space: nowrap; }
 .dg-link:hover { text-decoration: underline; }
-.dg-budget input { width: 96px; height: 32px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); font-variant-numeric: tabular-nums; }
+.dg-budget input { width: 96px; height: 32px; padding: 0 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-budget input[aria-invalid="true"] { border-color: var(--waiting); }
-.dg-day { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); }
+.dg-day { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-m); background: color-mix(in srgb, var(--text) 5%, transparent); }
 .dg-day-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
 .dg-day-head b { font-size: 13px; font-weight: 500; color: var(--text); }
 .dg-day-head .dg-link { margin-left: auto; }
@@ -160,14 +160,14 @@ export const dashCss = `
 .dg-repo-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-top: 14px; }
 .dg-repo-name b { font-size: 13px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dg-repo-name span { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
-.dg-more { align-self: flex-start; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--raised); color: var(--text-2); font-size: 12px; min-height: 32px; padding: 5px 10px; cursor: pointer; }
+.dg-more { align-self: flex-start; border: 1px solid var(--border); border-radius: var(--radius-s); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); font-size: 12px; min-height: 32px; padding: 5px 10px; cursor: pointer; }
 .dg-more:hover { background: var(--hover); color: var(--text); }
 .dg-layout { display: inline-flex; align-items: center; gap: 8px; }
 .dg-layout label { display: inline-flex; align-items: center; gap: 6px; }
 .dg-layout-label { font-size: 12px; color: var(--text-3); }
 .dg-layout-select { height: 34px; font-size: 13px; }
 .dg-layout-form { display: inline-flex; align-items: center; gap: 6px; }
-.dg-layout-form input { height: 34px; width: 180px; padding: 0 10px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text); }
+.dg-layout-form input { height: 34px; width: 180px; padding: 0 10px; font-size: 13px; border: 1px solid var(--border); border-radius: var(--radius-s); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); }
 .dg-layout-form input[aria-invalid="true"] { border-color: var(--waiting); }
 .dg-layout-form button:disabled { opacity: 0.5; cursor: not-allowed; }
 @container (max-width: 560px) { .dg-repo-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } .dg-repo-name { padding-top: 0; flex-direction: row; gap: 8px; align-items: baseline; } }
