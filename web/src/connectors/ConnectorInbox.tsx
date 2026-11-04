@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { ago } from '../sidebarRows';
 import { ConnectorIcon } from './ConnectorIcon';
 import { fetchInboxItems, useConnectors } from './api';
-import { inboxItemRef } from './inboxFilters';
+import { inboxFetchState, inboxItemRef, loadInboxFilters } from './inboxFilters';
 import { markInboxSeen, seedInboxSeen, unseenInboxItems, useInboxSeen } from './inboxSeen';
 import type { InboxItem as ModelItem, InboxProvider } from './inboxModel';
 import { openWorkItem } from './route';
@@ -21,7 +21,9 @@ export function useConnectorInbox() {
   useEffect(() => {
     let live = true;
     const load = () => Promise.all(key.split(',').filter(Boolean).map(async (p) => {
-      try { return (await fetchInboxItems(p as InboxProvider, { state: 'open', mine: true })).map((i) => ({ ...i, source: p, icon: p })); } catch { return []; }
+      // Same query as the provider's page, like MonoCode's unseen poll (useInboxUnseen uses the saved filters).
+      const f = loadInboxFilters(p as InboxProvider);
+      try { return (await fetchInboxItems(p as InboxProvider, { state: inboxFetchState(f), mine: f.assignedToMe })).map((i) => ({ ...i, source: p, icon: p })); } catch { return []; }
     })).then((r) => { const next = r.flat(); if (live) { setAll(next); void seedInboxSeen(next); } });
     void load();
     const t = setInterval(load, 120_000);
