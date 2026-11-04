@@ -1,11 +1,13 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Activity, CircleAlert, CircleCheck, Coins, Hash, Hourglass, Monitor, Timer, type LucideIcon } from 'lucide-react';
 import { getSetup } from './setup/api';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
 import type { HomeBucket } from './Charts';
+import { Donut } from './dashboard/Donut';
 // recharts loads in its own chunk so the dashboard paints before the charts arrive.
 const HostActivityChart = lazy(() => import('./Charts').then((m) => ({ default: m.HostActivityChart })));
-import { RecentChats, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
+import { RecentChats, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
 import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
 import { mergeLive, workingChats as busyChats } from './Sidebar';
@@ -23,11 +25,12 @@ import { DataSetManager } from './dashboard/DataSetManager';
 import { dataSetCss } from './dashboard/dataSetCss';
 import { RecentTimeline } from './dashboard/RecentTimeline';
 import { TodaySummary } from './dashboard/TodaySummary';
+import { CloudAgentsWidget } from './dashboard/CloudWidgets';
 import { CostByProjectWidget } from './dashboard/CostWidgets';
 import { CustomChartWidget } from './dashboard/CustomChart';
 import { CustomChartBuilder } from './dashboard/CustomChartBuilder';
 import { customCss } from './dashboard/customCss';
-import { modelLabel, Sparkline } from './dashboard/UsageCharts';
+import { modelColor, modelLabel, Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { Info } from './dashboard/Info';
 import { LayoutPicker } from './dashboard/LayoutPicker';
@@ -148,18 +151,17 @@ const MetricNumber = memo(function MetricNumber({ value, color }: { value: strin
   return <div className="hm-num" style={{ color }}>{value}</div>;
 });
 
-function Tile({ value, label, context, tone, extra, ariaValue, title, basis }: {
-  value: string; label: string; context: string; tone?: 'waiting'; extra?: ReactNode; ariaValue: string; title?: string; basis?: string;
+function Tile({ value, label, short, icon: Icon, context, tone, extra, ariaValue, title }: {
+  value: string; label: string; short: string; icon: LucideIcon; context: string; tone?: 'waiting'; extra?: ReactNode; ariaValue: string; title?: string;
 }) {
   const color = tone === 'waiting' ? 'var(--waiting)' : undefined;
   const range = useRangeSlot();
   return (
-    <div className="hm-tile" role="group" title={title} aria-label={`${label}: ${ariaValue}`}>
-      <div className="dg-tile-head"><p className="hm-label" style={{ whiteSpace: 'normal' }}>{label}</p>{range}</div>
+    <div className="hm-tile" role="group" title={title ? `${label}. ${title}` : label} aria-label={`${label}: ${ariaValue}`}>
+      <div className="dg-tile-head"><p className="hm-label dg-kpi-label" style={{ whiteSpace: 'normal' }}><Icon size={16} aria-hidden /><span aria-hidden>{short}</span><span className="sr-only">{label}</span></p>{range}</div>
       <MetricNumber value={value} color={color} />
       {extra}
       <p className="hm-context" style={{ color }}>{context}</p>
-      {basis && <p className="hm-context" style={{ whiteSpace: 'normal', marginTop: 'auto' }}>{basis}</p>}
     </div>
   );
 }
@@ -286,6 +288,14 @@ export function Home(props: HomeProps) {
   const change = (r: UsageRange, metric: 'cost' | 'tokens', current: number | null) =>
     usage && !usage.scanning && current != null ? periodChange(usage.days, r, now, metric) : null;
 
+  const todayTokens = usageFor('today')?.tokens ?? null;
+  const slab = [
+    { key: 'w', label: 'Agents working', Icon: Activity, value: int(working), word: 'Working' },
+    { key: 'q', label: 'Waiting on you', Icon: Hourglass, value: int(waiting), word: 'Waiting', tone: wait > 0 ? 'var(--waiting)' : undefined },
+    { key: 'c', label: 'Estimated cost, today', Icon: Coins, value: todayCost == null ? DASH : fmtCost(todayCost), word: 'Cost' },
+    { key: 't', label: 'Tokens, today', Icon: Hash, value: todayTokens == null ? DASH : fmtTokens(todayTokens), word: 'Tokens' },
+  ];
+
   const renderWidget = (id: ItemId, index: number) => {
     const item = dash.items.find((i) => i.id === id)!;
     const tall = Boolean(item.tall);
@@ -330,13 +340,13 @@ export function Home(props: HomeProps) {
       case 'agentsWorking': {
         const where = hostList(workingHosts);
         return wrap(
-          <Tile value={int(working)} label="Agents working" title={`Agents, parent or subagent, that did something in the last 30 minutes, on any PC. In ${workingChats} chat${workingChats === 1 ? '' : 's'}.`} ariaValue={working != null ? String(Math.round(working)) : 'no data'}
+          <Tile value={int(working)} label="Agents working" short="Working" icon={Activity} title={`Agents, parent or subagent, that did something in the last 30 minutes, on any PC. In ${workingChats} chat${workingChats === 1 ? '' : 's'}.`} ariaValue={working != null ? String(Math.round(working)) : 'no data'}
             context={statusText ?? (working && where ? `${where}, ${agentTrend.toLowerCase()}` : agentTrend)} />,
         );
       }
       case 'waitingOnYou': {
         return wrap(
-          <Tile value={int(waiting)} label="Waiting on you" title="Chats where the agent stopped and needs your reply or approval." tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
+          <Tile value={int(waiting)} label="Waiting on you" short="Waiting" icon={Hourglass} title="Chats where the agent stopped and needs your reply or approval." tone={wait > 0 ? 'waiting' : undefined} ariaValue={m ? String(wait) : 'no data'}
             context={statusText ?? (wait > 0 ? 'Needs a reply' : m ? 'Nothing waiting' : 'No data yet')}
             extra={waitingChats.length > 0 && <RecentChats chats={waitingChats.slice(0, 3)} now={now} onOpen={onOpen} showHost={hosts.length > 1} />} />,
         );
@@ -350,7 +360,7 @@ export function Home(props: HomeProps) {
         const spark = u ? dailySeries(u.days, 'days30', now, 'cost').slice(-14).map((d) => d.value) : [];
         if (!set && spark.length && todayCost != null) spark[spark.length - 1] = Math.max(spark[spark.length - 1], todayCost);
         return wrap(
-          <Tile value={n == null ? DASH : fmtCost(n)} label={`Estimated cost, ${when}`} title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
+          <Tile value={n == null ? DASH : fmtCost(n)} label={`Estimated cost, ${when}`} short="Cost" icon={Coins} title={ESTIMATED_COST_BASIS} ariaValue={n != null ? fmtCost(n) : 'no data'}
             tone={warn ? 'waiting' : undefined}
             // Until usage loads, an empty block holds the sparkline's height so the context line below it does not move.
             extra={spark.length > 0 ? <Sparkline values={spark} budget={budget} label={`Estimated cost, last ${spark.length} days`} /> : !u && <span className="dg-spark" style={{ height: 36 }} aria-hidden />}
@@ -371,18 +381,18 @@ export function Home(props: HomeProps) {
         const count = byModel ? Object.keys(byModel).length : 0;
         const hold = !tu || (r === 'today' && (phase === 'loading' || !usageSettled));
         return wrap(
-          <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${when} (excl. cache reads)`} ariaValue={val != null ? fmtTokens(val) : 'no data'} title={HOME_USAGE_BASIS}
+          <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${when} (excl. cache reads)`} short="Tokens" icon={Hash} ariaValue={val != null ? fmtTokens(val) : 'no data'} title={HOME_USAGE_BASIS}
             context={statusText && r === 'today' ? statusText : tu ? (set ? null : change(r, 'tokens', val)) ?? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
-            extra={hold ? <div style={{ height: 28 }} aria-hidden /> : byModel && count > 0 && <TokenBar byModel={byModel} />} />,
+            extra={hold ? <div style={{ height: 28 }} aria-hidden /> : byModel && count > 0 && <Donut size={88} format={fmtTokens} rows={Object.entries(byModel).map(([m, t]) => ({ key: m, label: modelLabel(m), value: t, color: modelColor(m) }))} />} />,
         );
       }
       case 'stats':
         return wrap(
           <div className="hm-stats" role="group" aria-label="Chats finished and first reply">
-            <span><b>{int(done)}</b> chat{Math.round(done ?? 0) === 1 ? '' : 's'} finished</span>
-            <span style={{ color: failed > 0 ? 'var(--waiting)' : undefined }}><b style={{ color: 'inherit' }}>{m ? failed : DASH}</b> failed</span>
-            <span><b>{reply == null ? DASH : fmtSecs(reply)}</b> median first reply</span>
-            <span><b>{online.length}</b> PC{online.length === 1 ? '' : 's'} active</span>
+            <span title="Chats finished"><CircleCheck size={16} aria-hidden /><b>{int(done)}</b> done</span>
+            <span title="Chats failed" style={{ color: failed > 0 ? 'var(--waiting)' : undefined }}><CircleAlert size={16} aria-hidden /><b style={{ color: failed > 0 ? 'var(--waiting)' : 'var(--text)' }}>{m ? failed : DASH}</b> failed</span>
+            <span title="Median first reply"><Timer size={16} aria-hidden /><b>{reply == null ? DASH : fmtSecs(reply)}</b> reply</span>
+            <span title="PCs active"><Monitor size={16} aria-hidden /><b>{online.length}</b> on</span>
           </div>,
         );
       case 'activity':
@@ -401,6 +411,8 @@ export function Home(props: HomeProps) {
           : <Section id="hm-recent" title="Recent chats"><p className="hm-empty">{statusText ?? 'No chats yet'}</p></Section>);
       case 'today':
         return wrap(<TodaySummary facts={facts} changes={m?.changes ?? []} pulls={pulls} now={now} />);
+      case 'cloudAgents':
+        return wrap(<CloudAgentsWidget localRunning={workingNow.agents} local={chats.filter(c => !c.empty && !c.archived).slice(0, 20).map(c => ({ id: c.key, name: c.title, status: c.status, startedAt: c.since, durationMs: Math.max(0, c.last - c.since) }))} />);
       case 'costByProject':
         return wrap(<CostByProjectWidget facts={fx} now={minute} range={rng} />);
       case 'productivity':
@@ -459,16 +471,29 @@ export function Home(props: HomeProps) {
   );
 
   return (
-    <div className="h-full overflow-y-auto">
+    <div className="h-full overflow-y-auto dg-pane">
+      <div className="dg-field-pin" aria-hidden><div className="dg-field" /></div>
       <style>{homeCss + dashCss + moreCss + timeCss + toolCss + skeletonCss + dataSetCss + customCss + homeFixCss}</style>
       <span role="status" aria-live="polite" className="sr-only">{labelRanges(dash.announce)}</span>
-      <div className="hm-page mx-auto max-w-[1400px]" style={{ padding: '24px 32px' }}>
+      <div className="hm-page dg-page mx-auto">
         <PageHeader title={greeting(user, new Date(now))} subtitle={date} actions={headerActions} />
-        <div
-          className="hm-dash-grid"
-          style={{ marginTop: 32 }}
-        >
-          {dash.visible.map((row, index) => renderWidget(row.id, index))}
+        {!dash.editing && (
+          <div className="dg-slab-wrap">
+            <div className="dg-slab cg-glass" role="group" aria-label="Today at a glance">
+              {slab.map(({ key, label, Icon, value, word, tone }) => (
+                <div key={key} className="dg-slab-fig" role="group" aria-label={`${label}: ${value}`} style={{ color: tone }}>
+                  <span className="dg-slab-chip"><Icon size={26} aria-hidden /></span>
+                  <span className="dg-slab-num">{value}</span>
+                  <span className="dg-slab-word">{word}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="dg-grid-wrap">
+          <div className="hm-dash-grid">
+            {dash.visible.map((row, index) => renderWidget(row.id, index))}
+          </div>
         </div>
         {dash.editing && <AddWidgetTray hidden={dash.hidden} onAdd={dash.show} />}
         {managing && <DataSetManager dataSets={dash.dataSets} facts={facts} onSave={dash.saveDataSet} onDelete={dash.deleteDataSet} onClose={() => setManaging(false)} />}

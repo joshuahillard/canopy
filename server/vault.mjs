@@ -38,16 +38,23 @@ const readBody = (req, res) => new Promise((resolve) => {
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
-// With expectVersion, re-hashes the file right before the rename and returns false if it changed.
+// With expectVersion, re-hashes the file before every rename attempt and returns false if it changed.
 export function writeAtomic(file, text, expectVersion) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, text);
-  if (expectVersion != null && sha1(fs.readFileSync(file)) !== expectVersion) {
-    fs.rmSync(tmp, { force: true });
-    return false;
+  return renameRetry(tmp, file, expectVersion == null ? null : () => sha1(fs.readFileSync(file)) === expectVersion);
+}
+
+// Windows refuses to rename over a file another process has open. Wait a little and try again; on failure drop the temp file.
+export const RENAME_RETRY = new Set(["EPERM", "EACCES", "EBUSY"]);
+function renameRetry(tmp, file, unchanged) {
+  for (let i = 0; ; i++) {
+    if (unchanged && !unchanged()) { fs.rmSync(tmp, { force: true }); return false; }
+    try { fs.renameSync(tmp, file); return true; } catch (err) {
+      if (i >= 4 || !RENAME_RETRY.has(err.code)) { fs.rmSync(tmp, { force: true }); throw err; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 * 2 ** i);
+    }
   }
-  fs.renameSync(tmp, file);
-  return true;
 }
 
 function realOf(p) {
@@ -98,6 +105,74 @@ function snippetAt(text, idx, len) {
     .replace(/%% kanban:settings[\s\S]*/, "").replace(/\[([^\]\n]*)\]\([^)\s]*\)?/g, "$1").replace(/[a-z]+=[^\s)]*\)/gi, "")
     .replace(/- \[[ xX]\] |\*\*|#{1,6} |\[\[|\]\]|%%|`+/g, "").replace(/\s+/g, " ").trim();
   return (start > 0 ? "..." : "") + s + (idx + len + 60 < text.length ? "..." : "");
+}
+
+const STORAGE_IDS = new Set(["icloud", "gdrive", "dropbox", "onedrive", "local"]);
+
+/** What to create for a first-run choice: the vault to link, folders, and starter files. */
+export function scaffoldPlan({ id, path: root } = {}) {
+  const inFolder = id === "obsidian" || id === "folder";
+  if (!inFolder && !STORAGE_IDS.has(id)) throw fail(400, "Unknown storage choice.");
+  if (typeof root !== "string" || !path.isAbsolute(root)) throw fail(400, "The folder must be an absolute path.");
+  const base = inFolder ? "Canopy/" : "";
+  const vaultPath = inFolder ? root : path.join(root, "Canopy");
+  const boardsFolder = base + "Boards", notesFolder = base + "Chats";
+  const board = [
+    "---", "title: Getting Started", "aliases: [Getting Started]", "kanban-plugin: basic", "---", "",
+    "## To do", "", "- [ ] Start a chat from New chat", "- [ ] Watch the agent tree while it works", "- [ ] Open the Inbox", "", "",
+    "## Doing", "", "", "",
+    "## Done", "", "**Complete**", "", "",
+    "%% kanban:settings", "```", '{"kanban-plugin":"basic"}', "```", "%%", "",
+  ].join("\n");
+  const readme = [
+    "---", "title: Canopy", "aliases: [Canopy]", "---", "",
+    "# Canopy", "",
+    "- Boards: your Kanban boards. Getting Started is the first one.",
+    "- Chats: notes Canopy saves from your chats.", "",
+  ].join("\n");
+  return {
+    vault: { path: vaultPath, boardsFolder, notesFolder, defaultBoard: `${boardsFolder}/Getting Started.md` },
+    dirs: [boardsFolder, notesFolder],
+    files: [{ rel: `${boardsFolder}/Getting Started.md`, text: board }, { rel: `${base}README.md`, text: readme }],
+  };
+}
+
+export function scaffoldPrompt(plan) {
+  const lines = [
+    "Set up my Canopy folder. Your working folder is the vault root. Do exactly these steps and nothing else.",
+    "Use only the Write tool; the folders already exist. Never overwrite or delete anything that exists: skip any file that is already there.",
+    ...plan.files.map((f) => `Create the file ${f.rel} with exactly this content:
+\`\`\`
+${f.text}
+\`\`\``),
+    "Write one short line per step as you go. When every step is done, reply Done.",
+  ];
+  return lines.join("\n");
+}
+
+/** Writes the plan without an agent. Skips files that exist; returns the rels it wrote. */
+export function writeScaffold(plan) {
+  const root = path.resolve(plan.vault.path);
+  const inside = (rel) => {
+    const abs = path.resolve(root, rel);
+    const r = path.relative(root, abs);
+    if (!r || r.startsWith("..") || path.isAbsolute(r)) throw fail(400, "The path must stay inside the folder.");
+    const real = path.relative(realRoot, realOf(abs));
+    if (!real || real.startsWith("..") || path.isAbsolute(real)) throw fail(400, "The path must stay inside the folder.");
+    return abs;
+  };
+  fs.mkdirSync(root, { recursive: true });
+  const realRoot = fs.realpathSync.native(root);
+  for (const d of plan.dirs) fs.mkdirSync(inside(d), { recursive: true });
+  const wrote = [];
+  for (const f of plan.files) {
+    const abs = inside(f.rel);
+    if (fs.existsSync(abs)) continue;
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    writeAtomic(abs, f.text);
+    wrote.push(f.rel);
+  }
+  return wrote;
 }
 
 export function createVault({ configFile, obsidianConfig } = {}) {
@@ -264,6 +339,16 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     }
     if (p === "/api/vault/mentions" && m === "GET") return json(res, 200, { notes: mentions(url.searchParams.get("key") ?? "", url.searchParams.get("id") ?? "") });
     if (p === "/api/vault/note" && m === "POST") return writeNote(req, res);
+    if (p === "/api/vault/auto-projects" && m === "GET") {
+      if (!source) return json(res, 200, { projects: [] });
+      const { state, titles, visible, origin } = source();
+      return json(res, 200, { projects: syncAutoBoards(state, auto(), {}, { origin, titles, visible, dry: true }).projects });
+    }
+    if (p === "/api/vault/auto-archive" && m === "GET") {
+      const dir = `${auto().folder}/Archive/`;
+      const boards = allMarkdown().filter((f) => f.path.startsWith(dir)).map((f) => ({ path: f.path, title: path.basename(f.path, ".md") }));
+      return json(res, 200, { boards });
+    }
     if (p === "/api/boards/auto/sync" && m === "POST") {
       const body = await readBody(req, res);
       if (!body) return;
@@ -271,7 +356,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
       return json(res, 200, autoSync({ rebuild: body.rebuild === true, force: true }));
     }
     if (p === "/api/boards" || p.startsWith("/api/boards/")) {
-      return boardRoute(req, res, url, { json, readBody, boardsFolder: config.boardsFolder, resolve, allMarkdown, writeAtomic, invalidate });
+      return boardRoute(req, res, url, { json, readBody, boardsFolder: config.boardsFolder, skipPrefix: `${auto().folder}/Archive/`, resolve, allMarkdown, writeAtomic, invalidate });
     }
     return json(res, 404, { error: "Not found." });
   }

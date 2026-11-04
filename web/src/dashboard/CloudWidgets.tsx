@@ -1,0 +1,48 @@
+import { useMemo } from 'react';
+import { Donut } from './Donut';
+import { usePoll } from '../components/homeParts';
+import { Panel } from './UsageWidgets';
+
+type CloudRun = { id: string; name: string; source: string; status: 'running' | 'success' | 'failed' | 'queued' | 'unknown'; startedAt: number | null; durationMs: number | null; url: string | null };
+type CloudAgents = { sources: { source: string; label: string; reachable: boolean; note?: string }[]; runs: CloudRun[] };
+export type LocalRun = { id: string; name: string; status: string; startedAt: number; durationMs: number };
+
+const COLORS = ['#3b82f6', '#f59e0b', '#10b981', '#ec4899', '#8b5cf6', '#14b8a6'];
+const fmtDur = (ms: number | null) => (ms == null ? '' : ms < 60_000 ? `${Math.round(ms / 1000)}s` : `${Math.round(ms / 60_000)} min`);
+const fmtStart = (t: number | null) => (t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+
+export function CloudAgentsWidget({ local, localRunning }: { local: LocalRun[]; localRunning: number }) {
+  const cloud = usePoll<CloudAgents>('/api/cloud-agents', 30_000, ['runs', 'sources']);
+  const runs = useMemo(() => [
+    ...local.map(r => ({ ...r, source: 'Local', cloud: false, url: null as string | null, startedAt: r.startedAt as number | null, durationMs: r.durationMs as number | null, status: r.status === 'working' ? 'running' : r.status })),
+    ...(cloud?.runs ?? []).map(r => ({ ...r, cloud: true })),
+  ].sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0)), [local, cloud]);
+  const bySource = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of runs) counts.set(r.source, (counts.get(r.source) ?? 0) + 1);
+    return [...counts].map(([source, value], i) => ({ key: source, label: source === 'Local' ? 'Local' : cloud?.sources.find(s => s.source === source)?.label ?? source, value, color: source === 'Local' ? COLORS[0] : COLORS[1 + (i % (COLORS.length - 1))] }));
+  }, [runs, cloud]);
+  const cloudRunning = (cloud?.runs ?? []).filter(r => r.status === 'running').length;
+  const cloudCount = cloud?.runs.length ?? 0;
+  return (
+    <Panel id="dg-cloud-agents" title="Cloud agents">
+      {!cloud && !local.length ? <p className="hm-empty">Loading...</p> : (
+        <>
+          <span className="dg-summary"><span>Running now: <b>{localRunning + cloudRunning}</b></span><span>Local: <b>{local.length}</b></span><span>Cloud: <b>{cloudCount}</b></span></span>
+          {runs.length ? (
+            <>
+              <Donut size={88} format={String} rows={bySource} totalLabel="runs" />
+              <ul className="cc-legend">{runs.slice(0, 6).map(r => (
+                <li key={`${r.source}:${r.id}`}>
+                  <span className="dg-trunc">{r.url ? <a href={r.url} target="_blank" rel="noreferrer">{r.name}</a> : r.name}</span>
+                  <b className="dg-num">{r.cloud ? 'Cloud' : 'Local'} · {r.source} · {r.status} · {fmtStart(r.startedAt)}{r.durationMs != null ? ` · ${fmtDur(r.durationMs)}` : ''}</b>
+                </li>
+              ))}</ul>
+            </>
+          ) : <p className="hm-empty">No agent runs yet</p>}
+          {(cloud?.sources ?? []).filter(s => !s.reachable).map(s => <p key={s.source} className="hm-empty" title={s.note}>Not connected: {s.label}</p>)}
+        </>
+      )}
+    </Panel>
+  );
+}

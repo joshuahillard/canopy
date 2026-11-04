@@ -101,6 +101,29 @@ test('chat list keeps its minimum width at 1024 px, even with a small saved widt
   expect(overflow).toBe(false);
 });
 
+test('Windows controls: no button outside the title bar overlaps it with the Canopy panel docked', async ({ page }) => {
+  for (const [event, body] of [['UserPromptSubmit', { prompt: 'Overlap chat' }], ['Stop', { last_assistant_message: 'Done.' }]]) {
+    await fetch(`${base}/hooks/${event}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-agent-host': 'WIN-PC' }, body: JSON.stringify({ session_id: 'win-a', cwd: 'C:/work/demo', ...body }) });
+  }
+  await server.flush();
+  await desktop(page);
+  await page.addInitScript(() => localStorage.setItem('canopy.panel', '1'));
+  await page.setViewportSize({ width: 1800, height: 1000 });
+  await page.goto(`${base}/?chat=${encodeURIComponent('WIN-PC:win-a')}`);
+  await expect(page.locator('.aw-titlebar')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Collapse Canopy' })).toBeVisible();
+  await page.waitForTimeout(700);
+  const hits = await page.evaluate(() => {
+    const bar = document.querySelector('.aw-titlebar').getBoundingClientRect();
+    return [...document.querySelectorAll('button')].filter((b) => {
+      if (b.closest('.aw-titlebar')) return false;
+      const r = b.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left < bar.right && r.right > bar.left && r.top < bar.bottom && r.bottom > bar.top;
+    }).map((b) => b.getAttribute('aria-label') || b.textContent);
+  });
+  expect(hits).toEqual([]);
+});
+
 // Lights occupy x 0..80 of the top 44 px. With the nav shown, no nav button sits there (the logo has its own row below);
 // otherwise the first row content starts at x >= 80.
 const MAC_LAYOUTS = [

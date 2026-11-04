@@ -1,21 +1,28 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Bell, BookOpen, Bot, Database, Globe, KanbanSquare, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
-import { GlassOverlay, IconButton, Segmented } from './ui';
+import { Activity, Archive, Bell, BookOpen, Bot, Database, Inbox, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X, type LucideIcon } from 'lucide-react';
+import { Button, GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
+import type { State } from './shared';
 import { MODELS, PERMISSION_MODES } from './models';
 import { Field, Hint, Row, Slider, Switch } from './settings/ui';
 import { ProvidersSection } from './settings/Providers';
-import { ConnectionsSection } from './settings/Connections';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
 import { ShortcutsSection } from './settings/Shortcuts';
+import { ArchivePage } from './settings/mc/ArchivePage';
+import { InboxSettings } from './settings/mc/InboxSettings';
+import { SettingsRail } from './settings/mc/SettingsRail';
+import type { SettingsSectionId } from './settings/mc/settingsSections';
 import { VaultSection } from './vault/VaultSettings'; // board lane
 import { BoardSection } from './board/BoardSettings';
 import { openBoard } from './board/route';
 import { DataSection } from './settings/Data';
+import { HealthPage } from './setup/Setup';
 import { NotifySettings } from './qol/NotifySettings';
+import { ThemeSection } from './themes/ThemeSection';
+import { applyCustomTheme, clearCustomTheme } from './themes/applyTheme';
 
 export type TextSize = 'small' | 'default' | 'large';
 /** 'system' follows prefers-color-scheme. index.html reads the same key before first paint and sets html[data-theme]. */
@@ -30,7 +37,15 @@ export interface AppSettings {
   followWorkers?: boolean;
   /** The duck that plays along the top of the composer while a turn runs. Off only when false. */
   mascot?: boolean;
-  providers?: { hidden?: string[]; model?: Record<string, string>; maskEmails?: boolean };
+  providers?: {
+    hidden?: string[]; model?: Record<string, string>; maskEmails?: boolean;
+    /** Fill usage meters with what is left (default) instead of what is used. */
+    showRemaining?: boolean;
+    /** Agent CLIs scope: per-project overrides keyed by project folder; Global uses hidden and model above. */
+    projects?: Record<string, { hidden?: string[]; model?: Record<string, string> }>;
+  };
+  /** Settings > Archive: list archived chats alongside active ones in the sidebar. */
+  showArchivedInSidebar?: boolean;
 }
 
 export const SETTINGS_KEY = 'canopy.settings';
@@ -114,6 +129,7 @@ export function resolveTheme(theme: Theme | undefined): 'light' | 'dark' {
 
 export function applyAppearance(s: AppSettings): void {
   const root = document.documentElement;
+  clearCustomTheme(root);
   root.style.zoom = String(SCALE[s.textSize]);
   // One listener while the theme is 'system'; replaced on every apply so it always carries the latest settings.
   if (systemThemeListener) { lightMedia?.removeEventListener('change', systemThemeListener); systemThemeListener = null; }
@@ -138,21 +154,27 @@ export function applyAppearance(s: AppSettings): void {
   root.style.setProperty('--cg-strength', String((100 - solid) / 100));
   root.classList.toggle('cg-solid', solid === 100);
   root.classList.toggle('nk-title-1', s.titleLines === 1);
+  applyCustomTheme(theme);
 }
 
-type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data';
-const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'providers', label: 'Providers', icon: Bot },
-  { id: 'connections', label: 'Connections', icon: Globe },
-  { id: 'mcp', label: 'MCP servers', icon: Plug },
-  { id: 'plugins', label: 'Plugins', icon: Puzzle },
-  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
-  { id: 'vault', label: 'Obsidian vault', icon: BookOpen }, // board lane
-  { id: 'board', label: 'Board', icon: KanbanSquare },
-  { id: 'data', label: 'Data', icon: Database },
-];
+type Section = SettingsSectionId;
+const SECTIONS: Record<Section, { label: string; icon: LucideIcon }> = {
+  appearance: { label: 'Appearance', icon: Palette },
+  notifications: { label: 'Notifications', icon: Bell },
+  shortcuts: { label: 'Shortcuts', icon: Keyboard },
+  data: { label: 'Data', icon: Database },
+  health: { label: 'Health', icon: Activity },
+  onboarding: { label: 'Onboarding', icon: Sprout },
+  providers: { label: 'Providers', icon: Bot },
+  mcp: { label: 'MCP servers', icon: Plug },
+  plugins: { label: 'Plugins', icon: Puzzle },
+  inbox: { label: 'Inbox', icon: Inbox },
+  archive: { label: 'Archive', icon: Archive },
+  vault: { label: 'Obsidian vault', icon: BookOpen }, // board lane
+  board: { label: 'Board', icon: KanbanSquare },
+};
+/** Section names older links and events still use. GitHub sign-in lives in the Inbox now. */
+const ALIASES: Record<string, Section> = { models: 'providers', connections: 'providers', github: 'inbox' };
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
   const accent = ACCENT_ALIASES[settings.accent ?? ''] ?? settings.accent ?? ACCENTS[0].fill;
@@ -167,58 +189,59 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
           ))}
         </div>
       </Field>
-      <Row label="Glass or solid" hint="How frosted menus, dialogs, cards and the composer look. All the way to Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
+      <Row label="Glass or solid" hint="Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
       <Row label="Text size"><Segmented label="Text size" value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
       <Row label="Density"><Segmented label="Density" value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
       <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
-      <Row label="Follow workers" hint="While workers run, the agent tree takes the screen and the chat shrinks to a narrow column. It goes back 5 seconds after they finish."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
-      <Row label="Composer duck" hint="A duck in the project's color swims, waddles and flies along the top of the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
+      <Row label="Follow workers" hint="The agent tree takes the screen while workers run."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
+      <Row label="Composer duck" hint="A duck rides the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
+      <ThemeSection />
       <Row label="Chat tile titles"><Segmented label="Chat tile titles" value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
-      <Hint>Changes apply right away.</Hint>
     </>
   );
 }
 
-export function Settings({ open, onClose, settings, onChange, section: requested, onSection }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void; section: string | null; onSection: (id: Section) => void }) {
+function FocusOnMount({ run }: { run: () => void }) {
+  useEffect(() => { run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+export function Settings({ open, onClose, settings, onChange, state, section: requested, onSection }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void; state: State; section: string | null; onSection: (id: Section) => void }) {
   const still = useReducedMotion();
-  const section: Section = SECTIONS.find((s) => s.id === (requested === 'models' ? 'providers' : requested))?.id ?? 'appearance';
-  const setSection = onSection;
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const idx = SECTIONS.findIndex((s) => s.id === section);
-  const onKey = (e: KeyboardEvent) => {
-    const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    const n = (idx + d + SECTIONS.length) % SECTIONS.length;
-    setSection(SECTIONS[n].id);
-    tabs.current[n]?.focus();
-  };
+  const key = ALIASES[requested ?? ''] ?? requested;
+  const section: Section = key && key in SECTIONS ? (key as Section) : 'appearance';
+  // The dialog opens on the selected tab, so only that tab looks selected and focused.
+  const focusSelected = useRef<() => void>(() => {});
+  focusSelected.current = () => document.getElementById(`st-tab-${section}`)?.focus();
   return (
     <GlassOverlay open={open} onClose={onClose} labelledBy="settings-title" className="st-shell">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={still ? { duration: 0.01 } : leafFade} className="flex h-full w-full">
+        <FocusOnMount run={() => focusSelected.current()} />
         <div className="st-rail">
-          <h2 id="settings-title" className="px-2 pb-3 text-[15px] font-semibold text-text">Settings</h2>
-          <div className="flex flex-col gap-[2px]" role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onKey}>
-          {SECTIONS.map(({ id, label, icon: Icon }, i) => (
-            <button key={id} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`st-tab-${id}`} aria-selected={section === id} aria-controls="st-panel" tabIndex={section === id ? 0 : -1} className="st-tab" onClick={() => setSection(id)}>
-              <Icon size={16} />{label}
-            </button>
-          ))}
-          </div>
+          <h2 id="settings-title" className="px-2 pb-3 text-[var(--fs-title)] font-semibold text-text">Settings</h2>
+          <SettingsRail section={section} entries={SECTIONS} onSelect={onSection} />
         </div>
         <div className="st-body" role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${section}`}>
           <div className="flex items-center justify-between">
-            <h3 className="text-[15px] font-semibold text-text">{SECTIONS[idx].label}</h3>
+            <h3 className="text-[var(--fs-title)] font-semibold text-text">{SECTIONS[section].label}</h3>
             <IconButton icon={X} label="Close settings" onClick={onClose} />
           </div>
           {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}
           {section === 'providers' && <ProvidersSection settings={settings} onChange={onChange} />}
-          {section === 'connections' && <ConnectionsSection />}
+          {section === 'inbox' && <InboxSettings />}
+          {section === 'archive' && <ArchivePage state={state} settings={settings} onChange={onChange} />}
           {section === 'mcp' && <McpSection />}
           {section === 'plugins' && <PluginsSection />}
           {section === 'vault' && <VaultSection />}
           {section === 'board' && <BoardSection onOpenBoard={(p) => { onClose(); openBoard(p); }} />}
           {section === 'data' && <DataSection />}
+          {section === 'health' && <HealthPage embedded />}
+          {section === 'onboarding' && (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-[13px] text-text-2">Run the tour and starter board again.</p>
+              <Button onClick={() => { location.search = '?setup=1'; }}>Run onboarding again</Button>
+            </div>
+          )}
           {section === 'notifications' && <NotifySettings sound={settings.sound} onSound={(sound) => onChange({ sound })} />}
           {section === 'shortcuts' && <ShortcutsSection settings={settings} onChange={onChange} />}
         </div>

@@ -31,12 +31,12 @@ export function RecentTimeline({ chats, now, onOpen, showHost }: {
     const hours = span / HOUR;
     const step = hours > 4 ? 2 : 1;
     const top = new Date(now); top.setMinutes(0, 0, 0);
-    for (let t = top.getTime(); t > now - span; t -= step * HOUR) out.push({ at: (t - (now - span)) / span, label: hourLabel(t) });
+    for (let t = top.getTime(); t > now - span; t -= step * HOUR) { const at = (t - (now - span)) / span; if (at < 0.9) out.push({ at, label: hourLabel(t) }); }
     return out;
   }, [now, span]);
 
   return (
-    <Panel id="dg-timeline" title="Recent chats" meta={rows.length ? `${rows.length} in the last ${span / HOUR} hours` : undefined}>
+    <Panel id="dg-timeline" title="Recent chats" meta={rows.length ? `${rows.length} in ${span / HOUR} h` : undefined}>
       {rows.length === 0 ? <p className="hm-empty dg-pending">No chat activity in the last {span / HOUR} hours</p> : (
         <div className="dtl">
           <div className="dtl-axis" aria-hidden>

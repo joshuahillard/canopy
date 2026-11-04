@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 
 export interface ToastMessage { id: number; text: string; undo?: () => void; ms?: number }
 
-/** A short note at the bottom left. It announces politely, can carry one Undo button, and closes itself.
+/** A short note at the bottom center. It announces politely, can carry one Undo button, and closes itself.
  *  Escape closes it when focus is inside; a timer is paused while the pointer or focus is on it. */
 export function Toast({ toast, onClose }: { toast: ToastMessage; onClose: () => void }) {
   const close = useRef(onClose);
@@ -29,7 +29,7 @@ export function Toast({ toast, onClose }: { toast: ToastMessage; onClose: () => 
       onFocus={() => { hold.current = true; }}
       onBlur={() => { hold.current = false; }}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close.current(); } }}
-      className="fixed bottom-12 left-3 z-[80] flex max-w-[360px] items-center gap-3 rounded-[var(--radius-m)] border border-border bg-[var(--raised)] px-3 py-2 text-[13px] text-text shadow-[var(--shadow-1)]"
+      className="cg-glass-sm fixed bottom-12 left-1/2 z-[80] flex w-max max-w-[min(360px,calc(100vw-2rem))] -translate-x-1/2 items-center gap-3 rounded-[var(--radius-m)] px-3 py-2 text-[13px] text-text"
     >
       <span className="min-w-0 break-words">{toast.text}</span>
       {toast.undo && (

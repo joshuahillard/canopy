@@ -1,0 +1,102 @@
+// Inbox page end to end with mocked connector data. Run from the repo root after `cd web && node build.mjs`:
+//   web/node_modules/.bin/playwright test e2e/inbox.spec.mjs --reporter=line
+import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
+const expect = baseExpect.configure({ timeout: 10_000 });
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from '../server/server.mjs';
+
+let dir, server, base;
+test.use({ viewport: { width: 1712, height: 1000 }, colorScheme: 'dark' });
+
+const status = { installed: true, signedIn: true, detail: 'Signed in', pending: false, error: null, prompt: null };
+const connector = (id, name) => ({ id, name, icon: id, group: 'Tools', auth: 'token', fields: [], actions: [], multiAccount: false, status, accounts: [{ id, name, default: true, status }] });
+const at = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+const GITHUB_ITEMS = [
+  { provider: 'github', kind: 'pr', id: 'https://github.com/demo/app/pull/12', number: 12, title: 'Add retry to the sync worker', url: 'https://github.com/demo/app/pull/12', state: 'open', updatedAt: at(5), labels: [{ name: 'bug', color: 'd73a4a' }], assignees: [{ login: 'ana' }], draft: false, repo: 'demo/app', author: 'bo' },
+  { provider: 'github', kind: 'issue', id: 'https://github.com/demo/app/issues/9', number: 9, title: 'Docs list the wrong port', url: 'https://github.com/demo/app/issues/9', state: 'open', updatedAt: at(90), labels: [], assignees: [], draft: false, repo: 'demo/app', author: 'ana' },
+];
+const LINEAR_ITEMS = [
+  { provider: 'linear', kind: 'linear', id: 'lin-1', identifier: 'DEMO-7', number: 7, title: 'Plan the beta rollout', url: 'https://linear.app/demo/issue/DEMO-7', state: 'In Progress', stateType: 'started', updatedAt: at(12), labels: [{ name: 'planning', color: '5e6ad2' }], assignees: [], draft: false, repo: 'Demo', teamId: 't1', teamName: 'Demo', author: 'Ana B' },
+  { provider: 'linear', kind: 'linear', id: 'lin-2', identifier: 'DEMO-8', number: 8, title: 'Tidy the release checklist', url: 'https://linear.app/demo/issue/DEMO-8', state: 'Todo', stateType: 'unstarted', updatedAt: at(240), labels: [], assignees: [], draft: false, repo: 'Demo', teamId: 't1', teamName: 'Demo', author: 'Bo C' },
+];
+const DETAILS = {
+  body: 'The worker drops jobs when the network blips.\n\n- retry three times\n- log each attempt',
+  author: 'bo',
+  comments: [{ id: 'c1', author: 'ana', body: 'Looks right to me.', createdAt: at(30), url: '', replies: [{ id: 'c2', author: 'bo', body: 'Thanks.', createdAt: at(20), url: '', replies: [] }] }],
+};
+
+/** Mocks the connector list, item and detail actions and the seen state. Exported so screenshot scripts can reuse it. */
+export async function mockInbox(page, posted = []) {
+  await page.route('**/api/connectors', (r) => r.fulfill({ json: [connector('github', 'GitHub'), connector('linear', 'Linear')] }));
+  await page.route('**/api/connectors/inbox-seen', (r) => r.fulfill({ json: { seeded: true, items: {}, hiddenLinearTeams: [], hiddenLinearProjects: [] } }));
+  await page.route('**/api/connectors/*/actions/*', async (r) => {
+    const [, provider, action] = new URL(r.request().url()).pathname.match(/connectors\/([^/]+)\/actions\/([^/]+)/);
+    const body = r.request().postDataJSON?.() ?? {};
+    if (action === 'items') return r.fulfill({ json: { items: GITHUB_ITEMS } });
+    if (action === 'issues') return r.fulfill({ json: { issues: LINEAR_ITEMS } });
+    if (action === 'teams') return r.fulfill({ json: { teams: [{ id: 't1', key: 'DEMO', name: 'Demo' }] } });
+    if (action === 'details') return r.fulfill({ json: DETAILS });
+    if (action === 'comment') { posted.push({ provider, ...body }); return r.fulfill({ json: { url: 'https://example.test/c' } }); }
+    return r.fulfill({ status: 404, json: { error: `unmocked ${provider}/${action}` } });
+  });
+}
+
+test.beforeAll(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-inbox-'));
+  process.env.CANOPY_CONFIG = path.join(dir, 'canopy.json');
+  server = createServer({ dataDir: path.join(dir, 'events'), sessionsDir: path.join(dir, 'sessions') });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.afterAll(async () => {
+  server.closeClients();
+  const closed = new Promise((r) => server.close(r));
+  server.closeAllConnections();
+  await closed;
+  delete process.env.CANOPY_CONFIG;
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('GitHub tab lists items and shows the selected one with its comments', async ({ page }) => {
+  await mockInbox(page);
+  await page.goto(`${base}/?view=inbox&tab=github`);
+  await expect(page.getByRole('heading', { name: 'Inbox', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Add retry to the sync worker/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Docs list the wrong port/ })).toBeVisible();
+  const detail = page.getByRole('article');
+  await expect(detail.getByRole('heading', { name: 'Add retry to the sync worker' })).toBeVisible();
+  await expect(detail.getByRole('button', { name: 'Send to agent' })).toBeVisible();
+  await expect(detail.getByRole('link', { name: /Open in GitHub/ })).toBeVisible();
+  await expect(detail.getByText('2 comments')).toBeVisible();
+  await page.getByRole('button', { name: /Docs list the wrong port/ }).click();
+  await expect(detail.getByRole('heading', { name: 'Docs list the wrong port' })).toBeVisible();
+});
+
+test('Linear tab lists issues, filters by search and posts a reply', async ({ page }) => {
+  const posted = [];
+  await mockInbox(page, posted);
+  await page.goto(`${base}/?view=inbox&tab=linear`);
+  await expect(page.getByRole('button', { name: /Plan the beta rollout/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Tidy the release checklist/ })).toBeVisible();
+  const detail = page.getByRole('article');
+  await expect(detail.getByRole('link', { name: /Open in Linear/ })).toBeVisible();
+  await page.getByLabel('Filter inbox').fill('checklist');
+  await expect(page.getByRole('button', { name: /Plan the beta rollout/ })).toHaveCount(0);
+  await page.getByLabel('Filter inbox').fill('');
+  await detail.getByLabel('Write a reply').fill('On it.');
+  await detail.getByRole('button', { name: 'Reply', exact: true }).last().click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({ provider: 'linear', issueId: 'lin-1', body: 'On it.' });
+});
+
+test('tabs switch and Add connector opens Settings > Inbox', async ({ page }) => {
+  await mockInbox(page);
+  await page.goto(`${base}/?view=inbox&tab=github`);
+  await page.getByRole('radio', { name: 'Linear' }).click();
+  await expect(page.getByRole('button', { name: /Plan the beta rollout/ })).toBeVisible();
+  const opened = page.evaluate(() => new Promise((res) => window.addEventListener('canopy:open-settings', (e) => res(e.detail), { once: true })));
+  await page.getByRole('button', { name: 'Add connector' }).click();
+  expect(await opened).toBe('inbox');
+});

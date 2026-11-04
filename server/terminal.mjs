@@ -4,10 +4,11 @@ import { acceptWebSocket } from "./ws.mjs";
 import { platform } from "./platform.mjs";
 
 import { isLoopback } from "./auth.mjs";
+import { proxied } from "./httpGuard.mjs";
 export { isLoopback };
 
-export const terminalGuard = (req, crossSite) =>
-  isLoopback(req.socket?.remoteAddress ?? "") && !!req.headers.origin && !crossSite(req);
+export const terminalGuard = (req, crossSite, { isLocal = isLoopback, authed = false } = {}) =>
+  !!req.headers.origin && !crossSite(req) && ((isLocal(req.socket?.remoteAddress ?? "") && !proxied(req)) || authed);
 
 export function resolveCwd(cwd) {
   try { if (cwd && fs.statSync(cwd).isDirectory()) return cwd; } catch {}
@@ -41,8 +42,8 @@ export function attachTerminal(ws, { cwd, spawnPty = defaultSpawn, terminals }) 
   return handle;
 }
 
-export function upgradeTerminal(req, socket, { crossSite, terminals, spawnPty }) {
-  if (!terminalGuard(req, crossSite)) { socket.write("HTTP/1.1 403 Forbidden\r\n\r\n"); socket.destroy(); return; }
+export function upgradeTerminal(req, socket, { crossSite, terminals, spawnPty, isLocal, authed }) {
+  if (!terminalGuard(req, crossSite, { isLocal, authed })) { socket.write("HTTP/1.1 403 Forbidden\r\n\r\n"); socket.destroy(); return; }
   const ws = acceptWebSocket(req, socket);
   if (!ws) return;
   ws.on("close", () => socket.destroy());

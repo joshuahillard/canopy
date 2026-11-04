@@ -1,31 +1,33 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Workflow } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
-import { CanopyMark, CanopyWordmark } from './CanopyMark';
+import { CanopyMark } from './CanopyMark';
 import { trayStep } from './workingTray';
 import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
 import { fmtElapsed } from './sessions';
-import { archiveSession, deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff, unarchiveSession } from './api';
+import { deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff } from './api';
 import { useListSettled, useLiveSessions, useTitles } from './useSession';
 import { dashboardActivity, holdWorking, statusWorking } from './numbers';
-import { WorkingDuck } from './mascot/Duck';
+import { DUCK_YELLOW, DuckArt, WorkingDuck } from './mascot/Duck';
 import { useEngines } from './ModelPicker';
 import { engineOf } from './models';
 import { useConnectors } from './connectors/api';
 import { ConnectorIcon } from './connectors/ConnectorIcon';
-import { ConnectorInbox, InboxBar, useConnectorInbox } from './connectors/ConnectorInbox';
+import { useInboxUnread } from './inbox/useInboxUnread';
+import { markDeleted, setRowArchived, useArchivedKeys, useDeletedKeys } from './archive';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
-import { openHealth, useHealthRoute } from './healthRoute';
+import { openInbox, useInboxRoute } from './inbox/route';
+import { openAutomations, useAutomationsRoute } from './automationsRoute';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
-import { ArchivedProjects, ProjectRow } from './projects/ProjectRow';
+import { ArchivedProjects, ProjectIcon, ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';
-import { MarkBadges, MarksNav, TagEditor } from './qol/MarkUI';
+import { MarkBadges, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { asAge, filterByAge, filterByQuery } from './listFilter';
@@ -35,7 +37,7 @@ import { byLast } from './chatOrder';
 import { WINDOW_MIN, windowRows } from './chatWindow';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-import { AGE_KEY, ago, ARCHIVED_KEY, baseName, breakable, CHAT_FILTER_KEY, DELETED_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, wordCut, isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
+import { AGE_KEY, ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
 import { navCls, type ChatFolder, DeleteConfirm, HandoffConfirm, Menu, ProjectMenu, arrowNav, Count } from './sidebarMenus';
 export { isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
 export { NewSession as NewSessionDialog } from './NewSession';
@@ -64,7 +66,9 @@ export function Sidebar(p: {
   listDrawer?: boolean;
   listDrawerOpen?: boolean;
   onCollapseNav?: () => void;
-  onCollapseList?: () => void;
+  onCloseDrawer?: () => void;
+  /** Settings > Archive: list archived chats alongside the active ones. */
+  showArchived?: boolean;
   listFilter: string;
   onListFilter: (filter: string) => void;
   onSettings: () => void;
@@ -74,8 +78,7 @@ export function Sidebar(p: {
   const { data: enginesData } = useEngines();
   const reduce = useReducedMotion();
   const [query, setQuery] = useState('');
-  const inboxItems = useConnectorInbox();
-  const [inboxSource, setInboxSource] = useState<string | null>(null);
+  const inboxUnread = useInboxUnread();
   const [age, setAge] = useState(() => asAge(localStorage.getItem(AGE_KEY)));
   const [chatFilter, setChatFilter] = useState<ChatFilter>(() => { try { return { ...NO_FILTER, ...JSON.parse(localStorage.getItem(CHAT_FILTER_KEY) ?? '{}') }; } catch { return NO_FILTER; } });
   useEffect(() => { localStorage.setItem(AGE_KEY, age); }, [age]);
@@ -135,11 +138,8 @@ export function Sidebar(p: {
   useEffect(() => { localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders)); }, [folders]);
   useEffect(() => { localStorage.setItem(FOLDER_OF_KEY, JSON.stringify(folderOf)); }, [folderOf]);
   const [deleteKey, setDeleteKey] = useState<string | null>(null);
-  const [deletedKeys, setDeletedKeys] = useState<Record<string, true>>(() =>
-    Object.fromEntries(readJson<string[]>(DELETED_KEY, []).map((k) => [k, true] as const)));
-  useEffect(() => { localStorage.setItem(DELETED_KEY, JSON.stringify(Object.keys(deletedKeys))); }, [deletedKeys]);
-  const [archivedKeys, setArchivedKeys] = useState<Record<string, true>>(() => readJson(ARCHIVED_KEY, {}));
-  useEffect(() => { localStorage.setItem(ARCHIVED_KEY, JSON.stringify(archivedKeys)); }, [archivedKeys]);
+  const deletedKeys = useDeletedKeys();
+  const archivedKeys = useArchivedKeys();
   const listSettled = useListSettled();
   const machinesLoaded = useMachines().loaded;
   const serverProjects = useProjects();
@@ -162,12 +162,7 @@ export function Sidebar(p: {
   const notify = (text: string, undo?: () => void) => setToast({ id: ++toastId.current, text, undo });
   const setArchived = (r: Row, on: boolean, quiet = false) => {
     if (on && !quiet) notify('Chat archived', () => setArchived(r, false));
-    setArchivedKeys((m) => {
-      const next = { ...m };
-      if (on) next[r.key] = true; else delete next[r.key];
-      return next;
-    });
-    if (r.live && r.live.archived !== on) (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id)).catch((e) => console.error(e)).finally(refresh);
+    setRowArchived(r, on, refresh);
   };
   // Chats with any working agent, parent or subagent, in the last 30 minutes: the same rule Home uses for "N agents in M chats".
   const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
@@ -187,9 +182,10 @@ export function Sidebar(p: {
   const customProjects = ready ? projects.filter((x) => !x.host) : [];
   const project = [...machineProjects, ...customProjects].find((x) => x.id === filter);
   // The filter button picks archived or not and which stages show; Inbox and the Archived page keep their own meaning.
-  const base = chatFilter.show === 'archived' ? archived : chatFilter.show === 'both' ? [...rows, ...archived] : rows;
-  const picked = filter === 'archived' ? archived : filter === 'inbox' ? (inboxSource ? [] : waiting) : project ? base.filter((r) => inProject(r, project)) : markFilter(filter, base, marks) ?? base;
-  const scoped = chatFilter.stages.length && filter !== 'inbox' ? picked.filter((r) => chatFilter.stages.includes(r.status)) : picked;
+  const show = chatFilter.show === 'active' && p.showArchived ? 'both' : chatFilter.show;
+  const base = show === 'archived' ? archived : show === 'both' ? [...rows, ...archived] : rows;
+  const picked = filter === 'archived' ? archived : project ? base.filter((r) => inProject(r, project)) : markFilter(filter, base, marks) ?? base;
+  const scoped = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(r.status)) : picked;
   const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hit = filterByQuery(scoped, q, (r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`);
@@ -197,11 +193,11 @@ export function Sidebar(p: {
     // The list shows the most recent chat first; the Working card keeps the rows' own order (least recent first).
     return [...hit].reverse().sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
   }, [scoped, query, marks]);
-  const ageActive = !query.trim() && filter !== 'inbox' && filter !== 'archived';
+  const ageActive = !query.trim() && filter !== 'archived';
   const aged = ageActive ? filterByAge(matched, age, p.now, (r) => !!marks[r.key]?.pinned || r.key === p.activeKey) : { shown: matched, hidden: 0 };
   const shown = aged.shown;
   const bulk = useChatSelection(useMemo(() => shown.map((r) => r.key), [shown]));
-  const heading = filter === 'archived' ? 'Archived' : filter === 'inbox' ? 'Inbox' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
+  const heading = filter === 'archived' ? 'Archived' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
 
   const machinesLegend = `Host dots on chat tiles: ${hostNames().map(hostLabel).join(', ')}.`;
 
@@ -209,14 +205,14 @@ export function Sidebar(p: {
   const rowFade = reduce ? { duration: 0 } : leafFade;
   const rowVariants = { hidden: { opacity: 0 }, shown: { opacity: 1, transition: rowFade }, exit: { opacity: 0, transition: rowFade } };
   const navCompact = !!p.navRail;
-  const toolConnectors = (useConnectors().list ?? []).filter((c) => c.group !== 'Models' && c.status.signedIn);
+  const toolConnectors = (useConnectors().list ?? []).filter((c) => c.group !== 'Models' && c.id !== 'github' && c.id !== 'linear' && c.status.signedIn);
   const boardOpen = useBoardRoute().open; // board lane
-  const healthOpen = useHealthRoute() && !boardOpen;
-  // One menu item lights at a time: an open page (Settings, Board, Health) wins over the list filter, which wins over Home.
+  const autoOn = useAutomationsRoute() && !boardOpen && !p.settingsOpen;
+  // One menu item lights at a time: an open page (Settings, Board) wins over the list filter, which wins over Home.
   const boardOn = boardOpen && !p.settingsOpen;
-  const healthOn = healthOpen && !p.settingsOpen;
-  const navFilter = boardOpen || healthOpen || p.settingsOpen ? '' : filter;
-  const homeOn = p.home && navFilter !== '' && !['inbox', 'archived', STARRED_FILTER].includes(navFilter);
+  const inboxOn = useInboxRoute().open && !boardOpen && !p.settingsOpen;
+  const navFilter = boardOpen || inboxOn || p.settingsOpen ? '' : filter;
+  const homeOn = p.home && navFilter !== '' && !['archived', STARRED_FILTER].includes(navFilter);
 
   const closeMenu = (refocus = true) => {
     const key = menuKey;
@@ -276,7 +272,7 @@ export function Sidebar(p: {
       const i = order.indexOf(r.key);
       const next = order[i + 1] ?? order[i - 1];
       if (next) focusKey(next); else listRef.current?.querySelector<HTMLElement>('input[type=search]')?.focus();
-      setDeletedKeys((m) => ({ ...m, [r.key]: true }));
+      markDeleted(r.key);
       window.dispatchEvent(new CustomEvent('canopy:deleted', { detail: r.key }));
       refresh();
     }, (e) => {
@@ -324,7 +320,7 @@ export function Sidebar(p: {
     />
   );
 
-  const grouped = !query.trim() && filter !== 'inbox' && filter !== 'archived';
+  const grouped = !query.trim() && filter !== 'archived';
   const loose = grouped ? shown.filter((r) => marks[r.key]?.pinned || !folders.some((f) => f.id === folderOf[r.key])) : shown;
   const pinnedRows = grouped ? loose.filter((r) => marks[r.key]?.pinned) : [];
   const looseRows = grouped ? loose.filter((r) => !marks[r.key]?.pinned) : loose;
@@ -380,7 +376,7 @@ export function Sidebar(p: {
     <div role="group" aria-label="Chats working" className={`aw-working-tray relative${workingInList ? '' : ' aw-attention p-1.5'}`}>
                   <div className="flex items-center gap-2 px-2 py-1 pr-9 text-[12px] text-text-2">
                     <span>Working</span>
-                    <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[9px] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
+                    <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
                   </div>
                   {working.map((r) => {
                     const step = trayStep(r.tool, sessionsByKey.get(r.key));
@@ -396,12 +392,12 @@ export function Sidebar(p: {
                     >
                       {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
                       {/* The step and model lines start where the title text starts (duck column w-3 + gap-3.5 = 1.625rem). */}
-                      <span className="flex items-start gap-3.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[13px] font-semibold leading-[1.15rem] text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
-                      <span className="mt-1.5 flex items-center gap-1 pl-[1.625rem] text-[11px] leading-4 text-text-3">
+                      <span className="flex items-start gap-3.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[length:var(--fs-row-title)] font-semibold leading-[1.15rem] text-text">{breakable(wordCut(r.title, 44))}</span></span>
+                      <span className="mt-1.5 flex items-center gap-1 pl-[var(--icon-col)] text-[length:var(--fs-quiet)] leading-4 text-[color:var(--text-quiet)]">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span>
                         <span className="min-w-0 flex-1 truncate">{step || 'Thinking'}</span>
                       </span>
-                      <span className="mt-1 flex items-center gap-1 pl-[1.625rem] text-[11px] leading-4 text-text-3">
+                      <span className="mt-1 flex items-center gap-1 pl-[var(--icon-col)] text-[length:var(--fs-quiet)] leading-4 text-[color:var(--text-quiet)]">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span>
                         <span className="min-w-0 truncate">{modelLabel(r.model)}</span>
                         <span className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{fmtElapsed(p.now - r.since)}</span>
@@ -455,7 +451,8 @@ export function Sidebar(p: {
             draggable
             onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
             aria-current={active ? 'true' : undefined}
-            title={r.title}
+            title={projectTip(r) ? `${r.title}
+${projectTip(r)}` : r.title}
             onClick={(e) => { if (!bulk.click(e, r.key, tileOrder())) p.onOpen(r.key); }}
             onKeyDown={(e) => {
               const order = navKeysRef.current;
@@ -478,42 +475,36 @@ export function Sidebar(p: {
             }}
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[var(--shadow-1)]' : ''}`}
           >
-            <span className={`flex items-center gap-1.5 text-[12px] ${meta}`}>
-              {isWorkingRow ? <span data-row-mark="working" className="flex size-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span> : <ModelLogo model={r.model} />}
-              <span className="truncate">{modelLabel(r.model)}</span>
-              <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
-                {isWorkingRow ? null : r.status === 'waiting' ? (
-                  <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--waiting)' }}>
-                    <Hand size={12} aria-hidden />
-                    Waiting
-                  </span>
-                ) : r.status === 'stale' ? (
-                  <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-                    <span className="aw-nav-machine-dot" style={{ background: statusColor(r.status) }} aria-hidden />
-                    Stale
-                  </span>
-                ) : null}
-              </span>
-            </span>
-            <span className={`line-clamp-2 break-words text-[14px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread || ro ? 'text-text' : 'text-text-2'}`}>
+            <span className={`line-clamp-2 break-words text-[length:var(--fs-title)] leading-snug ${unread ? 'font-semibold' : 'font-medium'} text-[color:var(--text-primary)]`}>
               {bulk.has(r.key) && <span className="sr-only">Selected: </span>}
-              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{isWorkingRow ? <Shimmer>{r.title}</Shimmer> : r.title}
+              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{r.title}
             </span>
-            {isWorkingRow && (
-              <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
-                <Shimmer>Working</Shimmer>
-                <CanopyMark size={12} blooming className="cm-steady" />
-              </span>
-            )}
             <MarkBadges chatKey={r.key} />
             <span className={`flex min-w-0 items-center gap-1.5 text-[12px] ${meta}`}>
-              <GitBranch size={12} aria-hidden className="shrink-0" />
+              {isWorkingRow ? <span data-row-mark="working" title={modelLabel(r.model)} className="flex size-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span> : <span title={modelLabel(r.model)} className="flex shrink-0"><ModelLogo model={r.model} /></span>}
+              <WorkingDuck cwd={r.cwd} host={r.host} waddle={false} />
               {/* The branch wraps out of the one visible line when it does not fit, so no name is cut mid-word. */}
-              <span className="flex h-[1lh] min-w-0 flex-wrap items-center overflow-hidden" title={showHost ? `${pathLabel} on ${hostLabel(r.host)}` : pathLabel}>
-                <span className="min-w-0 max-w-full truncate">{r.project}</span>
+              <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap items-center overflow-hidden" title={showHost ? `${pathLabel} on ${hostLabel(r.host)}` : pathLabel}>
+                {r.project !== 'Unsorted' && <span className="min-w-0 max-w-full truncate">{r.project}</span>}
                 {r.branch && <span className="shrink-0 whitespace-nowrap">/{r.branch}</span>}
               </span>
-              <span className="ml-auto shrink-0 tabular-nums">{ago(r.last, p.now)}</span>
+              {isWorkingRow ? (
+                <span className="flex shrink-0 items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
+                  <Shimmer>Working</Shimmer>
+                  <CanopyMark size={12} blooming className="cm-steady" />
+                </span>
+              ) : r.status === 'waiting' ? (
+                <span className="flex shrink-0 items-center gap-1 text-[12px]" style={{ color: 'var(--waiting)' }}>
+                  <Hand size={12} aria-hidden />
+                  Waiting
+                </span>
+              ) : r.status === 'stale' ? (
+                <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-text-3">
+                  <span className="aw-nav-machine-dot" style={{ background: statusColor(r.status) }} aria-hidden />
+                  Stale
+                </span>
+              ) : null}
+              <span className="ml-auto shrink-0 tabular-nums group-hover:invisible group-focus-within:invisible">{ago(r.last, p.now)}</span>
             </span>
           </button>
         )}
@@ -540,6 +531,7 @@ export function Sidebar(p: {
             onArchive={(on) => setArchived(r, on)}
             onRequestDelete={() => setDeleteKey(r.key)}
             chatKey={r.key}
+            projects={projectChoices(machineProjects, r.host)}
             onTags={() => setTagging(r.key)}
             onClose={closeMenu}
             onRename={() => {
@@ -604,11 +596,11 @@ export function Sidebar(p: {
 
   return (
     <>
-      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${navCompact ? ' is-compact' : ''}`}>
+      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border${navCompact ? ' is-compact' : ''}`}>
         <div className="aw-nav-head">
           {!navCompact && (
             <button type="button" aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
-              <CanopyWordmark blooming={working.length > 0} />
+              <span className="flex items-center gap-2"><CanopyMark size={20} blooming={working.length > 0} className="cm-steady" /><span className="text-[length:var(--fs-title)] font-semibold text-text">Canopy</span></span>
             </button>
           )}
           {navCompact && p.navCollapsed ? <IconButton icon={PanelLeftOpen} label="Expand menu" onClick={p.onExpandNav} /> : <>
@@ -626,39 +618,38 @@ export function Sidebar(p: {
           </>}
         </div>
         <div className={`flex flex-col gap-0.5 ${navCompact ? 'px-1' : 'px-3'}`}>
-          <button type="button" data-nav onClick={p.onSearch} title="Search" className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav onClick={p.onSearch} title="Search" className={`${navCls} text-text${navCompact ? ' aw-nav-icon' : ''}`}>
             <Search size={16} />
-            {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
+            {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[length:var(--fs-meta)] text-text-3">{p.searchKeys}</span>}</>}
           </button>
           {navCompact && (
-            <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'} aw-nav-icon`}>
+            <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text'} aw-nav-icon`}>
               <CanopyMark size={18} />
             </button>
           )}
           {/* board lane */}
-          <button type="button" data-nav aria-current={boardOn ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={boardOn ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <KanbanSquare size={16} />
             {!navCompact && 'Board'}
           </button>
-          <button type="button" data-nav aria-current={healthOn ? 'page' : undefined} title="Health" onClick={openHealth} className={`${navCls} ${healthOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-            <Activity size={16} />
-            {!navCompact && 'Health'}
+          <button type="button" data-nav aria-current={autoOn ? 'page' : undefined} title="Automations" onClick={openAutomations} className={`${navCls} ${autoOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <Workflow size={16} />
+            {!navCompact && 'Automations'}
           </button>
-          <button type="button" data-nav aria-pressed={navFilter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${navFilter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} title="Chats" onClick={() => { setFilter('all'); p.onHome(); }} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <MessagesSquare size={16} />
+            {!navCompact && 'Chats'}
+          </button>
+          <button type="button" data-nav aria-current={inboxOn ? 'page' : undefined} title="Inbox" onClick={() => openInbox()} className={`${navCls} ${inboxOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
-            {!navCompact && <>Inbox<Count n={waiting.length + inboxItems.length} tone="var(--waiting)" /></>}
-          </button>
-          <button type="button" data-nav aria-pressed={navFilter === 'archived'} title="Archived" onClick={() => setFilter('archived')} className={`${navCls} ${navFilter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-            <Archive size={16} />
-            {!navCompact && <>Archived<Count n={archived.length} /></>}
+            {!navCompact && <>Inbox<Count n={waiting.length + inboxUnread} tone="var(--waiting)" /></>}
           </button>
           {toolConnectors.map((c) => (
-            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>
+            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} text-text${navCompact ? ' aw-nav-icon' : ''}`}>
               <ConnectorIcon id={c.id} icon={c.icon} size={16} />
               {!navCompact && c.name}
             </button>
           ))}
-          <MarksNav filter={navFilter} setFilter={setFilter} compact={navCompact} navCls={navCls} starredCount={rows.filter((r) => marks[r.key]?.starred).length} />
         </div>
 
         {ready && (
@@ -711,7 +702,7 @@ export function Sidebar(p: {
                       <div className={navCls}>{projectInput}</div>
                     ) : (
                       <button type="button" data-nav aria-pressed={sel} title={x.name} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-                        <CanopyMark size={16} blooming={busy > 0} />
+                        <DuckArt className="duck-icon" color={DUCK_YELLOW} waddle={busy > 0} />
                         {!navCompact && (
                           <>
                             <span className="min-w-0 flex-1 truncate">{busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
@@ -752,17 +743,16 @@ export function Sidebar(p: {
         aria-label="Chats"
         inert={p.listDrawer ? !p.listDrawerOpen : p.listOpen === false}
         onKeyDown={arrowNav(listRef)}
-        className={`aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${p.listDrawer ? ' aw-list-drawer' : ''}${p.listDrawerOpen ? ' is-open' : ''}`}
+        className={`aw-list flex h-full min-h-0 flex-col border-r border-border${p.listDrawer ? ' aw-list-drawer' : ''}${p.listDrawerOpen ? ' is-open' : ''}`}
       >
         <div className="aw-list-head">
-          <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
+          <h2 className={`text-[15px] font-semibold text-text${project?.sp ? ' flex items-center gap-2' : ' truncate'}`}>{project?.sp && <ProjectIcon project={project.sp} />}<span className="truncate">{heading}</span></h2>
           <span className="aw-list-head-actions">
             {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
-            {p.onCollapseList && !p.listDrawer && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
-            {p.onCollapseList && p.listDrawer && p.listDrawerOpen && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
+            {p.listDrawer && p.listDrawerOpen && p.onCloseDrawer && <IconButton icon={PanelLeftClose} label="Close chat list" onClick={p.onCloseDrawer} />}
           </span>
         </div>
         <div className="flex items-center gap-1 px-3 pb-2">
@@ -794,10 +784,12 @@ export function Sidebar(p: {
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
-          {filter === 'inbox' && <><InboxBar items={inboxItems} source={inboxSource} onSource={setInboxSource} />
-            <ConnectorInbox items={inboxSource ? inboxItems.filter((i) => i.source === inboxSource) : inboxItems} now={p.now} /></>}
-          {ready && shown.length === 0 && !(filter === 'inbox' && inboxItems.length) && (
-            <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
+          {ready && shown.length === 0 && (
+            <div className="flex flex-col items-start gap-2 px-3 py-6 text-[13px] text-text-2">
+              <p className="m-0">{filter === 'archived' ? 'No archived chats.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
+              {query ? <button type="button" className="nk-btn nk-btn-ghost" onClick={() => setQuery('')}>Clear search</button>
+                : filter !== 'archived' && filter !== STARRED_FILTER && <button type="button" className="nk-btn nk-btn-ghost" onClick={p.onNewChat}>New chat</button>}
+            </div>
           )}
           {pinnedRows.map((r) => tile(r))}
           {grouped && folders.map((f) => {

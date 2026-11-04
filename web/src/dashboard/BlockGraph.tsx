@@ -75,7 +75,7 @@ export function BlockGraph({
   const step = (() => {
     if (width <= 0) return (compact ? 8 : 11) + gap;
     const cell = Math.floor((width - gutter) / weeks) - gap;
-    return Math.max(compact ? 6 : 8, Math.min(compact ? 10 : 14, cell)) + gap;
+    return Math.max(compact ? 6 : 8, Math.min(compact ? 20 : 14, cell)) + gap;
   })();
   const cell = step - gap;
   const gridW = gutter + weeks * step - gap;
@@ -192,10 +192,10 @@ export function BlockGraph({
           onClick={(e) => { const d = (e.target as Element).getAttribute?.('data-day'); if (d) { setActive(d); onSelect?.(d); } }}
         >
           {!compact && months.map((m) => (
-            <text key={`${m.text}-${m.x}`} x={m.x} y={11} fill="var(--text-3)" fontSize={11}>{m.text}</text>
+            <text key={`${m.text}-${m.x}`} x={m.x} y={11} fill="var(--text-3)" style={{ fontSize: "var(--fs-quiet)" }}>{m.text}</text>
           ))}
           {!compact && [1, 3, 5].map((r) => (
-            <text key={r} x={0} y={top + r * step + cell / 2 + 4} fill="var(--text-3)" fontSize={11}>{WEEKDAYS[r]}</text>
+            <text key={r} x={0} y={top + r * step + cell / 2 + 4} fill="var(--text-3)" style={{ fontSize: "var(--fs-quiet)" }}>{WEEKDAYS[r]}</text>
           ))}
           {columns.map((c, w) => (
             <g key={w} role="row">

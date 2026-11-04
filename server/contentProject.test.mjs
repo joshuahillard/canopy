@@ -49,8 +49,8 @@ test("pathsFromTool Read/Edit/Grep", () => {
 });
 
 test("pathsFromTool Bash/PowerShell", () => {
-  assert.deepEqual(pathsFromTool("Bash", { command: 'cat "C:/Users/joshb/Documents/Library Nook/x.md"' }), ["C:/Users/joshb/Documents/Library Nook"]);
-  assert.deepEqual(pathsFromTool("PowerShell", { command: "Get-Content 'C:\\a b\\c.txt'" }), ["C:/a b"]);
+  assert.deepEqual(pathsFromTool("Bash", { command: 'cat "C:/Users/joshb/Documents/Library Nook/x.md"' }, { platform: "win32" }), ["C:/Users/joshb/Documents/Library Nook"]);
+  assert.deepEqual(pathsFromTool("PowerShell", { command: "Get-Content 'C:\\a b\\c.txt'" }, { platform: "win32" }), ["C:/a b"]);
   assert.deepEqual(pathsFromTool("Bash", { command: "ls /c/Users/joshb/repo" }, { platform: "win32" }), ["C:/Users/joshb/repo"]);
 });
 
@@ -103,4 +103,17 @@ test("folders renamed since the chat ran still count toward their project; workt
   assert.equal(contentProject(touch, "/Users/sam/Documents/Notes Vault", names, { home, scratch: [] }).name, "Canopy");
   assert.equal(contentProject({}, "/Users/sam/Documents/Personal/agent-watch-old-lanes/qol", names, { home, scratch: [] }).name, "Canopy");
   assert.equal(contentProject({}, "/Users/sam/Documents/Personal/widget-token", {}, { home, scratch: [] }).name, "widget");
+});
+
+test("warmRoots fills the cache so repoRoot does no fs calls", async (t) => {
+  const { warmRoots } = await import("./contentProject.mjs");
+  await warmRoots([wt, `${main}/server`, bare, other]);
+  const stat = t.mock.method(fs, "statSync");
+  const read = t.mock.method(fs, "readFileSync");
+  assert.equal(repoRoot(wt), main);
+  assert.equal(repoRoot(`${main}/server`), main);
+  assert.equal(repoRoot(other), other);
+  assert.equal(repoRoot(bare), null);
+  assert.equal(stat.mock.callCount(), 0);
+  assert.equal(read.mock.callCount(), 0);
 });

@@ -1,7 +1,7 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { AnimatePresence, PresenceContext, Reorder, useReducedMotion } from 'motion/react';
-import { MessagesSquare, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MessagesSquare, Plus, X } from 'lucide-react';
 import { CanopyMark } from './CanopyMark';
 import { Shimmer } from './ui/Shimmer';
 import { mergeLive, workingChats } from './Sidebar';
@@ -14,37 +14,22 @@ import { engineOf } from './models';
 import { cleanTitle } from './sessions';
 import { useTitles } from './useSession';
 
-/** Only the open chat is a bubble; a long title fades out instead of cutting. Inline so it lands after shell.css and wins. */
+/** Only the open chat is a bubble; a long title ends in an ellipsis; tabs shrink between 80 and 200 px. Inline so it lands after shell.css and wins. */
 const TAB_CSS = `
 .aw-tab::before { background: transparent; border-color: transparent; box-shadow: none; }
 .aw-tab:not(.is-active):hover::before { background: var(--hover); }
 .aw-tab.is-active::before { background: var(--pill); border-color: color-mix(in srgb, var(--accent-text) 35%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); }
-.aw-tab-item { max-width: 320px; }
-.aw-tab-title { text-overflow: clip; }
-.aw-tab-title.is-clipped {
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-}
+.aw-tab-reorder { min-width: 0; }
+.aw-tab-item { max-width: var(--tab-max); min-width: var(--tab-min); flex: 0 1 var(--tab-max); }
+.aw-tab { min-width: 0; flex: 1 1 auto; }
+.aw-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-mask-image: none; mask-image: none; }
+.aw-tab-close, .aw-tab > svg { flex-shrink: 0; }
+.aw-tab-arrow { flex: 0 0 auto; display: grid; place-items: center; width: 28px; height: 28px; margin: auto 4px; padding: 0; border: none; border-radius: var(--radius-s); background: transparent; color: var(--text-3); cursor: pointer; }
+.aw-tab-arrow:hover { background: var(--hover); color: var(--text); }
 `;
 
-/** The title span; it gets is-clipped (the fade mask) only when the text is wider than the tab leaves room for. */
-function TabTitle({ title, working }: { title: string; working: boolean }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const check = () => el.classList.toggle('is-clipped', el.scrollWidth > el.clientWidth + 1);
-    check();
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    if (el.parentElement) ro.observe(el.parentElement);
-    // A late title, a shimmer swap or a web font changes the text width without resizing the span.
-    const mo = new MutationObserver(check);
-    mo.observe(el, { childList: true, characterData: true, subtree: true });
-    void document.fonts?.ready.then(check);
-    return () => { ro.disconnect(); mo.disconnect(); };
-  }, [title, working]);
-  return <span ref={ref} className="aw-tab-title">{working ? <Shimmer text={title}>{title}</Shimmer> : title}</span>;
+function TabTitle({ title, working, suffix }: { title: string; working: boolean; suffix?: string }) {
+  return <span className="aw-tab-title">{working ? <Shimmer text={title}>{title}</Shimmer> : title}{suffix && <span className="ml-1 text-text-3"> {suffix}</span>}</span>;
 }
 
 // AnimatePresence initial={false} would otherwise hand the mark initial=false and freeze its loop at frame 0.
@@ -85,6 +70,8 @@ export function Tabs(p: {
   const titles = useTitles();
   const reduce = useReducedMotion();
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Set by an arrow click so the arrows appearing (which resizes the row) do not snap the open tab back into view; cleared when the tab or tab set changes.
+  const manual = useRef(false);
   const rows = useMemo(() => {
     const list = mergeLive(p.state, p.lives, titles);
     return new Map(list.map((r) => [r.key, r]));
@@ -97,11 +84,37 @@ export function Tabs(p: {
 
   const chatActive = p.active !== 'home';
 
+  const [more, setMore] = useState({ left: false, right: false });
+  useEffect(() => {
+    const sc = scrollRef.current;
+    if (!sc) return;
+    const update = () => {
+      const left = sc.scrollLeft > 0;
+      const right = sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 1;
+      setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+    };
+    update();
+    sc.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(sc);
+    sc.querySelectorAll('.aw-tab-reorder, .aw-tab-item').forEach((n) => ro.observe(n));
+    window.addEventListener('resize', update);
+    return () => { sc.removeEventListener('scroll', update); window.removeEventListener('resize', update); ro.disconnect(); };
+  }, [p.tabKeys, p.showNewChat, p.listDrawer]);
+
+  const scrollTabs = (dir: -1 | 1) => {
+    const sc = scrollRef.current;
+    manual.current = true;
+    if (sc) sc.scrollBy({ left: dir * sc.clientWidth * 0.8, behavior: reduce ? 'auto' : 'smooth' });
+  };
+
   // Keep the open tab fully visible. Widths change after first paint (titles arrive, enter animation), so re-run on every size change of the row.
   useEffect(() => {
     const sc = scrollRef.current;
     if (!chatActive || !sc) return;
+    manual.current = false;
     const reveal = () => {
+      if (manual.current) return;
       const el = sc.querySelector<HTMLElement>('[data-tab-active="1"]');
       if (!el) return;
       const a = el.getBoundingClientRect();
@@ -110,13 +123,20 @@ export function Tabs(p: {
       if (a.right > b.right - pad) sc.scrollLeft += a.right - b.right + pad;
       else if (a.left < b.left + pad) sc.scrollLeft -= b.left + pad - a.left;
     };
-    reveal();
     const ro = new ResizeObserver(reveal);
     ro.observe(sc);
     sc.querySelectorAll('.aw-tab-reorder, .aw-tab-item, .aw-tab').forEach((n) => ro.observe(n));
-    const t = window.setInterval(reveal, 150);
-    const t2 = window.setTimeout(() => window.clearInterval(t), 1500);
-    return () => { ro.disconnect(); window.clearInterval(t); window.clearTimeout(t2); };
+    // The shell's columns animate after a window resize without resizing the row, so poll for a moment after each one.
+    let t = 0, t2 = 0;
+    const settle = () => {
+      reveal();
+      window.clearInterval(t); window.clearTimeout(t2);
+      t = window.setInterval(reveal, 150);
+      t2 = window.setTimeout(() => window.clearInterval(t), 1500);
+    };
+    settle();
+    window.addEventListener('resize', settle);
+    return () => { ro.disconnect(); window.removeEventListener('resize', settle); window.clearInterval(t); window.clearTimeout(t2); };
   }, [p.active, p.tabKeys, chatActive, titles]);
 
   const focusTab = (id: string) => {
@@ -190,6 +210,8 @@ export function Tabs(p: {
     const working = workingKeys.has(key) || row?.status === 'working';
     const model = row?.model ?? session?.model ?? null;
     const title = tabTitle(key, titles, row, session?.ask ?? undefined);
+    const project = session?.project || row?.live?.cwd?.split(/[\\/]/).filter(Boolean).pop() || '';
+    const clash = !!project && p.tabKeys.some(other => other !== key && tabTitle(other, titles, rows.get(other), sessionForKey(p.state, p.lives, other)?.ask ?? undefined) === title);
     const id = `aw-tab-${encodeURIComponent(key)}`;
     return (
       <Reorder.Item
@@ -210,14 +232,14 @@ export function Tabs(p: {
           aria-keyshortcuts="Delete"
           data-tab-active={selected ? '1' : undefined}
           className={`aw-tab ${selected ? 'is-active' : ''}`}
-          title={title}
-          aria-label={working ? `${title}, working` : title}
+          title={clash ? `${title} (${project})` : title}
+          aria-label={working ? `${title}, working` : clash ? `${title}, ${project}` : title}
           onClick={() => p.onActivate(key)}
           onKeyDown={(e) => onTabKey(key, e)}
           onAuxClick={(e) => onAuxClick(key, e)}
         >
           {working ? <TabMark /> : <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 shrink-0" />}
-          <TabTitle title={title} working={working} />
+          <TabTitle title={title} working={working} suffix={clash ? project : undefined} />
         </button>
         <button
           type="button"
@@ -244,9 +266,12 @@ export function Tabs(p: {
         </button>
       )}
       <div className="aw-tabbar-inner">
-        {/* The mouse wheel scrolls the tab row sideways; the row hides its scrollbar. */}
-        <div className="aw-tab-scroll" ref={scrollRef}
-          onWheel={(e) => { const el = scrollRef.current; if (el && e.deltaY && !e.deltaX) el.scrollLeft += e.deltaY; }}>
+        {more.left && (
+          <button type="button" className="aw-tab-arrow" aria-label="Scroll tabs left" tabIndex={-1} onClick={() => scrollTabs(-1)}>
+            <ChevronLeft size={16} aria-hidden />
+          </button>
+        )}
+        <div className="aw-tab-scroll" ref={scrollRef}>
           <Reorder.Group
             axis="x"
             values={p.tabKeys}
@@ -267,6 +292,11 @@ export function Tabs(p: {
             </button>
           )}
         </div>
+        {more.right && (
+          <button type="button" className="aw-tab-arrow" aria-label="Scroll tabs right" tabIndex={-1} onClick={() => scrollTabs(1)}>
+            <ChevronRight size={16} aria-hidden />
+          </button>
+        )}
       </div>
     </div>
   );

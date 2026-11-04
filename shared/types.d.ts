@@ -45,6 +45,16 @@ export interface Subagent {
   tool_count: number;
   last_message: string | null;
   trail: Trail[];
+  /** Set when /api/state cut trail to its last entries; the full trail is at /api/trail. */
+  trail_summary?: TrailSummary;
+}
+
+export interface TrailSummary {
+  tools: number;
+  edits: number;
+  last: { ts: string; text: string } | null;
+  files: string[];
+  total: number;
 }
 
 export interface PendingDispatch {
@@ -65,6 +75,14 @@ export interface Session {
   project: string | null;
   /** Content project (git repo or vault area) from usage facts, when known. */
   content_project?: string | null;
+  /** Folder the content project was resolved to, when known. */
+  content_root?: string | null;
+  /** Why the chat sits in that project, for example "edits in canopy repo". */
+  project_why?: string;
+  /** True for test, ping and mode-folder chats that boards skip. */
+  topic_drop?: boolean;
+  /** Short feature label from the topic model, when it has answered. */
+  topic_feature?: string | null;
   model: string | null;
   tokens: Tokens;
   tokensByModel: Record<string, Tokens>;

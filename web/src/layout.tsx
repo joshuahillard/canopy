@@ -36,7 +36,7 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
       const saved = localStorage.getItem(KEY);
       const parsed = JSON.parse(saved ?? localStorage.getItem(OLD_KEY) ?? '{}') as Partial<Layout>;
       if (saved === null && parsed.panel !== undefined) parsed.panel = Math.min(parsed.panel, DEFAULT.panel);
-      const merged = { ...DEFAULT, ...parsed, navPinned: !!parsed.navPinned, navCollapsed: !!parsed.navCollapsed };
+      const merged = { ...DEFAULT, ...parsed, listOpen: true, navPinned: !!parsed.navPinned, navCollapsed: !!parsed.navCollapsed };
       return { ...merged, list: clamp('list', merged.list) };
     } catch { return DEFAULT; }
   });
@@ -49,21 +49,52 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   return [layout, update];
 }
 
+/** A full page (Board, Automations, Inbox) shows the chat list at its minimum and the menu on its rail. Derived only: nothing here is saved. */
+export function pageLayout(saved: Layout, pageOpen: boolean, visit: Partial<Layout> = {}): Layout {
+  return pageOpen ? { ...saved, list: LIMITS.list[0], navCollapsed: true, ...visit } : saved;
+}
+
+/** The layout to render. While a page is open, nav and list changes made by hand last for that visit only and never reach the saved layout. */
+export function usePageLayout(saved: Layout, setSaved: (patch: Partial<Layout>) => void, pageOpen: boolean): [Layout, (patch: Partial<Layout>) => void] {
+  const [visit, setVisit] = useState<Partial<Layout>>({});
+  useEffect(() => { if (!pageOpen) setVisit({}); }, [pageOpen]);
+  const set = useCallback((patch: Partial<Layout>) => {
+    if (!pageOpen) { setSaved(patch); return; }
+    const mine: Partial<Layout> = {}; const rest: Partial<Layout> = {};
+    for (const k of Object.keys(patch) as (keyof Layout)[]) ((k === 'nav' || k === 'list' || k === 'navCollapsed' || k === 'navPinned') ? mine : rest)[k] = patch[k] as never;
+    for (const k of ['nav', 'list'] as const) if (mine[k] !== undefined) mine[k] = clamp(k, mine[k]);
+    if (Object.keys(mine).length) setVisit((v) => ({ ...v, ...mine }));
+    if (Object.keys(rest).length) setSaved(rest);
+  }, [pageOpen, setSaved]);
+  return [pageLayout(saved, pageOpen, visit), set];
+}
+
+/** After leaving by hand, Follow workers returns only for a worker that was not running when the user left. */
+export function followReenters(leftWith: string[] | null, running: string[]): boolean {
+  return running.length > 0 && (leftWith === null || running.some((id) => !leftWith.includes(id)));
+}
+
 /**
  * Follow workers: on while workers run in the open chat, off FOLLOW_LINGER_MS after the last one finishes.
- * Leaving by hand holds until the workers stop or another chat opens.
+ * Leaving by hand holds until a new worker starts or another chat opens.
  */
-export function useFollowWorkers(enabled: boolean, busy: boolean, chatKey: string): [boolean, () => void] {
+export function useFollowWorkers(enabled: boolean, running: string[], chatKey: string): [boolean, () => void] {
   const [on, setOn] = useState(false);
-  const [left, setLeft] = useState(false);
-  useEffect(() => { setOn(false); setLeft(false); }, [chatKey]);
+  const [leftWith, setLeftWith] = useState<string[] | null>(null);
+  const runningKey = running.join(',');
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  useEffect(() => { setOn(false); setLeftWith(null); }, [chatKey]);
   useEffect(() => {
-    if (busy) { if (!left) setOn(true); return; }
-    setLeft(false);
+    if (runningRef.current.length) {
+      if (followReenters(leftWith, runningRef.current)) { setLeftWith(null); setOn(true); }
+      return;
+    }
+    setLeftWith(null);
     const timer = setTimeout(() => setOn(false), FOLLOW_LINGER_MS);
     return () => clearTimeout(timer);
-  }, [busy, left]);
-  const leave = useCallback(() => { setLeft(true); setOn(false); }, []);
+  }, [runningKey, leftWith]);
+  const leave = useCallback(() => { setLeftWith(runningRef.current); setOn(false); }, []);
   return [enabled && on, leave];
 }
 
@@ -177,17 +208,13 @@ export function ReopenRail({ layout, onChange, geom, onOpenListDrawer }: {
   onOpenListDrawer?: () => void;
 }) {
   const showNav = !layout.navOpen;
-  const showList = !geom.listDrawer && !layout.listOpen;
   const showListDrawer = geom.listDrawer && !!onOpenListDrawer;
-  if (!showNav && !showList && !showListDrawer) return null;
+  if (!showNav && !showListDrawer) return null;
   return (
     <div className="aw-reopen-rail">
       {showNav && <IconButton className="aw-reopen-btn" icon={PanelLeftOpen} label="Show sidebar" onClick={() => onChange({ navOpen: true })} />}
       {showListDrawer && (
         <IconButton className="aw-reopen-btn" icon={MessagesSquare} label="Open chat list" onClick={onOpenListDrawer} />
-      )}
-      {showList && (
-        <IconButton className="aw-reopen-btn" icon={MessagesSquare} label="Show chat list" onClick={() => onChange({ listOpen: true })} />
       )}
     </div>
   );

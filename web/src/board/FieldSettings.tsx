@@ -1,6 +1,6 @@
 import { useId, type CSSProperties } from 'react';
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react';
-import { GlassOverlay } from '../ui/GlassOverlay';
+import { Button, GlassOverlay, IconButton } from '../ui';
 import { COLORS, type BoardCfg, type Color, type Opt, type OptField } from './boardCfg';
 
 export interface FieldSettingsProps {
@@ -35,18 +35,16 @@ function OptList({ label, items, onChange, addLabel }: { label: string; items: O
       {items.map((o, i) => (
         <div key={i} style={row}>
           <span className={`bd-fc bd-c-${o.color}`} aria-hidden style={{ width: 12, height: 12, padding: 0, borderRadius: 999, flex: 'none' }} />
-          <input className="bd-detail-select" style={{ flex: 1 }} value={o.name} aria-label={`${label} ${i + 1} name`} onChange={(e) => set(i, { name: e.target.value })} />
-          <select className="bd-detail-select" value={o.color} aria-label={`${o.name || label} color`} onChange={(e) => set(i, { color: e.target.value as Color })}>
+          <input className="st-input" style={{ flex: 1 }} value={o.name} aria-label={`${label} ${i + 1} name`} onChange={(e) => set(i, { name: e.target.value })} />
+          <select className="st-input" value={o.color} aria-label={`${o.name || label} color`} onChange={(e) => set(i, { color: e.target.value as Color })}>
             {COLORS.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
-          <button type="button" className="nk-icon-btn" aria-label={`Move ${o.name} up`} disabled={i === 0} onClick={() => onChange(move(items, i, -1))}><ArrowUp size={14} aria-hidden /></button>
-          <button type="button" className="nk-icon-btn" aria-label={`Move ${o.name} down`} disabled={i === items.length - 1} onClick={() => onChange(move(items, i, 1))}><ArrowDown size={14} aria-hidden /></button>
-          <button type="button" className="nk-icon-btn" aria-label={`Remove ${o.name}`} onClick={() => onChange(items.filter((_, k) => k !== i))}><Trash2 size={14} aria-hidden /></button>
+          <IconButton icon={ArrowUp} label={`Move ${o.name} up`} disabled={i === 0} onClick={() => onChange(move(items, i, -1))} />
+          <IconButton icon={ArrowDown} label={`Move ${o.name} down`} disabled={i === items.length - 1} onClick={() => onChange(move(items, i, 1))} />
+          <IconButton icon={Trash2} label={`Remove ${o.name}`} onClick={() => onChange(items.filter((_, k) => k !== i))} />
         </div>
       ))}
-      <button type="button" className="tb-link" style={{ alignSelf: 'flex-start' }} onClick={() => onChange([...items, { name: '', color: 'gray' }])}>
-        <Plus size={12} aria-hidden /> {addLabel}
-      </button>
+      <Button variant="ghost" icon={Plus} className="self-start" onClick={() => onChange([...items, { name: '', color: 'gray' }])}>{addLabel}</Button>
     </fieldset>
   );
 }
@@ -69,7 +67,7 @@ export function FieldSettings({ cfg, lists, onChange, onClose }: FieldSettingsPr
     <GlassOverlay open onClose={onClose} labelledBy={`${id}-h`} className="bd-detail">
       <header className="bd-detail-head">
         <h2 id={`${id}-h`} className="bd-detail-h">Board fields</h2>
-        <button type="button" className="nk-icon-btn" aria-label="Close board fields" onClick={onClose}><X size={16} aria-hidden /></button>
+        <IconButton icon={X} label="Close board fields" onClick={onClose} />
       </header>
       <div className="bd-detail-body">
         {FIELDS.map((f) => (
@@ -79,7 +77,7 @@ export function FieldSettings({ cfg, lists, onChange, onClose }: FieldSettingsPr
         <OptList label="People" addLabel="Add person" items={cfg.people} onChange={(people) => patch({ people })} />
         <label className="bd-detail-fld" htmlFor={`${id}-me`}>
           <span className="bd-detail-label">Me (used by Me mode)</span>
-          <select id={`${id}-me`} className="bd-detail-select" value={cfg.me} onChange={(e) => patch({ me: e.target.value })}>
+          <select id={`${id}-me`} className="st-input" value={cfg.me} onChange={(e) => patch({ me: e.target.value })}>
             <option value="">Nobody</option>
             {me && <option value={me}>{me}</option>}
             {cfg.people.filter((p) => p.name).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
@@ -87,7 +85,7 @@ export function FieldSettings({ cfg, lists, onChange, onClose }: FieldSettingsPr
         </label>
         <label className="bd-detail-fld" htmlFor={`${id}-ceil`}>
           <span className="bd-detail-label">Most active cards per person</span>
-          <input id={`${id}-ceil`} type="number" min={1} className="bd-detail-select" style={num} value={cfg.ownerCeiling}
+          <input id={`${id}-ceil`} type="number" min={1} className="st-input" style={num} value={cfg.ownerCeiling}
             onChange={(e) => patch({ ownerCeiling: Math.max(1, Math.floor(Number(e.target.value)) || 1) })} />
         </label>
         <fieldset style={group}>
@@ -95,12 +93,12 @@ export function FieldSettings({ cfg, lists, onChange, onClose }: FieldSettingsPr
           {lists.map((l) => (
             <div key={l.id} style={{ ...row, flexWrap: 'wrap', gap: 8 }}>
               <span style={{ flex: 1, minWidth: 96, fontSize: 13, color: 'var(--text)' }}>{l.title}</span>
-              <select className="bd-detail-select" value={cfg.listColors[l.title] ?? ''} aria-label={`${l.title} color`}
+              <select className="st-input" value={cfg.listColors[l.title] ?? ''} aria-label={`${l.title} color`}
                 onChange={(e) => { const lc = { ...cfg.listColors }; if (e.target.value) lc[l.title] = e.target.value as Color; else delete lc[l.title]; patch({ listColors: lc }); }}>
                 <option value="">No color</option>
                 {COLORS.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
-              <input type="number" min={1} className="bd-detail-select" style={num} placeholder="WIP" aria-label={`${l.title} WIP limit`}
+              <input type="number" min={1} className="st-input" style={num} placeholder="WIP" aria-label={`${l.title} WIP limit`}
                 value={cfg.wip[l.title] ?? ''} onChange={(e) => setWip(l.title, e.target.value)} />
               <label style={{ ...row, fontSize: 12, color: 'var(--text-2)' }}>
                 <input type="checkbox" checked={cfg.nextUp.includes(l.title)} onChange={(e) => toggle('nextUp', l.title, e.target.checked)} /> Next up

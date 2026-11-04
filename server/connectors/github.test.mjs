@@ -1,0 +1,120 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { makePlatform } from "../platform.mjs";
+import { defaultCtx } from "./cli.mjs";
+import github from "./github/index.mjs";
+
+const mac = makePlatform({ platform: "darwin", home: "/Users/x", env: {} });
+const lbl = [{ name: "bug", color: "d73a4a" }];
+const pr = (n, state, at, extra = {}) => ({ number: n, title: `pr${n}`, url: `https://github.com/o/r/pull/${n}`, state, repository: { nameWithOwner: "o/r" }, author: { login: "ana" }, assignees: [{ login: "bo" }], labels: lbl, updatedAt: at, isDraft: false, ...extra });
+const issue = (n, state, at) => ({ number: n, title: `i${n}`, url: `https://github.com/o/r/issues/${n}`, state, repository: { nameWithOwner: "o/r" }, author: { login: "ana" }, assignees: [], updatedAt: at });
+
+function setup(data, view = {}) {
+  const calls = [];
+  const run = async (file, args) => {
+    calls.push([file, ...args]);
+    if (file === "/bin/sh") return { code: 0, stdout: "gh\n", stderr: "" };
+    if (args[0] !== "search") return { code: 0, stdout: JSON.stringify(view), stderr: "" };
+    const want = args[args.indexOf("--state") + 1];
+    const out = (args[1] === "issues" ? data.issues : args.includes("--merged") ? data.merged : data.prs).filter((p) => !args.includes("--state") || p.state === want);
+    return { code: 0, stdout: JSON.stringify(out), stderr: "" };
+  };
+  return { ctx: defaultCtx({ platform: mac, run, auth: async () => {} }), calls, gh: () => calls.filter((c) => c[0] === "gh") };
+}
+const data = {
+  prs: [pr(1, "open", "2026-01-01T00:00:00Z", { isDraft: true }), pr(2, "closed", "2026-01-03T00:00:00Z"), pr(3, "closed", "2026-01-04T00:00:00Z")],
+  merged: [pr(3, "closed", "2026-01-04T00:00:00Z")],
+  issues: [issue(9, "open", "2026-01-02T00:00:00Z")],
+};
+
+test("items returns the shared InboxItem shape, newest first, open by default", async () => {
+  const s = setup(data);
+  const { items } = await github.actions.items.run(s.ctx, {});
+  assert.deepEqual(items.map((i) => i.number), [9, 1]);
+  assert.deepEqual(items[1], { provider: "github", kind: "pr", id: "https://github.com/o/r/pull/1", number: 1, title: "pr1", url: "https://github.com/o/r/pull/1", state: "open", updatedAt: "2026-01-01T00:00:00Z", labels: lbl, assignees: [{ login: "bo" }], draft: true, repo: "o/r", author: "ana" });
+  assert.deepEqual([items[0].draft, items[0].labels, items[0].kind], [false, [], "issue"]);
+  assert.equal(s.gh().length, 2);
+  assert.ok(s.gh().every((c) => c.includes("--involves=@me") && !c.some((a) => a.startsWith("--assignee")) && c.includes("open")));
+  assert.ok(!s.gh().find((c) => c[2] === "issues").join(",").includes("isDraft"));
+});
+
+test("all detects merged prs and keeps closed ones", async () => {
+  const s = setup(data);
+  const { items } = await github.actions.items.run(s.ctx, { state: "all" });
+  assert.deepEqual(items.map((i) => [i.number, i.state]), [[3, "merged"], [2, "closed"], [9, "open"], [1, "open"]]);
+  assert.equal(s.gh().length, 3);
+  await assert.rejects(github.actions.items.run(setup(data).ctx, { state: "merged" }), /state must be/);
+});
+
+test("mine adds --assignee=@me to both searches", async () => {
+  const s = setup(data);
+  await github.actions.items.run(s.ctx, { mine: true });
+  assert.ok(s.gh().every((c) => c.includes("--assignee=@me")));
+});
+
+test("items reports gh errors", async () => {
+  const run = async (file) => (file === "/bin/sh" ? { code: 0, stdout: "gh\n", stderr: "" } : { code: 1, stdout: "", stderr: "x\nnot logged in" });
+  await assert.rejects(github.actions.items.run(defaultCtx({ platform: mac, run, auth: async () => {} }), {}), /not logged in/);
+});
+
+test("the notifications inbox action is gone", () => {
+  assert.equal(github.actions.inbox, undefined);
+});
+
+test("details parses body, author and comments", async () => {
+  const s = setup(data, { body: "hello", author: { login: "ana" }, comments: [{ id: "IC_1", author: { login: "bo" }, body: "hi", createdAt: "2026-01-02T00:00:00Z", url: "u" }] });
+  const d = await github.actions.details.run(s.ctx, { kind: "pr", repo: "o/r", number: 5 });
+  assert.deepEqual(d, { body: "hello", author: "ana", comments: [{ id: "IC_1", author: "bo", body: "hi", createdAt: "2026-01-02T00:00:00Z", url: "u", replies: [] }] });
+  assert.deepEqual(s.gh()[0].slice(1), ["pr", "view", "5", "--repo", "o/r", "--json", "body,author,comments"]);
+});
+
+test("details validates kind, repo and number", async () => {
+  const { ctx } = setup(data);
+  for (const bad of [{ kind: "x", repo: "o/r", number: 1 }, { kind: "pr", repo: "o/r; rm", number: 1 }, { kind: "pr", repo: "o", number: 1 }, { kind: "pr", repo: "o/r", number: 0 }, { kind: "pr", repo: "o/r", number: "1" }]) {
+    await assert.rejects(github.actions.details.run(ctx, bad), (e) => e.status === 400);
+  }
+});
+
+test("prAction maps each action like MonoCode and is a write", async () => {
+  assert.equal(github.actions.prAction.kind, "write");
+  const want = { merge: ["merge", "--merge"], squash: ["merge", "--squash"], rebase: ["merge", "--rebase"], draft: ["ready", "--undo"], ready: ["ready"], close: ["close"], reopen: ["reopen"] };
+  for (const [action, [sub, ...flags]] of Object.entries(want)) {
+    const s = setup(data);
+    assert.deepEqual(await github.actions.prAction.run(s.ctx, { repo: "o/r", number: 7, action }), { ok: true });
+    assert.deepEqual(s.gh()[0].slice(1), ["pr", sub, "7", "--repo", "o/r", ...flags]);
+  }
+});
+
+test("prAction rejects bad input with 400 and runs nothing", async () => {
+  for (const bad of [{ action: "delete" }, { action: "toString" }, { action: "merge", number: -1 }, { action: "merge", repo: "nope" }]) {
+    const s = setup(data);
+    await assert.rejects(github.actions.prAction.run(s.ctx, { repo: "o/r", number: 1, ...bad }), (e) => e.status === 400);
+    assert.equal(s.gh().length, 0);
+  }
+});
+
+test("Maven work never leaves the server: items, prs, details and prAction drop or refuse mavenagi owners", async () => {
+  const maven = pr(7, "open", "2026-01-05T00:00:00Z", { url: "https://github.com/mavenagi-apps/MavenOS/pull/7", repository: { nameWithOwner: "mavenagi-apps/MavenOS" } });
+  const mavenIssue = { ...issue(8, "open", "2026-01-05T00:00:00Z"), url: "https://github.com/MavenAGI/x/issues/8", repository: { nameWithOwner: "MavenAGI/x" } };
+  const { ctx } = setup({ prs: [...data.prs, maven], merged: [], issues: [...data.issues, mavenIssue] });
+  const { items } = await github.actions.items.run(ctx, {});
+  assert.deepEqual(items.map((i) => i.repo), ["o/r", "o/r"]);
+  const list = setup({}, [{ number: 7, url: maven.url }, { number: 1, url: "https://github.com/o/r/pull/1" }]);
+  assert.deepEqual((await github.actions.prs.run(list.ctx, { path: "/x" })).prs.map((p) => p.number), [1]);
+  for (const [name, args] of [["details", { kind: "pr", repo: "mavenagi-apps/MavenOS", number: 7 }], ["prAction", { repo: "mavenagi/x", number: 7, action: "close" }]]) {
+    const s = setup({});
+    await assert.rejects(github.actions[name].run(s.ctx, args), (e) => e.status === 403);
+    assert.equal(s.gh().length, 0);
+  }
+});
+
+test("comment posts with gh, trims the body, rejects empty input and mavenagi owners", async () => {
+  const s = setup(data);
+  assert.equal(github.actions.comment.kind, "write");
+  const r = await github.actions.comment.run(s.ctx, { kind: "pr", repo: "o/r", number: 4, body: " Hi " });
+  assert.equal(typeof r.url, "string");
+  assert.deepEqual(s.gh()[0].slice(1), ["pr", "comment", "4", "--repo", "o/r", "--body", "Hi"]);
+  await assert.rejects(github.actions.comment.run(s.ctx, { kind: "pr", repo: "o/r", number: 4, body: " " }), (e) => e.status === 400);
+  await assert.rejects(github.actions.comment.run(s.ctx, { kind: "pr", repo: "mavenagi/x", number: 4, body: "x" }), (e) => e.status === 403);
+  assert.equal(s.gh().length, 1);
+});

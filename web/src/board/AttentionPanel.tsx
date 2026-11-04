@@ -12,7 +12,7 @@ export function AttentionPanel(p: { board: BoardJson; cfg: BoardCfg; today: stri
   const toggle = (g: IssueGroup) => setClosed((c) => { const n = new Set(c); if (!n.delete(g)) n.add(g); return n; });
   const groups = ORDER.map((g) => ({ g, rows: issues.filter((i) => i.group === g) })).filter((x) => x.rows.length);
   return (
-    <aside className="at-panel" aria-label="Attention">
+    <aside className="at-panel glass" aria-label="Attention">
       <header className="at-head">
         <h2 className="at-title">Attention <span className="at-total">{issues.length}</span></h2>
         <button type="button" className="nk-icon-btn" aria-label="Close attention panel" onClick={p.onClose}><X size={16} /></button>
@@ -47,11 +47,11 @@ export function AttentionPanel(p: { board: BoardJson; cfg: BoardCfg; today: stri
 export function HealthBar(p: { board: BoardJson; cfg: BoardCfg; today: string }) {
   const s = useMemo(() => summarize(p.board, p.cfg, p.today), [p.board, p.cfg, p.today]);
   return (
-    <div className="at-bar" role="group" aria-label="Board health">
+    <span className="at-bar" role="group" aria-label="Board health">
       <span><b>{s.open}</b> open</span>
       <span><b>{s.points}</b> pts in progress</span>
       <span className={s.overdue ? 'at-bad' : ''}><b>{s.overdue}</b> overdue</span>
       <span title="Active cards with start, due, size and acceptance criteria"><b>{s.accuracy === null ? '-' : `${s.accuracy}%`}</b> ready</span>
-    </div>
+    </span>
   );
 }

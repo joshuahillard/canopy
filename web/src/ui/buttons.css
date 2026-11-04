@@ -15,22 +15,22 @@
   content: ""; position: absolute; z-index: -1;
   inset: calc((32px - var(--control-h)) / 2) 0;
   border: 1px solid transparent; border-radius: var(--radius-s);
-  transition: background-color 120ms var(--ease);
+  transition: background-color 120ms var(--ease), transform 120ms var(--ease), box-shadow 120ms var(--ease);
 }
 .nk-btn svg { flex: none; }
 .nk-btn:disabled { opacity: 0.5; cursor: default; }
 
 .nk-btn-default { color: var(--text); }
-.nk-btn-default::before { background: var(--glass-fill); border-color: var(--glass-edge); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); }
-.nk-btn-default:hover:not(:disabled)::before { background: var(--glass-fill-hover); }
+.nk-btn-default::before { background: var(--glass-fill); border-color: var(--glass-edge); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px) saturate(160%); backdrop-filter: blur(10px) saturate(160%); }
+.nk-btn-default:hover:not(:disabled)::before { background: var(--glass-fill-hover); transform: translateY(var(--btn-lift)); box-shadow: var(--glass-highlight), var(--shadow-btn); }
 
-.nk-btn-primary { color: var(--on-accent); }
-.nk-btn-primary::before { background: linear-gradient(to bottom, color-mix(in srgb, var(--accent-fill), #fff 10%), var(--accent-fill)); border-color: color-mix(in srgb, var(--accent-fill), #000 15%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.18), var(--shadow-1); }
-.nk-btn-primary:hover:not(:disabled)::before { background: color-mix(in srgb, var(--accent-fill), var(--lift) 12%); }
+.nk-btn-primary { color: var(--text); }
+.nk-btn-primary::before { background: color-mix(in srgb, var(--accent-fill) 34%, var(--glass-fill)); border-color: color-mix(in srgb, var(--accent-fill) 70%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px) saturate(160%); backdrop-filter: blur(10px) saturate(160%); }
+.nk-btn-primary:hover:not(:disabled)::before { background: color-mix(in srgb, var(--accent-fill) 48%, var(--glass-fill-hover)); transform: translateY(var(--btn-lift)); box-shadow: var(--glass-highlight), var(--shadow-btn); }
 
 .nk-btn-ghost { color: var(--text-2); }
 .nk-btn-ghost:hover:not(:disabled) { color: var(--text); }
-.nk-btn-ghost:hover:not(:disabled)::before { background: var(--glass-fill-hover); border-color: var(--glass-edge); box-shadow: var(--glass-highlight); }
+.nk-btn-ghost:hover:not(:disabled)::before { background: var(--glass-fill-hover); border-color: var(--glass-edge); transform: translateY(var(--btn-lift)); box-shadow: var(--glass-highlight), var(--shadow-btn); }
 
 /* The chat header's Canopy opener sits with 32 px icon buttons, so its control fills the whole target. */
 .nk-btn.aw-canopy-opener { height: 32px; margin: 0; }
@@ -44,9 +44,9 @@
   border: 0; border-radius: var(--radius-s);
   background: transparent; color: var(--text-2);
   cursor: pointer;
-  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+  transition: background-color 120ms var(--ease), color 120ms var(--ease), transform 120ms var(--ease), box-shadow 120ms var(--ease);
 }
-.nk-icon-btn:hover:not(:disabled) { background: var(--glass-fill-hover); box-shadow: var(--glass-highlight), 0 0 0 1px var(--glass-edge); color: var(--text); }
+.nk-icon-btn:hover:not(:disabled) { background: var(--glass-fill-hover); box-shadow: var(--glass-highlight), 0 0 0 1px var(--glass-edge), var(--shadow-btn); transform: translateY(var(--btn-lift)); color: var(--text); }
 .nk-icon-btn.is-active { background: var(--glass-fill-hover); box-shadow: var(--glass-highlight), 0 0 0 1px var(--glass-edge); color: var(--accent-text); }
 .nk-icon-btn:disabled { opacity: 0.5; cursor: default; }
 .aw-head-toolbar .nk-icon-btn,
@@ -56,12 +56,25 @@
   height: var(--icon-btn);
   flex-shrink: 0;
 }
-.nk-btn-danger { color: var(--on-danger); }
+.nk-btn-danger { color: var(--text); }
 .nk-btn-danger::before {
-  background: var(--danger-fill);
-  border-color: color-mix(in srgb, var(--stale) 60%, var(--border));
+  background: color-mix(in srgb, var(--danger-fill) 38%, var(--glass-fill));
+  border-color: color-mix(in srgb, var(--danger-fill) 70%, var(--glass-edge));
+  box-shadow: var(--glass-highlight), var(--shadow-1);
 }
-.nk-btn-danger:hover:not(:disabled)::before { background: var(--danger-fill-hover); }
+.nk-btn-danger:hover:not(:disabled)::before { background: color-mix(in srgb, var(--danger-fill) 52%, var(--glass-fill-hover)); transform: translateY(var(--btn-lift)); box-shadow: var(--glass-highlight), var(--shadow-btn); }
 .nk-btn:focus-visible { outline: none; }
 .nk-btn:focus-visible::before, .nk-icon-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
-@media (prefers-reduced-motion: reduce) { .nk-btn, .nk-btn::before, .nk-icon-btn { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .nk-btn, .nk-btn::before, .nk-icon-btn { transition: none; }
+  .nk-btn:hover:not(:disabled)::before, .nk-icon-btn:hover:not(:disabled) { transform: none; }
+}
+
+/* Plain buttons outside the kit follow the same rule: flush glass at rest, raised on hover. */
+.pv-ghost, .aw-proj-primary, .aw-reconnect-btn { transition: background-color 120ms var(--ease), transform 120ms var(--ease), box-shadow 120ms var(--ease); }
+.pv-ghost:hover:not(:disabled), .aw-reconnect-btn:hover:not(:disabled), .aw-proj-primary:hover:not(:disabled) { background: var(--glass-fill-hover); transform: translateY(var(--btn-lift)); box-shadow: var(--glass-highlight), var(--shadow-btn); }
+.aw-proj-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-fill) 48%, var(--glass-fill-hover)); }
+@media (prefers-reduced-motion: reduce) {
+  .pv-ghost, .aw-proj-primary, .aw-reconnect-btn { transition: none; }
+  .pv-ghost:hover:not(:disabled), .aw-reconnect-btn:hover:not(:disabled), .aw-proj-primary:hover:not(:disabled) { transform: none; }
+}

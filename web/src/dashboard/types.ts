@@ -25,6 +25,7 @@ export const WIDGET_IDS = [
   'activity',
   'recent',
   'today',
+  'cloudAgents',
 ] as const;
 
 export type WidgetId = (typeof WIDGET_IDS)[number];
@@ -76,6 +77,7 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   activity: 'Activity, last 2 hours',
   recent: 'Recent chats',
   today: 'Today',
+  cloudAgents: 'Agents, local and cloud',
 };
 
 export const DEFAULT_SIZE: Record<WidgetId, WidgetSize> = {
@@ -103,24 +105,25 @@ export const DEFAULT_SIZE: Record<WidgetId, WidgetSize> = {
   activity: 3,
   recent: 2,
   today: 2,
+  cloudAgents: 2,
 };
 
 /** Ranges each widget offers. Widgets not listed have no range picker. */
 export const WIDGET_RANGES: Partial<Record<WidgetId, TileTimeRange[]>> = {
   productivity: ['today', 'days7', 'days30'],
   timeByProject: ['today', 'days7', 'days30'],
-  costToday: ['today', 'days7', 'days30', 'days90', 'year'],
-  tokensToday: ['today', 'days7', 'days30', 'days90', 'year'],
-  costByDay: ['days7', 'days30', 'days90'],
-  costByProject: ['today', 'days7', 'days30', 'days90', 'year'],
-  models: ['today', 'days7', 'days30', 'days90', 'year'],
-  agentOutcomes: ['today', 'days7', 'days30', 'days90', 'year'],
-  folders: ['today', 'days7', 'days30', 'days90', 'year'],
-  agentTime: ['today', 'days7', 'days30', 'days90', 'year'],
-  topChats: ['today', 'days7', 'days30', 'days90', 'year'],
-  hours: ['days7', 'days30', 'days90', 'year'],
-  tools: ['today', 'days7', 'days30', 'days90', 'year'],
-  cache: ['today', 'days7', 'days30', 'days90', 'year'],
+  costToday: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
+  tokensToday: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
+  costByDay: ['days7', 'days30', 'days90', 'year', 'all'],
+  costByProject: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
+  models: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
+  agentOutcomes: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
+  folders: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
+  agentTime: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
+  topChats: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
+  hours: ['days7', 'days30', 'days90', 'year', 'all'],
+  tools: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
+  cache: ['today', 'days7', 'days30', 'days90', 'year', 'all'],
 };
 
 export const DEFAULT_RANGE: Partial<Record<WidgetId, TileTimeRange>> = {

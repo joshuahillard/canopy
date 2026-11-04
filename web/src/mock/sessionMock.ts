@@ -115,6 +115,7 @@ function runTurn(s: Sess) {
     step(300, () => {
       const requestId = `${tid}_perm`;
       s.pending = { requestId };
+      emit(s, { type: 'tool_use', messageId: mid, id: `${tid}_edit`, name: 'Edit', input: { file_path: 'web/src/x.ts' } });
       emit(s, { type: 'permission_request', requestId, toolName: 'Edit', input: { file_path: 'web/src/x.ts' }, toolUseId: `${tid}_edit` });
       setStatus(s, 'waiting', true);
     });
@@ -123,13 +124,13 @@ function runTurn(s: Sess) {
   }
 }
 
-function continueAfterPermission(s: Sess, allow: boolean, message?: string) {
+function continueAfterPermission(s: Sess, allow: boolean, message?: string, requestId = '') {
+  const toolUseId = requestId.replace(/_perm$/, '_edit');
   const id = `p${++s.seq}`;
   setStatus(s, 'running', true);
   const started = Date.now();
   if (allow) {
-    later(s, 300, () => emit(s, { type: 'tool_use', messageId: `${id}m0`, id, name: 'Edit', input: { file_path: 'web/src/x.ts' } }));
-    later(s, 700, () => emit(s, { type: 'tool_result', toolUseId: id, content: 'File updated.', isError: false }));
+    later(s, 700, () => emit(s, { type: 'tool_result', toolUseId, content: 'File updated.', isError: false }));
   }
   later(s, allow ? 1000 : 300, () => {
     const text = allow ? 'Edit applied. Done.' : `The Edit was denied${message ? `: ${message}` : ''}.`;
@@ -157,7 +158,8 @@ export async function mockPermission(id: string, requestId: string, allow: boole
   const s = get(id);
   if (s.pending?.requestId !== requestId) return;
   s.pending = null;
-  continueAfterPermission(s, allow, message);
+  emit(s, { type: 'permission_response', requestId, allow });
+  continueAfterPermission(s, allow, message, requestId);
 }
 export async function mockStop(id: string): Promise<void> {
   const s = get(id);

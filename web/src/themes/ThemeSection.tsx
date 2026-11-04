@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+// @ts-expect-error the .mjs contract has no web declaration; its types live in shared/theme.d.ts
+import { slugOf as slugImpl } from '../../../shared/theme.mjs';
+import type { Theme, ThemeMode } from '../../../shared/theme';
+import { Button } from '../ui';
+import { Field, Hint, Row, call } from '../settings/ui';
+import { activeThemeId, previewVars, setActiveTheme } from './applyTheme';
+import { applyAppearance, readSettings } from '../Settings';
+
+const slugOf = slugImpl as (name: string) => string;
+type Saved = { id: string; theme: Theme; source?: string };
+type Gen = { theme?: Theme; error?: string; errors?: string[] };
+
+const currentMode = (): ThemeMode => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+
+export function ThemeSection() {
+  const [saved, setSaved] = useState<Saved[]>([]);
+  const [active, setActive] = useState<string | null>(activeThemeId());
+  const [prompt, setPrompt] = useState('');
+  const [tweak, setTweak] = useState('');
+  const [url, setUrl] = useState('');
+  const [draft, setDraft] = useState<Theme | null>(null);
+  const [busy, setBusy] = useState('');
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [clash, setClash] = useState(false);
+
+  const load = useCallback(async () => {
+    const r = await call<{ themes: Saved[] }>('/api/themes');
+    if (r.ok && r.data) setSaved(r.data.themes);
+    else setErr(r.error ?? 'Could not load themes');
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const apply = (t: { id: string; theme: Theme } | null) => {
+    setActiveTheme(t);
+    setActive(t?.id ?? null);
+    applyAppearance(readSettings());
+    setMsg(t ? `Applied ${t.theme.name}` : 'Back to the default theme');
+  };
+  const run = async (what: string, fn: () => Promise<void>) => {
+    setBusy(what); setErr(''); setMsg('');
+    try { await fn(); } finally { setBusy(''); }
+  };
+  const generate = (text: string, base?: Theme) => run(base ? 'tweak' : 'make', async () => {
+    const r = await call<Gen>('/api/themes/generate', 'POST', base ? { prompt: text, base } : { prompt: text });
+    if (r.ok && r.data?.theme) { setDraft(r.data.theme); setTweak(''); setMsg(`Draft ready: ${r.data.theme.name}`); }
+    else setErr([r.error ?? r.data?.error ?? 'Could not make the theme', ...(r.data?.errors ?? [])].join(' '));
+  });
+  const save = () => draft && run('save', async () => {
+    const r = await call('/api/themes/' + encodeURIComponent(slugOf(draft.name)), 'PUT', { theme: draft });
+    if (!r.ok) { setErr(r.error ?? 'Could not save'); return; }
+    setMsg(`Saved ${draft.name}`); await load();
+  });
+  const remove = (s: Saved) => run('del', async () => {
+    const r = await call('/api/themes/' + encodeURIComponent(s.id), 'DELETE');
+    if (!r.ok) { setErr(r.error ?? 'Could not delete'); return; }
+    if (active === s.id) apply(null);
+    setMsg(`Deleted ${s.theme.name}`); await load();
+  });
+  const install = (choice?: 'replace' | 'keep') => run('install', async () => {
+    setClash(false);
+    const r = await call<{ id: string; theme: Theme }>('/api/themes/install', 'POST', { url: url.trim(), ...(choice && { [choice]: true }) });
+    if (r.status === 409) { setClash(true); setErr('A theme with that name is already installed.'); return; }
+    if (!r.ok || !r.data) { setErr(r.error ?? 'Could not install'); return; }
+    setUrl(''); setMsg(`Installed ${r.data.theme.name}`); await load();
+  });
+
+  const mode = currentMode();
+  const working = busy === 'make' || busy === 'tweak';
+  return (
+    <>
+      <Field label="Custom theme">
+        <label className="flex items-center justify-between gap-3 text-[13px] text-text">
+          Theme
+          <select className="st-input" style={{ width: 'auto', minWidth: 180 }} value={active ?? ''}
+            onChange={(e) => apply(saved.find((x) => x.id === e.target.value) ?? null)}>
+            <option value="">Default</option>
+            {saved.map((s) => <option key={s.id} value={s.id}>{s.theme.name}</option>)}
+          </select>
+        </label>
+        {saved.map((s) => (
+          <Row key={s.id} label={s.theme.name} hint={s.source ? `From ${s.source}` : s.theme.description}>
+            <Button variant="ghost" disabled={!!busy} aria-label={`Delete theme ${s.theme.name}`} onClick={() => void remove(s)}>Delete</Button>
+          </Row>
+        ))}
+        <p role="status" aria-live="polite" className="text-[12px] text-text-2">{working ? 'Working. This can take up to a minute.' : msg}</p>
+        {err && <p role="alert" className="text-[12px]" style={{ color: 'var(--color-waiting)' }}>{err}</p>}
+      </Field>
+      <Field label="Make a theme">
+        <label className="flex flex-col gap-1 text-[12px] text-text-2">Describe the look
+          <textarea className="st-input" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Warm paper with a forest green accent" />
+        </label>
+        <div><Button variant="primary" disabled={!!busy || !prompt.trim()} onClick={() => void generate(prompt.trim())}>{busy === 'make' ? 'Making...' : 'Make'}</Button></div>
+        {draft && (
+          <>
+            <div className="th-preview" style={previewVars(draft, mode) as CSSProperties} role="img" aria-label={`Preview of ${draft.name} in ${mode} mode`}>
+              <div className="th-surface">
+                <strong>{draft.name}</strong>
+                <span className="th-t2">Second level text</span>
+                <span className="th-t3">Third level text</span>
+                <span className="th-btn">Accent button</span>
+                <span className="th-dots"><i style={{ background: 'var(--working)' }} /><i style={{ background: 'var(--waiting)' }} /><i style={{ background: 'var(--done)' }} /></span>
+              </div>
+            </div>
+            <Hint>Preview shows the {mode} palette.</Hint>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" disabled={!!busy} onClick={() => apply({ id: slugOf(draft.name), theme: draft })}>Apply</Button>
+              <Button disabled={!!busy} onClick={() => void save()}>Save</Button>
+            </div>
+            <label className="flex flex-col gap-1 text-[12px] text-text-2">Tweak
+              <textarea className="st-input" rows={2} value={tweak} onChange={(e) => setTweak(e.target.value)} placeholder="Make the background darker" />
+            </label>
+            <div><Button disabled={!!busy || !tweak.trim()} onClick={() => void generate(tweak.trim(), draft)}>{busy === 'tweak' ? 'Working...' : 'Tweak'}</Button></div>
+          </>
+        )}
+      </Field>
+      <Field label="Install from GitHub">
+        <label className="flex flex-col gap-1 text-[12px] text-text-2">Theme URL
+          <input className="st-input" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/owner/repo" />
+        </label>
+        <div><Button disabled={!!busy || !url.trim()} onClick={() => void install()}>{busy === 'install' ? 'Installing...' : 'Install'}</Button></div>
+        {clash && <div className="flex gap-2"><Button disabled={!!busy} onClick={() => void install('replace')}>Replace</Button><Button disabled={!!busy} onClick={() => void install('keep')}>Keep both</Button></div>}
+      </Field>
+    </>
+  );
+}

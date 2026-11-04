@@ -45,6 +45,7 @@ function toolSummary(name, input) {
     case "Read":
     case "Edit":
     case "Write":
+    case "MultiEdit":
       return clip(i.file_path ?? i.pattern ?? name, 120);
     case "Glob":
     case "Grep":

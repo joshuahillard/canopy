@@ -4,7 +4,8 @@ import { platform, envVar } from "./platform.mjs";
 import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
-import { pathsFromTool, contentProject } from "./contentProject.mjs";
+import { pathsFromTool, contentProject, warmRoots } from "./contentProject.mjs";
+import { RENAME_RETRY } from "./vault.mjs";
 
 export const CACHE_VERSION = 7;
 const DAY_MS = 86_400_000;
@@ -263,16 +264,23 @@ function loadCache(cachePath) {
   }
 }
 
-function writeCache(cachePath, files) {
-  try { writeCacheFile(cachePath, files); } catch { /* disk full or locked; the next scan retries */ }
+async function writeCache(cachePath, files) {
+  try { await writeCacheFile(cachePath, files); return true; } catch { return false; /* disk full or locked; the next scan retries */ }
 }
 
-function writeCacheFile(cachePath, files) {
-  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
+// Async so the 3.5 MB write never holds the event loop. Sets become arrays up front: a JSON.stringify replacer is far slower.
+async function writeCacheFile(cachePath, files) {
+  await fs.promises.mkdir(path.dirname(cachePath), { recursive: true });
   const tmp = `${cachePath}.${process.pid}.tmp`;
-  const body = { version: CACHE_VERSION, files: Object.fromEntries(files) };
-  fs.writeFileSync(tmp, JSON.stringify(body, (_, v) => (v instanceof Set ? [...v] : v)));
-  fs.renameSync(tmp, cachePath);
+  const plain = {};
+  for (const [p, f] of files) plain[p] = { ...f, minutes: [...f.minutes] };
+  await fs.promises.writeFile(tmp, JSON.stringify({ version: CACHE_VERSION, files: plain }));
+  for (let i = 0; ; i++) {
+    try { return await fs.promises.rename(tmp, cachePath); } catch (err) {
+      if (i >= 4 || !RENAME_RETRY.has(err.code)) { await fs.promises.rm(tmp, { force: true }); throw err; }
+      await new Promise((r) => setTimeout(r, 20 * 2 ** i));
+    }
+  }
 }
 
 let state = null;
@@ -293,14 +301,11 @@ async function runScan(st) {
   const [claude, codex] = await Promise.all([listJsonl(claudeRoot), listJsonl(codexRoot)]);
   const found = [...claude.map((p) => [p, "claude"]), ...codex.map((p) => [p, "codex"])];
   const live = new Set(found.map(([p]) => p));
-  // Claude Code deletes old transcripts; keep their rollups so the year view keeps its history.
+  // Claude Code deletes old transcripts; keep their rollups so All time keeps its history.
   for (const [p, f] of st.files) if (!live.has(p)) f.gone = true;
-  const oldest = dayKey(Date.now() - 400 * DAY_MS);
+  // No age cutoff: All time on the dashboard reads every day the rollups hold.
   for (const [p, f] of st.files) {
-    for (const key of Object.keys(f.days)) if (key < oldest) delete f.days[key];
-    const firstMinute = Math.floor((Date.now() - 400 * DAY_MS) / 60_000);
-    for (const m of f.minutes) if (m < firstMinute) f.minutes.delete(m);
-    if (f.gone && !Object.keys(f.days).length) st.files.delete(p);
+    if (f.gone && !Object.keys(f.days).length) { st.files.delete(p); st.dirty = true; }
   }
   const counts = { claude: { files: claude.length, scanned: 0 }, codex: { files: codex.length, scanned: 0 } };
   st.sources = [{ engine: "claude", ...counts.claude }, { engine: "codex", ...counts.codex }];
@@ -323,6 +328,7 @@ async function runScan(st) {
         work.head = head;
         work.mtimeMs = stat.mtimeMs;
         st.files.set(file, work);
+        st.dirty = true;
       } catch {
         continue;
       }
@@ -330,12 +336,16 @@ async function runScan(st) {
     counts[engine].scanned++;
     tally();
     if (first && Date.now() - st.lastWrite >= FIRST_SCAN_WRITE_MS) {
-      writeCache(cachePath, st.files);
-      st.lastWrite = Date.now();
+      if (await writeCache(cachePath, st.files)) st.lastWrite = Date.now();
     }
   }
-  writeCache(cachePath, st.files);
-  st.lastWrite = Date.now();
+  // A scan that read nothing new leaves the cache file as it is. A failed write stays dirty for the next scan.
+  if (st.dirty && await writeCache(cachePath, st.files)) { st.dirty = false; st.lastWrite = Date.now(); }
+  else if (!st.dirty) st.lastWrite = Date.now();
+  // Later sync repoRoot calls (sessionIndex) then hit the cache instead of walking the disk.
+  const dirs = new Set();
+  for (const f of st.files.values()) { if (f.meta?.cwd) dirs.add(f.meta.cwd); for (const d of Object.keys(f.touch ?? {})) dirs.add(d); }
+  await warmRoots(dirs);
   st.firstDone = true;
 }
 
@@ -354,7 +364,6 @@ function respond(st, now, hiddenFolders = [], historySince = null) {
     const f = segments(folder);
     return !hidden.some((h) => f.some((_, i) => h.every((seg, j) => f[i + j] === seg)));
   };
-  const cutoff = dayKey(now - 365 * DAY_MS);
   const days = new Map();
   // A chat that started before historySince stays in the totals but is flagged old, so chat lists skip it.
   const since = Date.parse(historySince ?? "");
@@ -372,7 +381,6 @@ function respond(st, now, hiddenFolders = [], historySince = null) {
   }
   for (const f of st.files.values()) {
     for (const [key, d] of Object.entries(f.days)) {
-      if (key < cutoff) continue;
       const out = days.get(key) ?? {
         day: key, byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0, bySession: {}, hours: Array(24).fill(0), tools: {}, cache: {},
       };
@@ -449,10 +457,17 @@ function sessionIndex(st, names = {}) {
   return out;
 }
 
-/** { sessionId: projectName } from memory; starts no scan. */
+/** { sessionId: projectName } from memory; starts no scan.
+ *  With extra = { ctx, input(id) -> { key, ask, title, git_branch, cwd } | null } each value is the topic detector result instead. */
 export function sessionProjects(names = {}) {
   if (!state) return {};
   return Object.fromEntries([...sessionIndex(state, names)].map(([id, s]) => [id, s.project]));
+}
+
+/** { sessionId: { touch, cwd } } from memory, for the project detector; starts no scan. */
+export function sessionFacts(names = {}) {
+  if (!state) return {};
+  return Object.fromEntries([...sessionIndex(state, names)].map(([id, s]) => [id, { touch: s.touch, cwd: s.cwd }]));
 }
 
 /** Per-hour, per-session facts for the dashboard. Background rescan like getUsage. */

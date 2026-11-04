@@ -13,7 +13,7 @@ const MIN_HEIGHT: Record<WidgetId, number> = {
   productivity: 160, timeByProject: 120,
   agentsWorking: 120, waitingOnYou: 120, costToday: 120, tokensToday: 120,
   stats: 20, activity: 160, recent: 160, today: 160,
-  liveStrip: 20, usageGraph: 200, costByDay: 200, models: 160, agentOutcomes: 160, folders: 160, agentTime: 120, repoGraphs: 120, month: 160, topChats: 160, hours: 160, tools: 160, cache: 160,
+  liveStrip: 20, usageGraph: 200, costByDay: 200, models: 160, agentOutcomes: 160, folders: 160, agentTime: 120, repoGraphs: 120, month: 160, topChats: 160, hours: 160, tools: 160, cache: 160, cloudAgents: 160,
 };
 
 const isItemId = (id: string): id is ItemId => isChartItem(id) || (WIDGET_IDS as readonly string[]).includes(id);

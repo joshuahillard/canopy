@@ -10,7 +10,7 @@
 .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { padding-left: 84px; }
 
 /* Working and Needs-you card at the foot of the chat list: never taller than min(45%, 14rem) of the column, scrolls inside, so the list above keeps room for rows. */
-.aw-attention.aw-attention-dock { max-height: min(45%, 14rem); overflow-y: auto; overscroll-behavior: contain; }
+.aw-attention.aw-attention-dock { max-height: min(40%, 14rem); overflow-y: auto; overscroll-behavior: contain; }
 
 /* Working card in the nav: capped and scrolls inside, so the Projects list above and Settings below stay on screen. */
 .aw-working-nav { max-height: min(40%, 16rem); overflow-y: auto; overscroll-behavior: contain; }
@@ -21,3 +21,22 @@
 /* Inbox source buttons drop their names in a narrow column and keep the logos. */
 .cn-inbox-bar { container-type: inline-size; }
 @container (max-width: 230px) { .cn-inbox-label { display: none; } }
+
+/* A scrolling card or list fades its bottom edge while more is below, so a cut row reads as scrolling and not as clipped text.
+   The fade is zero when nothing overflows or the end is reached (scroll timeline); browsers without it show a plain cut. */
+@property --fade-b { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes aw-fade-b { 0%, 90% { --fade-b: 1.5rem; } 100% { --fade-b: 0px; } }
+@supports (animation-timeline: scroll()) {
+  .aw-attention-dock, .aw-working-nav {
+    animation: aw-fade-b linear both; animation-timeline: scroll(self block);
+    -webkit-mask-image: linear-gradient(to bottom, black calc(100% - var(--fade-b)), transparent); mask-image: linear-gradient(to bottom, black calc(100% - var(--fade-b)), transparent);
+  }
+}
+
+/* Delete forever: the whole chat title wraps instead of truncating. */
+.aw-delete-bubble .aw-delete-bubble__title { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
+
+
+/* Taller rows: chat tiles in the Chats column and the Working and Needs-you bubble rows. */
+.aw-list [data-chat] { min-height: var(--row-h-chat); padding-top: var(--row-pad-y); padding-bottom: var(--row-pad-y); justify-content: center; }
+.aw-attention button { min-height: var(--row-h-bubble); justify-content: center; }

@@ -27,6 +27,7 @@ export default function XtermView({ active, cwd }: { active: boolean; cwd?: stri
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(el);
+    term.write("\x1b[2mStarting shell...\x1b[0m");
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const q = cwd ? `?cwd=${encodeURIComponent(cwd)}` : "";
     const ws = new WebSocket(`${proto}://${location.host}/ws/terminal${q}`);
@@ -37,9 +38,10 @@ export default function XtermView({ active, cwd }: { active: boolean; cwd?: stri
       send({ t: "r", cols: term.cols, rows: term.rows });
     };
     fitRef.current = doFit;
-    ws.onopen = doFit;
+    let opened = false;
+    ws.onopen = () => { opened = true; doFit(); };
     ws.onmessage = (e) => { if (typeof e.data === "string") term.write(e.data); };
-    ws.onclose = () => term.write("\r\n\x1b[2m[session ended]\x1b[0m\r\n");
+    ws.onclose = () => term.write(opened ? "\r\n\x1b[2m[session ended]\x1b[0m\r\n" : "\r\n\x1b[31mTerminal could not connect to the Canopy server.\x1b[0m\r\n");
     const data = term.onData((d) => send({ t: "i", d }));
     const ro = new ResizeObserver(doFit);
     ro.observe(el);

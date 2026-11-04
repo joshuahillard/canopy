@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { build } from '../node_modules/esbuild/lib/main.js';
 
 const bundle = await build({
-  stdin: { contents: "export { shellGeometry, FOLLOW_CHAT, NAV_RAIL } from './layout.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: "export { shellGeometry, followReenters, FOLLOW_CHAT, NAV_RAIL } from './layout.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'process.env.NODE_ENV': '"production"' },
   loader: { '.css': 'empty' },
 });
-const { shellGeometry, FOLLOW_CHAT, NAV_RAIL } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { shellGeometry, followReenters, FOLLOW_CHAT, NAV_RAIL } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 const layout = { nav: 216, list: 300, panel: 300, navOpen: true, listOpen: true, navPinned: true, navCollapsed: false };
 
@@ -28,4 +28,13 @@ test('Follow workers is ignored below the chat list breakpoint and when off', ()
   const off = shellGeometry(layout, 1920, true, false);
   assert.equal(off.follow, false);
   assert.equal(off.listW, 300);
+});
+
+test('after leaving by hand, Follow workers returns only for a new worker', () => {
+  assert.equal(followReenters(null, ['a']), true);
+  assert.equal(followReenters(null, []), false);
+  assert.equal(followReenters(['a', 'b'], ['a', 'b']), false);
+  assert.equal(followReenters(['a', 'b'], ['b']), false);
+  assert.equal(followReenters(['a'], ['a', 'c']), true);
+  assert.equal(followReenters([], ['a']), true);
 });

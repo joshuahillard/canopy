@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, ChevronLeft, ChevronRight, ExternalLink, KanbanSquare, Plus, Search, Settings2, X } from 'lucide-react';
+import { Archive, Bell, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, KanbanSquare, Plus, Search, Settings2, X } from 'lucide-react';
 import type { State } from '../shared';
 import { Button } from '../ui/buttons';
 import { Menu, type MenuEntry } from '../ui/Menu';
@@ -11,14 +11,14 @@ import { formatKeys, resolveBindings } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { obsidianUrl, useVault } from '../vault/store';
 import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardCard, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
-import { cardLabel, parseCardLinks, parseCardMeta, setCardDue } from './cardText';
+import { cardLabel, parseCardLinks, parseCardMeta, rowStatus, setCardDue, setCardTags } from './cardText';
 import { parseFields, setField, stampBoard, type FieldKey } from './fields';
 import { defaultView, isCollapsed, readCfg, setCollapsed, writeCfg, type BoardCfg, type View } from './boardCfg';
-import { applyView, dropPatch, type VCol, type VLane } from './view';
+import { applyView, colKey, dropPatch, type VCol, type VLane } from './view';
 import { checkBoard } from './health';
 import { AttentionPanel, HealthBar } from './AttentionPanel';
 import { FieldSettings } from './FieldSettings';
-import { Toolbar } from './Toolbar';
+import { PopMenu, Toolbar } from './Toolbar';
 import { BulkBar, type BulkPatch } from './BulkBar';
 import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
@@ -81,6 +81,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   // Any later edit, Obsidian reload, conflict merge or board switch replaces that object and retires the undo.
   const [undo, setUndo] = useState<{ text: string; keys: string; path: string | null; before: BoardJson; after: BoardJson } | null>(null);
   const toastEl = useRef<HTMLDivElement>(null);
+  const searchEl = useRef<HTMLInputElement>(null);
   // The toast stays while the pointer or focus is on it, so a keyboard user can reach Undo.
   useEffect(() => {
     if (!undo) return;
@@ -269,7 +270,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     return next;
   }, [flush]);
 
-  const busy = Boolean(selected.size || fieldsOpen || editingId || detailId || archiveOpen || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
+  const busy = Boolean(fieldsOpen || editingId || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
   useEffect(() => {
     if (!path || !file) return;
     const ac = new AbortController();
@@ -280,9 +281,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         const cur = fileRef.current;
         if (pathRef.current !== path || res.path !== path || !cur || cur.path !== path) return;
         if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {
-          const next = { ...res, board: keepIds(cur.board, res.board) };
+          const { board: merged } = mergeBoards(base.current ?? cur.board, cur.board, res.board);
+          const next = { ...res, board: keepIds(cur.board, merged) };
           base.current = next.board;
           replaceFile(next);
+          const ids = new Set(next.board.lists.flatMap((l) => l.cards.map((c) => c.id)));
+          setDetailId((id) => (id && !ids.has(id) ? null : id));
+          setSelected((sel) => (sel.size && [...sel].some((id) => !ids.has(id)) ? new Set([...sel].filter((id) => ids.has(id))) : sel));
         }
         void refreshBoards();
       } catch { /* aborted, or next tick retries */ }
@@ -342,7 +347,15 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     return out;
   }, [board, cardLinks, filter, state]);
 
-  const lanes = useMemo<VLane[]>(() => (board ? applyView(board, cfg, view, today, (c) => searchOk.has(c.id)) : []), [board, cfg, view, today, searchOk]);
+  const lanes = useMemo<VLane[]>(() => {
+    if (!board) return [];
+    const all = applyView(board, cfg, view, today, (c) => searchOk.has(c.id));
+    if (view.groupBy === 'status') return all;
+    // A field group has an unset column; it only shows when some card has no value.
+    const none = colKey(view.groupBy, '');
+    const used = all.some((l) => l.cols.some((c) => c.key === none && c.cards.length));
+    return used ? all : all.map((l) => ({ ...l, cols: l.cols.filter((c) => c.key !== none) }));
+  }, [board, cfg, view, today, searchOk]);
   const visible = useMemo(() => new Set(lanes.flatMap((l) => l.cols.flatMap((c) => c.cards.map((x) => x.id)))), [lanes]);
   const manual = view.groupBy === 'status' && !view.swimlane && view.sort === 'manual';
   const plain = view.groupBy === 'status' && !view.swimlane;
@@ -432,6 +445,17 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   };
   // C adds a card to the list holding focus (else the first list); Mod+Z undoes the last archive or delete.
   // An open menu keeps its own keys.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || t?.closest('input,textarea,select,[contenteditable],[role="dialog"],[role="menu"]')) return;
+      if (!searchEl.current) return;
+      e.preventDefault();
+      searchEl.current.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const onCommand = useRef<(id: string) => void>(() => {});
   onCommand.current = (id) => {
     if (!board || grab || document.querySelector('[role="menu"],[role="listbox"]')) return;
@@ -593,6 +617,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     const edit = (c: BoardCard) => {
       let text = keys.reduce((tx, k) => setField(tx, k, patch.fields[k] ?? null), c.text);
       if (patch.due !== undefined) text = setCardDue(text, patch.due);
+      if (patch.tag) { const tags = parseCardMeta(text, '').tags; if (!tags.includes(patch.tag)) text = setCardTags(text, [...tags, patch.tag]); }
       return text === c.text ? c : { ...c, text };
     };
     let lists = board.lists.map((l) => ({ ...l, cards: l.cards.map((c) => (ids.has(c.id) ? edit(c) : c)) }));
@@ -610,8 +635,8 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       if (e.key !== 'Escape' || document.querySelector('[role="menu"],[role="listbox"],[role="dialog"]')) return;
       setSelected(new Set());
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [selected.size]);
   const drop = (e: DragEvent) => {
     e.preventDefault();
@@ -640,7 +665,12 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const title = file ? boardTitle(file.path, file.board.frontmatter) : boards?.find((b) => b.path === path)?.title ?? 'Board';
   const obsidian = path ? obsidianUrl(vault, path) : null;
   const counts = board ? { cards: board.lists.reduce((n, l) => n + l.cards.length, 0), lists: board.lists.length } : null;
-  const subtitle = notice ?? (counts ? `${counts.cards} card${counts.cards === 1 ? '' : 's'} in ${counts.lists} list${counts.lists === 1 ? '' : 's'}${saving === 'saving' ? ' · Saving' : saving === 'failed' ? ' · Not saved, retrying' : ''}` : undefined);
+  const working = useMemo(() => {
+    const keys = new Set<string>();
+    for (const k of cardLinks.values()) for (const x of k) if (rowStatus(state.sessions[x]) === 'working') keys.add(x);
+    return keys.size;
+  }, [cardLinks, state]);
+  const subtitle = notice ?? (counts ? `${title}, ${counts.cards} card${counts.cards === 1 ? '' : 's'}, ${working} chat${working === 1 ? '' : 's'} working${saving === 'saving' ? ' · Saving' : saving === 'failed' ? ' · Not saved, retrying' : ''}` : undefined);
   const boardFolder = (p: string) => p.split('/').slice(0, -1).join('/');
   // A board shows its folder; when a same-titled board shares that folder, its file path tells the two apart.
   const allBoards = boards ?? [];
@@ -652,13 +682,20 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   });
 
   const actions = vaultReady && boards && boards.length > 0 && <>
-    <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden />Switch board</span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
-    {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
-    {archived.length > 0 && <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-haspopup="dialog" aria-expanded={archiveOpen}>Archived cards ({archived.length})</Button>}
-    <Button icon={Plus} onClick={() => setCreating(true)}>New board</Button>
-    <Button icon={Settings2} onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'board' }))}>Board settings</Button>
-    {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
+    {board && <Button icon={Bell} className={`tb-ctl ${attention ? 'tb-set' : ''}`} aria-pressed={attention} onClick={() => setAttention((a) => !a)}>
+      Attention{issues.length > 0 && <><span className="tb-attn-dot" aria-hidden /><span className="tb-n">{issues.length}</span></>}
+    </Button>}
+    {saving === 'failed' && <Button variant="ghost" className="tb-ctl" onClick={retryNow}>Retry</Button>}
+    <PopMenu label="Board menu" compact align="right" icon={<Ellipsis size={14} aria-hidden />} sections={[{ rows: [
+      { kind: 'action', label: 'New board', icon: <Plus size={14} aria-hidden />, onPick: () => setCreating(true) },
+      { kind: 'action', label: 'Board settings', icon: <Settings2 size={14} aria-hidden />, onPick: () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'board' })) },
+      ...(archived.length > 0 ? [{ kind: 'action' as const, label: `Archived cards (${archived.length})`, icon: <Archive size={14} aria-hidden />, onPick: () => setArchiveOpen(true) }] : []),
+      ...(obsidian ? [{ kind: 'action' as const, label: 'Open in Obsidian', icon: <ExternalLink size={14} aria-hidden />, href: obsidian }] : []),
+    ] }]} />
   </>;
+  const picker = vaultReady && boards && boards.length > 0 && (
+    <Menu label="Switch board" className="tb-menu" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} aria-hidden />{title}</span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
+  );
 
   useEffect(() => { // after a link from the empty state or an in-app open of a new board, land on the board heading once it renders
     if (!(focusHeading.current || route.focus) || !vaultReady || boards === null || (path && !file && !fileError)) return;
@@ -722,24 +759,25 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     };
     const leave = (e: DragEvent<HTMLDivElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } };
     content = <>
-      <HealthBar board={board} cfg={cfg} today={today} />
-      <Toolbar cfg={cfg} view={view} modified={work !== null} values={values} issues={issues.length} attention={attention}
+      <Toolbar picker={picker} cfg={cfg} view={view} modified={work !== null} values={values}
         onView={(patch) => setWork({ ...view, ...patch })}
         onSwitch={(name) => { setWork(null); if (name !== cfg.view) commitCfg({ ...cfg, view: name }); }}
         onSave={(name) => { const v = { ...view, name }; commitCfg({ ...cfg, views: cfg.views.some((x) => x.name === name) ? cfg.views.map((x) => (x.name === name ? v : x)) : [...cfg.views, v], view: name }); setWork(null); setAnnounce(`Saved view ${name}.`); }}
-        onAttention={() => setAttention((a) => !a)} onFields={() => setFieldsOpen(true)} />
-      <div className="bd-filters" role="search">
+        onFields={() => setFieldsOpen(true)}
+        search={
         <label className="bd-search">
           <Search size={13} aria-hidden />
-          <input value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} placeholder="Search cards" aria-label="Search cards" />
+          <input ref={searchEl} value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} placeholder="Search cards" aria-label="Search cards" aria-keyshortcuts="/" />
+          {!filter.q && <kbd className="bd-search-key" aria-hidden>/</kbd>}
           {filter.q && <button type="button" className="nk-icon-btn" aria-label="Clear search" onClick={() => setFilter({ ...filter, q: '' })}><X size={13} aria-hidden /></button>}
         </label>
+        }>
         {(options.machines.length > 0 || filter.machine) && <FilterMenu label="Machine" value={filter.machine} options={options.machines} onChange={(v) => setFilter({ ...filter, machine: v })} />}
         {(options.models.length > 0 || filter.model) && <FilterMenu label="Model" value={filter.model} options={options.models} onChange={(v) => setFilter({ ...filter, model: v })} />}
         {(options.folders.length > 0 || filter.folder) && <FilterMenu label="Folder" value={filter.folder} options={options.folders} onChange={(v) => setFilter({ ...filter, folder: v })} />}
         {options.tags.length > 0 && <FilterMenu label="Tag" value={filter.tag} options={options.tags} none="No tag" show={(t) => `#${t}`} onChange={(v) => setFilter({ ...filter, tag: v })} />}
         {(filter.machine || filter.model || filter.folder || filter.tag || filter.q) && <Button variant="ghost" onClick={() => setFilter({ machine: '', model: '', folder: '', tag: '', q: '' })}>Clear</Button>}
-      </div>
+      </Toolbar>
       <div className="bd-body">
         <div className="bd-body-main">
           {view.swimlane ? (
@@ -760,7 +798,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         </div>
         {attention && <AttentionPanel board={board} cfg={cfg} today={today} onClose={() => setAttention(false)} onOpenCard={(id) => setDetailId(id)} />}
       </div>
-      {selected.size > 0 && <BulkBar count={selected.size} cfg={cfg} values={values} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} onApply={bulkApply} onClear={() => setSelected(new Set())} />}
+      {selected.size > 0 && <BulkBar count={selected.size} cfg={cfg} values={values} tags={options.tags} onArchive={() => { const ids = [...selected]; setSelected(new Set()); archive(ids, `${ids.length} card${ids.length === 1 ? '' : 's'}`); }} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} onApply={bulkApply} onClear={() => setSelected(new Set())} />}
       {fieldsOpen && <FieldSettings cfg={cfg} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} onChange={commitCfg} onClose={() => setFieldsOpen(false)} />}
       {detail && (
         <CardDetail key={detail.card.id} cfg={cfg} today={today} card={detail.card} listId={detail.listId} lists={board.lists.map((l) => ({ id: l.id, title: l.title }))} state={state} vault={vault}
@@ -778,8 +816,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   }
 
   return (
-    <div className="bd-page" data-now={now}>
-      <PageHeader title={title} subtitle={subtitle} actions={actions || undefined} />
+    <div className={`bd-page ${selected.size ? 'has-bulk' : ''}`} data-now={now}>
+      <div className="dg-field-pin bd-field" aria-hidden><div className="dg-field" /></div>
+      <PageHeader title={title} subtitle={subtitle && <>{subtitle}{board && !notice && <> · <HealthBar board={board} cfg={cfg} today={today} /></>}</>} actions={actions || undefined} />
       {creating && (
         <form className="bd-newboard" onSubmit={(e) => { e.preventDefault(); void submitNew(); }}>
           <input autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Board title" aria-label="New board title"
@@ -835,7 +874,12 @@ function ColumnScroll({ reduced, children, onDragLeave }: { reduced: boolean; ch
 function FilterMenu({ label, value, options, onChange, none = 'Not linked', show = (o) => o }: { label: string; value: string; options: string[]; onChange: (v: string) => void; none?: string; show?: (o: string) => string }) {
   const entries: MenuEntry[] = [{ value: '', label: `All ${label.toLowerCase()}s` }, ...options.map((o) => ({ value: o, label: show(o) })), { value: NONE, label: none }];
   const shown = value === NONE ? none : value ? show(value) : label;
-  return <Menu label={`Filter by ${label.toLowerCase()}`} trigger={<span className={`max-w-[160px] truncate ${value ? '' : 'text-text-2'}`}>{shown}</span>} entries={entries} value={value} onSelect={onChange} width={220} className={value ? 'is-set' : ''} />;
+  return (
+    <span className={`tb-chip ${value ? 'is-on' : ''}`}>
+      <Menu label={`Filter by ${label.toLowerCase()}`} trigger={<span className="max-w-[160px] truncate">{shown}</span>} entries={entries} value={value} onSelect={onChange} width={220} className="tb-menu" />
+      {value && <button type="button" className="tb-chip-x" aria-label={`Clear ${label.toLowerCase()} filter`} onClick={() => onChange('')}><X size={14} aria-hidden /></button>}
+    </span>
+  );
 }
 
 function Empty({ icon, title, text, children }: { icon?: React.ReactNode; title: string; text: string; children?: React.ReactNode }) {

@@ -207,3 +207,18 @@ test("machine home is kept when set and dropped when blank", () => {
   assert.equal(next.machines[1].home, "C:/Users/Josh");
   assert.equal("home" in next.machines[2], false);
 });
+
+test("addMachine keeps ip, ssh and home on other machines and ignores a duplicate", () => {
+  const dir = tmp();
+  const file = path.join(dir, "canopy.json");
+  try {
+    const s = createSetup({ file });
+    s.put({ machines: [{ name: "A", local: true }, { name: "B", ip: "10.0.0.2", ssh: "me@b", home: "/home/me" }] });
+    const v = s.addMachine("laptop", "laptop");
+    assert.deepEqual(v.machines.map((m) => m.name), [localName(), "B", "LAPTOP"]);
+    assert.deepEqual(v.machines[1], { name: "B", label: "B", local: false, ip: "10.0.0.2", ssh: "me@b", home: "/home/me" });
+    const again = s.addMachine("Laptop", "x");
+    assert.equal(again.machines.length, 3);
+    assert.equal(createSetup({ file }).view().machines[1].ssh, "me@b");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

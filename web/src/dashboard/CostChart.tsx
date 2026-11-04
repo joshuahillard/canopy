@@ -3,6 +3,7 @@ import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Toolt
 import { fmtCost, fmtTokens } from '../components/homeParts';
 import { modelColor, modelLabel } from './UsageCharts';
 import { isSubscription } from './facts';
+import type { Grain } from './usageMath';
 
 // ---- Cost by day -----------------------------------------------------------
 
@@ -14,10 +15,14 @@ const OVER = '__over';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const shortDay = (day: string) => { const [, m, d] = day.split('-').map(Number); return `${MONTHS[m - 1]} ${d}`; };
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const longDay = (day: string) => {
+const longDay = (day: string, grain: Grain = 'day') => {
   const [y, m, d] = day.split('-').map(Number);
+  if (grain === 'month') return `${MONTHS[m - 1]} ${y}`;
+  if (grain === 'week') return `Week of ${MONTHS[m - 1]} ${d}, ${y}`;
   return `${WEEKDAYS[new Date(y, m - 1, d).getDay()]}, ${MONTHS[m - 1]} ${d}`;
 };
+const monthTick = (day: string) => { const [y, m] = day.split('-').map(Number); return `${MONTHS[m - 1]} ${String(y).slice(2)}`; };
+const UNIT: Record<Grain, string> = { day: 'day', week: 'week', month: 'month' };
 
 const TICK = { fill: 'var(--text-3)', fontSize: 12 };
 const fmtMetric = (metric: Metric) => (metric === 'cost' ? fmtCost : fmtTokens);
@@ -28,8 +33,8 @@ function Empty({ height }: { height?: number }) {
 
 type TipPayload = { dataKey?: string | number; value?: number | string; color?: string }[];
 
-function CostTip({ active, payload, label, metric, budget }: {
-  active?: boolean; payload?: TipPayload; label?: string | number; metric: Metric; budget: number | null;
+function CostTip({ active, payload, label, metric, budget, grain }: {
+  active?: boolean; payload?: TipPayload; label?: string | number; metric: Metric; budget: number | null; grain: Grain;
 }) {
   if (!active || !payload?.length) return null;
   const f = fmtMetric(metric);
@@ -39,7 +44,7 @@ function CostTip({ active, payload, label, metric, budget }: {
   const over = metric === 'cost' && budget != null && total > budget;
   return (
     <div className="dg-chart-tip">
-      <div className="dg-chart-tip-h">{longDay(String(label))}{metric === 'tokens' && <span className="dg-tip-date"> tokens, excl. cache reads</span>}</div>
+      <div className="dg-chart-tip-h">{longDay(String(label), grain)}{metric === 'tokens' && <span className="dg-tip-date"> tokens, excl. cache reads</span>}</div>
       {rows.map((p) => (
         <div className="dg-chart-tip-row" key={String(p.dataKey)}>
           <i style={{ background: p.color }} /><span>{String(p.dataKey) === OTHER ? OTHER : modelLabel(String(p.dataKey))}</span><b>{metric === 'cost' && Number(p.value) === 0 ? 'subscription' : f(Number(p.value))}</b>
@@ -56,8 +61,8 @@ function CostTip({ active, payload, label, metric, budget }: {
  * `fit: 'typical'` scales the axis to ordinary days (3 times the median non-zero day) so one or two
  * spikes do not flatten the rest; bars above the scale are cut at the top and listed under the chart.
  */
-export function CostByDayChart({ days, metric, budget = null, height = 160, fit = 'all' }: {
-  days: CostDay[]; metric: Metric; budget?: number | null; height?: number; fit?: 'all' | 'typical';
+export function CostByDayChart({ days, metric, budget = null, height = 160, fit = 'all', grain = 'day' }: {
+  days: CostDay[]; metric: Metric; budget?: number | null; height?: number; fit?: 'all' | 'typical'; grain?: Grain;
 }) {
   const showBudget = metric === 'cost' && budget != null && budget > 0;
   const { data, keys, yMax } = useMemo(() => {
@@ -92,16 +97,16 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
   if (!days.length) return <Empty height={height} />;
   const f = fmtMetric(metric);
   const axis = (v: number) => (metric === 'cost' ? `$${v >= 10 || v === 0 ? Math.round(v) : v.toFixed(v >= 1 ? 1 : 2)}` : f(v));
-  const label = `${metric === 'cost' ? 'Cost' : 'Tokens, excl. cache reads,'} per day, ${days.length} days, total ${f(days.reduce((a, d) => a + d.value, 0))}`;
+  const label = `${metric === 'cost' ? 'Cost' : 'Tokens, excl. cache reads,'} per ${UNIT[grain]}, ${days.length} ${UNIT[grain]}s, total ${f(days.reduce((a, d) => a + d.value, 0))}`;
   return (
     <div>
     <div role="img" aria-label={label}>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={data} accessibilityLayer={false} margin={{ top: 12, right: 4, bottom: 0, left: 4 }} barCategoryGap="28%">
           <CartesianGrid vertical={false} stroke="var(--border)" strokeOpacity={0.5} />
-          <XAxis dataKey="day" tickFormatter={shortDay} tick={TICK} axisLine={false} tickLine={false} minTickGap={28} />
+          <XAxis dataKey="day" tickFormatter={grain === 'month' ? monthTick : shortDay} tick={TICK} axisLine={false} tickLine={false} minTickGap={28} />
           <YAxis tickFormatter={axis} tick={TICK} axisLine={false} tickLine={false} width={Math.max(32, axis(yMax).length * 8 + 14)} ticks={[0, yMax / 4, yMax / 2, (yMax * 3) / 4, yMax]} domain={[0, yMax]} allowDataOverflow />
-          <Tooltip content={<CostTip metric={metric} budget={showBudget ? budget! : null} />} cursor={{ fill: 'color-mix(in srgb, var(--text-3) 10%, transparent)' }} />
+          <Tooltip content={<CostTip metric={metric} budget={showBudget ? budget! : null} grain={grain} />} cursor={{ fill: 'color-mix(in srgb, var(--text-3) 10%, transparent)' }} />
           {keys.map((k, i) => (
             <Bar key={k} dataKey={k} stackId="m" fill={modelColor(k)} isAnimationActive={false}
               radius={i === keys.length - 1 && !showBudget ? [2, 2, 0, 0] : 0} />
@@ -115,7 +120,7 @@ export function CostByDayChart({ days, metric, budget = null, height = 160, fit 
       </ResponsiveContainer>
     </div>
       {above.length > 0 && (
-        <p className="hm-context dg-above">Above the scale: {above.map((d) => `${shortDay(d.day)} ${f(d.value)}${showBudget && d.value > budget! ? ' (over budget)' : ''}`).join(', ')}{showBudget && budget! > yMax ? `. The ${fmtCost(budget!)} budget is above the scale too.` : ''}</p>
+        <p className="hm-context dg-above">Above the scale: {above.map((d) => `${grain === 'month' ? monthTick(d.day) : shortDay(d.day)} ${f(d.value)}${showBudget && d.value > budget! ? ' (over budget)' : ''}`).join(', ')}{showBudget && budget! > yMax ? `. The ${fmtCost(budget!)} budget is above the scale too.` : ''}</p>
       )}
       <p className="hm-legend dg-chart-legend">
         {keys.map((k) => <span key={k}><i className="hm-dot" style={{ background: modelColor(k) }} />{k === OTHER ? 'Other models' : modelLabel(k)}</span>)}

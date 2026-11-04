@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slimState } from "./slim.mjs";
+import { slimState, trailSummary } from "./slim.mjs";
 
 const T0 = Date.parse("2026-01-01T00:00:00Z");
 const at = (sec, extra) => ({ ts: new Date(T0 + sec * 1000).toISOString(), kind: "tool", text: `t${sec}`, ...extra });
@@ -42,11 +42,25 @@ test("dashboard time is the same before and after the trim", () => {
   assert.ok(out.trail.some((e) => e.text === `t${secs[51]}`) && out.trail.some((e) => e.text === `t${secs[52]}`), "both sides of the long pause stay");
 });
 
-test("subagent trails are left whole", () => {
-  const sub = { agent_id: "a", status: "done", trail: Array.from({ length: 100 }, (_, i) => at(i)) };
-  const out = slimState({ sessions: { k: ses("ended", [at(0), at(1)], { a: sub }) } });
-  assert.equal(out.sessions.k.subagents.a.trail.length, 100);
-  assert.equal(out.sessions.k.subagents.a.agent_id, "a");
+test("subagent trails are cut to the last two entries with a summary, busy chats included", () => {
+  const tr = [at(0, { kind: "start", text: "" }),
+    at(1, { tool_name: "Edit", text: "C:/r/a.mjs" }), at(2, { tool_name: "Read", text: "C:/r/b.mjs" }),
+    at(3, { tool_name: "Write", text: "C:/r/c.mjs" }), at(4, { tool_name: "Edit", text: "C:/r/a.mjs" }),
+    at(5, { kind: "tool_done", text: "ok" }), at(6, { kind: "end", text: "done" })];
+  const sub = { agent_id: "a", status: "done", trail: tr };
+  for (const status of ["ended", "working"]) {
+    const out = slimState({ sessions: { k: ses(status, [at(0), at(1)], { a: sub }) } }).sessions.k.subagents.a;
+    assert.equal(out.trail.length, 2);
+    assert.equal(out.trail.at(-1).kind, "end");
+    assert.deepEqual(out.trail_summary, { tools: 4, edits: 3, last: { ts: tr[4].ts, text: "C:/r/a.mjs" }, files: ["C:/r/a.mjs", "C:/r/c.mjs"], total: 7 });
+    assert.equal(out.agent_id, "a");
+  }
+  assert.equal(sub.trail.length, 7);
+});
+
+test("summary caps the files list", () => {
+  const tr = Array.from({ length: 40 }, (_, i) => at(i, { tool_name: "Edit", text: `f${i}` }));
+  assert.equal(trailSummary(tr).files.length, 20);
 });
 
 test("working and waiting chats are untouched; same object when nothing trims", () => {

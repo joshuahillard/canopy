@@ -174,7 +174,8 @@ test('archive done cards writes the Obsidian archive section and restore brings 
   await page.getByRole('menuitem', { name: 'Archive done cards' }).click();
   await expect.poll(fileText).toMatch(/\*\*\*\r\n\r\n## Archive\r\n\r\n(?:[ \t]+\S+:: .*\r\n|- \[x\] .*\r\n)*- \[x\] Shipped/);
   expect(fileText().indexOf('## Archive')).toBeLessThan(fileText().indexOf('%% kanban:settings'));
-  await page.getByRole('button', { name: /^Archived cards \(\d+\)/ }).click();
+  await page.getByRole('button', { name: 'Board menu' }).click();
+  await page.getByRole('menuitem', { name: /^Archived cards \(\d+\)/ }).click();
   const panel = page.getByRole('dialog');
   await panel.getByLabel('Restore to list').selectOption({ label: 'Backlog' });
   await panel.getByRole('button', { name: 'Restore Shipped' }).click();
@@ -551,7 +552,7 @@ test('a three-list board fits at 1600 px with Add list in full and no scroll cue
     const [add, cols] = await Promise.all([page.locator('.bd-col-new').boundingBox(), page.locator('.bd-columns').boundingBox()]);
     expect(add.x + add.width).toBeLessThanOrEqual(cols.x + cols.width);
     await expect(page.getByRole('button', { name: 'Scroll lists right' })).toHaveCount(0);
-    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.setViewportSize({ width: 760, height: 900 });
     await expect(page.getByRole('button', { name: 'Scroll lists right' })).toBeVisible();
   } finally {
     fs.rmSync(path.join(dir, 'vault', wide));
@@ -904,7 +905,7 @@ test('an open card menu closes when the lists scroll under it, so it never float
   }
 });
 
-test('the board title, header actions, search field and first list share one left and right edge', async ({ page }) => {
+test('the board title, board picker and first list share one left edge, and the header actions and toolbar row share one right edge', async ({ page }) => {
   for (const width of [1600, 1024, 768]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
@@ -915,10 +916,10 @@ test('the board title, header actions, search field and first list share one lef
       const right = (sel) => document.querySelector(sel).getBoundingClientRect().right;
       const range = document.createRange();
       range.selectNodeContents(document.querySelector('.bd-page h1'));
-      return { title: range.getBoundingClientRect().left, search: left('.bd-search'), list: left('.bd-col'), head: right('.bd-page .nk-page-header-row'), filters: right('.bd-filters') };
+      return { title: range.getBoundingClientRect().left, search: left('.tb-row > :first-child'), list: left('.bd-col'), head: right('.bd-page .nk-page-header-row'), filters: right('.tb-row') };
     });
-    expect(Math.abs(m.title - m.search), `${width}: title ${m.title} vs search ${m.search}`).toBeLessThanOrEqual(1);
-    expect(Math.abs(m.search - m.list), `${width}: search vs first list`).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.title - m.search), `${width}: title ${m.title} vs picker ${m.search}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.search - m.list), `${width}: picker vs first list`).toBeLessThanOrEqual(1);
     expect(Math.abs(m.head - m.filters), `${width}: header right vs filter row right`).toBeLessThanOrEqual(1);
   }
 });
@@ -1026,7 +1027,10 @@ test('at Josh\'s 1712 px window the board reads at a glance: 14 px titles, nothi
     await page.getByRole('button', { name: /^Card actions for Alpha/ }).click();
     const menu = page.getByRole('menu');
     await expect.poll(() => menu.evaluate((m) => { let o = 1; for (let e = m; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; })).toBeGreaterThanOrEqual(0.99);
-    expect(await menu.evaluate((m) => getComputedStyle(m).backgroundColor)).toMatch(/^rgb\(/); // no alpha: card text never shows through
+    // Frosted glass (DESIGN.md): a dense fill plus blur, so card text never shows through.
+    const glass = await menu.evaluate((m) => { const s = getComputedStyle(m); const a = s.backgroundColor.match(/\/\s*([\d.]+)\)|rgba\([^)]*,\s*([\d.]+)\)/); return { alpha: a ? +(a[1] ?? a[2]) : 1, blur: /blur/.test(s.backdropFilter || s.webkitBackdropFilter || '') }; });
+    expect(glass.alpha).toBeGreaterThanOrEqual(0.9);
+    expect(glass.alpha === 1 || glass.blur).toBe(true);
     legibleText(await scan('[role="menu"]'));
     await page.getByRole('menuitem', { name: 'Archive' }).click();
     const toast = page.locator('.bd-notice');

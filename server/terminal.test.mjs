@@ -6,7 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import { createServer } from "./server.mjs";
+import { createAuth } from "./auth.mjs";
 import { isLoopback, terminalGuard, resolveCwd, attachTerminal } from "./terminal.mjs";
+import { platform } from "./platform.mjs";
 
 const req = (addr, origin, host = "localhost:8790") => ({ socket: { remoteAddress: addr }, headers: { host, ...(origin ? { origin } : {}) } });
 const cross = (r) => { try { return new URL(r.headers.origin).host !== r.headers.host; } catch { return true; } };
@@ -18,6 +20,10 @@ test("guard: loopback only, Origin required, same site", () => {
   assert.ok(!terminalGuard(req("192.168.1.5", "http://localhost:8790"), cross));
   assert.ok(!terminalGuard(req("127.0.0.1"), cross));
   assert.ok(!terminalGuard(req("127.0.0.1", "http://evil.example"), cross));
+  assert.ok(!terminalGuard({ ...req("127.0.0.1", "http://localhost:8790"), headers: { host: "localhost:8790", origin: "http://localhost:8790", "x-forwarded-for": "1.2.3.4" } }, cross));
+  assert.ok(terminalGuard(req("192.168.1.5", "http://localhost:8790"), cross, { authed: true }));
+  assert.ok(!terminalGuard(req("192.168.1.5"), cross, { authed: true }));
+  assert.ok(!terminalGuard(req("192.168.1.5", "http://evil.example"), cross, { authed: true }));
 });
 
 test("resolveCwd falls back to home", () => {
@@ -39,7 +45,7 @@ test("attachTerminal pipes data, input, resize; kills on close", async () => {
   let args;
   attachTerminal(ws, { cwd: os.tmpdir(), terminals, spawnPty: (...a) => { args = a; return pty; } });
   await flush();
-  assert.equal(args[0], "powershell.exe");
+  assert.equal(args[0], platform.shell().file);
   assert.equal(terminals.size, 1);
   pty.data("hello");
   assert.deepEqual(ws.sent, ["hello"]);
@@ -87,6 +93,37 @@ test("server: terminal upgrade refused for evil or missing Origin, accepted for 
     assert.match(await rawUpgrade(port, { Origin: `http://127.0.0.1:${port}` }), /101/);
     const lim = await fetch(`http://127.0.0.1:${port}/api/limits?refresh=1`, { headers: { Origin: "http://evil.example" } });
     assert.equal(lim.status, 403);
+  } finally {
+    server.closeClients(); server.closeAllConnections(); await new Promise((r) => server.close(r));
+  }
+});
+
+test("server: remote client with access token gets the terminal, others do not", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const secretsDir = path.join(dir, "secrets");
+  const auth = createAuth(secretsDir);
+  const issued = auth.accessToken();
+  const server = createServer({ dataDir: dir, spawnPty: () => fakePty(), isLocal: () => false, secretsDir, auth });
+  const port = await new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port)));
+  const same = `http://127.0.0.1:${port}`;
+  try {
+    assert.match(await rawUpgrade(port, { "x-canopy-token": issued, Origin: same }), /101/);
+    assert.match(await rawUpgrade(port, { Origin: same }), /401/);
+    assert.match(await rawUpgrade(port, { "x-canopy-token": issued, Origin: "http://evil.example" }), /403/);
+    assert.match(await rawUpgrade(port, { "x-canopy-token": issued }), /403/);
+  } finally {
+    server.closeClients(); server.closeAllConnections(); await new Promise((r) => server.close(r));
+  }
+});
+
+test("server: terminal upgrade refused when the peer address is not allowed", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const secretsDir = path.join(dir, "secrets");
+  const auth = createAuth(secretsDir);
+  const server = createServer({ dataDir: dir, spawnPty: () => fakePty(), isLocal: () => false, secretsDir, auth, allow: () => false });
+  const port = await new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port)));
+  try {
+    assert.match(await rawUpgrade(port, { "x-canopy-token": auth.accessToken(), Origin: `http://127.0.0.1:${port}` }), /403/);
   } finally {
     server.closeClients(); server.closeAllConnections(); await new Promise((r) => server.close(r));
   }

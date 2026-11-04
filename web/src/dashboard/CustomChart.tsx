@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Donut as PieDonut } from './Donut';
 import { Panel } from './UsageWidgets';
 import { RANGE_LABEL, type UsageRange } from './usageMath';
 import {
@@ -184,28 +185,8 @@ function Line({ rows, metric }: { rows: BreakdownRow[]; metric: Metric }) {
 }
 
 function Donut({ rows, metric, total }: { rows: BreakdownRow[]; metric: Metric; total: number }) {
-  const { box, show, hide, node } = useTip();
-  const sum = rows.reduce((n, r) => n + r.value, 0) || 1;
-  const R = 38, C = 2 * Math.PI * R, gap = rows.length > 1 ? 1.2 : 0;
   const color = (r: BreakdownRow, i: number) => (r.key === 'Other' && rows.length === MAX_SERIES ? otherSlot : slot(i));
-  let acc = 0;
-  return (
-    <div className="cc-donut">
-      <div className="cc-ring" ref={box}>
-        <svg viewBox="0 0 100 100" role="presentation" onMouseLeave={hide}>
-          {rows.map((r, i) => {
-            const len = (r.value / sum) * C, start = acc;
-            acc += len;
-            const on = (e: { currentTarget: Element }) => show(e.currentTarget, r.label, [{ color: color(r, i), label: `${Math.round((r.value / sum) * 100)}%`, value: formatMetric(metric, r.value) }]);
-            return <circle key={r.key} cx="50" cy="50" r={R} fill="none" stroke={color(r, i)} strokeWidth="14" strokeDasharray={`${Math.max(0, len - gap)} ${C}`} strokeDashoffset={-start} transform="rotate(-90 50 50)" tabIndex={0} aria-label={`${r.label}: ${formatMetric(metric, r.value)}`} onMouseEnter={on} onFocus={on} onBlur={hide} />;
-          })}
-        </svg>
-        <div className="cc-center"><b className="dg-num">{formatMetric(metric, total)}</b><span>total</span></div>
-        {node}
-      </div>
-      <Legend items={rows.map((r, i) => ({ label: r.label, color: color(r, i), value: `${Math.round((r.value / sum) * 100)}%` }))} />
-    </div>
-  );
+  return <PieDonut rows={rows.map((r, i) => ({ key: r.key, label: r.label, value: r.value, color: color(r, i) }))} format={v => formatMetric(metric, v)} total={total} size={160} max={MAX_SERIES} />;
 }
 
 function Table({ rows, metric, by }: { rows: BreakdownRow[]; metric: Metric; by: string }) {
@@ -225,7 +206,7 @@ export function CustomChartWidget({ chart, facts, set, range, now }: { chart: Cu
   const view = useMemo(() => {
     if (!facts || !allowed) return null;
     const f = filterFacts(facts, set, range, now);
-    const w = dataSetWindow(set, range, now);
+    const w = dataSetWindow(set, range, now, f);
     return { rows: breakdown(f, metric, by, { from: w.from, to: w.to }), total: metricTotal(f, metric) };
   }, [facts, set, range, now, metric, by, allowed]);
 

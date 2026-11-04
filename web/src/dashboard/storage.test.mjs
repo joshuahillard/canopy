@@ -21,20 +21,20 @@ test('normalize keeps saved order, drops unknown ids and bad ranges, appends new
   const items = normalize({ items: [
     { id: 'models', size: 3, range: 'year' },
     { id: 'bogus', size: 1 },
-    { id: 'costByDay', range: 'year' },
+    { id: 'costByDay', range: 'decade' },
     { id: 'models', size: 1 },
   ] });
   assert.equal(items[0].id, 'models');
   assert.equal(items[0].size, 3);
   assert.equal(items[0].range, 'year');
   assert.equal(items[1].id, 'costByDay');
-  assert.equal(items[1].range, 'days30', 'year is not offered for cost per day');
+  assert.equal(items[1].range, 'days30', 'decade is not offered for cost per day');
   assert.equal(items.length, WIDGET_IDS.length);
 });
 
 test('normalize falls back to the default layout on junk', () => {
   assert.equal(normalize('nope').length, WIDGET_IDS.length);
-  assert.equal(normalize(null)[0].id, 'usageGraph');
+  assert.equal(normalize(null)[0].id, 'repoGraphs');
 });
 
 test('normalize keeps tall only when true', () => {
@@ -72,9 +72,12 @@ const fakeStorage = (store = new Map()) => {
   return store;
 };
 
-test('Overview has no cost widgets and starts with the usage graph', () => {
+const USAGE = ['usageGraph', 'tokensToday', 'models', 'tools', 'folders', 'agentOutcomes', 'cloudAgents', 'liveStrip', 'activity'];
+
+test('Overview has no cost widgets, puts productivity above usage and leads each group with its square graphs', () => {
   const ids = shown('Overview');
-  assert.equal(ids[0], 'usageGraph');
+  assert.deepEqual(ids.slice(0, 2), ['repoGraphs', 'hours']);
+  assert.deepEqual(ids.slice(-USAGE.length), USAGE);
   assert.deepEqual(ids.filter(id => COST.includes(id)), []);
   assert.equal(ids.length, WIDGET_IDS.length - COST.length);
 });
@@ -100,6 +103,20 @@ test('a working copy in the old Everything order resets to Overview', () => {
   const items = [...order.map(id => ({ id })), ...WIDGET_IDS.filter(id => !order.includes(id)).map(id => ({ id, hidden: true }))];
   fakeStorage(new Map([[STORAGE_KEY, JSON.stringify({ version: 1, items })]]));
   assert.deepEqual(loadLayout().filter(d => !d.hidden).map(d => d.id), shown('Overview'));
+  delete globalThis.localStorage;
+});
+
+test('a working copy in an old preset order moves to the new order; a hand-made order and new widgets stay', () => {
+  const visible = (order) => [...order.map(id => ({ id })), ...WIDGET_IDS.filter(id => !order.includes(id) && id !== 'cloudAgents').map(id => ({ id, hidden: true }))];
+  const oldOverview = 'usageGraph,tokensToday,models,timeByProject,liveStrip,productivity,agentTime,hours,tools,folders,agentOutcomes,recent,today,agentsWorking,waitingOnYou,activity,stats,repoGraphs'.split(',');
+  fakeStorage(new Map([[STORAGE_KEY, JSON.stringify({ version: 1, items: visible(oldOverview) })]]));
+  assert.deepEqual(loadLayout().filter(d => !d.hidden).map(d => d.id), shown('Overview'));
+  const oldUsage = 'productivity,timeByProject,tokensToday,agentTime,usageGraph,models,folders,tools,hours'.split(',');
+  fakeStorage(new Map([[STORAGE_KEY, JSON.stringify({ version: 1, items: visible(oldUsage) })]]));
+  assert.deepEqual(loadLayout().filter(d => !d.hidden).map(d => d.id), shown('Usage'));
+  const mine = [oldOverview[1], oldOverview[0], ...oldOverview.slice(2)];
+  fakeStorage(new Map([[STORAGE_KEY, JSON.stringify({ version: 1, items: visible(mine) })]]));
+  assert.deepEqual(loadLayout().filter(d => !d.hidden).map(d => d.id), [...mine, 'cloudAgents']);
   delete globalThis.localStorage;
 });
 

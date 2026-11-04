@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
-export interface AutoColumn { title: string; statuses: ('waiting' | 'working' | 'idle' | 'stale' | 'ended')[]; done: boolean }
+export interface AutoColumn { title: string; statuses: ('waiting' | 'working' | 'idle' | 'stale' | 'ended' | 'done')[]; done: boolean }
 /** Auto boards, server/autoBoards.mjs. */
 export interface AutoBoards {
   enabled: boolean;
@@ -10,6 +10,9 @@ export interface AutoBoards {
   follow: 'status' | 'manual';
   days: number;
   tags: { machine: boolean; model: boolean; branch: boolean };
+  hideTrivial: boolean;
+  hideScheduled: boolean;
+  skipProjects: string[];
 }
 
 /** Server vault config, GET and PUT /api/vault. Paths inside the vault use forward slashes. */

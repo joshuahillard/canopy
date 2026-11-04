@@ -184,3 +184,13 @@ test("a perDevice connector keeps a separate key and env for each device", async
   assert.deepEqual(c.env("local"), { DEVC_KEY: "mine" });
   t.cleanup();
 });
+
+test("list does not wait for slow secret reads", async () => {
+  const t = setup();
+  t.mk("a", "slow", good("slow", "async () => ({ installed: true, signedIn: true, detail: \"d\" })").replace("auth: \"token\",", "auth: \"token\", env: { SLOW_T: \"t\" },"));
+  const h = createConnectors({ dirs: [path.join(t.tmp, "a")], platform: linux, secrets: { ...secrets, get: () => new Promise(() => {}) }, exists: () => false });
+  const r = await Promise.race([h.list(), new Promise((res) => setTimeout(() => res("slow"), 1500))]);
+  assert.notEqual(r, "slow");
+  assert.equal(r.length, 1);
+  t.cleanup();
+});

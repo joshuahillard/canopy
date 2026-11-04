@@ -19,8 +19,8 @@ const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.h
 
 function ItemSub({ it, terms }: { it: Item; terms: string[] }) {
   const m = matchSnippet(it.title, it.body, terms);
-  if (!m) return <div className="truncate text-[12px] text-text-2">{it.sub}</div>;
-  return <div className="line-clamp-2 break-words text-[12.5px] leading-[1.45] text-text-2">{m.text.slice(0, m.match[0])}<mark className="aw-search-mark">{m.text.slice(...m.match)}</mark>{m.text.slice(m.match[1])}</div>;
+  if (!m) return <div className="truncate text-[length:var(--fs-meta)] text-text-2">{it.sub}</div>;
+  return <div className="line-clamp-2 break-words text-[length:var(--fs-meta)] leading-[1.45] text-text-2">{m.text.slice(0, m.match[0])}<mark className="aw-search-mark">{m.text.slice(...m.match)}</mark>{m.text.slice(m.match[1])}</div>;
 }
 
 function Snippet({ hit }: { hit: SearchHit }) {
@@ -204,11 +204,11 @@ export function Palette({
           aria-autocomplete="list"
           aria-activedescendant={rows[idx] ? `palette-opt-${idx}` : undefined}
           spellCheck={false}
-          className="w-full bg-transparent text-[15px] text-text outline-none focus-visible:underline focus-visible:decoration-[var(--focus-ring)] focus-visible:underline-offset-4 placeholder:text-text-3"
+          className="w-full bg-transparent text-[length:var(--fs-title)] text-text outline-none focus-visible:underline focus-visible:decoration-[var(--focus-ring)] focus-visible:underline-offset-4 placeholder:text-text-3"
         />
       </div>
       <ul ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[60vh] overflow-y-auto p-1">
-        {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[13px] text-text-3">{searching ? 'Searching messages…' : 'Nothing matches this search.'}</li>}
+        {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[length:var(--fs-body)] text-text-2">{searching ? 'Searching messages…' : 'Nothing matches this search.'}</li>}
         {rows.map((r, i) => {
           const it = r.item;
           const key = r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}/${i}` : r.note ? `note/${r.note.path}/${i}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
@@ -217,7 +217,7 @@ export function Palette({
           const statusRow = !!r.cmd?.status;
           return (
             <Fragment key={key}>
-              {heading && <li role="presentation" className="flex items-baseline px-3 pb-1 pt-2 text-[12px] font-medium uppercase tracking-wide text-text-3">{group}
+              {heading && <li role="presentation" className="flex items-baseline px-3 pb-1 pt-2 text-[length:var(--fs-meta)] font-medium uppercase tracking-wide text-text-2">{group}
                 {r.hit && found && <span className="ml-auto normal-case tracking-normal">{found.total} {found.total === 1 ? 'match' : 'matches'}</span>}</li>}
               <motion.li
                 id={`palette-opt-${i}`}
@@ -228,21 +228,21 @@ export function Palette({
                 animate="shown"
                 onMouseMove={() => { if (!statusRow) setIdx(i); }}
                 {...(!statusRow ? { onClick: () => pick(r) } : {})}
-                className={`min-h-[34px] rounded-[var(--radius-s)] px-3 py-1.5 ${statusRow ? 'text-text-3 cursor-default' : `cursor-pointer ${i === idx ? 'bg-hover' : ''}`}`}
+                className={`min-h-[34px] rounded-[var(--radius-s)] px-3 py-1.5 ${statusRow ? 'text-text-2 cursor-default' : `cursor-pointer ${i === idx ? 'bg-hover' : ''}`}`}
               >
                 {r.hit ? (
                   <div className="flex items-start gap-2.5">
                     <TextSearch size={14} className="mt-[3px] shrink-0 text-text-3" aria-hidden />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-[13px] text-text-2">
+                      <div className="flex items-center gap-2 text-[length:var(--fs-body)] text-text-2">
                         <span className="min-w-0 line-clamp-2 break-words text-text">{r.hit.chat.title}</span>
-                        <span className="ml-auto shrink-0 text-[12px] tabular-nums text-text-2">{r.hit.hit.kind === 'you' ? 'You' : r.hit.hit.kind === 'agent' ? (r.hit.hit.agent_type ?? 'Agent') : 'Reply'} · {shortAge(Math.max(0, Date.now() - Date.parse(r.hit.hit.ts)))} ago</span>
+                        <span className="ml-auto shrink-0 text-[length:var(--fs-meta)] tabular-nums text-text-2">{r.hit.hit.kind === 'you' ? 'You' : r.hit.hit.kind === 'agent' ? (r.hit.hit.agent_type ?? 'Agent') : 'Reply'} · {shortAge(Math.max(0, Date.now() - Date.parse(r.hit.hit.ts)))} ago</span>
                       </div>
-                      <div className="line-clamp-2 break-words text-[12.5px] leading-[1.45] text-text-2"><Snippet hit={r.hit.hit} /></div>
+                      <div className="line-clamp-2 break-words text-[length:var(--fs-meta)] leading-[1.45] text-text-2"><Snippet hit={r.hit.hit} /></div>
                     </div>
                   </div>
                 ) : r.cmd ? (
-                  <div className="flex items-center gap-2.5 text-[14px] text-text">
+                  <div className="flex items-center gap-2.5 text-[length:var(--fs-title)] text-text">
                     {!statusRow && <Zap size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <span className="min-w-0 flex-1 truncate">{r.cmd.label}</span>
                     {r.cmd.keys && !statusRow && <kbd className="nk-kbd ml-auto shrink-0">{formatKeys(r.cmd.keys)}</kbd>}
@@ -251,15 +251,15 @@ export function Palette({
                   <div className="flex items-center gap-2.5">
                     {r.note.group === 'Cards' || r.note.kanban ? <KanbanSquare size={14} className="shrink-0 text-text-3" aria-hidden /> : <FileText size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] text-text" title={r.note.path}>{r.note.title}</div>
-                      <div className="truncate text-[12px] text-text-2">{r.note.snippet || r.note.path}</div>
+                      <div className="truncate text-[length:var(--fs-title)] text-text" title={r.note.path}>{r.note.title}</div>
+                      <div className="truncate text-[length:var(--fs-meta)] text-text-2">{r.note.snippet || r.note.path}</div>
                     </div>
                   </div>
                 ) : (
                   <div className="flex items-center gap-2.5">
                     {it!.subagentId ? <Bot size={14} className="shrink-0 text-text-3" aria-hidden /> : <MessageSquare size={14} className="shrink-0 text-text-3" aria-hidden />}
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start gap-2 text-[14px] text-text">
+                      <div className="flex items-start gap-2 text-[length:var(--fs-title)] text-text">
                         {it!.status && (
                           <>
                             <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: statusColor(it!.status) }} aria-hidden />
@@ -277,7 +277,7 @@ export function Palette({
           );
         })}
       </ul>
-      <div className="flex items-center gap-3 border-t border-border px-4 py-2 text-[12px] text-text-3">
+      <div className="flex items-center gap-3 border-t border-border px-4 py-2 text-[length:var(--fs-meta)] text-text-2">
         <span><kbd className="nk-kbd">Enter</kbd> open</span>
         {searching && <span role="status" className="ml-auto">Searching messages…</span>}
         <span><kbd className="nk-kbd">Esc</kbd> close</span>

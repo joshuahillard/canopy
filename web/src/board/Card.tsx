@@ -1,10 +1,9 @@
 import { useEscape } from './useEscape';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Archive, ArrowRightLeft, Ban, Bot, CalendarDays, CalendarX2, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
+import { AlarmClock, Archive, ArrowRightLeft, Ban, Bot, CalendarDays, CalendarX2, Check, FileText, GitBranch, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { statusColor, type Status } from '../StatusBadge';
-import { BrandLogo, logoFor } from '../logos';
 import { modelInfo } from '../models';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
@@ -12,7 +11,7 @@ import { ActionMenu } from './ActionMenu';
 import { Avatar, FieldChip } from './Chips';
 import { parseFields, stripFields } from './fields';
 import { optColor, type BoardCfg, type ShownKey } from './boardCfg';
-import { badDueDate, cardLabel, dueDateLabel, parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type DueState } from './cardText';
+import { badDueDate, cardFoot, cardLabel, chatRows, dueDateLabel, parseCardLinks, parseCardMeta, stripCardMeta, tagHue, type ChatRow, type DueState } from './cardText';
 
 export interface CardProps {
   card: BoardCard;
@@ -42,22 +41,22 @@ export interface CardProps {
   onSelectToggle: () => void;
 }
 
-const dueText = (date: string, s: DueState) => (s === 'today' ? 'Today' : s === 'overdue' ? `Overdue · ${date}` : date);
+/** Chips shown before the rest collapse into +n. */
+const FIELD_CAP = 2;
+const CHIP_CAP = 3;
+
+const dueText = (date: string, s: DueState) => (s === 'today' ? 'Today' : date);
 
 export const modelLabel = (id: string | null | undefined) => (id ? modelInfo(id)?.label ?? id.replace(/\[.*\]$/, '') : null);
 
-function ChatChip({ sessionKey, label, state, onOpen, showTitle }: { sessionKey: string; label: string; state: State; onOpen: () => void; showTitle: boolean }) {
-  const s = state.sessions[sessionKey];
-  const title = label || (s ? cleanTitle(s.ask) : 'Chat');
-  const status: Status = s ? s.status : 'ended';
-  const model = s ? modelLabel(s.model) : null;
-  const tip = s ? `${title} · ${s.host}${model ? ` · ${model}` : ''} · ${status}` : `${label} (chat not loaded)`;
+function ChatRowButton({ row, onOpen }: { row: ChatRow; onOpen: () => void }) {
+  const title = row.label || cleanTitle(row.ask) || 'Chat';
+  const tip = `${title}${row.modelName ? ` � ${row.modelName}` : ''} � ${row.status}`;
   return (
-    <button type="button" className="bd-chip" title={tip} onClick={(e) => { e.stopPropagation(); onOpen(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
-      <span className="bd-chip-dot" style={{ background: statusColor(status) }} aria-hidden />
-      {showTitle ? <span className="bd-chip-title">{title}</span> : <span className="bd-chip-meta">{status}</span>}
-      {s && <span className="bd-chip-meta">{s.host}</span>}
-      {s && model && <span className="bd-chip-meta bd-chip-model"><BrandLogo kind={logoFor(s.model)} size={11} />{model}</span>}
+    <button type="button" className="bd-chatrow" title={tip} aria-label={`Open chat ${title}, ${row.status}`} onClick={(e) => { e.stopPropagation(); onOpen(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
+      <span className="bd-chatrow-dot" style={{ background: statusColor(row.status) }} aria-hidden />
+      <span className="bd-chatrow-t">{title}</span>
+      {row.modelName && <span className="bd-chatrow-model"><i style={{ background: row.modelVar ?? 'var(--text-3)' }} aria-hidden />{row.modelName}</span>}
     </button>
   );
 }
@@ -87,6 +86,8 @@ export function Card(p: CardProps) {
   const { today, cfg, shown } = p;
   const show = (k: ShownKey) => shown.includes(k);
   const f = useMemo(() => parseFields(card.text), [card.text]);
+  const rows = useMemo(() => chatRows(links.chats, state.sessions), [links.chats, state.sessions]);
+  const foot = cardFoot(rows, Date.now());
   const meta = useMemo(() => parseCardMeta(card.text, today), [card.text, today]);
   const [first, ...rest] = card.text.split('\n');
   const title = stripCardMeta(first);
@@ -118,13 +119,30 @@ export function Card(p: CardProps) {
   };
 
   const label = cardLabel(card.text) || 'Untitled card';
-  const fieldChips = (['client', 'type', 'priority', 'health'] as const).flatMap((k) => {
+  const fieldChips = (['priority', 'client', 'type', 'health'] as const).flatMap((k) => {
     const v = f[k];
     return show(k) && v ? [<FieldChip key={k} label={v} color={optColor(cfg, k, v)} title={`${k[0].toUpperCase()}${k.slice(1)}: ${v}`} />] : [];
   });
   const owners = show('owner') ? [f.owner, f.owner2].flatMap((n) => (n ? [<Avatar key={n} name={n} color={optColor(cfg, 'owner', n)} />] : [])) : [];
   const sizeBadge = show('size') && f.size != null ? <span className="bd-size" title={`Size ${f.size}`}>{f.size}</span> : null;
   const blockedMark = show('blocked') && f.blocked ? <span className="bd-blocked" title={f.reason ? `Blocked: ${f.reason}` : 'Blocked'} role="img" aria-label="Blocked"><Ban size={12} aria-hidden /></span> : null;
+
+  const linkChips = [
+    ...links.agents.map((a) => <AgentChip key={`a${a.key}/${a.agentId}`} showTitle sessionKey={a.key} agentId={a.agentId} label={a.label} state={state} onOpen={() => openAgent(a.key, a.agentId)} />),
+    ...links.notes.map((n, i) => {
+      const href = obsidianUrl(vault, n.target);
+      const text = !title && !rows.length && !links.agents.length && i === 0 ? 'Open in Obsidian' : n.label;
+      return href
+        ? <a key={`n${n.target}`} className="bd-chip" href={href} title={`Open ${n.target} in Obsidian`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} draggable={false}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></a>
+        : <span key={`n${n.target}`} className="bd-chip" title={n.target}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></span>;
+    }),
+    ...meta.tags.map((t) => (
+      <button key={`t${t}`} type="button" className="bd-chip bd-tag" style={{ '--tag-h': tagHue(t) } as React.CSSProperties} title={`#${t}`} aria-label={`Tag ${t}, filter by tag`}
+        onClick={(e) => { e.stopPropagation(); p.onTagClick?.(t); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
+        <span className="bd-chip-title">{t}</span>
+      </button>
+    )),
+  ];
 
   if (editing) {
     const finish = (save: boolean) => {
@@ -133,7 +151,7 @@ export function Card(p: CardProps) {
       p.onEditEnd(save ? draft.trim() : null);
     };
     return (
-      <div className="bd-card is-editing" data-card-id={card.id} role="listitem">
+      <div className="bd-card cg-glass-sm is-editing" data-card-id={card.id} role="listitem">
         <textarea ref={ta} className="bd-card-input" value={draft} aria-label="Card text" rows={1}
           onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
           onKeyDown={(e) => {
@@ -146,7 +164,7 @@ export function Card(p: CardProps) {
 
   return (
     <div
-      className={`bd-card ${card.checked ? 'is-done' : ''} ${grabbed ? 'is-grabbed' : ''} ${p.open ? 'is-open' : ''} ${p.selected ? 'is-selected' : ''}`}
+      className={`bd-card cg-glass-sm ${card.checked ? 'is-done' : ''} ${grabbed ? 'is-grabbed' : ''} ${p.open ? 'is-open' : ''} ${p.selected ? 'is-selected' : ''}`}
       aria-current={p.open || undefined}
       data-card-id={card.id}
       role="listitem"
@@ -172,47 +190,39 @@ export function Card(p: CardProps) {
         </button>
         <div className="min-w-0 flex-1">
           <div className="bd-card-title" title={label}><span className="bd-card-gap" aria-hidden />{label}</div>
-          {fieldChips.length > 0 && <div className="bd-fields">{fieldChips}</div>}
-          {(links.chats.length + links.agents.length + links.notes.length + meta.tags.length) > 0 ? (
-            <div className="bd-chips">
-              {links.chats.map((c, i) => <ChatChip key={`c${c.key}`} showTitle={!!title || i > 0} sessionKey={c.key} label={c.label} state={state} onOpen={() => p.onOpenChat(c.key)} />)}
-              {links.agents.map((a, i) => <AgentChip key={`a${a.key}/${a.agentId}`} showTitle={!!title || links.chats.length > 0 || i > 0} sessionKey={a.key} agentId={a.agentId} label={a.label} state={state} onOpen={() => openAgent(a.key, a.agentId)} />)}
-              {links.notes.map((n, i) => {
-                const href = obsidianUrl(vault, n.target);
-                const text = !title && !links.chats.length && !links.agents.length && i === 0 ? 'Open in Obsidian' : n.label;
-                return href
-                  ? <a key={`n${n.target}`} className="bd-chip" href={href} title={`Open ${n.target} in Obsidian`} onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} draggable={false}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></a>
-                  : <span key={`n${n.target}`} className="bd-chip" title={n.target}><FileText size={11} aria-hidden /><span className="bd-chip-title">{text}</span></span>;
-              })}
-              {meta.tags.map((t) => (
-                <button key={`t${t}`} type="button" className="bd-chip bd-tag" style={{ '--tag-h': tagHue(t) } as React.CSSProperties} title={`#${t}`} aria-label={`Tag ${t}, filter by tag`}
-                  onClick={(e) => { e.stopPropagation(); p.onTagClick?.(t); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
-                  <span className="bd-chip-title">{t}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {(showDue && ((meta.due && dueState) || badDue)) || sizeBadge || blockedMark || owners.length > 0 ? (
+          {fieldChips.length > 0 || (showDue && ((meta.due && dueState) || badDue)) || sizeBadge || blockedMark || owners.length > 0 ? (
             <div className="bd-foot">
+              <div className="bd-fields">{fieldChips.slice(0, FIELD_CAP)}{fieldChips.length > FIELD_CAP && <span className="bd-more" title={fieldChips.slice(FIELD_CAP).map((c) => c.props.title).join(', ')}>+{fieldChips.length - FIELD_CAP}</span>}</div>
               {showDue && meta.due && dueState && (
-              <span className={`bd-due is-${dueState}`} aria-label={dueName} title={`Due ${meta.due}`}>
-              <CalendarDays size={11} aria-hidden /><span className="bd-due-t">{dueText(dueDateLabel(meta.due, today), dueState)}</span>
-              </span>
+                <span className={`bd-due is-${dueState}`} aria-label={dueName} title={`Due ${meta.due}`}>
+                  {dueState === 'overdue' ? <AlarmClock size={11} aria-hidden /> : <CalendarDays size={11} aria-hidden className="bd-due-ic" />}<span className="bd-due-t">{dueText(dueDateLabel(meta.due, today), dueState)}</span>
+                </span>
               )}
-            {showDue && badDue && (
-              <span className="bd-due is-invalid" aria-label={badName} title={`@{${badDue}} is not a real day. Open the card to ${meta.due ? 'remove it' : 'pick a date'}.`}>
-              <CalendarX2 size={11} aria-hidden /><span className="bd-due-t">Not a date</span>
-              </span>
+              {showDue && badDue && (
+                <span className="bd-due is-invalid" aria-label={badName} title={`@{${badDue}} is not a real day. Open the card to ${meta.due ? 'remove it' : 'pick a date'}.`}>
+                  <CalendarX2 size={11} aria-hidden /><span className="bd-due-t">Not a date</span>
+                </span>
               )}
               {sizeBadge}
               {blockedMark}
               {owners.length > 0 && <span className="bd-avatars">{owners}</span>}
             </div>
           ) : null}
+          {rows.length > 0 && <div className="bd-chatrows">{rows.map((r) => <ChatRowButton key={r.key} row={r} onOpen={() => p.onOpenChat(r.key)} />)}</div>}
+          {rows.length > 0 && (
+            <div className="bd-meta">
+              {foot.branch && <span className="bd-branch" title={`Branch ${foot.branch}`}><GitBranch size={11} aria-hidden /><span className="bd-branch-t">{foot.branch}</span></span>}
+              <span className="bd-count">{foot.chats} chat{foot.chats === 1 ? '' : 's'}</span>
+              {foot.age && <span className="bd-age" title="Last chat activity">{foot.age}</span>}
+            </div>
+          )}
+          {linkChips.length > 0 ? (
+            <div className="bd-chips">{linkChips.slice(0, CHIP_CAP)}{linkChips.length > CHIP_CAP && <span className="bd-more" title={`${linkChips.length - CHIP_CAP} more links and tags`}>+{linkChips.length - CHIP_CAP}</span>}</div>
+          ) : null}
           {body && <div className="bd-card-body" title={body}>{body}</div>}
         </div>
         <ActionMenu label={`Card actions for ${label}`} className="bd-card-more" trigger={<MoreHorizontal size={13} aria-hidden />}
-          entries={[...p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove })), { label: 'Archive', icon: Archive, onSelect: p.onArchive }, { label: 'Delete', icon: Trash2, danger: true, onSelect: p.onDelete }]} />
+          entries={[...p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove })), { label: 'Archive', icon: Archive, onSelect: p.onArchive }, { label: 'Delete', hint: 'Del', icon: Trash2, danger: true, onSelect: p.onDelete }]} />
       </div>
     </div>
   );

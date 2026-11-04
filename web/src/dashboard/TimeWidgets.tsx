@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { State } from '../shared';
 import { colorOf, SWATCHES, useProjects } from '../projects/projects';
+import { Donut } from './Donut';
 import { fmtCost, fmtTokens } from '../components/homeParts';
 import { Info } from './Info';
 import { Panel } from './UsageWidgets';
@@ -50,7 +51,7 @@ function Trend({ cur, prev, range, fmt }: { cur: number; prev: number; range: Us
   const span = `previous ${RANGE_LABEL[range].toLowerCase()}`;
   if (pct == null) return <span className="pr-trend">{cur > 0 ? `New, nothing in ${span}` : `Nothing in ${span}`}</span>;
   const dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
-  return <span className="pr-trend" data-dir={dir}><span aria-hidden>{dir === 'up' ? '↑' : dir === 'down' ? '↓' : '→'}</span>{pct > 0 ? '+' : ''}{pct}% vs {span}</span>;
+  return <span className="pr-trend" data-dir={dir} title={`${pct > 0 ? '+' : ''}${pct}% vs ${span}`}><span aria-hidden>{dir === 'up' ? '↑' : dir === 'down' ? '↓' : '→'}</span>{pct > 0 ? '+' : ''}{pct}%</span>;
 }
 
 type BarPoint = { key: string; label: string; value: number };
@@ -161,7 +162,7 @@ function TopProject({ top }: { top: Slice | undefined }) {
     <div className="pr-card" data-stat="top" role="group" aria-label={`Top project: ${top?.name ?? 'none'}`}>
       <p className="hm-label">Top project<Info text="The project with the most chat time in this range." label="About Top project" /></p>
       <div className="pr-top" title={top?.name}>{top ? <i className="tp-dot" style={{ background: sliceColor(top, 0) }} aria-hidden /> : null}{top?.name ?? 'None yet'}</div>
-      <span className="pr-trend">{top ? `${Math.round(top.share * 100)}% of the time, ${fmtDuration(top.ms)}` : 'No chat time in this range'}</span>
+      <span className="pr-trend" title={top ? `${Math.round(top.share * 100)}% of the time, ${fmtDuration(top.ms)}` : undefined}>{top ? `${Math.round(top.share * 100)}%` : 'None'}</span>
     </div>
   );
 }
@@ -172,61 +173,27 @@ export function openProjectChats(id: string) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-function RankRows({ rows, kind, hot, setHot, total, link }: { rows: Slice[]; kind: 'project' | 'topic'; hot: string | null; setHot: (k: string | null) => void; total: number; link: boolean }) {
-  const armed = useArmed();
-  const top = rows[0]?.ms || 1;
-  return (
-    <ol className="tp-list" aria-label={kind === 'project' ? (link ? 'Time by project' : 'Chat time by project') : (link ? 'Time by topic' : 'Chat time by folder')}>
-      {rows.map((r, i) => {
-        const key = `${kind}:${r.id ?? r.name}`;
-        const color = kind === 'project' ? sliceColor(r, i) : 'var(--accent-fill)';
-        const open = link && kind === 'project' && r.id !== null;
-        const body = (
-          <>
-            <span className="tp-name"><i className="tp-dot" style={{ background: color }} aria-hidden />{r.name}</span>
-            <span className="tp-track" aria-hidden><i className="tp-fill" style={{ width: armed ? `${Math.max(2, (r.ms / top) * 100)}%` : '0%', background: color }} /></span>
-            <span className="tp-time dg-num">{fmtDuration(r.ms)}</span>
-            <span className="tp-pct dg-num">{Math.round((total ? r.ms / total : 0) * 100)}%</span>
-          </>
-        );
-        const tipId = `tp-tip-${kind}-${i}`;
-        return (
-          <li key={key} className="tp-item" data-hot={hot === key || undefined} onMouseEnter={() => setHot(key)} onMouseLeave={() => setHot(null)}>
-            {open
-              ? <button type="button" className="tp-row" data-project={r.id!} aria-describedby={tipId} onFocus={() => setHot(key)} onBlur={() => setHot(null)} onClick={() => openProjectChats(r.id!)}>{body}</button>
-              : <div className="tp-row tp-static" tabIndex={0} aria-describedby={tipId} onFocus={() => setHot(key)} onBlur={() => setHot(null)}>{body}</div>}
-            <span id={tipId} role="tooltip" className="tp-pop">
-              <b>{r.name}</b>
-              <span>{fmtDuration(r.ms)} across {r.chats} chat{r.chats === 1 ? '' : 's'}</span>
-              <span>{fmtTokens(Math.round(r.tokens))} input and output tokens, {r.subscription ? 'subscription, no price' : `about ${fmtCost(r.cost)}`}</span>
-              {open && <span className="tp-pop-hint">Click to show these chats</span>}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
+const sliceDetail = (r: Slice) => [
+  `${fmtDuration(r.ms)} across ${r.chats} chat${r.chats === 1 ? '' : 's'}`,
+  `${fmtTokens(Math.round(r.tokens))} input and output tokens, ${r.subscription ? 'subscription, no price' : `about ${fmtCost(r.cost)}`}`,
+];
 
 function TimePanel({ range, meta, info, projects, topics, link, total }: {
   range: UsageRange; meta: ReactNode; info: string; projects: Slice[]; topics: Slice[]; link: boolean; total: number;
 }) {
-  const [hot, setHot] = useState<string | null>(null);
-  const armed = useArmed();
   const label = useRangeLabel(range);
   return (
-    <Panel id="tp-h" title={`Where your time went, ${label}`} meta={meta} info={info}>
+    <Panel id="tp-h" title={`Time, ${label}`} meta={meta} info={info}>
       {total <= 0 ? <p className="hm-empty">No chat time in this range yet</p> : (
         <div className="tp">
-          <div className="tp-stack" role="img" aria-label={`Share of time by project: ${projects.map((s) => `${s.name} ${Math.round(s.share * 100)}%`).join(', ')}`}>
-            {projects.map((s, i) => (
-              <i key={s.id ?? s.name} className="tp-seg" data-dim={hot && hot !== `project:${s.id ?? s.name}` ? true : undefined}
-                style={{ flexGrow: armed ? s.ms : 0, background: sliceColor(s, i) }} />
-            ))}
-          </div>
           <div className="tp-cols">
-            <div><h3 className="tp-sub">By project{!link && <span className="tp-cap"> (chat time)</span>}</h3><RankRows rows={projects} kind="project" hot={hot} setHot={setHot} total={total} link={link} /></div>
-            <div><h3 className="tp-sub">{link ? 'By topic' : 'By folder'}{!link && <span className="tp-cap"> (chat time)</span>}</h3><RankRows rows={topics} kind="topic" hot={hot} setHot={setHot} total={total} link={false} /></div>
+            <div><h3 className="tp-sub">By project</h3>
+              <Donut rows={projects.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: sliceColor(r, i) }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by project' : 'Chat time by project'}
+                detail={d => sliceDetail(projects.find(r => String(r.id ?? r.name) === d.key)!)} pickHint="Click to show these chats"
+                onPick={link ? d => { const r = projects.find(p => String(p.id ?? p.name) === d.key); if (r?.id != null) openProjectChats(r.id); } : undefined} /></div>
+            <div><h3 className="tp-sub">{link ? 'By topic' : 'By folder'}</h3>
+              <Donut rows={topics.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: SWATCHES[(i % (SWATCHES.length - 1)) + 1].hex }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by topic' : 'Chat time by folder'}
+                detail={d => sliceDetail(topics.find(r => String(r.id ?? r.name) === d.key)!)} /></div>
           </div>
         </div>
       )}
@@ -243,7 +210,7 @@ function FactsTimeByProject({ state, now, range, facts }: WidgetProps & { facts:
   const p = useMemo(() => factsProductivity(facts, range, tick), [facts, range, tick]);
   const total = p.cur.agentMin * 60_000;
   const meta = total > 0
-    ? <span className="tp-total dg-num" title="Active time is wall clock. Chat time adds every chat together, so it can be higher." aria-label={`${fmtDuration(total)} chat time, ${fmtDuration(p.cur.activeMin * 60_000)} active`}>{fmtDuration(total)} chat time, {fmtDuration(p.cur.activeMin * 60_000)} active</span>
+    ? <span className="tp-total dg-num" title="Active time is wall clock. Chat time adds every chat together, so it can be higher." aria-label={`${fmtDuration(total)} chat time, ${fmtDuration(p.cur.activeMin * 60_000)} active`}>{fmtDuration(total)}</span>
     : undefined;
   return (
     <TimePanel range={range} meta={meta} total={total} projects={p.byProject} topics={p.byFolder} link={false}

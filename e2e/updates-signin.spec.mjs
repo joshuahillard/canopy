@@ -26,7 +26,10 @@ test.afterAll(async () => {
 });
 
 const PROMPT = { code: 'ABCD-1234', url: 'https://github.com/login/device' };
-const github = (status) => ({ id: 'github', name: 'GitHub', icon: 'github', group: 'Tools', auth: 'cli-login', fields: [], actions: [], status: { installed: true, signedIn: false, detail: '', pending: false, error: null, prompt: null, ...status } });
+const github = (status) => {
+  const st = { installed: true, signedIn: false, detail: '', pending: false, error: null, prompt: null, ...status };
+  return { id: 'github', name: 'GitHub', icon: 'github', group: 'Tools', auth: 'cli-login', fields: [], actions: [], status: st, multiAccount: false, accounts: [{ id: 'github', name: 'GitHub', default: true, status: st }] };
+};
 
 /** Stubs every endpoint the sign-in flow touches. `state.gh` is the GitHub status the connectors list returns. */
 async function stub(page, state) {

@@ -114,11 +114,11 @@ test("getUsage returns at once with scanning true, then serves the finished scan
   assert.deepEqual((await getUsage(opts)).days, done.days);
 });
 
-test("days older than 366 days are left out", async () => {
+test("no age cutoff: days older than a year stay for All time", async () => {
   _resetUsage();
   const now = new Date(2027, 9, 31, 12).getTime();
   const res = await scanUsage({ ...scratch("old"), now });
-  assert.deepEqual(res.days.map((d) => d.day), [D2]);
+  assert.deepEqual(res.days.map((d) => d.day), [D1, D2]);
 });
 
 const ROLLOUT = "019a1b2c-3d4e-7f80-9a1b-2c3d4e5f6a7b";
@@ -213,4 +213,29 @@ test("cache reads and savings follow the price table, once per message", async (
   assert.equal(days[D1].cache["claude-opus-5-5"].reads, 1000);
   assert.ok(Math.abs(days[D1].cache["claude-opus-5-5"].saved - 1000 * (p.input - p.cacheRead) / 1e6) < 1e-12);
   assert.deepEqual(days[D1].cache["gpt-5.5"], { reads: 400, saved: 0 });
+});
+
+test("a rescan that reads nothing new leaves the cache file alone", async () => {
+  _resetUsage();
+  const opts = scratch("unchanged");
+  await scanUsage(opts);
+  const before = fs.statSync(opts.cachePath).mtimeMs;
+  await new Promise((r) => setTimeout(r, 30));
+  await scanUsage(opts);
+  assert.equal(fs.statSync(opts.cachePath).mtimeMs, before);
+  assert.equal(fs.readdirSync(path.dirname(opts.cachePath)).some((n) => n.endsWith(".tmp")), false);
+});
+
+test("a failed cache write stays dirty and a later scan writes once the path works", async () => {
+  _resetUsage();
+  const opts = scratch("badcache");
+  const blocker = path.join(path.dirname(opts.cachePath), "blocker");
+  fs.writeFileSync(blocker, "x");
+  const good = opts.cachePath;
+  opts.cachePath = path.join(blocker, "sub", "usage-cache.json");
+  await scanUsage(opts);
+  assert.equal(fs.existsSync(good), false);
+  fs.rmSync(blocker);
+  await scanUsage({ ...opts, force: true });
+  assert.equal(fs.existsSync(opts.cachePath), true);
 });

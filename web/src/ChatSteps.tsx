@@ -1,11 +1,14 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Bot, ChevronRight, FileText, Search, Terminal, Wrench } from 'lucide-react';
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { Shimmer } from './ui/Shimmer';
 import { Markdown } from './markdown';
+import { AgentSynopsis } from './canopy/AgentSynopsis';
 import { leafEase, useReducedMotionLive } from './ui/motion';
 import { Vine, VineLeaf, seedOf, useVineLayout } from './canopy/Vine';
 import { usePageVisible } from './LeafDrift';
+import { Button } from './ui';
+import type { ToolPermission } from './useSession';
 import { groupLabel, stepLabel, type DispatchRow, type Step, type ToolRow } from './chatRows';
 
 // Turns rise into place with a small lift and a calm fade.
@@ -141,18 +144,52 @@ function DispatchLine({ row, index, busy, anchor = 'rail' }: { row: DispatchRow;
   return <div data-dispatch-agent={row.agentId}>
     <Disclosure anchor={anchor} onHover={highlight} label={label}>
       <VineBranch steps={row.steps} result={row.result} busy={busy} />
+      {row.result && row.agentId && <AgentSynopsis agentId={row.agentId} report={row.result} />}
     </Disclosure>
   </div>;
 }
 
-export const ToolRun = memo(function ToolRun({ rows, busy, enter }: { rows: ToolRow[]; busy: boolean; enter: boolean }) {
+type Answer = (allow: boolean, message?: string, requestId?: string) => Promise<void>;
+
+function PermissionCard({ permission, label, onAnswer }: { permission: ToolPermission; label: string; onAnswer: Answer }) {
+  const [answering, setAnswering] = useState(false);
+  if (permission.state !== 'pending') return <p data-permission={permission.state} className="py-1 text-[length:var(--fs-body)] text-text-2">
+    {permission.state === 'allowed' ? 'Allowed' : permission.state === 'denied' ? 'Denied' : 'No answer'}: {label}
+  </p>;
+  const answer = async (allow: boolean) => {
+    setAnswering(true);
+    try { await onAnswer(allow, undefined, permission.requestId); } finally { setAnswering(false); }
+  };
+  const input = (permission.input ?? {}) as Record<string, unknown>;
+  const pick = ['command', 'file_path', 'path', 'pattern', 'url', 'description'].map(k => input[k]).find((v): v is string => typeof v === 'string' && !!v.trim());
+  const preview = pick ?? (permission.input && Object.keys(input).length ? JSON.stringify(permission.input) : '');
+  return <section aria-label="Permission request" className="cg-glass my-2 w-full rounded-[var(--r-card)] p-[var(--space-r-3)] text-[length:var(--fs-body)] text-text">
+    <p className="break-words font-medium">{permission.reason || `${permission.toolName} needs your permission.`}</p>
+    {preview && <pre data-permission-preview className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[length:var(--fs-meta)] text-text [font-family:ui-monospace,monospace]">{preview}</pre>}
+    <div className="mt-2 flex justify-end gap-2">
+      <Button variant="primary" disabled={answering} onClick={() => void answer(true)}>Allow</Button>
+      <Button disabled={answering} onClick={() => void answer(false)}>Deny</Button>
+    </div>
+  </section>;
+}
+
+const permissionsOf = (row: ToolRow) => [
+  ...(row.kind === 'dispatch' && row.permission ? [{ permission: row.permission, label: `Sent ${row.agentType}` }] : []),
+  ...row.steps.flatMap(step => step.permission ? [{ permission: step.permission, label: stepLabel(step).label }] : []),
+];
+
+export const ToolRun = memo(function ToolRun({ rows, busy, enter, onAnswer }: { rows: ToolRow[]; busy: boolean; enter: boolean; onAnswer: Answer }) {
+  const answerRef = useRef(onAnswer);
+  answerRef.current = onAnswer;
+  const answer = useCallback<Answer>((...args) => answerRef.current(...args), []);
   const container = useRef<HTMLDivElement>(null);
   const layout = useVineLayout(container, '[data-rail-anchor]', [rows]);
   const seed = useMemo(() => seedOf(rows[0]?.key ?? ''), [rows]);
   return <Settle enter={enter} className="my-4">
-    <div ref={container} className="relative ml-[20px] text-[var(--text-tool)] leading-[1.5] text-text-2">
+    <div ref={container} className="relative ml-[20px] text-[var(--text-tool)] leading-[1.5] text-text">
       {layout && <Vine layout={layout} seed={seed} busy={busy} />}
       {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} busy={busy} />)}
+      {rows.flatMap(permissionsOf).map(({ permission, label }) => <PermissionCard key={permission.requestId} permission={permission} label={label} onAnswer={answer} />)}
     </div>
   </Settle>;
 }, (a, b) => a.busy === b.busy && JSON.stringify(a.rows) === JSON.stringify(b.rows));

@@ -1,5 +1,6 @@
 @import "tailwindcss" source("./src");
 @import "./src/ui/tokens.css";
+@import "./src/tokens.css";
 @import "./src/ui/buttons.css";
 @import "./src/ui/segmented.css";
 @import "./src/ui/panel.css";
@@ -11,6 +12,7 @@
 /* board lane */
 @import "./src/board/board.css";
 @import "./src/vault/vault.css";
+@import "./src/onboarding/onboarding.css";
 @import "./src/qol/qol.css";
 /* lead slice 6a */
 @import "./src/components/home.css";
@@ -22,6 +24,7 @@
 @import "@xterm/xterm/css/xterm.css";
 @import "./src/terminal/terminal.css";
 @import "./src/statusbar/statusbar.css";
+@import "./src/themes/theme.css";
 
 @font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter.woff2) format("woff2-variations"); }
 

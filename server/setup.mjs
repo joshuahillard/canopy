@@ -107,7 +107,14 @@ export function createSetup({ file }) {
     return view();
   }
 
-  return { get: () => config, view, put, file };
+  function addMachine(name, label) {
+    const n = optStr(name)?.toUpperCase();
+    if (!n) throw bad("Every machine needs a name.");
+    if (config.machines.some((m) => m.name === n)) return view();
+    return put({ machines: [...config.machines, { name: n, label }] });
+  }
+
+  return { get: () => config, view, put, addMachine, file };
 }
 
 const HOOK_URL = /(https?:\/\/[^\s"']+?)\/hooks\//;
@@ -137,6 +144,36 @@ function obsidianConfig() {
   return path.join(os.homedir(), ".config", "obsidian", "obsidian.json");
 }
 
+const STORAGE = [["icloud", "iCloud Drive"], ["gdrive", "Google Drive"], ["dropbox", "Dropbox"], ["onedrive", "OneDrive"], ["local", "Documents"]];
+
+/** Cloud storage folders and Documents on this computer: [{ id, label, path, found }]. */
+export function detectStorage({ plat = platform, env = process.env, exists = fs.existsSync, readdir = (d) => fs.readdirSync(d) } = {}) {
+  const { home, path: p } = plat;
+  const scan = (dir, prefix, sub = "") => {
+    try { return readdir(dir).filter((n) => n.startsWith(prefix)).sort().map((n) => p.join(dir, n, sub)); } catch { return []; }
+  };
+  const cloud = p.join(home, "Library", "CloudStorage");
+  const candidates = plat.win ? {
+    icloud: [p.join(home, "iCloudDrive")],
+    gdrive: ["G:/My Drive", p.join(home, "Google Drive"), p.join(home, "My Drive")],
+    dropbox: [p.join(home, "Dropbox")],
+    onedrive: [env.OneDrive, p.join(home, "OneDrive")].filter(Boolean),
+  } : plat.mac ? {
+    icloud: [p.join(home, "Library", "Mobile Documents", "com~apple~CloudDocs")],
+    gdrive: [...scan(cloud, "GoogleDrive-", "My Drive"), p.join(home, "Google Drive")],
+    dropbox: [p.join(cloud, "Dropbox"), p.join(home, "Dropbox")],
+    onedrive: [...scan(cloud, "OneDrive-"), p.join(home, "OneDrive")],
+  } : {
+    icloud: [], gdrive: [p.join(home, "Google Drive")], dropbox: [p.join(home, "Dropbox")], onedrive: [p.join(home, "OneDrive")],
+  };
+  candidates.local = [p.join(home, "Documents")];
+  return STORAGE.map(([id, label]) => {
+    const list = candidates[id];
+    const hit = list.find((c) => exists(c));
+    return { id, label, path: hit ?? list[0] ?? "", found: !!hit };
+  });
+}
+
 /** What this machine has installed, for the first-run screen. */
 export function detect({ engines, local = localName(), claudeSettings, obsidian = obsidianConfig() } = {}) {
   const found = engines?.get().hosts?.[local]?.engines ?? {};
@@ -145,6 +182,8 @@ export function detect({ engines, local = localName(), claudeSettings, obsidian 
     vaults = Object.values(JSON.parse(fs.readFileSync(obsidian, "utf8")).vaults ?? {})
       .filter((v) => v?.path).map((v) => ({ name: path.basename(v.path), path: v.path }));
   } catch {}
+  const storage = detectStorage();
+  const pick = vaults[0] ? { id: "obsidian", path: vaults[0].path } : (storage.find((x) => x.found && x.id !== "local") ?? storage.find((x) => x.id === "local"));
   return {
     hostname: os.hostname(),
     user: os.userInfo().username,
@@ -152,6 +191,8 @@ export function detect({ engines, local = localName(), claudeSettings, obsidian 
     engines: ENGINE_IDS.map((id) => ({ id, installed: !!found[id], version: found[id]?.version || null, path: found[id]?.path ?? null })),
     hooks: detectHooks(claudeSettings),
     vaults,
+    storage,
+    preselect: pick ? { id: pick.id, path: pick.path } : null,
   };
 }
 

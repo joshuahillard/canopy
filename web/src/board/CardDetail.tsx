@@ -43,7 +43,7 @@ function Pick({ id, label, value, opts, onPick }: { id: string; label: string; v
   return (
     <div className="bd-detail-fld">
       <label htmlFor={id} className="bd-detail-label">{label}</label>
-      <select id={id} className="bd-detail-select" value={value ?? ''} onChange={(e) => onPick(e.target.value || null)}>
+      <select id={id} className="st-input bd-detail-select" value={value ?? ''} onChange={(e) => onPick(e.target.value || null)}>
         <option value="">None</option>
         {!known && <option value={value!}>{value}</option>}
         {opts.map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
@@ -63,8 +63,8 @@ function Typed({ id, label, value, type = 'text', multiline, onCommit, className
     <label className={`bd-detail-fld ${className ?? ''}`} htmlFor={id}>
       <span className="bd-detail-label">{label}</span>
       {multiline
-        ? <textarea key={value ?? ''} id={id} className="bd-detail-area" rows={3} defaultValue={value ?? ''} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />
-        : <input key={value ?? ''} id={id} type={type} className="bd-detail-select" defaultValue={value ?? ''} {...(type === 'number' ? { min: 0, step: 'any' } : {})} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />}
+        ? <textarea key={value ?? ''} id={id} className="st-input bd-detail-area" rows={3} defaultValue={value ?? ''} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />
+        : <input key={value ?? ''} id={id} type={type} className="st-input bd-detail-select" defaultValue={value ?? ''} {...(type === 'number' ? { min: 0, step: 'any' } : {})} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />}
     </label>
   );
 }
@@ -142,19 +142,19 @@ export function CardDetail(p: CardDetailProps) {
       <div className="bd-detail-body">
         <div className="bd-detail-field">
           <label htmlFor={`${id}-title`} className="bd-detail-label">Title</label>
-          <input ref={titleEl} id={`${id}-title`} className="bd-detail-title" value={titleDraft} placeholder="Untitled card" aria-label="Card title"
+          <input ref={titleEl} id={`${id}-title`} className="st-input bd-detail-title" value={titleDraft} placeholder="Untitled card" aria-label="Card title"
             onChange={(e) => setTitleDraft(e.target.value)} onBlur={commitTitle}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitTitle(); } escapeDrops(() => setTitleDraft(title))(e); }} />
         </div>
 
-        <div className="bd-detail-row">
+        <div className="st-row bd-detail-row">
           <button type="button" className={`bd-detail-done ${card.checked ? 'is-on' : ''}`} aria-pressed={card.checked} onClick={p.onToggle}>
             <span className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-hidden><Check size={10} strokeWidth={3} /></span>
             {card.checked ? 'Done' : 'Mark done'}
           </button>
           <label className="bd-detail-inline">
             <span className="bd-detail-label">List</span>
-            <select className="bd-detail-select" value={p.listId} onChange={(e) => { if (e.target.value !== p.listId) p.onMove(e.target.value); }} aria-label="List">
+            <select className="st-input bd-detail-select" value={p.listId} onChange={(e) => { if (e.target.value !== p.listId) p.onMove(e.target.value); }} aria-label="List">
               {p.lists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
             </select>
           </label>
@@ -162,7 +162,7 @@ export function CardDetail(p: CardDetailProps) {
 
         <div className="bd-detail-field">
           <label htmlFor={`${id}-body`} className="bd-detail-label">Description</label>
-          <textarea id={`${id}-body`} className="bd-detail-area" value={bodyDraft} rows={4} placeholder="Add a description" aria-label="Card description"
+          <textarea id={`${id}-body`} className="st-input bd-detail-area" value={bodyDraft} rows={4} placeholder="Add a description" aria-label="Card description"
             onChange={(e) => setBodyDraft(e.target.value)} onBlur={commitBody} onKeyDown={escapeDrops(() => setBodyDraft(body))} />
         </div>
 
@@ -174,6 +174,18 @@ export function CardDetail(p: CardDetailProps) {
             <Pick id={`${id}-client`} label="Client" value={fields.client} opts={p.cfg.options.client} onPick={(v) => setF('client', v)} />
             <Pick id={`${id}-type`} label="Type" value={fields.type} opts={p.cfg.options.type} onPick={(v) => setF('type', v)} />
             <Pick id={`${id}-priority`} label="Priority" value={fields.priority} opts={p.cfg.options.priority} onPick={(v) => setF('priority', v)} />
+            <div className="bd-detail-fld">
+              <label htmlFor={`${id}-due`} className="bd-detail-label">Due</label>
+              <div className="bd-detail-row">
+                <input ref={dueEl} id={`${id}-due`} type="date" className="st-input bd-detail-select" value={meta.due ?? ''} aria-label="Due date" aria-describedby={badDue ? `${id}-bad-due` : undefined}
+                  onChange={(e) => p.onText(setCardDue(card.text, e.target.value || null))} />
+                {meta.due && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, null)); dueEl.current?.focus(); }}>Clear</Button>}
+                {badDue && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, meta.due)); dueEl.current?.focus(); }}>Remove bad date</Button>}
+              </div>
+            </div>
+            {badDue && <p id={`${id}-bad-due`} className="bd-detail-warn bd-detail-wide">{meta.due
+              ? <>The card also says @{'{'}{badDue}{'}'}, which is not a real day, so the board ignores it.</>
+              : <>The card says @{'{'}{badDue}{'}'}, which is not a real day. Pick a date to replace it.</>}</p>}
             <Pick id={`${id}-health`} label="Health" value={fields.health} opts={p.cfg.options.health} onPick={(v) => setF('health', v)} />
             <Typed id={`${id}-size`} label="Size (points)" type="number" value={fields.size == null ? null : String(fields.size)} onCommit={(v) => setF('size', v)} />
             <Typed id={`${id}-start`} label="Start" type="date" value={fields.start} onCommit={(v) => setF('start', v)} />
@@ -183,6 +195,7 @@ export function CardDetail(p: CardDetailProps) {
           <Typed id={`${id}-accept`} label="Acceptance criteria" multiline value={fields.accept} onCommit={(v) => setF('acceptance', v)} />
           <div className="bd-detail-row">
             <button type="button" className={`bd-detail-done ${fields.blocked ? 'is-on' : ''}`} aria-pressed={fields.blocked} onClick={() => setF('blocked', fields.blocked ? null : 'yes')}>
+              <span className={`bd-check ${fields.blocked ? 'is-on' : ''}`} aria-hidden><Check size={10} strokeWidth={3} /></span>
               {fields.blocked ? 'Blocked' : 'Mark blocked'}
             </button>
             {fields.blocked && <Typed id={`${id}-reason`} label="Reason" className="bd-detail-grow" value={fields.reason} onCommit={(v) => setF('blocked-reason', v)} />}
@@ -205,19 +218,6 @@ export function CardDetail(p: CardDetailProps) {
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } if (e.key === 'Escape') { skip.current = true; setTagDraft(''); } }} onBlur={() => { if (!skip.current) addTag(); }} />
             </span>
           </div>
-        </div>
-
-        <div className="bd-detail-field">
-          <label htmlFor={`${id}-due`} className="bd-detail-label">Due</label>
-          <div className="bd-detail-row">
-            <input ref={dueEl} id={`${id}-due`} type="date" className="bd-detail-select" value={meta.due ?? ''} aria-label="Due date" aria-describedby={badDue ? `${id}-bad-due` : undefined}
-              onChange={(e) => p.onText(setCardDue(card.text, e.target.value || null))} />
-            {meta.due && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, null)); dueEl.current?.focus(); }}>Clear</Button>}
-            {badDue && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, meta.due)); dueEl.current?.focus(); }}>Remove bad date</Button>}
-          </div>
-          {badDue && <p id={`${id}-bad-due`} className="bd-detail-warn">{meta.due
-            ? <>The card also says @{'{'}{badDue}{'}'}, which is not a real day, so the board ignores it.</>
-            : <>The card says @{'{'}{badDue}{'}'}, which is not a real day. Pick a date to replace it.</>}</p>}
         </div>
 
         {linkCount > 0 && (
@@ -256,9 +256,9 @@ export function CardDetail(p: CardDetailProps) {
         )}
 
         <div className="bd-detail-field">
-          <button type="button" className="bd-detail-toggle" aria-expanded={raw} aria-controls={`${id}-raw`} onClick={() => setRaw((r) => !r)}>Markdown</button>
+          <button type="button" className="st-tab bd-detail-toggle" aria-expanded={raw} aria-controls={`${id}-raw`} onClick={() => setRaw((r) => !r)}>Markdown</button>
           {raw && (
-            <textarea id={`${id}-raw`} className="bd-detail-area bd-detail-raw" value={rawDraft} rows={5} aria-label="Card markdown" spellCheck={false}
+            <textarea id={`${id}-raw`} className="st-input bd-detail-area bd-detail-raw" value={rawDraft} rows={5} aria-label="Card markdown" spellCheck={false}
               onChange={(e) => setRawDraft(e.target.value)} onBlur={commitRaw} onKeyDown={escapeDrops(() => setRawDraft(card.text))} />
           )}
         </div>

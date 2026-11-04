@@ -56,7 +56,7 @@ export function ChatPicker({ state, onPick, onClose }: { state: State; onPick: (
       }}>
       <label className="bd-picker-search">
         <Search size={13} aria-hidden />
-        <input ref={input} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats and agents" aria-label="Search chats and agents"
+        <input ref={input} className="st-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search chats and agents" aria-label="Search chats and agents"
           role="combobox" aria-autocomplete="list" aria-expanded={list.length > 0} aria-controls={`${id}-list`}
           aria-activedescendant={list[active] ? `${id}-${active}` : undefined} />
       </label>
@@ -64,7 +64,7 @@ export function ChatPicker({ state, onPick, onClose }: { state: State; onPick: (
         {list.length === 0 && <div className="bd-picker-empty">No chats match.</div>}
         {list.map((r, i) => (
           <div key={`${r.key}/${r.agentId ?? ''}`} id={`${id}-${i}`} data-row={i} role="option" aria-selected={i === active}
-            className={`bd-picker-row ${r.kind === 'agent' ? 'is-agent' : ''} ${i === active ? 'is-active' : ''}`}
+            className={`st-tab bd-picker-row ${r.kind === 'agent' ? 'is-agent' : ''} ${i === active ? 'is-active' : ''}`}
             onMouseMove={() => setActive(i)} onClick={() => onPick(r.text)}>
             {r.kind === 'agent' ? <Bot size={12} style={{ color: statusColor(r.status) }} aria-hidden /> : <span className="bd-chip-dot" style={{ background: statusColor(r.status) }} aria-hidden />}
             <span className="min-w-0 flex-1">

@@ -39,34 +39,69 @@ export function pathsFromTool(name, input = {}, { platform = process.platform, h
   return [...out];
 }
 
+const fromGitFile = (d, text) => /^gitdir:\s*(.+?)\/\.git\/worktrees\//m.exec(fwd(text))?.[1] ?? d;
+const remember = (dir, found, walked) => {
+  roots.set(dir, found);
+  for (const d of walked) if (found === null || d.length > found.length) roots.set(d, found);
+  return found;
+};
+
 export function repoRoot(dir) {
   if (roots.has(dir)) return roots.get(dir);
   let found = null;
+  const walked = [];
   for (let d = fwd(dir); ; d = path.posix.dirname(d)) {
+    // Ancestors are shared by most chats, so each folder is checked once.
+    if (roots.has(d)) { found = roots.get(d); break; }
+    walked.push(d);
     const git = `${d}/.git`;
     try {
       if (fs.statSync(git).isDirectory()) { found = d; break; }
-      const m = /^gitdir:\s*(.+?)\/\.git\/worktrees\//m.exec(fwd(fs.readFileSync(git, "utf8")));
-      found = m ? m[1] : d;
+      found = fromGitFile(d, fs.readFileSync(git, "utf8"));
       break;
     } catch {}
     const up = path.posix.dirname(d);
     if (up === d || up === ".") break;
   }
-  roots.set(dir, found);
-  return found;
+  return remember(dir, found, walked);
+}
+
+/** The same walk without blocking the event loop, so later repoRoot calls hit the cache. */
+export async function warmRoots(dirs) {
+  for (const dir of dirs) {
+    if (roots.has(dir)) continue;
+    let found = null;
+    const walked = [];
+    for (let d = fwd(dir); ; d = path.posix.dirname(d)) {
+      if (roots.has(d)) { found = roots.get(d); break; }
+      walked.push(d);
+      const git = `${d}/.git`;
+      try {
+        if ((await fs.promises.stat(git)).isDirectory()) { found = d; break; }
+        found = fromGitFile(d, await fs.promises.readFile(git, "utf8"));
+        break;
+      } catch {}
+      const up = path.posix.dirname(d);
+      if (up === d || up === ".") break;
+    }
+    remember(dir, found, walked);
+  }
 }
 
 export const _resetRoots = () => roots.clear();
 
 const norm = (p) => (process.platform === "win32" ? trim(fwd(p)).toLowerCase() : trim(fwd(p)));
 const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
+let realTmp = null;
 const within = (p, d) => { const a = norm(p), b = norm(d); return a === b || a.startsWith(`${b}/`); };
 
 export function contentProject(touch, cwd, names = {}, opts = {}) {
   if (!cwd) return { name: "Unknown", root: null };
   const home = opts.home ?? os.homedir();
-  const scratchDirs = opts.scratch ?? [os.tmpdir(), real(os.tmpdir()), path.join(home, "Backups-local")];
+  // realpath is a blocking call, so the temp folder's real path is looked up once per temp folder.
+  const tmp = os.tmpdir();
+  if (realTmp?.[0] !== tmp) realTmp = [tmp, real(tmp)];
+  const scratchDirs = opts.scratch ?? [tmp, realTmp[1], path.join(home, "Backups-local")];
   const isScratch = (p) => scratchDirs.some((d) => within(p, d));
   const sums = new Map();
   for (const [dir, n] of Object.entries(touch ?? {})) {

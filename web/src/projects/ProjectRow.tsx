@@ -25,11 +25,15 @@ export function usePlaced(ref: React.RefObject<HTMLElement | null>, inset = 0) {
     const el = ref.current;
     const a = el?.parentElement?.getBoundingClientRect();
     if (!el || !a) return;
-    const below = innerHeight - a.bottom - 8, above = a.top - 8;
+    // The Working card sits at the foot of the column; a popover that opens downward stops above it instead of covering it.
+    const card = document.querySelector('[aria-label="Chats working"], [aria-label="Needs you and working"]')?.getBoundingClientRect();
+    const floor = card && card.width && card.top > a.bottom ? card.top : innerHeight;
+    const below = floor - a.bottom - 8, above = a.top - 8;
     const up = below < 280 && above > below;
+    const limit = up ? above : below;
     el.style.left = `${a.left + inset}px`;
     el.style.width = `${a.width - inset * 2}px`;
-    el.style.maxHeight = `${Math.max(160, up ? above : below)}px`;
+    el.style.maxHeight = `${Math.max(96, limit)}px`;
     if (up) el.style.bottom = `${innerHeight - a.top + 4}px`; else el.style.top = `${a.bottom + 4}px`;
   }, []);
 }

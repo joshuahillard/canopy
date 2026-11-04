@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { createServer } from "./server.mjs";
 import { createAuth } from "./auth.mjs";
+import { createSetup } from "./setup.mjs";
 
 const listen = (s) => new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.address().port)));
 const close = (s) => { s.closeClients(); s.closeAllConnections(); return new Promise((r) => s.close(r)); };
@@ -440,7 +441,7 @@ test("long string fields are clipped at ingest and a burst of events folds into 
     await server.flush();
     const state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
     assert.equal(state.sessions["MAIN-PC:b1"].tool_count, 20);
-    const line = JSON.parse(fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]), "utf8").split("\n")[0]);
+    const line = fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((e) => typeof e.prompt === "string");
     assert.equal(line.prompt.length, 8000);
     const evs = await (await fetch(`http://127.0.0.1:${port}/api/events?limit=500`)).json();
     assert.equal(evs.length, 21);
@@ -465,4 +466,65 @@ test("process handlers log failures and shut chats down before exiting", async (
   proc.emit("SIGTERM");
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(calls, ["shutdown", "exit 0"]);
+});
+
+test("/api/trail serves a worker's full trail while /api/state keeps only the tail", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const server = createServer({ dataDir: dir });
+  const port = await listen(server);
+  try {
+    const base = { session_id: "s1", cwd: "C:/x/proj" };
+    const steps = [
+      ["SessionStart", { source: "startup", model: "m" }],
+      ["SubagentStart", { agent_id: "w1", agent_type: "general" }],
+      ...Array.from({ length: 5 }, (_, i) => ["PreToolUse", { agent_id: "w1", tool_name: "Edit", tool_input: { file_path: `C:/x/f${i}.txt` }, tool_use_id: `t${i}` }]),
+    ];
+    for (const [ev, extra] of steps) assert.equal((await post(port, ev, { ...base, ...extra })).status, 200);
+    await server.flush();
+    const url = (q) => `http://127.0.0.1:${port}/api/trail?${q}`;
+    const state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+    const sub = state.sessions["MAIN-PC:s1"].subagents.w1;
+    assert.equal(sub.trail.length, 2);
+    assert.equal(sub.trail_summary.edits, 5);
+    const one = await (await fetch(url("key=MAIN-PC%3As1&agent_id=w1"))).json();
+    assert.ok(one.trails.w1.length > 5);
+    assert.deepEqual(Object.keys((await (await fetch(url("key=MAIN-PC%3As1"))).json()).trails), ["w1"]);
+    assert.equal((await fetch(url("key=nope"))).status, 404);
+    assert.equal((await fetch(url("key=MAIN-PC%3As1&agent_id=zz"))).status, 404);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("POST /api/setup/machines adds a host and keeps other machines' ip, ssh and home", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const setup = createSetup({ file: path.join(dir, "canopy.json") });
+  setup.put({ machines: [{ name: "A", local: true }, { name: "B", ip: "10.0.0.2", ssh: "me@b", home: "/home/me" }] });
+  const server = createServer({ dataDir: dir, setup });
+  const port = await listen(server);
+  try {
+    const url = `http://127.0.0.1:${port}/api/setup/machines`;
+    const send = (headers = {}) => fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ name: "laptop", label: "laptop" }) });
+    assert.equal((await send({ origin: "http://evil.example" })).status, 403);
+    const v = await (await send()).json();
+    assert.deepEqual(v.machines.map((m) => m.name), [setup.view().localMachine, "B", "LAPTOP"]);
+    assert.deepEqual([v.machines[1].ip, v.machines[1].ssh, v.machines[1].home], ["10.0.0.2", "me@b", "/home/me"]);
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("explorer accepts a known folder whose name has a space and refuses an unknown one", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const known = path.join(dir, "Library Nook");
+  const other = path.join(dir, "Other Place");
+  fs.mkdirSync(known); fs.mkdirSync(other);
+  const server = createServer({ dataDir: path.join(dir, "data") });
+  const port = await listen(server);
+  try {
+    await post(port, "SessionStart", { session_id: "sx", cwd: known, source: "startup", model: "m" });
+    await server.flush();
+    const get = (c) => fetch(`http://127.0.0.1:${port}/api/explorer?cwd=${encodeURIComponent(c)}`);
+    assert.equal((await get(known)).status, 200);
+    assert.equal((await get(other)).status, 404);
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });

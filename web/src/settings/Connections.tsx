@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Globe, Plus, Trash2 } from 'lucide-react';
 import { getHealth, getSetup, putSetup } from '../setup/api';
-import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
 import { repairHooks } from '../connectors/api';
 import type { Health, Machine } from '../setup/api';
 import { useEngines } from '../ModelPicker';
@@ -15,7 +14,8 @@ const ago = (iso: string | null) => {
   if (s < 86400) return `Seen ${Math.round(s / 3600)} h ago`;
   return `Seen ${Math.round(s / 86400)} d ago`;
 };
-export function ConnectionsSection() {
+/** The machines block, the last group on the Providers page. */
+export function MachinesSection() {
   const { data: enginesData } = useEngines();
   const [machines, setMachines] = useState<Machine[] | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -50,20 +50,18 @@ export function ConnectionsSection() {
 
   return (
     <>
-      <ConnectorsPanel />
-      <p className="text-[12px] text-text-2" title="Canopy shows activity from every machine listed here.">Machines that send activity to Canopy.</p>
       <section className="flex flex-col gap-2">
         <div className="flex items-end justify-between gap-4">
-          <h4 className="text-[13px] font-semibold text-text">Your machines</h4>
+          <h4 className="text-[var(--fs-body)] font-semibold text-text">Your machines</h4>
           <button type="button" className="pv-ghost" aria-expanded={adding} title="Add a machine Canopy should listen to" onClick={() => setAdding((v) => !v)}><Plus size={13} aria-hidden />Add machine</button>
         </div>
-        {error && <p role="alert" className="text-[12px]" style={{ color: 'var(--danger, #e5484d)' }}>{error}</p>}
+        {error && <p role="alert" className="text-[var(--fs-meta)]" style={{ color: 'var(--danger, #e5484d)' }}>{error}</p>}
         <div className="pv-card" data-testid="machines">
           {adding && (
             <form className="pv-row cn-form" onSubmit={(e) => { e.preventDefault(); void add(); }}>
               <input className="st-input" aria-label="Machine name" placeholder="Name, e.g. LAPTOP" title="The name the machine reports as its host" value={name} onChange={(e) => setName(e.target.value)} />
               <input className="st-input" aria-label="Host" placeholder="Host, e.g. josh@laptop" title="SSH target, user@host or host. Optional." value={host} onChange={(e) => setHost(e.target.value)} />
-              <button type="submit" className="pv-ghost" disabled={busy || !name.trim()}>Save</button>
+              <button type="submit" className="pv-ghost" disabled={busy || !machines || !name.trim()}>Save</button>
               <button type="button" className="pv-ghost" onClick={() => setAdding(false)}>Cancel</button>
             </form>
           )}
@@ -76,12 +74,12 @@ export function ConnectionsSection() {
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="pv-tile"><Globe size={15} aria-hidden /></span>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold text-text">{m.name}</div>
+                    <div className="text-[var(--fs-body)] font-semibold text-text">{m.name}</div>
                     <p className="pv-sub" style={{ marginTop: 0 }} title="How Canopy reaches this machine">{m.local ? 'This PC' : m.ssh ? `SSH · ${m.ssh}` : 'Sends events'} · {m.local ? 'Local' : ago(h?.lastEvent ?? null)}</p>
                   </div>
                 </div>
                 <div className="pv-controls">
-                  <span className="flex items-center gap-2 text-[12px] text-text-2" title={up ? 'Reachable' : 'Not reachable'}>
+                  <span className="flex items-center gap-2 text-[var(--fs-meta)] text-text-2" title={up ? 'Reachable' : 'Not reachable'}>
                     <span className={`pv-dot${up ? ' is-ok' : ''}`} aria-hidden />{up ? 'Connected' : 'Offline'}
                   </span>
                   {!m.local && (confirm === m.name ? (
@@ -96,11 +94,11 @@ export function ConnectionsSection() {
               </div>
             );
           })}
-          {!machines && !error && <div className="pv-row text-[12px] text-text-2">Loading</div>}
+          {!machines && !error && <div className="pv-row text-[var(--fs-meta)] text-text-2">Loading</div>}
           <div className="pv-row" data-testid="hooks-row">
             <div className="min-w-0">
-              <div className="text-[13px] font-semibold text-text">Hooks</div>
-              <p className="pv-sub" style={{ marginTop: 0 }} role="status">{hooks || 'Canopy reads agent activity through hooks on this PC.'}</p>
+              <div className="text-[var(--fs-body)] font-semibold text-text">Hooks</div>
+              <p className="pv-sub" style={{ marginTop: 0 }} role="status">{hooks || 'Agent activity comes in through hooks.'}</p>
             </div>
             <div className="pv-controls">
               <button type="button" className="pv-ghost" disabled={busy} title="Check the hooks and fix any that are missing" onClick={async () => {
@@ -116,3 +114,4 @@ export function ConnectionsSection() {
     </>
   );
 }
+

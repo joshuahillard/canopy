@@ -1,6 +1,8 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fmtCost, fmtTokens } from '../components/homeParts';
 
+import { Donut, nameColor } from './Donut';
+
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ACCENT = 'var(--done)';
 
@@ -112,10 +114,10 @@ export function HourHeatmap({ cells, format, label = 'Activity by weekday and ho
         onMouseLeave={() => { if (!focused) setTip(null); }}
       >
         {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
-          <text key={h} x={gutter + h * step} y={11} fill="var(--text-3)" fontSize={11}>{hourTick(h)}</text>
+          <text key={h} x={gutter + h * step} y={11} fill="var(--text-3)" style={{ fontSize: "var(--fs-quiet)" }}>{hourTick(h)}</text>
         ))}
         {WEEKDAYS.map((d, r) => (
-          <text key={d} x={0} y={top + r * step + cell / 2 + 4} fill="var(--text-3)" fontSize={11}>{d}</text>
+          <text key={d} x={0} y={top + r * step + cell / 2 + 4} fill="var(--text-3)" style={{ fontSize: "var(--fs-quiet)" }}>{d}</text>
         ))}
         {WEEKDAYS.map((_, r) => (
           <g key={r} role="row">
@@ -180,43 +182,9 @@ export type ChatRow = {
   kinds?: TokenKinds;
 };
 
-const folderTail = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
-
 export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: string) => void }) {
   if (!rows.length) return <div className="dg-empty">No chats yet</div>;
-  const max = Math.max(...rows.map((r) => r.cost), 0);
-  return (
-    <ol className="dm-chats" aria-label="Most expensive chats, cost bars">
-      {rows.map((r, i) => {
-        const sub = r.engine === 'codex' && r.cost === 0;
-        const cost = sub ? 'subscription' : fmtCost(r.cost);
-        const tokens = r.kinds
-          ? `${fmtTokens(r.kinds.input)} input, ${fmtTokens(r.kinds.output)} output, ${fmtTokens(r.kinds.cacheWrite)} cache write, ${fmtTokens(r.kinds.cacheRead)} cache read`
-          : `${fmtTokens(r.tokens)} tokens, excl. cache reads`;
-        const aria = `${i + 1}. ${r.title}, ${r.engine}, ${cost}, ${tokens}`;
-        const body = (
-          <>
-            <span className="dm-chat-bar">
-              <i style={{ width: `${max > 0 ? Math.max(2, (r.cost / max) * 100) : 0}%` }} />
-              <span className="dm-chat-title">{r.title}</span>
-            </span>
-            <span className="dm-chat-n">{cost}</span>
-            <span className="dm-chat-sub">
-              <span className="dm-chat-engine">{r.engine}</span>
-              <span className="dm-chat-folder">{r.project || folderTail(r.folder)}</span>
-            </span>
-          </>
-        );
-        return (
-          <li key={r.id} className="dm-chat">
-            {onOpen && r.openable
-              ? <button type="button" className="dm-chat-row dm-chat-btn" onClick={() => onOpen(r.id)} title={`Open: ${aria}`}>{body}</button>
-              : <div className="dm-chat-row" title={aria}>{body}</div>}
-          </li>
-        );
-      })}
-    </ol>
-  );
+  return <Donut rows={rows.map((r) => ({ key: r.id, label: r.title, value: r.cost, color: nameColor(r.id) }))} format={fmtCost} totalLabel="cost" max={8} onPick={onOpen && (d => onOpen(d.key))} />;
 }
 
 // ---- Month forecast --------------------------------------------------------

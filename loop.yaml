@@ -1,0 +1,6 @@
+# Gate for gate-stop (agent-rules hooks/gate-stop.py), Bounded Loops format.
+# An agent or worker that edited this repo may stop only when this passes. About 55 s.
+name: canopy
+gate:
+  kind: command
+  run: "npm test && npm --prefix web run check:tokens"
