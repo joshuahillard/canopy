@@ -42,7 +42,11 @@ export function pathsFromTool(name, input = {}, { platform = process.platform, h
 export function repoRoot(dir) {
   if (roots.has(dir)) return roots.get(dir);
   let found = null;
+  const walked = [];
   for (let d = fwd(dir); ; d = path.posix.dirname(d)) {
+    // Ancestors are shared by most chats, so each folder is checked once.
+    if (roots.has(d)) { found = roots.get(d); break; }
+    walked.push(d);
     const git = `${d}/.git`;
     try {
       if (fs.statSync(git).isDirectory()) { found = d; break; }
@@ -54,6 +58,7 @@ export function repoRoot(dir) {
     if (up === d || up === ".") break;
   }
   roots.set(dir, found);
+  for (const d of walked) if (found === null || d.length > found.length) roots.set(d, found);
   return found;
 }
 
