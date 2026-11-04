@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { DEFAULT_AUTO, PRESETS, chatKeyOf, chatKeysOf, groupOf, normalizeAuto, planBoard, newAutoBoard, syncAutoBoards } from "./autoBoards.mjs";
 import { parseBoard } from "./board.mjs";
+import { createVault } from "./vault.mjs";
 
 const NOW = Date.parse("2026-11-02T22:00:00Z");
 const ses = (key, status, extra = {}) => ({ key, host: key.split(":")[0], status, ask: `job${key.replace(/\W/g, "")} run`, iterations: 1, project: "canopy", content_project: "canopy", cwd: "C:/x/canopy", model: "claude-opus-5-5", started: "2026-11-02T20:00:00Z", last_seen: "2026-11-02T21:59:00Z", ...extra });
@@ -266,7 +267,7 @@ test("migration archives old boards once, deletes nothing, and a second sync cha
   assert.equal(fs.readFileSync(path.join(folder, "Archive", "Handoff 2.md"), "utf8"), old);
   assert.ok(fs.existsSync(path.join(folder, "mine.md")));
   assert.ok(!fs.existsSync(path.join(folder, "acceptEdits.md")));
-  assert.equal(JSON.parse(fs.readFileSync(ctx.memFile, "utf8")).__version, 2);
+  assert.match(fs.readFileSync(path.join(folder, "Canopy.md"), "utf8"), /canopy-auto-v: 2/);
   const before = fs.readdirSync(folder).sort().join();
   const again = syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
   assert.deepEqual(again.archived, []);
@@ -355,4 +356,77 @@ test("a board whose only chat moved away is emptied, not left with a stale card"
     assert.equal(cardsOf(dir, "Input Sharing.md").length, 1);
     assert.equal(cardsOf(dir, "two-pc.md").length, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+const archiveFiles = (dir) => { const a = path.join(dir, A, "Archive"); return fs.existsSync(a) ? fs.readdirSync(a).sort() : []; };
+const boardTexts = (dir) => Object.fromEntries(fs.readdirSync(path.join(dir, A)).filter((n) => n.endsWith(".md")).map((n) => [n, fs.readFileSync(path.join(dir, A, n), "utf8")]));
+
+test("a memory file that cannot be written never triggers an archive loop", () => withVault((dir, ctx) => {
+  fs.mkdirSync(ctx.memFile);
+  const cfg = normalizeAuto({});
+  const run = () => syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  run();
+  const first = boardTexts(dir);
+  for (let i = 0; i < 2; i++) { assert.deepEqual(run().archived, []); }
+  assert.deepEqual(archiveFiles(dir), []);
+  assert.deepEqual(boardTexts(dir), first);
+}));
+
+test("a missing or corrupt memory file archives nothing", () => withVault((dir, ctx) => {
+  const cfg = normalizeAuto({});
+  const run = () => syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  run();
+  const first = boardTexts(dir);
+  fs.rmSync(ctx.memFile);
+  assert.deepEqual(run().archived, []);
+  fs.writeFileSync(ctx.memFile, "{not json");
+  assert.deepEqual(run().archived, []);
+  fs.writeFileSync(ctx.memFile, "null");
+  assert.deepEqual(run().archived, []);
+  assert.deepEqual(archiveFiles(dir), []);
+  assert.deepEqual(Object.keys(boardTexts(dir)), Object.keys(first));
+}));
+
+test("a legacy board without the v2 stamp is archived exactly once, even when memory is lost", () => withVault((dir, ctx) => {
+  const folder = path.join(dir, A);
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "Canopy.md"), "---\ntitle: Canopy\ncanopy-auto: project\n---\n\n## Idle\n");
+  const cfg = normalizeAuto({});
+  const run = () => syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  assert.deepEqual(run().archived, [`${A}/Archive/Canopy.md`]);
+  fs.rmSync(ctx.memFile);
+  assert.deepEqual(run().archived, []);
+  assert.deepEqual(archiveFiles(dir), ["Canopy.md"]);
+  assert.match(fs.readFileSync(path.join(folder, "Canopy.md"), "utf8"), /canopy-auto-v: 2/);
+}));
+
+test("a board the current memory tracks is stamped in place, not archived", () => withVault((dir, ctx) => {
+  const folder = path.join(dir, A);
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "Canopy.md"), "---\ntitle: Canopy\ncanopy-auto: project\n---\n\n## Idle\n");
+  fs.writeFileSync(ctx.memFile, JSON.stringify({ __version: 2, [`${A}/Canopy.md`]: {} }));
+  const r = syncAutoBoards(realState(), normalizeAuto({}), ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  assert.deepEqual(r.archived, []);
+  assert.match(fs.readFileSync(path.join(folder, "Canopy.md"), "utf8"), /canopy-auto-v: 2/);
+}));
+
+test("an Archive junction pointing outside the vault moves nothing out", () => {
+  const d = tmp();
+  try {
+    const vdir = path.join(d, "vault"), outside = path.join(d, "outside"), folder = path.join(vdir, A);
+    fs.mkdirSync(folder, { recursive: true });
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, path.join(folder, "Archive"), "junction");
+    const legacy = "---\ntitle: Old\ncanopy-auto: project\n---\n\n## Idle\n";
+    fs.writeFileSync(path.join(folder, "Old.md"), legacy);
+    const cfgFile = path.join(d, "cfg", "vault.json");
+    fs.mkdirSync(path.dirname(cfgFile));
+    fs.writeFileSync(cfgFile, JSON.stringify({ path: vdir }));
+    const vault = createVault({ configFile: cfgFile });
+    vault.setAutoSource(() => ({ state: { sessions: {} }, titles: {}, visible: () => true, origin: opts.origin }));
+    const r = vault.autoSync();
+    assert.deepEqual(r.archived, []);
+    assert.deepEqual(fs.readdirSync(outside), []);
+    assert.equal(fs.readFileSync(path.join(folder, "Old.md"), "utf8"), legacy);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });

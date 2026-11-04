@@ -66,7 +66,7 @@ function LinearDialog({ sessionKey, target, linked, lastReply, startPicking, onC
     return () => { live = false; clearTimeout(t); };
   }, [picking, query]);
 
-  const link = ({ id, identifier, title, url }: Issue) => { setMark(sessionKey, { linear: { id, identifier, title, url } }); picks.delete(sessionKey); setPicking(false); setPosted(''); };
+  const link = ({ id, identifier, title, url }: Issue) => { setMark(sessionKey, { linear: { id, identifier, title, url } }); picks.delete(sessionKey); setPicking(false); };
   const post = async () => {
     if (!target || !body.trim()) return;
     setPosting(true); setError('');
@@ -100,7 +100,7 @@ function LinearDialog({ sessionKey, target, linked, lastReply, startPicking, onC
     {error && <p role="alert" className="mb-2 text-[12px] text-stale">{error}</p>}
     <div className="flex justify-end gap-2">
       {!picking && linked && <Button onClick={() => { setMark(sessionKey, { linear: undefined }); onClose(); }}>Unlink</Button>}
-      {!picking && <Button onClick={() => setPicking(true)}>Change issue</Button>}
+      {!picking && <Button onClick={() => { setPosted(''); setPicking(true); }}>Change issue</Button>}
       <Button onClick={onClose}>{picking ? 'Cancel' : 'Close'}</Button>
       {!picking && <Button variant="primary" disabled={!body.trim() || posting || !!posted} onClick={() => void post()}>{posting ? 'Posting' : posted ? 'Posted' : 'Post comment'}</Button>}
     </div>

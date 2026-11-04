@@ -23,6 +23,7 @@ export function ThemeSection() {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
+  const [clash, setClash] = useState(false);
 
   const load = useCallback(async () => {
     const r = await call<{ themes: Saved[] }>('/api/themes');
@@ -57,8 +58,10 @@ export function ThemeSection() {
     if (active === s.id) apply(null);
     setMsg(`Deleted ${s.theme.name}`); await load();
   });
-  const install = () => run('install', async () => {
-    const r = await call<{ id: string; theme: Theme }>('/api/themes/install', 'POST', { url: url.trim() });
+  const install = (choice?: 'replace' | 'keep') => run('install', async () => {
+    setClash(false);
+    const r = await call<{ id: string; theme: Theme }>('/api/themes/install', 'POST', { url: url.trim(), ...(choice && { [choice]: true }) });
+    if (r.status === 409) { setClash(true); setErr('A theme with that name is already installed.'); return; }
     if (!r.ok || !r.data) { setErr(r.error ?? 'Could not install'); return; }
     setUrl(''); setMsg(`Installed ${r.data.theme.name}`); await load();
   });
@@ -117,6 +120,7 @@ export function ThemeSection() {
           <input className="st-input" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/owner/repo" />
         </label>
         <div><Button disabled={!!busy || !url.trim()} onClick={() => void install()}>{busy === 'install' ? 'Installing...' : 'Install'}</Button></div>
+        {clash && <div className="flex gap-2"><Button disabled={!!busy} onClick={() => void install('replace')}>Replace</Button><Button disabled={!!busy} onClick={() => void install('keep')}>Keep both</Button></div>}
       </Field>
     </>
   );

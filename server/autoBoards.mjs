@@ -186,10 +186,13 @@ const id = (p) => `${p}auto-${(++seq).toString(36)}`;
 const columnFor = (cfg, status) => cfg.columns.find((c) => c.statuses.includes(status)) ?? cfg.columns[0];
 const findList = (board, title) => board.lists.find((l) => l.title.trim().toLowerCase() === title.toLowerCase());
 
+const AUTO_VERSION = 2;
+const STAMP = `canopy-auto-v: ${AUTO_VERSION}`;
+
 /** Builds a new board for a group. */
 export function newAutoBoard(title, cfg) {
   return {
-    frontmatter: `title: ${title}\naliases: [${title}]\nkanban-plugin: basic\ncanopy-auto: ${cfg.groupBy}`,
+    frontmatter: `title: ${title}\naliases: [${title}]\nkanban-plugin: basic\ncanopy-auto: ${cfg.groupBy}\n${STAMP}`,
     preamble: [],
     lists: cfg.columns.map((c) => ({ id: id("l"), title: c.title, complete: c.done, cards: [], extra: [], extraAt: [] })),
     archive: null,
@@ -305,27 +308,32 @@ function autoSessions(state, cfg, { now = Date.now(), visible = () => true, titl
   });
 }
 
-const MEM_VERSION = 2;
 const ARCHIVE = "Archive";
 
-/** Moves auto boards in the folder that this run does not produce into Archive/. Nothing is deleted. */
-function archiveOld(cfg, ctx, produced, mem) {
+/** Moves auto boards that lack the current version stamp into Archive/, decided per board. Nothing is deleted.
+ *  Boards that memory from this model already tracks (written before the stamp existed) are kept and stamped on the next write. */
+function archiveOld(cfg, ctx, mem) {
+  const current = mem.__version === AUTO_VERSION;
   const moved = [];
   const dir = path.dirname(ctx.resolve(`${cfg.folder}/_.md`));
   let names = [];
   try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.toLowerCase().endsWith(".md")).map((e) => e.name); } catch { return moved; }
   for (const name of names) {
     const rel = `${cfg.folder}/${name}`;
-    if (produced.has(rel)) continue;
+    if (current && mem[rel]) continue;
     const abs = path.join(dir, name);
     let head;
     try { head = fs.readFileSync(abs, "utf8").split(/\r?\n/).slice(0, 30); } catch { continue; }
-    if (!head.some((l) => /^canopy-auto\s*:/.test(l))) continue;
-    const archiveDir = path.join(dir, ARCHIVE);
-    fs.mkdirSync(archiveDir, { recursive: true });
+    if (!head.some((l) => /^canopy-auto\s*:/.test(l)) || head.some((l) => l.trim() === STAMP)) continue;
     const base = name.slice(0, -3);
-    let target = path.join(archiveDir, name);
-    for (let n = 2; fs.existsSync(target); n++) target = path.join(archiveDir, `${base} ${n}.md`);
+    let target;
+    try {
+      for (let n = 1; ; n++) {
+        target = ctx.resolve(`${cfg.folder}/${ARCHIVE}/${n > 1 ? `${base} ${n}` : base}.md`);
+        if (!fs.existsSync(target)) break;
+      }
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+    } catch { continue; }
     fs.renameSync(abs, target);
     moved.push(`${cfg.folder}/${ARCHIVE}/${path.basename(target)}`);
     delete mem[rel];
@@ -342,11 +350,10 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
   const sessions = autoSessions(state, cfg, { now, visible, titles });
   let mem = {};
   try { mem = JSON.parse(fs.readFileSync(ctx.memFile, "utf8")); } catch {}
-  const migrate = mem.__version !== MEM_VERSION;
-  if (migrate) delete mem.__boards;
+  if (!mem || typeof mem !== "object" || Array.isArray(mem)) mem = {};
   // Project boards follow a chat's current project. Other groupings keep a chat on the first board it landed on.
-  // Boards are rebuilt, not merged: the first run on the new model archives every existing auto board.
-  const archived = migrate && !dry ? archiveOld(cfg, ctx, new Set(), mem) : [];
+  // Boards are rebuilt, not merged: auto boards without the version stamp are archived once, whatever memory holds.
+  const archived = dry ? [] : archiveOld(cfg, ctx, mem);
   const sticky = (mem.__boards ??= {})[`${cfg.groupBy}:${cfg.folder}`] ??= {};
   const skip = new Set(cfg.skipProjects.map((p) => p.toLowerCase()));
   const projects = new Set();
@@ -383,8 +390,10 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
       board = newAutoBoard(title, cfg);
       created = true;
     }
+    const stamp = !created && !board.frontmatter.split(/\r?\n/).some((l) => l.trim() === STAMP);
+    if (stamp) board.frontmatter += `\n${STAMP}`;
     const step = planBoard(board, list, cfg, mem[rel] ?? {}, { origin, titles, rebuild, all });
-    if (created || step.changed) {
+    if (created || stamp || step.changed) {
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       // A board Obsidian changed in between is left alone; the next sync reads it fresh.
       if (!ctx.writeAtomic(abs, serializeBoard(step.board), version ?? undefined)) { result.push({ path: rel, title, cards: list.length, created: false, changed: false, conflict: true }); continue; }
@@ -394,8 +403,8 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
     result.push({ path: rel, title, cards: step.board.lists.reduce((n, l) => n + l.cards.length, 0), created, changed: created || step.changed });
   }
   if (archived.length) wrote = true;
-  if (migrate) mem.__version = MEM_VERSION;
-  try { fs.mkdirSync(path.dirname(ctx.memFile), { recursive: true }); fs.writeFileSync(ctx.memFile, JSON.stringify(mem)); } catch {}
+  mem.__version = AUTO_VERSION;
+  try { fs.mkdirSync(path.dirname(ctx.memFile), { recursive: true }); ctx.writeAtomic(ctx.memFile, JSON.stringify(mem)); } catch (err) { console.error("auto boards: memory not saved:", err.message); }
   if (wrote) ctx.invalidate();
   return { boards: result, archived, projects: [...projects].sort() };
 }

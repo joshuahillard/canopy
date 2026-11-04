@@ -201,8 +201,15 @@ export function knownProjects({ projects = [], vaultRoot = null, names = {}, now
 export function createOverrides({ file, writeAtomic }) {
   let map = null;
   let version = 0;
+  let bad = false;
   const get = () => {
-    if (!map) { try { map = JSON.parse(fs.readFileSync(file, "utf8")); } catch { map = {}; } }
+    if (map) return map;
+    try { map = JSON.parse(fs.readFileSync(file, "utf8")); bad = false; } catch (err) {
+      // Only a missing file is empty. Any other failure leaves the file alone and is retried on the next call.
+      bad = err.code !== "ENOENT";
+      if (!bad) map = {};
+      return {};
+    }
     return map;
   };
   const set = ({ key, name, root } = {}) => {
@@ -210,6 +217,7 @@ export function createOverrides({ file, writeAtomic }) {
     if (name != null && (typeof name !== "string" || !name.trim())) throw Object.assign(new Error("name must be a string or null."), { status: 400 });
     if (root != null && typeof root !== "string") throw Object.assign(new Error("root must be a string or null."), { status: 400 });
     const next = { ...get() };
+    if (bad) throw Object.assign(new Error("The project overrides file is unreadable and must be fixed before chats can be moved."), { status: 409 });
     if (name == null) delete next[key]; else next[key] = { name: name.trim(), root: root ?? null };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     writeAtomic(file, JSON.stringify(next, null, 2) + "\n");

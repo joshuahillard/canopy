@@ -134,3 +134,26 @@ test("no Cursor key says so and makes no request", async () => {
 test("Cursor run states map to the shared status set", () => {
   for (const [s, want] of [["FINISHED", "success"], ["ERROR", "failed"], ["CANCELLED", "failed"], ["EXPIRED", "failed"], ["CREATING", "running"], ["RUNNING", "running"], ["WAITING_FOR_BACKGROUND_WORK", "running"]]) assert.equal(mapStatus(s), want, s);
 });
+
+test("cursor transport failure returns a fixed note with no error text", async () => {
+  const fetch = async () => { throw new Error("connect failed sk-secret"); };
+  const r = await make({ cursorKey: async () => "sk-secret-key-1234", fetch }).list();
+  const cur = r.sources.find((s) => s.source === "cursor");
+  assert.equal(cur.note, "Cursor could not be reached.");
+  assert.ok(!JSON.stringify(r).includes("sk-secret"));
+});
+
+test("cursor 401 keeps its message", async () => {
+  const fetch = async () => ({ ok: false, status: 401 });
+  const r = await make({ cursorKey: async () => "good-key-12345", fetch }).list();
+  assert.match(r.sources.find((s) => s.source === "cursor").note, /key not accepted/);
+});
+
+test("malformed cursor key is never sent", async () => {
+  let called = 0;
+  const fetch = async () => { called++; return { ok: true, json: async () => ({ items: [] }) }; };
+  const r = await make({ cursorKey: async () => "abcdefgh\nX-Evil: 1", fetch }).list();
+  assert.equal(called, 0);
+  assert.equal(r.sources.find((s) => s.source === "cursor").reachable, false);
+  assert.ok(!JSON.stringify(r).includes("Evil"));
+});
