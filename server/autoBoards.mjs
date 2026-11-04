@@ -82,37 +82,42 @@ export function normalizeAuto(input = {}, base = DEFAULT_AUTO) {
 }
 
 const shortModel = (m) => (m ? m.replace(/^claude-/, "").replace(/-\d{8}$/, "").replace(/\[.*\]$/, "") : null);
-const folderOf = (cwd) => cwd?.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || null;
+export const UNSORTED = "Unsorted";
 
-const MODES = new Set(["auto", "default", "plan", "acceptedits", "bypasspermissions", "dontask"]);
-const SCRATCH = /(^|[\/])(temp|tmp|scratch|probe)([\/]|$)/i;
-const repoFolder = (s) => {
-  const f = folderOf(s.cwd);
-  if (f && !MODES.has(f.toLowerCase()) && !SCRATCH.test(s.cwd)) return f;
-  return null;
-};
-
-/** The group a chat belongs to, or null when it has none (a test chat, a mode folder). */
+/** The group a chat belongs to, or null when it was dropped. Project grouping uses only the topic project, never the folder. */
 export function groupOf(s, groupBy) {
   if (groupBy === "machine") return s.host || "Unknown machine";
   if (groupBy === "model") return shortModel(s.model) || "Unknown model";
   if (groupBy === "single") return "All chats";
   if (s.topic_drop) return null;
-  return s.content_project || repoFolder(s) || (s.project && !MODES.has(String(s.project).toLowerCase()) ? s.project : null);
+  return String(s.content_project ?? "").trim() || UNSORTED;
 }
 
 const fileName = (t) => t.replace(/[\\/:*?"<>|#^[\]]/g, "-").replace(/^\.+/, "").trim() || "Board";
 const tagSafe = (t) => String(t).replace(/[^\p{L}\p{N}_/-]+/gu, "-").replace(/^-+|-+$/g, "");
 const label = (t) => String(t).replace(/[\r\n]+/g, " ").replace(/[[\]]/g, "").trim().slice(0, 90) || "Untitled chat";
 
+const cleanTitle = (t) => String(t ?? "").replace(/^\s*title:\s*/i, "").replace(/\s+/g, " ").trim();
+
+/** A chat's card title: its title without a "Title:" lead; the first ask line when the title is empty or just the project name. */
 function titleOf(s, titles) {
-  return titles[s.key] || s.ask?.split("\n").find((l) => l.trim()) || s.project || s.key;
+  const project = String(s.content_project ?? "").trim().toLowerCase();
+  const usable = (t) => t && t.toLowerCase() !== project;
+  const named = cleanTitle(titles[s.key]);
+  if (usable(named)) return named;
+  const ask = cleanTitle(s.ask?.split("\n").find((l) => l.trim()));
+  return usable(ask) ? ask : "Untitled chat";
 }
 
 const BRANCH_SKIP = new Set(["main", "master", "head", ""]);
 const branchOf = (s) => { const b = String(s.git_branch ?? "").trim(); return BRANCH_SKIP.has(b.toLowerCase()) ? null : b; };
 const STOP = new Set("a an and the of to in on for with is it at by from as or be this that my add fix make new use update test".split(" "));
-const tokens = (t) => new Set((String(t).toLowerCase().match(/[a-z0-9][a-z0-9.]*/g) ?? []).filter((w) => !STOP.has(w)));
+const SAME = { push: "publish", ship: "publish", deploy: "publish", published: "publish", release: "release", releases: "release" };
+const tokens = (t, project = "") => {
+  const skip = new Set(String(project).toLowerCase().match(/[a-z0-9]+/g) ?? []);
+  const words = (String(t).toLowerCase().match(/[a-z0-9][a-z0-9.]*/g) ?? []).map((w) => w.replace(/\.+$/, ""));
+  return new Set(words.filter((w) => w && !STOP.has(w) && !skip.has(w) && !/^[\d.]+$/.test(w)).map((w) => SAME[w] ?? w));
+};
 const jaccard = (a, b) => {
   if (!a.size || !b.size) return 0;
   let n = 0;
@@ -132,9 +137,9 @@ function clusterChats(list, titles) {
     const br = branchOf(s), ft = s.topic_feature ? String(s.topic_feature).trim().toLowerCase() : "";
     if (br) { if (byBranch.has(br)) join(i, byBranch.get(br)); else byBranch.set(br, i); }
     else if (ft) { if (byFeature.has(ft)) join(i, byFeature.get(ft)); else byFeature.set(ft, i); }
-    else loose.push([i, tokens(titleOf(s, titles))]);
+    else loose.push([i, tokens(titleOf(s, titles), s.content_project)]);
   });
-  for (let x = 0; x < loose.length; x++) for (let y = 0; y < x; y++) if (jaccard(loose[x][1], loose[y][1]) >= 0.5) join(loose[x][0], loose[y][0]);
+  for (let x = 0; x < loose.length; x++) for (let y = 0; y < x; y++) if (jaccard(loose[x][1], loose[y][1]) >= 0.4) join(loose[x][0], loose[y][0]);
   const groups = new Map();
   list.forEach((s, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(s); });
   return [...groups.values()].map((chats) => {
@@ -320,6 +325,8 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
   const migrate = mem.__version !== MEM_VERSION;
   if (migrate) delete mem.__boards;
   // A chat stays on the first board it landed on for this grouping, even when its project changes mid-chat.
+  // Boards are rebuilt, not merged: the first run on the new model archives every existing auto board.
+  const archived = migrate && !dry ? archiveOld(cfg, ctx, new Set(), mem) : [];
   const sticky = (mem.__boards ??= {})[`${cfg.groupBy}:${cfg.folder}`] ??= {};
   const skip = new Set(cfg.skipProjects.map((p) => p.toLowerCase()));
   const projects = new Set();
@@ -359,12 +366,8 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
     mem[rel] = step.mem;
     result.push({ path: rel, title, cards: step.board.lists.reduce((n, l) => n + l.cards.length, 0), created, changed: created || step.changed });
   }
-  let archived = [];
-  if (migrate) {
-    archived = archiveOld(cfg, ctx, new Set(groups.keys()), mem);
-    if (archived.length) wrote = true;
-    mem.__version = MEM_VERSION;
-  }
+  if (archived.length) wrote = true;
+  if (migrate) mem.__version = MEM_VERSION;
   try { fs.mkdirSync(path.dirname(ctx.memFile), { recursive: true }); fs.writeFileSync(ctx.memFile, JSON.stringify(mem)); } catch {}
   if (wrote) ctx.invalidate();
   return { boards: result, archived, projects: [...projects].sort() };

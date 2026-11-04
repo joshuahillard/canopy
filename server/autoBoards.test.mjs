@@ -7,7 +7,7 @@ import { DEFAULT_AUTO, PRESETS, chatKeyOf, chatKeysOf, groupOf, normalizeAuto, p
 import { parseBoard } from "./board.mjs";
 
 const NOW = Date.parse("2026-11-02T22:00:00Z");
-const ses = (key, status, extra = {}) => ({ key, host: key.split(":")[0], status, ask: `ask ${key}`, iterations: 1, project: "canopy", cwd: "C:/x/canopy", model: "claude-opus-5-5", started: "2026-11-02T20:00:00Z", last_seen: "2026-11-02T21:59:00Z", ...extra });
+const ses = (key, status, extra = {}) => ({ key, host: key.split(":")[0], status, ask: `job${key.replace(/\W/g, "")} run`, iterations: 1, project: "canopy", content_project: "canopy", cwd: "C:/x/canopy", model: "claude-opus-5-5", started: "2026-11-02T20:00:00Z", last_seen: "2026-11-02T21:59:00Z", ...extra });
 const opts = { origin: "http://localhost:8790", titles: {} };
 const where = (board, key) => board.lists.find((l) => l.cards.some((c) => chatKeyOf(c.text) === key))?.title;
 const drag = (board, key, to) => {
@@ -161,12 +161,14 @@ const A = "Canopy/Boards/Auto";
 test("no board is named for a mode, scratch folder or vault subfolder; drop chats are skipped", () => withVault((dir, ctx) => {
   const cfg = normalizeAuto({});
   const r = syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
-  assert.deepEqual(r.boards.map((b) => b.path), [`${A}/Canopy.md`, `${A}/Library Nook.md`]);
-  assert.deepEqual(r.projects, ["Canopy", "Library Nook"]);
+  assert.deepEqual(r.boards.map((b) => b.path), [`${A}/Canopy.md`, `${A}/Library Nook.md`, `${A}/Unsorted.md`]);
+  assert.deepEqual(r.projects, ["Canopy", "Library Nook", "Unsorted"]);
   const files = fs.readdirSync(path.join(dir, A));
   for (const bad of ["plan", "default", "acceptEdits", "probe", "Handoff", "10 Hub"]) assert.ok(!files.some((f) => f.startsWith(bad)), bad);
   const text = fs.readFileSync(path.join(dir, A, "Canopy.md"), "utf8");
   assert.ok(!text.includes("Ping-Only") && !text.includes("Greeting") && !text.includes("made.txt"));
+  const unsorted = fs.readFileSync(path.join(dir, A, "Unsorted.md"), "utf8");
+  assert.ok(unsorted.includes("Greeting") && unsorted.includes("made.txt") && !unsorted.includes("Ping-Only"));
 }));
 
 test("two chats on one branch make one card with two links; main and HEAD do not cluster", () => withVault((dir, ctx) => {
@@ -179,9 +181,9 @@ test("two chats on one branch make one card with two links; main and HEAD do not
   assert.equal(feature.text.split("\n")[0], "auto-boards");
   assert.equal(feature.text.split("\n").length, 3);
   assert.equal(where(b, "A:1"), "Waiting on you");
-  assert.equal(cards.length, 4);
+  assert.equal(cards.length, 3);
   assert.equal(where(b, "A:3"), "Doing");
-  assert.equal(where(b, "A:4"), "Done");
+  assert.deepEqual(chatKeysOf(cards.find((c) => chatKeysOf(c.text).includes("A:4")).text).sort(), ["A:3", "A:4"]);
 }));
 
 test("title overlap and topic_feature cluster chats without a branch", () => {
@@ -219,10 +221,13 @@ test("migration archives old boards once, deletes nothing, and a second sync cha
   fs.writeFileSync(path.join(folder, "acceptEdits.md"), old);
   fs.writeFileSync(path.join(folder, "Handoff.md"), old);
   fs.writeFileSync(path.join(folder, "Archive", "Handoff.md"), "earlier");
+  fs.writeFileSync(path.join(folder, "Canopy.md"), "---\ntitle: Canopy\nkanban-plugin: basic\ncanopy-auto: project\n---\n\n## Waiting\n\n- [ ] [old-card](http://localhost:8790/?chat=Z%3A9)\n");
   fs.writeFileSync(path.join(folder, "mine.md"), "---\ntitle: mine\n---\nnot an auto board");
   const cfg = normalizeAuto({});
   const r = syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
-  assert.deepEqual(r.archived.sort(), [`${A}/Archive/Handoff 2.md`, `${A}/Archive/acceptEdits.md`]);
+  assert.deepEqual(r.archived.sort(), [`${A}/Archive/Canopy.md`, `${A}/Archive/Handoff 2.md`, `${A}/Archive/acceptEdits.md`]);
+  assert.match(fs.readFileSync(path.join(folder, "Canopy.md"), "utf8"), /Kanban Board Auto-Creation/);
+  assert.ok(!fs.readFileSync(path.join(folder, "Canopy.md"), "utf8").includes("old-card"));
   assert.equal(fs.readFileSync(path.join(folder, "Archive", "Handoff.md"), "utf8"), "earlier");
   assert.equal(fs.readFileSync(path.join(folder, "Archive", "Handoff 2.md"), "utf8"), old);
   assert.ok(fs.existsSync(path.join(folder, "mine.md")));
@@ -241,8 +246,8 @@ test("skipProjects, hideTrivial and hideScheduled filter chats", () => withVault
   st.sessions["A:12"] = real(12, "No prompt", { ask: "", iterations: 0 });
   let cfg = normalizeAuto({ skipProjects: ["library nook"], hideScheduled: true });
   let r = syncAutoBoards(st, cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
-  assert.deepEqual(r.boards.map((b) => b.title), ["Canopy"]);
-  assert.deepEqual(r.projects, ["Canopy", "Library Nook"]);
+  assert.deepEqual(r.boards.map((b) => b.title), ["Canopy", "Unsorted"]);
+  assert.deepEqual(r.projects, ["Canopy", "Library Nook", "Unsorted"]);
   const text = fs.readFileSync(path.join(dir, A, "Canopy.md"), "utf8");
   assert.ok(!text.includes("Scheduled daily") && !text.includes("No prompt"));
   assert.throws(() => normalizeAuto({ skipProjects: [1] }));
@@ -255,6 +260,53 @@ test("skipProjects, hideTrivial and hideScheduled filter chats", () => withVault
 test("dry run lists projects and writes nothing", () => withVault((dir) => {
   const ctx = { resolve: () => { throw new Error("resolve called"); }, writeAtomic: () => { throw new Error("write"); }, invalidate() { throw new Error("inv"); }, memFile: path.join(dir, "mem.json") };
   const r = syncAutoBoards(realState(), normalizeAuto({ skipProjects: ["Canopy"] }), ctx, { ...opts, titles: REAL_TITLES, now: NOW, dry: true });
-  assert.deepEqual(r, { boards: [], archived: [], projects: ["Canopy", "Library Nook"] });
+  assert.deepEqual(r, { boards: [], archived: [], projects: ["Canopy", "Library Nook", "Unsorted"] });
   assert.deepEqual(fs.readdirSync(dir), []);
 }));
+
+test("project grouping ignores cwd and project; no content_project goes to Unsorted", () => {
+  const s = ses("A:1", "idle", { content_project: undefined, project: "Memory", cwd: "C:/vault/Operations" });
+  assert.equal(groupOf(s, "project"), "Unsorted");
+  assert.equal(groupOf({ ...s, topic_drop: true }, "project"), null);
+  assert.equal(groupOf({ ...s, content_project: " Canopy " }, "project"), "Canopy");
+});
+
+test("an old board with unchanged project is archived and rebuilt fresh", () => withVault((dir, ctx) => {
+  const folder = path.join(dir, A);
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "Reports.md"), "---\ntitle: Reports\ncanopy-auto: project\n---\n\n## Idle\n");
+  const r = syncAutoBoards(realState(), normalizeAuto({}), ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  assert.ok(r.archived.includes(`${A}/Archive/Reports.md`));
+  assert.ok(!fs.existsSync(path.join(folder, "Reports.md")));
+}));
+
+test("card titles drop a Title: lead and fall back from the project name or empty", () => {
+  const cfg = normalizeAuto({});
+  const l = [
+    ses("A:1", "idle", { content_project: "Library Nook", ask: "Plan the vault cleanup\nmore" }),
+    ses("A:2", "idle", { content_project: "Library Nook", ask: "" }),
+    ses("A:3", "idle", { content_project: "Library Nook", ask: "Something" }),
+  ];
+  const titles = { "A:1": "Library Nook", "A:2": "Title: ", "A:3": "Title: Session history inquiry" };
+  const r = planBoard(newAutoBoard("c", cfg), l, cfg, {}, { ...opts, titles });
+  const text = r.board.lists[0].cards.map((c) => c.text.split("\n")[0]).sort();
+  assert.deepEqual(text, ["Plan the vault cleanup", "Session history inquiry", "Untitled chat"]);
+});
+
+test("feature title: topic_feature, then a real branch, then the cleaned earliest title", () => {
+  const cfg = normalizeAuto({});
+  const head = (extra) => planBoard(newAutoBoard("c", cfg), [ses("A:1", "idle", extra)], cfg, {}, { ...opts, titles: { "A:1": "Title: Fix the thing" } }).board.lists[0].cards[0].text.split("\n")[0];
+  assert.equal(head({ topic_feature: "Tree", git_branch: "x" }), "Tree");
+  assert.equal(head({ git_branch: "flow-tree" }), "flow-tree");
+  assert.equal(head({ git_branch: "main" }), "Fix the thing");
+});
+
+test("ten real titles: release chats cluster, unrelated chats stay apart", () => {
+  const cfg = normalizeAuto({});
+  const list = Object.entries(REAL_TITLES).map(([k, v]) => ses(k, "idle", { content_project: "Canopy", ask: v }));
+  const r = planBoard(newAutoBoard("c", cfg), list, cfg, {}, { ...opts, titles: REAL_TITLES });
+  const cards = r.board.lists.flatMap((l) => l.cards);
+  assert.equal(cards.length, 9);
+  const rel = cards.find((c) => chatKeysOf(c.text).includes("A:3"));
+  assert.deepEqual(chatKeysOf(rel.text).sort(), ["A:3", "A:4"]);
+});
