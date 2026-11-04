@@ -46,8 +46,19 @@ export function writeAtomic(file, text, expectVersion) {
     fs.rmSync(tmp, { force: true });
     return false;
   }
-  fs.renameSync(tmp, file);
+  renameRetry(tmp, file);
   return true;
+}
+
+// Windows refuses to rename over a file another process has open. Wait a little and try again; on failure drop the temp file.
+export const RENAME_RETRY = new Set(["EPERM", "EACCES", "EBUSY"]);
+function renameRetry(tmp, file) {
+  for (let i = 0; ; i++) {
+    try { return fs.renameSync(tmp, file); } catch (err) {
+      if (i >= 4 || !RENAME_RETRY.has(err.code)) { fs.rmSync(tmp, { force: true }); throw err; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 * 2 ** i);
+    }
+  }
 }
 
 function realOf(p) {
