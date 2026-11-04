@@ -152,3 +152,20 @@ test("a bare folder outside repos and Documents is not a project", () => {
   const r = detectProject({ key: "i", cwd: vm, ask: "set up test VMs", title: "VM setup", touch: { [vm]: 4 }, iterations: 3 }, { known: [], scratch: [], home: `${root}/home` });
   assert.equal(r.name, "Unsorted");
 });
+
+test("createOverrides refuses to overwrite an unreadable file and recovers when fixed", () => {
+  const f = path.join(root, "ov-bad", "o.json");
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, "{ not json");
+  const o = createOverrides({ file: f, writeAtomic: (p, t) => fs.writeFileSync(p, t) });
+  assert.deepEqual(o.get(), {});
+  assert.throws(() => o.set({ key: "a", name: "Z" }), { status: 409 });
+  assert.equal(fs.readFileSync(f, "utf8"), "{ not json");
+  fs.writeFileSync(f, '{"k":{"name":"Q","root":null}}');
+  assert.equal(o.get().k.name, "Q");
+  o.set({ key: "a", name: "Z" });
+  assert.equal(JSON.parse(fs.readFileSync(f, "utf8")).k.name, "Q");
+  const g = createOverrides({ file: path.join(root, "ov-none", "o.json"), writeAtomic: (p, t) => fs.writeFileSync(p, t) });
+  g.set({ key: "a", name: "Z" });
+  assert.equal(g.get().a.name, "Z");
+});

@@ -225,3 +225,17 @@ test("a rescan that reads nothing new leaves the cache file alone", async () => 
   assert.equal(fs.statSync(opts.cachePath).mtimeMs, before);
   assert.equal(fs.readdirSync(path.dirname(opts.cachePath)).some((n) => n.endsWith(".tmp")), false);
 });
+
+test("a failed cache write stays dirty and a later scan writes once the path works", async () => {
+  _resetUsage();
+  const opts = scratch("badcache");
+  const blocker = path.join(path.dirname(opts.cachePath), "blocker");
+  fs.writeFileSync(blocker, "x");
+  const good = opts.cachePath;
+  opts.cachePath = path.join(blocker, "sub", "usage-cache.json");
+  await scanUsage(opts);
+  assert.equal(fs.existsSync(good), false);
+  fs.rmSync(blocker);
+  await scanUsage({ ...opts, force: true });
+  assert.equal(fs.existsSync(opts.cachePath), true);
+});

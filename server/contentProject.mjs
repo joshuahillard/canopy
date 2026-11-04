@@ -39,6 +39,13 @@ export function pathsFromTool(name, input = {}, { platform = process.platform, h
   return [...out];
 }
 
+const fromGitFile = (d, text) => /^gitdir:\s*(.+?)\/\.git\/worktrees\//m.exec(fwd(text))?.[1] ?? d;
+const remember = (dir, found, walked) => {
+  roots.set(dir, found);
+  for (const d of walked) if (found === null || d.length > found.length) roots.set(d, found);
+  return found;
+};
+
 export function repoRoot(dir) {
   if (roots.has(dir)) return roots.get(dir);
   let found = null;
@@ -50,16 +57,35 @@ export function repoRoot(dir) {
     const git = `${d}/.git`;
     try {
       if (fs.statSync(git).isDirectory()) { found = d; break; }
-      const m = /^gitdir:\s*(.+?)\/\.git\/worktrees\//m.exec(fwd(fs.readFileSync(git, "utf8")));
-      found = m ? m[1] : d;
+      found = fromGitFile(d, fs.readFileSync(git, "utf8"));
       break;
     } catch {}
     const up = path.posix.dirname(d);
     if (up === d || up === ".") break;
   }
-  roots.set(dir, found);
-  for (const d of walked) if (found === null || d.length > found.length) roots.set(d, found);
-  return found;
+  return remember(dir, found, walked);
+}
+
+/** The same walk without blocking the event loop, so later repoRoot calls hit the cache. */
+export async function warmRoots(dirs) {
+  for (const dir of dirs) {
+    if (roots.has(dir)) continue;
+    let found = null;
+    const walked = [];
+    for (let d = fwd(dir); ; d = path.posix.dirname(d)) {
+      if (roots.has(d)) { found = roots.get(d); break; }
+      walked.push(d);
+      const git = `${d}/.git`;
+      try {
+        if ((await fs.promises.stat(git)).isDirectory()) { found = d; break; }
+        found = fromGitFile(d, await fs.promises.readFile(git, "utf8"));
+        break;
+      } catch {}
+      const up = path.posix.dirname(d);
+      if (up === d || up === ".") break;
+    }
+    remember(dir, found, walked);
+  }
 }
 
 export const _resetRoots = () => roots.clear();

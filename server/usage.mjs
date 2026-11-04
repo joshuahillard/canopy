@@ -4,7 +4,7 @@ import { platform, envVar } from "./platform.mjs";
 import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
-import { pathsFromTool, contentProject } from "./contentProject.mjs";
+import { pathsFromTool, contentProject, warmRoots } from "./contentProject.mjs";
 import { RENAME_RETRY } from "./vault.mjs";
 
 export const CACHE_VERSION = 7;
@@ -265,7 +265,7 @@ function loadCache(cachePath) {
 }
 
 async function writeCache(cachePath, files) {
-  try { await writeCacheFile(cachePath, files); } catch { /* disk full or locked; the next scan retries */ }
+  try { await writeCacheFile(cachePath, files); return true; } catch { return false; /* disk full or locked; the next scan retries */ }
 }
 
 // Async so the 3.5 MB write never holds the event loop. Sets become arrays up front: a JSON.stringify replacer is far slower.
@@ -339,14 +339,16 @@ async function runScan(st) {
     counts[engine].scanned++;
     tally();
     if (first && Date.now() - st.lastWrite >= FIRST_SCAN_WRITE_MS) {
-      await writeCache(cachePath, st.files);
-      st.lastWrite = Date.now();
+      if (await writeCache(cachePath, st.files)) st.lastWrite = Date.now();
     }
   }
-  // A scan that read nothing new leaves the cache file as it is.
-  if (st.dirty) await writeCache(cachePath, st.files);
-  st.dirty = false;
-  st.lastWrite = Date.now();
+  // A scan that read nothing new leaves the cache file as it is. A failed write stays dirty for the next scan.
+  if (st.dirty && await writeCache(cachePath, st.files)) { st.dirty = false; st.lastWrite = Date.now(); }
+  else if (!st.dirty) st.lastWrite = Date.now();
+  // Later sync repoRoot calls (sessionIndex) then hit the cache instead of walking the disk.
+  const dirs = new Set();
+  for (const f of st.files.values()) { if (f.meta?.cwd) dirs.add(f.meta.cwd); for (const d of Object.keys(f.touch ?? {})) dirs.add(d); }
+  await warmRoots(dirs);
   st.firstDone = true;
 }
 

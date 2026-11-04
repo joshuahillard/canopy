@@ -52,7 +52,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     },
   }); };
 
-  const loaded = (async () => {
+  const imported = (async () => {
     for (const dir of all) {
       let entries;
       try { entries = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()); } catch { continue; }
@@ -68,8 +68,9 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
         } catch (err) { errors.push({ id: e.name, error: String(err.message).slice(0, 240) }); }
       }
     }
-    await Promise.all([...connectors.values()].map((c) => syncEnv(c, c.id)));
   })();
+  // Secret reads can take seconds (keychain); they finish behind `imported`.
+  const loaded = imported.then(() => Promise.all([...connectors.values()].map((c) => syncEnv(c, c.id))));
 
   async function syncEnv(c, slot) {
     if (!c.env) return;
@@ -84,7 +85,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
   async function rawStatus(c, acct) {
     try {
       const s = await c.status(ctxFor(c.id, acct));
-      await syncEnv(c, acct);
+      syncEnv(c, acct).catch(() => {});
       return { installed: !!s.installed, signedIn: !!s.signedIn, detail: String(s.detail ?? ""), ...(s.failed ? { failed: true } : {}) };
     } catch (err) { return { installed: false, signedIn: false, detail: String(err.message).slice(0, 240), failed: true }; }
   }
@@ -115,7 +116,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     };
   }
 
-  const list = async (refresh = false, device) => { await loaded; return Promise.all([...connectors.values()].map((c) => view(c, refresh, device))); };
+  const list = async (refresh = false, device) => { await imported; return Promise.all([...connectors.values()].map((c) => view(c, refresh, device))); };
 
   // Runs in the background; a CLI login can take minutes.
   function startBackground(acct, op, fn) {
