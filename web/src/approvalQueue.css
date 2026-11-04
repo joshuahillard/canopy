@@ -1,0 +1,12 @@
+/* Approval queue card: only token variables, no raw sizes. */
+.aq-card { margin: var(--space-1) var(--space-3) var(--space-2); padding: var(--space-r-2); flex-shrink: 0; max-height: 60vh; overflow-y: auto; }
+.aq-head { display: flex; align-items: center; gap: var(--space-r-2); padding: var(--space-r-1) var(--space-r-2); font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text-primary); }
+.aq-count { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.aq-item { padding: var(--space-r-2); border-top: 1px solid var(--border); }
+.aq-title { margin: 0; font-size: var(--fs-title); font-weight: var(--fw-semibold); line-height: 1.3; color: var(--text-primary); overflow-wrap: anywhere; }
+.aq-meta { margin: 0; font-size: var(--fs-quiet); color: var(--text-2); }
+.aq-body { margin: var(--space-r-1) 0 0; font-size: var(--fs-body); line-height: 1.45; color: var(--text-primary); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.aq-edit { display: block; width: 100%; margin-top: var(--space-r-1); padding: var(--space-r-2); font: inherit; font-size: var(--fs-body); line-height: 1.45; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--r-control); resize: vertical; }
+.aq-actions { display: flex; flex-wrap: wrap; gap: var(--space-r-1); margin-top: var(--space-r-2); }
+.aq-error { margin: 0; padding: var(--space-r-1) var(--space-r-2); font-size: var(--fs-meta); color: var(--stale); }
+.aq-more { padding: var(--space-r-1) var(--space-r-2); }

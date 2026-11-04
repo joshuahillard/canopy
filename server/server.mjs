@@ -34,6 +34,7 @@ import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault, scaffoldPlan, scaffoldPrompt, writeAtomic, writeScaffold } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
 import { createThemes } from "./themes.mjs";
+import { createApprovalQueue } from "./approvalQueue.mjs";
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { deleteChat } from "./chatDelete.mjs";
@@ -288,6 +289,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     res.writeHead(code, { "content-type": "application/json", ...headers });
     res.end(JSON.stringify(obj));
   };
+
+  const approvalQueue = createApprovalQueue({ file: path.join(dataDir, "..", "approval-queue.json"), onChange: (items) => { for (const c of clients) send(c, "approvalQueue", { items }); } });
 
   const shownTitles = () => Object.fromEntries(Object.entries(titler?.titles() ?? {}).filter(([k]) => history.visibleKey(k)));
   const shownSessions = () => { const hide = new Set(automations.hiddenSessions().ids); return sessions.list().filter((x) => history.visibleCreated(x.created) && !hide.has(x.id)); };
@@ -578,6 +581,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
     if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return;
     if (pathname.startsWith("/api/themes") && await themes.route(req, res, url)) return;
+    if (pathname.startsWith("/api/approval-queue") && await approvalQueue.route(req, res, url)) return;
 
     // Folder browser for the new-chat composer. Non-loopback callers already passed the access check above.
     if (pathname === "/api/fs/dirs" && req.method === "GET") {

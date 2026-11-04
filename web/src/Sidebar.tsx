@@ -32,6 +32,7 @@ import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { asAge, filterByAge, filterByQuery } from './listFilter';
 import { Toast, type ToastMessage } from './Toast';
 import { AttentionBubble } from './AttentionBubble';
+import { ApprovalQueue } from './ApprovalQueue';
 import { byLast } from './chatOrder';
 import { WINDOW_MIN, windowRows } from './chatWindow';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
@@ -888,6 +889,7 @@ ${projectTip(r)}` : r.title}
             notify(hit.length === 1 ? 'Chat archived' : `${hit.length} chats archived`, () => { for (const r of hit) setArchived(r, false, true); });
           }} />
         {toast && <Toast toast={toast} onClose={() => setToast((t) => (t?.id === toast.id ? null : t))} />}
+        <ApprovalQueue />
         <AttentionBubble chats={rows.filter((r) => r.status === 'waiting')} onOpen={p.onOpen} now={p.now} hasWork={workingInList && working.length > 0}>
 {workingInList && workingCard}
         </AttentionBubble>
