@@ -107,3 +107,14 @@ test("Maven work never leaves the server: items, prs, details and prAction drop 
     assert.equal(s.gh().length, 0);
   }
 });
+
+test("comment posts with gh, trims the body, rejects empty input and mavenagi owners", async () => {
+  const s = setup(data);
+  assert.equal(github.actions.comment.kind, "write");
+  const r = await github.actions.comment.run(s.ctx, { kind: "pr", repo: "o/r", number: 4, body: " Hi " });
+  assert.equal(typeof r.url, "string");
+  assert.deepEqual(s.gh()[0].slice(1), ["pr", "comment", "4", "--repo", "o/r", "--body", "Hi"]);
+  await assert.rejects(github.actions.comment.run(s.ctx, { kind: "pr", repo: "o/r", number: 4, body: " " }), (e) => e.status === 400);
+  await assert.rejects(github.actions.comment.run(s.ctx, { kind: "pr", repo: "mavenagi/x", number: 4, body: "x" }), (e) => e.status === 403);
+  assert.equal(s.gh().length, 1);
+});

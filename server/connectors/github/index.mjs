@@ -103,6 +103,15 @@ c.actions = {
       };
     },
   },
+  comment: {
+    kind: "write", label: "Post a comment",
+    async run(ctx, { kind, repo, number, body } = {}) {
+      if (typeof body !== "string" || !body.trim()) throw bad("The comment is empty.");
+      const r = await c.call(ctx, [checkKind(kind), "comment", checkNumber(number), "--repo", allowed(checkRepo(repo)), "--body", body.trim()], { timeout: 30_000 });
+      if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh ${kind} comment failed`);
+      return { url: r.stdout.trim().split(/\r?\n/).pop() ?? "" };
+    },
+  },
   prAction: {
     kind: "write", label: "Pull request action",
     async run(ctx, { repo, number, action } = {}) {

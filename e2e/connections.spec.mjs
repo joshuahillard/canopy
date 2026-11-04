@@ -71,12 +71,11 @@ test('connector rows, sign in post, and rail icon only when signed in', async ({
   await page.route('**/api/connectors', (r) => r.fulfill({ json: CONNECTORS }));
   await page.route('**/api/connectors/*/signin', (r) => { posts.push(r.request().url()); r.fulfill({ status: 202, json: { pending: true } }); });
   await page.goto(`${base}/?view=settings&section=connections`);
-  await expect(page.getByTestId('connector-claude')).toContainText('2 models');
-  await expect(page.getByTestId('connector-claude')).not.toContainText('Signed in');
-  await expect(page.getByTestId('connector-grok')).toContainText('Not installed');
-  await expect(page.getByTestId('connector-grok').getByRole('button', { name: 'Sign in' })).toHaveCount(0);
-  await expect(page.getByTestId('connector-github')).toContainText('Signed in');
-  await page.getByTestId('connector-claude').getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByTestId('provider-claude')).toContainText('2 models available.');
+  await expect(page.getByTestId('provider-claude')).not.toContainText('Signed in');
+  await expect(page.getByTestId('provider-grok')).toContainText('Grok Build CLI not found');
+  await expect(page.getByTestId('provider-grok').getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+  await page.getByTestId('provider-claude').getByRole('button', { name: 'Sign in' }).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toMatch(/\/api\/connectors\/claude\/signin$/);
   await expect(page.getByTestId('rail-github')).toHaveCount(0);
@@ -84,11 +83,35 @@ test('connector rows, sign in post, and rail icon only when signed in', async ({
   await expect(page.getByTestId('rail-claude')).toHaveCount(0);
 });
 
+test('Settings > Inbox holds the GitHub and Linear sign-in; Archive lists archived projects and chats', async ({ page }) => {
+  const linear = { id: 'linear', name: 'Linear', icon: 'linear', group: 'Tools', auth: 'token', fields: [{ key: 'token', label: 'API key', type: 'secret' }], actions: [], multiAccount: false, status: { installed: true, signedIn: false, detail: '' }, accounts: [] };
+  await page.route('**/api/engines', (r) => r.fulfill({ json: { updated: null, hosts: {} } }));
+  await page.route(/\/api\/connectors(\?refresh=1)?$/, (r) => r.fulfill({ json: [...CONNECTORS, linear] }));
+  await page.goto(`${base}/?view=settings&section=inbox`);
+  await expect(page.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('connector-github')).toContainText('Signed in');
+  await expect(page.getByTestId('connector-linear')).toBeVisible();
+  await page.getByRole('tab', { name: 'Archive' }).click();
+  await expect(page.getByRole('heading', { name: 'Archived projects' })).toBeVisible();
+  await expect(page.getByText('No archived projects.')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Show archived in the sidebar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Starred chats' })).toBeVisible();
+});
+
+test('old linear and github links open the Inbox tabs', async ({ page }) => {
+  await page.route('**/api/engines', (r) => r.fulfill({ json: { updated: null, hosts: {} } }));
+  await page.route(/\/api\/connectors(\?refresh=1)?$/, (r) => r.fulfill({ json: CONNECTORS }));
+  await page.goto(`${base}/?view=linear`);
+  await expect(page).toHaveURL(/view=inbox&tab=linear/);
+  await page.goto(`${base}/?view=settings&section=github`);
+  await expect(page).toHaveURL(/view=inbox&tab=github/);
+});
+
 const LIST_URL = /\/api\/connectors(\?refresh=1)?$/;
 const MULTI = (accounts) => [{ id: 'claude', name: 'Claude Code', icon: 'terminal', group: 'Models', auth: 'cli-login', fields: [], actions: [], multiAccount: true, status: accounts[0].status, accounts }];
 const acct = (id, def, status = {}) => ({ id, name: def ? 'Claude Code' : id, default: def, status: { installed: true, signedIn: false, detail: '', ...status } });
 
-test('add account starts sign-in at once, shows progress on the connector row and no new row', async ({ page }) => {
+test('add account starts sign-in at once, shows progress on the account card and no new row', async ({ page }) => {
   const calls = [];
   let list = MULTI([acct('claude', true, { signedIn: true, detail: 'a@b.c' })]);
   await page.route(LIST_URL, (r) => r.fulfill({ json: list }));
@@ -103,21 +126,22 @@ test('add account starts sign-in at once, shows progress on the connector row an
     r.fulfill({ status: 202, json: { pending: true } });
   });
   await page.goto(`${base}/?view=settings&section=connections`);
-  await expect(page.getByTestId('connector-claude')).toContainText('Signed in');
-  await expect(page.getByTestId('provider-claude').locator('[data-testid^="account-"]')).toHaveCount(0);
-  await page.getByTestId('connector-claude').getByRole('button', { name: 'Add account' }).click();
-  await expect(page.getByTestId('connector-claude')).toContainText('Waiting for browser…');
+  const card = page.getByTestId('accounts-claude');
+  await expect(card).toContainText('1 account');
+  await expect(card.locator('[data-testid^="account-"]')).toHaveCount(1);
+  await card.getByRole('button', { name: 'Add account' }).click();
+  await expect(card).toContainText('Waiting for browser…');
   expect(calls).toEqual(['add', 'signin:acct2']);
-  await expect(page.getByTestId('provider-claude').locator('[data-testid^="account-"]')).toHaveCount(0);
-  await expect(page.getByTestId('connector-claude').getByRole('button', { name: 'Add account' })).toHaveCount(0);
+  await expect(card.locator('[data-testid^="account-"]')).toHaveCount(1);
+  await expect(card.getByRole('button', { name: 'Add account' })).toHaveCount(0);
   // Sign-in finishes: the new row appears.
   list = MULTI([list[0].accounts[0], acct('acct2', false, { signedIn: true })]);
-  await expect(page.getByTestId('provider-claude').getByTestId('account-acct2')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('provider-claude').getByTestId('account-claude')).toBeVisible();
-  await expect(page.getByTestId('connector-claude')).toContainText('2 accounts');
+  await expect(card.getByTestId('account-acct2')).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByTestId('account-claude')).toBeVisible();
+  await expect(card).toContainText('2 accounts');
 });
 
-test('a failed add removes the slot and shows the error on the connector row', async ({ page }) => {
+test('a failed add removes the slot and shows the error on the account card', async ({ page }) => {
   const calls = [];
   let list = MULTI([acct('claude', true, { signedIn: true })]);
   await page.route(LIST_URL, (r) => r.fulfill({ json: list }));
@@ -125,23 +149,26 @@ test('a failed add removes the slot and shows the error on the connector row', a
   await page.route('**/api/connectors/claude/signin', (r) => { calls.push('signin'); r.fulfill({ status: 500, json: { error: 'Browser did not open' } }); });
   await page.route('**/api/connectors/claude/accounts/acct2', (r) => { calls.push('remove'); r.fulfill({ json: { ok: true } }); });
   await page.goto(`${base}/?view=settings&section=connections`);
-  await page.getByTestId('connector-claude').getByRole('button', { name: 'Add account' }).click();
-  await expect(page.getByTestId('connector-claude').getByRole('alert')).toContainText('Browser did not open');
+  const card = page.getByTestId('accounts-claude');
+  await card.getByRole('button', { name: 'Add account' }).click();
+  await expect(card.getByRole('alert')).toContainText('Browser did not open');
   await expect.poll(() => calls.join()).toBe('add,signin,remove');
-  await expect(page.getByTestId('provider-claude').locator('[data-testid^="account-"]')).toHaveCount(0);
+  await expect(card.locator('[data-testid^="account-"]')).toHaveCount(1);
 });
 
 test('a stale unsigned extra account shows no row; signed-in extras show with the default', async ({ page }) => {
   let list = MULTI([acct('claude', true, { signedIn: true }), acct('acct2', false)]);
   await page.route(LIST_URL, (r) => r.fulfill({ json: list }));
   await page.goto(`${base}/?view=settings&section=connections`);
-  await expect(page.getByTestId('connector-claude')).toContainText('Signed in');
-  await expect(page.getByTestId('provider-claude').locator('[data-testid^="account-"]')).toHaveCount(0);
+  const card = page.getByTestId('accounts-claude');
+  await expect(card.getByTestId('account-claude')).toBeVisible();
+  await expect(card.getByTestId('account-acct2')).toHaveCount(0);
+  await expect(card).toContainText('1 account');
   await page.unroute(LIST_URL);
   list = MULTI([acct('claude', true, { signedIn: true }), acct('acct2', false, { signedIn: true })]);
   await page.route(LIST_URL, (r) => r.fulfill({ json: list }));
   await page.reload();
-  await expect(page.getByTestId('provider-claude').getByTestId('account-claude')).toBeVisible();
-  await expect(page.getByTestId('provider-claude').getByTestId('account-acct2')).toBeVisible();
-  await expect(page.getByTestId('connector-claude')).toContainText('2 accounts');
+  await expect(card.getByTestId('account-claude')).toBeVisible();
+  await expect(card.getByTestId('account-acct2')).toBeVisible();
+  await expect(card).toContainText('2 accounts');
 });

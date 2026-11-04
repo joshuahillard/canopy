@@ -1,0 +1,54 @@
+import { useMemo, useSyncExternalStore } from 'react';
+import { archiveSession, deleteChatForever, unarchiveSession } from './api';
+import { byLast } from './chatOrder';
+import type { State } from './shared';
+import { ARCHIVED_KEY, DELETED_KEY, mergeLive, readJson, type Row } from './sidebarRows';
+import { useLiveSessions, useTitles } from './useSession';
+
+/** Archived and deleted chats, shared by the sidebar and Settings > Archive so both agree. They live in this browser, like marks. */
+let archived: Record<string, true> = readJson(ARCHIVED_KEY, {});
+let deleted: Record<string, true> = Object.fromEntries(readJson<string[]>(DELETED_KEY, []).map((k) => [k, true] as const));
+const subs = new Set<() => void>();
+const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+const publish = () => subs.forEach((f) => f());
+
+export const useArchivedKeys = () => useSyncExternalStore(subscribe, () => archived);
+export const useDeletedKeys = () => useSyncExternalStore(subscribe, () => deleted);
+
+export function markArchived(key: string, on: boolean) {
+  const next = { ...archived };
+  if (on) next[key] = true; else delete next[key];
+  archived = next;
+  localStorage.setItem(ARCHIVED_KEY, JSON.stringify(next));
+  publish();
+}
+
+export function markDeleted(key: string) {
+  deleted = { ...deleted, [key]: true };
+  localStorage.setItem(DELETED_KEY, JSON.stringify(Object.keys(deleted)));
+  publish();
+}
+
+/** Archive or unarchive a chat here and on the server when it is a live Canopy chat. */
+export function setRowArchived(r: Row, on: boolean, refresh: () => void) {
+  markArchived(r.key, on);
+  if (r.live && r.live.archived !== on) (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id)).catch((e) => console.error(e)).finally(refresh);
+}
+
+export async function deleteRow(r: Row) {
+  await deleteChatForever(r.key);
+  markDeleted(r.key);
+  window.dispatchEvent(new CustomEvent('canopy:deleted', { detail: r.key }));
+}
+
+/** Every chat, most recent first, with the archive flag applied. Headless runs and deleted chats are left out. */
+export function useChatRows(state: State) {
+  const { sessions: lives, refresh } = useLiveSessions();
+  const titles = useTitles();
+  const keys = useArchivedKeys();
+  const gone = useDeletedKeys();
+  const rows = useMemo(() => byLast(mergeLive(state, lives, titles))
+    .filter((r) => !gone[r.key] && !r.headless)
+    .map((r) => ({ ...r, archived: !!(r.archived || keys[r.key]) })).reverse(), [state, lives, titles, keys, gone]);
+  return { rows, refresh };
+}

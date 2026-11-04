@@ -12,18 +12,41 @@ globalThis.fetch = async (url, init) => {
   return { ok: true, json: async () => (isList ? [conn(signedIn)] : { pending: false }) };
 };
 
-test('github and health are not in the nav; linear rail button opens the work items page', () => {
+test('github and linear are not rail buttons; the Inbox nav opens the Inbox page', () => {
   const src = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(src, /title="Health"/);
-  assert.match(src, /c\.id !== 'github'/);
-  const rail = src.slice(src.indexOf('toolConnectors.map'));
-  assert.match(rail.slice(0, 900), /c\.id === 'linear' \? \(\) => openWorkItems\('linear'\)/);
+  assert.match(src, /c\.id !== 'github' && c\.id !== 'linear'/);
+  assert.match(src, /title="Inbox" onClick=\{\(\) => openInbox\(\)\}/);
 });
 
-test('settings sections include github and health', () => {
-  const src = readFileSync(new URL('./Settings.tsx', import.meta.url), 'utf8');
-  assert.match(src, /id: 'github', label: 'GitHub'/);
-  assert.match(src, /id: 'health', label: 'Health'/);
+test('settings rail is grouped App, Agents, Workspace and has Inbox and Archive', () => {
+  const src = readFileSync(new URL('./settings/mc/settingsSections.ts', import.meta.url), 'utf8');
+  assert.match(src, /label: 'App'.*label: 'Agents'.*label: 'Workspace'/s);
+  assert.match(src, /'inbox', 'archive', 'vault', 'board'/);
+  const settings = readFileSync(new URL('./Settings.tsx', import.meta.url), 'utf8');
+  assert.match(settings, /github: 'inbox'/);
+  assert.match(settings, /id: 'health'|health: \{ label: 'Health'/);
+});
+
+test('old github and linear links redirect to the Inbox tabs', async () => {
+  globalThis.location = { search: '' };
+  const { legacyInboxTab, readInboxRoute } = await import('./inbox/route.ts');
+  assert.equal(legacyInboxTab('?view=linear'), 'linear');
+  assert.equal(legacyInboxTab('?view=github'), 'github');
+  assert.equal(legacyInboxTab('?view=settings&section=github'), 'github');
+  assert.equal(legacyInboxTab('?view=settings&section=appearance'), null);
+  const closed = { open: false, tab: 'github' };
+  assert.deepEqual(readInboxRoute('?view=linear', closed), { open: true, tab: 'linear' });
+  assert.deepEqual(readInboxRoute('?view=settings&section=github', closed), { open: true, tab: 'github' });
+  assert.deepEqual(readInboxRoute('?view=inbox&tab=linear', closed), { open: true, tab: 'linear' });
+  assert.deepEqual(readInboxRoute('?view=inbox&tab=bogus', { open: false, tab: 'linear' }), { open: true, tab: 'linear' });
+  assert.deepEqual(readInboxRoute('?view=chats', { open: true, tab: 'linear' }), { open: false, tab: 'linear' });
+});
+
+test('settings over the Inbox keeps it open; settings alone does not open it', async () => {
+  const { readInboxRoute } = await import('./inbox/route.ts');
+  assert.equal(readInboxRoute('?view=settings&section=appearance', { open: true, tab: 'github' }).open, true);
+  assert.equal(readInboxRoute('?view=settings&section=appearance', { open: false, tab: 'github' }).open, false);
 });
 
 test('concurrent loads share one request', async () => {

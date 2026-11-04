@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Activity, Bell, BookOpen, Bot, Database, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X } from 'lucide-react';
+import { Activity, Archive, Bell, BookOpen, Bot, Database, Inbox, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X, type LucideIcon } from 'lucide-react';
 import { Button, GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
+import type { State } from './shared';
 import { MODELS, PERMISSION_MODES } from './models';
 import { Field, Hint, Row, Slider, Switch } from './settings/ui';
 import { ProvidersSection } from './settings/Providers';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
 import { ShortcutsSection } from './settings/Shortcuts';
+import { ArchivePage } from './settings/mc/ArchivePage';
+import { InboxSettings } from './settings/mc/InboxSettings';
+import { SettingsRail } from './settings/mc/SettingsRail';
+import type { SettingsSectionId } from './settings/mc/settingsSections';
 import { VaultSection } from './vault/VaultSettings'; // board lane
 import { BoardSection } from './board/BoardSettings';
 import { openBoard } from './board/route';
@@ -32,7 +37,15 @@ export interface AppSettings {
   followWorkers?: boolean;
   /** The duck that plays along the top of the composer while a turn runs. Off only when false. */
   mascot?: boolean;
-  providers?: { hidden?: string[]; model?: Record<string, string>; maskEmails?: boolean };
+  providers?: {
+    hidden?: string[]; model?: Record<string, string>; maskEmails?: boolean;
+    /** Fill usage meters with what is left (default) instead of what is used. */
+    showRemaining?: boolean;
+    /** Agent CLIs scope: per-project overrides keyed by project folder; Global uses hidden and model above. */
+    projects?: Record<string, { hidden?: string[]; model?: Record<string, string> }>;
+  };
+  /** Settings > Archive: list archived chats alongside active ones in the sidebar. */
+  showArchivedInSidebar?: boolean;
 }
 
 export const SETTINGS_KEY = 'canopy.settings';
@@ -144,20 +157,24 @@ export function applyAppearance(s: AppSettings): void {
   applyCustomTheme(theme);
 }
 
-type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data' | 'health' | 'onboarding';
-const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'notifications', label: 'Notifications', icon: Bell },
-  { id: 'providers', label: 'Providers', icon: Bot },
-  { id: 'mcp', label: 'MCP servers', icon: Plug },
-  { id: 'plugins', label: 'Plugins', icon: Puzzle },
-  { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
-  { id: 'vault', label: 'Obsidian vault', icon: BookOpen }, // board lane
-  { id: 'board', label: 'Board', icon: KanbanSquare },
-  { id: 'data', label: 'Data', icon: Database },
-  { id: 'health', label: 'Health', icon: Activity },
-  { id: 'onboarding', label: 'Onboarding', icon: Sprout },
-];
+type Section = SettingsSectionId;
+const SECTIONS: Record<Section, { label: string; icon: LucideIcon }> = {
+  appearance: { label: 'Appearance', icon: Palette },
+  notifications: { label: 'Notifications', icon: Bell },
+  shortcuts: { label: 'Shortcuts', icon: Keyboard },
+  data: { label: 'Data', icon: Database },
+  health: { label: 'Health', icon: Activity },
+  onboarding: { label: 'Onboarding', icon: Sprout },
+  providers: { label: 'Providers', icon: Bot },
+  mcp: { label: 'MCP servers', icon: Plug },
+  plugins: { label: 'Plugins', icon: Puzzle },
+  inbox: { label: 'Inbox', icon: Inbox },
+  archive: { label: 'Archive', icon: Archive },
+  vault: { label: 'Obsidian vault', icon: BookOpen }, // board lane
+  board: { label: 'Board', icon: KanbanSquare },
+};
+/** Section names older links and events still use. GitHub sign-in lives in the Inbox now. */
+const ALIASES: Record<string, Section> = { models: 'providers', connections: 'providers', github: 'inbox' };
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
   const accent = ACCENT_ALIASES[settings.accent ?? ''] ?? settings.accent ?? ACCENTS[0].fill;
@@ -189,45 +206,30 @@ function FocusOnMount({ run }: { run: () => void }) {
   return null;
 }
 
-export function Settings({ open, onClose, settings, onChange, section: requested, onSection }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void; section: string | null; onSection: (id: Section) => void }) {
+export function Settings({ open, onClose, settings, onChange, state, section: requested, onSection }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void; state: State; section: string | null; onSection: (id: Section) => void }) {
   const still = useReducedMotion();
-  const section: Section = SECTIONS.find((s) => s.id === (requested === 'models' || requested === 'connections' || requested === 'github' ? 'providers' : requested))?.id ?? 'appearance';
-  const setSection = onSection;
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const idx = SECTIONS.findIndex((s) => s.id === section);
-  const onKey = (e: KeyboardEvent) => {
-    const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
-    const jump = e.key === 'Home' ? 0 : e.key === 'End' ? SECTIONS.length - 1 : -1;
-    if (!d && jump < 0) return;
-    e.preventDefault();
-    const n = jump >= 0 ? jump : (idx + d + SECTIONS.length) % SECTIONS.length;
-    setSection(SECTIONS[n].id);
-    tabs.current[n]?.focus();
-  };
+  const key = ALIASES[requested ?? ''] ?? requested;
+  const section: Section = key && key in SECTIONS ? (key as Section) : 'appearance';
   // The dialog opens on the selected tab, so only that tab looks selected and focused.
   const focusSelected = useRef<() => void>(() => {});
-  focusSelected.current = () => tabs.current[idx]?.focus();
+  focusSelected.current = () => document.getElementById(`st-tab-${section}`)?.focus();
   return (
     <GlassOverlay open={open} onClose={onClose} labelledBy="settings-title" className="st-shell">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={still ? { duration: 0.01 } : leafFade} className="flex h-full w-full">
         <FocusOnMount run={() => focusSelected.current()} />
         <div className="st-rail">
           <h2 id="settings-title" className="px-2 pb-3 text-[var(--fs-title)] font-semibold text-text">Settings</h2>
-          <div className="flex flex-col gap-[2px]" role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onKey}>
-          {SECTIONS.map(({ id, label, icon: Icon }, i) => (
-            <button key={id} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`st-tab-${id}`} aria-selected={section === id} aria-controls="st-panel" tabIndex={section === id ? 0 : -1} className="st-tab" onClick={() => setSection(id)}>
-              <Icon size={16} />{label}
-            </button>
-          ))}
-          </div>
+          <SettingsRail section={section} entries={SECTIONS} onSelect={onSection} />
         </div>
         <div className="st-body" role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${section}`}>
           <div className="flex items-center justify-between">
-            <h3 className="text-[var(--fs-title)] font-semibold text-text">{SECTIONS[idx].label}</h3>
+            <h3 className="text-[var(--fs-title)] font-semibold text-text">{SECTIONS[section].label}</h3>
             <IconButton icon={X} label="Close settings" onClick={onClose} />
           </div>
           {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}
-          {section === 'providers' && <ProvidersSection settings={settings} onChange={onChange} expandGithub={requested === 'github'} />}
+          {section === 'providers' && <ProvidersSection settings={settings} onChange={onChange} />}
+          {section === 'inbox' && <InboxSettings />}
+          {section === 'archive' && <ArchivePage state={state} settings={settings} onChange={onChange} />}
           {section === 'mcp' && <McpSection />}
           {section === 'plugins' && <PluginsSection />}
           {section === 'vault' && <VaultSection />}
