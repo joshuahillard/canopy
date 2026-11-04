@@ -16,14 +16,13 @@ export function CostByProjectWidget({ facts, now, range }: { facts: Facts | null
     if (!facts) return null;
     return costGroups(filterFacts(facts, null, range, now).rows, by, isSubscription).filter((g) => g.subscription || g.cost >= 0.005).slice(0, 12);
   }, [facts, range, now, by]);
-  const anyPlan = (groups ?? []).some((g) => g.subscription);
   return (
-    <Panel id="dg-costproj" title={`Cost by ${by}, ${rangeLabel}`} info="Estimated at list prices. Codex and GPT models run on a subscription plan, so a group with only those shows subscription instead of $0."
+    <Panel id="dg-costproj" title={`Cost, ${rangeLabel}`} info="Estimated at list prices. Codex and GPT run on a subscription plan, so a group with only those shows subscription instead of $0."
       meta={<Seg label="Group by" value={by} onChange={setBy} options={[['project', 'Project'], ['folder', 'Folder']]} />}>
       {!groups ? <RowsSkeleton rows={6} /> : groups.length === 0 ? <p className="hm-empty dg-pending">No cost in this range</p> : (
         <>
           <Donut rows={groups.map((g) => ({ key: g.key, label: g.subscription ? `${g.label} (subscription)` : g.label, value: g.cost, color: nameColor(g.key) }))} format={fmtCost} totalLabel={`by ${by}`} max={8} />
-          {anyPlan && <p className="dcb-note">Subscription: Codex and GPT usage is covered by a plan and has no per-token cost here.</p>}
+          
         </>
       )}
     </Panel>

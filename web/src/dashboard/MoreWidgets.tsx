@@ -29,7 +29,7 @@ export function HoursWidget({ usage, now, range }: { usage: UsageResponse | null
   const hourName = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
   const dayName = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][peak.d];
   return (
-    <Panel id="dm-hours" title={`When agents work, ${rangeLabel}`} scanning={Boolean(usage?.scanning && any)}>
+    <Panel id="dm-hours" title={`Busy hours, ${rangeLabel}`} scanning={Boolean(usage?.scanning && any)}>
       {any ? <HourHeatmap cells={cells} format={fmtMinutes} summary={<span className="dg-summary"><span>Busiest hour: <b>{dayName}, {hourName(peak.h)}</b></span></span>} />
         : <Pending usage={usage} kind="heat" empty="No agent activity in this range" />}
     </Panel>
@@ -71,7 +71,7 @@ export function TopChatsWidget({ usage, now, range, resolve, onOpen, tall = fals
   }, [usage, facts, range, now, resolve, tall, kinds]);
   const keys = useMemo(() => new Map(rows.map(r => [r.id, resolve(r.id)?.key])), [rows, resolve]);
   return (
-    <Panel id="dm-chats" title={`Most expensive chats, ${rangeLabel}`} scanning={Boolean(usage?.scanning && rows.length)}>
+    <Panel id="dm-chats" title={`Top chats, ${rangeLabel}`} scanning={Boolean(usage?.scanning && rows.length)}>
       {rows.length ? <TopChats rows={rows} onOpen={(id) => { const k = keys.get(id); if (k) onOpen(k); }} />
         : <Pending usage={usage} kind="chats" rows={tall ? 16 : 8} empty="No chats in this range" />}
     </Panel>
@@ -88,9 +88,9 @@ export function MonthWidget({ usage, now, budget }: { usage: UsageResponse | nul
         <>
           <MonthForecast spent={m.spent} projected={m.projected} daysElapsed={m.daysElapsed} daysInMonth={m.daysInMonth} series={m.series} budget={budget ? budget * m.daysInMonth : null} />
           <div className="hm-stats dm-month-stats">
-            <span><b>{fmtCost(m.dailyAverage)}</b> a day over the 30 days before today</span>
+            <span title="Average of the 30 days before today"><b>{fmtCost(m.dailyAverage)}</b> a day</span>
             <span><b>{fmtCost(m.lastMonth)}</b> last month</span>
-            {budget != null && <span style={{ color: overDays ? 'var(--waiting)' : undefined }}><b style={{ color: 'inherit' }}>{overDays}</b> day{overDays === 1 ? '' : 's'} over the daily budget</span>}
+            {budget != null && <span style={{ color: overDays ? 'var(--waiting)' : undefined }}><b style={{ color: 'inherit' }}>{overDays}</b> day{overDays === 1 ? '' : 's'} over budget</span>}
           </div>
         </>
       ) : <Pending usage={usage} kind="tile" empty="No cost this month yet" />}

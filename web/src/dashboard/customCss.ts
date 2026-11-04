@@ -24,7 +24,7 @@ export const customCss = `
 .cc-ygrid { position: absolute; left: 0; top: 0; width: 100%; height: 160px; display: flex; flex-direction: column; justify-content: space-between; font-size: var(--fs-quiet); line-height: 12px; color: var(--text-3); pointer-events: none;
   background: linear-gradient(var(--border), var(--border)) 44px 0 / calc(100% - 44px) 1px no-repeat, linear-gradient(var(--border), var(--border)) 44px 50% / calc(100% - 44px) 1px no-repeat, linear-gradient(var(--border), var(--border)) 44px 100% / calc(100% - 44px) 1px no-repeat;
   opacity: .9; }
-.cc-ygrid span { width: 40px; text-align: right; background: var(--raised); font-variant-numeric: tabular-nums; transform: translateY(-6px); }
+.cc-ygrid span { width: 40px; text-align: right; background: color-mix(in srgb, var(--raised) 60%, transparent); font-variant-numeric: tabular-nums; transform: translateY(-6px); }
 .cc-ygrid span:last-child { transform: translateY(6px); }
 .cc-cols { position: relative; display: flex; align-items: stretch; gap: 2px; height: 160px; margin-bottom: 18px; }
 .cc-col { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; outline: none; }
@@ -60,8 +60,8 @@ export const customCss = `
 .cc-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .cc-legend i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .cc-legend b { font-weight: 500; color: var(--text); margin-left: 4px; }
-.cc-donut .cc-legend { flex-direction: column; flex-wrap: nowrap; margin: 0; gap: 6px; min-width: 0; }
-.cc-donut .cc-legend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; }
+.cc-donut .cc-legend { flex-direction: column; flex-wrap: nowrap; margin: 0; gap: 6px; min-width: 0; flex: 1 1 180px; max-width: 420px; }
+.cc-donut .cc-legend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; width: 100%; }
 
 /* Donut */
 .cc-donut { display: flex; align-items: center; gap: 20px; min-width: 0; flex-wrap: wrap; }
