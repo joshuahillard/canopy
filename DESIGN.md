@@ -1,0 +1,37 @@
+# Canopy design
+
+Read this before any UI work. A surface that does not follow it fails review before merge.
+
+Sources this file collects: docs/private/NOOK-BRIEF.md (2026-11-01, gitignored, so worktrees do not have it), web/src/tokens.css, web/src/ui/, and Josh's corrections C-8 and C-31.
+
+## The look
+
+Canopy is a page of Library Nook, visually. Same black, same frosted glass, same hairline, same controls, same type rhythm, same accent. A Canopy screen beside a Library Nook screen reads as one app.
+
+- Frosted glass on every panel, card, menu, popover, sheet and bar. One hairline border. Flat hovers.
+- 32 px icon buttons with 16 px icons. Toolbar controls on one center line. 8 px radius on controls.
+- Segmented controls with a sliding pill. Page headers with a banner and an 80 px fade.
+- Every menu, bar and list row looks like the Settings rows: same height, same icon box, same label size.
+- No generic dark dashboard look. Josh called that AI slop.
+
+## Use the kit, not local CSS
+
+- Components: `web/src/ui` exports Button, IconButton, Segmented, Panel, PageHeader, GlassOverlay, Menu, Shimmer, plus ContextMenu.
+- Glass classes (defined in web/src/ui/tokens.css): `glass`, `cg-glass`, `cg-glass-sm`, `nk-overlay` for modal sheets. A new surface class that needs glass is added to the glass selector list in ui/tokens.css, not given its own background.
+- Settings styles (web/src/settings/settings.css, imported globally): `st-row`, `st-input`, `st-tab`. Reuse them for rows, fields and tabs anywhere in the app.
+
+## Sizes and color
+
+- Sizes come from web/src/tokens.css. `npm --prefix web run check:tokens` fails new raw px values. Add a token first when a value is missing.
+- Text: page titles `--fs-page` 24, titles `--fs-title` 14, body `--fs-body` 13, meta `--fs-meta` 12.5, floor `--fs-floor` 11.5. Nothing smaller.
+- Primary text is never dimmer than #e0e0e0 in dark.
+- Logos keep their size, use the official mark (docs/LOGOS.md), and never sit in a boxed or filled background.
+
+## Check
+
+- Screenshots at 1712x1000 and 2560x1440, dark, 100 percent, headless in WSL. Never open a window on Josh's desktop.
+- Each screenshot in a report is a file:/// link with one line on what it shows.
+
+## Reference apps
+
+When Josh asks to match another app whose source is on disk (MonoCode: ~/Documents/Personal/monocode-ref), copy its source files into Canopy first and adapt them. The structure comes from that source; the look comes from this file.
