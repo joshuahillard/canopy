@@ -38,7 +38,7 @@ export function ChatLinearButton({ sessionKey, lastReply, branch, texts, title }
   const label = target ? `Comment on ${target.issue.identifier}` : 'Link a Linear issue';
   return <>
     <button type="button" onClick={() => setOpen(target ? 'preview' : 'pick')} title={target ? `${target.issue.title} (${target.source === 'linked' ? 'linked' : `found from ${target.source}`})` : label}
-      aria-label={label} className="nk-icon-btn inline-flex w-auto items-center gap-1.5 px-2 text-[12px] text-text-2">
+      aria-label={label} className="nk-icon-btn inline-flex w-auto items-center gap-1.5 px-2 text-[length:var(--fs-meta)] text-text-2">
       <BrandLogo kind="linear" size={14} />{target && <span className="aw-hdr-label">{label}</span>}
     </button>
     {target && <button type="button" onClick={() => setOpen('pick')} title="Change Linear issue" aria-label="Change Linear issue" className="nk-icon-btn"><Pencil size={13} aria-hidden /></button>}
@@ -78,26 +78,26 @@ function LinearDialog({ sessionKey, target, linked, lastReply, startPicking, onC
   };
 
   return <GlassOverlay open onClose={onClose} labelledBy={titleId} className="p-4">
-    <h2 id={titleId} className="mb-2 flex items-center gap-2 text-[14px] font-medium"><BrandLogo kind="linear" size={15} />{picking ? 'Link a Linear issue' : 'Linear issue'}</h2>
+    <h2 id={titleId} className="mb-2 flex items-center gap-2 text-[length:var(--fs-title)] font-medium"><BrandLogo kind="linear" size={15} />{picking ? 'Link a Linear issue' : 'Linear issue'}</h2>
     {picking ? <>
       <input className="st-input mb-2 w-full" aria-label="Find an issue" placeholder="Search, or an ID like CEOPS-51. Empty shows your open issues." autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
       <ul aria-label="Issues" className="mb-3 max-h-[40vh] min-h-24 overflow-y-auto rounded-[var(--radius-s)] border border-border">
         {issues?.map((i) => <li key={i.id}>
-          <button type="button" onClick={() => link(i)} className="flex w-full items-baseline gap-2 px-2 py-1.5 text-left text-[13px] hover:bg-hover">
-            <span className="shrink-0 text-text-3">{i.identifier}</span><span className="min-w-0 flex-1 truncate">{i.title}</span>{i.state && <span className="shrink-0 text-[12px] text-text-3">{i.state.name}</span>}
+          <button type="button" onClick={() => link(i)} className="flex w-full items-baseline gap-2 px-2 py-1.5 text-left text-[length:var(--fs-body)] hover:bg-hover">
+            <span className="shrink-0 text-text-3">{i.identifier}</span><span className="min-w-0 flex-1 truncate">{i.title}</span>{i.state && <span className="shrink-0 text-[length:var(--fs-meta)] text-text-3">{i.state.name}</span>}
           </button>
         </li>)}
-        {issues?.length === 0 && <li className="px-2 py-3 text-[12px] text-text-3">No issues found.</li>}
-        {!issues && !error && <li className="px-2 py-3 text-[12px] text-text-3">Loading</li>}
+        {issues?.length === 0 && <li className="px-2 py-3 text-[length:var(--fs-meta)] text-text-3">No issues found.</li>}
+        {!issues && !error && <li className="px-2 py-3 text-[length:var(--fs-meta)] text-text-3">Loading</li>}
       </ul>
     </> : target && <>
-      <a href={safeHref(target.url)} target="_blank" rel="noreferrer" className="mb-3 flex items-baseline gap-2 rounded-[var(--radius-s)] border border-border px-2 py-1.5 text-[13px] hover:bg-hover">
+      <a href={safeHref(target.url)} target="_blank" rel="noreferrer" className="mb-3 flex items-baseline gap-2 rounded-[var(--radius-s)] border border-border px-2 py-1.5 text-[length:var(--fs-body)] hover:bg-hover">
         <span className="shrink-0 text-text-3">{target.identifier}</span><span className="min-w-0 flex-1 truncate">{target.title}</span><ExternalLink size={12} aria-hidden className="shrink-0 text-text-3" />
       </a>
-      <textarea className="st-input mb-3 max-h-[30vh] min-h-24 w-full text-[12px]" aria-label="Comment" placeholder="This chat has no reply to post yet." value={body} onChange={(e) => setBody(e.target.value)} />
-      {posted && <p role="status" className="mb-2 text-[12px]">Posted. <a href={safeHref(posted)} target="_blank" rel="noreferrer" className="text-accent-text underline">Open the comment</a></p>}
+      <textarea className="st-input mb-3 max-h-[30vh] min-h-24 w-full text-[length:var(--fs-meta)]" aria-label="Comment" placeholder="This chat has no reply to post yet." value={body} onChange={(e) => setBody(e.target.value)} />
+      {posted && <p role="status" className="mb-2 text-[length:var(--fs-meta)]">Posted. <a href={safeHref(posted)} target="_blank" rel="noreferrer" className="text-accent-text underline">Open the comment</a></p>}
     </>}
-    {error && <p role="alert" className="mb-2 text-[12px] text-stale">{error}</p>}
+    {error && <p role="alert" className="mb-2 text-[length:var(--fs-meta)] text-stale">{error}</p>}
     <div className="flex justify-end gap-2">
       {!picking && linked && <Button onClick={() => { setMark(sessionKey, { linear: undefined }); onClose(); }}>Unlink</Button>}
       {!picking && <Button onClick={() => { setPosted(''); setPicking(true); }}>Change issue</Button>}

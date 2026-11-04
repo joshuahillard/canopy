@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Workflow } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
-import { CanopyMark, CanopyWordmark } from './CanopyMark';
+import { CanopyMark } from './CanopyMark';
 import { trayStep } from './workingTray';
 import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
@@ -398,7 +398,7 @@ export function Sidebar(p: {
                     >
                       {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
                       {/* The step and model lines start where the title text starts (duck column w-3 + gap-3.5 = 1.625rem). */}
-                      <span className="flex items-start gap-3.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[length:var(--fs-row-title)] font-semibold leading-[1.15rem] text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
+                      <span className="flex items-start gap-3.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[length:var(--fs-row-title)] font-semibold leading-[1.15rem] text-text">{breakable(wordCut(r.title, 44))}</span></span>
                       <span className="mt-1.5 flex items-center gap-1 pl-[var(--icon-col)] text-[length:var(--fs-quiet)] leading-4 text-[color:var(--text-quiet)]">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span>
                         <span className="min-w-0 flex-1 truncate">{step || 'Thinking'}</span>
@@ -481,42 +481,36 @@ ${projectTip(r)}` : r.title}
             }}
             className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[var(--shadow-1)]' : ''}`}
           >
-            <span className={`flex items-center gap-1.5 text-[12px] ${meta}`}>
-              {isWorkingRow ? <span data-row-mark="working" className="flex size-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span> : <ModelLogo model={r.model} />}
-              <span className="truncate">{modelLabel(r.model)}</span>
-              <span className="ml-auto flex shrink-0 items-center gap-1 group-hover:invisible group-focus-within:invisible">
-                {isWorkingRow ? null : r.status === 'waiting' ? (
-                  <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--waiting)' }}>
-                    <Hand size={12} aria-hidden />
-                    Waiting
-                  </span>
-                ) : r.status === 'stale' ? (
-                  <span className="flex items-center gap-1.5 text-[12px] text-text-3">
-                    <span className="aw-nav-machine-dot" style={{ background: statusColor(r.status) }} aria-hidden />
-                    Stale
-                  </span>
-                ) : null}
-              </span>
-            </span>
             <span className={`line-clamp-2 break-words text-[length:var(--fs-title)] leading-snug ${unread ? 'font-semibold' : 'font-medium'} text-[color:var(--text-primary)]`}>
               {bulk.has(r.key) && <span className="sr-only">Selected: </span>}
-              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{isWorkingRow ? <Shimmer>{r.title}</Shimmer> : r.title}
+              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{r.title}
             </span>
-            {isWorkingRow && (
-              <span className="flex items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
-                <Shimmer>Working</Shimmer>
-                <CanopyMark size={12} blooming className="cm-steady" />
-              </span>
-            )}
             <MarkBadges chatKey={r.key} />
             <span className={`flex min-w-0 items-center gap-1.5 text-[12px] ${meta}`}>
+              {isWorkingRow ? <span data-row-mark="working" title={modelLabel(r.model)} className="flex size-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span> : <span title={modelLabel(r.model)} className="flex shrink-0"><ModelLogo model={r.model} /></span>}
               <WorkingDuck cwd={r.cwd} host={r.host} waddle={false} />
               {/* The branch wraps out of the one visible line when it does not fit, so no name is cut mid-word. */}
-              <span className="flex h-[1lh] min-w-0 flex-wrap items-center overflow-hidden" title={showHost ? `${pathLabel} on ${hostLabel(r.host)}` : pathLabel}>
-                <span className="min-w-0 max-w-full truncate">{r.project}</span>
+              <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap items-center overflow-hidden" title={showHost ? `${pathLabel} on ${hostLabel(r.host)}` : pathLabel}>
+                {r.project !== 'Unsorted' && <span className="min-w-0 max-w-full truncate">{r.project}</span>}
                 {r.branch && <span className="shrink-0 whitespace-nowrap">/{r.branch}</span>}
               </span>
-              <span className="ml-auto shrink-0 tabular-nums">{ago(r.last, p.now)}</span>
+              {isWorkingRow ? (
+                <span className="flex shrink-0 items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
+                  <Shimmer>Working</Shimmer>
+                  <CanopyMark size={12} blooming className="cm-steady" />
+                </span>
+              ) : r.status === 'waiting' ? (
+                <span className="flex shrink-0 items-center gap-1 text-[12px]" style={{ color: 'var(--waiting)' }}>
+                  <Hand size={12} aria-hidden />
+                  Waiting
+                </span>
+              ) : r.status === 'stale' ? (
+                <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-text-3">
+                  <span className="aw-nav-machine-dot" style={{ background: statusColor(r.status) }} aria-hidden />
+                  Stale
+                </span>
+              ) : null}
+              <span className="ml-auto shrink-0 tabular-nums group-hover:invisible group-focus-within:invisible">{ago(r.last, p.now)}</span>
             </span>
           </button>
         )}
@@ -612,7 +606,7 @@ ${projectTip(r)}` : r.title}
         <div className="aw-nav-head">
           {!navCompact && (
             <button type="button" aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
-              <CanopyWordmark blooming={working.length > 0} />
+              <span className="flex items-center gap-2"><CanopyMark size={20} blooming={working.length > 0} className="cm-steady" /><span className="text-[length:var(--fs-title)] font-semibold text-text">Canopy</span></span>
             </button>
           )}
           {navCompact && p.navCollapsed ? <IconButton icon={PanelLeftOpen} label="Expand menu" onClick={p.onExpandNav} /> : <>
@@ -630,34 +624,34 @@ ${projectTip(r)}` : r.title}
           </>}
         </div>
         <div className={`flex flex-col gap-0.5 ${navCompact ? 'px-1' : 'px-3'}`}>
-          <button type="button" data-nav onClick={p.onSearch} title="Search" className={`${navCls} text-text-2${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav onClick={p.onSearch} title="Search" className={`${navCls} text-text${navCompact ? ' aw-nav-icon' : ''}`}>
             <Search size={16} />
-            {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[12px] text-text-3">{p.searchKeys}</span>}</>}
+            {!navCompact && <>Search{p.searchKeys && <span className="ml-auto text-[length:var(--fs-meta)] text-text-3">{p.searchKeys}</span>}</>}
           </button>
           {navCompact && (
-            <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'} aw-nav-icon`}>
+            <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text'} aw-nav-icon`}>
               <CanopyMark size={18} />
             </button>
           )}
           {/* board lane */}
-          <button type="button" data-nav aria-current={boardOn ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={boardOn ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <KanbanSquare size={16} />
             {!navCompact && 'Board'}
           </button>
-          <button type="button" data-nav aria-current={autoOn ? 'page' : undefined} title="Automations" onClick={openAutomations} className={`${navCls} ${autoOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-current={autoOn ? 'page' : undefined} title="Automations" onClick={openAutomations} className={`${navCls} ${autoOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Workflow size={16} />
             {!navCompact && 'Automations'}
           </button>
-          <button type="button" data-nav aria-pressed={navFilter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${navFilter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-pressed={navFilter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${navFilter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
             {!navCompact && <>Inbox<Count n={waiting.length + inboxItems.length} tone="var(--waiting)" /></>}
           </button>
-          <button type="button" data-nav aria-pressed={navFilter === 'archived'} title="Archived" onClick={() => setFilter('archived')} className={`${navCls} ${navFilter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+          <button type="button" data-nav aria-pressed={navFilter === 'archived'} title="Archived" onClick={() => setFilter('archived')} className={`${navCls} ${navFilter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Archive size={16} />
             {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
           {toolConnectors.map((c) => (
-            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} aria-current={workItems === c.id ? 'page' : undefined} onClick={c.id === 'linear' ? () => openWorkItems('linear') : () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} ${workItems === c.id ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} aria-current={workItems === c.id ? 'page' : undefined} onClick={c.id === 'linear' ? () => openWorkItems('linear') : () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} ${workItems === c.id ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
               <ConnectorIcon id={c.id} icon={c.icon} size={16} />
               {!navCompact && c.name}
             </button>
@@ -801,7 +795,11 @@ ${projectTip(r)}` : r.title}
           {filter === 'inbox' && <><InboxBar items={inboxItems} source={inboxSource} onSource={setInboxSource} />
             <ConnectorInbox items={inboxSource ? inboxItems.filter((i) => i.source === inboxSource) : inboxItems} now={p.now} /></>}
           {ready && shown.length === 0 && !(filter === 'inbox' && inboxItems.length) && (
-            <p className="px-3 py-6 text-[13px] text-text-3">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
+            <div className="flex flex-col items-start gap-2 px-3 py-6 text-[13px] text-text-2">
+              <p className="m-0">{filter === 'archived' ? 'No archived chats.' : filter === 'inbox' ? 'Nothing is waiting on you.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
+              {query ? <button type="button" className="nk-btn nk-btn-ghost" onClick={() => setQuery('')}>Clear search</button>
+                : filter !== 'archived' && filter !== 'inbox' && filter !== STARRED_FILTER && <button type="button" className="nk-btn nk-btn-ghost" onClick={p.onNewChat}>New chat</button>}
+            </div>
           )}
           {pinnedRows.map((r) => tile(r))}
           {grouped && folders.map((f) => {

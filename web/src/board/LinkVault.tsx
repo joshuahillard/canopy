@@ -28,17 +28,16 @@ export function LinkVault({ vault, onLinked }: { vault: VaultConfig; onLinked: (
     <div className="bd-empty bd-link">
       <div className="bd-empty-icon"><KanbanSquare size={28} aria-hidden /></div>
       <h2>{state.label}</h2>
-      <p>{lost ? (vault.error ?? 'The vault folder could not be read.') : 'Boards are Obsidian Kanban notes, so the same board opens here and in Obsidian.'}</p>
-      <div className="mt-3 flex gap-2">
+      <p>{lost ? (vault.error ?? 'The vault folder could not be read.') : 'Link an Obsidian vault to use boards.'}</p>
+      <div className="bd-link-actions">
         {state.kind === 'detected' && <Button variant="primary" aria-disabled={busy !== null} onClick={() => { if (busy === null) void link(state.detected); }}>
           {busy === state.detected.path ? 'Linking...' : `Link ${state.detected.name}`}</Button>}
-        <Button variant={list.length ? 'default' : 'primary'} onClick={openSettings}>Choose a folder</Button>
+        <Button variant={state.kind === 'detected' ? 'default' : 'primary'} onClick={openSettings}>Choose a folder</Button>
         {known === 'error' && <Button onClick={() => void loadKnown()}>Look again</Button>}
       </div>
       {err && <p role="alert" className="bd-link-err">{err}</p>}
       {known === null && <div className="bd-link-list" aria-busy="true" aria-label="Looking for vaults"><span className="bd-sk bd-link-sk" /></div>}
       {known === 'error' && <p role="alert" className="bd-link-note">Could not look for Obsidian vaults on this PC.</p>}
-      {known !== null && known !== 'error' && known.length === 0 && <p className="bd-link-note">Obsidian has no vaults on this PC.</p>}
       {list.length > 0 && (
         <ul className="bd-link-list" aria-label="Vaults Obsidian knows on this PC">
           {list.map((k) => {

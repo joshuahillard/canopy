@@ -28,8 +28,8 @@ const TAB_CSS = `
 .aw-tab-arrow:hover { background: var(--hover); color: var(--text); }
 `;
 
-function TabTitle({ title, working }: { title: string; working: boolean }) {
-  return <span className="aw-tab-title">{working ? <Shimmer text={title}>{title}</Shimmer> : title}</span>;
+function TabTitle({ title, working, suffix }: { title: string; working: boolean; suffix?: string }) {
+  return <span className="aw-tab-title">{working ? <Shimmer text={title}>{title}</Shimmer> : title}{suffix && <span className="ml-1 text-text-3"> {suffix}</span>}</span>;
 }
 
 // AnimatePresence initial={false} would otherwise hand the mark initial=false and freeze its loop at frame 0.
@@ -210,6 +210,8 @@ export function Tabs(p: {
     const working = workingKeys.has(key) || row?.status === 'working';
     const model = row?.model ?? session?.model ?? null;
     const title = tabTitle(key, titles, row, session?.ask ?? undefined);
+    const project = session?.project || row?.live?.cwd?.split(/[\\/]/).filter(Boolean).pop() || '';
+    const clash = !!project && p.tabKeys.some(other => other !== key && tabTitle(other, titles, rows.get(other), sessionForKey(p.state, p.lives, other)?.ask ?? undefined) === title);
     const id = `aw-tab-${encodeURIComponent(key)}`;
     return (
       <Reorder.Item
@@ -230,14 +232,14 @@ export function Tabs(p: {
           aria-keyshortcuts="Delete"
           data-tab-active={selected ? '1' : undefined}
           className={`aw-tab ${selected ? 'is-active' : ''}`}
-          title={title}
-          aria-label={working ? `${title}, working` : title}
+          title={clash ? `${title} (${project})` : title}
+          aria-label={working ? `${title}, working` : clash ? `${title}, ${project}` : title}
           onClick={() => p.onActivate(key)}
           onKeyDown={(e) => onTabKey(key, e)}
           onAuxClick={(e) => onAuxClick(key, e)}
         >
           {working ? <TabMark /> : <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 shrink-0" />}
-          <TabTitle title={title} working={working} />
+          <TabTitle title={title} working={working} suffix={clash ? project : undefined} />
         </button>
         <button
           type="button"

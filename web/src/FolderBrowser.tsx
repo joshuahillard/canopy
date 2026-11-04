@@ -35,8 +35,8 @@ export function FolderBrowser({ open, start, onClose, onChoose }: { open: boolea
   };
 
   return <GlassOverlay open={open} onClose={onClose} labelledBy={titleId} className="p-4">
-    <h2 id={titleId} className="mb-2 text-[14px] font-medium">Choose a folder</h2>
-    <nav aria-label="Current folder" className="mb-2 flex flex-wrap items-center gap-x-1 text-[12px] text-text-2">
+    <h2 id={titleId} className="mb-2 text-[length:var(--fs-title)] font-medium">Choose a folder</h2>
+    <nav aria-label="Current folder" className="mb-2 flex flex-wrap items-center gap-x-1 text-[length:var(--fs-meta)] text-text-2">
       {crumbs.map((c, i) => <button key={i} type="button" onClick={() => setTarget(crumbPath(i))} className="rounded-[var(--radius-s)] px-1 py-0.5 hover:bg-hover hover:text-text">{c}{i < crumbs.length - 1 ? ' ' + (dir?.sep ?? '/') : ''}</button>)}
     </nav>
     <div className="mb-2 flex flex-wrap items-center gap-1.5">
@@ -46,13 +46,13 @@ export function FolderBrowser({ open, start, onClose, onChoose }: { open: boolea
     </div>
     <ul aria-label="Folders" className="mb-3 max-h-[40vh] min-h-24 overflow-y-auto rounded-[var(--radius-s)] border border-border">
       {dir?.entries.map(e => <li key={e.path}>
-        <button type="button" onClick={() => setTarget(e.path)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-[13px] hover:bg-hover">
+        <button type="button" onClick={() => setTarget(e.path)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-[length:var(--fs-body)] hover:bg-hover">
           <Folder size={13} aria-hidden className="shrink-0 text-text-3" /><span className="truncate">{e.name}</span>
         </button>
       </li>)}
-      {dir && dir.entries.length === 0 && <li className="px-2 py-3 text-[12px] text-text-3">No subfolders here.</li>}
+      {dir && dir.entries.length === 0 && <li className="px-2 py-3 text-[length:var(--fs-meta)] text-text-3">No subfolders here.</li>}
     </ul>
-    {error && <p role="alert" className="mb-2 text-[12px] text-stale">{error}</p>}
+    {error && <p role="alert" className="mb-2 text-[length:var(--fs-meta)] text-stale">{error}</p>}
     <div className="flex justify-end gap-2">
       <Button onClick={onClose}>Cancel</Button>
       <Button variant="primary" disabled={!dir} onClick={() => dir && onChoose(dir.path)}>Choose this folder</Button>

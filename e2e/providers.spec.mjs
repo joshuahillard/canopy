@@ -50,12 +50,13 @@ test('providers lists CLIs, switches the default and hides a provider from the p
   const claude = page.getByTestId('provider-claude');
   const codex = page.getByTestId('provider-codex');
   await expect(claude).toContainText('2 models available');
-  await expect(claude.getByRole('button', { name: 'Default' })).toBeDisabled();
-  await expect(page.getByTestId('provider-cursor')).toContainText('Cursor CLI not found on TEST-PC');
+  await expect(claude.locator('.pv-badge')).toHaveText('Default');
+  await expect(claude.getByRole('button', { name: 'Use by default' })).toHaveCount(0);
+  await expect(page.getByTestId('provider-cursor')).toContainText('Not found');
 
   await codex.getByLabel('Codex model for new chats').selectOption('gpt-6-luna');
   await codex.getByRole('button', { name: 'Use by default' }).click();
-  await expect(codex.getByRole('button', { name: 'Default' })).toBeDisabled();
+  await expect(codex.locator('.pv-badge')).toHaveText('Default');
   await expect(claude.getByRole('button', { name: 'Use by default' })).toBeEnabled();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('canopy.settings')).sessions.model)).toBe('gpt-6-luna');
 

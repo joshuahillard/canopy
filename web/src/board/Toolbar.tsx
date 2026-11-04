@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Settings2, ShieldAlert, User } from 'lucide-react';
+import { ChevronDown, Plus, Settings2, ShieldAlert, User } from 'lucide-react';
 import { Button } from '../ui/buttons';
 import type { BoardCfg, Filters, GroupKey, ShownKey, SortKey, View } from './boardCfg';
 import { SHOWN_KEYS } from './boardCfg';
@@ -16,7 +16,14 @@ const LIST_FILTERS: { key: ListFilter; label: string }[] = [
   { key: 'owner', label: 'Owner' }, { key: 'client', label: 'Client' }, { key: 'type', label: 'Type' }, { key: 'priority', label: 'Priority' }, { key: 'health', label: 'Health' },
 ];
 
+type FlagKey = 'blocked' | 'overdue' | 'gaps';
+const FLAGS: { key: FlagKey; label: string }[] = [{ key: 'blocked', label: 'Blocked' }, { key: 'overdue', label: 'Overdue' }, { key: 'gaps', label: 'Has gaps' }];
+
 export interface ToolbarProps {
+  /** Search and extra filters, placed in the controls row. */
+  children?: ReactNode;
+  /** The search field, first in the controls row so it shares the page's left edge. */
+  search?: ReactNode;
   cfg: BoardCfg;
   view: View;
   /** The working copy differs from the saved view. */
@@ -31,8 +38,10 @@ export interface ToolbarProps {
   onFields: () => void;
 }
 
-/** A button that opens a small checkbox list. Closes on outside click or Escape. */
-function CheckPop({ label, count, options, checked, onToggle, onClear }: { label: string; count: number; options: { value: string; label: string }[]; checked: (v: string) => boolean; onToggle: (v: string) => void; onClear?: () => void }) {
+interface PopGroup { title?: string; options: { value: string; label: string }[]; checked: (v: string) => boolean; onToggle: (v: string) => void; onClear?: () => void; selected?: number }
+
+/** A button that opens a checkbox list in sections. Closes on outside click or Escape. */
+function CheckPop({ label, count, groups }: { label: string; count: number; groups: PopGroup[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -48,14 +57,18 @@ function CheckPop({ label, count, options, checked, onToggle, onClear }: { label
       </button>
       {open && (
         <div className="tb-pop-menu glass" role="group" aria-label={label}>
-          {options.length === 0 && <div className="tb-empty">Nothing to pick yet</div>}
-          {options.map((o) => (
-            <label key={o.value} className="tb-opt">
-              <input type="checkbox" checked={checked(o.value)} onChange={() => onToggle(o.value)} />
-              <span className="truncate">{o.label}</span>
-            </label>
+          {groups.map((g, gi) => (
+            <div key={g.title ?? gi} role="group" aria-label={g.title} className="tb-grp">
+              {g.title && <div className="tb-grp-h">{g.title}{g.onClear && !!g.selected && <button type="button" className="tb-opt-clear" onClick={g.onClear}>Clear</button>}</div>}
+              {g.options.length === 0 && <div className="tb-empty">Nothing to pick yet</div>}
+              {g.options.map((o) => (
+                <label key={o.value} className="tb-opt">
+                  <input type="checkbox" checked={g.checked(o.value)} onChange={() => g.onToggle(o.value)} />
+                  <span className="truncate">{o.label}</span>
+                </label>
+              ))}
+            </div>
           ))}
-          {onClear && count > 0 && <button type="button" className="tb-opt-clear" onClick={onClear}>Clear</button>}
         </div>
       )}
     </div>
@@ -77,6 +90,7 @@ export function Toolbar(p: ToolbarProps) {
   const f = view.filters;
   const setFilters = (patch: Partial<Filters>) => p.onView({ filters: { ...f, ...patch } });
   const toggleIn = (key: ListFilter, v: string) => setFilters({ [key]: f[key].includes(v) ? f[key].filter((x) => x !== v) : [...f[key], v] } as Partial<Filters>);
+  const filterCount = LIST_FILTERS.reduce((n, x) => n + f[x.key].length, 0) + FLAGS.filter((x) => f[x.key]).length;
   const anyFilter = LIST_FILTERS.some((x) => f[x.key].length) || f.blocked || f.overdue || f.gaps || view.me;
   const clearAll = () => p.onView({ filters: { owner: [], client: [], type: [], priority: [], health: [], blocked: false, overdue: false, gaps: false }, me: false });
   const startSave = () => { setName(view.name); setNaming(true); };
@@ -97,7 +111,7 @@ export function Toolbar(p: ToolbarProps) {
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(false); } }} />
               <Button type="submit" variant="primary" disabled={!name.trim()}>Save</Button>
             </form>
-          ) : <button type="button" className="tb-link" onClick={startSave}>Save view</button>}
+          ) : <button type="button" className="tb-chip tb-chip-save" onClick={startSave}><Plus size={13} aria-hidden />Save view</button>}
         </div>
         <div className="tb-right">
           <button type="button" className={`tb-chip ${p.attention ? 'is-set' : ''}`} aria-pressed={p.attention} onClick={p.onAttention}>
@@ -106,11 +120,12 @@ export function Toolbar(p: ToolbarProps) {
           <Button icon={Settings2} onClick={p.onFields}>Board fields</Button>
         </div>
       </div>
-      <div className="tb-row">
-        <Select label="Group by" value={view.groupBy} onChange={(v) => p.onView({ groupBy: v as GroupKey, swimlane: view.swimlane === v ? null : view.swimlane })}>
+      <div className="tb-row bd-filters" role="search">
+        {p.search}
+        <Select label="Group" value={view.groupBy} onChange={(v) => p.onView({ groupBy: v as GroupKey, swimlane: view.swimlane === v ? null : view.swimlane })}>
           {GROUPS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
         </Select>
-        <Select label="Swimlanes" value={view.swimlane ?? ''} onChange={(v) => p.onView({ swimlane: v ? (v as GroupKey) : null })}>
+        <Select label="Lanes" value={view.swimlane ?? ''} onChange={(v) => p.onView({ swimlane: v ? (v as GroupKey) : null })}>
           <option value="">None</option>
           {GROUPS.filter((g) => g.value !== view.groupBy && g.value !== 'status').map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
         </Select>
@@ -118,21 +133,20 @@ export function Toolbar(p: ToolbarProps) {
           {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
         </Select>
         <span className="tb-sep" aria-hidden />
-        {LIST_FILTERS.map((x) => (
-          <CheckPop key={x.key} label={x.label} count={f[x.key].length} options={p.values[x.key].map((v) => ({ value: v, label: v }))}
-            checked={(v) => f[x.key].includes(v)} onToggle={(v) => toggleIn(x.key, v)} onClear={() => setFilters({ [x.key]: [] } as Partial<Filters>)} />
-        ))}
-        <button type="button" className={`tb-chip ${f.blocked ? 'is-set' : ''}`} aria-pressed={f.blocked} onClick={() => setFilters({ blocked: !f.blocked })}>Blocked</button>
-        <button type="button" className={`tb-chip ${f.overdue ? 'is-set' : ''}`} aria-pressed={f.overdue} onClick={() => setFilters({ overdue: !f.overdue })}>Overdue</button>
-        <button type="button" className={`tb-chip ${f.gaps ? 'is-set' : ''}`} aria-pressed={f.gaps} onClick={() => setFilters({ gaps: !f.gaps })}>Has gaps</button>
+        <CheckPop label="Filters" count={filterCount} groups={[
+          ...LIST_FILTERS.map((x) => ({ title: x.label, options: p.values[x.key].map((v) => ({ value: v, label: v })), selected: f[x.key].length,
+            checked: (v: string) => f[x.key].includes(v), onToggle: (v: string) => toggleIn(x.key, v), onClear: () => setFilters({ [x.key]: [] } as Partial<Filters>) })),
+          { title: 'Show only', options: FLAGS.map((x) => ({ value: x.key, label: x.label })), checked: (v: string) => f[v as FlagKey], onToggle: (v: string) => setFilters({ [v]: !f[v as FlagKey] } as Partial<Filters>) },
+        ]} />
         <button type="button" className={`tb-chip ${view.me ? 'is-set' : ''}`} aria-pressed={view.me} disabled={!cfg.me}
           title={cfg.me ? `Show only cards owned by ${cfg.me}` : 'Set your name in Board fields to use Me mode'} onClick={() => p.onView({ me: !view.me })}>
           <User size={13} aria-hidden />Me
         </button>
-        {anyFilter && <button type="button" className="tb-link" onClick={clearAll}>Clear all</button>}
+        {anyFilter && <Button variant="ghost" onClick={clearAll}>Clear all</Button>}
+        {p.children}
         <span className="tb-grow" />
-        <CheckPop label="Fields shown" count={0} options={SHOWN_KEYS.map((k) => ({ value: k, label: SHOWN_LABEL[k] }))}
-          checked={(v) => view.shown.includes(v as ShownKey)} onToggle={(v) => p.onView({ shown: view.shown.includes(v as ShownKey) ? view.shown.filter((x) => x !== v) : SHOWN_KEYS.filter((k) => k === v || view.shown.includes(k)) })} />
+        <CheckPop label="Fields shown" count={0} groups={[{ options: SHOWN_KEYS.map((k) => ({ value: k, label: SHOWN_LABEL[k] })),
+          checked: (v) => view.shown.includes(v as ShownKey), onToggle: (v) => p.onView({ shown: view.shown.includes(v as ShownKey) ? view.shown.filter((x) => x !== v) : SHOWN_KEYS.filter((k) => k === v || view.shown.includes(k)) }) }]} />
       </div>
     </div>
   );

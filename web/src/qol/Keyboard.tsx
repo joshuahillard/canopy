@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Keyboard } from 'lucide-react';
-import { GlassOverlay } from '../ui';
+import { Keyboard, X } from 'lucide-react';
+import { GlassOverlay, IconButton } from '../ui';
 import { DEFAULT_BINDINGS, eventToKeys, formatKeys, resolveBindings, type Overrides } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { startTour } from './Tour';
@@ -88,21 +88,21 @@ export function KeyboardHelp({ bindings }: { bindings: Overrides }) {
   <GlassOverlay open={open} onClose={() => setOpen(false)} label="Keyboard shortcuts" className="aw-keys-sheet">
     <div className="flex items-center gap-2 border-b border-border px-5 py-3.5">
       <Keyboard size={16} className="text-text-3" aria-hidden />
-      <h2 className="flex-1 text-[15px] font-semibold text-text">Keyboard shortcuts</h2>
-      <kbd className="nk-kbd">Esc</kbd>
+      <h2 className="flex-1 text-[length:var(--fs-title)] font-semibold text-text">Keyboard shortcuts</h2>
+      <IconButton icon={X} label="Close" onClick={() => setOpen(false)} />
     </div>
     <div tabIndex={0} role="region" aria-label="Keyboard shortcut list" className="grid max-h-[70vh] gap-x-8 gap-y-5 overflow-y-auto px-5 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--focus-ring)] sm:grid-cols-2">
       {groups.map((g) => <section key={g} aria-label={g} className={g === 'Navigate' ? 'sm:row-span-2' : ''}>
-        <h3 className="pb-1.5 text-[12px] font-medium uppercase tracking-wide text-text-3">{g}</h3>
+        <h3 className="pb-1.5 text-[length:var(--fs-meta)] font-medium uppercase tracking-wide text-text-3">{g}</h3>
         <dl className="flex flex-col">
           {rows.filter((r) => r.group === g).map((r) => <div key={r.label} className="flex items-baseline justify-between gap-4 border-b border-border/60 py-1.5 last:border-0">
-            <dt className="text-[13px] text-text-2">{r.label}</dt>
+            <dt className="text-[length:var(--fs-body)] text-text-2">{r.label}</dt>
             <dd className="shrink-0"><kbd className="nk-kbd">{r.keys}</kbd></dd>
           </div>)}
         </dl>
       </section>)}
     </div>
-    <div className="flex items-center gap-3 border-t border-border px-5 py-2.5 text-[12px] text-text-3">
+    <div className="flex items-center gap-3 border-t border-border px-5 py-2.5 text-[length:var(--fs-meta)] text-text-3">
       <p className="flex-1">Change keys in Settings, Shortcuts. Single-letter keys work when no text box has focus.</p>
       <button type="button" className="nk-btn nk-btn-ghost" onClick={() => { setOpen(false); startTour(); }}>Take the tour</button>
     </div>

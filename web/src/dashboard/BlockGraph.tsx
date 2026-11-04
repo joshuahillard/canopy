@@ -75,7 +75,7 @@ export function BlockGraph({
   const step = (() => {
     if (width <= 0) return (compact ? 8 : 11) + gap;
     const cell = Math.floor((width - gutter) / weeks) - gap;
-    return Math.max(compact ? 6 : 8, Math.min(compact ? 10 : 14, cell)) + gap;
+    return Math.max(compact ? 6 : 8, Math.min(compact ? 20 : 14, cell)) + gap;
   })();
   const cell = step - gap;
   const gridW = gutter + weeks * step - gap;

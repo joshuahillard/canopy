@@ -51,7 +51,7 @@ function Trend({ cur, prev, range, fmt }: { cur: number; prev: number; range: Us
   const span = `previous ${RANGE_LABEL[range].toLowerCase()}`;
   if (pct == null) return <span className="pr-trend">{cur > 0 ? `New, nothing in ${span}` : `Nothing in ${span}`}</span>;
   const dir = pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat';
-  return <span className="pr-trend" data-dir={dir}><span aria-hidden>{dir === 'up' ? '↑' : dir === 'down' ? '↓' : '→'}</span>{pct > 0 ? '+' : ''}{pct}% vs {span}</span>;
+  return <span className="pr-trend" data-dir={dir} title={`${pct > 0 ? '+' : ''}${pct}% vs ${span}`}><span aria-hidden>{dir === 'up' ? '↑' : dir === 'down' ? '↓' : '→'}</span>{pct > 0 ? '+' : ''}{pct}%</span>;
 }
 
 type BarPoint = { key: string; label: string; value: number };
@@ -162,7 +162,7 @@ function TopProject({ top }: { top: Slice | undefined }) {
     <div className="pr-card" data-stat="top" role="group" aria-label={`Top project: ${top?.name ?? 'none'}`}>
       <p className="hm-label">Top project<Info text="The project with the most chat time in this range." label="About Top project" /></p>
       <div className="pr-top" title={top?.name}>{top ? <i className="tp-dot" style={{ background: sliceColor(top, 0) }} aria-hidden /> : null}{top?.name ?? 'None yet'}</div>
-      <span className="pr-trend">{top ? `${Math.round(top.share * 100)}% of the time, ${fmtDuration(top.ms)}` : 'No chat time in this range'}</span>
+      <span className="pr-trend" title={top ? `${Math.round(top.share * 100)}% of the time, ${fmtDuration(top.ms)}` : undefined}>{top ? `${Math.round(top.share * 100)}%` : 'None'}</span>
     </div>
   );
 }
@@ -183,15 +183,15 @@ function TimePanel({ range, meta, info, projects, topics, link, total }: {
 }) {
   const label = useRangeLabel(range);
   return (
-    <Panel id="tp-h" title={`Where your time went, ${label}`} meta={meta} info={info}>
+    <Panel id="tp-h" title={`Time, ${label}`} meta={meta} info={info}>
       {total <= 0 ? <p className="hm-empty">No chat time in this range yet</p> : (
         <div className="tp">
           <div className="tp-cols">
-            <div><h3 className="tp-sub">By project{!link && <span className="tp-cap"> (chat time)</span>}</h3>
+            <div><h3 className="tp-sub">By project</h3>
               <Donut rows={projects.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: sliceColor(r, i) }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by project' : 'Chat time by project'}
                 detail={d => sliceDetail(projects.find(r => String(r.id ?? r.name) === d.key)!)} pickHint="Click to show these chats"
                 onPick={link ? d => { const r = projects.find(p => String(p.id ?? p.name) === d.key); if (r?.id != null) openProjectChats(r.id); } : undefined} /></div>
-            <div><h3 className="tp-sub">{link ? 'By topic' : 'By folder'}{!link && <span className="tp-cap"> (chat time)</span>}</h3>
+            <div><h3 className="tp-sub">{link ? 'By topic' : 'By folder'}</h3>
               <Donut rows={topics.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: SWATCHES[(i % (SWATCHES.length - 1)) + 1].hex }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by topic' : 'Chat time by folder'}
                 detail={d => sliceDetail(topics.find(r => String(r.id ?? r.name) === d.key)!)} /></div>
           </div>
@@ -210,7 +210,7 @@ function FactsTimeByProject({ state, now, range, facts }: WidgetProps & { facts:
   const p = useMemo(() => factsProductivity(facts, range, tick), [facts, range, tick]);
   const total = p.cur.agentMin * 60_000;
   const meta = total > 0
-    ? <span className="tp-total dg-num" title="Active time is wall clock. Chat time adds every chat together, so it can be higher." aria-label={`${fmtDuration(total)} chat time, ${fmtDuration(p.cur.activeMin * 60_000)} active`}>{fmtDuration(total)} chat time, {fmtDuration(p.cur.activeMin * 60_000)} active</span>
+    ? <span className="tp-total dg-num" title="Active time is wall clock. Chat time adds every chat together, so it can be higher." aria-label={`${fmtDuration(total)} chat time, ${fmtDuration(p.cur.activeMin * 60_000)} active`}>{fmtDuration(total)}</span>
     : undefined;
   return (
     <TimePanel range={range} meta={meta} total={total} projects={p.byProject} topics={p.byFolder} link={false}

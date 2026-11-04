@@ -1,14 +1,14 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Archive, Folder } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowRightLeft, Folder, FolderMinus, Pencil, Trash2 } from 'lucide-react';
 import { leafIn } from './ui/motion';
 import type { LiveSessionInfo } from './api';
 import { hostLabel } from './machines';
 import { MarkMenuItems } from './qol/MarkUI';
 import type { Project } from './sidebarRows';
 
-export const itemCls = 'flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
+export const itemCls = 'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 export const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
 export function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
@@ -43,8 +43,10 @@ export function DeleteConfirm(p: { title: string; onConfirm: () => void; onCance
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
+    const onEsc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); } };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onEsc);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onEsc); };
   }, []);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); return; }
@@ -86,8 +88,10 @@ export function HandoffConfirm(p: { folder: string; onMove: () => void; onCancel
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
+    const onEsc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); } };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onEsc);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onEsc); };
   }, []);
   return (
     <motion.div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="handoff-label"
@@ -127,8 +131,8 @@ export function Menu(p: {
   };
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-56 rounded-[8px] p-1">
-      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="cg-glass-sm absolute right-2 top-8 z-20 max-h-[min(70vh,28rem)] w-56 overflow-y-auto rounded-[var(--radius-m)] p-1">
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}><Pencil size={14} aria-hidden />Rename</button>
       <MarkMenuItems chatKey={p.chatKey} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />
       {p.folders.filter((f) => f.id !== p.folderId).map((f) => (
@@ -136,28 +140,26 @@ export function Menu(p: {
           <Folder size={14} aria-hidden /> <span className="truncate">Move to {f.name}</span>
         </button>
       ))}
-      {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
+      {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}><FolderMinus size={14} aria-hidden />Take out of folder</button>}
       {p.projects?.map((x) => (
         <button key={x.name} type="button" role="menuitem" className={`${itemCls} h-auto min-h-7 gap-2 py-1`} onClick={() => setProject(x.name, x.folder)}>
           <Folder size={14} className="shrink-0" aria-hidden /> <span className="break-words">Move to project {x.name}</span>
         </button>
       ))}
-      {!!p.projects?.length && <button type="button" role="menuitem" className={itemCls} onClick={() => setProject(null, null)}>Project: Automatic</button>}
-      {!p.folders.length && <span className="block px-2 py-1 text-[12px] text-text-3">Make a folder to sort chats</span>}
+      {!!p.projects?.length && <button type="button" role="menuitem" className={itemCls} onClick={() => setProject(null, null)}><Folder size={14} aria-hidden />Project: Automatic</button>}
       {!!p.handoffTargets?.length && (
         <>
           <div className="my-1 h-px bg-border" role="separator" />
           {p.handoffTargets.map((h) => (
-            <button key={h} type="button" role="menuitem" disabled={p.handoffBusy} className={itemCls} onClick={() => p.onHandoff?.(h)}>
-              Continue on {hostLabel(h)}
+            <button key={h} type="button" role="menuitem" disabled={p.handoffBusy || !!p.handoffErr} title={p.handoffErr ?? undefined} aria-disabled={p.handoffBusy || !!p.handoffErr} className={`${itemCls} disabled:cursor-not-allowed disabled:opacity-45`} onClick={() => p.onHandoff?.(h)}>
+              <ArrowRightLeft size={14} aria-hidden />Continue on {hostLabel(h)}
             </button>
           ))}
         </>
       )}
-      {p.handoffErr && <p role="alert" className="px-2 py-1 text-[12px]" style={{ color: 'var(--stale)' }}>{p.handoffErr}</p>}
-      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? 'Unarchive' : 'Archive'}</button>
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? <ArchiveRestore size={14} aria-hidden /> : <Archive size={14} aria-hidden />}{p.archived ? 'Unarchive' : 'Archive'}</button>
       <div className="my-1 h-px bg-border" role="separator" />
-      <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}>Delete</button>
+      <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}><Trash2 size={14} aria-hidden />Delete</button>
     </div>
   );
 }
@@ -166,7 +168,7 @@ export function ProjectMenu(p: { project: Project; onClose: () => void; onRename
   const ref = useRef<HTMLDivElement>(null);
   useOutside(ref, p.onClose);
   return (
-    <div ref={ref} role="menu" aria-label="Project actions" onKeyDown={menuKeys(ref, p.onClose)} className="glass absolute right-1 top-8 z-20 w-36 rounded-[8px] p-1">
+    <div ref={ref} role="menu" aria-label="Project actions" onKeyDown={menuKeys(ref, p.onClose)} className="cg-glass-sm absolute right-1 top-8 z-20 w-36 rounded-[var(--radius-m)] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRename(); }}>Rename</button>
       {p.onRemove && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRemove?.(); }}>Remove</button>}
     </div>

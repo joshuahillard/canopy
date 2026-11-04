@@ -23,13 +23,13 @@ function RunHistory({ id, onOpenChat }: { id: string; onOpenChat: (key: string) 
   }, [id]);
   useEffect(() => { void load(); }, [load]);
   const cancel = async (runId: string) => { await call(`api/automation-runs/${runId}/cancel`, 'POST'); void load(); };
-  if (err) return <p className="text-[12px] text-[var(--danger,#e5484d)]" role="alert">{err}</p>;
-  if (!runs) return <p className="text-[12px] text-text-2">Loading runs</p>;
-  if (!runs.length) return <p className="text-[12px] text-text-2">No runs yet.</p>;
+  if (err) return <p className="text-[length:var(--fs-meta)] text-[var(--stale)]" role="alert">{err}</p>;
+  if (!runs) return <p className="text-[length:var(--fs-meta)] text-text-2">Loading runs</p>;
+  if (!runs.length) return <p className="text-[length:var(--fs-meta)] text-text-2">No runs yet.</p>;
   return (
     <ul className="flex flex-col gap-1">
       {runs.map((r) => (
-        <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-text-2">
+        <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--fs-meta)] text-text-2">
           <span className="w-[72px] font-medium text-text">{r.status}</span>
           <span>{when(r.startedAt)}</span>
           {r.source && <a className="text-accent-text underline underline-offset-2" href={safeHref(r.source.url)} target="_blank" rel="noreferrer noopener">{r.source.title}</a>}
@@ -58,7 +58,7 @@ function FormPanel({ initial, folders, onSave, onCancel }: {
     setBusy(false);
     if (msg) setErr(msg);
   };
-  const lbl = 'flex flex-col gap-1 text-[12px] text-text-2';
+  const lbl = 'flex flex-col gap-1 text-[length:var(--fs-meta)] text-text-2';
   return (
     <Panel title="Automation">
       <form onSubmit={submit} className="flex flex-col gap-3">
@@ -112,7 +112,7 @@ function FormPanel({ initial, folders, onSave, onCancel }: {
           </select>
         </label>
         {f.workspaceMode === 'existing' && <label className={lbl}>Worktree path<input className={input} value={f.workspacePath} onChange={(e) => set('workspacePath', e.target.value)} /></label>}
-        {err && <p className="text-[12px] text-[var(--danger,#e5484d)]" role="alert">{err}</p>}
+        {err && <p className="text-[length:var(--fs-meta)] text-[var(--stale)]" role="alert">{err}</p>}
         <div className="flex gap-2"><Button type="submit" variant="primary" disabled={busy}>Save</Button><Button onClick={onCancel}>Cancel</Button></div>
       </form>
     </Panel>
@@ -152,17 +152,16 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
   return (
     <div className="hl-page">
       <div className="hl-wrap">
-        <PageHeader title="Automations" subtitle={`${list?.length ?? 0} of ${max}. Runs start a chat you can open.`}
+        <PageHeader title="Automations" subtitle={`${list?.length ?? 0} of ${max}`}
           actions={<><Button icon={RefreshCw} onClick={load}>Refresh</Button><Button variant="primary" icon={Plus} disabled={full} title={full ? `Limit of ${max} reached` : undefined} onClick={() => setEditing({ id: null, form: EMPTY_FORM })}>New</Button></>} />
-        {error && <p className="text-[13px] text-[var(--danger,#e5484d)]" role="alert">{error}</p>}
+        {error && <p className="text-[length:var(--fs-body)] text-[var(--stale)]" role="alert">{error}</p>}
         {editing && <FormPanel key={editing.id ?? 'new'} initial={editing.form} folders={folders} onSave={save} onCancel={() => setEditing(null)} />}
         {!editing && !full && (
-          <div className="flex flex-wrap items-center gap-2 text-[12px] text-text-2">
-            Start from
+          <div className="flex flex-wrap items-center gap-2 text-[length:var(--fs-meta)] text-text-2">
             {TEMPLATES.map((t) => <Button key={t.id} onClick={() => setEditing({ id: null, form: applyTemplate(t.id) })}>{t.label}</Button>)}
           </div>
         )}
-        {list && !list.length && !editing && <p className="text-[13px] text-text-2">No automations yet.</p>}
+        {list && !list.length && !editing && <p className="text-[length:var(--fs-body)] text-text-2">No automations yet. Pick a template above or press New.</p>}
         {list?.map((a) => (
           <Panel key={a.id} title={a.name} actions={<>
             <IconButton icon={Play} label="Run now" onClick={() => act(`api/automations/${a.id}/run`, 'POST')} />
@@ -170,14 +169,14 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
             <IconButton icon={Pencil} label="Edit" onClick={() => setEditing({ id: a.id, form: fromAutomation(a) })} />
             <IconButton icon={Trash2} label="Delete" onClick={() => { if (confirm(`Delete "${a.name}"?`)) void act(`api/automations/${a.id}`, 'DELETE'); }} />
           </>}>
-            <div className="flex flex-col gap-2 text-[12px] text-text-2">
+            <div className="flex flex-col gap-2 text-[length:var(--fs-meta)] text-text-2">
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 <span>{scheduleLabel(a.schedule, a.trigger)}</span>
                 <span>{a.enabled ? (a.trigger.kind === 'time' ? `Next ${when(a.nextDue)}` : 'Watching') : 'Paused'}</span>
                 <span>Last: {a.lastRun ? `${a.lastRun.status}, ${when(a.lastRun.startedAt)}` : 'never'}</span>
                 <span className="truncate" title={a.cwd}>{a.cwd}</span>
               </div>
-              {a.lastError && <p className="text-[var(--danger,#e5484d)]">{a.lastError}</p>}
+              {a.lastError && <p className="text-[var(--stale)]">{a.lastError}</p>}
               <button type="button" className="w-fit underline underline-offset-2" aria-expanded={openRuns === a.id} onClick={() => setOpenRuns(openRuns === a.id ? null : a.id)}>
                 {openRuns === a.id ? 'Hide runs' : 'Show runs'}
               </button>

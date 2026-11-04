@@ -128,12 +128,12 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
     <LeafBreeze />
     <div className="mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">
       <CanopyMark size={44} sprout className="mb-3 ml-1" />
-      <h1 id="new-chat-heading" className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on in {hostLabel(host)}?</h1>
+      <h1 id="new-chat-heading" className="mb-3 px-1 text-[18px] font-medium text-text">What should we work on?</h1>
       <form onSubmit={e => { e.preventDefault(); void start(); }} className="cg-glass cg-composer relative rounded-[12px] px-3 pb-2.5 pt-2 transition-[border-color]">
         {slash.menu}{mentions.menu}
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
           <div className="flex min-w-0 max-w-[70%] items-center gap-0.5 rounded-[var(--radius-s)] border border-transparent px-1 hover:bg-hover focus-within:border-[var(--accent-text)]">
-            <label className="flex min-w-0 items-center gap-1.5 py-1">
+            <label title={hostLabel(host)} className="flex min-w-0 items-center gap-1.5 py-1">
               <WorkingDuck cwd={cwd} host={host} waddle={false} />
               <input aria-label="Folder" list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder="Choose a folder" autoComplete="off" spellCheck={false}
                 size={Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 border-0 bg-transparent text-[12px] text-text-2 outline-none placeholder:text-text-3 focus:text-text focus:outline-none focus-visible:outline-none" />
@@ -145,7 +145,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
             <GitBranch size={13} aria-hidden className="shrink-0" /><span className="truncate">{branch || 'current branch'}</span>
           </span>
         </div>
-        <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask, build, or describe a task. Type / for saved prompts, @ for files." {...slash.aria}
+        <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
           onKeyDown={e => { if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">

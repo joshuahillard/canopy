@@ -35,8 +35,10 @@ export const COLUMN_GAP = 56;
 /** Landscape node width. */
 export const LANDSCAPE_NODE_WIDTH = 240;
 
-export function layoutSession(session: Session, { width = 400, direction = 'down' }: {
-  width?: number; direction?: 'down' | 'right';
+export function layoutSession(session: Session, { width = 400, direction = 'down', nodeW = LANDSCAPE_NODE_WIDTH, colGap = COLUMN_GAP, rowGap = GAP, margin = { x: PAD, y: GAP }, heightOf }: {
+  width?: number; direction?: 'down' | 'right'; nodeW?: number; colGap?: number; rowGap?: number; margin?: { x: number; y: number };
+  /** Landscape node height from its content; defaults to NODE_HEIGHT. */
+  heightOf?: (worker: Worker) => number;
 } = {}) {
   const nodeWidth = nodeWidthFor(width);
   const columns = Math.max(1, Math.floor((width - PAD * 2 + GAP) / (nodeWidth + GAP)));
@@ -68,18 +70,20 @@ export function layoutSession(session: Session, { width = 400, direction = 'down
   const branches = new Map<string, LayoutNode[]>();
   for (const link of links) branches.set(link.from, [...(branches.get(link.from) || []), byId.get(link.to)!]);
   if (direction === 'right') {
-    const w = LANDSCAPE_NODE_WIDTH;
-    let slot = GAP, maxDepth = 0;
+    const w = nodeW;
+    let slot = margin.y, maxDepth = 0, rows = 0;
     // Leaves take consecutive rows; a parent sits at the middle of its children.
     function place(id: string, depth: number) {
       const node = byId.get(id)!;
       node.w = w;
-      node.x = PAD + depth * (w + COLUMN_GAP);
+      node.h = heightOf ? heightOf(node.worker) : NODE_HEIGHT;
+      node.x = margin.x + depth * (w + colGap);
       maxDepth = Math.max(maxDepth, depth);
       const kids = branches.get(id) || [];
-      if (!kids.length) { node.y = slot; slot += NODE_HEIGHT + GAP; return; }
+      if (!kids.length) { node.y = slot; slot += node.h + rowGap; rows++; return; }
       kids.forEach(kid => place(kid.id, depth + 1));
-      node.y = (kids[0].y + kids[kids.length - 1].y) / 2;
+      const first = kids[0], last = kids[kids.length - 1];
+      node.y = (first.y + first.h / 2 + last.y + last.h / 2) / 2 - node.h / 2;
     }
     place(session.key, 0);
     const edges = links.map(link => {
@@ -88,7 +92,7 @@ export function layoutSession(session: Session, { width = 400, direction = 'down
       const mid = (tx - sx) / 2;
       return { ...link, path: `M ${sx} ${sy} C ${sx + mid} ${sy}, ${tx - mid} ${ty}, ${tx} ${ty}` } as LayoutEdge;
     });
-    return { nodes, edges, columns: maxDepth + 1, bounds: { width: PAD * 2 + (maxDepth + 1) * w + maxDepth * COLUMN_GAP, height: slot } };
+    return { nodes, edges, columns: maxDepth + 1, rows, bounds: { width: margin.x * 2 + (maxDepth + 1) * w + maxDepth * colGap, height: slot - rowGap + margin.y } };
   }
   let y = GAP + NODE_HEIGHT + ROW_GAP;
   function placeChildren(parentId: string) {
@@ -134,6 +138,80 @@ export function layoutSession(session: Session, { width = 400, direction = 'down
     return { ...link, path, railX: direct ? undefined : rail };
   });
   return { nodes, edges, columns, bounds: { width, height: y - ROW_GAP + GAP } };
+}
+
+/** Smallest node font is 13 px; 11.5 px rendered is the floor. */
+export const READ_FLOOR = 11.5 / 13;
+export const MAX_NODE_W = 360;
+/** Screen px between a fitted graph and the edge of its box (--space-r-5). */
+export const FIT_EDGE = 12;
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface View { w: number; h: number }
+type Bounds = { width: number; height: number };
+
+/** Tight gaps a fitted graph starts from; scale grows before gaps do. */
+export const TIGHT_COL_GAP = 40;
+export const TIGHT_ROW_GAP = 8;
+
+/**
+ * Fit the landscape graph to a view. Start from tight gaps and scale the content up to max (or down to
+ * the readable floor min). The axis that still has room then grows node width up to MAX_NODE_W, then
+ * its gaps, so the graph fills the box. When the tight layout overflows at min, scale stays at min and
+ * the caller pans the overflowing axis.
+ */
+export function fitLandscape(session: Session, view: View, { min = READ_FLOOR, max = 1.5, heightOf }: { min?: number; max?: number; heightOf?: (worker: Worker) => number } = {}) {
+  const zero = { x: 0, y: 0 };
+  const tight = layoutSession(session, { direction: 'right', colGap: TIGHT_COL_GAP, rowGap: TIGHT_ROW_GAP, margin: zero, heightOf });
+  const { width: cw, height: ch } = tight.bounds;
+  const room = { w: view.w - 2 * FIT_EDGE, h: view.h - 2 * FIT_EDGE };
+  const sx = room.w / cw, sy = room.h / ch;
+  const fits = Math.min(sx, sy) >= min;
+  // A graph that cannot fit drops to the readable floor to show as much as it can; the camera pans the rest.
+  const scale = fits ? Math.min(max, Math.min(sx, sy)) : min;
+  const cols = tight.columns, rows = tight.rows ?? 1;
+  let nodeW = LANDSCAPE_NODE_WIDTH, colGap = TIGHT_COL_GAP, rowGap = TIGHT_ROW_GAP;
+  let spareW = room.w / scale - cw;
+  if (spareW > 0) {
+    nodeW = Math.min(MAX_NODE_W, nodeW + spareW / cols);
+    spareW -= (nodeW - LANDSCAPE_NODE_WIDTH) * cols;
+    if (cols > 1 && spareW > 0) colGap += spareW / (cols - 1);
+  }
+  const spareH = room.h / scale - ch;
+  if (spareH > 0 && rows > 1) rowGap += spareH / (rows - 1);
+  const m = FIT_EDGE / scale;
+  const layout = layoutSession(session, { direction: 'right', nodeW, colGap, rowGap, margin: { x: m, y: m }, heightOf });
+  return { layout, scale, fits, offset: {
+    x: Math.max(0, (view.w - layout.bounds.width * scale) / 2),
+    y: Math.max(0, (view.h - layout.bounds.height * scale) / 2),
+  } };
+}
+
+/** Union rect of the nodes whose id is in ids; null when none match. */
+export function followBox(nodes: LayoutNode[], ids: string[]): Rect | null {
+  const hit = nodes.filter(n => ids.includes(n.id));
+  if (!hit.length) return null;
+  const x = Math.min(...hit.map(n => n.x)), y = Math.min(...hit.map(n => n.y));
+  return { x, y, w: Math.max(...hit.map(n => n.x + n.w)) - x, h: Math.max(...hit.map(n => n.y + n.h)) - y };
+}
+
+/** Camera translation for `translate(x,y) scale(s)`: center an axis that fits, else clamp to [view - size, 0]. */
+export function clampCamera(t: { x: number; y: number }, view: View, scale: number, bounds: Bounds) {
+  const axis = (pos: number, v: number, b: number) => b * scale <= v + 0.5 ? (v - b * scale) / 2 : Math.min(0, Math.max(v - b * scale, pos));
+  return { x: axis(t.x, view.w, bounds.width), y: axis(t.y, view.h, bounds.height) };
+}
+
+/** Camera that centers box (or focus on an axis where the scaled box exceeds the view), clamped. */
+export function cameraFor(box: Rect | null, view: View, scale: number, bounds: Bounds, focus?: Rect | null) {
+  if (!box) return clampCamera({ x: 0, y: 0 }, view, scale, bounds);
+  const axis = (bStart: number, bSize: number, fStart: number | undefined, fSize: number, v: number) => {
+    const useFocus = bSize * scale > v && fStart !== undefined;
+    const start = useFocus ? fStart! : bStart, size = useFocus ? fSize : bSize;
+    return v / 2 - (start + size / 2) * scale;
+  };
+  return clampCamera({
+    x: axis(box.x, box.w, focus?.x, focus?.w ?? 0, view.w),
+    y: axis(box.y, box.h, focus?.y, focus?.h ?? 0, view.h),
+  }, view, scale, bounds);
 }
 
 /** Top offset that centers a chart of boundsH inside a viewport of viewH; zero once the chart fills it. */
