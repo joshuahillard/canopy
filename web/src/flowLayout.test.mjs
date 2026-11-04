@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { centerOffset, fitScale, layoutSession, NODE_HEIGHT, NODE_WIDTH, WIDE_NODE_WIDTH, nodeWidthFor, ROW_GAP, GAP, PAD } from './flowLayout.ts';
+import { fitLandscape, followBox, clampCamera, cameraFor, READ_FLOOR, MAX_NODE_W, LANDSCAPE_NODE_WIDTH, COLUMN_GAP, centerOffset, fitScale, layoutSession, NODE_HEIGHT, NODE_WIDTH, WIDE_NODE_WIDTH, nodeWidthFor, ROW_GAP, GAP, PAD } from './flowLayout.ts';
 import { liveEvents, currentStep, toolPhrase, workerName, cleanType, clampWords, activityLabel, tokensLabel, failed } from './canopy/live.ts';
 import { costOf } from './prices.ts';
 
@@ -258,4 +258,79 @@ test('fitScale shrinks to fit, never enlarges, and stops at the minimum', () => 
   assert.equal(fitScale(400, 900, 800, 600), 0.5);
   assert.equal(fitScale(100, 100, 1000, 1000), 0.4);
   assert.equal(fitScale(100, 100, 1000, 1000, 0.25), 0.25);
+});
+
+// Follow fit: N subagents chained across D depths.
+const deepSession = (count, depths) => {
+  const s = session(0);
+  for (let i = 0; i < count; i++) {
+    s.subagents[`d${i}`] = { agent_id: `d${i}`, parent: i % depths === 0 ? 'H:s' : `d${i - 1}`, started: `2026-11-01T00:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}Z`, agent_type: `w${i}`, status: 'working', reason: 'task', trail: [] };
+  }
+  return s;
+};
+
+test('landscape defaults are unchanged and report rows', () => {
+  const s = deepSession(3, 1);
+  const a = layoutSession(s, { direction: 'right' });
+  const b = layoutSession(s, { direction: 'right', nodeW: LANDSCAPE_NODE_WIDTH, colGap: COLUMN_GAP, rowGap: GAP });
+  assert.deepEqual(a, b);
+  assert.equal(a.rows, 3);
+  assert.equal(a.bounds.width, PAD * 2 + 2 * LANDSCAPE_NODE_WIDTH + COLUMN_GAP);
+  assert.equal(a.bounds.height, GAP + 3 * (NODE_HEIGHT + GAP));
+});
+
+for (const [count, depths] of [[3, 1], [25, 4]]) for (const view of [{ w: 1300, h: 850 }, { w: 2100, h: 1250 }]) {
+  test(`fit fills ${count} agents / ${depths} depths in ${view.w}x${view.h}`, () => {
+    const r = fitLandscape(deepSession(count, depths), view);
+    assert.equal(r.fits, true);
+    assert.ok(r.scale >= READ_FLOOR);
+    assert.ok(r.layout.nodes.every(n => n.w <= MAX_NODE_W));
+    const b = r.layout.bounds;
+    const fx = b.width * r.scale / view.w, fy = b.height * r.scale / view.h;
+    assert.ok(fx <= 1.0001 && fy <= 1.0001, `overflow ${fx} ${fy}`);
+    // Gaps absorb whatever node growth and the scale cap leave, so both axes fill.
+    assert.ok(fx >= 0.98 && fy >= 0.98, `does not fill: ${fx} ${fy}`);
+    assert.ok(r.offset.x >= 0 && r.offset.y >= 0);
+  });
+}
+
+test('fit: 40 agents in 600x400 keep the natural layout at the read floor', () => {
+  const r = fitLandscape(deepSession(40, 4), { w: 600, h: 400 });
+  assert.equal(r.fits, false);
+  assert.equal(r.scale, READ_FLOOR);
+  assert.deepEqual(r.offset, { x: 0, y: 0 });
+  assert.equal(r.layout.nodes[0].w, LANDSCAPE_NODE_WIDTH);
+});
+
+test('fit: a tall graph that overflows still fills the width at the read floor', () => {
+  const view = { w: 1300, h: 500 };
+  const r = fitLandscape(deepSession(25, 4), view);
+  assert.equal(r.fits, false);
+  assert.equal(r.scale, READ_FLOOR);
+  const fx = r.layout.bounds.width * r.scale / view.w;
+  assert.ok(fx >= 0.98 && fx <= 1.0001, `width ${fx}`);
+  assert.ok(r.layout.bounds.height * r.scale > view.h);
+});
+
+test('followBox unions matching nodes and returns null for none', () => {
+  const { nodes } = layoutSession(deepSession(3, 1), { direction: 'right' });
+  const [a, b] = [nodes[1], nodes[3]];
+  assert.deepEqual(followBox(nodes, [a.id, b.id]), { x: a.x, y: a.y, w: Math.max(a.x + a.w, b.x + b.w) - a.x, h: b.y + b.h - a.y });
+  assert.equal(followBox(nodes, ['nope']), null);
+});
+
+test('clampCamera centers an axis that fits and clamps one that does not', () => {
+  const bounds = { width: 500, height: 2000 };
+  const c = clampCamera({ x: 99, y: 99 }, { w: 1000, h: 800 }, 1, bounds);
+  assert.equal(c.x, 250);
+  assert.equal(c.y, 0);
+  assert.equal(clampCamera({ x: 0, y: -5000 }, { w: 1000, h: 800 }, 1, bounds).y, -1200);
+});
+
+test('cameraFor centers a working box and uses focus when the box is too big', () => {
+  const bounds = { width: 3000, height: 3000 }, view = { w: 1000, h: 800 };
+  assert.deepEqual(cameraFor({ x: 1000, y: 1000, w: 200, h: 100 }, view, 1, bounds), { x: -600, y: -650 });
+  assert.equal(cameraFor({ x: 0, y: 0, w: 2500, h: 100 }, view, 1, bounds, { x: 1800, y: 0, w: 200, h: 100 }).x, -1400);
+  assert.deepEqual(cameraFor(null, view, 1, bounds), { x: 0, y: 0 });
+  assert.equal(cameraFor({ x: 2900, y: 2900, w: 100, h: 100 }, view, 1, bounds).x, -2000);
 });
