@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_AUTO, PRESETS, chatKeyOf, groupOf, normalizeAuto, planBoard, newAutoBoard, syncAutoBoards } from "./autoBoards.mjs";
+import { DEFAULT_AUTO, PRESETS, chatKeyOf, chatKeysOf, groupOf, normalizeAuto, planBoard, newAutoBoard, syncAutoBoards } from "./autoBoards.mjs";
 import { parseBoard } from "./board.mjs";
 
 const NOW = Date.parse("2026-11-02T22:00:00Z");
@@ -18,7 +18,7 @@ const drag = (board, key, to) => {
 test("a new chat lands in the column for its status", () => {
   const cfg = normalizeAuto({});
   const r = planBoard(newAutoBoard("canopy", cfg), [ses("A:1", "working"), ses("A:2", "waiting"), ses("A:3", "ended")], cfg, {}, opts);
-  assert.equal(where(r.board, "A:1"), "Working");
+  assert.equal(where(r.board, "A:1"), "Doing");
   assert.equal(where(r.board, "A:2"), "Waiting on you");
   assert.equal(where(r.board, "A:3"), "Done");
   assert.equal(r.board.lists.find((l) => l.title === "Done").cards[0].checked, true);
@@ -27,10 +27,10 @@ test("a new chat lands in the column for its status", () => {
 test("a dragged card stays put until its chat status changes, then follows it", () => {
   const cfg = normalizeAuto({});
   let r = planBoard(newAutoBoard("canopy", cfg), [ses("A:1", "working")], cfg, {}, opts);
-  const moved = drag(r.board, "A:1", "Idle");
+  const moved = drag(r.board, "A:1", "To do");
   r = planBoard(moved, [ses("A:1", "working")], cfg, r.mem, opts);
   assert.equal(r.changed, false);
-  assert.equal(where(r.board, "A:1"), "Idle");
+  assert.equal(where(r.board, "A:1"), "To do");
   r = planBoard(r.board, [ses("A:1", "waiting")], cfg, r.mem, opts);
   assert.equal(where(r.board, "A:1"), "Waiting on you");
 });
@@ -38,8 +38,8 @@ test("a dragged card stays put until its chat status changes, then follows it", 
 test("follow manual never moves a card after it is placed", () => {
   const cfg = normalizeAuto({ follow: "manual" });
   let r = planBoard(newAutoBoard("canopy", cfg), [ses("A:1", "working")], cfg, {}, opts);
-  r = planBoard(drag(r.board, "A:1", "Idle"), [ses("A:1", "ended")], cfg, r.mem, opts);
-  assert.equal(where(r.board, "A:1"), "Idle");
+  r = planBoard(drag(r.board, "A:1", "To do"), [ses("A:1", "ended")], cfg, r.mem, opts);
+  assert.equal(where(r.board, "A:1"), "To do");
 });
 
 test("an archived chat card is not added back", () => {
@@ -54,10 +54,10 @@ test("titles refresh unless the card text was edited", () => {
   const cfg = normalizeAuto({});
   let r = planBoard(newAutoBoard("canopy", cfg), [ses("A:1", "working")], cfg, {}, opts);
   r = planBoard(r.board, [ses("A:1", "working")], cfg, r.mem, { ...opts, titles: { "A:1": "Better title" } });
-  assert.match(r.board.lists[1].cards[0].text, /^\[Better title\]/);
-  r.board.lists[1].cards[0] = { ...r.board.lists[1].cards[0], text: "[Mine](http://localhost:8790/?chat=A%3A1)" };
+  assert.match(r.board.lists[1].cards[0].text, /^Better title\n\[Better title\]/);
+  r.board.lists[1].cards[0] = { ...r.board.lists[1].cards[0], text: "Mine\n[Mine](http://localhost:8790/?chat=A%3A1)" };
   r = planBoard(r.board, [ses("A:1", "working")], cfg, r.mem, { ...opts, titles: { "A:1": "Newest" } });
-  assert.match(r.board.lists[1].cards[0].text, /^\[Mine\]/);
+  assert.match(r.board.lists[1].cards[0].text, /^Mine\n/);
 });
 
 test("rebuild applies a new layout and keeps every card", () => {
@@ -87,7 +87,7 @@ test("group keys and tags", () => {
   assert.equal(groupOf(s, "single"), "All chats");
   const cfg = normalizeAuto({ tags: { machine: true, branch: true } });
   const r = planBoard(newAutoBoard("x", cfg), [s], cfg, {}, opts);
-  assert.match(r.board.lists[1].cards[0].text, / #MAIN-PC #auto-boards$/);
+  assert.match(r.board.lists[1].cards[0].text, /^auto-boards #MAIN-PC #auto-boards\n\[/);
 });
 
 test("normalizeAuto rejects bad settings", () => {
@@ -113,7 +113,7 @@ test("sync writes one board per project and skips old chats", () => {
     assert.deepEqual(r.boards.map((b) => [b.path, b.cards, b.created]), [["Canopy/Boards/Auto/canopy.md", 1, true], ["Canopy/Boards/Auto/gen3.md", 1, true]]);
     const b = parseBoard(fs.readFileSync(path.join(dir, "Canopy/Boards/Auto/canopy.md"), "utf8"));
     assert.match(b.frontmatter, /canopy-auto: project/);
-    assert.equal(where(b, "A:1"), "Working");
+    assert.equal(where(b, "A:1"), "Doing");
     const again = syncAutoBoards(state, cfg, ctx, { ...opts, now: NOW });
     assert.ok(again.boards.every((x) => !x.changed));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -130,3 +130,131 @@ test("a chat whose project changes stays on its first board", () => {
     assert.equal(fs.existsSync(path.join(dir, "Canopy/Boards/Auto/other.md")), false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// Fixtures from anonymized real chats.
+const VAULT = "C:/Users/x/Documents/Library Nook";
+const real = (n, title, extra = {}) => ses(`A:${n}`, "working", { ask: title, content_project: "Canopy", ...extra });
+const REAL_TITLES = {
+  "A:1": "Kanban Board Auto-Creation", "A:2": "Sub-agent flow tree view", "A:3": "Release 0.2.3 Push and Updater",
+  "A:4": "Canopy 0.2.4 Release Publish", "A:5": "Chat list order and homepage", "A:6": "VM Setup for Testing Environments",
+  "A:7": "Windows Activation Reappears", "A:8": "Ping-Only Reply Test", "A:9": "Greeting Chat Start", "A:10": "Create made.txt and b.txt files",
+};
+const realState = () => ({ sessions: {
+  "A:1": real(1, REAL_TITLES["A:1"], { git_branch: "auto-boards", started: "2026-11-02T20:00:00Z" }),
+  "A:2": real(2, REAL_TITLES["A:2"], { git_branch: "flow-tree" }),
+  "A:3": real(3, REAL_TITLES["A:3"], { git_branch: "main" }),
+  "A:4": real(4, REAL_TITLES["A:4"], { git_branch: "HEAD", status: "ended" }),
+  "A:5": real(5, REAL_TITLES["A:5"], { git_branch: "auto-boards", started: "2026-11-02T20:30:00Z", status: "waiting" }),
+  "A:6": real(6, REAL_TITLES["A:6"], { content_project: "Library Nook", cwd: `${VAULT}/Operations/Handoff` }),
+  "A:7": real(7, REAL_TITLES["A:7"], { content_project: "Library Nook", cwd: `${VAULT}/10 Hub` }),
+  "A:8": real(8, REAL_TITLES["A:8"], { cwd: "C:/Temp/probe/default", topic_drop: true, content_project: undefined }),
+  "A:9": real(9, REAL_TITLES["A:9"], { cwd: "C:/Temp/probe/plan", content_project: undefined, project: "plan" }),
+  "A:10": real(10, REAL_TITLES["A:10"], { cwd: "C:/Temp/probe/acceptEdits", content_project: undefined, project: "acceptEdits" }),
+} });
+const withVault = (fn) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-auto-"));
+  const ctx = { resolve: (rel) => path.join(dir, rel), writeAtomic: (abs, text) => { fs.writeFileSync(abs, text); return true; }, invalidate() {}, memFile: path.join(dir, "mem.json") };
+  try { return fn(dir, ctx); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+};
+const A = "Canopy/Boards/Auto";
+
+test("no board is named for a mode, scratch folder or vault subfolder; drop chats are skipped", () => withVault((dir, ctx) => {
+  const cfg = normalizeAuto({});
+  const r = syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  assert.deepEqual(r.boards.map((b) => b.path), [`${A}/Canopy.md`, `${A}/Library Nook.md`]);
+  assert.deepEqual(r.projects, ["Canopy", "Library Nook"]);
+  const files = fs.readdirSync(path.join(dir, A));
+  for (const bad of ["plan", "default", "acceptEdits", "probe", "Handoff", "10 Hub"]) assert.ok(!files.some((f) => f.startsWith(bad)), bad);
+  const text = fs.readFileSync(path.join(dir, A, "Canopy.md"), "utf8");
+  assert.ok(!text.includes("Ping-Only") && !text.includes("Greeting") && !text.includes("made.txt"));
+}));
+
+test("two chats on one branch make one card with two links; main and HEAD do not cluster", () => withVault((dir, ctx) => {
+  const cfg = normalizeAuto({});
+  syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  const b = parseBoard(fs.readFileSync(path.join(dir, A, "Canopy.md"), "utf8"));
+  const cards = b.lists.flatMap((l) => l.cards);
+  const feature = cards.find((c) => chatKeysOf(c.text).includes("A:1"));
+  assert.deepEqual(chatKeysOf(feature.text).sort(), ["A:1", "A:5"]);
+  assert.equal(feature.text.split("\n")[0], "auto-boards");
+  assert.equal(feature.text.split("\n").length, 3);
+  assert.equal(where(b, "A:1"), "Waiting on you");
+  assert.equal(cards.length, 4);
+  assert.equal(where(b, "A:3"), "Doing");
+  assert.equal(where(b, "A:4"), "Done");
+}));
+
+test("title overlap and topic_feature cluster chats without a branch", () => {
+  const cfg = normalizeAuto({});
+  const titles = { "A:1": "Sub-agent flow tree view", "A:2": "Sub-agent flow tree view fix", "A:3": "Windows Activation Reappears" };
+  const l = [ses("A:1", "idle"), ses("A:2", "idle"), ses("A:3", "idle")];
+  const r = planBoard(newAutoBoard("c", cfg), l, cfg, {}, { ...opts, titles });
+  assert.equal(r.board.lists[0].cards.length, 2);
+  const s2 = [ses("A:1", "idle", { topic_feature: "Tree" }), ses("A:2", "idle", { topic_feature: "tree" })];
+  const r2 = planBoard(newAutoBoard("c", cfg), s2, cfg, {}, opts);
+  assert.equal(r2.board.lists[0].cards.length, 1);
+  assert.equal(r2.board.lists[0].cards[0].text.split("\n")[0], "Tree");
+});
+
+test("a card's column follows its most urgent chat and a hand edit is kept", () => {
+  const cfg = normalizeAuto({});
+  const mk = (a, b) => [ses("A:1", a, { git_branch: "x" }), ses("A:2", b, { git_branch: "x" })];
+  let r = planBoard(newAutoBoard("c", cfg), mk("ended", "ended"), cfg, {}, opts);
+  assert.equal(where(r.board, "A:1"), "Done");
+  r = planBoard(r.board, mk("ended", "working"), cfg, r.mem, opts);
+  assert.equal(where(r.board, "A:1"), "Doing");
+  r = planBoard(r.board, mk("waiting", "working"), cfg, r.mem, opts);
+  assert.equal(where(r.board, "A:1"), "Waiting on you");
+  const i = r.board.lists.findIndex((x) => x.title === "Waiting on you");
+  r.board.lists[i].cards[0] = { ...r.board.lists[i].cards[0], text: "my notes\n[a](http://localhost:8790/?chat=A%3A1)" };
+  r = planBoard(r.board, mk("idle", "idle"), cfg, r.mem, opts);
+  assert.equal(where(r.board, "A:1"), "To do");
+  assert.match(r.board.lists[0].cards[0].text, /^my notes\n/);
+});
+
+test("migration archives old boards once, deletes nothing, and a second sync changes nothing", () => withVault((dir, ctx) => {
+  const folder = path.join(dir, A);
+  fs.mkdirSync(path.join(folder, "Archive"), { recursive: true });
+  const old = "---\ntitle: acceptEdits\nkanban-plugin: basic\ncanopy-auto: project\n---\n\n## Waiting on you\n\n- [ ] [x](http://localhost:8790/?chat=Z%3A1)\n";
+  fs.writeFileSync(path.join(folder, "acceptEdits.md"), old);
+  fs.writeFileSync(path.join(folder, "Handoff.md"), old);
+  fs.writeFileSync(path.join(folder, "Archive", "Handoff.md"), "earlier");
+  fs.writeFileSync(path.join(folder, "mine.md"), "---\ntitle: mine\n---\nnot an auto board");
+  const cfg = normalizeAuto({});
+  const r = syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  assert.deepEqual(r.archived.sort(), [`${A}/Archive/Handoff 2.md`, `${A}/Archive/acceptEdits.md`]);
+  assert.equal(fs.readFileSync(path.join(folder, "Archive", "Handoff.md"), "utf8"), "earlier");
+  assert.equal(fs.readFileSync(path.join(folder, "Archive", "Handoff 2.md"), "utf8"), old);
+  assert.ok(fs.existsSync(path.join(folder, "mine.md")));
+  assert.ok(!fs.existsSync(path.join(folder, "acceptEdits.md")));
+  assert.equal(JSON.parse(fs.readFileSync(ctx.memFile, "utf8")).__version, 2);
+  const before = fs.readdirSync(folder).sort().join();
+  const again = syncAutoBoards(realState(), cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  assert.deepEqual(again.archived, []);
+  assert.ok(again.boards.every((x) => !x.changed));
+  assert.equal(fs.readdirSync(folder).sort().join(), before);
+}));
+
+test("skipProjects, hideTrivial and hideScheduled filter chats", () => withVault((dir, ctx) => {
+  const st = realState();
+  st.sessions["A:11"] = real(11, "Scheduled daily brief", { content_project: "Canopy" });
+  st.sessions["A:12"] = real(12, "No prompt", { ask: "", iterations: 0 });
+  let cfg = normalizeAuto({ skipProjects: ["library nook"], hideScheduled: true });
+  let r = syncAutoBoards(st, cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  assert.deepEqual(r.boards.map((b) => b.title), ["Canopy"]);
+  assert.deepEqual(r.projects, ["Canopy", "Library Nook"]);
+  const text = fs.readFileSync(path.join(dir, A, "Canopy.md"), "utf8");
+  assert.ok(!text.includes("Scheduled daily") && !text.includes("No prompt"));
+  assert.throws(() => normalizeAuto({ skipProjects: [1] }));
+  assert.throws(() => normalizeAuto({ skipProjects: Array(101).fill("a") }));
+  cfg = normalizeAuto({ hideTrivial: false });
+  r = syncAutoBoards(st, cfg, ctx, { ...opts, titles: REAL_TITLES, now: NOW });
+  assert.ok(fs.readFileSync(path.join(dir, A, "Canopy.md"), "utf8").includes("Scheduled daily"));
+}));
+
+test("dry run lists projects and writes nothing", () => withVault((dir) => {
+  const ctx = { resolve: () => { throw new Error("resolve called"); }, writeAtomic: () => { throw new Error("write"); }, invalidate() { throw new Error("inv"); }, memFile: path.join(dir, "mem.json") };
+  const r = syncAutoBoards(realState(), normalizeAuto({ skipProjects: ["Canopy"] }), ctx, { ...opts, titles: REAL_TITLES, now: NOW, dry: true });
+  assert.deepEqual(r, { boards: [], archived: [], projects: ["Canopy", "Library Nook"] });
+  assert.deepEqual(fs.readdirSync(dir), []);
+}));

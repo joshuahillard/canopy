@@ -264,6 +264,16 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     }
     if (p === "/api/vault/mentions" && m === "GET") return json(res, 200, { notes: mentions(url.searchParams.get("key") ?? "", url.searchParams.get("id") ?? "") });
     if (p === "/api/vault/note" && m === "POST") return writeNote(req, res);
+    if (p === "/api/vault/auto-projects" && m === "GET") {
+      if (!source) return json(res, 200, { projects: [] });
+      const { state, titles, visible, origin } = source();
+      return json(res, 200, { projects: syncAutoBoards(state, auto(), {}, { origin, titles, visible, dry: true }).projects });
+    }
+    if (p === "/api/vault/auto-archive" && m === "GET") {
+      const dir = `${auto().folder}/Archive/`;
+      const boards = allMarkdown().filter((f) => f.path.startsWith(dir)).map((f) => ({ path: f.path, title: path.basename(f.path, ".md") }));
+      return json(res, 200, { boards });
+    }
     if (p === "/api/boards/auto/sync" && m === "POST") {
       const body = await readBody(req, res);
       if (!body) return;
@@ -271,7 +281,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
       return json(res, 200, autoSync({ rebuild: body.rebuild === true, force: true }));
     }
     if (p === "/api/boards" || p.startsWith("/api/boards/")) {
-      return boardRoute(req, res, url, { json, readBody, boardsFolder: config.boardsFolder, resolve, allMarkdown, writeAtomic, invalidate });
+      return boardRoute(req, res, url, { json, readBody, boardsFolder: config.boardsFolder, skipPrefix: `${auto().folder}/Archive/`, resolve, allMarkdown, writeAtomic, invalidate });
     }
     return json(res, 404, { error: "Not found." });
   }

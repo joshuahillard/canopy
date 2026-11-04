@@ -6,7 +6,7 @@ import { parseBoard, serializeBoard, sha1 } from "./board.mjs";
 // A new chat's card lands in the column for its status. With follow "status", a card moves when its chat's status
 // changes; a card Josh dragged stays put until that happens. With follow "manual", cards stay where he drags them.
 
-export const STATUSES = ["waiting", "working", "idle", "stale", "ended"];
+export const STATUSES = ["waiting", "working", "idle", "stale", "ended", "done"];
 export const GROUPS = ["project", "machine", "model", "single"];
 
 export const PRESETS = {
@@ -21,6 +21,12 @@ export const PRESETS = {
     { title: "Paused", statuses: ["idle", "stale"], done: false },
     { title: "Done", statuses: ["ended"], done: true },
   ],
+  tasks: [
+    { title: "To do", statuses: ["idle", "stale"], done: false },
+    { title: "Doing", statuses: ["working"], done: false },
+    { title: "Waiting on you", statuses: ["waiting"], done: false },
+    { title: "Done", statuses: ["ended", "done"], done: true },
+  ],
   planning: [
     { title: "Backlog", statuses: ["working", "waiting", "idle", "stale"], done: false },
     { title: "Doing", statuses: [], done: false },
@@ -33,23 +39,33 @@ export const DEFAULT_AUTO = {
   enabled: true,
   groupBy: "project",
   folder: "Canopy/Boards/Auto",
-  columns: PRESETS.status,
+  columns: PRESETS.tasks,
   follow: "status",
   days: 3,
   tags: { machine: false, model: false, branch: false },
+  hideTrivial: true,
+  hideScheduled: false,
+  skipProjects: [],
 };
 
 export const safeFolder = (f) => typeof f === "string" && f.trim() && !path.isAbsolute(f) && !/^[a-zA-Z]:/.test(f) && !f.split(/[\\/]/).includes("..");
 
 /** A full, valid config from any partial input; throws a message for a bad value. */
 export function normalizeAuto(input = {}, base = DEFAULT_AUTO) {
-  const out = { ...base, tags: { ...base.tags } };
+  const out = { ...base, tags: { ...base.tags }, skipProjects: [...(base.skipProjects ?? [])] };
   if (input == null || typeof input !== "object") throw new Error("autoBoards must be an object.");
   if ("enabled" in input) out.enabled = !!input.enabled;
   if ("groupBy" in input) { if (!GROUPS.includes(input.groupBy)) throw new Error(`groupBy must be one of ${GROUPS.join(", ")}.`); out.groupBy = input.groupBy; }
   if ("follow" in input) { if (!["status", "manual"].includes(input.follow)) throw new Error("follow must be status or manual."); out.follow = input.follow; }
   if ("days" in input) { const d = Number(input.days); if (!Number.isFinite(d) || d < 1 || d > 365) throw new Error("days must be 1 to 365."); out.days = Math.round(d); }
   if ("folder" in input) { if (!safeFolder(input.folder)) throw new Error('folder must be a relative folder without "..".'); out.folder = input.folder.replace(/\\/g, "/").replace(/^\/+|\/+$/g, ""); }
+  if ("hideTrivial" in input) out.hideTrivial = !!input.hideTrivial;
+  if ("hideScheduled" in input) out.hideScheduled = !!input.hideScheduled;
+  if ("skipProjects" in input) {
+    const a = input.skipProjects;
+    if (!Array.isArray(a) || a.length > 100 || a.some((x) => typeof x !== "string")) throw new Error("skipProjects must be a list of up to 100 names.");
+    out.skipProjects = [...new Set(a.map((x) => x.trim()).filter(Boolean))];
+  }
   if ("tags" in input && input.tags && typeof input.tags === "object") for (const k of Object.keys(out.tags)) if (k in input.tags) out.tags[k] = !!input.tags[k];
   if ("columns" in input) {
     if (!Array.isArray(input.columns) || !input.columns.length || input.columns.length > 12) throw new Error("columns must list 1 to 12 columns.");
@@ -68,11 +84,21 @@ export function normalizeAuto(input = {}, base = DEFAULT_AUTO) {
 const shortModel = (m) => (m ? m.replace(/^claude-/, "").replace(/-\d{8}$/, "").replace(/\[.*\]$/, "") : null);
 const folderOf = (cwd) => cwd?.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || null;
 
+const MODES = new Set(["auto", "default", "plan", "acceptedits", "bypasspermissions", "dontask"]);
+const SCRATCH = /(^|[\/])(temp|tmp|scratch|probe)([\/]|$)/i;
+const repoFolder = (s) => {
+  const f = folderOf(s.cwd);
+  if (f && !MODES.has(f.toLowerCase()) && !SCRATCH.test(s.cwd)) return f;
+  return null;
+};
+
+/** The group a chat belongs to, or null when it has none (a test chat, a mode folder). */
 export function groupOf(s, groupBy) {
   if (groupBy === "machine") return s.host || "Unknown machine";
   if (groupBy === "model") return shortModel(s.model) || "Unknown model";
   if (groupBy === "single") return "All chats";
-  return s.content_project || s.project || folderOf(s.cwd) || "No folder";
+  if (s.topic_drop) return null;
+  return s.content_project || repoFolder(s) || (s.project && !MODES.has(String(s.project).toLowerCase()) ? s.project : null);
 }
 
 const fileName = (t) => t.replace(/[\\/:*?"<>|#^[\]]/g, "-").replace(/^\.+/, "").trim() || "Board";
@@ -83,25 +109,71 @@ function titleOf(s, titles) {
   return titles[s.key] || s.ask?.split("\n").find((l) => l.trim()) || s.project || s.key;
 }
 
-function cardTextFor(s, cfg, origin, titles) {
-  const tags = [];
-  if (cfg.tags.machine && s.host) tags.push(`#${tagSafe(s.host)}`);
-  if (cfg.tags.model && shortModel(s.model)) tags.push(`#${tagSafe(shortModel(s.model))}`);
-  if (cfg.tags.branch && s.git_branch) tags.push(`#${tagSafe(s.git_branch)}`);
-  return [`[${label(titleOf(s, titles))}](${origin}/?chat=${encodeURIComponent(s.key)})`, ...tags].filter((t) => t !== "#").join(" ");
+const BRANCH_SKIP = new Set(["main", "master", "head", ""]);
+const branchOf = (s) => { const b = String(s.git_branch ?? "").trim(); return BRANCH_SKIP.has(b.toLowerCase()) ? null : b; };
+const STOP = new Set("a an and the of to in on for with is it at by from as or be this that my add fix make new use update test".split(" "));
+const tokens = (t) => new Set((String(t).toLowerCase().match(/[a-z0-9][a-z0-9.]*/g) ?? []).filter((w) => !STOP.has(w)));
+const jaccard = (a, b) => {
+  if (!a.size || !b.size) return 0;
+  let n = 0;
+  for (const x of a) if (b.has(x)) n++;
+  return n / (a.size + b.size - n);
+};
+const URGENCY = { waiting: 0, working: 1, idle: 2, stale: 3, ended: 4, done: 4 };
+const statusOf = (list) => list.map((s) => s.status).sort((a, b) => (URGENCY[a] ?? 5) - (URGENCY[b] ?? 5))[0];
+
+/** Groups one board's chats into feature clusters: same branch, else same topic_feature, else similar titles. */
+function clusterChats(list, titles) {
+  const parent = list.map((_, i) => i);
+  const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const join = (i, j) => { parent[find(i)] = find(j); };
+  const byBranch = new Map(), byFeature = new Map(), loose = [];
+  list.forEach((s, i) => {
+    const br = branchOf(s), ft = s.topic_feature ? String(s.topic_feature).trim().toLowerCase() : "";
+    if (br) { if (byBranch.has(br)) join(i, byBranch.get(br)); else byBranch.set(br, i); }
+    else if (ft) { if (byFeature.has(ft)) join(i, byFeature.get(ft)); else byFeature.set(ft, i); }
+    else loose.push([i, tokens(titleOf(s, titles))]);
+  });
+  for (let x = 0; x < loose.length; x++) for (let y = 0; y < x; y++) if (jaccard(loose[x][1], loose[y][1]) >= 0.5) join(loose[x][0], loose[y][0]);
+  const groups = new Map();
+  list.forEach((s, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(s); });
+  return [...groups.values()].map((chats) => {
+    chats.sort((a, b) => String(a.started ?? "").localeCompare(String(b.started ?? "")));
+    const keys = chats.map((c) => c.key).sort();
+    return { id: keys[0], keys, chats, status: statusOf(chats) };
+  });
 }
 
-/** The chat a card links to (an agent link does not count), or null. */
-export function chatKeyOf(text) {
+function cardTextFor(cluster, cfg, origin, titles) {
+  const chats = cluster.chats;
+  const first = chats[0];
+  const title = label(chats.find((c) => c.topic_feature)?.topic_feature ?? chats.find((c) => branchOf(c))?.git_branch ?? titleOf(first, titles)).replace(/#/g, "");
+  const tags = [];
+  const add = (t) => { if (t && t !== "#" && !tags.includes(t)) tags.push(t); };
+  for (const s of chats) {
+    if (cfg.tags.machine && s.host) add(`#${tagSafe(s.host)}`);
+    if (cfg.tags.model && shortModel(s.model)) add(`#${tagSafe(shortModel(s.model))}`);
+    if (cfg.tags.branch && s.git_branch) add(`#${tagSafe(s.git_branch)}`);
+  }
+  const head = [title, ...tags].join(" ");
+  return [head, ...chats.map((s) => `[${label(titleOf(s, titles))}](${origin}/?chat=${encodeURIComponent(s.key)})`)].join("\n");
+}
+
+/** Every chat a card links to (agent links do not count). */
+export function chatKeysOf(text) {
+  const keys = [];
   for (const m of String(text).matchAll(/\]\(([^)\s]+)\)/g)) {
     try {
       const u = new URL(m[1], "http://localhost");
       const k = u.searchParams.get("chat");
-      if (k && !u.searchParams.has("agent")) return k;
+      if (k && !u.searchParams.has("agent") && !keys.includes(k)) keys.push(k);
     } catch {}
   }
-  return null;
+  return keys;
 }
+
+/** The first chat a card links to, or null. */
+export const chatKeyOf = (text) => chatKeysOf(text)[0] ?? null;
 
 let seq = 0;
 const id = (p) => `${p}auto-${(++seq).toString(36)}`;
@@ -162,66 +234,110 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
   const out = { ...board, lists };
 
   const where = new Map();
-  for (const l of lists) for (const c of l.cards) { const k = chatKeyOf(c.text); if (k && !where.has(k)) where.set(k, { list: l, card: c }); }
+  for (const l of lists) for (const c of l.cards) for (const k of chatKeysOf(c.text)) if (!where.has(k)) where.set(k, { list: l, card: c });
   const archived = new Set();
-  for (const line of (board.archive ?? "").split("\n")) { const k = chatKeyOf(line); if (k) archived.add(k); }
+  for (const line of (board.archive ?? "").split("\n")) for (const k of chatKeysOf(line)) archived.add(k);
 
-  for (const s of sessions) {
-    const text = cardTextFor(s, cfg, origin, titles);
-    const target = findList(out, columnFor(cfg, s.status).title) ?? lists[0];
-    const hit = where.get(s.key);
+  // Cards are features: chats on one branch or topic share a card, so memory is kept per card (its sorted first chat key).
+  const live = sessions.filter((s) => where.has(s.key) || !archived.has(s.key));
+  for (const cluster of clusterChats(live, titles)) {
+    const { id: cid, keys, status } = cluster;
+    const text = cardTextFor(cluster, cfg, origin, titles);
+    const target = findList(out, columnFor(cfg, status).title) ?? lists[0];
+    const hit = keys.map((k) => where.get(k)).find(Boolean);
+    const prev = mem[cid] ?? keys.map((k) => mem[k]).find(Boolean);
     if (!hit) {
-      if (archived.has(s.key) || !target) { next[s.key] = { status: s.status, text: mem[s.key]?.text ?? text }; continue; }
+      if (!target) { next[cid] = { status, text: prev?.text ?? text }; continue; }
       target.cards.push({ id: id("c"), text, checked: target.complete });
-      next[s.key] = { status: s.status, text };
+      next[cid] = { status, text };
       changed = true;
       continue;
     }
-    const prev = mem[s.key];
     if (prev && hit.card.text === prev.text && text !== prev.text) {
       const i = hit.list.cards.indexOf(hit.card);
       hit.card = { ...hit.card, text };
       hit.list.cards[i] = hit.card;
       changed = true;
     }
-    if (cfg.follow === "status" && prev && prev.status !== s.status && target && target !== hit.list) {
+    if (cfg.follow === "status" && prev && prev.status !== status && target && target !== hit.list) {
       hit.list.cards = hit.list.cards.filter((c) => c !== hit.card);
-      const moved = { ...hit.card, checked: target.complete };
-      target.cards.push(moved);
+      target.cards.push({ ...hit.card, checked: target.complete });
       changed = true;
     }
-    next[s.key] = { status: s.status, text: prev && hit.card.text !== prev.text && hit.card.text !== text ? prev.text : text };
+    next[cid] = { status, text: prev && hit.card.text !== prev.text && hit.card.text !== text ? prev.text : text };
   }
   return { board: out, changed, mem: next };
 }
 
-/** Sessions that belong on auto boards: chats with a prompt, seen inside the window. */
-function autoSessions(state, cfg, { now = Date.now(), visible = () => true } = {}) {
+/** Sessions that belong on auto boards: chats seen inside the window, minus trivial and scheduled ones when configured. */
+function autoSessions(state, cfg, { now = Date.now(), visible = () => true, titles = {} } = {}) {
   const since = now - cfg.days * 86_400_000;
-  return Object.values(state.sessions ?? {}).filter((s) => visible(s.key) && (s.ask || s.iterations) && Date.parse(s.last_seen) >= since);
+  return Object.values(state.sessions ?? {}).filter((s) => {
+    if (!visible(s.key) || !(Date.parse(s.last_seen) >= since)) return false;
+    if (cfg.hideTrivial ? !(s.ask && s.iterations >= 1) : !(s.ask || s.iterations)) return false;
+    if (cfg.hideScheduled && /^scheduled\b/i.test(titleOf(s, titles))) return false;
+    return true;
+  });
+}
+
+const MEM_VERSION = 2;
+const ARCHIVE = "Archive";
+
+/** Moves auto boards in the folder that this run does not produce into Archive/. Nothing is deleted. */
+function archiveOld(cfg, ctx, produced, mem) {
+  const moved = [];
+  const dir = path.dirname(ctx.resolve(`${cfg.folder}/_.md`));
+  let names = [];
+  try { names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.toLowerCase().endsWith(".md")).map((e) => e.name); } catch { return moved; }
+  for (const name of names) {
+    const rel = `${cfg.folder}/${name}`;
+    if (produced.has(rel)) continue;
+    const abs = path.join(dir, name);
+    let head;
+    try { head = fs.readFileSync(abs, "utf8").split(/\r?\n/).slice(0, 30); } catch { continue; }
+    if (!head.some((l) => /^canopy-auto\s*:/.test(l))) continue;
+    const archiveDir = path.join(dir, ARCHIVE);
+    fs.mkdirSync(archiveDir, { recursive: true });
+    const base = name.slice(0, -3);
+    let target = path.join(archiveDir, name);
+    for (let n = 2; fs.existsSync(target); n++) target = path.join(archiveDir, `${base} ${n}.md`);
+    fs.renameSync(abs, target);
+    moved.push(`${cfg.folder}/${ARCHIVE}/${path.basename(target)}`);
+    delete mem[rel];
+    for (const sticky of Object.values(mem.__boards ?? {})) for (const k of Object.keys(sticky)) if (sticky[k] === rel) delete sticky[k];
+  }
+  return moved;
 }
 
 /**
  * Writes every auto board. ctx: { resolve(rel) -> abs, writeAtomic(abs, text, version) -> bool, invalidate(), memFile }.
- * Returns { boards: [{ path, title, cards, created, changed }] }.
+ * With dry, only the project names come back and nothing is written or moved. Returns { boards: [{ path, title, cards, created, changed }], archived: [paths moved], projects: [names seen] }.
  */
-export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild = false, now, visible } = {}) {
-  const sessions = autoSessions(state, cfg, { now, visible });
+export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild = false, now, visible, dry = false } = {}) {
+  const sessions = autoSessions(state, cfg, { now, visible, titles });
   let mem = {};
   try { mem = JSON.parse(fs.readFileSync(ctx.memFile, "utf8")); } catch {}
+  const migrate = mem.__version !== MEM_VERSION;
+  if (migrate) delete mem.__boards;
   // A chat stays on the first board it landed on for this grouping, even when its project changes mid-chat.
   const sticky = (mem.__boards ??= {})[`${cfg.groupBy}:${cfg.folder}`] ??= {};
+  const skip = new Set(cfg.skipProjects.map((p) => p.toLowerCase()));
+  const projects = new Set();
   const groups = new Map();
   for (const s of sessions) {
-    const title = cfg.groupBy === "single" ? "Canopy Work" : groupOf(s, cfg.groupBy);
-    const rel = sticky[s.key] ??= `${cfg.folder}/${fileName(title)}.md`;
-    if (!groups.has(rel)) groups.set(rel, { title, list: [] });
+    const name = cfg.groupBy === "single" ? "Canopy Work" : groupOf(s, cfg.groupBy);
+    if (!name) continue;
+    projects.add(name);
+    if (cfg.groupBy === "project" && skip.has(name.toLowerCase())) continue;
+    const rel = sticky[s.key] ??= `${cfg.folder}/${fileName(name)}.md`;
+    if (!groups.has(rel)) groups.set(rel, { title: name, list: [] });
     groups.get(rel).list.push(s);
   }
+  if (dry) return { boards: [], archived: [], projects: [...projects].sort() };
   const result = [];
   let wrote = false;
   for (const [rel, { list }] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
-    list.sort((a, b) => a.started.localeCompare(b.started));
+    list.sort((a, b) => String(a.started ?? "").localeCompare(String(b.started ?? "")));
     const title = rel.slice(cfg.folder.length + 1, -3);
     const abs = ctx.resolve(rel);
     let board, version = null, created = false;
@@ -243,7 +359,13 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
     mem[rel] = step.mem;
     result.push({ path: rel, title, cards: step.board.lists.reduce((n, l) => n + l.cards.length, 0), created, changed: created || step.changed });
   }
+  let archived = [];
+  if (migrate) {
+    archived = archiveOld(cfg, ctx, new Set(groups.keys()), mem);
+    if (archived.length) wrote = true;
+    mem.__version = MEM_VERSION;
+  }
   try { fs.mkdirSync(path.dirname(ctx.memFile), { recursive: true }); fs.writeFileSync(ctx.memFile, JSON.stringify(mem)); } catch {}
   if (wrote) ctx.invalidate();
-  return { boards: result };
+  return { boards: result, archived, projects: [...projects].sort() };
 }
