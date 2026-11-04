@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Donut } from '../Charts';
+import { Donut } from './Donut';
 import { usePoll } from '../components/homeParts';
 import { Panel } from './UsageWidgets';
 

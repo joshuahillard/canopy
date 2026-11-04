@@ -1,7 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { fmtCost, fmtTokens } from '../components/homeParts';
 
-import { Donut, nameColor } from '../Charts';
+import { Donut, nameColor } from './Donut';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ACCENT = 'var(--done)';
@@ -182,9 +182,9 @@ export type ChatRow = {
   kinds?: TokenKinds;
 };
 
-export function TopChats({ rows }: { rows: ChatRow[]; onOpen?: (id: string) => void }) {
+export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: string) => void }) {
   if (!rows.length) return <div className="dg-empty">No chats yet</div>;
-  return <Donut rows={rows.map((r) => ({ key: r.id, label: r.title, value: r.cost, color: nameColor(r.id) }))} format={fmtCost} totalLabel="cost" max={8} />;
+  return <Donut rows={rows.map((r) => ({ key: r.id, label: r.title, value: r.cost, color: nameColor(r.id) }))} format={fmtCost} totalLabel="cost" max={8} onPick={onOpen && (d => onOpen(d.key))} />;
 }
 
 // ---- Month forecast --------------------------------------------------------

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Donut } from '../Charts';
+import { Donut } from './Donut';
 import { fmtTokens } from '../components/homeParts';
 import type { Facts } from './facts';
 import { TileSkeleton } from './Skeletons';

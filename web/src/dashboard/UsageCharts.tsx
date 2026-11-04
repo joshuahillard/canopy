@@ -1,7 +1,7 @@
 import { fmtCost, fmtModelCost, fmtTokens } from '../components/homeParts';
 import { modelInfo } from '../models';
 import { isSubscription } from './facts';
-import { Donut, nameColor } from '../Charts';
+import { Donut, nameColor } from './Donut';
 
 // ---- Model helpers ---------------------------------------------------------
 

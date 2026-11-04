@@ -1,5 +1,5 @@
 import { fmtCost, fmtTokens } from '../components/homeParts';
-import { Donut, nameColor } from '../Charts';
+import { Donut, nameColor } from './Donut';
 import { errorRateWords } from './usageMath';
 
 /** Stable categorical color per name, never per rank. */

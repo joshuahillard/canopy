@@ -3,7 +3,7 @@ import { fmtCost } from '../components/homeParts';
 import { filterFacts, isSubscription, type Facts } from './facts';
 import { useRangeLabel } from './rangeSlot';
 
-import { Donut, nameColor } from '../Charts';
+import { Donut, nameColor } from './Donut';
 import { RowsSkeleton } from './Skeletons';
 import { costGroups, type UsageRange } from './usageMath';
 import { Panel, Seg } from './UsageWidgets';

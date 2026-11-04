@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { State } from '../shared';
 import { colorOf, SWATCHES, useProjects } from '../projects/projects';
-import { Donut } from '../Charts';
+import { Donut } from './Donut';
+import { fmtCost, fmtTokens } from '../components/homeParts';
 import { Info } from './Info';
 import { Panel } from './UsageWidgets';
 import { CountUp, useArmed } from './CountUp';
@@ -166,6 +167,17 @@ function TopProject({ top }: { top: Slice | undefined }) {
   );
 }
 
+/** Opens the chat list filtered to a project. The sidebar reads the filter from the address, as it does after a reload. */
+export function openProjectChats(id: string) {
+  history.pushState(null, '', `?view=chats&project=${encodeURIComponent(id)}`);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+const sliceDetail = (r: Slice) => [
+  `${fmtDuration(r.ms)} across ${r.chats} chat${r.chats === 1 ? '' : 's'}`,
+  `${fmtTokens(Math.round(r.tokens))} input and output tokens, ${r.subscription ? 'subscription, no price' : `about ${fmtCost(r.cost)}`}`,
+];
+
 function TimePanel({ range, meta, info, projects, topics, link, total }: {
   range: UsageRange; meta: ReactNode; info: string; projects: Slice[]; topics: Slice[]; link: boolean; total: number;
 }) {
@@ -176,9 +188,12 @@ function TimePanel({ range, meta, info, projects, topics, link, total }: {
         <div className="tp">
           <div className="tp-cols">
             <div><h3 className="tp-sub">By project{!link && <span className="tp-cap"> (chat time)</span>}</h3>
-              <Donut rows={projects.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: sliceColor(r, i) }))} format={fmtDuration} total={total} totalLabel="chat time" /></div>
+              <Donut rows={projects.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: sliceColor(r, i) }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by project' : 'Chat time by project'}
+                detail={d => sliceDetail(projects.find(r => String(r.id ?? r.name) === d.key)!)} pickHint="Click to show these chats"
+                onPick={link ? d => { const r = projects.find(p => String(p.id ?? p.name) === d.key); if (r?.id != null) openProjectChats(r.id); } : undefined} /></div>
             <div><h3 className="tp-sub">{link ? 'By topic' : 'By folder'}{!link && <span className="tp-cap"> (chat time)</span>}</h3>
-              <Donut rows={topics.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: SWATCHES[(i % (SWATCHES.length - 1)) + 1].hex }))} format={fmtDuration} total={total} totalLabel="chat time" /></div>
+              <Donut rows={topics.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: SWATCHES[(i % (SWATCHES.length - 1)) + 1].hex }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by topic' : 'Chat time by folder'}
+                detail={d => sliceDetail(topics.find(r => String(r.id ?? r.name) === d.key)!)} /></div>
           </div>
         </div>
       )}

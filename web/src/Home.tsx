@@ -2,7 +2,8 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, useSyn
 import { getSetup } from './setup/api';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
-import { Donut, type HomeBucket } from './Charts';
+import type { HomeBucket } from './Charts';
+import { Donut } from './dashboard/Donut';
 // recharts loads in its own chunk so the dashboard paints before the charts arrive.
 const HostActivityChart = lazy(() => import('./Charts').then((m) => ({ default: m.HostActivityChart })));
 import { RecentChats, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';

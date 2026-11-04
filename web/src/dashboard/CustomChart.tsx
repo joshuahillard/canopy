@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { Donut as PieDonut } from '../Charts';
+import { Donut as PieDonut } from './Donut';
 import { Panel } from './UsageWidgets';
 import { RANGE_LABEL, type UsageRange } from './usageMath';
 import {
