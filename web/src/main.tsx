@@ -34,6 +34,7 @@ import { mergeLive } from './Sidebar';
 import { cleanTitle } from './sessions';
 import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
 import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthRoute';
+import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRoute } from './automationsRoute';
 import { hostNames } from './machines';
 import { useMachines } from './useMachines';
 import { HealthPage, SetupScreen } from './setup/Setup';
@@ -46,6 +47,7 @@ import TitleBar, { inDesktopApp, isMac } from './TitleBar';
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
+const AutomationsPage = lazy(() => import('./automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })));
 const Board = lazy(() => import('./board/Board').then((m) => ({ default: m.Board }))); // board lane
 
 // Same blocks as the boot skeleton in index.html (styles in ui/boot.css), so a page swap does not move anything.
@@ -259,6 +261,8 @@ function App() {
   }, []);
   const board = useBoardPage(); // board lane
   const healthOpen = useHealthPage();
+  const autoOpen = useAutomationsRoute();
+  useEffect(() => { if (board.open || healthOpen) closeAutomations(); }, [board.open, healthOpen]);
   useEffect(() => { if (board.open) closeHealth(); }, [board.open]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
@@ -306,11 +310,11 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeHealth(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeHealth(); closeAutomations(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
-    if (!next.settingsOpen) { keepBoardUrl(); keepHealthUrl(); } // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepHealthUrl(); keepAutomationsUrl(); } // board lane
   }, []);
 
   const home = active === 'home';
@@ -453,7 +457,7 @@ function App() {
     ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
     : undefined;
   const session = home ? null : state.sessions[hookKey ?? active] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !healthOpen && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !healthOpen && !autoOpen && !settingsOpen;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
   const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkers(session, clock) > 0, active);
@@ -473,6 +477,7 @@ function App() {
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
     { id: 'board', label: 'Open board', run: () => openBoard() }, // board lane
     { id: 'health', label: 'Open health', run: openHealth },
+    { id: 'automations', label: 'Open automations', run: openAutomations },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
@@ -607,6 +612,10 @@ function App() {
             </Suspense>
           ) : healthOpen ? (
             <HealthPage />
+          ) : autoOpen ? (
+            <Suspense fallback={pageFallback}>
+              <AutomationsPage onOpenChat={openChat} />
+            </Suspense>
           ) : home && linkChat ? chatFallback : home ? (
             <>
               {chatNotFound && (

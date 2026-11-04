@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Activity, Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Workflow } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -20,6 +20,7 @@ import { ConnectorIcon } from './connectors/ConnectorIcon';
 import { ConnectorInbox, InboxBar, useConnectorInbox } from './connectors/ConnectorInbox';
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openHealth, useHealthRoute } from './healthRoute';
+import { openAutomations, useAutomationsRoute } from './automationsRoute';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
@@ -212,6 +213,7 @@ export function Sidebar(p: {
   const toolConnectors = (useConnectors().list ?? []).filter((c) => c.group !== 'Models' && c.status.signedIn);
   const boardOpen = useBoardRoute().open; // board lane
   const healthOpen = useHealthRoute() && !boardOpen;
+  const autoOn = useAutomationsRoute() && !boardOpen && !p.settingsOpen;
   // One menu item lights at a time: an open page (Settings, Board, Health) wins over the list filter, which wins over Home.
   const boardOn = boardOpen && !p.settingsOpen;
   const healthOn = healthOpen && !p.settingsOpen;
@@ -643,6 +645,10 @@ export function Sidebar(p: {
           <button type="button" data-nav aria-current={healthOn ? 'page' : undefined} title="Health" onClick={openHealth} className={`${navCls} ${healthOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Activity size={16} />
             {!navCompact && 'Health'}
+          </button>
+          <button type="button" data-nav aria-current={autoOn ? 'page' : undefined} title="Automations" onClick={openAutomations} className={`${navCls} ${autoOn ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <Workflow size={16} />
+            {!navCompact && 'Automations'}
           </button>
           <button type="button" data-nav aria-pressed={navFilter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${navFilter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
