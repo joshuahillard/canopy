@@ -11,12 +11,24 @@ export interface SetupConfig {
 }
 export type SetupPatch = Partial<Pick<SetupConfig, 'user' | 'setupDone' | 'machines' | 'correctionsQueue'>>;
 
+export type StorageId = 'icloud' | 'gdrive' | 'dropbox' | 'onedrive' | 'local';
+export interface StorageApp { id: StorageId; label: string; path: string; found: boolean }
+export type ChoiceId = 'obsidian' | 'folder' | StorageId;
+export interface Choice { id: ChoiceId; path: string }
+export interface ScaffoldResult {
+  sessionId: string | null;
+  wrote?: string[];
+  vault: { path: string; boardsFolder: string; notesFolder: string; defaultBoard: string };
+}
+
 export type EngineId = 'claude' | 'codex' | 'cursor' | 'grok';
 export interface Detect {
   hostname: string;
   user: string;
   engines: { id: EngineId; installed: boolean; version: string | null; path: string | null }[];
   vaults: { name: string; path: string }[];
+  storage?: StorageApp[];
+  preselect?: { id: string; path: string } | null;
   /** True while the local engine probe has not finished; engines may still show as not installed. */
   probing?: boolean;
 }
@@ -26,6 +38,18 @@ export interface Health {
   server: { uptime: number; port: number; dataDir: string; configPath: string };
   machines: { name: string; label: string; local: boolean; lastEvent: string | null; lastEventName: string | null; events24h: number }[];
   unknownHosts: { name: string; lastEvent: string }[];
+  problems?: HealthProblem[];
+  ok?: { id: string; title: string }[];
+}
+
+export interface HealthProblem {
+  id: string;
+  severity: 'high' | 'medium' | 'low';
+  title: string;
+  where: string;
+  evidence: string[];
+  impact: string;
+  fix: { text: string; command?: string; settings?: string; action?: { label: string; method: string; url: string; body?: unknown } };
 }
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -40,3 +64,8 @@ export const putSetup = (patch: SetupPatch) =>
   request<SetupConfig>('/api/setup', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
 export const getDetect = (signal?: AbortSignal) => request<Detect>('/api/setup/detect', { signal });
 export const getHealth = (signal?: AbortSignal) => request<Health>('/api/health', { signal });
+
+export const postScaffold = (choice: Choice, fallback = false) =>
+  request<ScaffoldResult>('/api/setup/scaffold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ choice, fallback }) });
+export const pickFolder = (start?: string) =>
+  request<{ path: string | null }>('/api/fs/pick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ start }) });

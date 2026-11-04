@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Activity, Bell, BookOpen, Bot, Database, Github, Globe, KanbanSquare, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
-import { GlassOverlay, IconButton, Segmented } from './ui';
+import { Activity, Bell, BookOpen, Bot, Database, Github, Globe, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X } from 'lucide-react';
+import { Button, GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
 import { MODELS, PERMISSION_MODES } from './models';
@@ -146,7 +146,7 @@ export function applyAppearance(s: AppSettings): void {
   applyCustomTheme(theme);
 }
 
-type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data' | 'github' | 'health';
+type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data' | 'github' | 'health' | 'onboarding';
 const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -160,6 +160,7 @@ const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'data', label: 'Data', icon: Database },
   { id: 'github', label: 'GitHub', icon: Github },
   { id: 'health', label: 'Health', icon: Activity },
+  { id: 'onboarding', label: 'Onboarding', icon: Sprout },
 ];
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
@@ -230,6 +231,12 @@ export function Settings({ open, onClose, settings, onChange, section: requested
           {section === 'data' && <DataSection />}
           {section === 'github' && <WorkItemsPage id="github" embedded />}
           {section === 'health' && <HealthPage embedded />}
+          {section === 'onboarding' && (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-[13px] text-text-2">Walk through the tour, your files folder and the starter board again.</p>
+              <Button onClick={() => { location.search = '?setup=1'; }}>Run onboarding again</Button>
+            </div>
+          )}
           {section === 'notifications' && <NotifySettings sound={settings.sound} onSound={(sound) => onChange({ sound })} />}
           {section === 'shortcuts' && <ShortcutsSection settings={settings} onChange={onChange} />}
         </div>

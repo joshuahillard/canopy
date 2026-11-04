@@ -17,6 +17,7 @@ import { createCloudAgents } from "./cloudAgents.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler, runClaude } from "./titles.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
+import { findProblems } from "./healthChecks.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
 import { searchEvents } from "./search.mjs";
@@ -28,7 +29,7 @@ import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
 import { pickFolder } from "./folderPicker.mjs";
 import { createFsBrowse } from "./fsBrowse.mjs";
-import { createVault } from "./vault.mjs";
+import { createVault, scaffoldPlan, scaffoldPrompt, writeScaffold } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
 import { createThemes } from "./themes.mjs";
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
@@ -324,13 +325,14 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     return since ? out : out.slice(-limit);
   }
-  function health() {
+  async function health() {
     const cut = prune();
     const counts = {};
     for (const [h] of recent) counts[h] = (counts[h] ?? 0) + 1;
     const { machines } = setup.get();
     const hooks = detectHooks(claudeSettings);
-    return {
+    const port = server.address()?.port ?? null;
+    const body = {
       now: new Date().toISOString(),
       server: { uptime: Math.round((Date.now() - started) / 1000), port: server.address()?.port ?? null, dataDir, configPath: setup.file },
       hooks: { installed: hooks.installed, url: hooks.url },
@@ -339,6 +341,18 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       })),
       unknownHosts: [...lastByHost].filter(([h, l]) => l.ts >= cut && !machines.some((m) => m.name === h)).map(([name, l]) => ({ name, lastEvent: l.ts })),
     };
+    let connectors = null;
+    try { connectors = await Promise.race([sharedConnectors({ extraDir: setup.get().connectorsDir }).list(false), new Promise((r) => setTimeout(r, 4000))]); } catch {}
+    let vaultCfg = null;
+    try { vaultCfg = JSON.parse(fs.readFileSync(path.join(dataDir, "..", "vault.json"), "utf8")); } catch {}
+    const hosts = engines?.get().hosts ?? {};
+    const { problems, ok } = findProblems({
+      port, hooks: { installed: hooks.installed, url: hooks.url }, settingsPath: hooks.settingsPath, machines: body.machines, unknownHosts: body.unknownHosts,
+      engines: { local: engines && Object.keys(hosts).length ? localEngines() : null, hosts: Object.fromEntries(Object.entries(hosts).map(([n, h]) => [n, { ok: h.ok, error: h.error }])) },
+      connectors: connectors?.map((c) => ({ id: c.id, name: c.name, status: c.status })) ?? null,
+      vault: vaultCfg?.path ? { path: vaultCfg.path, ok: fs.existsSync(vaultCfg.path) } : null,
+    });
+    return { ...body, problems, ok };
   }
 
   function serveStatic(req, res, pathname) {
@@ -548,6 +562,17 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return readBody(req, res, (b) => pickFolder(b.start).then((r) => json(res, 200, r), (err) => json(res, err.status ?? 500, { error: err.message })));
     }
 
+    if (pathname === "/api/setup/scaffold" && req.method === "POST") {
+      if (!isLocal(remote) || proxied(req) || crossSite(req)) return json(res, 403, { error: "The folder is set up on the PC that runs Canopy." });
+      return readBody(req, res, (b) => { try {
+        const plan = scaffoldPlan(b.choice ?? {});
+        for (const d of ["", ...plan.dirs, path.posix.dirname(plan.vault.defaultBoard)]) fs.mkdirSync(path.join(plan.vault.path, d), { recursive: true });
+        if (b.fallback === true || (engines && !localEngines().claude)) return json(res, 200, { sessionId: null, wrote: writeScaffold(plan), vault: plan.vault });
+        const view = sessions.create({ cwd: plan.vault.path, prompt: scaffoldPrompt(plan), mode: "acceptEdits", title: "Set up Canopy", device: deviceOf(req, res) });
+        json(res, 200, { sessionId: view.id, vault: plan.vault });
+      } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
+    }
+
     if (pathname.startsWith("/api/connectors")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
       if (handleConnectors(req, res, url, { json, readBody, device: deviceOf(req, res) }, { extraDir: setup.get().connectorsDir })) return;
@@ -603,7 +628,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/models") return json(res, 200, MODELS);
     if (pathname === "/api/setup") return json(res, 200, setup.view());
     if (pathname === "/api/setup/detect") return json(res, 200, detect({ engines, local: setup.view().localMachine, claudeSettings }));
-    if (pathname === "/api/health") return json(res, 200, health());
+    if (pathname === "/api/health") return json(res, 200, await health());
     if (pathname === "/api/state") {
       const memo = stateBody();
       return cachedJson(req, res, memo.body, `"state-${memo.version}"`);

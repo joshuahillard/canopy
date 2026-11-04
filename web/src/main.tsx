@@ -38,7 +38,7 @@ import { WorkItemsPage } from './connectors/WorkItems';
 import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRoute } from './automationsRoute';
 import { hostNames } from './machines';
 import { useMachines } from './useMachines';
-import { SetupScreen } from './setup/Setup';
+import { Onboarding } from './onboarding/Onboarding';
 import { StatusBar } from './statusbar/StatusBar';
 import { UpdateBubbles } from './updates/UpdateBubbles';
 import { TerminalHost } from './terminal/TerminalHost';
@@ -553,7 +553,7 @@ function App() {
   ].filter(Boolean).join(' ');
 
   if (forceSetup || (machines.loaded && !machines.setupDone && !navigator.webdriver)) {
-    return <SetupScreen onDone={() => { setForceSetup(false); void machines.reload(); }} />;
+    return <Onboarding onDone={() => { setForceSetup(false); void machines.reload(); }} />;
   }
 
   return (
