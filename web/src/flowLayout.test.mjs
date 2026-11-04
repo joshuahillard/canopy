@@ -306,7 +306,7 @@ test('fit: a tall graph that overflows still fills the width at the read floor',
   const view = { w: 1300, h: 500 };
   const r = fitLandscape(deepSession(25, 4), view);
   assert.equal(r.fits, false);
-  assert.equal(r.scale, READ_FLOOR);
+  assert.ok(r.scale >= READ_FLOOR);
   const fx = r.layout.bounds.width * r.scale / view.w;
   assert.ok(fx >= 0.98 && fx <= 1.0001, `width ${fx}`);
   assert.ok(r.layout.bounds.height * r.scale > view.h);
@@ -320,6 +320,16 @@ test('fit: tight gaps first, so 25 content-sized agents fit a 2560 panel above s
   assert.ok(r.layout.nodes.some(n => n.h === 36) && r.layout.nodes.some(n => n.h === 54));
   const fx = r.layout.bounds.width * r.scale / 2140, fy = r.layout.bounds.height * r.scale / 1230;
   assert.ok(fx <= 1.0001 && fy <= 1.0001 && Math.max(fx, fy) >= 0.98, `${fx} ${fy}`);
+});
+
+test('fit: a graph that overflows only vertically keeps tight gaps and fits its width above the floor', () => {
+  const view = { w: 2140, h: 1230 };
+  const r = fitLandscape(deepSession(70, 2), view, { heightOf: () => 36 });
+  assert.equal(r.fits, false);
+  assert.ok(r.scale > READ_FLOOR, `scale ${r.scale}`);
+  assert.ok(r.layout.bounds.width * r.scale <= view.w + 0.5);
+  const xs = [...new Set(r.layout.nodes.map(n => n.x))].sort((a, b) => a - b);
+  for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] - r.layout.nodes[0].w <= 40.01, 'column gap stays tight');
 });
 
 test('followBox unions matching nodes and returns null for none', () => {
