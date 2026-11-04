@@ -60,3 +60,31 @@
 /* The glass field spans the whole page, not just its padded content box, so no hard edge shows at the top left. */
 .bd-page > .bd-field { z-index: -1; margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-6)) var(--space-5); }
 @media (max-width: 1024px) { .bd-page > .bd-field { margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-4); } }
+
+/* One toolbar row, one center line: picker, views, filter chips, then search, View and Save view on the right. Every control is 32 px with a 14 px icon box. */
+.tb { margin-bottom: var(--space-3); }
+.tb-row { row-gap: var(--space-1); }
+.tb-row > * { flex: none; }
+.tb-row > .tb-grow { flex: 1 1 0; min-width: 0; }
+.tb-row > .bd-search { flex: 0 1 220px; min-width: 140px; }
+.tb-chips { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; }
+.tb-ctl svg, .tb .nk-btn svg { width: 14px; height: 14px; }
+.tb-ctl { height: var(--control-h-lg); margin: 0; }
+.tb-ctl::before { inset: 0; }
+.nk-page-actions .nk-btn { margin: 0; }
+.tb-ico { display: grid; place-items: center; width: 14px; height: 14px; flex: none; color: var(--text-2); }
+.tb-opt { width: 100%; text-align: left; border: 0; background: transparent; font: inherit; text-decoration: none; }
+.tb-pop-menu.is-right { left: auto; right: 0; }
+.nk-page-actions .tb-pop-menu { z-index: 60; }
+/* Kit Menu triggers (board picker, filter chips) take the same glass and raise as the buttons. */
+.tb .tb-menu, .nk-page-actions .tb-menu { min-height: var(--control-h-lg); border-color: var(--glass-edge); background: var(--glass-fill); box-shadow: var(--glass-highlight), var(--shadow-1); border-radius: var(--r-control); transition: background-color 120ms var(--ease), transform 120ms var(--ease), box-shadow 120ms var(--ease); }
+.tb .tb-menu:hover { background: var(--glass-fill-hover); transform: translateY(var(--btn-lift)); box-shadow: var(--glass-highlight), var(--shadow-btn); }
+.tb .tb-menu svg { width: 14px; height: 14px; }
+.tb-chip { position: relative; display: inline-flex; align-items: center; }
+.tb-chip.is-on .tb-menu { border-color: var(--accent-fill); background: color-mix(in srgb, var(--accent-fill) 18%, var(--glass-fill)); padding-right: calc(var(--space-6) + var(--space-3)); }
+.tb-chip-x { position: absolute; right: var(--space-1); top: 50%; translate: 0 -50%; display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--r-control); color: var(--text-2); }
+.tb-chip-x:hover { background: var(--hover); color: var(--text); }
+.at-bar { display: inline; gap: 0; }
+.at-bar > span + span::before { content: " · "; }
+.tb-tabs .nk-seg { height: var(--control-h-lg); }
+.tb-pop-menu { max-height: calc(100vh - 160px); }
