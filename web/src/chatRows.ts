@@ -1,5 +1,5 @@
 import type { Session, Subagent } from './shared';
-import type { SessionHistory, ChatItem } from './useSession';
+import type { SessionHistory, ChatItem, ToolPermission } from './useSession';
 import { completeTrail, dispatchTask } from './trailText';
 import { toolOutputText } from './toolOutput';
 import { isAutomaticContinuation } from './chatActions';
@@ -8,7 +8,7 @@ export const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).po
 const record = (input: unknown): Record<string, unknown> => input && typeof input === 'object' ? input as Record<string, unknown> : {};
 const reasonOf = (prompt: string) => /^\s*Reason:\s*(.+)/i.exec(prompt)?.[1]?.trim();
 
-export type Step = { name: string; input: unknown; output: string | null; isError?: boolean; nested?: DispatchRow };
+export type Step = { name: string; input: unknown; output: string | null; isError?: boolean; nested?: DispatchRow; permission?: ToolPermission };
 export function stepLabel(step: Step): { label: string; verb: string; noun: string } {
   const input = record(step.input);
   const fallback = typeof step.input === 'string' && step.input !== step.name ? step.input : '';
@@ -65,7 +65,7 @@ export type Row =
   | { kind: 'message'; key: string; ts?: string; text: string; mine: boolean; streaming?: boolean; captureLimited?: boolean }
   | { kind: 'continuation'; key: string }
   | { kind: 'tools'; key: string; steps: Step[] }
-  | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string; steps: Step[]; result?: string }
+  | { kind: 'dispatch'; key: string; agentId?: string; agentType: string; task: string; reason: string; steps: Step[]; result?: string; permission?: ToolPermission }
   | { kind: 'error'; key: string; text: string };
 
 function appendTool(rows: Row[], key: string, step: Step) {
@@ -121,8 +121,8 @@ export function conversationRows(items: ChatItem[] | null, session: Session | nu
           const input = record(item.input);
           const prompt = typeof input.prompt === 'string' ? input.prompt : '';
           const agent = matchAgent(agents, prompt);
-          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name], prompt), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided', ...agentWork(agent, all) });
-        } else appendTool(rows, item.key, { name: item.name, input: item.input, output: item.result ? toolOutputText(item.result.content) : null, isError: item.result?.isError });
+          rows.push({ kind: 'dispatch', key: item.key, agentId: agent?.agent_id, agentType: agent?.agent_type || String(input.subagent_type ?? input.agent_type ?? 'agent'), task: dispatchTask([agent?.description, input.description, input.task_name], prompt), reason: agent?.reason || reasonOf(prompt) || 'No Reason provided', ...agentWork(agent, all), permission: item.permission });
+        } else appendTool(rows, item.key, { name: item.name, input: item.input, output: item.result ? toolOutputText(item.result.content) : null, isError: item.result?.isError, permission: item.permission });
       } else if (item.kind === 'error' || (item.kind === 'result' && item.isError)) rows.push({ kind: 'error', key: item.key, text: item.kind === 'error' ? item.message : item.text || 'The turn failed.' });
     }
     return rows;

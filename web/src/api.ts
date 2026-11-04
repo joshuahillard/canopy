@@ -2,8 +2,8 @@ import * as mock from './mock/sessionMock';
 import type { HookEvent } from './shared';
 import { localHost } from './machines';
 
-export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'bypassPermissions';
-export const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
+export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions';
+export const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'];
 
 export type LiveStatus = 'starting' | 'working' | 'idle' | 'waiting' | 'ended' | 'error';
 export interface SessionTokens { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number }
@@ -32,7 +32,8 @@ export type SessionEvent =
   | { type: 'text'; ts: string; text: string; delta: boolean; messageId?: string }
   | { type: 'tool_use'; ts: string; id: string; name: string; input: unknown }
   | { type: 'tool_result'; ts: string; toolUseId: string; content: string; isError: boolean }
-  | { type: 'permission'; ts: string; requestId: string; toolName: string; input: unknown; reason?: string }
+  | { type: 'permission'; ts: string; requestId: string; toolName: string; input: unknown; reason?: string; toolUseId?: string }
+  | { type: 'permission_answer'; ts: string; requestId: string; allow: boolean }
   | { type: 'result'; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string }
   | { type: 'error'; ts: string; message: string }
   | { type: 'end'; ts: string; code?: number | null }
@@ -94,7 +95,7 @@ export function normalizeEvent(raw: unknown): SessionEvent | null {
     case 'thinking_delta':
     case 'queued':
     case 'permission_response':
-      return null;
+      return { type: 'permission_answer', ts, requestId: str(r.requestId) ?? str(r.request_id) ?? '', allow: r.allow === true };
     case 'user':
       return { type: 'user', ts, text: str(r.text) ?? '' };
     case 'text': {
@@ -113,7 +114,7 @@ export function normalizeEvent(raw: unknown): SessionEvent | null {
     }
     case 'permission_request':
     case 'permission':
-      return { type: 'permission', ts, requestId: str(r.requestId) ?? str(r.request_id) ?? str(r.id) ?? '', toolName: str(r.toolName) ?? str(r.tool_name) ?? str(r.name) ?? '', input: r.input, reason: str(r.reason) };
+      return { type: 'permission', ts, requestId: str(r.requestId) ?? str(r.request_id) ?? str(r.id) ?? '', toolName: str(r.toolName) ?? str(r.tool_name) ?? str(r.name) ?? '', input: r.input, reason: str(r.reason), toolUseId: str(r.toolUseId) ?? str(r.tool_use_id) };
     case 'result': {
       const sub = str(r.subtype);
       const usage = r.tokens ?? r.usage;

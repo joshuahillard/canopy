@@ -9,27 +9,9 @@ import { useFileMentions } from './qol/FileMentions';
 import { ComposerDuck, useDuckColor } from './mascot/Duck';
 import { liveKey, transferSession, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
 import { engineOf } from './models';
-import type { PendingPermission, SessionHandle } from './useSession';
+import type { SessionHandle } from './useSession';
 
 export const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
-
-export function PermissionCard({ pending, onAnswer }: { pending: PendingPermission; onAnswer: SessionHandle['answer'] }) {
-  const [answering, setAnswering] = useState(false);
-  const answer = async (allow: boolean) => {
-    setAnswering(true);
-    try { await onAnswer(allow); } finally { setAnswering(false); }
-  };
-  return <section aria-label="Permission request" className="mb-3 ml-auto max-w-sm rounded-[var(--radius-s)] border border-border bg-raised p-3 text-[13px]">
-    <p className="break-words text-text">{pending.reason || `${pending.toolName} needs your permission.`}</p>
-    <details className="mt-1 text-text-2"><summary className="cursor-pointer py-1">{pending.toolName} details</summary>
-      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(pending.input, null, 2)}</pre>
-    </details>
-    <div className="mt-2 flex justify-end gap-2">
-      <Button variant="primary" disabled={answering} onClick={() => void answer(true)}>Allow</Button>
-      <Button disabled={answering} onClick={() => void answer(false)}>Deny</Button>
-    </div>
-  </section>;
-}
 
 export function Composer({ liveId, cwd, info, handle, active, refresh, text, setText, textarea, mascot }: {
   cwd?: string; mascot: boolean;
@@ -101,7 +83,6 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   </div>;
   return <div className="min-h-0 overflow-y-auto px-6 pb-4 pt-3">
     <div className="mx-auto max-w-[760px] text-[14px]">
-      {handle.pending && <PermissionCard key={handle.pending.requestId} pending={handle.pending} onAnswer={handle.answer} />}
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
         {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
