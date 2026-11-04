@@ -609,7 +609,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
     if (pathname.startsWith("/api/automation")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (automations.handle(req, res, url, { json, readBody })) return;
+      if (automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res) })) return;
     }
 
     // Canopy's own config; /api/config/ belongs to the Claude config routes
@@ -617,6 +617,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       const r = await hooksRepair({ port: Number(req.headers.host?.split(":")[1]) || 8790 });
       return json(res, r.ok ? 200 : 500, r);
+    }
+    if (pathname === "/api/setup/machines" && req.method === "POST") {
+      if (crossSite(req)) { res.writeHead(403); return res.end(); }
+      return readBody(req, res, (b) => { try { json(res, 200, setup.addMachine(b.name, b.label)); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
     if (pathname === "/api/setup" && req.method === "PUT") {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
@@ -836,8 +840,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
     if (!knownHost(req) || fromBrowserElsewhere(req)) return deny("403 Forbidden");
     if ((!isLocal(req.socket.remoteAddress ?? "") || proxied(req)) && !auth.hasAccess(req)) return deny("401 Unauthorized");
+    if (!allow(req.socket.remoteAddress ?? "")) return deny("403 Forbidden");
     if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty, isLocal, authed: auth.hasAccess(req) });
-    if (!allow(req.socket.remoteAddress ?? "") || crossSite(req)) return deny("403 Forbidden");
+    if (crossSite(req)) return deny("403 Forbidden");
     const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
     let id = null;
     try { id = m && decodeURIComponent(m[1]); } catch {}
@@ -856,8 +861,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     clearInterval(usageTimer);
     clearInterval(autoTimer);
     clearTimeout(indexTimer);
-    automations.stop();
-    sessions.shutdown();
+    Promise.resolve(automations.stop()).catch(() => {}).finally(() => sessions.shutdown());
   });
   server.sessions = sessions;
   server.automations = automations;

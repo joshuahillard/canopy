@@ -236,8 +236,8 @@ test("worktree workspace: created, failure recorded, path mode", async () => {
   const r = rig({ git: async (args, cwd) => { calls.push({ args, cwd }); return { code: 0, stdout: "", stderr: "" }; } });
   const v = r.a.create(body({ workspace: { mode: "worktree" } }));
   const run = await r.a.runNow(v.id);
-  assert.equal(calls[0].cwd, "/repo");
-  assert.deepEqual(calls[0].args.slice(0, 2), ["worktree", "add"]);
+  assert.deepEqual(calls.map((c) => c.args.slice(0, 2)).slice(0, 3), [["worktree", "prune"], ["rev-parse", "HEAD"], ["worktree", "add"]]);
+  assert.ok(calls.every((c) => c.cwd === "/repo"));
   assert.match(run.branch, /^canopy-auto\//);
   assert.equal(r.made[0].cwd, run.cwd);
   assert.ok(run.cwd.includes("wt"));
@@ -265,11 +265,12 @@ test("cancel a running run and a run still creating its worktree", async () => {
   assert.throws(() => r.a.cancel(run.id), (e) => e.status === 409);
 
   let release;
-  const slow = rig({ git: () => new Promise((res) => { release = () => res({ code: 0, stdout: "", stderr: "" }); }) });
+  const slow = rig({ git: (args) => (args[1] === "add" ? new Promise((res) => { release = () => res({ code: 0, stdout: "", stderr: "" }); }) : Promise.resolve({ code: 0, stdout: "", stderr: "" })) });
   const w = slow.a.create(body({ workspace: { mode: "worktree" } }));
   const p = slow.a.runNow(w.id);
   const pending = slow.a.runs(w.id)[0];
   slow.a.cancel(pending.id);
+  await new Promise((res) => setImmediate(res));
   release();
   await p;
   assert.equal(pending.status, "cancelled");
@@ -384,4 +385,94 @@ test("routes: create, list, patch, run, runs, cancel, delete", async () => {
     server.closeClients(); server.closeAllConnections();
     await new Promise((r) => server.close(r));
   }
+});
+
+const ok = { code: 0, stdout: "", stderr: "" };
+const waitFor = async (fn) => { for (let i = 0; i < 50 && !fn(); i++) await new Promise((res) => setImmediate(res)); };
+
+test("device: stored on the record, used for connectors and sessions", async () => {
+  const calls = [];
+  const connectors = { action: async (id, name, b, device) => { calls.push(device); return { prs: [] }; } };
+  const r = rig({ connectors });
+  r.a.create(body({ trigger: { kind: "github", event: "pr" }, schedule: undefined }), "pc2");
+  r.a.create(body());
+  await r.a.poll();
+  assert.deepEqual(calls, ["pc2"]);
+  const saved = JSON.parse(fs.readFileSync(r.file, "utf8")).automations;
+  assert.deepEqual(saved.map((a) => a.device), ["pc2", "local"]);
+  await r.a.runNow(r.a.list()[0].id);
+  assert.equal(r.made[0].device, "pc2");
+});
+
+test("poll drops a result when the trigger changed or the automation was removed during the fetch", async () => {
+  const gates = [];
+  const connectors = { action: () => new Promise((res) => gates.push(() => res({ issues: [{ id: "i1", title: "t", url: "l1" }] }))) };
+  const r = rig({ connectors });
+  const v = r.a.create(body({ trigger: { kind: "linear" }, schedule: undefined }));
+  const p = r.a.poll();
+  r.a.update(v.id, { trigger: { kind: "github", event: "pr" } });
+  gates[0]();
+  await p;
+  const a = JSON.parse(fs.readFileSync(r.file, "utf8")).automations[0];
+  assert.equal(a.polled, false);
+  assert.deepEqual(a.seen, []);
+  const q = r.a.poll();
+  r.a.remove(v.id);
+  gates[1]();
+  await q;
+  assert.deepEqual(r.a.list(), []);
+});
+
+test("shutdown: stop cancels pending runs, blocks new starts and waits for them", async () => {
+  let release;
+  const r = rig({ git: (args) => (args[1] === "add" ? new Promise((res) => { release = () => res(ok); }) : Promise.resolve(ok)) });
+  const v = r.a.create(body({ workspace: { mode: "worktree" } }));
+  const p = r.a.runNow(v.id);
+  await waitFor(() => release);
+  const stopped = r.a.stop();
+  assert.equal(r.a.runs(v.id)[0].status, "cancelled");
+  release();
+  await stopped;
+  await p;
+  assert.equal(r.made.length, 0);
+  await assert.rejects(r.a.runNow(v.id), (e) => e.status === 503);
+  r.a.start();
+  await r.a.stop();
+});
+
+test("mode: validated, defaults to acceptEdits, passed to the session", async () => {
+  const r = rig();
+  assert.throws(() => r.a.create(body({ mode: "yolo" })), (e) => e.status === 400);
+  const v = r.a.create(body());
+  assert.equal(v.mode, "acceptEdits");
+  r.a.update(v.id, { mode: "plan" });
+  await r.a.runNow(v.id);
+  assert.equal(r.made[0].mode, "plan");
+});
+
+test("worktree cleanup: removed after the run, branch deleted only when it has no commits", async () => {
+  for (const [count, deleted] of [["0\n", true], ["2\n", false]]) {
+    const calls = [];
+    const r = rig({ git: async (args, cwd) => { calls.push({ args, cwd }); return { code: 0, stdout: args[0] === "rev-parse" ? "abc\n" : args[0] === "rev-list" ? count : "", stderr: "" }; } });
+    const v = r.a.create(body({ workspace: { mode: "worktree" } }));
+    const run = await r.a.runNow(v.id);
+    assert.equal(run.base, "abc");
+    assert.equal(run.repo, "/repo");
+    finish(r, "c1");
+    await r.a.stop();
+    const rest = calls.map((c) => c.args);
+    assert.deepEqual(rest.find((a) => a[1] === "remove"), ["worktree", "remove", "--force", run.cwd]);
+    assert.deepEqual(rest.find((a) => a[0] === "rev-list"), ["rev-list", "--count", `abc..${run.branch}`]);
+    assert.equal(rest.some((a) => a[0] === "branch" && a[1] === "-D" && a[2] === run.branch), deleted);
+    assert.ok(calls.filter((c) => c.args[1] === "remove" || c.args[0] === "rev-list").every((c) => c.cwd === "/repo"));
+  }
+});
+
+test("save survives a transient rename failure", () => {
+  const r = rig();
+  const real = fs.renameSync;
+  let thrown = 0;
+  fs.renameSync = (...a) => { if (!thrown++) throw Object.assign(new Error("busy"), { code: "EPERM" }); return real(...a); };
+  try { r.a.create(body()); } finally { fs.renameSync = real; }
+  assert.equal(JSON.parse(fs.readFileSync(r.file, "utf8")).automations.length, 1);
 });

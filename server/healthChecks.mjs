@@ -60,12 +60,11 @@ export function findProblems(facts, now = Date.now()) {
   }
 
   for (const u of facts.unknownHosts ?? []) {
-    const next = [...machines.map(({ name, label, local: l }) => ({ name, label, local: l })), { name: u.name, label: u.name, local: false }];
     check(`unknown:${u.name}`, "", {
       severity: "medium", title: `Unknown host "${u.name}" is sending events`,
       where: `Machine ${u.name}`, evidence: [`Last event at ${u.lastEvent}.`],
       impact: "Its chats are not grouped under a machine you set up.",
-      fix: { text: "Add it to your machines.", action: { label: "Add machine", method: "PUT", url: "/api/setup", body: { machines: next } } },
+      fix: { text: "Add it to your machines.", action: { label: "Add machine", method: "POST", url: "/api/setup/machines", body: { name: u.name, label: u.name } } },
     });
   }
   if (!(facts.unknownHosts ?? []).length) ok.push({ id: "unknown", title: "Every sending host is a configured machine" });

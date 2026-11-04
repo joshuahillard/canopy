@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { createServer } from "./server.mjs";
 import { createAuth } from "./auth.mjs";
+import { createSetup } from "./setup.mjs";
 
 const listen = (s) => new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.address().port)));
 const close = (s) => { s.closeClients(); s.closeAllConnections(); return new Promise((r) => s.close(r)); };
@@ -494,4 +495,36 @@ test("/api/trail serves a worker's full trail while /api/state keeps only the ta
     await close(server);
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("POST /api/setup/machines adds a host and keeps other machines' ip, ssh and home", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const setup = createSetup({ file: path.join(dir, "canopy.json") });
+  setup.put({ machines: [{ name: "A", local: true }, { name: "B", ip: "10.0.0.2", ssh: "me@b", home: "/home/me" }] });
+  const server = createServer({ dataDir: dir, setup });
+  const port = await listen(server);
+  try {
+    const url = `http://127.0.0.1:${port}/api/setup/machines`;
+    const send = (headers = {}) => fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ name: "laptop", label: "laptop" }) });
+    assert.equal((await send({ origin: "http://evil.example" })).status, 403);
+    const v = await (await send()).json();
+    assert.deepEqual(v.machines.map((m) => m.name), [setup.view().localMachine, "B", "LAPTOP"]);
+    assert.deepEqual([v.machines[1].ip, v.machines[1].ssh, v.machines[1].home], ["10.0.0.2", "me@b", "/home/me"]);
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("explorer accepts a known folder whose name has a space and refuses an unknown one", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const known = path.join(dir, "Library Nook");
+  const other = path.join(dir, "Other Place");
+  fs.mkdirSync(known); fs.mkdirSync(other);
+  const server = createServer({ dataDir: path.join(dir, "data") });
+  const port = await listen(server);
+  try {
+    await post(port, "SessionStart", { session_id: "sx", cwd: known, source: "startup", model: "m" });
+    await server.flush();
+    const get = (c) => fetch(`http://127.0.0.1:${port}/api/explorer?cwd=${encodeURIComponent(c)}`);
+    assert.equal((await get(known)).status, 200);
+    assert.equal((await get(other)).status, 404);
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });

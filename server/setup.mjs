@@ -107,7 +107,14 @@ export function createSetup({ file }) {
     return view();
   }
 
-  return { get: () => config, view, put, file };
+  function addMachine(name, label) {
+    const n = optStr(name)?.toUpperCase();
+    if (!n) throw bad("Every machine needs a name.");
+    if (config.machines.some((m) => m.name === n)) return view();
+    return put({ machines: [...config.machines, { name: n, label }] });
+  }
+
+  return { get: () => config, view, put, addMachine, file };
 }
 
 const HOOK_URL = /(https?:\/\/[^\s"']+?)\/hooks\//;

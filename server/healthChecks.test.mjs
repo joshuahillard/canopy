@@ -54,8 +54,7 @@ test("silent remote machine gives a command", () => {
 test("unknown host offers Add machine with the full list", () => {
   const f = healthy(); f.unknownHosts = [{ name: "laptop", lastEvent: ago(1) }];
   const [p] = findProblems(f, NOW).problems;
-  assert.equal(p.fix.action.method, "PUT");
-  assert.deepEqual(p.fix.action.body.machines.map((m) => m.name), ["main", "laptop"]);
+  assert.deepEqual(p.fix.action, { label: "Add machine", method: "POST", url: "/api/setup/machines", body: { name: "laptop", label: "laptop" } });
 });
 
 test("CLI missing: claude high, others low", () => {

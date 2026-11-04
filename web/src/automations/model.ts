@@ -9,8 +9,13 @@ export interface Run {
   id: string; automationId: string; status: RunStatus; sessionId: string | null; startedAt: string; endedAt: string | null;
   error: string | null; summary: string | null; posted: boolean; needsInput: boolean; source: { title: string; url: string } | null;
 }
+export const PERMISSION_MODES = [
+  { id: 'acceptEdits', label: 'Accept edits' }, { id: 'default', label: 'Ask each time' }, { id: 'plan', label: 'Plan only' },
+  { id: 'auto', label: 'Auto' }, { id: 'bypassPermissions', label: 'Bypass permissions' },
+] as const;
+export type PermissionMode = (typeof PERMISSION_MODES)[number]['id'];
 export interface Automation {
-  id: string; name: string; prompt: string; cwd: string; model: string | null; enabled: boolean;
+  id: string; name: string; prompt: string; cwd: string; model: string | null; mode?: PermissionMode; enabled: boolean;
   schedule: Schedule | null; trigger: Trigger; workspace: Workspace; created: string; lastError: string | null;
   nextDue: string | null; lastRun: Run | null;
 }
@@ -18,7 +23,7 @@ export type TriggerKind = Trigger['kind'];
 export interface Form {
   name: string; prompt: string; cwd: string; model: string; triggerKind: TriggerKind;
   scheduleKind: Schedule['kind']; minute: number; time: string; dayOfWeek: number;
-  workspaceMode: Workspace['mode']; workspacePath: string;
+  workspaceMode: Workspace['mode']; workspacePath: string; permissionMode: PermissionMode;
 }
 
 export const MAX_AUTOMATIONS = 20;
@@ -55,15 +60,16 @@ export function toPayload(f: Form) {
     : { kind: f.scheduleKind, time: f.time };
   const trigger: Trigger = f.triggerKind === 'github' ? { kind: 'github', event: 'pr' } : f.triggerKind === 'linear' ? { kind: 'linear' } : { kind: 'time' };
   const workspace: Workspace = f.workspaceMode === 'existing' ? { mode: 'existing', path: f.workspacePath.trim() } : { mode: f.workspaceMode };
-  return { name: f.name.trim(), prompt: f.prompt.trim(), cwd: f.cwd.trim(), model: f.model || null, schedule, trigger, workspace };
+  return { name: f.name.trim(), prompt: f.prompt.trim(), cwd: f.cwd.trim(), model: f.model || null, mode: f.permissionMode, schedule, trigger, workspace };
 }
 
-export function fromAutomation(a: Pick<Automation, 'name' | 'prompt' | 'cwd' | 'model' | 'schedule' | 'trigger' | 'workspace'>): Form {
+export function fromAutomation(a: Pick<Automation, 'name' | 'prompt' | 'cwd' | 'model' | 'mode' | 'schedule' | 'trigger' | 'workspace'>): Form {
   const s = a.schedule ?? EMPTY_SCHEDULE;
   return {
     name: a.name, prompt: a.prompt, cwd: a.cwd, model: a.model ?? '', triggerKind: a.trigger.kind,
     scheduleKind: s.kind, minute: s.kind === 'hourly' ? s.minute : 0, time: s.kind === 'hourly' ? '09:00' : s.time,
     dayOfWeek: s.kind === 'weekly' ? s.dayOfWeek : 1, workspaceMode: a.workspace.mode, workspacePath: a.workspace.path ?? '',
+    permissionMode: a.mode ?? 'acceptEdits',
   };
 }
 
@@ -71,7 +77,7 @@ const EMPTY_SCHEDULE: Schedule = { kind: 'daily', time: '09:00' };
 
 export const EMPTY_FORM: Form = {
   name: '', prompt: '', cwd: '', model: '', triggerKind: 'time', scheduleKind: 'daily', minute: 0, time: '09:00', dayOfWeek: 1,
-  workspaceMode: 'current', workspacePath: '',
+  workspaceMode: 'current', workspacePath: '', permissionMode: 'acceptEdits',
 };
 
 export const TEMPLATES: { id: string; label: string; form: Partial<Form> }[] = [
