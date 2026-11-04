@@ -50,6 +50,16 @@ test("issues finds by identifier, searches text, or lists open issues", async ()
   await assert.rejects(c.actions.issues.run(ctx(), {}), /Connect Linear/);
 });
 
+test("issues asks for team, people, state type and update time, and mine:false lists all open", async () => {
+  const { fetch, calls } = fake(() => [200, { data: { issues: { nodes: [] }, viewer: { assignedIssues: { nodes: [] } } } }]);
+  const c = linearConnector({ fetch }), x = ctx(new Map([["key", "lin_k"]]));
+  await c.actions.issues.run(x, {});
+  await c.actions.issues.run(x, { mine: false });
+  for (const f of ["team { key name }", "assignee { name }", "creator { name }", "updatedAt", "state { name type }"]) assert.ok(calls[0].query.includes(f), f);
+  assert.ok(calls[0].query.includes("assignedIssues"));
+  assert.ok(!calls[1].query.includes("assignedIssues") && calls[1].query.includes("issues(first"));
+});
+
 test("comment posts to the linked issue and returns its link", async () => {
   const { fetch, calls } = fake(() => [200, { data: { commentCreate: { success: true, comment: { url: "https://linear.app/c" } } } }]);
   const c = linearConnector({ fetch }), x = ctx(new Map([["key", "lin_k"]]));

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/joshuahillard/canopy/themes/theme.schema.json",
+  "title": "Canopy theme",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "dark", "light"],
+  "properties": {
+    "schema": { "const": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "author": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "dark": { "$ref": "#/$defs/mode" },
+    "light": { "$ref": "#/$defs/mode" },
+    "fonts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "sans": { "$ref": "#/$defs/font" }, "mono": { "$ref": "#/$defs/font" } }
+    },
+    "radius": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "s": { "$ref": "#/$defs/radius" }, "m": { "$ref": "#/$defs/radius" } }
+    },
+    "mascot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "vine": { "$ref": "#/$defs/color" }, "leaf": { "$ref": "#/$defs/color" }, "carl": { "$ref": "#/$defs/color" } }
+    }
+  },
+  "$defs": {
+    "color": { "type": "string", "pattern": "^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|rgba|hsl|hsla)\\([0-9 .%,/]+\\))$" },
+    "font": { "type": "string", "pattern": "^[A-Za-z0-9 ,\"-]{1,120}$" },
+    "radius": { "type": "string", "pattern": "^\\d{1,2}px$" },
+    "mode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bg", "surface", "raised", "hover", "border", "text", "text-2", "text-3", "accent-fill", "accent-text"],
+      "properties": {
+        "bg": { "$ref": "#/$defs/color" },
+        "surface": { "$ref": "#/$defs/color" },
+        "surface-2": { "$ref": "#/$defs/color" },
+        "raised": { "$ref": "#/$defs/color" },
+        "hover": { "$ref": "#/$defs/color" },
+        "border": { "$ref": "#/$defs/color" },
+        "border-strong": { "$ref": "#/$defs/color" },
+        "text": { "$ref": "#/$defs/color" },
+        "text-2": { "$ref": "#/$defs/color" },
+        "text-3": { "$ref": "#/$defs/color" },
+        "working": { "$ref": "#/$defs/color" },
+        "waiting": { "$ref": "#/$defs/color" },
+        "done": { "$ref": "#/$defs/color" },
+        "idle": { "$ref": "#/$defs/color" },
+        "stale": { "$ref": "#/$defs/color" },
+        "ended": { "$ref": "#/$defs/color" },
+        "main": { "$ref": "#/$defs/color" },
+        "stream": { "$ref": "#/$defs/color" },
+        "accent-fill": { "$ref": "#/$defs/color" },
+        "accent-text": { "$ref": "#/$defs/color" },
+        "on-accent": { "$ref": "#/$defs/color" },
+        "focus-ring": { "$ref": "#/$defs/color" }
+      }
+    }
+  }
+}

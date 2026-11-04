@@ -13,7 +13,7 @@ import { createMonocodeChats } from "./monocodeChats.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
-import { createTitler } from "./titles.mjs";
+import { createTitler, runClaude } from "./titles.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
 import { findProblems } from "./healthChecks.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
@@ -29,12 +29,15 @@ import { pickFolder } from "./folderPicker.mjs";
 import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault, scaffoldPlan, scaffoldPrompt, writeScaffold } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
+import { createThemes } from "./themes.mjs";
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { deleteChat } from "./chatDelete.mjs";
 import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
 import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen } from "./eventLog.mjs";
+import { createExplorer } from "./explorer.mjs";
+const explorer = createExplorer();
 import { normIp, crossSite, proxied, hostOf, fromBrowserElsewhere, cspFor } from "./httpGuard.mjs";
 
 export { cspFor };
@@ -80,7 +83,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -531,6 +534,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
 
     if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return;
+    if (pathname.startsWith("/api/themes") && await themes.route(req, res, url)) return;
 
     // Folder browser for the new-chat composer. Non-loopback callers already passed the access check above.
     if (pathname === "/api/fs/dirs" && req.method === "GET") {
@@ -700,6 +704,17 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       try { return json(res, 200, { files: rankFiles(await listFiles(folder), url.searchParams.get("q") ?? "", 20) }); }
       catch (err) { return json(res, 500, { error: err.message }); }
     }
+    if (pathname === "/api/explorer") {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      const known = (c) => {
+        if (typeof c !== "string" || c.includes(" ") || !path.isAbsolute(c)) return null;
+        const norm = (p) => path.resolve(p).toLowerCase();
+        return [...Object.values(settle().sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(f => f && norm(f) === norm(c)) ?? null;
+      };
+      const run = (cwd, fn) => { const folder = known(cwd); if (!folder) return json(res, 404, { error: "unknown folder" }); try { json(res, 200, fn(folder)); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } };
+      if (req.method === "POST") return readBody(req, res, (b) => run(b.cwd, (f) => explorer.create(f, b.path, !!b.dir)));
+      return run(url.searchParams.get("cwd"), (f) => explorer.list(f, url.searchParams.get("path") ?? ""));
+    }
     if (pathname === "/api/search") {
       try { return json(res, 200, searchEvents(await shownEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: shownTitles() })); }
       catch (err) { return json(res, 500, { error: err.message }); }
@@ -809,7 +824,8 @@ export function main() {
   const auth = createAuth();
   auth.accessToken();
   const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode });
-  const server = createServer({ dataDir, sessionsDir, setup, projects, titler, engines, auth, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
+  const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
+  const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   installProcessHandlers(server);
   server.listen(port, process.env.HOST || "0.0.0.0", () => {

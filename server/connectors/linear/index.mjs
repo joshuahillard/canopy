@@ -1,7 +1,7 @@
 // Linear through each person's own personal API key, kept in the OS keychain. Linear's rate limit is per user,
 // so every key has its own quota. Each device keeps its own key, and chats a device starts get that key as LINEAR_API_KEY.
 const API = "https://api.linear.app/graphql";
-const ISSUE = "id identifier title url state { name }";
+const ISSUE = "id identifier title url state { name type } team { key name } assignee { name } creator { name } updatedAt";
 
 const TYPES = { issueAssignedToYou: "Assigned to you", issueCommentMention: "Mentioned you", issueMention: "Mentioned you", issueNewComment: "New comment", issueStatusChanged: "Status changed", issueCommentReaction: "Reacted" };
 
@@ -46,7 +46,7 @@ export function linearConnector({ fetch = globalThis.fetch } = {}) {
       issues: {
         kind: "read", label: "Find issues",
         // An identifier like CEOPS-51 finds that issue; other text searches; nothing lists your open issues.
-        async run(ctx, { query } = {}) {
+        async run(ctx, { query, mine = true } = {}) {
           const key = await needKey(ctx);
           const q = typeof query === "string" ? query.trim() : "";
           if (/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(q)) {
@@ -54,7 +54,9 @@ export function linearConnector({ fetch = globalThis.fetch } = {}) {
             return { issues: d.issue ? [d.issue] : [] };
           }
           if (q) return { issues: (await gql(key, `query($q: String!) { searchIssues(term: $q, first: 20) { nodes { ${ISSUE} } } }`, { q })).searchIssues.nodes };
-          const d = await gql(key, `{ viewer { assignedIssues(first: 20, orderBy: updatedAt, filter: { state: { type: { nin: ["completed", "canceled"] } } }) { nodes { ${ISSUE} } } } }`);
+          const open = `filter: { state: { type: { nin: ["completed", "canceled"] } } }`;
+          if (!mine) return { issues: (await gql(key, `{ issues(first: 20, orderBy: updatedAt, ${open}) { nodes { ${ISSUE} } } }`)).issues.nodes };
+          const d = await gql(key, `{ viewer { assignedIssues(first: 20, orderBy: updatedAt, ${open}) { nodes { ${ISSUE} } } } }`);
           return { issues: d.viewer.assignedIssues.nodes };
         },
       },

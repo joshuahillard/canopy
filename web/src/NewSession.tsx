@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Folder, GitBranch, Shield, UserRound } from 'lucide-react';
+import { ArrowUp, GitBranch, Shield, UserRound } from 'lucide-react';
 import { FolderPickButton } from './FolderBrowser';
 import { Menu } from './ui';
 import { CanopyMark } from './CanopyMark';
+import { WorkingDuck } from './mascot/Duck';
 import { LeafBreeze } from './LeafBreeze';
 import type { MenuEntry } from './ui';
 import { MODELS, PERMISSION_MODES, engineOf } from './models';
@@ -55,6 +56,7 @@ const base = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() 
 
 export interface NewChatPageProps {
   initialCwd?: string;
+  initialPrompt?: string;
   initialHost?: string;
   onStarted: (key: string) => void;
   onCancel: () => void;
@@ -62,19 +64,19 @@ export interface NewChatPageProps {
   state?: State;
 }
 
-export interface NewChatRequest { cwd?: string }
+export interface NewChatRequest { cwd?: string; prompt?: string }
 
 /** Register in the shell effect; return this cleanup from the effect. Pass detail.cwd as initialCwd. */
 export function listenForNewChat(onNewChat: (detail: NewChatRequest) => void): () => void {
   const listener = (event: Event) => {
     const detail = (event as CustomEvent<NewChatRequest>).detail;
-    onNewChat({ cwd: typeof detail?.cwd === 'string' ? detail.cwd : undefined });
+    onNewChat({ cwd: typeof detail?.cwd === 'string' ? detail.cwd : undefined, prompt: typeof detail?.prompt === 'string' ? detail.prompt : undefined });
   };
   window.addEventListener('canopy:new-chat', listener);
   return () => window.removeEventListener('canopy:new-chat', listener);
 }
 
-export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, state }: NewChatPageProps) {
+export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted, onCancel, state }: NewChatPageProps) {
   const projectsId = useId();
   const { sessions } = useLiveSessions();
   useMachines();
@@ -85,7 +87,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
   const [model, setModel] = useState(() => [load('aw.newSession.model'), defaults.model].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
   const [mode, setMode] = useState<PermissionMode>(() => ([load('aw.newSession.mode'), defaults.permissionMode].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
   const [account, setAccount] = useState<string | null>(null);
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(initialPrompt ?? '');
   const promptBox = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = promptBox.current;
@@ -132,7 +134,7 @@ export function NewChatPage({ initialCwd, initialHost, onStarted, onCancel, stat
         <div className="flex flex-wrap items-center gap-3 text-[12px] text-text-2">
           <div className="flex min-w-0 max-w-[70%] items-center gap-0.5 rounded-[var(--radius-s)] border border-transparent px-1 hover:bg-hover focus-within:border-[var(--accent-text)]">
             <label className="flex min-w-0 items-center gap-1.5 py-1">
-              <Folder size={13} aria-hidden className="shrink-0" />
+              <WorkingDuck cwd={cwd} host={host} waddle={false} />
               <input aria-label="Folder" list={projectsId} value={cwd} disabled={busy} onChange={e => setCwd(e.target.value)} placeholder="Choose a folder" autoComplete="off" spellCheck={false}
                 size={Math.max(12, Math.min(48, (cwd || '').length))} className="min-w-0 border-0 bg-transparent text-[12px] text-text-2 outline-none placeholder:text-text-3 focus:text-text focus:outline-none focus-visible:outline-none" />
               <datalist id={projectsId}>{cwds.map(path => <option key={path} value={path}>{base(path)}</option>)}</datalist>

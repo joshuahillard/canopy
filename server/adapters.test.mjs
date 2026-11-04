@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildCodexArgs, createCodexParser } from "./codexAdapter.mjs";
 import { buildCursorArgs, createCursorParser } from "./cursorAdapter.mjs";
-import { engineOf, validModel } from "./claudeAdapter.mjs";
+import { engineOf, validModel, buildSpawnArgs, SESSION_MODES } from "./claudeAdapter.mjs";
 import { createSessionManager } from "./sessions.mjs";
 
 const fx = (name) => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", name), "utf8").split("\n").filter(Boolean);
@@ -99,5 +99,13 @@ test("a chat cannot change to another engine and bad ids are rejected", () => {
     assert.equal(m.update("b", { model: "claude-haiku-5-5" }).model, "claude-haiku-5-5");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("buildSpawnArgs passes every session mode", () => {
+  assert.ok(SESSION_MODES.includes("auto"));
+  for (const mode of SESSION_MODES) {
+    const a = buildSpawnArgs({ mode });
+    assert.equal(a[a.indexOf("--permission-mode") + 1], mode);
   }
 });

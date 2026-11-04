@@ -33,10 +33,10 @@ import { ContextMenuHost } from './ui/ContextMenu';
 import { mergeLive } from './Sidebar';
 import { cleanTitle } from './sessions';
 import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
-import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthRoute';
+import { closeWorkItems, keepWorkItemsUrl, openSettingsSection, openWorkItems, useWorkItemsPage } from './connectors/route';
+import { WorkItemsPage } from './connectors/WorkItems';
 import { hostNames } from './machines';
 import { useMachines } from './useMachines';
-import { HealthPage } from './setup/Setup';
 import { Onboarding } from './onboarding/Onboarding';
 import { StatusBar } from './statusbar/StatusBar';
 import { UpdateBubbles } from './updates/UpdateBubbles';
@@ -102,12 +102,12 @@ const parseRoute = (): Route => {
   const p = new URLSearchParams(location.search);
   const chat = p.get('chat');
   const view = p.get('view');
-  if (view === 'settings') {
+  if (view === 'settings' || view === 'health' || view === 'github') {
     return {
       active: chat ?? 'home',
       listFilter: readListFilter(),
       settingsOpen: true,
-      settingsSection: p.get('section'),
+      settingsSection: view === 'settings' ? p.get('section') : view,
     };
   }
   if (chat) {
@@ -198,7 +198,7 @@ function App() {
   const [palette, setPalette] = useState(false);
   const [termOpen, setTermOpen] = useState(false);
   // With no chat, view or settings page in the URL, the app opens on the new-chat view; Home stays in the sidebar.
-  const [newChat, setNewChatPage] = useState<{ cwd?: string } | null>(() => {
+  const [newChat, setNewChatPage] = useState<{ cwd?: string; prompt?: string } | null>(() => {
     const p = new URLSearchParams(location.search);
     return MOCK || p.has('chat') || p.has('view') ? null : {};
   });
@@ -259,8 +259,8 @@ function App() {
     syncUrl(routeRef.current, false);
   }, []);
   const board = useBoardPage(); // board lane
-  const healthOpen = useHealthPage();
-  useEffect(() => { if (board.open) closeHealth(); }, [board.open]);
+  const workItems = useWorkItemsPage();
+  useEffect(() => { if (board.open) closeWorkItems(); }, [board.open]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -307,11 +307,11 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeHealth(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeWorkItems(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
-    if (!next.settingsOpen) { keepBoardUrl(); keepHealthUrl(); } // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepWorkItemsUrl(); } // board lane
   }, []);
 
   const home = active === 'home';
@@ -361,7 +361,7 @@ function App() {
     routeRef.current = { ...routeRef.current, listFilter: filter };
     if (activeRef.current === 'home') pushRoute({ listFilter: filter, active: 'home', settingsOpen: false, settingsSection: null });
   }, [pushRoute]);
-  useEffect(() => listenForNewChat((d) => setNewChatPage({ cwd: d.cwd })), []);
+  useEffect(() => listenForNewChat((d) => setNewChatPage({ cwd: d.cwd, prompt: d.prompt })), []);
   const closeTab = useCallback((key: string) => {
     if (key === 'home') return;
     const tabs = tabKeysRef.current;
@@ -454,7 +454,7 @@ function App() {
     ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
     : undefined;
   const session = home ? null : state.sessions[hookKey ?? active] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !healthOpen && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !workItems && !settingsOpen;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
   const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkers(session, clock) > 0, active);
@@ -473,7 +473,9 @@ function App() {
     { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
     { id: 'board', label: 'Open board', run: () => openBoard() }, // board lane
-    { id: 'health', label: 'Open health', run: openHealth },
+    { id: 'health', label: 'Open health', run: () => openSettingsSection('health') },
+    { id: 'github', label: 'Open GitHub', run: () => openWorkItems('github') },
+    { id: 'linear', label: 'Open Linear', run: () => openWorkItems('linear') },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
@@ -518,7 +520,6 @@ function App() {
     let title = base;
     if (settingsOpen) title = `Settings - ${base}`;
     else if (board.open) title = `Board - ${base}`;
-    else if (healthOpen) title = `Health - ${base}`;
     else if (!home) {
       const row = mergeLive(state, lives, titles).find((r) => r.key === active);
       const session = state.sessions[active];
@@ -528,7 +529,7 @@ function App() {
     else if (listFilter === 'archived') title = `Archived - ${base}`;
     else if (active === 'home') title = `Home - ${base}`;
     document.title = title;
-  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open, healthOpen]);
+  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open]);
 
   const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;
 
@@ -599,15 +600,15 @@ function App() {
         <main id="main" tabIndex={-1} className="flex h-full min-h-0 flex-col outline-none">
           {newChat ? (
             <Suspense fallback={pageFallback}>
-              <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} initialHost={newChatInitialHost} state={state}
+              <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} initialPrompt={newChat.prompt} initialHost={newChatInitialHost} state={state}
                 onStarted={(key) => openChat(key, true)} onCancel={() => setNewChatPage(null)} />
             </Suspense>
           ) : board.open ? (
             <Suspense fallback={pageFallback}>
               <Board state={state} now={clock} onOpenChat={openChat} />
             </Suspense>
-          ) : healthOpen ? (
-            <HealthPage />
+          ) : workItems === 'linear' ? (
+            <WorkItemsPage id="linear" />
           ) : home && linkChat ? chatFallback : home ? (
             <>
               {chatNotFound && (
