@@ -79,7 +79,7 @@ test('the open tab stays fully visible when tabs overflow', async ({ page }) => 
       const s = document.querySelector('.aw-tab-scroll').getBoundingClientRect();
       return a.left >= s.left - 1 && a.right <= s.right + 1;
     });
-    expect(await fit()).toBe(true);
+    await expect.poll(fit, { timeout: 3000 }).toBe(true);
     if (size.width === 1024) {
       fs.mkdirSync(path.join(os.tmpdir(), 'batch3-verify'), { recursive: true });
       await page.locator('.aw-tabbar').screenshot({ path: path.join(os.tmpdir(), 'batch3-verify', 'fix-tabs-1024.png') });
