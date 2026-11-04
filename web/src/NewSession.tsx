@@ -99,8 +99,8 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const starting = useRef(false);
   const [error, setError] = useState('');
   useEffect(() => { if (initialCwd !== undefined) setCwd(initialCwd); }, [initialCwd]);
-  // With no remembered folder (first run or after Start fresh), use this PC's project folder.
-  const projectFolder = useProjects().projects.find(p => p.isLocal && p.folder)?.folder ?? '';
+  // With no remembered folder (first run or after Start fresh), use this PC's project folder, skipping archived ones.
+  const projectFolder = useProjects().projects.find(p => p.isLocal && p.folder && !p.archived)?.folder ?? '';
   useEffect(() => { if (projectFolder) setCwd(c => c || projectFolder); }, [projectFolder]);
   const observed = useMemo(() => Object.values(state?.sessions ?? {}).sort((a, b) => b.last_seen.localeCompare(a.last_seen)), [state]);
   const [recent] = useState(readRecent);
