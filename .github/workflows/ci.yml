@@ -1,0 +1,29 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: hashFiles('package-lock.json') != ''
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        if: hashFiles('**/*.py') != ''
+        with:
+          python-version: "3.12"
+      - name: Install root deps
+        if: hashFiles('package-lock.json') != ''
+        run: npm ci
+      - name: Install web deps
+        if: hashFiles('web/package-lock.json') != ''
+        run: npm ci --prefix web
+      - name: Gate
+        run: |
+          run=$(sed -n 's/^[[:space:]]*run:[[:space:]]*//p' loop.yaml | head -1 | sed -E 's/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/')
+          if [ -z "$run" ]; then echo "::error::loop.yaml has no run line"; exit 1; fi
+          bash -c "$run"

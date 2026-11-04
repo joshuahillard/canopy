@@ -1,0 +1,2 @@
+# One path per line: untracked files lane.sh copies into a new worktree.
+.env.local
