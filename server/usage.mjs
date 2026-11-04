@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
 import { pathsFromTool, contentProject } from "./contentProject.mjs";
+import { detectProject } from "./topic.mjs";
 
 export const CACHE_VERSION = 7;
 const DAY_MS = 86_400_000;
@@ -449,10 +450,18 @@ function sessionIndex(st, names = {}) {
   return out;
 }
 
-/** { sessionId: projectName } from memory; starts no scan. */
-export function sessionProjects(names = {}) {
+/** { sessionId: projectName } from memory; starts no scan.
+ *  With extra = { ctx, input(id) -> { key, ask, title, git_branch, cwd } | null } each value is the topic detector result instead. */
+export function sessionProjects(names = {}, extra) {
   if (!state) return {};
-  return Object.fromEntries([...sessionIndex(state, names)].map(([id, s]) => [id, s.project]));
+  const idx = sessionIndex(state, names);
+  if (!extra?.ctx) return Object.fromEntries([...idx].map(([id, s]) => [id, s.project]));
+  const out = {};
+  for (const [id, s] of idx) {
+    const meta = extra.input?.(id);
+    if (meta) out[id] = detectProject({ ...meta, cwd: s.cwd ?? meta.cwd, touch: s.touch }, { names, ...extra.ctx });
+  }
+  return out;
 }
 
 /** Per-hour, per-session facts for the dashboard. Background rescan like getUsage. */

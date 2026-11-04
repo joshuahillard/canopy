@@ -14,6 +14,8 @@ import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler } from "./titles.mjs";
+import { createTopicClassifier } from "./topicClassifier.mjs";
+import { knownProjects } from "./topic.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
@@ -26,7 +28,7 @@ import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
 import { pickFolder } from "./folderPicker.mjs";
 import { createFsBrowse } from "./fsBrowse.mjs";
-import { createVault } from "./vault.mjs";
+import { createVault, writeAtomic } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
@@ -79,7 +81,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = createTopicClassifier({ file: path.join(dataDir, "..", "topic-cache.json") }) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -192,18 +194,52 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
   const pack = (value) => ({ text: JSON.stringify(value), gzip: null });
   const headless = createHeadless({ typedIn: createMonocodeChats() });
+  const overridesFile = path.join(dataDir, "..", "project-overrides.json");
+  let overridesMap = null;
+  let overridesVersion = 0;
+  const overrides = () => {
+    if (!overridesMap) { try { overridesMap = JSON.parse(fs.readFileSync(overridesFile, "utf8")); } catch { overridesMap = {}; } }
+    return overridesMap;
+  };
+  const setOverride = ({ key, name, root }) => {
+    if (typeof key !== "string" || !key) throw Object.assign(new Error("key must be a string."), { status: 400 });
+    if (name != null && (typeof name !== "string" || !name.trim())) throw Object.assign(new Error("name must be a string or null."), { status: 400 });
+    if (root != null && typeof root !== "string") throw Object.assign(new Error("root must be a string or null."), { status: 400 });
+    const next = { ...overrides() };
+    if (name == null) delete next[key]; else next[key] = { name: name.trim(), root: root ?? null };
+    fs.mkdirSync(path.dirname(overridesFile), { recursive: true });
+    writeAtomic(overridesFile, JSON.stringify(next, null, 2) + "\n");
+    overridesMap = next;
+    overridesVersion++;
+    stateMemo = null;
+  };
   const stateBody = () => {
     settle();
     const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
     const ownKey = own.join(",");
     const projVersion = usageMod?.usageVersion?.() ?? 0;
-    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion) {
+    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion || stateMemo.ov !== overridesVersion) {
       let next = agentUsage.apply(state);
-      const proj = usageMod?.sessionProjects?.(setup.get().contentNames) ?? {};
+      const vaultView = vault?.view?.();
+      const vaultRoot = vaultView?.ok ? vaultView.path : null;
+      const known = knownProjects({ projects: projects.view().projects.map((p) => ({ name: p.name, folder: p.folder })), vaultRoot, names: setup.get().contentNames });
+      const titles = titler?.titles() ?? {};
+      const byId = Object.fromEntries(Object.values(next.sessions).map((s) => [s.session_id, s]));
+      const ctx = { known, vaultRoot, overrides: overrides(), cached: (k, t, a) => topicClassifier.get(k, t, a) };
+      const input = (id) => { const s = byId[id]; return s && { key: s.key, cwd: s.cwd, git_branch: s.git_branch, ask: s.ask, title: titles[s.key] ?? "" }; };
+      const proj = usageMod?.sessionProjects?.(setup.get().contentNames, { ctx, input }) ?? {};
       if (Object.keys(proj).length) {
-        next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => [k, proj[s.session_id] ? { ...s, content_project: proj[s.session_id] } : s])) };
+        const toQueue = [];
+        next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => {
+          const r = proj[s.session_id];
+          if (!r) return [k, s];
+          if (typeof r === "string") return [k, { ...s, content_project: r }];
+          if (r.why?.startsWith("ran in") && (r.name === "Other" || r.root === vaultRoot || !r.root) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
+          return [k, { ...s, content_project: r.name, content_root: r.root, project_why: r.why, topic_drop: r.drop, topic_feature: r.feature }];
+        })) };
+        if (toQueue.length) topicClassifier.queue(toQueue, known.map((x) => x.name));
       }
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, body: pack(headless.apply(slimState(next), own)), version: ++queryVersion };
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: overridesVersion, body: pack(headless.apply(slimState(next), own)), version: ++queryVersion };
     }
     return stateMemo;
   };
@@ -568,6 +604,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       try { return json(res, 200, await harnessUpdates.update(hu[1])); } catch (err) { return json(res, err.status ?? 500, { error: err.message }); }
     }
 
+    if (pathname === "/api/chats/project" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => { try { setOverride(b); json(res, 200, { ok: true }); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     if (pathname === "/api/chats/delete" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => { try { json(res, 200, deleteChat({ key: b.key, state, sessions, localName: localName() })); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     if (pathname.startsWith("/api/sessions")) {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }

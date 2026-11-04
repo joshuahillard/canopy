@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { detectProject, knownProjects, _resetKnown } from "./topic.mjs";
+import { _resetRoots } from "./contentProject.mjs";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "topic-test-")).replaceAll("\\", "/");
+const mk = (...p) => { const d = path.join(root, ...p); fs.mkdirSync(d, { recursive: true }); return d.replaceAll("\\", "/"); };
+const home = mk("home");
+const canopy = mk("home", "Documents", "Personal", "canopy");
+mk("home", "Documents", "Personal", "canopy", ".git");
+const other = mk("home", "Documents", "Personal", "other");
+mk("home", "Documents", "Personal", "other", ".git");
+const vault = mk("home", "Documents", "Library Nook");
+mk("home", "Documents", "Library Nook", ".git");
+mk("home", "Documents", "Library Nook", "10 Hub");
+mk("home", "Documents", "Library Nook", "_System", "Memory");
+const sub = mk("home", "Documents", "Library Nook", "Operations", "Handoff");
+fs.writeFileSync(`${vault}/10 Hub/Moss Lane.md`, "x");
+fs.writeFileSync(`${vault}/_System/Memory/project_ceal.md`, "---\ntitle: Ceal\naliases:\n  - Career Signal\n---\nbody");
+
+test.after(() => fs.rmSync(root, { recursive: true, force: true }));
+test.beforeEach(() => { _resetRoots(); _resetKnown(); });
+
+const known = () => knownProjects({ projects: [{ name: "Main-pc", folder: canopy }], vaultRoot: vault, names: {}, home, scratch: [`${root}/scratchy`] });
+const ctx = (extra = {}) => ({ names: {}, known: known(), vaultRoot: vault, overrides: {}, cached: () => null, home, scratch: [`${root}/scratchy`], ...extra });
+const chat = (extra = {}) => ({ key: "k1", cwd: vault, git_branch: null, ask: "do the thing", title: "Something", touch: {}, ...extra });
+
+test("permission-mode cwd drops", () => {
+  const r = detectProject(chat({ cwd: `${home}/Documents/Personal/default` }), ctx());
+  assert.equal(r.drop, true);
+  assert.equal(r.why, "test or trivial chat");
+});
+
+test("scratch cwd, empty ask and greeting drop", () => {
+  assert.equal(detectProject(chat({ cwd: `${root}/x-scratch/a` }), ctx()).drop, true);
+  assert.equal(detectProject(chat({ cwd: vault, ask: "" }), ctx()).drop, true);
+  assert.equal(detectProject(chat({ ask: "ping" }), ctx()).drop, true);
+  assert.equal(detectProject(chat({ title: "Reply test" }), ctx()).drop, true);
+});
+
+test("vault subfolder cwd gives the vault name, not the subfolder", () => {
+  const r = detectProject(chat({ cwd: sub }), ctx());
+  assert.equal(r.name, "Library Nook");
+  assert.equal(r.root, vault);
+  assert.equal(r.why, "ran in Library Nook folder");
+});
+
+test("vault cwd with a Canopy title belongs to Canopy", () => {
+  const r = detectProject(chat({ title: "Canopy board fix" }), ctx());
+  assert.equal(r.name, "canopy");
+  assert.equal(r.why, "title mentions canopy");
+});
+
+test("known notes come from the hub and project memory", () => {
+  const names = known().map((k) => k.name);
+  assert.ok(names.includes("Moss Lane") && names.includes("Ceal"));
+  assert.ok(known().find((k) => k.name === "Ceal").words.includes("Career Signal"));
+  assert.equal(detectProject(chat({ ask: "tune the Career Signal scorer" }), ctx()).name, "Ceal");
+});
+
+test("touches in a repo give that repo", () => {
+  const r = detectProject(chat({ touch: { [`${canopy}/server`]: 5, [`${other}/src`]: 1 } }), ctx());
+  assert.equal(r.name, "canopy");
+  assert.equal(r.why, "edits in canopy repo");
+  assert.equal(r.root, canopy);
+});
+
+test("override wins", () => {
+  const r = detectProject(chat({ ask: "ping", touch: { [`${canopy}/server`]: 5 } }), ctx({ overrides: { k1: { name: "Ceal", root: null } } }));
+  assert.deepEqual([r.name, r.why, r.drop], ["Ceal", "moved by you", false]);
+});
+
+test("model answer is used only at the fallback", () => {
+  const cached = () => ({ project: "Moss Lane", feature: "alerts", drop: false });
+  const r = detectProject(chat(), ctx({ cached }));
+  assert.deepEqual([r.name, r.why, r.feature], ["Moss Lane", "model: Moss Lane", "alerts"]);
+  const repo = detectProject(chat({ cwd: other }), ctx({ cached }));
+  assert.equal(repo.name, "other");
+  assert.equal(repo.why, "ran in other folder");
+  const keyword = detectProject(chat({ title: "Canopy board fix" }), ctx({ cached }));
+  assert.equal(keyword.name, "canopy");
+});

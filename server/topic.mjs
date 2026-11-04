@@ -1,0 +1,177 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { repoRoot, contentProject } from "./contentProject.mjs";
+
+const fwd = (p) => String(p).replace(/\\/g, "/");
+const trim = (p) => fwd(p).replace(/\/+$/, "");
+const norm = (p) => (process.platform === "win32" ? trim(p).toLowerCase() : trim(p));
+const within = (p, d) => { const a = norm(p), b = norm(d); return a === b || a.startsWith(`${b}/`); };
+const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
+
+const MODES = new Set(["default", "plan", "acceptedits", "auto", "bypasspermissions"]);
+const TRIVIAL_ASK = /^\s*(ping|hi|hello|hey|test)\b/i;
+const TRIVIAL_TITLE = /\b(ping|greeting|test chat|reply test)\b/i;
+
+function scratchPath(p, scratchDirs) {
+  if (scratchDirs.some((d) => within(p, d))) return true;
+  return fwd(p).split("/").some((seg) => /-scratch$/i.test(seg) || seg.toLowerCase() === "probe");
+}
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function matchKnown(text, known) {
+  let best = null;
+  let bestN = 0;
+  for (const k of known) {
+    let n = 0;
+    for (const w of k.words) {
+      const hits = text.match(new RegExp(`(?<![\\w])${escapeRe(w)}(?![\\w])`, "gi"));
+      n += hits?.length ?? 0;
+    }
+    if (n > bestN) { best = k; bestN = n; }
+  }
+  return best;
+}
+
+/** Decides which project a chat is about. Pure apart from reading repo roots from disk. */
+export function detectProject(s, ctx = {}) {
+  const home = ctx.home ?? os.homedir();
+  const scratchDirs = ctx.scratch ?? [os.tmpdir(), real(os.tmpdir()), path.join(home, "Backups-local")];
+  const names = ctx.names ?? {};
+  const known = ctx.known ?? [];
+  const cached = ctx.cached?.(s.key, s.title ?? "", s.ask ?? "") ?? null;
+  const feature = cached?.feature || null;
+  const opts = { home, scratch: scratchDirs };
+  const resolve = (dir) => contentProject({}, dir, names, opts);
+  const out = (name, root, why, drop = false) => ({ name, root: root ?? null, why, drop, feature });
+
+  // 1 override
+  const ov = ctx.overrides?.[s.key];
+  if (ov?.name) return out(ov.name, ov.root, "moved by you");
+
+  // 2 drop
+  const cwd = s.cwd ? fwd(s.cwd) : "";
+  const touches = Object.entries(s.touch ?? {});
+  const total = touches.reduce((a, [, n]) => a + n, 0);
+  const scratchTouches = touches.reduce((a, [d, n]) => a + (scratchPath(d, scratchDirs) ? n : 0), 0);
+  const inScratch = (cwd && scratchPath(cwd, scratchDirs)) || (total > 0 && scratchTouches * 2 > total);
+  const mode = MODES.has(path.posix.basename(trim(cwd)).toLowerCase());
+  const ask = (s.ask ?? "").trim();
+  if (inScratch || mode || !ask || TRIVIAL_ASK.test(ask) || TRIVIAL_TITLE.test(s.title ?? "")) {
+    return out(inScratch ? "Scratch" : "Other", null, "test or trivial chat", true);
+  }
+
+  // 3 touch vote over repo roots
+  const vaultRoot = ctx.vaultRoot ? trim(ctx.vaultRoot) : null;
+  const vaultName = vaultRoot ? (names[path.posix.basename(vaultRoot)] ?? path.posix.basename(vaultRoot)) : null;
+  const isVault = (root) => !!(vaultRoot && root && within(root, vaultRoot));
+  const sums = new Map();
+  for (const [dir, n] of touches) {
+    if (scratchPath(dir, scratchDirs)) continue;
+    const r = resolve(dir);
+    if (r.root) {
+      const e = sums.get(r.root) ?? { name: r.name, n: 0 };
+      e.n += n;
+      sums.set(r.root, e);
+    }
+  }
+  let vote = null;
+  for (const [root, e] of sums) if (!vote || e.n > vote.n) vote = { root, ...e };
+  if (vote && isVault(vote.root)) vote = { ...vote, root: vaultRoot, name: vaultName };
+
+  const cwdRes = cwd ? resolve(cwd) : { name: "Other", root: null };
+  const cwdOut = isVault(cwdRes.root) || (vaultRoot && cwd && within(cwd, vaultRoot))
+    ? { name: vaultName, root: vaultRoot, vault: true }
+    : { name: cwdRes.root ? cwdRes.name : "Other", root: cwdRes.root, vault: false };
+
+  const weak = (c) => !c || c.name === "Other" || isVault(c.root);
+  if (vote && !weak(vote)) return out(vote.name, vote.root, `edits in ${path.posix.basename(vote.root)} repo`);
+
+  // 4 keyword match when the evidence is the vault, Other or nothing
+  const candidate = vote ?? cwdOut;
+  if (weak(candidate)) {
+    const text = `${s.title ?? ""}\n${ask.slice(0, 500)}`;
+    const hit = matchKnown(text, known);
+    if (hit) return out(hit.name, hit.root, `title mentions ${hit.name}`);
+  }
+
+  // 5 cwd repo; a vault subfolder is the vault
+  if (!vote && !weak(cwdOut)) return out(cwdOut.name, cwdOut.root, `ran in ${path.posix.basename(cwdOut.root)} folder`);
+
+  // 6 model answer, only for the vault or Other
+  if (cached?.drop) return out("Other", null, "test or trivial chat", true);
+  if (cached?.project && cached.project !== "Other") {
+    const k = known.find((x) => x.name.toLowerCase() === cached.project.toLowerCase());
+    return out(k?.name ?? cached.project, k?.root, `model: ${k?.name ?? cached.project}`);
+  }
+  const base = vote ?? cwdOut;
+  if (!base.root) return out(base.name, null, "no folder");
+  return out(base.name, base.root, `${vote ? "edits in" : "ran in"} ${path.posix.basename(base.root)} ${vote ? "repo" : "folder"}`);
+}
+
+function frontmatter(text) {
+  const m = /^﻿?---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  if (!m) return {};
+  const out = { aliases: [] };
+  let inAliases = false;
+  for (const line of m[1].split(/\r?\n/)) {
+    const t = /^title:\s*(.+)$/.exec(line);
+    const a = /^aliases:\s*(.*)$/.exec(line);
+    if (t) { out.title = t[1].trim().replace(/^["']|["']$/g, ""); inAliases = false; }
+    else if (a) {
+      inAliases = true;
+      const inline = a[1].trim();
+      if (inline.startsWith("[")) { out.aliases.push(...inline.slice(1, -1).split(",").map((x) => x.trim().replace(/^["']|["']$/g, "")).filter(Boolean)); inAliases = false; }
+      else if (inline) { out.aliases.push(inline.replace(/^["']|["']$/g, "")); inAliases = false; }
+    } else if (inAliases) {
+      const item = /^\s*-\s*(.+)$/.exec(line);
+      if (item) out.aliases.push(item[1].trim().replace(/^["']|["']$/g, "")); else inAliases = false;
+    }
+  }
+  return out;
+}
+
+let memo = null;
+
+/** Projects a chat can be about: sidebar projects plus vault hub notes and project memory notes. Cached for 60 s. */
+export function knownProjects({ projects = [], vaultRoot = null, names = {}, now = Date.now(), home, scratch } = {}) {
+  const sig = JSON.stringify([projects.map((p) => [p.name, p.folder]), vaultRoot]);
+  if (memo && memo.sig === sig && now - memo.at < 60_000) return memo.value;
+  const byName = new Map();
+  const add = (name, root, words) => {
+    if (!name) return;
+    const id = name.toLowerCase();
+    const e = byName.get(id) ?? { name, root: null, words: new Set() };
+    if (root && !e.root) e.root = root;
+    for (const w of [name, ...words]) if (w && w.length >= 3) e.words.add(w);
+    byName.set(id, e);
+  };
+  for (const p of projects) {
+    if (!p.folder) { add(p.name, null, []); continue; }
+    const folder = fwd(p.folder);
+    const root = repoRoot(folder) ?? folder;
+    const shown = contentProject({}, folder, names, { home, scratch }).name;
+    add(shown, root, [p.name, path.posix.basename(root), path.posix.basename(folder)]);
+  }
+  if (vaultRoot) {
+    try {
+      for (const f of fs.readdirSync(path.join(vaultRoot, "10 Hub"), { withFileTypes: true })) {
+        if (f.isFile() && f.name.endsWith(".md")) add(f.name.slice(0, -3), null, []);
+      }
+    } catch {}
+    try {
+      const dir = path.join(vaultRoot, "_System", "Memory");
+      for (const f of fs.readdirSync(dir)) {
+        if (!/^project_.*\.md$/.test(f)) continue;
+        const fm = frontmatter(fs.readFileSync(path.join(dir, f), "utf8"));
+        if (fm.title) add(fm.title, null, fm.aliases ?? []);
+      }
+    } catch {}
+  }
+  const value = [...byName.values()].map((e) => ({ name: e.name, root: e.root, words: [...e.words] }));
+  memo = { sig, at: now, value };
+  return value;
+}
+
+export const _resetKnown = () => { memo = null; };
