@@ -295,7 +295,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           <ArrowDown size={14} aria-hidden />Latest
         </button>
       )}
-      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} mascot={mascot} />
+      <Composer liveId={liveId} cwd={info?.cwd ?? session?.cwd ?? undefined} info={info} handle={handle} active={active} refresh={refresh} text={draft} setText={setDraft} textarea={textarea} mascot={mascot} busy={!!busy} />
     </div>
   </section>;
 }
