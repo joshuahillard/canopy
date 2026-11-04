@@ -9,7 +9,6 @@ import type { LiveSessionInfo } from './api';
 import { dashboardActivity, isWorking } from './numbers';
 import { modelInfo } from './models';
 import { BrandLogo, logoFor } from './logos';
-import { inFolder } from './projects/folder';
 import type { ServerProject } from './projects/projects';
 
 export interface Row {
@@ -20,6 +19,8 @@ export interface Row {
   empty?: boolean;
   /** A run started by a script (claude -p), not a chat Josh typed into. */
   headless?: boolean;
+  /** Repo root the chat's content belongs to, and why the server matched it. */
+  root?: string | null; why?: string | null;
 }
 
 export const baseName = (cwd: string) => cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd || 'Unknown project';
@@ -53,6 +54,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       started: Date.parse(s.started) || last,
       // Blank Stop messages (a hook round-trip test) are not activity; a tool call is, even without text.
       headless: !!(s as { headless?: boolean }).headless,
+      root: s.content_root ?? null, why: s.project_why ?? null,
       empty: (s as { empty?: boolean }).empty ?? (!s.ask?.trim() && !s.trail.some((t) => t.kind !== 'start' && t.kind !== 'end' && (t.kind === 'tool' || t.text?.trim()))),
     });
     if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
@@ -77,6 +79,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       live,
       archived: live.archived,
       headless: hook?.headless ?? false,
+      root: hook?.root ?? null, why: hook?.why ?? null,
       empty: hook?.empty ?? false,
     });
   }
@@ -137,12 +140,7 @@ export const CHAT_FILTER_KEY = 'canopy.chatFilter';
 export const loadProjects = (): Project[] => {
   try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
 };
-export const inProject = (r: Row, p: Project) => {
-  if (!p.host) return `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
-  const mapped = p.sp?.folders?.[r.host];
-  if (p.sp?.folders && mapped !== undefined) return inFolder(r.cwd, mapped);
-  return r.host === p.host && (!p.sp?.folder || inFolder(r.cwd, p.sp.folder));
-};
+export { inProject, projectChoices, projectTip } from './projectMatch';
 
 
 export const statusColor = (status: SessionStatus) => {

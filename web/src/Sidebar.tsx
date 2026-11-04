@@ -35,7 +35,7 @@ import { byLast } from './chatOrder';
 import { WINDOW_MIN, windowRows } from './chatWindow';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-import { AGE_KEY, ago, ARCHIVED_KEY, baseName, breakable, CHAT_FILTER_KEY, DELETED_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, wordCut, isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
+import { AGE_KEY, ago, ARCHIVED_KEY, baseName, breakable, CHAT_FILTER_KEY, DELETED_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
 import { navCls, type ChatFolder, DeleteConfirm, HandoffConfirm, Menu, ProjectMenu, arrowNav, Count } from './sidebarMenus';
 export { isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
 export { NewSession as NewSessionDialog } from './NewSession';
@@ -455,7 +455,8 @@ export function Sidebar(p: {
             draggable
             onDragStart={(e) => { e.dataTransfer.setData('text/canopy-chat', r.key); e.dataTransfer.effectAllowed = 'move'; }}
             aria-current={active ? 'true' : undefined}
-            title={r.title}
+            title={projectTip(r) ? `${r.title}
+${projectTip(r)}` : r.title}
             onClick={(e) => { if (!bulk.click(e, r.key, tileOrder())) p.onOpen(r.key); }}
             onKeyDown={(e) => {
               const order = navKeysRef.current;
@@ -540,6 +541,7 @@ export function Sidebar(p: {
             onArchive={(on) => setArchived(r, on)}
             onRequestDelete={() => setDeleteKey(r.key)}
             chatKey={r.key}
+            projects={projectChoices(machineProjects, r.host)}
             onTags={() => setTagging(r.key)}
             onClose={closeMenu}
             onRename={() => {

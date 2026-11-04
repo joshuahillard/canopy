@@ -1,0 +1,16 @@
+import { inFolder } from './projects/folder.ts';
+import type { Project, Row } from './sidebarRows';
+
+export const inProject = (r: Row, p: Project) => {
+  if (!p.host) return `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
+  const where = r.root || r.cwd;
+  const mapped = p.sp?.folders?.[r.host];
+  if (p.sp?.folders && mapped !== undefined) return inFolder(where, mapped);
+  return r.host === p.host && (!p.sp?.folder || inFolder(where, p.sp.folder));
+};
+/** Sidebar projects a chat on this host can be moved into: name and the folder for that host. */
+export const projectChoices = (projects: Project[], host: string) => projects.flatMap((p) => {
+  const folder = p.sp?.folders?.[host] ?? (p.host === host ? p.sp?.folder : null);
+  return folder ? [{ name: p.name, folder }] : [];
+});
+export const projectTip = (r: Row) => (r.why ? `Project: ${r.project}, matched: ${r.why}` : '');
