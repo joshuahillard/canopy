@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Activity, Bell, BookOpen, Bot, Database, Github, Globe, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X } from 'lucide-react';
 import { Button, GlassOverlay, IconButton, Segmented } from './ui';
@@ -176,17 +176,21 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
           ))}
         </div>
       </Field>
-      <Row label="Glass or solid" hint="How frosted menus, dialogs, cards and the composer look. All the way to Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
+      <Row label="Glass or solid" hint="Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
       <Row label="Text size"><Segmented label="Text size" value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
       <Row label="Density"><Segmented label="Density" value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
       <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
-      <Row label="Follow workers" hint="While workers run, the agent tree takes the screen and the chat shrinks to a narrow column. It goes back 5 seconds after they finish."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
-      <Row label="Composer duck" hint="A duck in the project's color swims, waddles and flies along the top of the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
+      <Row label="Follow workers" hint="The agent tree takes the screen while workers run."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
+      <Row label="Composer duck" hint="A duck rides the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
       <ThemeSection />
       <Row label="Chat tile titles"><Segmented label="Chat tile titles" value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
-      <Hint>Changes apply right away.</Hint>
     </>
   );
+}
+
+function FocusOnMount({ run }: { run: () => void }) {
+  useEffect(() => { run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
 
 export function Settings({ open, onClose, settings, onChange, section: requested, onSection }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void; section: string | null; onSection: (id: Section) => void }) {
@@ -196,18 +200,23 @@ export function Settings({ open, onClose, settings, onChange, section: requested
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const idx = SECTIONS.findIndex((s) => s.id === section);
   const onKey = (e: KeyboardEvent) => {
-    const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-    if (!d) return;
+    const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    const jump = e.key === 'Home' ? 0 : e.key === 'End' ? SECTIONS.length - 1 : -1;
+    if (!d && jump < 0) return;
     e.preventDefault();
-    const n = (idx + d + SECTIONS.length) % SECTIONS.length;
+    const n = jump >= 0 ? jump : (idx + d + SECTIONS.length) % SECTIONS.length;
     setSection(SECTIONS[n].id);
     tabs.current[n]?.focus();
   };
+  // The dialog opens on the selected tab, so only that tab looks selected and focused.
+  const focusSelected = useRef<() => void>(() => {});
+  focusSelected.current = () => tabs.current[idx]?.focus();
   return (
     <GlassOverlay open={open} onClose={onClose} labelledBy="settings-title" className="st-shell">
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={still ? { duration: 0.01 } : leafFade} className="flex h-full w-full">
+        <FocusOnMount run={() => focusSelected.current()} />
         <div className="st-rail">
-          <h2 id="settings-title" className="px-2 pb-3 text-[15px] font-semibold text-text">Settings</h2>
+          <h2 id="settings-title" className="px-2 pb-3 text-[var(--fs-title)] font-semibold text-text">Settings</h2>
           <div className="flex flex-col gap-[2px]" role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onKey}>
           {SECTIONS.map(({ id, label, icon: Icon }, i) => (
             <button key={id} ref={(el) => { tabs.current[i] = el; }} type="button" role="tab" id={`st-tab-${id}`} aria-selected={section === id} aria-controls="st-panel" tabIndex={section === id ? 0 : -1} className="st-tab" onClick={() => setSection(id)}>
@@ -218,7 +227,7 @@ export function Settings({ open, onClose, settings, onChange, section: requested
         </div>
         <div className="st-body" role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${section}`}>
           <div className="flex items-center justify-between">
-            <h3 className="text-[15px] font-semibold text-text">{SECTIONS[idx].label}</h3>
+            <h3 className="text-[var(--fs-title)] font-semibold text-text">{SECTIONS[idx].label}</h3>
             <IconButton icon={X} label="Close settings" onClick={onClose} />
           </div>
           {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}
@@ -233,7 +242,7 @@ export function Settings({ open, onClose, settings, onChange, section: requested
           {section === 'health' && <HealthPage embedded />}
           {section === 'onboarding' && (
             <div className="flex flex-col items-start gap-3">
-              <p className="text-[13px] text-text-2">Walk through the tour, your files folder and the starter board again.</p>
+              <p className="text-[13px] text-text-2">Run the tour and starter board again.</p>
               <Button onClick={() => { location.search = '?setup=1'; }}>Run onboarding again</Button>
             </div>
           )}

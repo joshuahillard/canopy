@@ -31,7 +31,7 @@ function Group({ title, hint, action, children }: { title: string; hint?: string
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-end justify-between gap-4">
-        <div className="min-w-0"><h4 className="text-[13px] font-semibold text-text">{title}</h4>{hint && <p className="max-w-[640px] text-[12px] text-text-2">{hint}</p>}</div>
+        <div className="min-w-0"><h4 className="text-[var(--fs-body)] font-semibold text-text">{title}</h4>{hint && <p className="text-[var(--fs-meta)] text-text-2">{hint}</p>}</div>
         {action}
       </div>
       <div className="pv-card">{children}</div>
@@ -47,14 +47,12 @@ export function ProvidersSection({ settings, onChange }: P) {
   const defaultEngine = engineOf(settings.sessions.model);
   const setProviders = (p: Partial<NonNullable<AppSettings['providers']>>) => onChange({ providers: { ...settings.providers, ...p } });
   const setSessions = (p: Partial<AppSettings['sessions']>) => onChange({ sessions: { ...settings.sessions, ...p } });
-  const hosts = Object.keys(data?.hosts ?? {});
 
   return (
     <>
-      <p className="text-[12px] text-text-2">Agent CLIs Canopy can drive, the accounts they use, and what new chats start with.</p>
       <Group
         title="Agent CLIs"
-        hint="A provider shows as installed once Canopy finds its CLI on one of your PCs. Missing CLIs stay listed but are left out of the model picker, as are installed ones with Show in picker off. The model beside a provider is what its new chats start with; Use by default makes it the provider for new chats."
+        hint="Installed on any of your PCs."
         action={
           <button type="button" className="pv-ghost" disabled={busy} aria-label="Check PCs for agent CLIs" title={data?.updated ? `Checked ${new Date(data.updated).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not checked yet'}
             onClick={() => { setBusy(true); void refresh().finally(() => setBusy(false)); }}>
@@ -72,11 +70,11 @@ export function ProvidersSection({ settings, onChange }: P) {
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <BrandLogo kind={logoFor(null, id)} size={14} />
-                  <span className="text-[13px] font-semibold text-text">{label}</span>
+                  <span className="text-[var(--fs-body)] font-semibold text-text">{label}</span>
                   {isDefault && <span className="pv-badge">Default</span>}
                 </div>
                 <p className="pv-sub">
-                  {e ? `${e.models.length} ${e.models.length === 1 ? 'model' : 'models'} available` : `${label} CLI not found on ${hosts.join(' or ') || 'your PCs'}. Install it, then press Check now.`}
+                  {e ? `${e.models.length} ${e.models.length === 1 ? 'model' : 'models'} available` : 'Not found'}
                 </p>
               </div>
               <div className="pv-controls">
@@ -89,9 +87,9 @@ export function ProvidersSection({ settings, onChange }: P) {
                     <ChevronDown size={13} aria-hidden />
                   </label>
                 )}
-                <button type="button" className="pv-ghost" disabled={isDefault || !e || !runnable || !model} onClick={() => setSessions({ model })}>
-                  {isDefault ? 'Default' : 'Use by default'}
-                </button>
+                {!isDefault && (
+                  <button type="button" className="pv-ghost" disabled={!e || !runnable || !model} title={!e ? 'Not installed' : !runnable ? 'Sign in to use it' : undefined} onClick={() => setSessions({ model })}>Use by default</button>
+                )}
                 {e && (
                   <span className="flex items-center gap-2 text-[12px] text-text-2">
                     Show in picker
@@ -104,7 +102,7 @@ export function ProvidersSection({ settings, onChange }: P) {
         })}
       </Group>
       <Accounts mask={settings.providers?.maskEmails ?? false} />
-      <Group title="New chats" hint="Every new chat starts with these. You can change them in the new chat bar.">
+      <Group title="New chats" hint="Every new chat starts with these.">
         <div className="pv-row pv-row-stack">
           <div className="text-[13px] font-semibold text-text">Default permissions</div>
           <Menu label="Default permissions" value={settings.sessions.permissionMode} entries={modeEntries} onSelect={(v) => setSessions({ permissionMode: v as PermissionMode })}
@@ -113,17 +111,16 @@ export function ProvidersSection({ settings, onChange }: P) {
         <div className="pv-row pv-row-stack">
           <div className="text-[13px] font-semibold text-text">Default working folder</div>
           <div className="flex gap-2">
-            <input className="st-input" aria-label="Default working folder" placeholder="~/code" value={settings.sessions.cwd} onChange={(ev) => setSessions({ cwd: ev.target.value })} />
-            <FolderPickButton start={settings.sessions.cwd} onChoose={(cwd) => setSessions({ cwd })} className={'grid size-[30px] shrink-0 place-items-center rounded-[var(--radius-s)] border border-[var(--border-strong)] bg-[var(--raised)] text-text-2 hover:text-text'} />
+            <input className="st-input" aria-label="Default working folder" placeholder="Ask each time" value={settings.sessions.cwd} onChange={(ev) => setSessions({ cwd: ev.target.value })} />
+            <FolderPickButton start={settings.sessions.cwd} onChoose={(cwd) => setSessions({ cwd })} className={'grid size-[var(--control-h-lg)] shrink-0 place-items-center rounded-[var(--radius-s)] border border-[var(--border-strong)] bg-[var(--raised)] text-text-2 hover:text-text'} />
           </div>
-          <p className="pv-sub">Leave it empty to choose the folder each time.</p>
-        </div>
+                  </div>
       </Group>
       <Group title="Privacy">
         <div className="pv-row">
           <div className="min-w-0">
             <div className="text-[13px] font-semibold text-text">Mask account emails</div>
-            <p className="pv-sub">Blur account emails in Settings until you click one, so they stay out of screenshots.</p>
+            <p className="pv-sub">Blur emails until clicked.</p>
           </div>
           <Switch on={settings.providers?.maskEmails ?? false} label="Mask account emails" onChange={(maskEmails) => setProviders({ maskEmails })} />
         </div>
@@ -155,7 +152,7 @@ function Accounts({ mask }: { mask: boolean }) {
   const [revealed, setRevealed] = useState(false);
   const email = limits?.account;
   return (
-    <Group title="Accounts" hint="The sign-in each CLI uses on this PC, with what is left in each usage limit. Canopy reads Claude Code's account only; Codex and Cursor accounts are not read yet."
+    <Group title="Accounts" hint="Claude Code only."
       action={<button type="button" className="pv-ghost" disabled={busy} aria-label="Refresh account usage" onClick={() => void load(true)}><RotateCw size={13} className={busy ? 'animate-spin' : ''} aria-hidden /></button>}>
       <div className="pv-row">
         <div className="flex items-center gap-3">

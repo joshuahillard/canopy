@@ -26,17 +26,16 @@ export function DataSection() {
   return (
     <>
       <Field label="Chat history">
-        <Hint>{since ? `Showing chats that started after ${new Date(since).toLocaleString()}.` : 'Showing every chat.'}</Hint>
-        <Hint>Start fresh hides chats that began before now, on every device. Usage totals still count them. No files are deleted.</Hint>
-        {!asking && <div><Button variant="ghost" onClick={() => setAsking(true)}>Start fresh</Button></div>}
+        <Hint>{since ? `Showing chats since ${new Date(since).toLocaleString()}.` : 'Showing every chat.'}</Hint>
+        {!asking && <div><Button className="st-danger" variant="ghost" title="Hides chats that began before now, on every device. Nothing is deleted." onClick={() => setAsking(true)}>Start fresh</Button></div>}
         {asking && (
           <div role="group" aria-label="Confirm start fresh" className="flex items-center gap-2">
             <span className="text-[13px] text-text">Hide all chats started before now?</span>
-            <Button variant="ghost" disabled={busy} onClick={start}>{busy ? 'Working...' : 'Hide old chats'}</Button>
+            <Button className="st-danger" variant="ghost" disabled={busy} onClick={start}>{busy ? 'Working...' : 'Hide old chats'}</Button>
             <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
           </div>
         )}
-        {err && <p role="alert" className="text-[12px] text-stale">{err}</p>}
+        {err && <p role="alert" className="text-[var(--fs-meta)] text-stale">{err}</p>}
       </Field>
     </>
   );
