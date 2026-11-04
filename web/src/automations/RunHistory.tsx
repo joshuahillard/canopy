@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LoaderCircle, Clock, Github, Hand } from 'lucide-react';
 import { liveKey } from '../api';
+import { Button } from '../ui';
 import { cancelRun, listAllRuns, listRuns } from './api';
 import { formatRunAt, formatRunDuration, runStatus, runTriggerLabel, type Run, type RunStatusView } from './model';
 
@@ -38,15 +39,15 @@ export function RunHistory({ automationId, onOpenChat }: { automationId?: string
   }, [automationId]);
   useEffect(() => { setRuns(null); void load(); const t = setInterval(load, 10_000); return () => clearInterval(t); }, [load]);
 
-  if (err) return <p className="text-[length:var(--fs-meta)] text-[var(--stale)]" role="alert">{err}</p>;
+  if (err) return <p className="text-[length:var(--fs-meta)] text-text" role="alert">{err}</p>;
   if (!runs) return <p className="text-[length:var(--fs-meta)] text-text-2">Loading runs</p>;
   if (!runs.length) {
-    return <div className="rounded-md border border-dashed border-border px-4 py-16 text-center text-[length:var(--fs-meta)] text-text-2">
+    return <div className="glass rounded-[var(--r-card)] px-4 py-16 text-center text-[length:var(--fs-meta)] text-text-2">
       {automationId ? 'This automation has not run yet.' : 'No automation runs yet.'}
     </div>;
   }
   return (
-    <div className="overflow-hidden rounded-md border border-border">
+    <div className="glass overflow-hidden rounded-[var(--r-card)]">
       <div className={`${GRID} h-10 text-[length:var(--fs-meta)] text-text-2`}>
         <span>Trigger</span><span>Started</span><span>Status</span><span className="text-right">Duration</span>
       </div>
@@ -62,8 +63,8 @@ export function RunHistory({ automationId, onOpenChat }: { automationId?: string
                 {(detail || r.sessionId || active) && (
                   <span className="flex min-w-0 items-center gap-3 pl-[var(--icon-col)] text-[length:var(--fs-meta)] text-text-2">
                     {detail && <span className="min-w-0 truncate" title={detail}>{detail}</span>}
-                    {r.sessionId && <button type="button" className="shrink-0 text-accent-text underline underline-offset-2" onClick={() => onOpenChat(liveKey(r.sessionId!))}>Open chat</button>}
-                    {active && <button type="button" className="shrink-0 underline underline-offset-2" onClick={() => void cancelRun(r.id).then((c) => (c.ok ? load() : setErr(c.error ?? 'Cancel failed')))}>Cancel</button>}
+                    {r.sessionId && <Button variant="ghost" className="shrink-0 !text-accent-text" onClick={() => onOpenChat(liveKey(r.sessionId!))}>Open chat</Button>}
+                    {active && <Button variant="ghost" className="shrink-0" onClick={() => void cancelRun(r.id).then((c) => (c.ok ? load() : setErr(c.error ?? 'Cancel failed')))}>Cancel</Button>}
                   </span>
                 )}
               </span>
