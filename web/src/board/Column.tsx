@@ -146,7 +146,7 @@ export function Column(p: ColumnProps) {
         <ActionMenu label={`List actions for ${list.title}`} trigger={<MoreHorizontal size={14} aria-hidden />} entries={[
           { label: 'Collapse', icon: ChevronsLeft, onSelect: () => p.onCollapse(true) },
           ...(p.virtual ? [] : [
-            { label: 'Add card', icon: Plus, onSelect: () => setAdding(true) },
+            { label: 'Add card', icon: Plus, hint: 'C', onSelect: () => setAdding(true) },
             { label: 'Add from chat', icon: MessageSquarePlus, onSelect: () => setPicking(true) },
             { label: 'Rename', icon: Pencil, onSelect: () => setRenaming(true) },
             ...(p.listIndex > 0 ? [{ label: 'Move left', icon: ArrowLeft, onSelect: () => p.onMoveList(-1) }] : []),

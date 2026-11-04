@@ -352,3 +352,5 @@ html[data-theme="light"] .bd-fc, html[data-theme="light"] .bd-avatar, html[data-
   .bd-col-points, .bd-due-ic, .bd-foot .bd-size { display: none; }
   .bd-col-add-t { display: none; }
 }
+
+.bd-search-key { font: inherit; font-size: var(--fs-meta); color: var(--text-3); border: 1px solid var(--border-strong); border-radius: var(--r-control); padding: 0 var(--space-1); }

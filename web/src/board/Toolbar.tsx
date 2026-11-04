@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Bell, ChevronDown, Columns3, Filter, Plus, Save, Settings2, User } from 'lucide-react';
+import { ChevronDown, Columns3, Filter, Plus, Save, Settings2, User } from 'lucide-react';
 import { Button } from '../ui/buttons';
 import type { BoardCfg, Filters, GroupKey, ShownKey, SortKey, View } from './boardCfg';
 import { SHOWN_KEYS } from './boardCfg';
@@ -29,12 +29,9 @@ export interface ToolbarProps {
   /** The working copy differs from the saved view. */
   modified: boolean;
   values: Record<ListFilter, string[]>;
-  issues: number;
-  attention: boolean;
   onView: (patch: Partial<View>) => void;
   onSwitch: (name: string) => void;
   onSave: (name: string) => void;
-  onAttention: () => void;
   onFields: () => void;
 }
 
@@ -114,9 +111,6 @@ export function Toolbar(p: ToolbarProps) {
           ) : <button type="button" className="tb-chip tb-chip-save" onClick={startSave}><span className="tb-ico"><Save size={14} aria-hidden /></span>Save view</button>}
         </div>
         <div className="tb-right">
-          <button type="button" className={`tb-chip ${p.attention ? 'is-set' : ''}`} aria-pressed={p.attention} onClick={p.onAttention}>
-            <span className="tb-ico"><Bell size={14} aria-hidden /></span>Attention{p.issues > 0 && <><span className="tb-attn-dot" aria-hidden /><span className="tb-n">{p.issues}</span></>}
-          </button>
           <Button icon={Settings2} onClick={p.onFields}>Board fields</Button>
         </div>
       </div>
