@@ -27,7 +27,7 @@ import type { LiveSessionInfo } from './api';
 import type { State } from './shared';
 import { MODELS } from './models';
 import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, useViewportWidth, centerColumnMin } from './layout';
-import { workingWorkers } from './FlowPanel';
+import { workingWorkerIds } from './FlowPanel';
 import { Tabs } from './Tabs';
 import { ContextMenuHost } from './ui/ContextMenu';
 import { mergeLive } from './Sidebar';
@@ -456,7 +456,7 @@ function App() {
   const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !healthOpen && !settingsOpen;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
-  const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkers(session, clock) > 0, active);
+  const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkerIds(session, clock), active);
   leaveFollowRef.current = following ? leaveFollow : null;
   const showPanel = chatRoute && (following || (narrow ? sheetWanted : panelOpen));
   const closePanel = () => (following ? leaveFollow() : narrow ? setSheetWanted(false) : setPanelOpen(false));

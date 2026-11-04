@@ -1,4 +1,4 @@
-import { PanelRightClose } from 'lucide-react';
+import { ArrowLeft, PanelRightClose } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { Session } from './shared';
 import { CanopyTree } from './canopy/CanopyTree';
@@ -11,6 +11,8 @@ import { useLiveSessions, useSavedSessionHistory, useSessionTranscript } from '.
 import { completeTrail } from './trailText';
 import { ESTIMATED_COST_BASIS, chatTotals, sessionDuration } from './numbers';
 import { usePageVisible } from './LeafDrift';
+import { useSettings } from './Settings';
+import { formatKeys, resolveBindings } from './shortcuts';
 
 /** Where this chat's own worker data stands: not here yet, or its load failed. Absent once it has arrived. */
 export type WorkersLoad = 'loading' | 'failed';
@@ -36,15 +38,22 @@ export function workingAgents(session: Session | null, now = Date.now()): number
 
 /** Subagents working in a chat, the chat itself left out. */
 export function workingWorkers(session: Session | null, now = Date.now()): number {
-  if (!session) return 0;
+  return workingWorkerIds(session, now).length;
+}
+
+/** Ids of the subagents working in a chat. */
+export function workingWorkerIds(session: Session | null, now = Date.now()): string[] {
+  if (!session) return [];
   const { trunk, branches } = buildTree(session, { now });
   const chatActive = trunk.status !== 'done';
-  return branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet')).length;
+  return branches.filter(b => b.status === 'running' || b.status === 'waiting' || (chatActive && b.status === 'quiet')).map(b => b.id);
 }
 
 /** `follow` swaps the agent list for the flow chart while Follow workers gives the panel the screen. */
 export function FlowPanel({ session, load, follow, onClose }: { session: Session; load?: WorkersLoad; follow?: boolean; onClose: () => void }) {
   const [now, setNow] = useState(Date.now);
+  const [settings] = useSettings();
+  const keyLabel = formatKeys(resolveBindings(settings.bindings)['app.toggleCanopy']);
   const { sessions } = useLiveSessions();
   const managed = sessions.find(s => session.key === `live:${s.id}` || (s.claudeSessionId === session.session_id && s.host === session.host));
   const transcript = useSessionTranscript(managed?.id ?? null);
@@ -81,7 +90,12 @@ export function FlowPanel({ session, load, follow, onClose }: { session: Session
           {[`${crew} · ran ${shortAge(sessionDuration(session, now))}`, tokens !== undefined && tokensLabel(tokens), cost !== null && `$${cost.toFixed(2)}`].filter(Boolean).join(' · ')}
         </span>
       </div>
-      <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
+      {follow
+        ? <button type="button" onClick={onClose} title={`Back to chat (${keyLabel})`}
+            className="mt-0.5 mr-2 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] px-2.5 text-[13px] text-text-2 hover:bg-hover hover:text-text focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]">
+            <ArrowLeft size={15} aria-hidden="true" />Back to chat
+          </button>
+        : <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />}
     </div>
     <div className="min-h-0 flex-1">{recap ? <RecapView session={flowSession} onBack={() => setRecap(false)} /> : loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : follow ? <Flow session={flowSession} liveId={stoppable} landscape /> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
   </section>;
