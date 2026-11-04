@@ -92,3 +92,18 @@ test("prAction rejects bad input with 400 and runs nothing", async () => {
     assert.equal(s.gh().length, 0);
   }
 });
+
+test("Maven work never leaves the server: items, prs, details and prAction drop or refuse mavenagi owners", async () => {
+  const maven = pr(7, "open", "2026-01-05T00:00:00Z", { url: "https://github.com/mavenagi-apps/MavenOS/pull/7", repository: { nameWithOwner: "mavenagi-apps/MavenOS" } });
+  const mavenIssue = { ...issue(8, "open", "2026-01-05T00:00:00Z"), url: "https://github.com/MavenAGI/x/issues/8", repository: { nameWithOwner: "MavenAGI/x" } };
+  const { ctx } = setup({ prs: [...data.prs, maven], merged: [], issues: [...data.issues, mavenIssue] });
+  const { items } = await github.actions.items.run(ctx, {});
+  assert.deepEqual(items.map((i) => i.repo), ["o/r", "o/r"]);
+  const list = setup({}, [{ number: 7, url: maven.url }, { number: 1, url: "https://github.com/o/r/pull/1" }]);
+  assert.deepEqual((await github.actions.prs.run(list.ctx, { path: "/x" })).prs.map((p) => p.number), [1]);
+  for (const [name, args] of [["details", { kind: "pr", repo: "mavenagi-apps/MavenOS", number: 7 }], ["prAction", { repo: "mavenagi/x", number: 7, action: "close" }]]) {
+    const s = setup({});
+    await assert.rejects(github.actions[name].run(s.ctx, args), (e) => e.status === 403);
+    assert.equal(s.gh().length, 0);
+  }
+});
