@@ -1,28 +1,21 @@
-import type { ProviderAccountIdentity } from "../model/providerAccountIdentity";
-import { PrivateEmail } from "../../../shared/ui/PrivateEmail";
+import { useState } from 'react';
 
-export function ProviderAccountSubtitle({
-  identity,
-  fallback,
-  className = "",
-}: {
-  identity: ProviderAccountIdentity | null | undefined;
-  fallback?: string;
-  className?: string;
-}) {
-  if (!identity?.plan && !identity?.email) {
-    return fallback ? (
-      <span className={`min-w-0 ${className}`}>{fallback}</span>
-    ) : null;
-  }
-
+/** An account email that blurs until clicked when masking is on. */
+export function PrivateEmail({ email, mask }: { email: string; mask: boolean }) {
+  const [shown, setShown] = useState(false);
+  const hidden = mask && !shown;
   return (
-    <span className={`inline-flex min-w-0 items-baseline gap-1 ${className}`}>
-      {identity.plan ? <span className="shrink-0">{identity.plan}</span> : null}
-      {identity.plan && identity.email ? <span aria-hidden>·</span> : null}
-      {identity.email ? (
-        <PrivateEmail key={identity.email} email={identity.email} />
-      ) : null}
-    </span>
+    <button type="button" className={hidden ? 'pv-blur' : ''} aria-label={hidden ? 'Show account email' : undefined} onClick={() => setShown((s) => !s)}>{email}</button>
+  );
+}
+
+/** Status dot and line, then the account email when known. */
+export function ProviderAccountSubtitle({ ok, status, email, mask }: { ok: boolean; status: string; email?: string | null; mask: boolean }) {
+  return (
+    <p className="pv-sub flex min-w-0 items-center gap-[var(--space-r-2)]">
+      <span className={`pv-dot ${ok ? 'is-ok' : ''}`} aria-hidden />
+      <span className="min-w-0 truncate">{status}</span>
+      {email && <span className="min-w-0 truncate text-text-3"><PrivateEmail email={email} mask={mask} /></span>}
+    </p>
   );
 }

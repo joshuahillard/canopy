@@ -1,4 +1,4 @@
-// Settings > Providers end-to-end: CLI rows, use by default, show in picker, account usage, email mask.
+// Settings > Providers end-to-end: Accounts, Usage and privacy, Agent CLIs (installed or not), usage meters, email mask.
 // Run from the repo root after `cd web && npm run build`:
 //   web/node_modules/.bin/playwright test e2e/providers.spec.mjs --reporter=line
 import { test, expect as baseExpect } from '../web/node_modules/@playwright/test/index.mjs';
@@ -31,14 +31,18 @@ const limits = {
 
 const cn = (id, name, group, installed, signedIn, extra = {}) => {
   const status = { installed, signedIn, detail: '', pending: false, error: null, prompt: null };
-  return { id, name, icon: 'terminal', group, auth: 'cli-login', fields: [], actions: [], multiAccount: false, status, accounts: [{ id, name, default: true, status }], ...extra };
+  return { id, name, icon: 'terminal', group, auth: 'cli-login', fields: [], actions: [], multiAccount: false, status, accounts: [{ id, name: 'Default', default: true, status }], ...extra };
 };
+const second = { id: 'claude-ab12', name: 'Work', default: false, status: { installed: true, signedIn: true, detail: 'Signed in as work@example.com', pending: false, error: null, prompt: null } };
+const claudeConnector = cn('claude', 'Claude Code', 'Models', true, true, { multiAccount: true });
+claudeConnector.accounts.push(second);
 const CONNECTORS = [
-  cn('claude', 'Claude Code', 'Models', true, true), cn('codex', 'Codex', 'Models', true, true),
+  claudeConnector, cn('codex', 'Codex', 'Models', true, true, { multiAccount: true }),
   cn('cursor', 'Cursor', 'Models', false, false), cn('grok', 'Grok', 'Models', false, false),
   cn('github', 'GitHub', 'Tools', true, true), cn('linear', 'Linear', 'Tools', true, false),
 ];
 const stubConnectors = (page) => page.route((u) => u.pathname === '/api/connectors', (r) => r.fulfill({ json: CONNECTORS }));
+const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('canopy.settings')));
 
 test.beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-providers-'));
@@ -55,78 +59,92 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('providers lists CLIs, switches the default and hides a provider from the picker', async ({ page }) => {
+test('Providers has Accounts, Usage and privacy, then Agent CLIs, in that order, on glass', async ({ page }) => {
   await stubConnectors(page);
   await page.goto(`${base}/?view=settings&section=models`);
   await expect(page.getByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
-  const claude = page.getByTestId('provider-claude');
-  const codex = page.getByTestId('provider-codex');
-  await expect(claude).toContainText('2 models · Signed in');
-  await expect(claude.locator('.pv-badge')).toHaveText('Default');
-  await expect(claude.getByRole('button', { name: 'Use by default' })).toHaveCount(0);
-  await expect(page.getByTestId('provider-cursor')).toContainText('Not installed');
+  await expect(page.getByRole('heading', { name: 'Accounts', level: 4 })).toBeVisible();
+  const tops = await page.evaluate(() => ['Providers', 'Accounts', 'Usage and privacy', 'Agent CLIs', 'New chats', 'Your machines'].map((t) => [...document.querySelectorAll('h4')].find((h) => h.textContent === t)?.getBoundingClientRect().top ?? -1));
+  expect(tops.every((t, i) => t > 0 && (i === 0 || t > tops[i - 1]))).toBe(true);
+  await expect(page.getByTestId('machines')).toBeVisible();
+  for (const t of ['Claude usage', 'Tools', 'Privacy', 'Connectors']) await expect(page.getByRole('heading', { name: t, level: 4 })).toHaveCount(0);
+  await expect(page.getByTestId('github-section')).toHaveCount(0);
+  await expect(page.getByTestId('accounts-claude').locator('xpath=..')).toHaveClass(/cg-glass/);
+});
 
-  await codex.getByLabel('Codex model for new chats').selectOption('gpt-6-luna');
-  await codex.getByRole('button', { name: 'Use by default' }).click();
-  await expect(codex.locator('.pv-badge')).toHaveText('Default');
-  await expect(claude.getByRole('button', { name: 'Use by default' })).toBeEnabled();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('canopy.settings')).sessions.model)).toBe('gpt-6-luna');
-
-  await claude.getByRole('switch', { name: 'Show Claude Code in model picker' }).click();
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('canopy.settings')).providers.hidden)).toEqual(['claude']);
+test('accounts: usage meter, default tag, rename and remove, show remaining and email mask', async ({ page }) => {
+  await stubConnectors(page);
+  await page.goto(`${base}/?view=settings&section=providers`);
+  const card = page.getByTestId('accounts-claude');
+  await expect(card).toContainText('2 accounts');
+  await expect(page.getByTestId('accounts-codex')).toContainText('1 account');
+  await expect(page.getByTestId('accounts-cursor')).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Add account' })).toBeEnabled();
 
   const account = page.getByTestId('account-claude');
+  await expect(account).toContainText('Default account');
+  await expect(account).toContainText('Max');
   await expect(account).toContainText('test@example.com');
+  await expect(account.locator('.pv-badge')).toHaveText('Default');
+  await expect(account.getByRole('button', { name: 'Rename Default account' })).toBeVisible();
+  await expect(account.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
   await expect(account.getByRole('meter', { name: 'Weekly limit' })).toHaveAttribute('aria-valuenow', '57');
+  await expect(account.getByRole('meter', { name: 'Weekly limit' })).toContainText('57% left');
+  const extra = page.getByTestId(`account-${second.id}`);
+  await expect(extra).toContainText('Work');
+  await expect(extra.getByRole('button', { name: 'Remove Work' })).toBeVisible();
+  await expect(extra.getByRole('meter')).toHaveCount(0);
+
+  await page.getByRole('switch', { name: 'Show remaining usage' }).click();
+  await expect(account.getByRole('meter', { name: 'Weekly limit' })).toHaveAttribute('aria-valuenow', '43');
+  await expect(account.getByRole('meter', { name: 'Weekly limit' })).toContainText('43% used');
+  expect((await saved(page)).providers.showRemaining).toBe(false);
+
   await page.getByRole('switch', { name: 'Mask account emails' }).click();
   await expect(account.getByRole('button', { name: 'Show account email' })).toHaveClass(/pv-blur/);
 });
 
-test('providers and connections are one page', async ({ page }) => {
-  await stubConnectors(page);
-  await page.goto(`${base}/?view=settings&section=connections`);
-  await expect(page.getByRole('tab', { name: 'Providers' })).toHaveCount(1);
-  await expect(page.getByRole('tab', { name: 'Connections' })).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('machines')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Providers', level: 4 })).toBeVisible();
-  const tops = await page.evaluate(() => ['Providers', 'Tools', 'Claude usage', 'New chats', 'Privacy', 'Your machines'].map((t) => [...document.querySelectorAll('h4')].find((h) => h.textContent === t)?.getBoundingClientRect().top ?? -1));
-  expect(tops.every((t, i) => t > 0 && (i === 0 || t > tops[i - 1]))).toBe(true);
-  const tile = await page.locator('.pv-tile').first().evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.borderTopWidth]; });
-  expect(tile[0]).toBe('rgba(0, 0, 0, 0)');
-  expect(tile[1]).toBe('0px');
-});
-
-test('each provider appears once, with no Connectors duplicate and no GitHub tab', async ({ page }) => {
+test('Agent CLIs lists every provider, installed or not, and switches default and picker', async ({ page }) => {
   await stubConnectors(page);
   await page.goto(`${base}/?view=settings&section=providers`);
-  await expect(page.getByTestId('provider-claude')).toBeVisible();
-  for (const id of ['claude', 'codex', 'cursor', 'grok']) {
-    await expect(page.getByTestId(`provider-${id}`)).toHaveCount(1);
-    await expect(page.getByTestId(`connector-${id}`)).toHaveCount(1);
-  }
-  await expect(page.getByRole('heading', { name: 'Connectors' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Agent CLIs' })).toHaveCount(0);
-  await expect(page.getByTestId('connectors-Models')).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'GitHub' })).toHaveCount(0);
-  await expect(page.locator('[data-testid^="account-"]:not([data-testid="account-claude"])')).toHaveCount(0);
   const claude = page.getByTestId('provider-claude');
-  await expect(claude.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await expect(claude.getByLabel('Claude Code model for new chats')).toBeVisible();
-  await expect(page.getByTestId('github-section')).toHaveCount(0);
-  const over = await page.getByTestId('provider-codex').evaluate((el) => el.scrollWidth > el.clientWidth);
-  expect(over).toBe(false);
+  const codex = page.getByTestId('provider-codex');
+  for (const id of ['claude', 'codex', 'cursor', 'grok', 'opencode', 'pi', 'devin']) await expect(page.getByTestId(`provider-${id}`)).toHaveCount(1);
+  await expect(claude).toContainText('2 models available.');
+  await expect(claude.locator('.pv-badge')).toHaveText('Default');
+  await expect(claude.getByRole('button', { name: 'Default', exact: true })).toBeDisabled();
+  await expect(page.getByTestId('provider-cursor')).toContainText('Cursor CLI not found. Install it, or restart Canopy if it is already installed.');
+  await expect(page.getByTestId('provider-pi')).toContainText('npm i -g @earendil-works/pi-coding-agent');
+  await expect(page.getByTestId('provider-opencode').getByRole('switch')).toHaveCount(0);
+  await expect(page.getByTestId('provider-opencode').getByRole('button', { name: 'Use by default' })).toBeDisabled();
+
+  await codex.getByRole('button', { name: 'Codex model for new chats' }).click();
+  await page.getByRole('menuitemradio', { name: 'GPT-6-Luna' }).click();
+  await codex.getByRole('button', { name: 'Use by default' }).click();
+  await expect(codex.locator('.pv-badge')).toHaveText('Default');
+  await expect(claude.getByRole('button', { name: 'Use by default' })).toBeEnabled();
+  expect((await saved(page)).sessions.model).toBe('gpt-6-luna');
+
+  await claude.getByRole('switch', { name: 'Show Claude Code in model picker' }).click();
+  expect((await saved(page)).providers.hidden).toEqual(['claude']);
+  await expect(claude.getByRole('switch', { name: 'Show Claude Code in model picker' })).toHaveAttribute('aria-checked', 'false');
+  expect(await codex.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
 });
 
-test('section=github lands on Providers with the GitHub section expanded', async ({ page }) => {
+test('the scope menu starts on Global', async ({ page }) => {
   await stubConnectors(page);
-  await page.route('**/api/connectors/github/**', (r) => r.fulfill({ json: { items: [] } }));
+  await page.goto(`${base}/?view=settings&section=providers`);
+  const scope = page.getByRole('button', { name: 'Provider defaults scope' });
+  await expect(scope).toContainText('Global');
+  await scope.click();
+  await expect(page.getByRole('menuitemradio', { name: 'Global' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+});
+
+test('old github links land on Providers with no GitHub section', async ({ page }) => {
+  await stubConnectors(page);
   await page.goto(`${base}/?view=github`);
   await expect(page.getByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
-  const toggle = page.getByTestId('connector-github').getByRole('button', { name: /Pull requests and issues/ });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByTestId('github-section')).toBeVisible();
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(page.getByTestId('github-section')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Pull requests and issues/ })).toHaveCount(0);
 });
