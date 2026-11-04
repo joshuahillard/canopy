@@ -424,3 +424,14 @@ test('settings merge three-way: local wins if server unchanged, else server wins
   assert.equal(r3.board.settings, '{"a":4}');
   assert.equal(r3.dropped, 0);
 });
+
+test('server moves a card while another card is selected and local is unchanged', () => {
+  const base = board([list('Todo', ['A', 'B']), list('Done', [])]);
+  const local = clone(base);
+  const server = reparse(base); server.lists[1].cards.push(server.lists[0].cards.pop());
+  const { board: r, dropped } = mergeBoards(base, local, server);
+  const merged = keepIds(local, r);
+  assert.deepEqual(shape(merged), [['Todo', false, 'A'], ['Done', false, 'B']]);
+  assert.equal(find(merged, 'A').id, local.lists[0].cards[0].id);
+  assert.equal(dropped, 0);
+});

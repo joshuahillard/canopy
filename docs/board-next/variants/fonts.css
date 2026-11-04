@@ -1,0 +1,4 @@
+/* The app's Inter, loaded from the repo's own font package so headless shots show real type. */
+@font-face { font-family: "Inter"; font-style: normal; font-weight: 100 900; src: url("../../../web/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2"); }
+/* --font-sans lives in the Tailwind @theme block, which a plain page does not compile; same value as web/src/ui/tokens.css. */
+:root { --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; }
