@@ -80,7 +80,7 @@ test("starts a background Remote Control session on the login with the soul, rul
     const login = JSON.parse(fs.readFileSync(path.join(t.login, ".claude.json"), "utf8"));
     assert.equal(login.oauthAccount.emailAddress, MAVEN);
     assert.equal(login.projects[t.project].hasTrustDialogAccepted, true);
-    assert.equal(fs.statSync(path.join(t.login, ".claude.json")).mode & 0o777, 0o600);
+    if (process.platform !== "win32") assert.equal(fs.statSync(path.join(t.login, ".claude.json")).mode & 0o777, 0o600); // Windows has no POSIX mode bits
   } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
 });
 
