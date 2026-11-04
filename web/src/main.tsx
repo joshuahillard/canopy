@@ -35,6 +35,7 @@ import { cleanTitle } from './sessions';
 import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
 import { closeWorkItems, keepWorkItemsUrl, openSettingsSection, openWorkItems, useWorkItemsPage } from './connectors/route';
 import { WorkItemsPage } from './connectors/WorkItems';
+import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRoute } from './automationsRoute';
 import { hostNames } from './machines';
 import { useMachines } from './useMachines';
 import { SetupScreen } from './setup/Setup';
@@ -47,6 +48,7 @@ import TitleBar, { inDesktopApp, isMac } from './TitleBar';
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
+const AutomationsPage = lazy(() => import('./automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })));
 const Board = lazy(() => import('./board/Board').then((m) => ({ default: m.Board }))); // board lane
 
 // Same blocks as the boot skeleton in index.html (styles in ui/boot.css), so a page swap does not move anything.
@@ -261,6 +263,8 @@ function App() {
   const board = useBoardPage(); // board lane
   const workItems = useWorkItemsPage();
   useEffect(() => { if (board.open) closeWorkItems(); }, [board.open]);
+  const autoOpen = useAutomationsRoute();
+  useEffect(() => { if (board.open || workItems) closeAutomations(); }, [board.open, workItems]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -307,11 +311,11 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeWorkItems(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeWorkItems(); closeAutomations(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
-    if (!next.settingsOpen) { keepBoardUrl(); keepWorkItemsUrl(); } // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepWorkItemsUrl(); keepAutomationsUrl(); } // board lane
   }, []);
 
   const home = active === 'home';
@@ -454,7 +458,7 @@ function App() {
     ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
     : undefined;
   const session = home ? null : state.sessions[hookKey ?? active] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !workItems && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !workItems && !autoOpen && !settingsOpen;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
   const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkers(session, clock) > 0, active);
@@ -476,6 +480,7 @@ function App() {
     { id: 'health', label: 'Open health', run: () => openSettingsSection('health') },
     { id: 'github', label: 'Open GitHub', run: () => openWorkItems('github') },
     { id: 'linear', label: 'Open Linear', run: () => openWorkItems('linear') },
+    { id: 'automations', label: 'Open automations', run: openAutomations },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
@@ -609,6 +614,10 @@ function App() {
             </Suspense>
           ) : workItems === 'linear' ? (
             <WorkItemsPage id="linear" />
+          ) : autoOpen ? (
+            <Suspense fallback={pageFallback}>
+              <AutomationsPage onOpenChat={openChat} />
+            </Suspense>
           ) : home && linkChat ? chatFallback : home ? (
             <>
               {chatNotFound && (

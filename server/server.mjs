@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
 import { emptyState, reduceAll, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
+import { createAutomations } from "./automations.mjs";
 import { createHandoff } from "./handoff.mjs";
 import { createHeadless } from "./headless.mjs";
 import { createMonocodeChats } from "./monocodeChats.mjs";
@@ -177,6 +178,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const listFiles = createFileLister();
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
     connectorEnv: (device) => sharedConnectors({ extraDir: setup.get().connectorsDir }).env(device) });
+  const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions,
+    connectors: { action: (...a) => sharedConnectors({ extraDir: setup.get().connectorsDir }).action(...a) } });
   const handoff = createHandoff({ sessions, machines: () => setup.get().machines, projects });
   const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};
   const harnessUpdates = createHarnessUpdates({
@@ -198,7 +201,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const stateBody = () => {
     settle();
     const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
-    const ownKey = own.join(",");
+    const hidden = automations.hiddenSessions();
+    const ownKey = `${own.join(",")}|${hidden.claudeIds.join(",")}`;
     const projVersion = usageMod?.usageVersion?.() ?? 0;
     if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion) {
       let next = agentUsage.apply(state);
@@ -206,7 +210,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (Object.keys(proj).length) {
         next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => [k, proj[s.session_id] ? { ...s, content_project: proj[s.session_id] } : s])) };
       }
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, body: pack(headless.apply(slimState(next), own)), version: ++queryVersion };
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, body: pack(headless.apply(slimState(next), own, hidden.claudeIds)), version: ++queryVersion };
     }
     return stateMemo;
   };
@@ -246,7 +250,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   };
 
   const shownTitles = () => Object.fromEntries(Object.entries(titler?.titles() ?? {}).filter(([k]) => history.visibleKey(k)));
-  const shownSessions = () => sessions.list().filter((x) => history.visibleCreated(x.created));
+  const shownSessions = () => { const hide = new Set(automations.hiddenSessions().ids); return sessions.list().filter((x) => history.visibleCreated(x.created) && !hide.has(x.id)); };
   const shownEvents = async () => (history.cutoff() === null ? allEvents() : (await allEvents()).filter(history.visibleEvent));
 
   function allEvents() {
@@ -539,6 +543,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (handleConnectors(req, res, url, { json, readBody, device: deviceOf(req, res) }, { extraDir: setup.get().connectorsDir })) return;
     }
 
+    if (pathname.startsWith("/api/automation")) {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      if (automations.handle(req, res, url, { json, readBody })) return;
+    }
+
     // Canopy's own config; /api/config/ belongs to the Claude config routes
     if (pathname === "/api/setup/hooks/repair" && req.method === "POST") {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
@@ -772,9 +781,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     clearInterval(usageTimer);
     clearInterval(autoTimer);
     clearTimeout(indexTimer);
+    automations.stop();
     sessions.shutdown();
   });
   server.sessions = sessions;
+  server.automations = automations;
   server.terminals = new Set();
   server.closeClients = () => {
     for (const c of clients) c.end();
@@ -806,6 +817,7 @@ export function main() {
   server.listen(port, process.env.HOST || "0.0.0.0", () => {
     console.log(`canopy listening on ${port}, data ${dataDir}`);
     void engines.refresh();
+    void server.automations.start();
   });
 }
 
