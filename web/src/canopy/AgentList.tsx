@@ -6,8 +6,8 @@ import { laneLine, laneSections } from './lanes.ts';
 import { Vine, VineLeaf, seedOf, useVineLayout } from './Vine.tsx';
 import { DuckArt } from '../mascot/Duck.tsx';
 
-const WORD: Record<BranchStatus, string> = { running: 'Running', waiting: 'Waiting on you', quiet: 'Quiet', failed: 'Failed', done: 'Done' };
-const COLOR: Record<BranchStatus, string> = { running: 'var(--working)', waiting: 'var(--waiting)', quiet: 'var(--waiting)', failed: 'var(--stale)', done: 'var(--text-3)' };
+export const WORD: Record<BranchStatus, string> = { running: 'Running', waiting: 'Waiting on you', quiet: 'Quiet', failed: 'Failed', done: 'Done' };
+export const COLOR: Record<BranchStatus, string> = { running: 'var(--working)', waiting: 'var(--waiting)', quiet: 'var(--waiting)', failed: 'var(--stale)', done: 'var(--text-3)' };
 
 export type Carl = { color: string; swatch: string | null } | null;
 

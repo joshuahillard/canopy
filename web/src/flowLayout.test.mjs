@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutSession, NODE_HEIGHT, NODE_WIDTH, WIDE_NODE_WIDTH, nodeWidthFor, ROW_GAP, GAP, PAD } from './flowLayout.ts';
+import { centerOffset, fitScale, layoutSession, NODE_HEIGHT, NODE_WIDTH, WIDE_NODE_WIDTH, nodeWidthFor, ROW_GAP, GAP, PAD } from './flowLayout.ts';
 import { liveEvents, currentStep, toolPhrase, workerName, cleanType, clampWords, activityLabel, tokensLabel, failed } from './canopy/live.ts';
 import { costOf } from './prices.ts';
 
@@ -102,42 +102,30 @@ test('crew sits directly under its foreman and before the next branch at both wi
   }
 });
 
-test('finished workers collapse per parent without hiding active descendants', () => {
-  const s = session();
-  for (let i = 4; i < 16; i++) {
-    s.subagents[`a${i}`].status = 'done';
-    s.subagents[`a${i}`].parent = 'a0';
-    s.subagents[`a${i}`].tokens = { input: 10000, output: i === 4 ? 64000 : 0 };
-  }
-  s.subagents.a16.parent = 'a4';
-  s.subagents.a17.parent = 'a4';
-  s.subagents.a17.status = 'waiting';
+test('finished siblings under a crew member each draw as their own node', () => {
+  const s = session(4);
+  s.subagents.a1.parent = 'a0';
+  s.subagents.a2.parent = 'a1';
+  s.subagents.a3.parent = 'a1';
+  s.subagents.a2.status = 'done';
+  s.subagents.a3.status = 'done';
   for (const width of [360, 640]) {
-    const collapsed = layoutSession(s, { width });
-    const summary = collapsed.nodes.find(n => n.summary);
-    assert.equal(collapsed.nodes.filter(n => n.summary).length, 1);
-    assert.deepEqual(summary.summary, { parentId: 'a0', count: 12, tokens: 184000, expanded: false });
-    assert.equal(summary.h, NODE_HEIGHT);
-    assertNoOverlap(collapsed);
-    for (const w of Object.values(s.subagents).filter(w => w.status !== 'done')) assert.ok(collapsed.nodes.some(n => n.id === w.agent_id));
-    assert.ok(collapsed.edges.some(e => e.from === summary.id && e.to === 'a17'));
-    const expanded = layoutSession(s, { width, expanded: new Set(['a0']) });
-    assert.equal(expanded.nodes.length, 26);
-    assert.ok(expanded.nodes.find(n => n.summary).summary.expanded);
-    assertNoOverlap(expanded);
+    const layout = layoutSession(s, { width });
+    assert.equal(layout.nodes.length, 5);
+    assert.ok(layout.nodes.every(n => !n.id.endsWith(':done')));
+    assert.deepEqual(layout.edges.map(e => `${e.from}>${e.to}`).sort(), ['H:s>a0', 'a0>a1', 'a1>a2', 'a1>a3']);
+    assertNoOverlap(layout);
   }
 });
 
-test('settling workers remain nodes until their four-second hold expires', () => {
-  const s = session(3);
-  s.subagents.a0.status = 'done';
-  s.subagents.a1.status = 'done';
-  const held = layoutSession(s, { settling: new Set(['a0']) });
-  assert.ok(held.nodes.some(n => n.id === 'a0'));
-  assert.equal(held.nodes.find(n => n.summary).summary.count, 1);
-  const folded = layoutSession(s);
-  assert.equal(folded.nodes.find(n => n.summary).summary.count, 2);
-  assert.ok(!folded.nodes.some(n => n.id === 'a0'));
+test('20 workers draw 20 nodes with no overlap', () => {
+  const s = session(20);
+  for (const w of Object.values(s.subagents)) w.status = 'done';
+  for (const width of [360, 640]) {
+    const layout = layoutSession(s, { width });
+    assert.equal(layout.nodes.length, 21);
+    assertNoOverlap(layout);
+  }
 });
 
 test('ordering and positions do not depend on object insertion order, step text or tokens', () => {
@@ -256,3 +244,18 @@ function assertNoOverlapLandscape(layout) {
     for (const b of layout.nodes.slice(i + 1)) assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
   }
 }
+
+test('centerOffset centers short charts and never goes negative', () => {
+  assert.equal(centerOffset(600, 200), 200);
+  assert.equal(centerOffset(600, 600), 0);
+  assert.equal(centerOffset(300, 900), 0);
+  assert.equal(centerOffset(0, 100), 0);
+});
+
+test('fitScale shrinks to fit, never enlarges, and stops at the minimum', () => {
+  assert.equal(fitScale(800, 600, 400, 300), 1);
+  assert.equal(fitScale(800, 300, 800, 600), 0.5);
+  assert.equal(fitScale(400, 900, 800, 600), 0.5);
+  assert.equal(fitScale(100, 100, 1000, 1000), 0.4);
+  assert.equal(fitScale(100, 100, 1000, 1000, 0.25), 0.25);
+});

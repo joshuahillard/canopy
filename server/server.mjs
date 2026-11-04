@@ -708,6 +708,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       const memo = await pendingMemo;
       return cachedJson(req, res, memo.body, `"events-${memo.version}"`, { "x-events-offset": String(memo.offset) });
     }
+    if (pathname === "/api/trail") {
+      // state carries only the last entries of each worker's trail; this serves the whole of it.
+      const ses = settle().sessions[url.searchParams.get("key") ?? ""];
+      if (!ses) return json(res, 404, { error: "unknown session" });
+      const id = url.searchParams.get("agent_id");
+      if (id !== null && !Object.hasOwn(ses.subagents, id)) return json(res, 404, { error: "unknown agent" });
+      const ids = id === null ? Object.keys(ses.subagents) : [id];
+      return json(res, 200, { trails: Object.fromEntries(ids.map((i) => [i, ses.subagents[i].trail])) });
+    }
     if (pathname === "/api/version") {
       const mtime = (f) => { try { return fs.statSync(path.join(distDir, f)).mtimeMs; } catch { return 0; } };
       const version = Math.max(mtime("app.js"), mtime("app.css"), mtime("live.js"));

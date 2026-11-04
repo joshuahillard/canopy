@@ -49,21 +49,32 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   return [layout, update];
 }
 
+/** After leaving by hand, Follow workers returns only for a worker that was not running when the user left. */
+export function followReenters(leftWith: string[] | null, running: string[]): boolean {
+  return running.length > 0 && (leftWith === null || running.some((id) => !leftWith.includes(id)));
+}
+
 /**
  * Follow workers: on while workers run in the open chat, off FOLLOW_LINGER_MS after the last one finishes.
- * Leaving by hand holds until the workers stop or another chat opens.
+ * Leaving by hand holds until a new worker starts or another chat opens.
  */
-export function useFollowWorkers(enabled: boolean, busy: boolean, chatKey: string): [boolean, () => void] {
+export function useFollowWorkers(enabled: boolean, running: string[], chatKey: string): [boolean, () => void] {
   const [on, setOn] = useState(false);
-  const [left, setLeft] = useState(false);
-  useEffect(() => { setOn(false); setLeft(false); }, [chatKey]);
+  const [leftWith, setLeftWith] = useState<string[] | null>(null);
+  const runningKey = running.join(',');
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  useEffect(() => { setOn(false); setLeftWith(null); }, [chatKey]);
   useEffect(() => {
-    if (busy) { if (!left) setOn(true); return; }
-    setLeft(false);
+    if (runningRef.current.length) {
+      if (followReenters(leftWith, runningRef.current)) { setLeftWith(null); setOn(true); }
+      return;
+    }
+    setLeftWith(null);
     const timer = setTimeout(() => setOn(false), FOLLOW_LINGER_MS);
     return () => clearTimeout(timer);
-  }, [busy, left]);
-  const leave = useCallback(() => { setLeft(true); setOn(false); }, []);
+  }, [runningKey, leftWith]);
+  const leave = useCallback(() => { setLeftWith(runningRef.current); setOn(false); }, []);
   return [enabled && on, leave];
 }
 
