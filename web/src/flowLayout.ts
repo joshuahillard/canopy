@@ -35,8 +35,10 @@ export const COLUMN_GAP = 56;
 /** Landscape node width. */
 export const LANDSCAPE_NODE_WIDTH = 240;
 
-export function layoutSession(session: Session, { width = 400, direction = 'down', nodeW = LANDSCAPE_NODE_WIDTH, colGap = COLUMN_GAP, rowGap = GAP, margin = { x: PAD, y: GAP } }: {
+export function layoutSession(session: Session, { width = 400, direction = 'down', nodeW = LANDSCAPE_NODE_WIDTH, colGap = COLUMN_GAP, rowGap = GAP, margin = { x: PAD, y: GAP }, heightOf }: {
   width?: number; direction?: 'down' | 'right'; nodeW?: number; colGap?: number; rowGap?: number; margin?: { x: number; y: number };
+  /** Landscape node height from its content; defaults to NODE_HEIGHT. */
+  heightOf?: (worker: Worker) => number;
 } = {}) {
   const nodeWidth = nodeWidthFor(width);
   const columns = Math.max(1, Math.floor((width - PAD * 2 + GAP) / (nodeWidth + GAP)));
@@ -74,12 +76,14 @@ export function layoutSession(session: Session, { width = 400, direction = 'down
     function place(id: string, depth: number) {
       const node = byId.get(id)!;
       node.w = w;
+      node.h = heightOf ? heightOf(node.worker) : NODE_HEIGHT;
       node.x = margin.x + depth * (w + colGap);
       maxDepth = Math.max(maxDepth, depth);
       const kids = branches.get(id) || [];
-      if (!kids.length) { node.y = slot; slot += NODE_HEIGHT + rowGap; rows++; return; }
+      if (!kids.length) { node.y = slot; slot += node.h + rowGap; rows++; return; }
       kids.forEach(kid => place(kid.id, depth + 1));
-      node.y = (kids[0].y + kids[kids.length - 1].y) / 2;
+      const first = kids[0], last = kids[kids.length - 1];
+      node.y = (first.y + first.h / 2 + last.y + last.h / 2) / 2 - node.h / 2;
     }
     place(session.key, 0);
     const edges = links.map(link => {
@@ -145,32 +149,36 @@ export interface Rect { x: number; y: number; w: number; h: number }
 export interface View { w: number; h: number }
 type Bounds = { width: number; height: number };
 
+/** Tight gaps a fitted graph starts from; scale grows before gaps do. */
+export const TIGHT_COL_GAP = 40;
+export const TIGHT_ROW_GAP = 8;
+
 /**
- * Fit the landscape graph to a view. Scale is clamped to [min, max]. When the natural layout fits at
- * min or above, spare width grows node width then column gap, spare height grows row gap, and any
- * remainder is centered via offset (screen px). When it does not fit, the natural layout is kept at
- * scale min (the readable floor) so the caller pans the camera; offset is zero.
+ * Fit the landscape graph to a view. Start from tight gaps and scale the content up to max (or down to
+ * the readable floor min). The axis that still has room then grows node width up to MAX_NODE_W, then
+ * its gaps, so the graph fills the box. When the tight layout overflows at min, scale stays at min and
+ * the caller pans the overflowing axis.
  */
-export function fitLandscape(session: Session, view: View, { min = READ_FLOOR, max = 1.5 }: { min?: number; max?: number } = {}) {
-  const natural = layoutSession(session, { direction: 'right' });
-  const { width: bw, height: bh } = natural.bounds;
-  const fits = view.w / bw >= min && view.h / bh >= min;
-  // Past the read floor the camera pans the overflowing axis; the axis that fits still spreads to fill.
-  const scale = fits ? Math.min(max, Math.max(min, Math.min(view.w / bw, view.h / bh))) : min;
-  const cols = natural.columns, rows = natural.rows ?? 1;
-  // A fitted graph keeps only a thin screen-px edge so the nodes reach the box.
-  const m = FIT_EDGE / scale;
-  const margin = { x: m, y: m };
-  let nodeW = LANDSCAPE_NODE_WIDTH, colGap = COLUMN_GAP, rowGap = GAP;
-  let spareW = view.w / scale - 2 * m - (cols * nodeW + (cols - 1) * colGap);
+export function fitLandscape(session: Session, view: View, { min = READ_FLOOR, max = 1.5, heightOf }: { min?: number; max?: number; heightOf?: (worker: Worker) => number } = {}) {
+  const zero = { x: 0, y: 0 };
+  const tight = layoutSession(session, { direction: 'right', colGap: TIGHT_COL_GAP, rowGap: TIGHT_ROW_GAP, margin: zero, heightOf });
+  const { width: cw, height: ch } = tight.bounds;
+  const room = { w: view.w - 2 * FIT_EDGE, h: view.h - 2 * FIT_EDGE };
+  const best = Math.min(room.w / cw, room.h / ch);
+  const fits = best >= min;
+  const scale = fits ? Math.min(max, best) : min;
+  const cols = tight.columns, rows = tight.rows ?? 1;
+  let nodeW = LANDSCAPE_NODE_WIDTH, colGap = TIGHT_COL_GAP, rowGap = TIGHT_ROW_GAP;
+  let spareW = room.w / scale - cw;
   if (spareW > 0) {
     nodeW = Math.min(MAX_NODE_W, nodeW + spareW / cols);
     spareW -= (nodeW - LANDSCAPE_NODE_WIDTH) * cols;
     if (cols > 1 && spareW > 0) colGap += spareW / (cols - 1);
   }
-  const spareH = view.h / scale - 2 * m - (rows * NODE_HEIGHT + (rows - 1) * GAP);
-  if (spareH > 0 && rows > 1) rowGap = GAP + spareH / (rows - 1);
-  const layout = layoutSession(session, { direction: 'right', nodeW, colGap, rowGap, margin });
+  const spareH = room.h / scale - ch;
+  if (spareH > 0 && rows > 1) rowGap += spareH / (rows - 1);
+  const m = FIT_EDGE / scale;
+  const layout = layoutSession(session, { direction: 'right', nodeW, colGap, rowGap, margin: { x: m, y: m }, heightOf });
   return { layout, scale, fits, offset: {
     x: Math.max(0, (view.w - layout.bounds.width * scale) / 2),
     y: Math.max(0, (view.h - layout.bounds.height * scale) / 2),

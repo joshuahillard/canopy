@@ -121,22 +121,33 @@ function fadeStyle(cut: Cut) {
 const statusOf = (worker: Worker, now: number): BranchStatus =>
   isDone(worker) ? ('agent_type' in worker && failed(worker) ? 'failed' : 'done') : activityLabel(worker, now).quiet ? 'quiet' : worker.status === 'waiting' ? 'waiting' : 'running';
 
-function WorkerNode({ node, index, sessionKey, highlighted, now, liveId, onSelect }: { node: LayoutNode; index: number; sessionKey: string; highlighted: boolean; now: number; liveId: string | null; onSelect: () => void }) {
-  const { worker, name } = node;
+/** The text a node shows beyond its name; WorkerNode renders it and nodeHeight sizes the box from it. */
+function nodeLines(worker: Worker, now: number) {
   const model = runsOn(worker);
   const done = isDone(worker);
-  const isMain = !('agent_type' in worker);
-  const status = statusOf(worker, now);
   const rawStep = done ? '' : currentStep(worker);
   const stepText = GENERIC_STEPS.has(rawStep) ? '' : rawStep;
+  const tokens = countTokens(worker);
+  const modelKnown = !!worker.model || model.label !== 'Model unknown' && model.label !== 'Starting' && !!model.title;
+  const meta = [modelKnown ? plainText(model.label) : null, sessionDuration(worker, now) >= 1000 ? elapsed(worker, now) : null, tokens > 0 ? tokensLabel(tokens) : null].filter(Boolean).join(' · ');
+  return { model, done, stepText, meta, status: statusOf(worker, now) };
+}
+
+/** Box height for a node: py-2 (16) + 1px border each side + name line (20) + 18 per extra line. Changes only when a line appears or goes. */
+export function nodeHeight(worker: Worker, now: number): number {
+  const { stepText, meta } = nodeLines(worker, now);
+  return 18 + 20 + (stepText ? 18 : 0) + (meta ? 18 : 0);
+}
+
+function WorkerNode({ node, index, sessionKey, highlighted, now, liveId, onSelect }: { node: LayoutNode; index: number; sessionKey: string; highlighted: boolean; now: number; liveId: string | null; onSelect: () => void }) {
+  const { worker, name } = node;
+  const { model, done, stepText, meta, status } = nodeLines(worker, now);
+  const isMain = !('agent_type' in worker);
   const step = clampWords(stepText, stepBudget(node.w));
   const title = isMain ? sessionTitle(worker as Session) : '';
   const label = isMain ? (title && title !== 'New session' ? title : 'Main session') : name;
   const type = isMain ? (worker as Session).host : cleanType((worker as Exclude<Worker, Session>).agent_type);
   const reason = 'reason' in worker ? worker.reason || worker.prompt?.match(/^Reason:\s*(.+)/m)?.[1] : worker.ask;
-  const tokens = countTokens(worker);
-  const modelKnown = !!worker.model || model.label !== 'Model unknown' && model.label !== 'Starting' && !!model.title;
-  const meta = [modelKnown ? plainText(model.label) : null, sessionDuration(worker, now) >= 1000 ? elapsed(worker, now) : null, tokens > 0 ? tokensLabel(tokens) : null].filter(Boolean).join(' · ');
   const actions: NodeAction[] = [
     { id: 'chat', label: 'Open chat', run: () => { window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: { key: sessionKey } })); } },
     ...(isMain ? [] : [{ id: 'steps', label: 'Show steps', run: () => { window.dispatchEvent(new CustomEvent('canopy:show-agent', { detail: { agentId: node.id, sessionKey } })); } }]),
@@ -144,11 +155,11 @@ function WorkerNode({ node, index, sessionKey, highlighted, now, liveId, onSelec
   ];
   return <div className="group relative h-full w-full">
     <button type="button" onClick={onSelect}
-      className={`block h-full w-full min-w-0 overflow-hidden rounded-[6px] py-2 pl-7 pr-8 [@media(pointer:coarse)]:pr-14 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${highlighted ? 'bg-hover' : ''}`}
+      className={`cg-glass-sm flex h-full w-full min-w-0 flex-col justify-start overflow-hidden rounded-[var(--r-card)] py-2 pl-7 pr-8 [@media(pointer:coarse)]:pr-14 text-left outline-none hover:border-[var(--border-strong)] focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${highlighted ? 'border-[var(--border-strong)]' : ''} ${done ? 'opacity-70' : ''}`}
       title={reason ? `Reason: ${plainText(reason)}` : undefined}
       aria-label={[plainText(label), type, meta, stepText, WORD[status]].filter(Boolean).join(', ')}>
       <span className="relative flex items-center gap-2">
-        {/* The leaf sits on the name line; the button centers its content, so a fixed top would drift. */}
+        {/* The leaf sits at the middle of the name line, which starts at the top of the node. */}
         <span aria-hidden="true" className="absolute -left-4 top-1/2 h-0 w-0" style={done ? { opacity: 0.6 } : undefined}><VineLeaf index={index} running={status === 'running'} failed={status === 'failed'} /></span>
         <span className={`min-w-0 truncate text-[length:var(--fs-title)] font-medium leading-5 ${done ? 'text-text-2' : 'text-text'}`} title={plainText(label)}>{clampWords(plainText(label), Math.floor((node.w - 150) / 7.2))}</span>
         <span className="flex shrink-0 items-center gap-1 text-[length:var(--fs-body)]" style={{ color: COLOR[status] }}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full" style={{ background: COLOR[status] }} />{WORD[status]}</span>
@@ -277,7 +288,7 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
     return () => observer.disconnect();
   }, []);
   const view = { w: width ?? 0, h: viewH };
-  const fit = landscape && width && viewH ? fitLandscape(session, view) : null;
+  const fit = landscape && width && viewH ? fitLandscape(session, view, { heightOf: w => nodeHeight(w, now) }) : null;
   const layout = fit?.layout ?? layoutSession(session, { width: width ?? 400, direction: landscape ? 'right' : 'down' });
   const { width: boundsW, height: boundsH } = layout.bounds;
   const scale = fit ? fit.scale : viewH && width ? fitScale(width, viewH, boundsW, boundsH) : 1;
@@ -339,8 +350,11 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
     }
     const ids = workingKey ? workingKey.split('\n') : [];
     const nodes = L.layout.nodes;
-    const recent = nodes.filter(n => ids.includes(n.id)).sort((a, b) => lastActivity(b.worker) - lastActivity(a.worker))[0];
-    go(cameraFor(followBox(nodes, ids), L.view, L.scale, L.layout.bounds, recent ? rectOf(recent) : null), L.scale, quick);
+    const working = nodes.filter(n => ids.includes(n.id));
+    // Follow the agents doing the steps: a working parent is only dispatching, so its working children win.
+    const doers = working.filter(n => !working.some(k => k !== n && (k.parentId === n.id || n.id === nodes[0].id)));
+    const recent = [...doers].sort((a, b) => lastActivity(b.worker) - lastActivity(a.worker))[0];
+    go(cameraFor(followBox(nodes, doers.map(n => n.id)), L.view, L.scale, L.layout.bounds, recent ? rectOf(recent) : null), L.scale, quick);
   }, [landscape, workingKey, layoutKey, width, viewH, resume, go, cx, cy]);
   useEffect(() => {
     const el = viewport.current;

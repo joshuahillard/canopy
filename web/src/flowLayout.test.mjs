@@ -312,6 +312,16 @@ test('fit: a tall graph that overflows still fills the width at the read floor',
   assert.ok(r.layout.bounds.height * r.scale > view.h);
 });
 
+test('fit: tight gaps first, so 25 content-sized agents fit a 2560 panel above scale 1', () => {
+  const heightOf = (w) => ('agent_id' in w && w.agent_id.length % 2 ? 36 : 54);
+  const r = fitLandscape(deepSession(25, 4), { w: 2140, h: 1230 }, { heightOf });
+  assert.equal(r.fits, true);
+  assert.ok(r.scale > 1, `scale ${r.scale}`);
+  assert.ok(r.layout.nodes.some(n => n.h === 36) && r.layout.nodes.some(n => n.h === 54));
+  const fx = r.layout.bounds.width * r.scale / 2140, fy = r.layout.bounds.height * r.scale / 1230;
+  assert.ok(fx <= 1.0001 && fy <= 1.0001 && Math.max(fx, fy) >= 0.98, `${fx} ${fy}`);
+});
+
 test('followBox unions matching nodes and returns null for none', () => {
   const { nodes } = layoutSession(deepSession(3, 1), { direction: 'right' });
   const [a, b] = [nodes[1], nodes[3]];
