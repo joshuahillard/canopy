@@ -269,7 +269,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     return next;
   }, [flush]);
 
-  const busy = Boolean(selected.size || fieldsOpen || editingId || detailId || archiveOpen || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
+  const busy = Boolean(fieldsOpen || editingId || grab || drag.current || dropAt || creating || Object.values(colBusy).some(Boolean));
   useEffect(() => {
     if (!path || !file) return;
     const ac = new AbortController();
@@ -280,9 +280,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         const cur = fileRef.current;
         if (pathRef.current !== path || res.path !== path || !cur || cur.path !== path) return;
         if (res.version !== cur.version && !inflight.current && !dirty.current && !grabRef.current && !drag.current) {
-          const next = { ...res, board: keepIds(cur.board, res.board) };
+          const { board: merged } = mergeBoards(base.current ?? cur.board, cur.board, res.board);
+          const next = { ...res, board: keepIds(cur.board, merged) };
           base.current = next.board;
           replaceFile(next);
+          const ids = new Set(next.board.lists.flatMap((l) => l.cards.map((c) => c.id)));
+          setDetailId((id) => (id && !ids.has(id) ? null : id));
+          setSelected((sel) => (sel.size && [...sel].some((id) => !ids.has(id)) ? new Set([...sel].filter((id) => ids.has(id))) : sel));
         }
         void refreshBoards();
       } catch { /* aborted, or next tick retries */ }
