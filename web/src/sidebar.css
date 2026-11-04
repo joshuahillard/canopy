@@ -36,3 +36,7 @@
 /* Delete forever: the whole chat title wraps instead of truncating. */
 .aw-delete-bubble .aw-delete-bubble__title { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
 
+
+/* Taller rows: chat tiles in the Chats column and the Working and Needs-you bubble rows. */
+.aw-list [data-chat] { min-height: var(--row-h-chat); padding-top: var(--row-pad-y); padding-bottom: var(--row-pad-y); justify-content: center; }
+.aw-attention button { min-height: var(--row-h-bubble); justify-content: center; }
