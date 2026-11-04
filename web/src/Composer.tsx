@@ -34,7 +34,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   // The duck stays mounted after the turn ends until it has flown off.
   const [duckLive, setDuckLive] = useState(false);
   useEffect(() => { if (busy && mascot) setDuckLive(true); }, [busy, mascot]);
-  const duckEl = duckLive && mascot && <ComposerDuck busy={busy} color={duck.color} swatch={duck.swatch} reduced={reduced || document.documentElement.classList.contains('nk-reduce-motion')} onGone={() => setDuckLive(false)} />;
+  const duckEl = duckLive && mascot && !handle.pending && <ComposerDuck busy={busy} color={duck.color} swatch={duck.swatch} reduced={reduced || document.documentElement.classList.contains('nk-reduce-motion')} onGone={() => setDuckLive(false)} />;
   const mentions = useFileMentions(text, setText, textarea, info?.cwd ?? cwd);
   const submit = () => {
     if (!liveId || !text.trim() || saving) return;
@@ -77,10 +77,10 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
     finally { setSaving(false); }
   };
   if (!liveId) return <div className="shrink-0 px-6 pb-4 pt-3">
-    <div className="relative mx-auto flex max-w-[760px] flex-wrap items-center gap-3 border-t border-border pt-3 text-[13px] text-text-2">
+    <div className="cg-glass-sm relative mx-auto flex max-w-[760px] items-center gap-3 rounded-[var(--r-card)] px-3 py-2 text-[length:var(--fs-body)] text-text">
       {duckEl}
-      <p className="flex-1">Read only. This chat is running in another app (Claude Code or MonoCode).</p>
-      <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } }))}>Start a Canopy chat in this folder</Button>
+      <p className="min-w-0 flex-1 truncate" title="Read only. This chat is running in another app (Claude Code or MonoCode).">Running in another app</p>
+      <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } }))}>New chat here</Button>
     </div>
   </div>;
   // The scroller reaches 120px up over the chat, click-through, so the duck's head and flight stay inside it.

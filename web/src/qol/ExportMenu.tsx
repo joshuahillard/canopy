@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ClipboardCopy, Download, FileText, Share } from 'lucide-react';
-import { Button } from '../ui';
+import { Button, IconButton } from '../ui';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { chatMarkdown, chatSummary, fileName, type ExportMeta, type ExportRow } from './exportChat';
 
-const itemCls = 'flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text';
+const itemCls = 'flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-[4px] px-2 text-left text-[length:var(--fs-body)] text-text-2 hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text';
 
 async function copy(text: string) {
   try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
@@ -60,8 +60,8 @@ export function ExportMenu({ data, hidden = false, waiting = false }: { data: ()
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); }
   };
   return <div className={waiting ? 'relative invisible' : 'relative'} hidden={hidden}>
-    <div ref={button} className="[&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-1 [&_button:focus-visible]:outline-[var(--focus-ring)] [&_button:focus-visible::before]:outline-none"><Button variant="ghost" icon={Share} aria-label="Share or export chat" title="Share or export chat" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><span className="aw-hdr-label">Share</span></Button></div>
-    {open && <div ref={ref} role="menu" aria-label="Share or export" onKeyDown={onKey} className="glass absolute right-0 top-9 z-30 w-max min-w-60 rounded-[8px] p-1">
+    <div ref={button} className="[&_button:focus-visible]:outline [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-1 [&_button:focus-visible]:outline-[var(--focus-ring)] [&_button:focus-visible::before]:outline-none"><IconButton icon={Share} label="Share or export chat" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} /></div>
+    {open && <div ref={ref} role="menu" aria-label="Share or export" onKeyDown={onKey} className="glass absolute right-0 top-9 z-30 w-max min-w-60 rounded-[var(--r-card)] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => void run('summary')}><ClipboardCopy size={14} aria-hidden />Copy summary for a teammate</button>
       <button type="button" role="menuitem" className={itemCls} onClick={() => void run('markdown')}><FileText size={14} aria-hidden />Copy as markdown</button>
       <button type="button" role="menuitem" className={itemCls} onClick={() => void run('download')}><Download size={14} aria-hidden />Download markdown file</button>

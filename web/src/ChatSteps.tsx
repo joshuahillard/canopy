@@ -153,18 +153,19 @@ type Answer = (allow: boolean, message?: string, requestId?: string) => Promise<
 
 function PermissionCard({ permission, label, onAnswer }: { permission: ToolPermission; label: string; onAnswer: Answer }) {
   const [answering, setAnswering] = useState(false);
-  if (permission.state !== 'pending') return <p data-permission={permission.state} className="py-1 text-[13px] text-text-3">
+  if (permission.state !== 'pending') return <p data-permission={permission.state} className="py-1 text-[length:var(--fs-body)] text-text-2">
     {permission.state === 'allowed' ? 'Allowed' : permission.state === 'denied' ? 'Denied' : 'No answer'}: {label}
   </p>;
   const answer = async (allow: boolean) => {
     setAnswering(true);
     try { await onAnswer(allow, undefined, permission.requestId); } finally { setAnswering(false); }
   };
-  return <section aria-label="Permission request" className="my-2 max-w-sm rounded-[var(--radius-s)] border border-border bg-raised p-3 text-[13px] text-text-2">
-    <p className="break-words text-text">{permission.reason || `${permission.toolName} needs your permission.`}</p>
-    <details className="mt-1"><summary className="cursor-pointer py-1">{permission.toolName} details</summary>
-      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(permission.input, null, 2)}</pre>
-    </details>
+  const input = (permission.input ?? {}) as Record<string, unknown>;
+  const pick = ['command', 'file_path', 'path', 'pattern', 'url', 'description'].map(k => input[k]).find((v): v is string => typeof v === 'string' && !!v.trim());
+  const preview = pick ?? (permission.input && Object.keys(input).length ? JSON.stringify(permission.input) : '');
+  return <section aria-label="Permission request" className="cg-glass my-2 w-full rounded-[var(--r-card)] p-[var(--space-r-3)] text-[length:var(--fs-body)] text-text">
+    <p className="break-words font-medium">{permission.reason || `${permission.toolName} needs your permission.`}</p>
+    {preview && <pre data-permission-preview className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[length:var(--fs-meta)] text-text [font-family:ui-monospace,monospace]">{preview}</pre>}
     <div className="mt-2 flex justify-end gap-2">
       <Button variant="primary" disabled={answering} onClick={() => void answer(true)}>Allow</Button>
       <Button disabled={answering} onClick={() => void answer(false)}>Deny</Button>
@@ -185,7 +186,7 @@ export const ToolRun = memo(function ToolRun({ rows, busy, enter, onAnswer }: { 
   const layout = useVineLayout(container, '[data-rail-anchor]', [rows]);
   const seed = useMemo(() => seedOf(rows[0]?.key ?? ''), [rows]);
   return <Settle enter={enter} className="my-4">
-    <div ref={container} className="relative ml-[20px] text-[var(--text-tool)] leading-[1.5] text-text-2">
+    <div ref={container} className="relative ml-[20px] text-[var(--text-tool)] leading-[1.5] text-text">
       {layout && <Vine layout={layout} seed={seed} busy={busy} />}
       {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} busy={busy} />)}
       {rows.flatMap(permissionsOf).map(({ permission, label }) => <PermissionCard key={permission.requestId} permission={permission} label={label} onAnswer={answer} />)}
