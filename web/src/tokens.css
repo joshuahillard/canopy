@@ -1,0 +1,25 @@
+/*
+ Canopy design tokens: the sizes Josh already settled on. New UI uses these tokens, not raw px (npm run check:tokens fails new raw values).
+ Colors alias the per-theme variables in ui/tokens.css, so dark and light both follow.
+
+ --fs-title 14      card and chat row titles, Board card titles
+ --fs-row-title 13  Working card title (semibold)
+ --fs-body 13       controls and list text
+ --fs-meta 12.5     chips and meta lines (Josh's 1712 px readability rule)
+ --fs-quiet 11.5    step and model lines; --fs-floor 11.5 is the smallest text allowed, no 11 px gray labels
+ --text-primary     primary text, never dimmer than #e0e0e0 in dark
+ --text-quiet       quieter lines in the quiet text color
+ --space-r-*        spacing in rem on the 14 px root, so indents track the root font
+ --icon-col         one icon column; text under an icon starts here (1.625rem)
+ --tab-min / --tab-max  tab width floor and cap, ellipsis between
+ --r-control / --r-card  radii (alias --radius-s / --radius-m)
+*/
+:root {
+  --fs-title: 14px; --fs-row-title: 13px; --fs-body: 13px; --fs-meta: 12.5px; --fs-quiet: 11.5px; --fs-floor: 11.5px;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600;
+  --text-primary: var(--text); --text-quiet: var(--text-3);
+  --space-r-1: 0.25rem; --space-r-2: 0.5rem; --space-r-3: 0.75rem; --space-r-4: 1rem; --space-r-5: 1.5rem; --space-r-6: 2rem;
+  --icon-col: 1.625rem;
+  --tab-min: 120px; --tab-max: 200px;
+  --r-control: var(--radius-s); --r-card: var(--radius-m);
+}

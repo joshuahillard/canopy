@@ -398,12 +398,12 @@ export function Sidebar(p: {
                     >
                       {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
                       {/* The step and model lines start where the title text starts (duck column w-3 + gap-3.5 = 1.625rem). */}
-                      <span className="flex items-start gap-3.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[13px] font-semibold leading-[1.15rem] text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
-                      <span className="mt-1.5 flex items-center gap-1 pl-[1.625rem] text-[11px] leading-4 text-text-3">
+                      <span className="flex items-start gap-3.5"><span className="flex h-4 w-3 shrink-0 items-center justify-center"><WorkingDuck cwd={r.cwd} host={r.host} /></span><span className="line-clamp-2 min-w-0 break-words text-[length:var(--fs-row-title)] font-semibold leading-[1.15rem] text-text"><Shimmer text={r.title}>{breakable(wordCut(r.title, 44))}</Shimmer></span></span>
+                      <span className="mt-1.5 flex items-center gap-1 pl-[var(--icon-col)] text-[length:var(--fs-quiet)] leading-4 text-[color:var(--text-quiet)]">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><CanopyMark size={12} blooming className="cm-steady" /></span>
                         <span className="min-w-0 flex-1 truncate">{step || 'Thinking'}</span>
                       </span>
-                      <span className="mt-1 flex items-center gap-1 pl-[1.625rem] text-[11px] leading-4 text-text-3">
+                      <span className="mt-1 flex items-center gap-1 pl-[var(--icon-col)] text-[length:var(--fs-quiet)] leading-4 text-[color:var(--text-quiet)]">
                         <span className="flex h-4 w-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span>
                         <span className="min-w-0 truncate">{modelLabel(r.model)}</span>
                         <span className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{fmtElapsed(p.now - r.since)}</span>
@@ -497,7 +497,7 @@ export function Sidebar(p: {
                 ) : null}
               </span>
             </span>
-            <span className={`line-clamp-2 break-words text-[14px] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread || ro ? 'text-text' : 'text-text-2'}`}>
+            <span className={`line-clamp-2 break-words text-[length:var(--fs-title)] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread || ro ? 'text-text' : 'text-text-2'}`}>
               {bulk.has(r.key) && <span className="sr-only">Selected: </span>}
               {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{isWorkingRow ? <Shimmer>{r.title}</Shimmer> : r.title}
             </span>
