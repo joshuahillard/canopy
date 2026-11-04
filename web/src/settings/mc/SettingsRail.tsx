@@ -1,107 +1,42 @@
-import {
-  Archive,
-  ArrowLeft,
-  Bot,
-  Inbox,
-  FolderTree,
-  Ghost,
-  Globe,
-  Internet,
-  Keyboard,
-  MessageSquare,
-  Palette,
-  SlidersHorizontal,
-  Sparkles,
-  type IconComponent,
-} from "../../shared/ui/icons";
-import { useLockOverscroll } from "../../shared/hooks/useLockOverscroll";
-import {
-  settingsSectionsByGroup,
-  type SettingsSectionId,
-} from "../../features/settings/model/settings";
+import { useRef, type KeyboardEvent } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { SETTINGS_GROUPS, SETTINGS_ORDER, type SettingsSectionId } from './settingsSections';
 
-const SECTION_ICONS: Record<SettingsSectionId, IconComponent> = {
-  general: SlidersHorizontal,
-  connections: Internet,
-  appearance: Palette,
-  keybindings: Keyboard,
-  chat: MessageSquare,
-  providers: Bot,
-  mcp: Globe,
-  skills: Sparkles,
-  monos: Ghost,
-  inbox: Inbox,
-  worktrees: FolderTree,
-  archive: Archive,
-};
-
-type Props = {
+interface Props {
   section: SettingsSectionId;
-  onSelect: (section: SettingsSectionId) => void;
-  onClose: () => void;
-};
-
-/** Body of the project rail while settings are open. */
-export function SettingsNav({ section, onSelect, onClose }: Props) {
-  const lockOverscroll = useLockOverscroll<HTMLDivElement>();
-
-  return (
-    <>
-      <div
-        ref={lockOverscroll}
-        aria-label="Settings"
-        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-none px-2 py-3"
-      >
-        {settingsSectionsByGroup().map((group) => (
-          <div key={group.id} className="flex flex-col gap-px">
-            <div className="px-2 pb-1 text-xs font-semibold text-content/35">
-              {group.label}
-            </div>
-            {group.sections.map((item) => (
-              <NavRow
-                key={item.id}
-                label={item.label}
-                icon={SECTION_ICONS[item.id]}
-                active={item.id === section}
-                onClick={() => onSelect(item.id)}
-              />
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="flex shrink-0 flex-col gap-px p-2">
-        <NavRow label="Back" icon={ArrowLeft} onClick={onClose} />
-      </div>
-    </>
-  );
+  entries: Record<SettingsSectionId, { label: string; icon: LucideIcon }>;
+  onSelect: (id: SettingsSectionId) => void;
 }
 
-function NavRow({
-  label,
-  icon: Icon,
-  active = false,
-  onClick,
-}: {
-  label: string;
-  icon: IconComponent;
-  active?: boolean;
-  onClick: () => void;
-}) {
+/** The tab list in the Settings rail: group labels with a tab per section. Arrow keys, Home and End move through all groups in order. */
+export function SettingsRail({ section, entries, onSelect }: Props) {
+  const tabs = useRef<Partial<Record<SettingsSectionId, HTMLButtonElement | null>>>({});
+  const idx = SETTINGS_ORDER.indexOf(section);
+  const onKey = (e: KeyboardEvent) => {
+    const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    const jump = e.key === 'Home' ? 0 : e.key === 'End' ? SETTINGS_ORDER.length - 1 : -1;
+    if (!d && jump < 0) return;
+    e.preventDefault();
+    const next = SETTINGS_ORDER[jump >= 0 ? jump : (idx + d + SETTINGS_ORDER.length) % SETTINGS_ORDER.length];
+    onSelect(next);
+    tabs.current[next]?.focus();
+  };
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={active ? "true" : undefined}
-      className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left ${
-        active
-          ? "bg-selection text-content"
-          : "text-content/50 hover:bg-content/5 hover:text-content"
-      }`}
-    >
-      <Icon className="size-4 shrink-0 opacity-70" strokeWidth={1.75} />
-      <span className="min-w-0 flex-1 truncate text-sm font-medium leading-tight">
-        {label}
-      </span>
-    </button>
+    <div className="flex flex-col gap-3" role="tablist" aria-orientation="vertical" aria-label="Settings sections" onKeyDown={onKey}>
+      {SETTINGS_GROUPS.map((g) => (
+        <div key={g.id} className="st-group" role="presentation">
+          <div className="st-group-label" role="presentation">{g.label}</div>
+          {g.sections.map((id) => {
+            const { label, icon: Icon } = entries[id];
+            return (
+              <button key={id} ref={(el) => { tabs.current[id] = el; }} type="button" role="tab" id={`st-tab-${id}`} aria-selected={section === id} aria-controls="st-panel"
+                tabIndex={section === id ? 0 : -1} className="st-tab" onClick={() => onSelect(id)}>
+                <Icon size={16} />{label}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
   );
 }

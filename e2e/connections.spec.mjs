@@ -75,13 +75,36 @@ test('connector rows, sign in post, and rail icon only when signed in', async ({
   await expect(page.getByTestId('connector-claude')).not.toContainText('Signed in');
   await expect(page.getByTestId('connector-grok')).toContainText('Not installed');
   await expect(page.getByTestId('connector-grok').getByRole('button', { name: 'Sign in' })).toHaveCount(0);
-  await expect(page.getByTestId('connector-github')).toContainText('Signed in');
   await page.getByTestId('connector-claude').getByRole('button', { name: 'Sign in' }).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toMatch(/\/api\/connectors\/claude\/signin$/);
   await expect(page.getByTestId('rail-github')).toHaveCount(0);
   await expect(page.getByTestId('rail-jira')).toHaveCount(0);
   await expect(page.getByTestId('rail-claude')).toHaveCount(0);
+});
+
+test('Settings > Inbox holds the GitHub and Linear sign-in; Archive lists archived projects and chats', async ({ page }) => {
+  const linear = { id: 'linear', name: 'Linear', icon: 'linear', group: 'Tools', auth: 'token', fields: [{ key: 'token', label: 'API key', type: 'secret' }], actions: [], multiAccount: false, status: { installed: true, signedIn: false, detail: '' }, accounts: [] };
+  await page.route('**/api/engines', (r) => r.fulfill({ json: { updated: null, hosts: {} } }));
+  await page.route(/\/api\/connectors(\?refresh=1)?$/, (r) => r.fulfill({ json: [...CONNECTORS, linear] }));
+  await page.goto(`${base}/?view=settings&section=inbox`);
+  await expect(page.getByRole('tab', { name: 'Inbox' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('connector-github')).toContainText('Signed in');
+  await expect(page.getByTestId('connector-linear')).toBeVisible();
+  await page.getByRole('tab', { name: 'Archive' }).click();
+  await expect(page.getByRole('heading', { name: 'Archived projects' })).toBeVisible();
+  await expect(page.getByText('No archived projects.')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Show archived in the sidebar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Starred chats' })).toBeVisible();
+});
+
+test('old linear and github links open the Inbox tabs', async ({ page }) => {
+  await page.route('**/api/engines', (r) => r.fulfill({ json: { updated: null, hosts: {} } }));
+  await page.route(/\/api\/connectors(\?refresh=1)?$/, (r) => r.fulfill({ json: CONNECTORS }));
+  await page.goto(`${base}/?view=linear`);
+  await expect(page).toHaveURL(/view=inbox&tab=linear/);
+  await page.goto(`${base}/?view=settings&section=github`);
+  await expect(page).toHaveURL(/view=inbox&tab=github/);
 });
 
 const LIST_URL = /\/api\/connectors(\?refresh=1)?$/;
