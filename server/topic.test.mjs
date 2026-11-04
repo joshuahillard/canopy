@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { detectProject, knownProjects, _resetKnown } from "./topic.mjs";
+import { detectProject, knownProjects, createOverrides, _resetKnown } from "./topic.mjs";
 import { _resetRoots } from "./contentProject.mjs";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "topic-test-")).replaceAll("\\", "/");
@@ -24,7 +24,7 @@ fs.writeFileSync(`${vault}/_System/Memory/project_ceal.md`, "---\ntitle: Ceal\na
 test.after(() => fs.rmSync(root, { recursive: true, force: true }));
 test.beforeEach(() => { _resetRoots(); _resetKnown(); });
 
-const known = () => knownProjects({ projects: [{ name: "Main-pc", folder: canopy }], vaultRoot: vault, names: {}, home, scratch: [`${root}/scratchy`] });
+const known = () => knownProjects({ projects: [{ name: "Main-pc", folder: canopy, host: "MAIN-PC" }], vaultRoot: vault, names: {}, home, scratch: [`${root}/scratchy`] });
 const ctx = (extra = {}) => ({ names: {}, known: known(), vaultRoot: vault, overrides: {}, cached: () => null, home, scratch: [`${root}/scratchy`], ...extra });
 const chat = (extra = {}) => ({ key: "k1", cwd: vault, git_branch: null, ask: "do the thing", title: "Something", touch: {}, ...extra });
 
@@ -82,4 +82,36 @@ test("model answer is used only at the fallback", () => {
   assert.equal(repo.why, "ran in other folder");
   const keyword = detectProject(chat({ title: "Canopy board fix" }), ctx({ cached }));
   assert.equal(keyword.name, "canopy");
+});
+
+test("a sidebar project Josh named keeps his label; host-named ones use the repo name", () => {
+  _resetKnown();
+  const named = knownProjects({ projects: [{ name: "My Canopy", folder: canopy, host: "MAIN-PC" }], vaultRoot: null, names: {}, home, scratch: [`${root}/scratchy`] });
+  assert.equal(named.find((k) => k.root === canopy).name, "My Canopy");
+  _resetKnown();
+  const auto = knownProjects({ projects: [{ name: "Main-PC", folder: canopy, host: "MAIN-PC" }], vaultRoot: null, names: {}, home, scratch: [`${root}/scratchy`] });
+  assert.equal(auto.find((k) => k.root === canopy).name, "canopy");
+});
+
+test("detected repo shows the label of the known project with that root", () => {
+  _resetKnown();
+  const k = knownProjects({ projects: [{ name: "Canopy", folder: canopy, host: "MAIN-PC" }], vaultRoot: vault, names: {}, home, scratch: [`${root}/scratchy`] });
+  const r = detectProject(chat({ touch: { [`${canopy}/server`]: 5 } }), ctx({ known: k }));
+  assert.equal(r.name, "Canopy");
+  assert.equal(r.root, canopy);
+});
+
+test("createOverrides sets, clears and validates", () => {
+  const f = path.join(root, "ov", "o.json");
+  const writes = [];
+  const o = createOverrides({ file: f, writeAtomic: (p, t) => { writes.push(p); fs.writeFileSync(p, t); } });
+  o.set({ key: "a:1", name: " Zed ", root: null });
+  assert.deepEqual(o.get()["a:1"], { name: "Zed", root: null });
+  assert.equal(detectProject(chat({ key: "a:1" }), ctx({ overrides: o.get() })).why, "moved by you");
+  assert.equal(o.version(), 1);
+  o.set({ key: "a:1", name: null });
+  assert.deepEqual(JSON.parse(fs.readFileSync(f, "utf8")), {});
+  assert.equal(o.version(), 2);
+  for (const bad of [{}, { key: "a", name: 5 }, { key: "a", name: " " }, { key: "a", name: "x", root: 3 }]) assert.throws(() => o.set(bad), { status: 400 });
+  assert.equal(o.version(), 2);
 });

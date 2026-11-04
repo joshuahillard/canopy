@@ -44,11 +44,12 @@ export function detectProject(s, ctx = {}) {
   const feature = cached?.feature || null;
   const opts = { home, scratch: scratchDirs };
   const resolve = (dir) => contentProject({}, dir, names, opts);
-  const out = (name, root, why, drop = false) => ({ name, root: root ?? null, why, drop, feature });
+  const labeled = (name, root) => (root && known.find((k) => k.root && norm(k.root) === norm(root))?.name) || name;
+  const out = (name, root, why, drop = false) => ({ name: labeled(name, root), root: root ?? null, why, drop, feature });
 
   // 1 override
   const ov = ctx.overrides?.[s.key];
-  if (ov?.name) return out(ov.name, ov.root, "moved by you");
+  if (ov?.name) return { name: ov.name, root: ov.root ?? null, why: "moved by you", drop: false, feature };
 
   // 2 drop
   const cwd = s.cwd ? fwd(s.cwd) : "";
@@ -136,7 +137,7 @@ let memo = null;
 
 /** Projects a chat can be about: sidebar projects plus vault hub notes and project memory notes. Cached for 60 s. */
 export function knownProjects({ projects = [], vaultRoot = null, names = {}, now = Date.now(), home, scratch } = {}) {
-  const sig = JSON.stringify([projects.map((p) => [p.name, p.folder]), vaultRoot]);
+  const sig = JSON.stringify([projects.map((p) => [p.name, p.folder, p.host]), vaultRoot]);
   if (memo && memo.sig === sig && now - memo.at < 60_000) return memo.value;
   const byName = new Map();
   const add = (name, root, words) => {
@@ -151,7 +152,8 @@ export function knownProjects({ projects = [], vaultRoot = null, names = {}, now
     if (!p.folder) { add(p.name, null, []); continue; }
     const folder = fwd(p.folder);
     const root = repoRoot(folder) ?? folder;
-    const shown = contentProject({}, folder, names, { home, scratch }).name;
+    const auto = p.host && p.name?.toLowerCase() === String(p.host).toLowerCase();
+    const shown = auto ? contentProject({}, folder, names, { home, scratch }).name : p.name;
     add(shown, root, [p.name, path.posix.basename(root), path.posix.basename(folder)]);
   }
   if (vaultRoot) {
@@ -172,6 +174,28 @@ export function knownProjects({ projects = [], vaultRoot = null, names = {}, now
   const value = [...byName.values()].map((e) => ({ name: e.name, root: e.root, words: [...e.words] }));
   memo = { sig, at: now, value };
   return value;
+}
+
+/** Per-chat project overrides stored in one JSON file. */
+export function createOverrides({ file, writeAtomic }) {
+  let map = null;
+  let version = 0;
+  const get = () => {
+    if (!map) { try { map = JSON.parse(fs.readFileSync(file, "utf8")); } catch { map = {}; } }
+    return map;
+  };
+  const set = ({ key, name, root } = {}) => {
+    if (typeof key !== "string" || !key) throw Object.assign(new Error("key must be a string."), { status: 400 });
+    if (name != null && (typeof name !== "string" || !name.trim())) throw Object.assign(new Error("name must be a string or null."), { status: 400 });
+    if (root != null && typeof root !== "string") throw Object.assign(new Error("root must be a string or null."), { status: 400 });
+    const next = { ...get() };
+    if (name == null) delete next[key]; else next[key] = { name: name.trim(), root: root ?? null };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    writeAtomic(file, JSON.stringify(next, null, 2) + "\n");
+    map = next;
+    version++;
+  };
+  return { get, set, version: () => version };
 }
 
 export const _resetKnown = () => { memo = null; };

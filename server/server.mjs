@@ -15,7 +15,7 @@ import { createLimits } from "./limits.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler } from "./titles.mjs";
 import { createTopicClassifier } from "./topicClassifier.mjs";
-import { knownProjects } from "./topic.mjs";
+import { knownProjects, createOverrides } from "./topic.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
@@ -195,34 +195,19 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const pack = (value) => ({ text: JSON.stringify(value), gzip: null });
   const headless = createHeadless({ typedIn: createMonocodeChats() });
   const overridesFile = path.join(dataDir, "..", "project-overrides.json");
-  let overridesMap = null;
-  let overridesVersion = 0;
-  const overrides = () => {
-    if (!overridesMap) { try { overridesMap = JSON.parse(fs.readFileSync(overridesFile, "utf8")); } catch { overridesMap = {}; } }
-    return overridesMap;
-  };
-  const setOverride = ({ key, name, root }) => {
-    if (typeof key !== "string" || !key) throw Object.assign(new Error("key must be a string."), { status: 400 });
-    if (name != null && (typeof name !== "string" || !name.trim())) throw Object.assign(new Error("name must be a string or null."), { status: 400 });
-    if (root != null && typeof root !== "string") throw Object.assign(new Error("root must be a string or null."), { status: 400 });
-    const next = { ...overrides() };
-    if (name == null) delete next[key]; else next[key] = { name: name.trim(), root: root ?? null };
-    fs.mkdirSync(path.dirname(overridesFile), { recursive: true });
-    writeAtomic(overridesFile, JSON.stringify(next, null, 2) + "\n");
-    overridesMap = next;
-    overridesVersion++;
-    stateMemo = null;
-  };
+  const ovStore = createOverrides({ file: overridesFile, writeAtomic });
+  const overrides = ovStore.get;
+  const setOverride = (body) => { ovStore.set(body ?? {}); stateMemo = null; };
   const stateBody = () => {
     settle();
     const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
     const ownKey = own.join(",");
     const projVersion = usageMod?.usageVersion?.() ?? 0;
-    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion || stateMemo.ov !== overridesVersion) {
+    if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion || stateMemo.ov !== ovStore.version() || stateMemo.tc !== topicClassifier.version?.()) {
       let next = agentUsage.apply(state);
       const vaultView = vault?.view?.();
       const vaultRoot = vaultView?.ok ? vaultView.path : null;
-      const known = knownProjects({ projects: projects.view().projects.map((p) => ({ name: p.name, folder: p.folder })), vaultRoot, names: setup.get().contentNames });
+      const known = knownProjects({ projects: projects.view().projects.map((p) => ({ name: p.name, folder: p.folder, host: p.host })), vaultRoot, names: setup.get().contentNames });
       const titles = titler?.titles() ?? {};
       const byId = Object.fromEntries(Object.values(next.sessions).map((s) => [s.session_id, s]));
       const ctx = { known, vaultRoot, overrides: overrides(), cached: (k, t, a) => topicClassifier.get(k, t, a) };
@@ -234,12 +219,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
           const r = proj[s.session_id];
           if (!r) return [k, s];
           if (typeof r === "string") return [k, { ...s, content_project: r }];
-          if (r.why?.startsWith("ran in") && (r.name === "Other" || r.root === vaultRoot || !r.root) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
+          if (!r.drop && !/^(moved|title mentions|model)/.test(r.why ?? "") && (r.name === "Other" || r.root === vaultRoot || !r.root) && !ctx.cached(s.key, titles[s.key] ?? "", s.ask ?? "")) toQueue.push({ key: s.key, title: titles[s.key] ?? "", ask: s.ask ?? "" });
           return [k, { ...s, content_project: r.name, content_root: r.root, project_why: r.why, topic_drop: r.drop, topic_feature: r.feature }];
         })) };
         if (toQueue.length) topicClassifier.queue(toQueue, known.map((x) => x.name));
       }
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: overridesVersion, body: pack(headless.apply(slimState(next), own)), version: ++queryVersion };
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, ov: ovStore.version(), tc: topicClassifier.version?.(), body: pack(headless.apply(slimState(next), own)), version: ++queryVersion };
     }
     return stateMemo;
   };

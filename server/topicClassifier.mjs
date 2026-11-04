@@ -11,6 +11,7 @@ const keyOf = (key, title, ask) => `${key}|${crypto.createHash("sha1").update(`$
 export function createTopicClassifier({ file, run = (p) => runClaude(p, { model: "haiku" }), now = Date.now } = {}) {
   let cache = {};
   let busy = false;
+  let ver = 0;
   const pending = new Map();
   try { cache = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
   const save = () => { try { writeAtomic(file, JSON.stringify(cache)); } catch {} };
@@ -36,6 +37,7 @@ export function createTopicClassifier({ file, run = (p) => runClaude(p, { model:
           };
         });
         save();
+        ver++;
       }
     } finally { busy = false; }
   }
@@ -54,6 +56,7 @@ export function createTopicClassifier({ file, run = (p) => runClaude(p, { model:
       }
       if (pending.size && !busy) work(known);
     },
+    version: () => ver,
     idle: () => !busy && !pending.size,
   };
 }
