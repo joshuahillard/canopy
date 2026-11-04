@@ -5,13 +5,17 @@ on:
     branches: [main]
 jobs:
   gate:
-    runs-on: ubuntu-latest
+    # Same runner and node as the release verify job in desktop.yml; the server tests expect a home folder with Documents.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         if: hashFiles('package-lock.json') != ''
         with:
-          node-version: 22
+          node-version: 24
       - uses: actions/setup-python@v5
         if: hashFiles('**/*.py') != ''
         with:
