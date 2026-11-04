@@ -43,8 +43,10 @@ export function DeleteConfirm(p: { title: string; onConfirm: () => void; onCance
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
+    const onEsc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); } };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onEsc);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onEsc); };
   }, []);
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); return; }
@@ -86,8 +88,10 @@ export function HandoffConfirm(p: { folder: string; onMove: () => void; onCancel
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[data-cancel]')?.focus();
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) cancel.current(); };
+    const onEsc = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); cancel.current(); } };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onEsc);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onEsc); };
   }, []);
   return (
     <motion.div ref={ref} role="alertdialog" aria-modal="true" aria-labelledby="handoff-label"
@@ -127,7 +131,7 @@ export function Menu(p: {
   };
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="glass absolute right-2 top-8 z-20 w-56 rounded-[8px] p-1">
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="cg-glass-sm absolute right-2 top-8 z-20 max-h-[min(70vh,28rem)] w-56 overflow-y-auto rounded-[var(--radius-m)] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}>Rename</button>
       <MarkMenuItems chatKey={p.chatKey} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />
@@ -148,13 +152,12 @@ export function Menu(p: {
         <>
           <div className="my-1 h-px bg-border" role="separator" />
           {p.handoffTargets.map((h) => (
-            <button key={h} type="button" role="menuitem" disabled={p.handoffBusy} className={itemCls} onClick={() => p.onHandoff?.(h)}>
+            <button key={h} type="button" role="menuitem" disabled={p.handoffBusy || !!p.handoffErr} title={p.handoffErr ?? undefined} aria-disabled={p.handoffBusy || !!p.handoffErr} className={`${itemCls} disabled:cursor-not-allowed disabled:opacity-45`} onClick={() => p.onHandoff?.(h)}>
               Continue on {hostLabel(h)}
             </button>
           ))}
         </>
       )}
-      {p.handoffErr && <p role="alert" className="px-2 py-1 text-[12px]" style={{ color: 'var(--stale)' }}>{p.handoffErr}</p>}
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? 'Unarchive' : 'Archive'}</button>
       <div className="my-1 h-px bg-border" role="separator" />
       <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}>Delete</button>
@@ -166,7 +169,7 @@ export function ProjectMenu(p: { project: Project; onClose: () => void; onRename
   const ref = useRef<HTMLDivElement>(null);
   useOutside(ref, p.onClose);
   return (
-    <div ref={ref} role="menu" aria-label="Project actions" onKeyDown={menuKeys(ref, p.onClose)} className="glass absolute right-1 top-8 z-20 w-36 rounded-[8px] p-1">
+    <div ref={ref} role="menu" aria-label="Project actions" onKeyDown={menuKeys(ref, p.onClose)} className="cg-glass-sm absolute right-1 top-8 z-20 w-36 rounded-[var(--radius-m)] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRename(); }}>Rename</button>
       {p.onRemove && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRemove?.(); }}>Remove</button>}
     </div>
