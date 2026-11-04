@@ -272,7 +272,7 @@ export function createAutomations({
         run.url = p.url ?? run.url;
         if (p.state === "done") { l.text = p.text ?? ""; return end(run, "done"); }
         if (p.state === "ended") return end(run, "failed", "the cloud session ended before it answered");
-      } catch (err) { l.lastError = err.message; }
+      } catch { /* a failed poll retries; the run timeout still ends it */ }
       l.poll = setTimer(check, CLOUD_POLL_MS);
     };
     l.poll = setTimer(check, CLOUD_POLL_MS);
@@ -293,9 +293,10 @@ export function createAutomations({
   }
 
   async function start(run, a, source) {
+    const prompt = `${a.prompt}${source ? `\n\nTriggered by: ${source.title}\n${source.url ?? ""}` : ""}\n\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}.`;
     try {
       if (a.agent) {
-        await startCloud(run, a, `${a.prompt}${source ? `\n\nTriggered by: ${source.title}\n${source.url ?? ""}` : ""}\n\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}.`);
+        await startCloud(run, a, prompt);
         return run;
       }
       let cwd = a.cwd;
@@ -314,8 +315,7 @@ export function createAutomations({
       else if (run.status !== "pending" && run.branch) cleanup(run);
       if (run.status !== "pending") return run;
       run.cwd = cwd;
-      const item = source ? `\n\nTriggered by: ${source.title}\n${source.url ?? ""}` : "";
-      const view = sessions.create({ cwd, model: a.model || undefined, prompt: `${a.prompt}${item}\n\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}.`, title: a.name, mode: a.mode ?? "acceptEdits", device: a.device ?? device });
+      const view = sessions.create({ cwd, model: a.model || undefined, prompt, title: a.name, mode: a.mode ?? "acceptEdits", device: a.device ?? device });
       run.sessionId = view.id;
       run.status = "running";
       live.set(run.id, { text: "", budget: TIMEOUT_MS });
