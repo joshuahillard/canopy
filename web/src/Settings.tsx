@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Activity, Bell, BookOpen, Bot, Database, Github, Globe, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X } from 'lucide-react';
+import { Activity, Bell, BookOpen, Bot, Database, Github, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X } from 'lucide-react';
 import { Button, GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
 import { MODELS, PERMISSION_MODES } from './models';
 import { Field, Hint, Row, Slider, Switch } from './settings/ui';
 import { ProvidersSection } from './settings/Providers';
-import { ConnectionsSection } from './settings/Connections';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
 import { ShortcutsSection } from './settings/Shortcuts';
@@ -151,7 +150,6 @@ const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'notifications', label: 'Notifications', icon: Bell },
   { id: 'providers', label: 'Providers', icon: Bot },
-  { id: 'connections', label: 'Connections', icon: Globe },
   { id: 'mcp', label: 'MCP servers', icon: Plug },
   { id: 'plugins', label: 'Plugins', icon: Puzzle },
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
@@ -195,7 +193,7 @@ function FocusOnMount({ run }: { run: () => void }) {
 
 export function Settings({ open, onClose, settings, onChange, section: requested, onSection }: { open: boolean; onClose: () => void; settings: AppSettings; onChange: (patch: Partial<AppSettings>) => void; section: string | null; onSection: (id: Section) => void }) {
   const still = useReducedMotion();
-  const section: Section = SECTIONS.find((s) => s.id === (requested === 'models' ? 'providers' : requested))?.id ?? 'appearance';
+  const section: Section = SECTIONS.find((s) => s.id === (requested === 'models' || requested === 'connections' ? 'providers' : requested))?.id ?? 'appearance';
   const setSection = onSection;
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const idx = SECTIONS.findIndex((s) => s.id === section);
@@ -232,7 +230,6 @@ export function Settings({ open, onClose, settings, onChange, section: requested
           </div>
           {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}
           {section === 'providers' && <ProvidersSection settings={settings} onChange={onChange} />}
-          {section === 'connections' && <ConnectionsSection />}
           {section === 'mcp' && <McpSection />}
           {section === 'plugins' && <PluginsSection />}
           {section === 'vault' && <VaultSection />}
