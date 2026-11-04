@@ -159,3 +159,30 @@ test("cross-site writes are rejected", async () => {
     assert.equal((await t.call("GET", "/api/themes")).status, 200);
   } finally { t.close(); }
 });
+
+test("install does not overwrite an existing theme unless replace or keep is set", async () => {
+  const other = { ...GOOD, mode: GOOD.mode };
+  let body = GOOD;
+  const t = await start({ fetch: async () => respond(JSON.stringify(body)) });
+  try {
+    const url = "https://github.com/o/r";
+    const first = await t.call("POST", "/api/themes/install", { url });
+    assert.equal(first.status, 200);
+    const file = path.join(t.dir, "themes", `${first.body.id}.json`);
+    const before = fs.readFileSync(file, "utf8");
+    body = { ...other, description: "changed" };
+    const dup = await t.call("POST", "/api/themes/install", { url });
+    assert.equal(dup.status, 409);
+    assert.equal(dup.body.id, first.body.id);
+    assert.equal(fs.readFileSync(file, "utf8"), before);
+    const kept = await t.call("POST", "/api/themes/install", { url, keep: true });
+    assert.equal(kept.status, 200);
+    assert.notEqual(kept.body.id, first.body.id);
+    assert.equal(kept.body.theme.name, `${GOOD.name} 2`);
+    assert.equal(fs.readFileSync(file, "utf8"), before);
+    assert.equal((await t.call("GET", "/api/themes")).body.themes.length, 2);
+    const rep = await t.call("POST", "/api/themes/install", { url, replace: true });
+    assert.equal(rep.status, 200);
+    assert.equal(rep.body.id, first.body.id);
+  } finally { t.close(); }
+});

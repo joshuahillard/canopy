@@ -28,7 +28,9 @@ const CURSOR_DETAIL = 10;
 /** Newest Cursor cloud agents, read-only. The list holds no repo or run state, so the newest few also read the agent and its latest run. */
 async function listCursor(key, fetchFn) {
   const get = async (url) => {
-    const res = await fetchFn(url, { headers: { Authorization: `Bearer ${key}`, Accept: "application/json" }, signal: AbortSignal.timeout(15_000) });
+    let res;
+    try { res = await fetchFn(url, { headers: { Authorization: `Bearer ${key}`, Accept: "application/json" }, signal: AbortSignal.timeout(15_000) }); }
+    catch { throw new Error("Cursor could not be reached."); }
     if (!res.ok) throw new Error(`Cursor API answered ${res.status}${res.status === 401 ? " (key not accepted)" : ""}`);
     return res.json();
   };
@@ -98,6 +100,7 @@ export function createCloudAgents({ run = defaultRun, cursorKey = defaultCursorK
     { source: "cursor", label: "Cursor cloud agents", go: async () => {
       const key = await cursorKey();
       if (!key) throw new Error("CURSOR_API_KEY is not set");
+      if (!/^[\w.-]{8,200}$/.test(key)) throw new Error("CURSOR_API_KEY is not in a valid format");
       return listCursor(key, fetchFn);
     } },
   ];

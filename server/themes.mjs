@@ -130,7 +130,7 @@ export function createThemes({ dir, run, fetch: doFetch = globalThis.fetch } = {
     return out;
   }
 
-  async function install(url) {
+  async function install(url, { replace = false, keep = false } = {}) {
     const { raw, source } = githubRawUrl(url);
     let text;
     try {
@@ -145,10 +145,18 @@ export function createThemes({ dir, run, fetch: doFetch = globalThis.fetch } = {
     try { parsed = JSON.parse(text); } catch { throw fail(422, "The file is not valid JSON."); }
     const v = validateTheme(parsed);
     if (!v.ok) throw fail(422, "The theme is not valid.", { errors: v.errors });
-    const id = slugOf(v.theme.name);
+    let theme = v.theme;
+    let id = slugOf(theme.name);
     if (!ID.test(id)) throw fail(422, "The theme name makes no usable id.");
-    save(id, v.theme, source);
-    return { id, theme: v.theme };
+    if (fs.existsSync(fileOf(id)) && !replace) {
+      if (!keep) throw fail(409, "A theme with that name is already installed.", { id });
+      for (let n = 2; fs.existsSync(fileOf(id)); n++) {
+        theme = { ...v.theme, name: `${v.theme.name} ${n}` };
+        id = slugOf(theme.name);
+      }
+    }
+    save(id, theme, source);
+    return { id, theme };
   }
 
   async function generate(description, base) {
@@ -190,7 +198,7 @@ export function createThemes({ dir, run, fetch: doFetch = globalThis.fetch } = {
         if (!b) return true;
         if (id === "install") {
           if (typeof b.url !== "string") throw fail(400, "url must be a string.");
-          json(res, 200, await install(b.url));
+          json(res, 200, await install(b.url, { replace: b.replace === true, keep: b.keep === true }));
         } else {
           if (typeof b.prompt !== "string" || !b.prompt.trim() || b.prompt.length > MAX_PROMPT) throw fail(400, `prompt must be 1 to ${MAX_PROMPT} characters.`);
           let base = null;
