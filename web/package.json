@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "npm run typecheck && node build.mjs",
+    "build": "npm run typecheck && npm run check:tokens && node build.mjs",
     "typecheck": "tsc --noEmit",
+    "check:tokens": "node scripts/check-tokens.mjs",
     "watch": "node build.mjs --watch"
   },
   "dependencies": {

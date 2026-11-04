@@ -20,7 +20,7 @@ const TAB_CSS = `
 .aw-tab:not(.is-active):hover::before { background: var(--hover); }
 .aw-tab.is-active::before { background: var(--pill); border-color: color-mix(in srgb, var(--accent-text) 35%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); }
 .aw-tab-reorder { min-width: 0; }
-.aw-tab-item { max-width: 200px; min-width: 120px; flex: 0 1 200px; }
+.aw-tab-item { max-width: var(--tab-max); min-width: var(--tab-min); flex: 0 1 var(--tab-max); }
 .aw-tab { min-width: 0; flex: 1 1 auto; }
 .aw-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-mask-image: none; mask-image: none; }
 .aw-tab-close, .aw-tab > svg { flex-shrink: 0; }

@@ -1,5 +1,6 @@
 @import "tailwindcss" source("./src");
 @import "./src/ui/tokens.css";
+@import "./src/tokens.css";
 @import "./src/ui/buttons.css";
 @import "./src/ui/segmented.css";
 @import "./src/ui/panel.css";

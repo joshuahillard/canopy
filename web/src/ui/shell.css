@@ -30,7 +30,7 @@
 .aw-tab-reorder { display: flex; align-items: stretch; min-width: 0; }
 .aw-tab-item { flex: 0 0 auto; display: flex; min-width: 0; list-style: none; position: relative; align-items: stretch; }
 .aw-tab {
-  display: flex; align-items: center; gap: 6px; height: 100%; min-width: 120px; max-width: 320px; flex: 0 0 auto;
+  display: flex; align-items: center; gap: 6px; height: 100%; min-width: var(--tab-min); max-width: 320px; flex: 0 0 auto;
   width: auto; padding: 0 36px 0 14px; border: none; background: transparent;
   color: var(--text-2); font-size: 13px; font-weight: 400; cursor: pointer; text-align: left; position: relative; box-sizing: border-box;
 }
