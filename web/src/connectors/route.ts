@@ -22,6 +22,19 @@ export function openWorkItems(id: WorkItemsId) {
   set(id);
 }
 
+/** An item to select when the page for its provider shows. Set by the sidebar inbox, taken by the page. */
+let pending: string | null = null;
+export function openWorkItem(id: WorkItemsId, key: string) {
+  pending = key;
+  openWorkItems(id);
+  window.dispatchEvent(new CustomEvent('canopy:work-item'));
+}
+export function takePendingWorkItem(): string | null {
+  const key = pending;
+  pending = null;
+  return key;
+}
+
 /** Called by app navigation. The caller owns the URL. */
 export function closeWorkItems() {
   if (open) set(null);
