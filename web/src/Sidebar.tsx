@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Workflow } from 'lucide-react';
+import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Workflow } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark } from './CanopyMark';
@@ -26,7 +26,7 @@ import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
 import { ArchivedProjects, ProjectIcon, ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';
-import { MarkBadges, MarksNav, TagEditor } from './qol/MarkUI';
+import { MarkBadges, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { asAge, filterByAge, filterByQuery } from './listFilter';
@@ -65,7 +65,7 @@ export function Sidebar(p: {
   listDrawer?: boolean;
   listDrawerOpen?: boolean;
   onCollapseNav?: () => void;
-  onCollapseList?: () => void;
+  onCloseDrawer?: () => void;
   listFilter: string;
   onListFilter: (filter: string) => void;
   onSettings: () => void;
@@ -642,13 +642,13 @@ ${projectTip(r)}` : r.title}
             <Workflow size={16} />
             {!navCompact && 'Automations'}
           </button>
+          <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} title="Chats" onClick={() => { setFilter('all'); p.onHome(); }} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <MessagesSquare size={16} />
+            {!navCompact && 'Chats'}
+          </button>
           <button type="button" data-nav aria-pressed={navFilter === 'inbox'} title="Inbox" onClick={() => setFilter('inbox')} className={`${navCls} ${navFilter === 'inbox' ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
             {!navCompact && <>Inbox<Count n={waiting.length + inboxItems.length} tone="var(--waiting)" /></>}
-          </button>
-          <button type="button" data-nav aria-pressed={navFilter === 'archived'} title="Archived" onClick={() => setFilter('archived')} className={`${navCls} ${navFilter === 'archived' ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
-            <Archive size={16} />
-            {!navCompact && <>Archived<Count n={archived.length} /></>}
           </button>
           {toolConnectors.map((c) => (
             <button key={c.id} type="button" data-nav title={c.name} aria-label={c.name} data-testid={`rail-${c.id}`} aria-current={workItems === c.id ? 'page' : undefined} onClick={c.id === 'linear' ? () => openWorkItems('linear') : () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'connections' }))} className={`${navCls} ${workItems === c.id ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
@@ -656,7 +656,6 @@ ${projectTip(r)}` : r.title}
               {!navCompact && c.name}
             </button>
           ))}
-          <MarksNav filter={navFilter} setFilter={setFilter} compact={navCompact} navCls={navCls} starredCount={rows.filter((r) => marks[r.key]?.starred).length} />
         </div>
 
         {ready && (
@@ -759,8 +758,7 @@ ${projectTip(r)}` : r.title}
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
             {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
             <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
-            {p.onCollapseList && !p.listDrawer && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
-            {p.onCollapseList && p.listDrawer && p.listDrawerOpen && <IconButton icon={PanelLeftClose} label="Hide chat list" onClick={p.onCollapseList} />}
+            {p.listDrawer && p.listDrawerOpen && p.onCloseDrawer && <IconButton icon={PanelLeftClose} label="Close chat list" onClick={p.onCloseDrawer} />}
           </span>
         </div>
         <div className="flex items-center gap-1 px-3 pb-2">

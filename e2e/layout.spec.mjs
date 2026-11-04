@@ -149,3 +149,12 @@ test('Follow workers panel', async ({ page }) => {
   expect.soft(await fitsInside(page, 'svg, [class*="node"], [data-node]', 'section[aria-label="Canopy"]'), 'tree fits its box').toEqual([]);
   expect.soft(await noClipping(page, 'section[aria-label="Canopy"]'), 'Follow panel clipping').toEqual([]);
 });
+
+test('the chat list cannot be hidden', async ({ page }) => {
+  await page.setViewportSize({ width: 1712, height: 1000 });
+  await page.addInitScript(() => localStorage.setItem('canopy.layout.v3', JSON.stringify({ listOpen: false })));
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: /^(Hide|Show) chat list$/ })).toHaveCount(0);
+  await expect(page.locator('section[aria-label="Chats"]')).toBeVisible();
+});

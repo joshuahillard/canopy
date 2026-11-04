@@ -147,7 +147,7 @@ test("MonoCode import reads names, ssh and last folders, never the token, and re
   const before = count();
   const out = importMonocode({ machines, remoteFile: path.join(dir, "remote.json"), storageDir: store });
   assert.equal(out.source, "monocode");
-  assert.deepEqual(out.folders, { "STREAM-PC": "C:/Users/Josh/Documents/Library Nook", "MAIN-PC": "C:/Users/joshb/Documents/Library Nook" });
+  assert.deepEqual(out.entries, [{ host: "STREAM-PC", folder: "C:/Users/Josh/Documents/Library Nook" }, { host: "MAIN-PC", folder: "C:/Users/joshb/Documents/Library Nook" }]);
   assert.doesNotMatch(JSON.stringify(out), /SECRET/);
   assert.equal(count(), before);
   assert.equal(importMonocode({ machines, remoteFile: path.join(dir, "none"), storageDir: path.join(dir, "none") }).source, "defaults");
@@ -241,4 +241,61 @@ test("folders map to every machine by home folder and PATCH validates them", asy
     r.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function monoRig(extra = "") {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "projects-rail-"));
+  const store = path.join(dir, "leveldb");
+  fs.mkdirSync(store);
+  const remoteFile = path.join(dir, "remote.json");
+  fs.writeFileSync(remoteFile, JSON.stringify([{ name: "STREAM-PC", environmentId: "env1", token: "SECRET", ssh: { target: "josh@stream-pc" } }]));
+  const recent = ["C:/Users/joshb/Documents/Library Nook", "remote://env1/C:/Users/Josh/Documents/Library Nook", "C:/Users/joshb/Documents/Personal/canopy", "C:/Users/joshb/Documents/Personal/two-pc", "C:/Users/joshb/agent-rules", "C:/Users/joshb/old-thing"].map((p, i) => ({ path: p, openedAt: i }));
+  const order = ["C:/Users/joshb/Documents/Personal/canopy", "C:/Users/joshb/Documents/Library Nook", "remote://env1/C:/Users/Josh/Documents/Library Nook", "C:/Users/joshb/Documents/Personal/two-pc"];
+  const archived = [{ path: "c:/users/joshb/OLD-thing/", archivedAt: 1 }];
+  const log = path.join(store, "000007.log");
+  fs.writeFileSync(log, Buffer.concat([Buffer.from("\x00monocode.recentProjects\x01" + JSON.stringify(recent) + "\x00monocode.projectRailOrder\x01" + JSON.stringify(order) + "\x00monocode.archivedProjects\x01" + JSON.stringify(archived) + extra)]));
+  const importer = ({ machines: m }) => importMonocode({ machines: m, remoteFile, storageDir: store });
+  const file = path.join(dir, "projects.json");
+  const make = () => createProjects({ file, setup: { get: () => ({ machines }) }, importer });
+  return { dir, store, log, importer, file, make };
+}
+
+test("rail import: every MonoCode project, in its order, archived ones skipped, remote on its own host", () => {
+  const r = monoRig();
+  const v = r.make().view();
+  assert.deepEqual(v.projects.map((p) => [p.name, p.host]), [
+    ["canopy", "MAIN-PC"], ["Library Nook", "MAIN-PC"], ["Library Nook on STREAM-PC", "STREAM-PC"], ["two-pc", "MAIN-PC"], ["agent-rules", "MAIN-PC"]]);
+  const nook = v.projects.find((p) => p.name === "Library Nook on STREAM-PC");
+  assert.deepEqual(Object.keys(nook.folders), ["STREAM-PC"]);
+  assert.equal(v.projects.some((p) => p.name === "old-thing"), false);
+  fs.rmSync(r.dir, { recursive: true, force: true });
+});
+
+test("rail import is idempotent, keeps edits, and renames a machine entry only once", () => {
+  const r = monoRig();
+  const old = (id, name, folder, archived) => ({ id, host: id, name, folder, color: "blue", logo: null, logoRev: 0, pinned: false, archived, deleted: false });
+  fs.writeFileSync(r.file, JSON.stringify({ version: 1, imported: "monocode", projects: [old("MAIN-PC", "Main-PC", String.raw`C:\Users\joshb\Documents\Library Nook`, false), old("STREAM-PC", "Stream-PC", String.raw`C:\Users\josh\Documents`, true)] }));
+  const first = r.make().view();
+  const nook = first.projects.find((p) => p.id === "MAIN-PC");
+  assert.equal(nook.name, "Library Nook");
+  assert.equal(nook.color, "blue");
+  assert.equal(first.projects.find((p) => p.id === "STREAM-PC").name, "Stream-PC");
+  fs.writeFileSync(r.file, fs.readFileSync(r.file, "utf8").replace('"name": "Library Nook"', '"name": "Josh Nook"'));
+  const again = r.make().view();
+  assert.equal(again.projects.length, 6);
+  assert.deepEqual(again.projects.map((p) => p.id).slice(0, 2), [first.projects[0].id, "MAIN-PC"]);
+  assert.equal(again.projects.find((p) => p.id === "MAIN-PC").name, "Josh Nook");
+  assert.equal(new Set(again.projects.map((p) => p.id)).size, 6);
+  fs.rmSync(r.dir, { recursive: true, force: true });
+});
+
+test("rail import re-reads only when the storage files change", () => {
+  const r = monoRig();
+  const machs = [{ name: "MAIN-PC", local: true }, { name: "STREAM-PC", local: false, ssh: "josh@stream-pc" }];
+  assert.equal(r.importer({ machines: machs }).cached, false);
+  assert.equal(r.importer({ machines: machs }).cached, true);
+  const later = new Date(Date.now() + 5000);
+  fs.utimesSync(r.log, later, later);
+  assert.equal(r.importer({ machines: machs }).cached, false);
+  fs.rmSync(r.dir, { recursive: true, force: true });
 });

@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { writeAtomic } from "./vault.mjs";
 import { crossSite } from "./httpGuard.mjs";
 import { platform } from "./platform.mjs";
@@ -90,19 +90,41 @@ const launchDefault = (kind, folder) => {
   execFile(found[1], [folder], { windowsHide: true }, () => {}).unref();
 };
 
+const keyOf = (p) => {
+  const f = p.replace(/\\/g, "/").replace(/\/+$/, "") || "/";
+  return /^[A-Za-z]:/.test(f) ? f.toLowerCase() : f;
+};
+const baseOf = (p) => p.replace(/\\/g, "/").replace(/\/+$/, "").split("/").pop() || p;
+const STR_LIST = String.raw`\[(?:"(?:[^"\\]|\\.)*"(?:,"(?:[^"\\]|\\.)*")*)?\]`;
+const OBJ_LIST = String.raw`\[\{"path".*?\}\]`;
+const importCache = new Map();
+
+/** Count, newest mtime of a MonoCode storage directory and of the machines file; null when unreadable. */
+const stampOf = (dir, extra) => {
+  try {
+    const names = fs.readdirSync(dir).filter((n) => /\.(log|ldb)$/.test(n));
+    const newest = Math.max(0, ...names.map((n) => fs.statSync(path.join(dir, n)).mtimeMs));
+    const remote = extra && fs.existsSync(extra) ? fs.statSync(extra).mtimeMs : 0;
+    return `${names.length}:${newest}:${remote}`;
+  } catch { return null; }
+};
+
 /**
- * One-time import from MonoCode: remote machine names and ssh targets (never the token) and the
- * last opened folder per machine, read from a temp copy of its webview storage.
- * Returns { folders: { HOST: path }, source }.
+ * Import from MonoCode: its project rail (recent projects in rail order, minus archived ones) and
+ * the remote machine names behind them, read from a temp copy of its webview storage. Never reads the token.
+ * Returns { entries: [{ host, folder }], source, cached }. The result is reused while the storage files are unchanged.
  */
 export function importMonocode({
   machines,
   remoteFile = platform.win ? path.join(process.env.APPDATA ?? "", "com.monocode.desktop", "remote-machines.json") : null,
   storageDir = platform.win ? path.join(platform.appDataBase, "com.monocode.desktop", "EBWebView", "Default", "Local Storage", "leveldb") : null,
 }) {
-  const folders = {};
-  if (!remoteFile && !storageDir) return { folders, source: "defaults" };
-  let found = false;
+  const entries = [];
+  if (!remoteFile && !storageDir) return { entries, source: "defaults", cached: false };
+  const stamp = stampOf(storageDir, remoteFile);
+  const cacheKey = `${storageDir}|${remoteFile}|${machines.map((m) => m.name + m.ssh).join(",")}`;
+  const hit = importCache.get(cacheKey);
+  if (stamp && hit?.stamp === stamp) return { ...hit.result, cached: true };
   const local = machines.find((m) => m.local);
   const byEnv = {};
   try {
@@ -117,25 +139,38 @@ export function importMonocode({
   try {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "projects-import-"));
     const names = fs.readdirSync(storageDir).filter((n) => /\.(log|ldb)$/.test(n)).sort();
-    let latest = null;
+    const latest = {};
+    const wanted = { recent: ["monocode.recentProjects", OBJ_LIST], order: ["monocode.projectRailOrder", STR_LIST], archived: ["monocode.archivedProjects", OBJ_LIST] };
     for (const n of names) {
       fs.copyFileSync(path.join(storageDir, n), path.join(tmp, n));
       const text = fs.readFileSync(path.join(tmp, n)).toString("latin1");
-      for (const m of text.matchAll(/monocode\.recentProjects[^[]{0,8}(\[\{"path".*?\}\])/gs)) {
-        try { latest = JSON.parse(m[1]); } catch {}
+      for (const [k, [key, list]] of Object.entries(wanted)) {
+        for (const m of text.matchAll(new RegExp(`${key.replace(/\./g, "\\.")}[^\\[]{0,8}(${list})`, "gs"))) {
+          try { latest[k] = JSON.parse(m[1]); } catch {}
+        }
       }
     }
-    for (const item of latest ?? []) {
-      const p = typeof item?.path === "string" ? item.path : "";
+    const pathOf = (x) => (typeof x === "string" ? x : typeof x?.path === "string" ? x.path : "");
+    const archived = new Set((latest.archived ?? []).map((x) => keyOf(pathOf(x))));
+    const recent = (latest.recent ?? []).map(pathOf).filter(Boolean);
+    const rank = new Map((latest.order ?? []).map((x, i) => [keyOf(x), i]));
+    const ordered = recent.map((p, i) => ({ p, i })).sort((a, b) => (rank.get(keyOf(a.p)) ?? 1e6 + a.i) - (rank.get(keyOf(b.p)) ?? 1e6 + b.i));
+    const seen = new Set();
+    for (const { p } of ordered) {
       const remote = /^remote:\/\/([^/]+)\/(.+)$/.exec(p);
       const host = remote ? byEnv[remote[1]] : local?.name;
       const folder = remote ? remote[2] : p;
-      if (host && folder && !(host in folders)) { folders[host] = folder; found = true; }
+      const k = `${host}|${keyOf(folder)}`;
+      if (!host || !folder || archived.has(keyOf(p)) || seen.has(k)) continue;
+      seen.add(k);
+      entries.push({ host, folder: folder.replace(/\\/g, "/").replace(/\/+$/, "") || "/" });
     }
   } catch {} finally {
     if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
   }
-  return { folders, source: found ? "monocode" : "defaults" };
+  const result = { entries, source: entries.length ? "monocode" : "defaults", cached: false };
+  if (stamp) importCache.set(cacheKey, { stamp, result });
+  return result;
 }
 
 function defaultFolder(machine) {
@@ -167,11 +202,10 @@ export function mapHome(folder, fromHome, toHome) {
 export function createProjects({ file, logosDir = path.join(path.dirname(file), "project-logos"), setup, importer, launch = launchDefault, platformEditor = editorExe }) {
   let state = { version: 1, projects: [], imported: null };
   let unreadable = null;
-  let fresh = false;
   try {
     state = { ...state, ...JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")) };
   } catch (err) {
-    if (err.code === "ENOENT") fresh = true; else unreadable = err.message;
+    if (err.code !== "ENOENT") unreadable = err.message;
   }
 
   const machines = () => setup.get().machines;
@@ -182,22 +216,40 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
     writeAtomic(file, JSON.stringify(state, null, 2) + "\n");
   };
 
-  /** Adds an entry for each configured machine that has none. The first run also imports from MonoCode. */
+  let rails = new Map();
+  /** MonoCode's rail label: the folder name, plus the machine for a folder on another PC. */
+  const monoName = (host, folder) => (baseOf(folder) + (host === localHost() ? "" : ` on ${host}`)).slice(0, 60);
+
+  /**
+   * Adds a project for each folder on MonoCode's rail that has none, then a plain entry for each
+   * machine that has no project at all. MonoCode's order is kept in `rails` for the list.
+   */
   function ensure() {
     let changed = false;
-    const imported = fresh && importer ? importer({ machines: machines() }) : null;
-    if (imported) state.imported = imported.source;
+    const imported = importer ? importer({ machines: machines() }) : null;
+    if (imported && state.imported !== imported.source) { state.imported = imported.source; changed = true; }
+    rails = new Map();
+    (imported?.entries ?? []).forEach(({ host, folder }, i) => {
+      const k = keyOf(folder);
+      let p = state.projects.find((x) => x.host === host && x.folder && keyOf(x.folder) === k);
+      if (!p) {
+        if (state.projects.length >= MAX_PROJECTS) return;
+        p = { id: `mc-${createHash("sha1").update(`${host}|${k}`).digest("hex").slice(0, 8)}`, host, name: monoName(host, folder), folder, color: null, logo: null, logoRev: 0, pinned: false, archived: false, deleted: false, monocode: true };
+        state.projects.push(p);
+        changed = true;
+      } else if (!p.monocode) {
+        Object.assign(p, { monocode: true }, p.id === p.host && { name: monoName(host, folder) });
+        changed = true;
+      }
+      rails.set(p.id, i);
+    });
     for (const m of machines()) {
       if (state.projects.some((p) => p.host === m.name)) continue;
       let folder = null;
-      for (const cand of [imported?.folders?.[m.name], defaultFolder(m)]) {
-        if (!cand) continue;
-        try { folder = cleanFolder(cand, m.local); break; } catch {}
-      }
+      try { folder = defaultFolder(m) && cleanFolder(defaultFolder(m), m.local); } catch {}
       state.projects.push({ id: m.name, host: m.name, name: titleCase(m.name), folder, color: null, logo: null, logoRev: 0, pinned: false, archived: false, deleted: false });
       changed = true;
     }
-    fresh = false;
     if (changed) { try { save(); } catch {} }
   }
 
@@ -205,7 +257,7 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
   const foldersOf = (p) => {
     const from = machines().find((m) => m.name === p.host);
     const out = {};
-    for (const m of machines()) {
+    for (const m of p.monocode ? [] : machines()) {
       const mapped = m === from || !p.folder ? null : mapHome(p.folder, machineHome(from, os.homedir()), machineHome(m, os.homedir()));
       if (mapped) out[m.name] = mapped;
     }
@@ -221,7 +273,8 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
       local,
       imported: state.imported,
       editor: platformEditor()?.[0] ?? null,
-      projects: state.projects.filter((p) => !p.deleted && machines().some((m) => m.name === p.host)).map((p) => ({ ...p, folders: foldersOf(p), isLocal: p.host === local })),
+      projects: state.projects.filter((p) => !p.deleted && machines().some((m) => m.name === p.host))
+        .sort((a, b) => (rails.get(a.id) ?? 1e6) - (rails.get(b.id) ?? 1e6)).map((p) => ({ ...p, folders: foldersOf(p), isLocal: p.host === local })),
     };
   };
 

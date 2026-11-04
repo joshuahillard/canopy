@@ -1,3 +1,5 @@
+import { openTabFor } from './chatKeys';
+import { STARRED_FILTER } from './qol/chatMarks';
 import { useBuildReload } from './useBuildReload';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -323,6 +325,8 @@ function App() {
     if (justCreated) justStarted.current = key;
     const show = () => {
       setChatNotFound(null);
+      const existing = openTabFor(tabKeysRef.current, key, lives, state.sessions);
+      if (existing) { setActive(existing); setNewChatPage(null); pushRoute({ active: existing, settingsOpen: false, settingsSection: null }); return; }
       setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
       setActive(key);
       setNewChatPage(null);
@@ -355,6 +359,10 @@ function App() {
     return () => window.removeEventListener('canopy:open-chat', onOpen);
   }, [openChat]);
   const goHome = useCallback(() => {
+    if (['inbox', 'archived', STARRED_FILTER].includes(routeRef.current.listFilter ?? '')) {
+      setListFilter('all');
+      routeRef.current = { ...routeRef.current, listFilter: 'all' };
+    }
     setActive('home');
     setNewChatPage(null);
     setChatNotFound(null);
@@ -471,7 +479,6 @@ function App() {
   const keys = resolveBindings(settings.bindings);
   const panelLabel = showPanel ? 'Hide Canopy panel' : 'Show Canopy panel';
   const navLabel = layout.navOpen ? 'Hide menu' : 'Show menu';
-  const listLabel = layout.listOpen ? 'Hide chat list' : 'Show chat list';
   const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
   const commands = [
     { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },
@@ -484,7 +491,6 @@ function App() {
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
-    { id: 'list', label: listLabel, run: () => setLayout({ listOpen: !layout.listOpen }) },
     ...(defaultModel ? [{ id: 'model-current', label: `Default model: ${defaultModel.label}`, status: true as const, run: () => {} }] : []),
     ...MODELS.filter((m) => m.id !== settings.sessions.model).map((m) => ({
       id: `model-${m.id}`,
@@ -580,7 +586,7 @@ function App() {
         navCollapsed={layout.navCollapsed}
         onCollapseNav={() => setLayout(geom.navRail ? { navOpen: false } : { navCollapsed: true })}
         onExpandNav={() => setLayout({ navCollapsed: false, navPinned: vw < BP_NAV })}
-        onCollapseList={() => (geom.listDrawer ? setListDrawerOpen(false) : setLayout({ listOpen: false }))}
+        onCloseDrawer={() => setListDrawerOpen(false)}
         footer={<StatusStrip connected={connected} clock={clock} />} />
       <div role="region" aria-label="Resize handles" className="contents">
       {geom.showNavSplitter && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}

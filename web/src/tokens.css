@@ -21,6 +21,8 @@
  --space-half      6 px, the one step between --space-1 and --space-2 used by tight rows
  --board-add-w     Board Add list button width; the column width calc leaves room for it so five lists fit with no scroll cue
  --dg-name-col     Dashboard Commits name column, shared by the repo strips and the All repos row
+
+ --row-pad-y / --row-h-chat / --row-h-proj / --row-h-bubble  row heights: Chats column tiles, project rows, Working and Needs-you bubble rows (MonoCode session card is py-2 around two text lines, about 52 px; dense rail rows 32 px)
 */
 :root {
   --fs-page: 24px; --fs-title: 14px; --fs-row-title: 13px; --fs-body: 13px; --fs-meta: 12.5px; --fs-quiet: 11.5px; --fs-floor: 11.5px;
@@ -33,4 +35,5 @@
   --fs-chip: var(--fs-floor); --control-h-lg: 32px; --space-half: 6px;
   --board-col-min: 232px; --board-col-max: 300px; --board-col-floor: 176px; --board-cols: 5; --board-add-w: 104px;
   --dg-name-col: 148px;
+  --row-pad-y: 1rem; --row-h-chat: 4.25rem; --row-h-proj: 2.625rem; --row-h-bubble: 3.5rem;
 }

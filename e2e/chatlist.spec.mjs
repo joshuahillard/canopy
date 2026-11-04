@@ -112,3 +112,16 @@ test('the search box shows a focus ring for keyboard focus', async ({ page }) =>
   const outline = await page.locator('.aw-list-search').evaluate((el) => getComputedStyle(el).outlineStyle);
   expect(outline).toBe('solid');
 });
+
+test('nav has no Archived or Starred button, and Inbox then Chats returns to the chat list', async ({ page }) => {
+  await page.setViewportSize({ width: 1712, height: 1000 });
+  await page.goto(base);
+  await expect(page.locator('[data-chat]').first()).toBeVisible();
+  await expect(page.locator('[data-nav][title="Archived"], [data-nav][title="Starred"]')).toHaveCount(0);
+  await page.locator('[data-nav][title="Inbox"]').click();
+  await expect(page.locator('[data-nav][title="Inbox"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-nav][title="Chats"]').click();
+  await expect(page.locator('[data-nav][title="Chats"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('[data-chat]').first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'All chats' })).toBeVisible();
+});
