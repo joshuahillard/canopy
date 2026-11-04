@@ -174,7 +174,8 @@ test('archive done cards writes the Obsidian archive section and restore brings 
   await page.getByRole('menuitem', { name: 'Archive done cards' }).click();
   await expect.poll(fileText).toMatch(/\*\*\*\r\n\r\n## Archive\r\n\r\n(?:[ \t]+\S+:: .*\r\n|- \[x\] .*\r\n)*- \[x\] Shipped/);
   expect(fileText().indexOf('## Archive')).toBeLessThan(fileText().indexOf('%% kanban:settings'));
-  await page.getByRole('button', { name: /^Archived cards \(\d+\)/ }).click();
+  await page.getByRole('button', { name: 'Board menu' }).click();
+  await page.getByRole('menuitem', { name: /^Archived cards \(\d+\)/ }).click();
   const panel = page.getByRole('dialog');
   await panel.getByLabel('Restore to list').selectOption({ label: 'Backlog' });
   await panel.getByRole('button', { name: 'Restore Shipped' }).click();
@@ -904,7 +905,7 @@ test('an open card menu closes when the lists scroll under it, so it never float
   }
 });
 
-test('the board title, header actions, search field and first list share one left and right edge', async ({ page }) => {
+test('the board title, board picker and first list share one left edge, and the header actions and toolbar row share one right edge', async ({ page }) => {
   for (const width of [1600, 1024, 768]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`${base}/?view=board&board=${encodeURIComponent(BOARD)}`);
@@ -915,10 +916,10 @@ test('the board title, header actions, search field and first list share one lef
       const right = (sel) => document.querySelector(sel).getBoundingClientRect().right;
       const range = document.createRange();
       range.selectNodeContents(document.querySelector('.bd-page h1'));
-      return { title: range.getBoundingClientRect().left, search: left('.bd-search'), list: left('.bd-col'), head: right('.bd-page .nk-page-header-row'), filters: right('.bd-filters') };
+      return { title: range.getBoundingClientRect().left, search: left('.tb-row > :first-child'), list: left('.bd-col'), head: right('.bd-page .nk-page-header-row'), filters: right('.tb-row') };
     });
-    expect(Math.abs(m.title - m.search), `${width}: title ${m.title} vs search ${m.search}`).toBeLessThanOrEqual(1);
-    expect(Math.abs(m.search - m.list), `${width}: search vs first list`).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.title - m.search), `${width}: title ${m.title} vs picker ${m.search}`).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.search - m.list), `${width}: picker vs first list`).toBeLessThanOrEqual(1);
     expect(Math.abs(m.head - m.filters), `${width}: header right vs filter row right`).toBeLessThanOrEqual(1);
   }
 });

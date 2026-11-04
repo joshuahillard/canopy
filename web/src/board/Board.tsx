@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, Bell, ChevronLeft, ChevronRight, ExternalLink, KanbanSquare, Plus, Search, Settings2, X } from 'lucide-react';
+import { Archive, Bell, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, KanbanSquare, Plus, Search, Settings2, X } from 'lucide-react';
 import type { State } from '../shared';
 import { Button } from '../ui/buttons';
 import { Menu, type MenuEntry } from '../ui/Menu';
@@ -18,7 +18,7 @@ import { applyView, colKey, dropPatch, type VCol, type VLane } from './view';
 import { checkBoard } from './health';
 import { AttentionPanel, HealthBar } from './AttentionPanel';
 import { FieldSettings } from './FieldSettings';
-import { Toolbar } from './Toolbar';
+import { PopMenu, Toolbar } from './Toolbar';
 import { BulkBar, type BulkPatch } from './BulkBar';
 import { archiveCards, archivedCards, restoreArchived } from './archive';
 import { ArchivePanel } from './ArchivePanel';
@@ -682,16 +682,20 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   });
 
   const actions = vaultReady && boards && boards.length > 0 && <>
-    {board && <Button icon={Bell} className={attention ? 'tb-set' : ''} aria-pressed={attention} onClick={() => setAttention((a) => !a)}>
+    {board && <Button icon={Bell} className={`tb-ctl ${attention ? 'tb-set' : ''}`} aria-pressed={attention} onClick={() => setAttention((a) => !a)}>
       Attention{issues.length > 0 && <><span className="tb-attn-dot" aria-hidden /><span className="tb-n">{issues.length}</span></>}
     </Button>}
-    <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden />Switch board</span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
-    {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
-    {archived.length > 0 && <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-haspopup="dialog" aria-expanded={archiveOpen}>Archived cards ({archived.length})</Button>}
-    <Button icon={Plus} onClick={() => setCreating(true)}>New board</Button>
-    <Button icon={Settings2} onClick={() => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'board' }))}>Board settings</Button>
-    {obsidian && <a className="nk-btn nk-btn-default" href={obsidian} title="Open this board in Obsidian"><ExternalLink size={14} aria-hidden />Open in Obsidian</a>}
+    {saving === 'failed' && <Button variant="ghost" className="tb-ctl" onClick={retryNow}>Retry</Button>}
+    <PopMenu label="Board menu" compact align="right" icon={<Ellipsis size={14} aria-hidden />} sections={[{ rows: [
+      { kind: 'action', label: 'New board', icon: <Plus size={14} aria-hidden />, onPick: () => setCreating(true) },
+      { kind: 'action', label: 'Board settings', icon: <Settings2 size={14} aria-hidden />, onPick: () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'board' })) },
+      ...(archived.length > 0 ? [{ kind: 'action' as const, label: `Archived cards (${archived.length})`, icon: <Archive size={14} aria-hidden />, onPick: () => setArchiveOpen(true) }] : []),
+      ...(obsidian ? [{ kind: 'action' as const, label: 'Open in Obsidian', icon: <ExternalLink size={14} aria-hidden />, href: obsidian }] : []),
+    ] }]} />
   </>;
+  const picker = vaultReady && boards && boards.length > 0 && (
+    <Menu label="Switch board" className="tb-menu" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} aria-hidden />{title}</span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
+  );
 
   useEffect(() => { // after a link from the empty state or an in-app open of a new board, land on the board heading once it renders
     if (!(focusHeading.current || route.focus) || !vaultReady || boards === null || (path && !file && !fileError)) return;
@@ -755,8 +759,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     };
     const leave = (e: DragEvent<HTMLDivElement>) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setDropAt(null); setColDrop(null); } };
     content = <>
-      <HealthBar board={board} cfg={cfg} today={today} />
-      <Toolbar cfg={cfg} view={view} modified={work !== null} values={values}
+      <Toolbar picker={picker} cfg={cfg} view={view} modified={work !== null} values={values}
         onView={(patch) => setWork({ ...view, ...patch })}
         onSwitch={(name) => { setWork(null); if (name !== cfg.view) commitCfg({ ...cfg, view: name }); }}
         onSave={(name) => { const v = { ...view, name }; commitCfg({ ...cfg, views: cfg.views.some((x) => x.name === name) ? cfg.views.map((x) => (x.name === name ? v : x)) : [...cfg.views, v], view: name }); setWork(null); setAnnounce(`Saved view ${name}.`); }}
@@ -815,7 +818,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   return (
     <div className={`bd-page ${selected.size ? 'has-bulk' : ''}`} data-now={now}>
       <div className="dg-field-pin bd-field" aria-hidden><div className="dg-field" /></div>
-      <PageHeader title={title} subtitle={subtitle} actions={actions || undefined} />
+      <PageHeader title={title} subtitle={subtitle && <>{subtitle}{board && !notice && <> · <HealthBar board={board} cfg={cfg} today={today} /></>}</>} actions={actions || undefined} />
       {creating && (
         <form className="bd-newboard" onSubmit={(e) => { e.preventDefault(); void submitNew(); }}>
           <input autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Board title" aria-label="New board title"
@@ -871,7 +874,12 @@ function ColumnScroll({ reduced, children, onDragLeave }: { reduced: boolean; ch
 function FilterMenu({ label, value, options, onChange, none = 'Not linked', show = (o) => o }: { label: string; value: string; options: string[]; onChange: (v: string) => void; none?: string; show?: (o: string) => string }) {
   const entries: MenuEntry[] = [{ value: '', label: `All ${label.toLowerCase()}s` }, ...options.map((o) => ({ value: o, label: show(o) })), { value: NONE, label: none }];
   const shown = value === NONE ? none : value ? show(value) : label;
-  return <Menu label={`Filter by ${label.toLowerCase()}`} trigger={<span className={`max-w-[160px] truncate ${value ? '' : 'text-text-2'}`}>{shown}</span>} entries={entries} value={value} onSelect={onChange} width={220} className={value ? 'is-set' : ''} />;
+  return (
+    <span className={`tb-chip ${value ? 'is-on' : ''}`}>
+      <Menu label={`Filter by ${label.toLowerCase()}`} trigger={<span className="max-w-[160px] truncate">{shown}</span>} entries={entries} value={value} onSelect={onChange} width={220} className="tb-menu" />
+      {value && <button type="button" className="tb-chip-x" aria-label={`Clear ${label.toLowerCase()} filter`} onClick={() => onChange('')}><X size={14} aria-hidden /></button>}
+    </span>
+  );
 }
 
 function Empty({ icon, title, text, children }: { icon?: React.ReactNode; title: string; text: string; children?: React.ReactNode }) {

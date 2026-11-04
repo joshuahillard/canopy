@@ -47,11 +47,11 @@ export function AttentionPanel(p: { board: BoardJson; cfg: BoardCfg; today: stri
 export function HealthBar(p: { board: BoardJson; cfg: BoardCfg; today: string }) {
   const s = useMemo(() => summarize(p.board, p.cfg, p.today), [p.board, p.cfg, p.today]);
   return (
-    <div className="at-bar" role="group" aria-label="Board health">
+    <span className="at-bar" role="group" aria-label="Board health">
       <span><b>{s.open}</b> open</span>
       <span><b>{s.points}</b> pts in progress</span>
       <span className={s.overdue ? 'at-bad' : ''}><b>{s.overdue}</b> overdue</span>
       <span title="Active cards with start, due, size and acceptance criteria"><b>{s.accuracy === null ? '-' : `${s.accuracy}%`}</b> ready</span>
-    </div>
+    </span>
   );
 }
