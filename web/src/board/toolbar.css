@@ -18,6 +18,8 @@
 .tb-field select:hover { background-color: var(--hover); }
 .tb-field select option { background: var(--raised); color: var(--text); }
 .tb-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-h-lg); padding: 0 var(--space-3); font-size: var(--fs-meta); color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; background: transparent; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.tb-chip-save { background: var(--glass-fill); }
+.tb-chip-save:hover:not(:disabled) { background: var(--glass-fill-hover); }
 .tb-chip:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .tb-chip:disabled { color: var(--text-3); border-style: dashed; cursor: not-allowed; }
 .tb-chip.is-set { color: var(--text); border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--border)); background: color-mix(in srgb, var(--accent-fill) 12%, transparent); }
@@ -41,17 +43,17 @@
 
 /* Layout: board area plus optional attention panel. The area is a size container, so five columns share its width and the panel narrows them instead of covering them. */
 .bd-body { display: flex; flex: 1; min-height: 0; gap: var(--space-3); }
-.bd-body-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; --bd-col-w: clamp(var(--board-col-min), calc((100cqw - 2 * var(--space-6)) / 5), var(--board-col-max)); }
+.bd-body-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; --bd-col-w: clamp(var(--board-col-floor), calc((100cqw - (var(--board-cols) - 1) * var(--space-2)) / var(--board-cols)), var(--board-col-max)); }
 .bd-page .bd-col { max-height: calc(100vh - 300px); }
 .bd-page.has-bulk { padding-bottom: calc(var(--space-6) * 3); }
 .bd-page.has-bulk .bd-col { max-height: calc(100vh - 300px - 5rem); }
 .bd-lanes { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-4); }
-.bd-lane { display: flex; flex-direction: column; gap: var(--space-1); width: max-content; min-width: 100%; }
-.bd-lane-head { display: flex; align-items: center; gap: var(--space-half); position: sticky; left: 0; margin: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--text); }
+.bd-lane { display: flex; flex-direction: column; gap: var(--space-1); flex: none; width: max-content; min-width: 100%; }
+.bd-lane-head { display: flex; align-items: center; gap: var(--space-half); position: sticky; left: 0; z-index: 2; width: 100cqw; box-sizing: border-box; background: var(--surface); margin: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--text); }
 .bd-lane-row { display: flex; align-items: flex-start; gap: var(--space-2); }
 .bd-page .bd-lane .bd-col { max-height: 60vh; }
 /* A lane cell with no cards keeps its column slot but drops to a thin strip, so a lane is as tall as its busiest cell. */
-.bd-lane .bd-col:not(:has(.bd-slot)) { opacity: 0.7; }
+.bd-lane .bd-col:not(:has(.bd-slot)) { border: 1px dashed var(--border); }
 .bd-lane .bd-col:not(:has(.bd-slot)) .bd-col-head { min-height: var(--control-h-lg); }
 .bd-lane .bd-col:not(:has(.bd-slot)) .bd-col-empty { display: none; }
 .bd-lane .bd-col:not(:has(.bd-slot)) .bd-cards { min-height: var(--space-2); padding-block: 0; }

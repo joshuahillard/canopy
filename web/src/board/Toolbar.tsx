@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Settings2, ShieldAlert, User } from 'lucide-react';
+import { ChevronDown, Plus, Settings2, ShieldAlert, User } from 'lucide-react';
 import { Button } from '../ui/buttons';
 import type { BoardCfg, Filters, GroupKey, ShownKey, SortKey, View } from './boardCfg';
 import { SHOWN_KEYS } from './boardCfg';
@@ -111,7 +111,7 @@ export function Toolbar(p: ToolbarProps) {
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(false); } }} />
               <Button type="submit" variant="primary" disabled={!name.trim()}>Save</Button>
             </form>
-          ) : <Button variant="ghost" onClick={startSave}>Save view</Button>}
+          ) : <button type="button" className="tb-chip tb-chip-save" onClick={startSave}><Plus size={13} aria-hidden />Save view</button>}
         </div>
         <div className="tb-right">
           <button type="button" className={`tb-chip ${p.attention ? 'is-set' : ''}`} aria-pressed={p.attention} onClick={p.onAttention}>
