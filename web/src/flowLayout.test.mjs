@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layoutSession, NODE_HEIGHT, NODE_WIDTH, WIDE_NODE_WIDTH, nodeWidthFor, ROW_GAP, GAP, PAD } from './flowLayout.ts';
+import { centerOffset, fitScale, layoutSession, NODE_HEIGHT, NODE_WIDTH, WIDE_NODE_WIDTH, nodeWidthFor, ROW_GAP, GAP, PAD } from './flowLayout.ts';
 import { liveEvents, currentStep, toolPhrase, workerName, cleanType, clampWords, activityLabel, tokensLabel, failed } from './canopy/live.ts';
 import { costOf } from './prices.ts';
 
@@ -256,3 +256,18 @@ function assertNoOverlapLandscape(layout) {
     for (const b of layout.nodes.slice(i + 1)) assert.ok(!(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
   }
 }
+
+test('centerOffset centers short charts and never goes negative', () => {
+  assert.equal(centerOffset(600, 200), 200);
+  assert.equal(centerOffset(600, 600), 0);
+  assert.equal(centerOffset(300, 900), 0);
+  assert.equal(centerOffset(0, 100), 0);
+});
+
+test('fitScale shrinks to fit, never enlarges, and stops at the minimum', () => {
+  assert.equal(fitScale(800, 600, 400, 300), 1);
+  assert.equal(fitScale(800, 300, 800, 600), 0.5);
+  assert.equal(fitScale(400, 900, 800, 600), 0.5);
+  assert.equal(fitScale(100, 100, 1000, 1000), 0.4);
+  assert.equal(fitScale(100, 100, 1000, 1000, 0.25), 0.25);
+});

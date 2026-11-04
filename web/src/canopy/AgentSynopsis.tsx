@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { listEvents } from '../api';
 import { Markdown } from '../markdown';
 import { collectChanges } from '../qol/fileChanges';
-import { agentReport, synopsisFiles, type SynopsisFile } from './agentSynopsis';
+import { agentReport, synopsisFiles, type SynopsisFile } from './synopsisModel';
 
 /** What a finished worker changed (diffs by file) and why (its final report). */
 export function AgentSynopsis({ agentId, report }: { agentId: string; report?: string | null }) {

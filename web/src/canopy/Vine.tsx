@@ -11,7 +11,7 @@ export const STEM_X = 8;
 export type VineLayout = { top: number; height: number; nodes: number[] };
 
 // Shades mix toward the page or the text colour, so the vine keeps its contrast in both themes.
-const DEEP = 'color-mix(in srgb, var(--done) 72%, var(--bg))';
+export const DEEP = 'color-mix(in srgb, var(--done) 72%, var(--bg))';
 const FRESH = 'color-mix(in srgb, var(--done) 70%, var(--stream))';
 const NEW = 'color-mix(in srgb, var(--done) 60%, var(--text))';
 const SHADE = 'color-mix(in srgb, var(--done) 60%, var(--bg))';

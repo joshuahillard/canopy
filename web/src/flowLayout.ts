@@ -152,6 +152,13 @@ export function layoutSession(session: Session, { width = 400, expanded = new Se
   return { nodes, edges, columns, bounds: { width, height: y - ROW_GAP + GAP } };
 }
 
+/** Top offset that centers a chart of boundsH inside a viewport of viewH; zero once the chart fills it. */
+export const centerOffset = (viewH: number, boundsH: number) => Math.max(0, (viewH - boundsH) / 2);
+
+/** Scale that fits a chart in its viewport without cropping; never above 1 or below min (then the view scrolls). */
+export const fitScale = (viewW: number, viewH: number, boundsW: number, boundsH: number, min = 0.4) =>
+  Math.max(min, Math.min(1, viewW / boundsW, viewH / boundsH));
+
 /** Collapse the hook's tool/dispatch pair and retain the task on each dispatch caption. */
 export function flowEvents(session: Session, modelLabel: (worker: Worker) => string) {
   function withDispatchNames(worker: Worker): Worker {

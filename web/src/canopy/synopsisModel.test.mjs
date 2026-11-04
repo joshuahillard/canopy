@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { collectChanges } from '../qol/fileChanges.ts';
-import { agentReport, synopsisFiles } from './agentSynopsis.ts';
+import { agentReport, synopsisFiles } from './synopsisModel.ts';
 
 let n = 0;
 const ev = (tool_name, tool_input, extra = {}) => ({ ts: `2026-11-01T00:00:${String(n++).padStart(2, '0')}Z`, event: 'PostToolUse', tool_name, tool_use_id: `t${n}`, tool_input, tool_response: {}, agent_id: 'a1', ...extra });
