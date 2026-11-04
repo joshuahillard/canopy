@@ -10,7 +10,7 @@ export interface Run {
   id: string; automationId: string; status: 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
   sessionId: string | null; startedAt: string; endedAt: string | null; error: string | null; summary: string | null;
   posted: boolean; needsInput: boolean; source: { title: string; url: string } | null;
-  trigger: 'scheduled' | 'manual' | 'event'; event: string | null; skipped?: boolean;
+  trigger: 'scheduled' | 'manual' | 'event'; event: string | null; skipped?: boolean; url?: string | null; account?: string | null;
 }
 export const PERMISSION_MODES = [
   { id: 'acceptEdits', label: 'Accept edits' }, { id: 'default', label: 'Ask each time' }, { id: 'plan', label: 'Plan only' },
@@ -18,7 +18,7 @@ export const PERMISSION_MODES = [
 ] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number]['id'];
 export interface Automation {
-  id: string; name: string; description?: string; prompt: string; cwd: string; model: string | null; mode?: PermissionMode;
+  id: string; name: string; description?: string; prompt: string; cwd: string; model: string | null; agent?: string | null; mode?: PermissionMode;
   enabled: boolean; triggers: AutomationTrigger[]; missedRunGraceMinutes: number; workspace: Workspace;
   created: string; lastError: string | null; nextDue: string | null; lastRun: Run | null;
 }
