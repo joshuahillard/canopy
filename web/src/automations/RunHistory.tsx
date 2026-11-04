@@ -54,7 +54,7 @@ export function RunHistory({ automationId, onOpenChat }: { automationId?: string
         {runs.slice(0, 100).map((r) => {
           const status = runStatus(r);
           const active = ACTIVE.includes(status);
-          const detail = r.error ?? r.summary;
+          const detail = r.error ?? (r.skipped ? 'Nothing to report' : r.summary);
           return (
             <li key={r.id} className={`${GRID} min-h-11 py-1 text-[length:var(--fs-body)]`}>
               <span className="flex min-w-0 flex-col">
