@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Session } from './shared';
 import { CanopyTree } from './canopy/CanopyTree';
 import { Flow } from './Flow';
+import { RecapView, SHOW_RECAP, recapRequest } from './canopy/ChatRecap';
 import { buildTree } from './canopy/treeModel';
 import { shortAge, tokensLabel } from './canopy/live';
 import { IconButton } from './ui';
@@ -51,6 +52,13 @@ export function FlowPanel({ session, load, follow, onClose }: { session: Session
   const flowSession = useMemo(() => ({ ...session, model: managed?.model ?? session.model,
     trail: history && !history.loading ? completeTrail(session.trail, history.events, history.texts) : session.trail,
   }), [session, managed?.model, history]);
+  const [recap, setRecap] = useState(() => recapRequest.key === session.key);
+  useEffect(() => {
+    if (recapRequest.key === session.key) recapRequest.key = null;
+    const show = (e: Event) => { if ((e as CustomEvent<{ sessionKey?: string }>).detail?.sessionKey === session.key) { recapRequest.key = null; setRecap(true); } };
+    window.addEventListener(SHOW_RECAP, show);
+    return () => window.removeEventListener(SHOW_RECAP, show);
+  }, [session.key]);
   const visible = usePageVisible();
   const loading = load === 'loading';
   useEffect(() => {
@@ -75,6 +83,6 @@ export function FlowPanel({ session, load, follow, onClose }: { session: Session
       </div>
       <IconButton icon={PanelRightClose} label="Collapse Canopy" onClick={onClose} />
     </div>
-    <div className="min-h-0 flex-1">{loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : follow ? <Flow session={flowSession} liveId={stoppable} landscape /> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
+    <div className="min-h-0 flex-1">{recap ? <RecapView session={flowSession} onBack={() => setRecap(false)} /> : loading ? <WorkersLoading /> : load === 'failed' ? <p role="alert" className="p-4 text-[13px] text-text-2">{WORKERS_FAILED}.</p> : follow ? <Flow session={flowSession} liveId={stoppable} landscape /> : <CanopyTree session={flowSession} liveId={stoppable} />}</div>
   </section>;
 }

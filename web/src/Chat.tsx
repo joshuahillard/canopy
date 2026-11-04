@@ -15,6 +15,7 @@ import { cleanTitle } from './sessions';
 import { ChatActions, isAutomaticContinuation } from './chatActions';
 import { ChatLinearButton } from './connectors/ChatLinearButton';
 import { VineLeaf } from './canopy/Vine';
+import { RecapCard } from './canopy/ChatRecap';
 import { LeafDrift, usePageVisible } from './LeafDrift';
 import { chatTotals } from './numbers';
 import { useMessageJump } from './qol/useJump';
@@ -282,6 +283,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           return <MessageRow key={row.key} id={row.key} ts={row.ts} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}
             enter={enteringMessages.has(row.key)} retryText={row.retryText} link={chatKey && row.ts ? messageLink(chatKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
+        {!loading && !busy && session && <RecapCard session={session} onOpenPanel={onOpenTree} />}
         {busy && <div role="status" className="relative my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
           {handle.pending ? <><VineLeaf index={0} />Waiting on you</> : <><Shimmer>Working</Shimmer><WorkingLeaves /></>}
         </div>}
