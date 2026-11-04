@@ -57,12 +57,13 @@ test('connections lists machines, adds one and removes it', async ({ page }) => 
   await expect(row).toHaveCount(0);
 });
 
-const CONNECTORS = [
+const RAW = [
   { id: 'claude', name: 'Claude Code', icon: 'terminal', group: 'Models', auth: 'cli-login', fields: [], actions: [], status: { installed: true, signedIn: false, detail: '' } },
   { id: 'grok', name: 'Grok', icon: 'terminal', group: 'Models', auth: 'cli-login', fields: [], actions: [], status: { installed: false, signedIn: false, detail: '' } },
   { id: 'github', name: 'GitHub', icon: 'github', group: 'Tools', auth: 'cli-login', fields: [], actions: [], status: { installed: true, signedIn: true, detail: 'joshuahillard' } },
   { id: 'jira', name: 'Jira', icon: 'plug', group: 'Tools', auth: 'cli-login', fields: [], actions: [], status: { installed: true, signedIn: false, detail: '' } },
 ];
+const CONNECTORS = RAW.map((c) => ({ ...c, multiAccount: false, accounts: [{ id: c.id, name: c.name, default: true, status: c.status }] }));
 
 test('connector rows, sign in post, and rail icon only when signed in', async ({ page }) => {
   const posts = [];
@@ -70,12 +71,12 @@ test('connector rows, sign in post, and rail icon only when signed in', async ({
   await page.route('**/api/connectors', (r) => r.fulfill({ json: CONNECTORS }));
   await page.route('**/api/connectors/*/signin', (r) => { posts.push(r.request().url()); r.fulfill({ status: 202, json: { pending: true } }); });
   await page.goto(`${base}/?view=settings&section=connections`);
-  await expect(page.getByTestId('connector-claude')).toContainText('2 models available');
-  await expect(page.getByTestId('connector-claude')).not.toContainText('Signed in');
+  await expect(page.getByTestId('connector-claude')).toContainText('2 models');
+  await expect(page.getByTestId('account-claude')).not.toContainText('Signed in');
   await expect(page.getByTestId('connector-grok')).toContainText('Not installed');
-  await expect(page.getByTestId('connector-grok').getByRole('button', { name: 'Sign in' })).toBeDisabled();
-  await expect(page.getByTestId('connector-github')).toContainText('Signed in');
-  await page.getByTestId('connector-claude').getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByTestId('connector-grok').getByRole('button', { name: 'Sign in' })).toHaveCount(0);
+  await expect(page.getByTestId('account-github')).toContainText('Signed in');
+  await page.getByTestId('account-claude').getByRole('button', { name: 'Sign in' }).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toMatch(/\/api\/connectors\/claude\/signin$/);
   await expect(page.getByTestId('rail-github')).toHaveCount(0);
