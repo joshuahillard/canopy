@@ -2,7 +2,7 @@
 
 | Kind | Mark | Source | License |
 |---|---|---|---|
-| claude | Claude sunburst | https://github.com/simple-icons/simple-icons (claude.svg, 16.36.0) | CC0 path data, Anthropic trademark |
+| claude | Claude sunburst, #D97757 | https://github.com/simple-icons/simple-icons (claude.svg, 16.36.0) | CC0 path data, Anthropic trademark |
 | openai | OpenAI blossom | https://github.com/lobehub/lobe-icons (@lobehub/icons-static-svg 1.101.0) | MIT path data, OpenAI trademark |
 | codex | OpenAI blossom (no separate Codex mark verified on openai.com/brand, page returned 403) | same as openai | same as openai |
 | cursor | Cursor cube | https://github.com/simple-icons/simple-icons (cursor.svg); brand page https://cursor.com/brand | CC0 path data, Cursor trademark |

@@ -89,7 +89,7 @@ function CliConnector({ c, onChange }: { c: Connector; onChange: () => Promise<v
   };
   const status = single?.status ?? c.status;
   const sub = !c.status.installed ? statusText(c.status)
-    : [n > 0 && `${n} ${n === 1 ? 'model' : 'models'}`, single ? statusText(status) : `${visible.length} accounts`].filter(Boolean).join(' · ');
+    : [n > 0 && `${n} ${n === 1 ? 'model' : 'models'}`, single ? statusText(status) : `${visible.length} accounts`].filter(Boolean).join(' Â· ');
   const shownErr = err || (single ? status.error : '');
   return (
     <>
