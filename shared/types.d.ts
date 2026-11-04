@@ -45,6 +45,16 @@ export interface Subagent {
   tool_count: number;
   last_message: string | null;
   trail: Trail[];
+  /** Set when /api/state cut trail to its last entries; the full trail is at /api/trail. */
+  trail_summary?: TrailSummary;
+}
+
+export interface TrailSummary {
+  tools: number;
+  edits: number;
+  last: { ts: string; text: string } | null;
+  files: string[];
+  total: number;
 }
 
 export interface PendingDispatch {

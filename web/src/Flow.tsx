@@ -17,6 +17,7 @@ import { buildTree, type Branch, type BranchStatus } from './canopy/treeModel';
 import { DEEP, VineLeaf } from './canopy/Vine';
 import { COLOR, WORD } from './canopy/AgentList';
 import { AgentSynopsis } from './canopy/AgentSynopsis';
+import { useFullTrails } from './canopy/useFullTrails';
 
 export { formatTokens } from './canopy/live';
 export const tokenCount = countTokens;
@@ -145,7 +146,8 @@ function NodeDetails({ branch, worker, now, onClose }: { branch: Branch; worker:
   const model = runsOn(worker);
   const reason = isMain ? worker.ask : worker.reason || worker.prompt?.match(/^Reason:\s*(.+)/m)?.[1];
   const tokens = countTokens(worker);
-  const files = [...new Set(branch.tools.filter(t => t.kind === 'edit' && t.text).map(t => t.text))];
+  // The summary names the files while the full trail is still loading.
+  const files = [...new Set([...('trail_summary' in worker ? worker.trail_summary?.files ?? [] : []), ...branch.tools.filter(t => t.kind === 'edit' && t.text).map(t => t.text)])];
   const rows: [string, string | null][] = [
     ['Worker', `${plainText(branch.name)} · ${isMain ? (worker as Session).host : cleanType((worker as Exclude<Worker, Session>).agent_type)}`],
     ['Model', plainText(model.label)],
@@ -218,8 +220,9 @@ function Caption({ session, events, reduced, now, onPick }: { session: Session; 
 /** At most this many workers breathe and carry travelling dots; the rest show a still dot. */
 const MAX_ANIMATED = 3;
 
-function Tree({ session, liveId, landscape }: { session: Session; liveId: string | null; landscape: boolean }) {
+function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: string | null; landscape: boolean }) {
   const reduced = useReducedMotionLive();
+  const session = useFullTrails(sent) ?? sent;
   const [now, setNow] = useState(Date.now);
   const visible = usePageVisible();
   const [highlighted, setHighlighted] = useState<string | null>(null);

@@ -3,13 +3,15 @@ import type { Session } from '../shared';
 import { usePageVisible } from '../LeafDrift';
 import { buildTree, followSentence, type BranchStatus } from './treeModel.ts';
 import { AgentList } from './AgentList';
+import { useFullTrails } from './useFullTrails.ts';
 import { useDuckColor } from '../mascot/Duck';
 import { readSettings } from '../Settings';
 
 const STATUS_DOT: Record<BranchStatus, string> = { running: 'var(--working)', quiet: 'var(--waiting)', waiting: 'var(--waiting)', done: 'var(--text-3)', failed: 'var(--stale)' };
 
 
-export function CanopyTree({ session }: { session: Session; liveId: string | null }) {
+export function CanopyTree({ session: sent }: { session: Session; liveId: string | null }) {
+  const session = useFullTrails(sent) ?? sent;
   const [now, setNow] = useState(Date.now);
   const visible = usePageVisible();
 

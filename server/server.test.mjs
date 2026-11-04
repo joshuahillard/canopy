@@ -466,3 +466,32 @@ test("process handlers log failures and shut chats down before exiting", async (
   await new Promise((r) => setImmediate(r));
   assert.deepEqual(calls, ["shutdown", "exit 0"]);
 });
+
+test("/api/trail serves a worker's full trail while /api/state keeps only the tail", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const server = createServer({ dataDir: dir });
+  const port = await listen(server);
+  try {
+    const base = { session_id: "s1", cwd: "C:/x/proj" };
+    const steps = [
+      ["SessionStart", { source: "startup", model: "m" }],
+      ["SubagentStart", { agent_id: "w1", agent_type: "general" }],
+      ...Array.from({ length: 5 }, (_, i) => ["PreToolUse", { agent_id: "w1", tool_name: "Edit", tool_input: { file_path: `C:/x/f${i}.txt` }, tool_use_id: `t${i}` }]),
+    ];
+    for (const [ev, extra] of steps) assert.equal((await post(port, ev, { ...base, ...extra })).status, 200);
+    await server.flush();
+    const url = (q) => `http://127.0.0.1:${port}/api/trail?${q}`;
+    const state = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+    const sub = state.sessions["MAIN-PC:s1"].subagents.w1;
+    assert.equal(sub.trail.length, 2);
+    assert.equal(sub.trail_summary.edits, 5);
+    const one = await (await fetch(url("key=MAIN-PC%3As1&agent_id=w1"))).json();
+    assert.ok(one.trails.w1.length > 5);
+    assert.deepEqual(Object.keys((await (await fetch(url("key=MAIN-PC%3As1"))).json()).trails), ["w1"]);
+    assert.equal((await fetch(url("key=nope"))).status, 404);
+    assert.equal((await fetch(url("key=MAIN-PC%3As1&agent_id=zz"))).status, 404);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

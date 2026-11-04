@@ -9,6 +9,7 @@ import { liveIdFromKey, liveKey, updateSession, type LiveSessionInfo } from './a
 import { ChatVaultButtons } from './vault/ChatVaultButtons'; // board lane
 import { ChatBoardButton } from './board/ChatBoardButton'; // board lane
 import { COMMAND_EVENT } from './useShortcuts';
+import { useFullTrails } from './canopy/useFullTrails';
 import { useLiveSessions, useSession, useSessionHistory, useTitles, type ChatItem } from './useSession';
 import { Markdown, markdownStyles } from './markdown';
 import { cleanTitle } from './sessions';
@@ -113,7 +114,8 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
   const handle = useSession(liveId);
   const history = useSessionHistory(session, live);
   const loading = liveId ? handle.loading : history.loading;
-  const rows = useMemo(() => conversationRows(liveId ? handle.items : null, session, history), [liveId, handle.items, session, history]);
+  const withTrails = useFullTrails(session);
+  const rows = useMemo(() => conversationRows(liveId ? handle.items : null, withTrails, history), [liveId, handle.items, withTrails, history]);
   const [visibleCount, setVisibleCount] = useState(60);
   const blocks = useMemo(() => {
     const result: ((Exclude<Row, ToolRow> & { retryText?: string }) | { kind: 'run'; key: string; rows: ToolRow[] })[] = [];

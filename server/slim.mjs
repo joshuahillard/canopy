@@ -24,15 +24,47 @@ function trim(trail) {
   return keep.length === trail.length ? trail : keep.map((i) => trail[i]);
 }
 
-/** Same object when nothing is trimmed. Keys and types never change; only trail arrays get shorter. */
+const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
+const FILES_CAP = 20;
+const SUB_TAIL = 2;
+
+/**
+ * What a worker's row needs without its trail: counts, the last step, and the files it changed (the tool summary of an
+ * edit entry is the path). The full trail comes from GET /api/trail.
+ */
+export function trailSummary(trail) {
+  const files = new Set();
+  let tools = 0, edits = 0, last = null;
+  for (const t of trail) {
+    if (t.kind !== "tool") continue;
+    tools++;
+    last = t;
+    if (EDIT_TOOLS.has(t.tool_name)) { edits++; if (t.text) files.add(t.text); }
+  }
+  return { tools, edits, last: last ? { ts: last.ts, text: last.text } : null, files: [...files].slice(0, FILES_CAP), total: trail.length };
+}
+
+function slimSub(sub) {
+  if (!Array.isArray(sub.trail) || sub.trail.length <= SUB_TAIL) return sub;
+  return { ...sub, trail: sub.trail.slice(-SUB_TAIL), trail_summary: trailSummary(sub.trail) };
+}
+
+/**
+ * Same object when nothing is trimmed. Keys and types never change; trail arrays get shorter. Every subagent, busy chats
+ * included, keeps its last two entries plus trail_summary: its status, age and step come from last_seen and current_tool,
+ * and the web fetches the full trail from /api/trail only when a view opens it.
+ */
 export function slimState(state) {
   let sessions = null;
   for (const [key, ses] of Object.entries(state.sessions ?? {})) {
-    if (BUSY.has(ses.status)) continue;
-    const trail = trim(ses.trail);
-    // A worker's own tool steps are what a dispatch opens onto, so subagent trails stay whole.
-    if (trail === ses.trail) continue;
-    (sessions ??= { ...state.sessions })[key] = { ...ses, trail };
+    const trail = BUSY.has(ses.status) ? ses.trail : trim(ses.trail);
+    let subagents = null;
+    for (const [id, sub] of Object.entries(ses.subagents ?? {})) {
+      const slim = slimSub(sub);
+      if (slim !== sub) (subagents ??= { ...ses.subagents })[id] = slim;
+    }
+    if (trail === ses.trail && !subagents) continue;
+    (sessions ??= { ...state.sessions })[key] = { ...ses, trail, ...(subagents && { subagents }) };
   }
   return sessions ? { ...state, sessions } : state;
 }
