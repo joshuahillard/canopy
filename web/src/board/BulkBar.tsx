@@ -1,5 +1,5 @@
 import { Archive, Check, X } from 'lucide-react';
-import { Menu, type MenuEntry } from '../ui/Menu';
+import { Button, Menu, type MenuEntry } from '../ui';
 import type { BoardCfg } from './boardCfg';
 import type { FieldKey } from './fields';
 
@@ -21,7 +21,7 @@ export function BulkBar({ count, cfg, values, lists, tags, onApply, onArchive, o
   };
   return (
     <div className="tb-bulk glass" role="region" aria-label="Bulk edit">
-      <span className="tb-bulk-count"><span className="tb-ico"><Check size={14} aria-hidden /></span>{count} selected</span>
+      <span className="tb-bulk-count"><Check size={16} aria-hidden />{count} selected</span>
       {field('owner', 'Owner')}
       {field('priority', 'Priority')}
       {field('health', 'Health')}
@@ -29,12 +29,12 @@ export function BulkBar({ count, cfg, values, lists, tags, onApply, onArchive, o
       <Menu label="Add label to selected cards" trigger={<span>Label</span>} entries={tags.map((t) => ({ value: t, label: `#${t}` }))} width={200} className="tb-bulk-menu"
         onSelect={(v) => onApply({ fields: {}, tag: v })} />
       <label className="tb-bulk-due"><span>Due</span>
-        <input type="date" aria-label="Set due date on selected cards" onChange={(e) => { if (e.target.value) onApply({ fields: {}, due: e.target.value }); }} />
+        <input className="st-input" type="date" aria-label="Set due date on selected cards" onChange={(e) => { if (e.target.value) onApply({ fields: {}, due: e.target.value }); }} />
       </label>
       <Menu label="Move selected cards to column" trigger={<span>Move to</span>} entries={lists.map((l) => ({ value: l.id, label: l.title }))} width={220} className="tb-bulk-menu"
         onSelect={(v) => onApply({ fields: {}, listId: v })} />
-      <button type="button" className="tb-chip" aria-label="Archive selected cards" onClick={onArchive}><span className="tb-ico"><Archive size={14} aria-hidden /></span>Archive</button>
-      <button type="button" className="tb-chip" aria-label="Clear selection" title="Clear selection (Esc)" onClick={onClear}><span className="tb-ico"><X size={14} aria-hidden /></span>Clear</button>
+      <Button icon={Archive} aria-label="Archive selected cards" onClick={onArchive}>Archive</Button>
+      <Button variant="ghost" icon={X} aria-label="Clear selection" title="Clear selection (Esc)" onClick={onClear}>Clear</Button>
     </div>
   );
 }

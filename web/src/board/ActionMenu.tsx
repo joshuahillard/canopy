@@ -75,10 +75,10 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
             className="bd-menu glass rounded-[var(--r-card)] border border-[var(--border-strong)] p-[var(--space-r-2)] shadow-[var(--shadow-2)] outline-none">
             {entries.map((en, i) => (
               <div key={en.label} id={`${id}-${i}`} role="menuitem" tabIndex={-1} onMouseMove={() => setActive(i)} onClick={() => choose(i)}
-                className={`flex h-[var(--control-h-lg)] cursor-pointer items-center gap-[var(--space-r-2)] rounded-[var(--r-control)] px-[var(--space-3)] text-[length:var(--fs-body)] ${i === active ? 'bg-hover text-text' : 'text-text-2'} ${en.danger ? '!text-[var(--stale)]' : ''}`}>
-                <span className="flex size-[14px] shrink-0 items-center justify-center" aria-hidden>{en.icon && <en.icon size={14} />}</span>
+                className={`st-tab cursor-pointer ${i === active ? 'bg-hover text-text' : ''} ${en.danger ? '!text-[var(--stale)]' : ''}`}>
+                <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>{en.icon && <en.icon size={16} />}</span>
                 <span className="min-w-0 flex-1 truncate">{en.label}</span>
-                {en.hint && <span className="text-[length:var(--fs-chip)] text-text-3">{en.hint}</span>}
+                {en.hint && <kbd className="nk-kbd bd-menu-hint" data-hint={en.hint} aria-hidden />}
               </div>
             ))}
           </motion.div>

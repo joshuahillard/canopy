@@ -682,9 +682,9 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   });
 
   const actions = vaultReady && boards && boards.length > 0 && <>
-    {board && <button type="button" className={`tb-chip ${attention ? 'is-set' : ''}`} aria-pressed={attention} onClick={() => setAttention((a) => !a)}>
-      <span className="tb-ico"><Bell size={14} aria-hidden /></span>Attention{issues.length > 0 && <><span className="tb-attn-dot" aria-hidden /><span className="tb-n">{issues.length}</span></>}
-    </button>}
+    {board && <Button icon={Bell} className={attention ? 'tb-set' : ''} aria-pressed={attention} onClick={() => setAttention((a) => !a)}>
+      Attention{issues.length > 0 && <><span className="tb-attn-dot" aria-hidden /><span className="tb-n">{issues.length}</span></>}
+    </Button>}
     <Menu label="Switch board" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} className="text-text-3" aria-hidden />Switch board</span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />
     {saving === 'failed' && <Button variant="ghost" onClick={retryNow}>Retry</Button>}
     {archived.length > 0 && <Button icon={Archive} onClick={() => setArchiveOpen(true)} aria-haspopup="dialog" aria-expanded={archiveOpen}>Archived cards ({archived.length})</Button>}
@@ -814,6 +814,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
 
   return (
     <div className={`bd-page ${selected.size ? 'has-bulk' : ''}`} data-now={now}>
+      <div className="dg-field-pin bd-field" aria-hidden><div className="dg-field" /></div>
       <PageHeader title={title} subtitle={subtitle} actions={actions || undefined} />
       {creating && (
         <form className="bd-newboard" onSubmit={(e) => { e.preventDefault(); void submitNew(); }}>
