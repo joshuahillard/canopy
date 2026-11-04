@@ -53,7 +53,7 @@
 .pv-badge { font-size: var(--fs-chip); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); background: var(--hover); border: 1px solid var(--border); border-radius: var(--r-chip); padding: 1px 6px; }
 .pv-badge-quiet { background: none; border-color: transparent; color: var(--text-3); }
 .pv-tag { font-size: var(--fs-chip); color: var(--text-2); background: var(--hover); border-radius: var(--r-chip); padding: 0 5px; }
-.pv-tile { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg, transparent); }
+.pv-tile { width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: transparent; }
 .pv-ghost { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h-lg); padding: 0 10px; font-size: var(--fs-meta); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--glass-fill); white-space: nowrap; }
 .pv-ghost:hover:not(:disabled) { background: var(--hover); }
 .pv-ghost:disabled { color: var(--text-3); border-color: var(--border); cursor: default; }

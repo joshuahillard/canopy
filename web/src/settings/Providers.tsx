@@ -10,6 +10,8 @@ import { BrandLogo, logoFor } from '../logos';
 import { useLimits } from '../statusbar/UsageMeter';
 import type { Limits } from '../statusbar/UsageMeter';
 import { Switch } from './ui';
+import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
+import { MachinesSection } from './Connections';
 import { FolderPickButton } from '../FolderBrowser';
 import { Menu } from '../ui';
 import type { MenuEntry } from '../ui';
@@ -101,6 +103,7 @@ export function ProvidersSection({ settings, onChange }: P) {
           );
         })}
       </Group>
+      <ConnectorsPanel />
       <Accounts mask={settings.providers?.maskEmails ?? false} />
       <Group title="New chats" hint="Every new chat starts with these.">
         <div className="pv-row pv-row-stack">
@@ -125,6 +128,7 @@ export function ProvidersSection({ settings, onChange }: P) {
           <Switch on={settings.providers?.maskEmails ?? false} label="Mask account emails" onChange={(maskEmails) => setProviders({ maskEmails })} />
         </div>
       </Group>
+      <MachinesSection />
     </>
   );
 }

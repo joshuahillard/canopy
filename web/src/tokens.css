@@ -37,3 +37,8 @@
   --dg-name-col: 148px;
   --row-pad-y: 1rem; --row-h-chat: 4.25rem; --row-h-proj: 2.625rem; --row-h-bubble: 3.5rem;
 }
+
+/* Brand logos never sit on a tile, circle, border or shadow. */
+:is(span, div, a):not(.pv-tile):has(> svg.brand-logo:only-child) {
+  background: none !important; border: 0 !important; box-shadow: none !important;
+}

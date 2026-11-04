@@ -69,3 +69,17 @@ test('providers lists CLIs, switches the default and hides a provider from the p
   await page.getByRole('switch', { name: 'Mask account emails' }).click();
   await expect(account.getByRole('button', { name: 'Show account email' })).toHaveClass(/pv-blur/);
 });
+
+test('providers and connections are one page', async ({ page }) => {
+  await page.goto(`${base}/?view=settings&section=connections`);
+  await expect(page.getByRole('tab', { name: 'Providers' })).toHaveCount(1);
+  await expect(page.getByRole('tab', { name: 'Connections' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('machines')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Agent CLIs' })).toBeVisible();
+  const tops = await page.evaluate(() => ['Agent CLIs', 'Accounts', 'Privacy', 'Your machines'].map((t) => [...document.querySelectorAll('h4')].find((h) => h.textContent === t)?.getBoundingClientRect().top ?? -1));
+  expect(tops.every((t, i) => t > 0 && (i === 0 || t > tops[i - 1]))).toBe(true);
+  const tile = await page.locator('.pv-tile').first().evaluate((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.borderTopWidth]; });
+  expect(tile[0]).toBe('rgba(0, 0, 0, 0)');
+  expect(tile[1]).toBe('0px');
+});

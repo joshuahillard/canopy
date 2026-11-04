@@ -21,7 +21,7 @@ export function useSignIn(id: string, onDone?: () => void, account?: string) {
   done.current = onDone;
   useEffect(() => { live.current = true; return () => { live.current = false; clearTimeout(timer.current); }; }, []);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (acct: string | undefined = account) => {
     if (running.current) return;
     running.current = true;
     setPhase('waiting'); setError(''); setPrompt(null);
@@ -31,7 +31,7 @@ export function useSignIn(id: string, onDone?: () => void, account?: string) {
       setPhase(p); setError(err);
       if (p === 'done') done.current?.();
     };
-    try { await signInConnector(id, account ? { account } : {}); }
+    try { await signInConnector(id, acct ? { account: acct } : {}); }
     catch (e) {
       const m = e instanceof Error ? e.message : '';
       if (!/\b409\b|already/i.test(m)) return finish('error', m || 'Could not start sign-in.');
@@ -41,7 +41,7 @@ export function useSignIn(id: string, onDone?: () => void, account?: string) {
       if (!live.current) { running.current = false; return; }
       try {
         const c = (await getConnectors(true)).find((x) => x.id === id);
-        const s = account ? c?.accounts.find((a) => a.id === account)?.status : c?.status;
+        const s = acct ? c?.accounts.find((a) => a.id === acct)?.status : c?.status;
         if (s && !s.pending) return finish(s.signedIn ? 'done' : 'error', s.signedIn ? '' : s.error || 'Sign-in did not finish. Try again.');
         if (live.current) setPrompt(s?.prompt ?? null);
       } catch { /* keep polling until the cap */ }
