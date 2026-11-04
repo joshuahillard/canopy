@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, GitBranch, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
+import { Archive, CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark, CanopyWordmark } from './CanopyMark';
@@ -12,7 +12,7 @@ import { fmtElapsed } from './sessions';
 import { archiveSession, deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff, unarchiveSession } from './api';
 import { useListSettled, useLiveSessions, useTitles } from './useSession';
 import { dashboardActivity, holdWorking, statusWorking } from './numbers';
-import { WorkingDuck } from './mascot/Duck';
+import { DUCK_YELLOW, DuckArt, WorkingDuck } from './mascot/Duck';
 import { useEngines } from './ModelPicker';
 import { engineOf } from './models';
 import { useConnectors } from './connectors/api';
@@ -23,7 +23,7 @@ import { openWorkItems, useWorkItemsRoute } from './connectors/route';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
-import { ArchivedProjects, ProjectRow } from './projects/ProjectRow';
+import { ArchivedProjects, ProjectIcon, ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';
 import { MarkBadges, MarksNav, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
@@ -507,7 +507,7 @@ export function Sidebar(p: {
             )}
             <MarkBadges chatKey={r.key} />
             <span className={`flex min-w-0 items-center gap-1.5 text-[12px] ${meta}`}>
-              <GitBranch size={12} aria-hidden className="shrink-0" />
+              <WorkingDuck cwd={r.cwd} host={r.host} waddle={false} />
               {/* The branch wraps out of the one visible line when it does not fit, so no name is cut mid-word. */}
               <span className="flex h-[1lh] min-w-0 flex-wrap items-center overflow-hidden" title={showHost ? `${pathLabel} on ${hostLabel(r.host)}` : pathLabel}>
                 <span className="min-w-0 max-w-full truncate">{r.project}</span>
@@ -707,7 +707,7 @@ export function Sidebar(p: {
                       <div className={navCls}>{projectInput}</div>
                     ) : (
                       <button type="button" data-nav aria-pressed={sel} title={x.name} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-                        <CanopyMark size={16} blooming={busy > 0} />
+                        <DuckArt className="duck-icon" color={DUCK_YELLOW} waddle={busy > 0} />
                         {!navCompact && (
                           <>
                             <span className="min-w-0 flex-1 truncate">{busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
@@ -751,7 +751,7 @@ export function Sidebar(p: {
         className={`aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${p.listDrawer ? ' aw-list-drawer' : ''}${p.listDrawerOpen ? ' is-open' : ''}`}
       >
         <div className="aw-list-head">
-          <h2 className="truncate text-[15px] font-semibold text-text">{heading}</h2>
+          <h2 className={`text-[15px] font-semibold text-text${project?.sp ? ' flex items-center gap-2' : ' truncate'}`}>{project?.sp && <ProjectIcon project={project.sp} />}<span className="truncate">{heading}</span></h2>
           <span className="aw-list-head-actions">
             {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
             <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
