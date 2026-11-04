@@ -8,7 +8,7 @@ Sources this file collects: docs/private/NOOK-BRIEF.md (2026-11-01, gitignored, 
 
 Canopy is a page of Library Nook, visually. Same black, same frosted glass, same hairline, same controls, same type rhythm, same accent. A Canopy screen beside a Library Nook screen reads as one app.
 
-- Frosted glass on every panel, card, menu, popover, sheet and bar. One hairline border. Flat hovers.
+- Frosted glass on every panel, card, menu, popover, sheet and bar. One hairline border.
 - 32 px icon buttons with 16 px icons. Toolbar controls on one center line. 8 px radius on controls.
 - The nav column and the chat list column are glass too, over the same colored field as the pages, never flat black.
 - Buttons are never a flat color block. At rest a button sits flush with the glass (glass fill, hairline edge). On hover it raises: lighter fill, a 1 px lift and a soft shadow so the label reads clearly. Primary buttons are accent-tinted glass with the same raise.
