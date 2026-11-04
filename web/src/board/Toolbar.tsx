@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Filter, Save, Settings2, User } from 'lucide-react';
-import { Button, Segmented } from '../ui';
+import { Button, Menu, Segmented } from '../ui';
 import type { BoardCfg, Filters, GroupKey, ShownKey, SortKey, View } from './boardCfg';
 import { SHOWN_KEYS } from './boardCfg';
 
@@ -72,11 +72,11 @@ function CheckPop({ label, count, groups }: { label: string; count: number; grou
   );
 }
 
-function Select({ label, value, onChange, children }: { label: string; value: string; onChange: (v: string) => void; children: ReactNode }) {
+function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
   return (
-    <label className="tb-field"><span>{label}</span>
-      <select className="st-input" value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>
-    </label>
+    <span className="tb-field"><span aria-hidden>{label}</span>
+      <Menu label={label} trigger={<span>{options.find((o) => o.value === value)?.label ?? value}</span>} entries={options} value={value} onSelect={onChange} width={200} />
+    </span>
   );
 }
 
@@ -113,16 +113,10 @@ export function Toolbar(p: ToolbarProps) {
       </div>
       <div className="tb-row bd-filters" role="search">
         {p.search}
-        <Select label="Group" value={view.groupBy} onChange={(v) => p.onView({ groupBy: v as GroupKey, swimlane: view.swimlane === v ? null : view.swimlane })}>
-          {GROUPS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
-        </Select>
-        <Select label="Lanes" value={view.swimlane ?? ''} onChange={(v) => p.onView({ swimlane: v ? (v as GroupKey) : null })}>
-          <option value="">None</option>
-          {GROUPS.filter((g) => g.value !== view.groupBy && g.value !== 'status').map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
-        </Select>
-        <Select label="Sort" value={view.sort} onChange={(v) => p.onView({ sort: v as SortKey })}>
-          {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-        </Select>
+        <Select label="Group" value={view.groupBy} onChange={(v) => p.onView({ groupBy: v as GroupKey, swimlane: view.swimlane === v ? null : view.swimlane })} options={GROUPS} />
+        <Select label="Lanes" value={view.swimlane ?? ''} onChange={(v) => p.onView({ swimlane: v ? (v as GroupKey) : null })}
+          options={[{ value: '', label: 'None' }, ...GROUPS.filter((g) => g.value !== view.groupBy && g.value !== 'status')]} />
+        <Select label="Sort" value={view.sort} onChange={(v) => p.onView({ sort: v as SortKey })} options={SORTS} />
         <span className="tb-sep" aria-hidden />
         <CheckPop label="Filters" count={filterCount} groups={[
           ...LIST_FILTERS.map((x) => ({ title: x.label, options: p.values[x.key].map((v) => ({ value: v, label: v })), selected: f[x.key].length,

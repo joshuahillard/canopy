@@ -57,4 +57,6 @@
 
 /* Same colored field Home uses, behind the glass; the page isolates so the field sits under its content. */
 .bd-page { isolation: isolate; }
-.bd-page > .bd-field { z-index: -1; }
+/* The glass field spans the whole page, not just its padded content box, so no hard edge shows at the top left. */
+.bd-page > .bd-field { z-index: -1; margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-6)) var(--space-5); }
+@media (max-width: 1024px) { .bd-page > .bd-field { margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-4); } }
