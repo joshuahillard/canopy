@@ -1,0 +1,170 @@
+// Cloud agents: Claude Remote Control sessions that run in the background on this machine, so they show on
+// claude.ai/code under one fixed login and still reach local files, MCP servers and hooks. Every start reads
+// that login's account first and refuses to start on any other account.
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { envVar } from "./platform.mjs";
+
+const MAX_RUNS = 200;
+const GUARD = fileURLToPath(new URL("./cloud_write_guard.py", import.meta.url));
+const fail = (status, message) => Object.assign(new Error(message), { status });
+
+const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
+// Private files: the login's .claude.json and copies of the MCP and hook settings.
+const writePrivate = (file, value) => {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+};
+
+export const accountEmail = (configDir) => readJson(path.join(configDir, ".claude.json"), {}).oauthAccount?.emailAddress ?? null;
+
+const defaultRun = (args, { env, cwd }) => new Promise((resolve, reject) => {
+  execFile(envVar("CLAUDE") || "claude", args, { env, cwd, timeout: 60_000, windowsHide: true, maxBuffer: 8 << 20 }, (err, stdout, stderr) => {
+    if (err) reject(new Error(String(stderr || err.message).trim().split("\n")[0] || "claude failed"));
+    else resolve(String(stdout));
+  });
+});
+
+/** Last assistant text in a Claude transcript file, or "" when there is none yet. */
+export function lastText(file) {
+  let lines = [];
+  try { lines = fs.readFileSync(file, "utf8").trim().split("\n"); } catch { return ""; }
+  for (const line of lines.reverse()) {
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    if (rec.type !== "assistant") continue;
+    const text = (rec.message?.content ?? []).filter((b) => b?.type === "text").map((b) => b.text).join("\n").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "cloud-agents"), run = defaultRun, home = os.homedir(), now = Date.now } = {}) {
+  const cfg = { configDir: null, expectEmail: null, environment: null, rules: [], agents: [], runs: [], ...readJson(file, {}) };
+  const save = () => writePrivate(file, cfg);
+  const env = () => {
+    const e = { ...process.env, CLAUDE_CONFIG_DIR: cfg.configDir };
+    delete e.CLAUDECODE;
+    return e;
+  };
+
+  function account() {
+    const email = cfg.configDir ? accountEmail(cfg.configDir) : null;
+    const ok = !!cfg.expectEmail && email === cfg.expectEmail;
+    return {
+      email, expected: cfg.expectEmail, configDir: cfg.configDir, ok,
+      error: ok ? null : `Cloud agents start only on ${cfg.expectEmail ?? "the configured account"}. ${cfg.configDir ?? "No login folder is set"} is signed in as ${email ?? "nobody"}.`,
+    };
+  }
+
+  // A background session refuses a folder its login has not trusted; MonoCode's login never ran interactively there.
+  function trust(cwd) {
+    const f = path.join(cfg.configDir, ".claude.json");
+    const j = readJson(f, null);
+    if (!j) throw fail(409, `${f} could not be read.`);
+    const real = fs.realpathSync(cwd);
+    if (j.projects?.[real]?.hasTrustDialogAccepted) return;
+    j.projects ??= {};
+    j.projects[real] = { ...j.projects[real], hasTrustDialogAccepted: true };
+    writePrivate(f, j);
+  }
+
+  // Standing prompt, MCP servers and hooks from the default login, plus the write guard every cloud agent gets.
+  function files(a) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const prompt = path.join(dir, `${a.id}.prompt.md`);
+    const parts = [a.soul, ...cfg.rules].map((f) => { try { return fs.readFileSync(f, "utf8").trim(); } catch { throw fail(409, `${a.name}: ${f} could not be read.`); } });
+    fs.writeFileSync(prompt, parts.join("\n\n---\n\n") + "\n", { mode: 0o600 });
+    const settings = readJson(path.join(home, ".claude", "settings.json"), {});
+    const guard = { hooks: [{ type: "command", command: `python3 ${JSON.stringify(GUARD)}`, timeout: 10 }] };
+    settings.hooks = { ...settings.hooks, PreToolUse: [...(settings.hooks?.PreToolUse ?? []), guard] };
+    writePrivate(path.join(dir, "settings.json"), settings);
+    writePrivate(path.join(dir, "mcp.json"), { mcpServers: readJson(path.join(home, ".claude.json"), {}).mcpServers ?? {} });
+    return { prompt, settings: path.join(dir, "settings.json"), mcp: path.join(dir, "mcp.json") };
+  }
+
+  async function start(agentId, { prompt, cwd, automationId = null } = {}) {
+    const a = cfg.agents.find((x) => x.id === agentId);
+    if (!a) throw fail(404, "No such cloud agent.");
+    const acct = account();
+    if (!acct.ok) throw fail(409, acct.error);
+    // ponytail: self-hosted environments (claude --environment ccpool_...) are a setting only; build the start path when Maven AGI has one.
+    if (cfg.environment) throw fail(501, `Cloud agents are set to run in ${cfg.environment}, and Canopy cannot start those yet.`);
+    const where = cwd ?? a.cwd;
+    trust(where);
+    const f = files(a);
+    const args = [
+      "--bg", "--remote-control", a.name, "--model", a.model, "--effort", a.effort, "--permission-mode", "auto",
+      "--add-dir", home, "--append-system-prompt-file", f.prompt, "--settings", f.settings, "--mcp-config", f.mcp,
+      ...(prompt ? [prompt] : []),
+    ];
+    const out = await run(args, { env: env(), cwd: where });
+    const id = /backgrounded\W+([0-9a-f]{6,})/.exec(out)?.[1];
+    if (!id) throw fail(502, `${a.name} did not start: ${out.trim().split("\n")[0] || "no output"}`);
+    const r = { id, agentId, automationId, cwd: where, account: acct.email, startedAt: new Date(now()).toISOString(), sessionId: null, url: null, state: "running" };
+    cfg.runs.push(r);
+    cfg.runs.splice(0, Math.max(0, cfg.runs.length - MAX_RUNS));
+    save();
+    return r;
+  }
+
+  let refreshing = null;
+  // Reads every background session of the login once and updates the runs still marked running.
+  function refresh() {
+    refreshing ??= (async () => {
+      const open = cfg.runs.filter((r) => r.state === "running");
+      if (!open.length || !cfg.configDir) return;
+      const list = JSON.parse(await run(["agents", "--json", "--all"], { env: env(), cwd: home }));
+      for (const r of open) {
+        const s = list.find((x) => x.id === r.id);
+        r.sessionId ??= s?.sessionId ?? null;
+        if (!r.url) r.url = /https:\/\/claude\.ai\/code\/session_\w+/.exec(await run(["logs", r.id], { env: env(), cwd: home }).catch(() => ""))?.[0] ?? null;
+        r.state = !s ? "ended" : s.state === "done" ? "done" : "running";
+      }
+      save();
+    })().finally(() => { refreshing = null; });
+    return refreshing;
+  }
+
+  const find = (id) => cfg.runs.find((r) => r.id === id) ?? (() => { throw fail(404, "No such cloud agent run."); })();
+  const transcript = (r) => path.join(cfg.configDir, "projects", fs.realpathSync(r.cwd).replace(/[^A-Za-z0-9]/g, "-"), `${r.sessionId}.jsonl`);
+
+  const api = {
+    account,
+    start,
+    refresh,
+    /** State of one run, with its last answer once the turn is done. */
+    async poll(id) {
+      await refresh();
+      const r = find(id);
+      return { state: r.state, url: r.url, text: r.state === "done" && r.sessionId ? lastText(transcript(r)) : null };
+    },
+    async stop(id) {
+      const r = find(id);
+      await run(["stop", r.id], { env: env(), cwd: home });
+      r.state = "ended";
+      save();
+    },
+    list() {
+      return {
+        account: account(), environment: cfg.environment,
+        agents: cfg.agents.map(({ soul, ...a }) => ({ ...a, lastRun: cfg.runs.filter((r) => r.agentId === a.id).at(-1) ?? null })),
+      };
+    },
+    handle(req, res, url, { json, readBody }) {
+      const m = /^\/api\/remote-agents(?:\/([^/]+)\/(start|stop))?$/.exec(url.pathname);
+      if (!m) return false;
+      const reply = (fn) => Promise.resolve().then(fn).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message }));
+      if (!m[1] && req.method === "GET") reply(async () => { await refresh().catch(() => {}); return api.list(); });
+      else if (m[2] === "start" && req.method === "POST") readBody(req, res, (b) => reply(() => start(m[1], { prompt: typeof b?.prompt === "string" && b.prompt.trim() ? b.prompt : undefined })));
+      else if (m[2] === "stop" && req.method === "POST") reply(() => api.stop(m[1]).then(() => ({ ok: true })));
+      else return false;
+      return true;
+    },
+  };
+  return api;
+}

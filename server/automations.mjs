@@ -14,6 +14,7 @@ const MAX_TRIGGERS = 8;
 const TIMEOUT_MS = 3600_000;
 const APPROVAL_MS = 12 * 3600_000;
 const POLL_MS = 5 * 60_000;
+const CLOUD_POLL_MS = 30_000;
 const TICK_CAP_MS = 60_000;
 const ACTIVE = new Set(["pending", "running", "waiting"]);
 
@@ -106,6 +107,7 @@ function clean(b, prev, uid) {
     prompt: str(b.prompt, "prompt", 20_000),
     cwd,
     model: str(b.model, "model", 100, false),
+    agent: str(b.agent, "agent", 100, false),
     mode: permission,
     triggers,
     missedRunGraceMinutes: grace,
@@ -126,7 +128,7 @@ const defaultGit = (args, cwd) => new Promise((resolve) => {
 });
 
 export function createAutomations({
-  file, sessions, connectors, now = Date.now, uid = randomUUID, git = defaultGit,
+  file, sessions, connectors, remote = null, now = Date.now, uid = randomUUID, git = defaultGit,
   setTimer = (fn, ms) => setTimeout(fn, ms).unref?.() ?? 0, clearTimer = clearTimeout, cfg = {},
 }) {
   const worktrees = cfg.worktreesDir ?? platform.dataPath("automation-worktrees");
@@ -202,12 +204,13 @@ export function createAutomations({
 
   function end(run, status, error = null) {
     const l = live.get(run.id);
-    if (l) {
-      clearTimer(l.timeout); clearTimer(l.approval); l.unsub?.();
-      live.delete(run.id);
-      try { sessions.stop(run.sessionId); } catch { /* already gone */ }
-    }
     const text = (l?.text ?? "").trim();
+    if (l) {
+      clearTimer(l.timeout); clearTimer(l.approval); clearTimer(l.poll); l.unsub?.();
+      live.delete(run.id);
+      if (run.cloudId) { if (status !== "done" || text === SENTINEL) remote.stop(run.cloudId).catch(() => {}); }
+      else try { sessions.stop(run.sessionId); } catch { /* already gone */ }
+    }
     run.status = status;
     run.error = error;
     run.endedAt = new Date(now()).toISOString();
@@ -258,8 +261,43 @@ export function createAutomations({
     });
   }
 
+  // A cloud agent run is a background Remote Control session; its turn is over when the session goes idle.
+  function watchCloud(run) {
+    const l = live.get(run.id);
+    const check = async () => {
+      if (live.get(run.id) !== l) return;
+      try {
+        const p = await remote.poll(run.cloudId);
+        if (live.get(run.id) !== l) return;
+        run.url = p.url ?? run.url;
+        if (p.state === "done") { l.text = p.text ?? ""; return end(run, "done"); }
+        if (p.state === "ended") return end(run, "failed", "the cloud session ended before it answered");
+      } catch (err) { l.lastError = err.message; }
+      l.poll = setTimer(check, CLOUD_POLL_MS);
+    };
+    l.poll = setTimer(check, CLOUD_POLL_MS);
+  }
+
+  async function startCloud(run, a, prompt) {
+    if (!remote) throw new Error("cloud agents are not set up");
+    // One live session per habit: the previous run's session stops; its conversation stays on claude.ai and resumes.
+    const prev = runsOf(a).filter((r) => r.cloudId && r !== run).at(-1);
+    if (prev) remote.stop(prev.cloudId).catch(() => {});
+    const r = await remote.start(a.agent, { prompt, cwd: a.cwd, automationId: a.id });
+    if (run.status !== "pending") { remote.stop(r.id).catch(() => {}); return; }
+    Object.assign(run, { cwd: a.cwd, cloudId: r.id, account: r.account, status: "running" });
+    live.set(run.id, { text: "", budget: TIMEOUT_MS });
+    armTimeout(run, live.get(run.id));
+    watchCloud(run);
+    save();
+  }
+
   async function start(run, a, source) {
     try {
+      if (a.agent) {
+        await startCloud(run, a, `${a.prompt}${source ? `\n\nTriggered by: ${source.title}\n${source.url ?? ""}` : ""}\n\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}.`);
+        return run;
+      }
       let cwd = a.cwd;
       if (a.workspace.mode === "existing") cwd = a.workspace.path;
       else if (a.workspace.mode === "worktree") {

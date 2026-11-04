@@ -79,7 +79,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
       live,
       archived: live.archived,
       headless: hook?.headless ?? false,
-      root: hook?.root ?? null, why: hook?.why ?? null,
+      root: live.root ?? hook?.root ?? null, why: hook?.why ?? null,
       empty: hook?.empty ?? false,
     });
   }

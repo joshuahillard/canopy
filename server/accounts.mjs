@@ -87,8 +87,10 @@ export function createAccounts({ file = process.env.CANOPY_ACCOUNTS ?? platform.
     },
     remove(id) {
       if (!find(id)) throw bad(400, "The default account cannot be removed.");
+      const external = find(id).home;
       data.extra = data.extra.filter((a) => a.id !== id);
       save();
+      if (external) return;
       // Unlink the shared links first so removal can never follow one into the default folder.
       const home = homeOf(id);
       let entries = [];
@@ -104,6 +106,8 @@ export function createAccounts({ file = process.env.CANOPY_ACCOUNTS ?? platform.
       if (!id || isDefault(id)) return {};
       const a = find(id);
       if (!a) throw bad(409, "This chat's account was removed. Hand it off to another account.");
+      // An account with its own home is a login folder another app owns; use it as it is and never relink or delete it.
+      if (a.home) return { [HOMES[a.connector].env]: a.home };
       linkShared(a.connector, homeOf(a.id));
       return { [HOMES[a.connector].env]: homeOf(a.id) };
     },

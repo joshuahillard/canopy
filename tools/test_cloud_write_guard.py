@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-GUARD = Path(__file__).with_name("cloud_write_guard.py")
+GUARD = Path(__file__).resolve().parent.parent / "server" / "cloud_write_guard.py"
 
 
 class CloudWriteGuardTest(unittest.TestCase):
