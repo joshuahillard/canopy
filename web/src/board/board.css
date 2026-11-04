@@ -34,7 +34,7 @@
 .bd-col.drop-after { box-shadow: 3px 0 0 0 var(--accent-fill); }
 .bd-col-head { display: flex; align-items: center; gap: var(--space-r-2); min-height: var(--control-h-lg); padding: 0 0 0 var(--space-1); }
 .bd-col-ico { display: grid; place-items: center; flex: none; width: 14px; height: 14px; color: var(--text-2); }
-.bd-col-title { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; flex: 1; height: var(--control-h-lg); padding: 0 var(--space-1); border-radius: var(--r-control); font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--text); text-align: left; cursor: grab; }
+.bd-col-title { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; flex: 1; height: var(--control-h-lg); padding: 0 var(--space-1); border-radius: var(--r-control); font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--text); text-align: left; cursor: grab; }
 .bd-col-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-col-title:hover { background: var(--hover); }
 .bd-col-title:active { cursor: grabbing; }
@@ -97,13 +97,13 @@
 .bd-chatrow:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .bd-chatrow-dot { flex: none; width: 8px; height: 8px; border-radius: 999px; }
 .bd-chatrow-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bd-chatrow-model { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-quiet); color: var(--text-2); }
+.bd-chatrow-model { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-meta); color: var(--text-2); }
 .bd-chatrow-model i { width: 6px; height: 6px; border-radius: 999px; display: block; }
 .bd-meta { display: flex; align-items: center; gap: var(--space-r-2); min-width: 0; margin-top: var(--space-1); }
-.bd-branch, .bd-count { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; padding: 0 var(--space-half); border-radius: var(--r-chip); background: var(--hover); color: var(--text-2); font-size: var(--fs-chip); white-space: nowrap; }
+.bd-branch, .bd-count { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; padding: 0 var(--space-half); border-radius: var(--r-chip); background: var(--hover); color: var(--text-2); font-size: var(--fs-meta); white-space: nowrap; }
 .bd-branch-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bd-count { flex: none; }
-.bd-age { flex: none; margin-left: auto; font-size: var(--fs-quiet); color: var(--text-2); white-space: nowrap; }
+.bd-age { flex: none; margin-left: auto; font-size: var(--fs-meta); color: var(--text-2); white-space: nowrap; }
 
 /* Chips */
 .bd-chips { display: flex; flex-wrap: nowrap; overflow: hidden; gap: var(--space-1); margin-top: var(--space-1); min-width: 0; }

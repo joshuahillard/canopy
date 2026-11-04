@@ -18,14 +18,14 @@
 .tb-opt-clear { margin-left: auto; }
 .tb-bulk-count .lucide { color: var(--accent-text); }
 .tb-field { display: inline-flex; align-items: center; gap: var(--space-r-2); font-size: var(--fs-body); color: var(--text-2); }
-.tb-n { font-variant-numeric: tabular-nums; font-size: var(--fs-chip); font-weight: var(--fw-semibold); background: var(--hover); border-radius: var(--r-chip); padding: 0 var(--space-half); }
+.tb-n { font-variant-numeric: tabular-nums; font-size: var(--fs-meta); font-weight: var(--fw-semibold); background: var(--hover); border-radius: var(--r-chip); padding: 0 var(--space-half); }
 .tb-attn-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--waiting); flex: none; }
 .tb-pop { position: relative; }
 /* Menus: glass panel (.glass, like the Settings dialog) holding .st-tab rows */
 .tb-pop-menu { position: absolute; z-index: 30; top: calc(100% + var(--space-1)); left: 0; min-width: 232px; max-height: min(420px, 60vh); overflow: auto; padding: var(--space-r-2); display: flex; flex-direction: column; gap: var(--space-1); border-radius: var(--r-card); border: 1px solid var(--border-strong); box-shadow: var(--shadow-2); }
 .tb-grp { display: flex; flex-direction: column; gap: var(--space-1); }
 .tb-grp + .tb-grp { margin-top: var(--space-1); padding-top: var(--space-1); border-top: 1px solid var(--border); }
-.tb-grp-h { display: flex; align-items: center; justify-content: space-between; height: 24px; padding: 0 var(--space-3); font-size: var(--fs-chip); font-weight: var(--fw-semibold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
+.tb-grp-h { display: flex; align-items: center; justify-content: space-between; height: 24px; padding: 0 var(--space-3); font-size: var(--fs-meta); font-weight: var(--fw-semibold); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); }
 .tb-empty { padding: 0 var(--space-3); font-size: var(--fs-meta); color: var(--text-2); }
 
 /* Floating glass bar at the bottom centre; the page reserves the same room (.bd-page.has-bulk). */

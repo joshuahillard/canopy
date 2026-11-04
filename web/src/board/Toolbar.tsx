@@ -157,8 +157,8 @@ export function Toolbar(p: ToolbarProps) {
               checked: (v: string) => f[x.key].includes(v), onToggle: (v: string) => toggleIn(x.key, v), onClear: () => setFilters({ [x.key]: [] } as Partial<Filters>) })),
             { title: 'Show only', options: FLAGS.map((x) => ({ value: x.key, label: x.label })), checked: (v: string) => f[v as FlagKey], onToggle: (v: string) => setFilters({ [v]: !f[v as FlagKey] } as Partial<Filters>) },
           ]} />
-          <Button icon={User} className={`tb-ctl ${view.me ? 'tb-set' : ''}`} aria-pressed={view.me} disabled={!cfg.me}
-            title={cfg.me ? `Show only cards owned by ${cfg.me}` : 'Set your name in Board fields to use Me mode'} onClick={() => p.onView({ me: !view.me })}>Me{view.me && <X size={14} aria-hidden />}</Button>
+          {cfg.me && <Button icon={User} className={`tb-ctl ${view.me ? 'tb-set' : ''}`} aria-pressed={view.me}
+            title={`Show only cards owned by ${cfg.me}`} onClick={() => p.onView({ me: !view.me })}>Me{view.me && <X size={14} aria-hidden />}</Button>}
           {p.children}
           {anyFilter && <Button variant="ghost" className="tb-ctl" onClick={clearAll}>Clear all</Button>}
         </div>

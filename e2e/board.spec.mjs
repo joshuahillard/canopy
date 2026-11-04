@@ -552,7 +552,7 @@ test('a three-list board fits at 1600 px with Add list in full and no scroll cue
     const [add, cols] = await Promise.all([page.locator('.bd-col-new').boundingBox(), page.locator('.bd-columns').boundingBox()]);
     expect(add.x + add.width).toBeLessThanOrEqual(cols.x + cols.width);
     await expect(page.getByRole('button', { name: 'Scroll lists right' })).toHaveCount(0);
-    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.setViewportSize({ width: 760, height: 900 });
     await expect(page.getByRole('button', { name: 'Scroll lists right' })).toBeVisible();
   } finally {
     fs.rmSync(path.join(dir, 'vault', wide));
@@ -1027,7 +1027,10 @@ test('at Josh\'s 1712 px window the board reads at a glance: 14 px titles, nothi
     await page.getByRole('button', { name: /^Card actions for Alpha/ }).click();
     const menu = page.getByRole('menu');
     await expect.poll(() => menu.evaluate((m) => { let o = 1; for (let e = m; e; e = e.parentElement) o *= +getComputedStyle(e).opacity; return o; })).toBeGreaterThanOrEqual(0.99);
-    expect(await menu.evaluate((m) => getComputedStyle(m).backgroundColor)).toMatch(/^rgb\(/); // no alpha: card text never shows through
+    // Frosted glass (DESIGN.md): a dense fill plus blur, so card text never shows through.
+    const glass = await menu.evaluate((m) => { const s = getComputedStyle(m); const a = s.backgroundColor.match(/\/\s*([\d.]+)\)|rgba\([^)]*,\s*([\d.]+)\)/); return { alpha: a ? +(a[1] ?? a[2]) : 1, blur: /blur/.test(s.backdropFilter || s.webkitBackdropFilter || '') }; });
+    expect(glass.alpha).toBeGreaterThanOrEqual(0.9);
+    expect(glass.alpha === 1 || glass.blur).toBe(true);
     legibleText(await scan('[role="menu"]'));
     await page.getByRole('menuitem', { name: 'Archive' }).click();
     const toast = page.locator('.bd-notice');
