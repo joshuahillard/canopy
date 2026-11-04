@@ -155,15 +155,130 @@ test("a hand-edited card is left alone when its chat moves", () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("a chat that aged out of the window stays on its card", () => {
+const OLD = { last_seen: "2026-10-01T00:00:00Z" };
+const readBoard = (dir) => parseBoard(fs.readFileSync(path.join(dir, "Canopy/Boards/Auto/canopy.md"), "utf8"));
+
+test("a card with one live chat keeps its aged-out chat link; a fully aged-out card moves to Done once", () => {
+  const dir = tmp();
+  try {
+    const ctx = mkCtx(dir), cfg = normalizeAuto({});
+    const x = (k, e = {}) => ses(k, "working", { git_branch: "x", ...e });
+    sync({ sessions: { "A:1": ses("A:1", "working"), "A:2": x("A:2"), "A:3": x("A:3") } }, cfg, ctx);
+    assert.equal(where(readBoard(dir), "A:1"), "Doing");
+    const r1 = sync({ sessions: { "A:1": ses("A:1", "working", OLD), "A:2": x("A:2"), "A:3": x("A:3", OLD) } }, cfg, ctx);
+    assert.equal(where(readBoard(dir), "A:1"), "Done");
+    assert.equal(where(readBoard(dir), "A:2"), "Doing");
+    assert.equal(r1.boards[0].changed, true);
+    const again = sync({ sessions: { "A:1": ses("A:1", "working", OLD), "A:2": x("A:2"), "A:3": x("A:3", OLD) } }, cfg, ctx);
+    assert.equal(again.boards[0].changed, false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("an aged-out card Josh edited is not moved", () => {
   const dir = tmp();
   try {
     const ctx = mkCtx(dir), cfg = normalizeAuto({});
     sync({ sessions: { "A:1": ses("A:1", "working"), "A:2": ses("A:2", "working") } }, cfg, ctx);
-    const before = cardsOf(dir, "canopy.md");
-    sync({ sessions: { "A:1": ses("A:1", "working", { last_seen: "2026-10-01T00:00:00Z" }), "A:2": ses("A:2", "working") } }, cfg, ctx);
-    assert.deepEqual(cardsOf(dir, "canopy.md"), before);
+    const f = path.join(dir, "Canopy/Boards/Auto/canopy.md");
+    fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("- [ ] jobA1 run", "- [ ] my note"));
+    sync({ sessions: { "A:1": ses("A:1", "working", OLD), "A:2": ses("A:2", "working") } }, cfg, ctx);
+    assert.equal(where(readBoard(dir), "A:1"), "Doing");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a card whose memory is lost or has no column still moves to its status column", () => {
+  const cfg = normalizeAuto({});
+  const r = planBoard(newAutoBoard("c", cfg), [ses("A:1", "waiting")], cfg, {}, opts);
+  assert.equal(where(planBoard(r.board, [ses("A:1", "working")], cfg, {}, opts).board, "A:1"), "Doing");
+  const legacy = { "A:1": { status: "working", text: r.mem["A:1"].text } };
+  assert.equal(where(planBoard(r.board, [ses("A:1", "working")], cfg, legacy, opts).board, "A:1"), "Doing");
+});
+
+test("a card still in the column the server put it in moves when the status column differs", () => {
+  const cfg = normalizeAuto({});
+  let r = planBoard(newAutoBoard("c", cfg), [ses("A:1", "working")], cfg, {}, opts);
+  r.mem["A:1"] = { ...r.mem["A:1"], list: "Waiting on you" };
+  r = planBoard(drag(r.board, "A:1", "Waiting on you"), [ses("A:1", "working")], cfg, r.mem, opts);
+  assert.equal(where(r.board, "A:1"), "Doing");
+  assert.equal(r.mem["A:1"].list, "Doing");
+});
+
+test("a dragged card waits for a status change, then moves and follows again", () => {
+  const cfg = normalizeAuto({});
+  let r = planBoard(newAutoBoard("c", cfg), [ses("A:1", "working")], cfg, {}, opts);
+  r = planBoard(drag(r.board, "A:1", "To do"), [ses("A:1", "working")], cfg, r.mem, opts);
+  assert.equal(where(r.board, "A:1"), "To do");
+  r = planBoard(r.board, [ses("A:1", "ended")], cfg, r.mem, opts);
+  assert.equal(where(r.board, "A:1"), "Done");
+  r = planBoard(r.board, [ses("A:1", "waiting")], cfg, r.mem, opts);
+  assert.equal(where(r.board, "A:1"), "Waiting on you");
+});
+
+test("untitled chats never join by title; loose joins need two shared words and half overlap", () => {
+  const cfg = normalizeAuto({});
+  const count = (titles) => planBoard(newAutoBoard("c", cfg), ["A:1", "A:2"].map((k) => ses(k, "idle", { ask: "" })), cfg, {}, { ...opts, titles }).board.lists.flatMap((l) => l.cards).length;
+  assert.equal(count({}), 2);
+  assert.equal(count({ "A:1": "Untitled chat", "A:2": "Untitled chat" }), 2);
+  assert.equal(count({ "A:1": "tree", "A:2": "tree" }), 2);
+  assert.equal(count({ "A:1": "board columns sorting", "A:2": "board columns layout" }), 1);
+  assert.equal(count({ "A:1": "board columns sorting logic", "A:2": "board columns layout design" }), 2);
+});
+
+test("a chat whose branch equals another chat's topic_feature joins it", () => {
+  const cfg = normalizeAuto({});
+  const l = [ses("A:1", "idle", { topic_feature: "Flow-Tree" }), ses("A:2", "idle", { git_branch: "flow-tree" })];
+  assert.equal(planBoard(newAutoBoard("c", cfg), l, cfg, {}, opts).board.lists.flatMap((x) => x.cards).length, 1);
+});
+
+const sep = [ses("A:1", "working", { ask: "alpha one" }), ses("A:2", "waiting", { ask: "zeta two" })];
+const onBranch = sep.map((s) => ({ ...s, git_branch: "x" }));
+
+test("one card per cluster: a second server-written card is merged away and its memory dropped", () => {
+  const cfg = normalizeAuto({});
+  let r = planBoard(newAutoBoard("c", cfg), sep, cfg, {}, opts);
+  assert.equal(r.board.lists.flatMap((x) => x.cards).length, 2);
+  r = planBoard(r.board, onBranch, cfg, r.mem, opts);
+  const cards = r.board.lists.flatMap((x) => x.cards);
+  assert.equal(cards.length, 1);
+  assert.deepEqual(chatKeysOf(cards[0].text).sort(), ["A:1", "A:2"]);
+  assert.deepEqual(Object.keys(r.mem), ["A:1"]);
+  assert.equal(where(r.board, "A:1"), "Waiting on you");
+});
+
+test("a kept card Josh edited gains the missing chat links; his other duplicate card is not removed", () => {
+  const cfg = normalizeAuto({});
+  let r = planBoard(newAutoBoard("c", cfg), sep, cfg, {}, opts);
+  const edit = (key, text) => { for (const l of r.board.lists) l.cards = l.cards.map((c) => (chatKeyOf(c.text) === key ? { ...c, text } : c)); };
+  edit("A:1", "mine\n[a](http://localhost:8790/?chat=A%3A1)");
+  edit("A:2", "also mine\n[z](http://localhost:8790/?chat=A%3A2)");
+  const both = planBoard(r.board, onBranch, cfg, r.mem, opts);
+  assert.equal(both.board.lists.flatMap((x) => x.cards).length, 2);
+  r = planBoard(newAutoBoard("c", cfg), sep, cfg, {}, opts);
+  edit("A:1", "mine\n[a](http://localhost:8790/?chat=A%3A1)");
+  r = planBoard(r.board, onBranch, cfg, r.mem, opts);
+  const cards = r.board.lists.flatMap((x) => x.cards);
+  assert.equal(cards.length, 1);
+  assert.match(cards[0].text, /^mine\n/);
+  assert.deepEqual(chatKeysOf(cards[0].text).sort(), ["A:1", "A:2"]);
+});
+
+test("when a cluster id changes, the orphaned memory entry is deleted", () => {
+  const cfg = normalizeAuto({});
+  let r = planBoard(newAutoBoard("c", cfg), [ses("A:2", "idle", { git_branch: "x" })], cfg, {}, opts);
+  assert.deepEqual(Object.keys(r.mem), ["A:2"]);
+  r = planBoard(r.board, [ses("A:1", "idle", { git_branch: "x" }), ses("A:2", "idle", { git_branch: "x" })], cfg, r.mem, opts);
+  assert.deepEqual(Object.keys(r.mem), ["A:1"]);
+  assert.equal(r.board.lists.flatMap((x) => x.cards).length, 1);
+});
+
+test("an unedited card refreshes its title line when its chat set changes", () => {
+  const cfg = normalizeAuto({});
+  const titles = { "A:1": "alpha beta gamma", "A:2": "alpha beta gamma two" };
+  let r = planBoard(newAutoBoard("c", cfg), [ses("A:1", "idle")], cfg, {}, { ...opts, titles });
+  r = planBoard(r.board, [ses("A:1", "idle"), ses("A:2", "idle", { started: "2026-11-02T19:00:00Z" })], cfg, r.mem, { ...opts, titles });
+  const cards = r.board.lists.flatMap((x) => x.cards);
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].text.split("\n")[0], "alpha beta gamma two");
 });
 
 // Fixtures from anonymized real chats.

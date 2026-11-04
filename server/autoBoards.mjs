@@ -97,6 +97,7 @@ const fileName = (t) => t.replace(/[\\/:*?"<>|#^[\]]/g, "-").replace(/^\.+/, "")
 const tagSafe = (t) => String(t).replace(/[^\p{L}\p{N}_/-]+/gu, "-").replace(/^-+|-+$/g, "");
 const label = (t) => String(t).replace(/[\r\n]+/g, " ").replace(/[[\]]/g, "").trim().slice(0, 90) || "Untitled chat";
 
+const PLACEHOLDER = "Untitled chat";
 const cleanTitle = (t) => String(t ?? "").replace(/^\s*title:\s*/i, "").replace(/\s+/g, " ").trim();
 
 /** A chat's card title: its title without a "Title:" lead; the first ask line when the title is empty or just the project name. */
@@ -106,7 +107,7 @@ function titleOf(s, titles) {
   const named = cleanTitle(titles[s.key]);
   if (usable(named)) return named;
   const ask = cleanTitle(s.ask?.split("\n").find((l) => l.trim()));
-  return usable(ask) ? ask : "Untitled chat";
+  return usable(ask) ? ask : PLACEHOLDER;
 }
 
 const BRANCH_SKIP = new Set(["main", "master", "head", ""]);
@@ -132,14 +133,15 @@ function clusterChats(list, titles) {
   const parent = list.map((_, i) => i);
   const find = (i) => (parent[i] === i ? i : (parent[i] = find(parent[i])));
   const join = (i, j) => { parent[find(i)] = find(j); };
-  const byBranch = new Map(), byFeature = new Map(), loose = [];
+  const byName = new Map(), loose = [];
   list.forEach((s, i) => {
-    const br = branchOf(s), ft = s.topic_feature ? String(s.topic_feature).trim().toLowerCase() : "";
-    if (br) { if (byBranch.has(br)) join(i, byBranch.get(br)); else byBranch.set(br, i); }
-    else if (ft) { if (byFeature.has(ft)) join(i, byFeature.get(ft)); else byFeature.set(ft, i); }
-    else loose.push([i, tokens(titleOf(s, titles), s.content_project)]);
+    const br = branchOf(s)?.toLowerCase(), ft = s.topic_feature ? String(s.topic_feature).trim().toLowerCase() : "";
+    for (const n of new Set([br, ft].filter(Boolean))) { if (byName.has(n)) join(i, byName.get(n)); else byName.set(n, i); }
+    const t = titleOf(s, titles);
+    if (!br && !ft && t !== PLACEHOLDER) loose.push([i, tokens(t, s.content_project)]);
   });
-  for (let x = 0; x < loose.length; x++) for (let y = 0; y < x; y++) if (jaccard(loose[x][1], loose[y][1]) >= 0.4) join(loose[x][0], loose[y][0]);
+  const shared = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n; };
+  for (let x = 0; x < loose.length; x++) for (let y = 0; y < x; y++) if (jaccard(loose[x][1], loose[y][1]) >= 0.5 && shared(loose[x][1], loose[y][1]) >= 2) join(loose[x][0], loose[y][0]);
   const groups = new Map();
   list.forEach((s, i) => { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(s); });
   return [...groups.values()].map((chats) => {
@@ -184,6 +186,7 @@ let seq = 0;
 const id = (p) => `${p}auto-${(++seq).toString(36)}`;
 
 const columnFor = (cfg, status) => cfg.columns.find((c) => c.statuses.includes(status)) ?? cfg.columns[0];
+const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 const findList = (board, title) => board.lists.find((l) => l.title.trim().toLowerCase() === title.toLowerCase());
 
 const AUTO_VERSION = 2;
@@ -266,33 +269,68 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
   // Cards are features: chats on one branch or topic share a card, so memory is kept per card (its sorted first chat key).
   const live = sessions.filter((s) => where.has(s.key) || !archived.has(s.key));
   for (const cluster of clusterChats(live, titles)) {
-    const { id: cid, keys, status, chats } = cluster;
+    const { id: cid, keys, status } = cluster;
     const text = cardTextFor(cluster, cfg, origin, titles);
+    const pos = (e) => lists.indexOf(e.list) * 1e4 + e.list.cards.indexOf(e.card);
+    const hits = [...new Set(keys.map((k) => where.get(k)).filter(Boolean))].sort((x, y) => pos(x) - pos(y));
+    const hit = hits[0];
     const target = findList(out, columnFor(cfg, status).title) ?? lists[0];
-    const hit = keys.map((k) => where.get(k)).find(Boolean);
-    const prev = mem[cid] ?? keys.map((k) => mem[k]).find(Boolean);
     if (!hit) {
-      if (!target) { next[cid] = { status, text: prev?.text ?? text }; continue; }
+      if (!target) { next[cid] = { status, text, list: null }; continue; }
       target.cards.push({ id: id("c"), text, checked: target.complete });
-      next[cid] = { status, text };
+      next[cid] = { status, text, list: target.title };
       changed = true;
       continue;
     }
-    // Without a branch or topic feature, an unedited card whose chat set changed keeps its title line; only the chat links refresh.
-    const feature = chats.find((c) => c.topic_feature) || chats.find((c) => branchOf(c));
-    const want = prev && !feature && chatKeysOf(prev.text).sort().join() !== keys.join() ? [prev.text.split("\n")[0], ...text.split("\n").slice(1)].join("\n") : text;
-    if (prev && hit.card.text === prev.text && want !== prev.text) {
+    const ents = Object.entries(next).filter(([k, v]) => typeof v?.text === "string" && (k === cid || chatKeysOf(v.text).some((x) => keys.includes(x))));
+    const prev = (ents.find(([, v]) => v.text === hit.card.text) ?? ents.find(([k]) => k === cid) ?? ents[0])?.[1];
+    // One card per cluster: cards the server wrote for the same chats go, and their stale memory with them.
+    for (const [k, e] of ents) {
+      if (e.text !== hit.card.text) for (const l of lists) {
+        const dup = l.cards.find((c) => c !== hit.card && c.text === e.text);
+        if (dup) { l.cards = l.cards.filter((c) => c !== dup); changed = true; }
+      }
+      if (k !== cid) delete next[k];
+    }
+    if (hits.length > 1 && prev && hit.card.text !== prev.text) {
+      const have = chatKeysOf(hit.card.text);
+      const add = text.split("\n").slice(1).filter((ln) => chatKeysOf(ln).some((k) => !have.includes(k)));
+      if (add.length) { const i = hit.list.cards.indexOf(hit.card); hit.card = { ...hit.card, text: [hit.card.text, ...add].join("\n") }; hit.list.cards[i] = hit.card; changed = true; }
+    }
+    if (prev && hit.card.text === prev.text && text !== prev.text) {
       const i = hit.list.cards.indexOf(hit.card);
-      hit.card = { ...hit.card, text: want };
+      hit.card = { ...hit.card, text };
       hit.list.cards[i] = hit.card;
       changed = true;
     }
-    if (cfg.follow === "status" && prev && prev.status !== status && target && target !== hit.list) {
-      hit.list.cards = hit.list.cards.filter((c) => c !== hit.card);
-      target.cards.push({ ...hit.card, checked: target.complete });
-      changed = true;
+    // A card the server last placed in a column follows its chat; one Josh dragged waits for the next status change.
+    let list = prev?.list ?? hit.list.title;
+    if (cfg.follow === "status" && target) {
+      if (target !== hit.list && (!prev?.list || same(prev.list, hit.list.title) || prev.status !== status)) {
+        hit.list.cards = hit.list.cards.filter((c) => c !== hit.card);
+        target.cards.push({ ...hit.card, checked: target.complete });
+        changed = true;
+      }
+      if (hit.list === target || !hit.list.cards.includes(hit.card)) list = target.title;
     }
-    next[cid] = { status, text: prev && hit.card.text !== prev.text && hit.card.text !== want ? prev.text : want };
+    next[cid] = { status, text: prev && hit.card.text !== prev.text && hit.card.text !== text ? prev.text : text, list };
+  }
+  // A card the server wrote whose chats all aged out or vanished goes to the first done column, once.
+  const done = cfg.columns.filter((c) => c.done).map((c) => findList(out, c.title)).find(Boolean);
+  const present = all ?? new Set(sessions.map((s) => s.key));
+  if (done && cfg.follow === "status") {
+    for (const l of lists) {
+      if (l === done || cfg.columns.some((c) => c.done && same(c.title, l.title))) continue;
+      for (const card of [...l.cards]) {
+        const ck = chatKeysOf(card.text);
+        const entry = ck.length && !ck.some((k) => present.has(k)) && Object.keys(next).find((k) => next[k].text === card.text);
+        if (!entry) continue;
+        l.cards = l.cards.filter((c) => c !== card);
+        done.cards.push({ ...card, checked: done.complete });
+        next[entry] = { ...next[entry], list: done.title };
+        changed = true;
+      }
+    }
   }
   return { board: out, changed, mem: next };
 }
