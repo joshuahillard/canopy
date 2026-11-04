@@ -276,7 +276,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
         }}>{handle.loadingEarlier ? 'Loading earlier history…' : 'Load earlier'}</Button>}
         {!loading && firstVisible === 0 && !handle.hasEarlier && rows.length > 0 && <p className="py-4 text-[12px] text-text-3">Start of saved history</p>}
         {!loading && visibleBlocks.map((row, index) => {
-          if (row.kind === 'run') return <ToolRun key={row.key} rows={row.rows} busy={!!busy && row.rows.some(r => r.kind === 'tools' && r.steps.some(step => step.output === null))} enter={index >= visibleBlocks.length - 6} />;
+          if (row.kind === 'run') return <ToolRun key={row.key} onAnswer={handle.answer} rows={row.rows} busy={!!busy && row.rows.some(r => r.kind === 'tools' && r.steps.some(step => step.output === null))} enter={index >= visibleBlocks.length - 6} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;
           if (row.kind === 'continuation') return <p key={row.key} className="my-3 text-center text-[12px] text-text-3">Continued automatically</p>;
           return <MessageRow key={row.key} id={row.key} ts={row.ts} text={row.text} mine={row.mine} streaming={row.streaming} captureLimited={row.captureLimited} first={row.key === rows[0]?.key}

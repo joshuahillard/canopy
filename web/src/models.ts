@@ -30,6 +30,7 @@ export interface ModeInfo { id: PermissionMode; label: string; blurb: string }
 export const PERMISSION_MODES: ModeInfo[] = [
   { id: 'bypassPermissions', label: 'Full access', blurb: 'Runs tools without asking' },
   { id: 'acceptEdits', label: 'Accept edits', blurb: 'Edits files freely, asks before commands' },
+  { id: 'auto', label: 'Auto', blurb: 'Approves safe tools, asks about the rest' },
   { id: 'default', label: 'Ask me', blurb: 'Asks before each tool' },
   { id: 'plan', label: 'Plan', blurb: 'Reads and plans, changes nothing' },
 ];
