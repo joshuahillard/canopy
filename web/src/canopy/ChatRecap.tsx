@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ExternalLink } from 'lucide-react';
 import type { HookEvent, Session } from '../shared';
 import { listEvents } from '../api';
-import { useSavedSessionHistory } from '../useSession';
 import { editorUrl } from '../qol/fileChanges';
 import { Markdown } from '../markdown';
 import { VineLeaf } from './Vine';
@@ -18,13 +17,10 @@ export function requestRecap(sessionKey: string) {
   window.dispatchEvent(new CustomEvent(SHOW_RECAP, { detail: { sessionKey } }));
 }
 
-/** Saved events for the chat: the shared history when loaded, else fetched here. null while loading. */
+/** Every saved event for the chat, its workers' included (the shared chat history leaves those out). null while loading. */
 function useRecapEvents(session: Session): { events: HookEvent[] | null; error: boolean } {
-  const history = useSavedSessionHistory(session.key);
-  const ready = !!history && !history.loading && !history.error;
   const [fetched, setFetched] = useState<{ key: string; events: HookEvent[] | null; error: boolean } | null>(null);
   useEffect(() => {
-    if (ready) return;
     const controller = new AbortController();
     (async () => {
       const all: HookEvent[] = [];
@@ -42,10 +38,8 @@ function useRecapEvents(session: Session): { events: HookEvent[] | null; error: 
       }
     })();
     return () => controller.abort();
-  }, [ready, session.key, session.session_id, session.host]);
-  if (ready) return { events: history!.events, error: false };
-  if (fetched?.key === session.key) return { events: fetched.events, error: fetched.error };
-  return { events: null, error: false };
+  }, [session.key, session.session_id, session.host, session.last_seen]);
+  return fetched?.key === session.key ? { events: fetched.events, error: fetched.error } : { events: null, error: false };
 }
 
 function useRecap(session: Session): { recap: Recap | null; error: boolean } {
