@@ -9,6 +9,7 @@ import type { BoardCfg, Opt } from './boardCfg';
 import { GlassOverlay } from '../ui/GlassOverlay';
 import { obsidianUrl, type VaultConfig } from '../vault/store';
 import type { BoardCard } from './api';
+import './detail.css';
 import { badDueDate, cardLabel, parseCardLinks, parseCardMeta, setCardBody, setCardDue, setCardTags, setCardTitle, tagHue } from './cardText';
 
 export interface CardDetailProps {

@@ -1,0 +1,37 @@
+/* Card detail sheet in the Settings look: glass from GlassOverlay, st-row field rows, st-input controls, st-tab headings. Overrides board.css. */
+.bd-detail .bd-detail-head { min-height: 48px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5); border-bottom: 1px solid var(--border); }
+.bd-detail .bd-detail-h { font-size: var(--fs-title); font-weight: 600; color: var(--text); }
+.bd-detail .bd-detail-body { gap: var(--space-3); padding: var(--space-3) var(--space-5) var(--space-5); }
+.bd-detail .bd-detail-label { font-size: var(--fs-meta); font-weight: 600; color: var(--text-2); }
+.bd-detail .bd-detail-field > .bd-detail-label[id] { padding-bottom: var(--space-1); border-bottom: 1px solid var(--border); }
+
+.bd-detail .bd-detail-select, .bd-detail .bd-detail-area, .bd-detail .bd-detail-title {
+  background: var(--glass-fill); border: 1px solid var(--border-strong); border-radius: var(--r-control); color: var(--text);
+  font-size: var(--fs-body); min-width: 0;
+}
+.bd-detail .bd-detail-select { height: var(--control-h-lg); min-height: var(--control-h-lg); padding: 0 var(--space-2); }
+.bd-detail .bd-detail-area { padding: var(--space-2); line-height: 1.5; }
+.bd-detail .bd-detail-title { width: 100%; margin: 0; min-height: var(--control-h-lg); font-size: var(--fs-title); font-weight: 600; }
+.bd-detail .bd-detail-title:hover { background: var(--hover); }
+.bd-detail .bd-detail-title:focus-visible { background: var(--glass-fill); border-color: var(--border-strong); }
+.bd-detail .bd-detail-select:focus-visible, .bd-detail .bd-detail-area:focus-visible, .bd-detail .bd-detail-title:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
+.bd-detail .bd-detail-select::placeholder, .bd-detail .bd-detail-area::placeholder, .bd-detail .bd-detail-title::placeholder { color: var(--text-3); }
+
+/* st-row: label and control on one line with a hairline under it. */
+.bd-detail .bd-detail-row { min-height: var(--control-h-lg); gap: var(--space-2); }
+.bd-detail > .bd-detail-body > .bd-detail-row { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); justify-content: space-between; }
+.bd-detail .bd-detail-inline { margin-left: auto; }
+.bd-detail .bd-detail-inline .bd-detail-select { min-width: 140px; }
+
+/* One control height; 14 px icon box with aligned labels. */
+.bd-detail .bd-detail-done, .bd-detail .bd-detail-toggle { height: var(--control-h-lg); display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-body); }
+.bd-detail .bd-detail-toggle { margin-left: 0; font-weight: 600; color: var(--text-2); }
+.bd-detail .bd-detail-done .bd-check { width: 14px; height: 14px; flex: none; }
+.bd-detail :is(.nk-btn, .nk-icon-btn) { min-height: var(--control-h-lg); display: inline-flex; align-items: center; gap: var(--space-2); line-height: 1; }
+.bd-detail :is(.nk-btn, .nk-icon-btn) svg { width: 14px; height: 14px; flex: none; }
+.bd-detail .bd-detail-links li { min-height: var(--control-h-lg); background: var(--glass-fill); }
+.bd-detail .bd-detail-link-meta { font-size: var(--fs-meta); color: var(--text-2); }
+.bd-detail .bd-detail-meta, .bd-detail .bd-detail-warn { font-size: var(--fs-meta); }
+.bd-detail .bd-detail-tag-add { height: var(--control-h-lg); border-radius: var(--r-control); }
+.bd-detail .bd-detail-tag-add input { font-size: var(--fs-meta); }
+.bd-detail .bd-detail-foot { padding: var(--space-3) var(--space-5); }
