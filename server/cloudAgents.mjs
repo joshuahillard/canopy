@@ -1,11 +1,12 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import { platform } from "./platform.mjs";
 
-// Read-only listing commands only. Windows npm shims (.cmd) go through platform.runCommand.
+// Read-only listing commands only, run from the temp dir because codex writes error.log into its working folder. Windows npm shims (.cmd) go through platform.runCommand.
 const defaultRun = (cmd, args) => new Promise((resolve, reject) => {
   const [file, argv, opts] = platform.runCommand(platform.cliDirs(cmd).find((f) => fs.existsSync(f)) ?? cmd, args);
-  execFile(file, argv, { ...opts, timeout: 20_000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+  execFile(file, argv, { ...opts, cwd: os.tmpdir(), timeout: 20_000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
     if (err) reject(new Error(String(stderr || err.message).trim().split("\n")[0] || "failed"));
     else resolve(String(stdout));
   });
