@@ -2,7 +2,7 @@
 .nk-compact { --space-2: 6px; --space-3: 8px; --space-4: 12px; --space-5: 16px; --control-h: 22px; }
 .nk-compact .nk-btn, .nk-compact .nk-seg-item { padding-top: 1px; padding-bottom: 1px; }
 .nk-title-1 .line-clamp-2 { -webkit-line-clamp: 1; line-clamp: 1; }
-.st-shell { width: min(1040px, calc(100vw - 32px)); height: min(720px, calc(100vh - 32px)); display: flex; }
+.st-shell { width: min(1040px, calc(100vw - 32px)); height: min(880px, calc(100vh - 32px)); display: flex; }
 .nk-scrim:has(.st-shell) { padding: 16px; align-items: center; }
 .st-shell > * { min-height: 0; }
 .st-rail { width: 200px; flex: none; overflow-y: auto; border-right: 1px solid var(--border); padding: 16px 8px; display: flex; flex-direction: column; gap: 2px; }

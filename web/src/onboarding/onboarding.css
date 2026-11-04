@@ -1,4 +1,4 @@
-.ob-top { display: flex; align-items: center; margin-bottom: var(--space-r-2); }
+.ob-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-r-2); }
 .ob-dots { display: flex; gap: var(--space-half); list-style: none; margin: var(--space-r-1) 0 0; padding: 0; }
 .ob-dots li { width: 8px; height: 8px; border-radius: 999px; background: var(--border); transition: background 0.2s, width 0.2s; }
 .ob-dots li.is-past { background: var(--done); }
