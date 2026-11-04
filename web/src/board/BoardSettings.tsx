@@ -213,7 +213,7 @@ export function BoardSection({ onOpenBoard }: { onOpenBoard: (path: string) => v
 
       <div className="flex items-center gap-2">
         <Button variant="primary" disabled={busy} onClick={() => void sync(false, true)}>{busy ? 'Refreshing...' : 'Refresh now'}</Button>
-        {status && <span role="status" className="text-[12px] text-text-2">{status}</span>}
+        {status && <span role="status" className="text-[length:var(--fs-meta)] text-text-2">{status}</span>}
       </div>
     </>
   );
