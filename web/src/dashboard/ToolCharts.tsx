@@ -1,5 +1,8 @@
 import { fmtCost, fmtTokens } from '../components/homeParts';
+import { Donut, nameColor } from './Donut';
 import { errorRateWords } from './usageMath';
+
+/** Stable categorical color per name, never per rank. */
 
 // ---- Tool table ------------------------------------------------------------
 
@@ -15,12 +18,12 @@ const fmtPct = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
 
 export function ToolTable({ rows }: { rows: ToolRow[] }) {
   if (!rows.length) return <div className="dg-empty">No tool calls yet</div>;
-  const max = Math.max(...rows.map((r) => r.calls), 1);
   const total = rows.reduce((a, r) => a + r.calls, 0) || 1;
   return (
     <div className="dt-tools-wrap">
+      <Donut rows={rows.map((r) => ({ key: r.name, label: toolDisplayName(r.name), value: r.calls, color: nameColor(r.name) }))} format={(v) => v.toLocaleString()} totalLabel="calls" />
       <div className="dt-tool dt-tool-head" aria-hidden>
-        <span>Tool</span><span /><span className="dt-tool-n">Calls</span><span className="dt-tool-err">Error rate</span>
+        <span>Tool</span><span className="dt-tool-n">Calls</span><span className="dt-tool-err">Error rate</span>
       </div>
       <ol className="dt-tools" aria-label="Tool calls by tool, with error rate">
         {rows.map((r) => {
@@ -33,7 +36,6 @@ export function ToolTable({ rows }: { rows: ToolRow[] }) {
               <span className="dt-tool-name" aria-hidden>
                 {sep > 0 ? <><span>{label.slice(0, sep + 1)}</span> {label.slice(sep + 2)}</> : label}
               </span>
-              <span className="dt-tool-bar" aria-hidden><i style={{ width: `${(r.calls / max) * 100}%` }} /></span>
               <span className="dt-tool-n" aria-hidden>{r.calls.toLocaleString()}</span>
               <span className={`dt-tool-err${r.errors > 0 ? ' is-err' : ''}`} aria-hidden>{words}</span>
             </li>

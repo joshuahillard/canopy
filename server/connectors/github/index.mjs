@@ -12,6 +12,7 @@ const webUrl = (n) => {
   return m ? `https://github.com/${m[1]}/${m[2] === "pulls" ? "pull" : "issues"}/${m[3]}` : `https://github.com/${n.repository.full_name}`;
 };
 
+const FIELDS = "number,title,url,state,repository,author,assignees,updatedAt";
 const SIGN_IN_ARGS = ["auth", "login", "--web", "--hostname", "github.com"];
 
 const c = cliConnector({
@@ -60,6 +61,33 @@ c.actions = {
       return { prs: JSON.parse(r.stdout || "[]") };
     },
   },
+  // Pull requests and issues that involve you, like MonoCode's work items.
+  items: {
+    kind: "read", label: "Pull requests and issues",
+    async run(ctx, { state = "open" } = {}) {
+      if (!["open", "closed", "merged", "all"].includes(state)) throw Object.assign(new Error("state must be open, closed, merged or all"), { status: 400 });
+      const search = async (kind, flags) => {
+        const r = await c.call(ctx, ["search", kind, "--involves=@me", "--limit", "50", "--json", kind === "prs" ? `${FIELDS},isDraft` : FIELDS, ...flags], { timeout: 30_000 });
+        if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh search ${kind} failed`);
+        return JSON.parse(r.stdout || "[]");
+      };
+      const flag = state === "all" ? [] : ["--state", state];
+      const [prs, issues, merged] = await Promise.all([
+        state === "merged" ? [] : search("prs", flag),
+        state === "merged" ? [] : search("issues", flag),
+        state === "open" ? [] : search("prs", ["--merged"]),
+      ]);
+      const done = new Set(merged.map((p) => p.url));
+      const pool = state === "merged" ? merged : state === "closed" ? prs.filter((p) => !done.has(p.url)) : [...prs, ...merged.filter((p) => !prs.some((q) => q.url === p.url))];
+      const items = [...pool.map((p) => ({ p, kind: "pr" })), ...issues.map((p) => ({ p, kind: "issue" }))].map(({ p, kind }) => ({
+        id: p.url, kind, repo: p.repository.nameWithOwner, number: p.number, title: p.title, url: p.url,
+        state: done.has(p.url) ? "merged" : p.state === "open" ? "open" : "closed",
+        author: p.author?.login ?? "", assignees: (p.assignees ?? []).map((a) => a.login), at: p.updatedAt,
+        ...(kind === "pr" && { draft: !!p.isDraft }),
+      }));
+      return { items: items.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) };
+    },
+  },
   // GitHub notifications: review requests, mentions, CI and threads you follow.
   inbox: {
     kind: "read", label: "Inbox",
@@ -68,7 +96,7 @@ c.actions = {
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || "gh api notifications failed");
       return {
         items: JSON.parse(r.stdout || "[]").map((n) => ({
-          id: n.id, title: n.subject.title, url: webUrl(n), at: n.updated_at, unread: n.unread,
+          id: n.id, repo: n.repository.full_name, kind: n.subject.type === "PullRequest" ? "pr" : n.subject.type === "Issue" ? "issue" : "other", title: n.subject.title, url: webUrl(n), at: n.updated_at, unread: n.unread,
           detail: [REASONS[n.reason] ?? n.reason.replace(/_/g, " "), n.repository.full_name].join(" · "),
         })),
       };

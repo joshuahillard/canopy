@@ -32,6 +32,13 @@ test("an extra account links shared items, keeps its own sign-in, and removal le
     assert.ok(fs.lstatSync(path.join(home, "skills")).isSymbolicLink());
     assert.ok(fs.existsSync(path.join(home, "settings.json")));
     assert.ok(!fs.existsSync(path.join(home, ".credentials.json")));
+    // A shared file replaced in the default folder reaches the account, even where it is a hard link or copy.
+    const tmp = path.join(t.base, "settings.tmp");
+    fs.writeFileSync(tmp, '{"changed":true}');
+    fs.utimesSync(tmp, new Date(), new Date(Date.now() + 5000));
+    fs.renameSync(tmp, path.join(t.base, "settings.json"));
+    a.env(acct.id);
+    assert.equal(fs.readFileSync(path.join(home, "settings.json"), "utf8"), '{"changed":true}');
     a.rename("claude", "Work");
     assert.deepEqual(a.list("claude").map((x) => x.name), ["Work", "Personal"]);
     assert.deepEqual(createAccounts({ file: path.join(t.root, "accounts.json") }).list("claude").map((x) => x.name), ["Work", "Personal"]);

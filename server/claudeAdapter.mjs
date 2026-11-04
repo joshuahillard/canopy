@@ -19,7 +19,7 @@ export function validModel(model) {
   return typeof model === "string" && model.length > 0 && MODEL_ID.test(model) && engineOf(model) !== null;
 }
 
-export const SESSION_MODES = ["bypassPermissions", "default", "acceptEdits", "plan"];
+export const SESSION_MODES = ["bypassPermissions", "default", "acceptEdits", "plan", "auto"];
 
 export function buildSpawnArgs({ model, mode = "default", resume } = {}) {
   return [

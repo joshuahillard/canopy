@@ -13,21 +13,6 @@ export const moreCss = `
 .dm-heat-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
 .dm-heat-legend span { margin: 0 2px; }
 
-/* Top chats: one cost bar per chat, title on the bar, cost at the end */
-.dm-chats { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dm-chat { min-width: 0; }
-.dm-chat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; row-gap: 1px; width: 100%; padding: 4px 6px; margin: 0; border: 0; border-radius: var(--radius-s); background: transparent; color: inherit; text-align: left; font: inherit; font-size: 12px; line-height: 16px; min-width: 0; box-sizing: border-box; }
-.dm-chat-btn { cursor: pointer; }
-.dm-chat-btn:hover { background: var(--hover); }
-.dm-chat-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: -2px; }
-.dm-chat-bar { position: relative; display: flex; align-items: center; height: 24px; min-width: 0; overflow: hidden; }
-.dm-chat-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--accent-text) 28%, transparent); }
-.dm-chat-title { position: relative; padding: 0 8px; font-size: 13px; line-height: 18px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.dm-chat-n { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dm-chat-sub { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 8px; font-size: 12px; line-height: 14px; color: var(--text-3); }
-.dm-chat-engine { flex: none; text-transform: capitalize; }
-.dm-chat-engine::after { content: '·'; margin-left: 6px; }
-.dm-chat-folder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* Month forecast */
 .dm-fc { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

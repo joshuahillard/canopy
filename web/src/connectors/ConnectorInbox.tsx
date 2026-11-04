@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { safeHref } from '../safeHref';
 import { ago } from '../sidebarRows';
 import { ConnectorIcon } from './ConnectorIcon';
 import { runAction, useConnectors } from './api';
 
-export interface InboxItem { source: string; icon: string; id: string; title: string; detail: string; url: string; at: string }
+export interface InboxItem { source: string; icon: string; id: string; title: string; detail: string; url: string; at: string; repo?: string }
 
 /** Unread Linear and GitHub inbox items for every signed-in connector with an inbox action, newest first. Checks every 2 minutes. */
 export function useConnectorInbox() {
@@ -50,10 +50,23 @@ export function InboxBar({ items, source, onSource }: { items: InboxItem[]; sour
 }
 
 /** The Inbox section for connector items. Each row opens the item on its own site. */
-export function ConnectorInbox({ items, now }: { items: InboxItem[]; now: number }) {
-  if (!items.length) return null;
+export function ConnectorInbox({ items: all, now }: { items: InboxItem[]; now: number }) {
+  const [text, setText] = useState('');
+  const [repo, setRepo] = useState('');
+  const withRepo = useMemo(() => all.map((i) => ({ ...i, repo: i.repo ?? (i.source === 'github' ? i.detail.split(' · ').pop() : undefined) })), [all]);
+  const gh = withRepo.length > 0 && withRepo.every((i) => i.source === 'github');
+  const repos = useMemo(() => [...new Set(withRepo.map((i) => i.repo).filter((r): r is string => !!r))].sort(), [withRepo]);
+  const q = text.trim().toLowerCase();
+  const items = withRepo.filter((i) => (!gh || !repo || i.repo === repo) && (!q || `${i.title} ${i.detail}`.toLowerCase().includes(q)));
+  if (!all.length) return null;
   return <section aria-label="Linear and GitHub" className="mb-2">
     <h3 className="px-3 pb-1 pt-2 text-[12px] text-text-3">Linear and GitHub</h3>
+    <div className="flex gap-1 px-2 pb-1">
+      <input type="search" aria-label="Search inbox" placeholder="Search" value={text} onChange={(e) => setText(e.target.value)} className="h-7 min-w-0 flex-1 rounded-[var(--radius-s)] border border-border bg-transparent px-2 text-[12px] text-text" />
+      {gh && <select aria-label="Repository" value={repo} onChange={(e) => setRepo(e.target.value)} className="h-7 min-w-0 max-w-[45%] rounded-[var(--radius-s)] border border-border bg-transparent px-1 text-[12px] text-text">
+        <option value="">All repos</option>{repos.map((r) => <option key={r} value={r}>{r}</option>)}
+      </select>}
+    </div>
     <ul>
       {items.map((i) => <li key={`${i.source}:${i.id}`}>
         <a href={safeHref(i.url)} target="_blank" rel="noreferrer" className="flex items-start gap-2 rounded-[var(--radius-s)] px-3 py-1.5 hover:bg-hover">

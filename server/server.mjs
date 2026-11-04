@@ -7,13 +7,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
 import { emptyState, reduceAll, markStale } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
+import { createAutomations } from "./automations.mjs";
 import { createHandoff } from "./handoff.mjs";
 import { createHeadless } from "./headless.mjs";
 import { createMonocodeChats } from "./monocodeChats.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
+import { createCloudAgents } from "./cloudAgents.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
-import { createTitler } from "./titles.mjs";
+import { createTitler, runClaude } from "./titles.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
 import { createClaudeConfig } from "./claudeConfig.mjs";
@@ -28,12 +30,15 @@ import { pickFolder } from "./folderPicker.mjs";
 import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
+import { createThemes } from "./themes.mjs";
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { deleteChat } from "./chatDelete.mjs";
 import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
 import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen } from "./eventLog.mjs";
+import { createExplorer } from "./explorer.mjs";
+const explorer = createExplorer();
 import { normIp, crossSite, proxied, hostOf, fromBrowserElsewhere, cspFor } from "./httpGuard.mjs";
 
 export { cspFor };
@@ -79,7 +84,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -174,6 +179,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const listFiles = createFileLister();
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
     connectorEnv: (device) => sharedConnectors({ extraDir: setup.get().connectorsDir }).env(device) });
+  const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions,
+    connectors: { action: (...a) => sharedConnectors({ extraDir: setup.get().connectorsDir }).action(...a) } });
   const handoff = createHandoff({ sessions, machines: () => setup.get().machines, projects });
   const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};
   const harnessUpdates = createHarnessUpdates({
@@ -183,6 +190,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   });
   let writeChain = Promise.resolve();
   let stateMemo = null;
+  let projMemo = null;
   let usageMod = null;
   let eventVersion = 0;
   let queryVersion = 0;
@@ -195,15 +203,19 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const stateBody = () => {
     settle();
     const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
-    const ownKey = own.join(",");
+    const hidden = automations.hiddenSessions();
+    const ownKey = `${own.join(",")}|${hidden.claudeIds.join(",")}`;
     const projVersion = usageMod?.usageVersion?.() ?? 0;
     if (stateMemo?.state !== state || stateMemo.usage !== agentUsage.version || stateMemo.own !== ownKey || stateMemo.proj !== projVersion) {
       let next = agentUsage.apply(state);
-      const proj = usageMod?.sessionProjects?.(setup.get().contentNames) ?? {};
+      // Content projects walk every transcript's folders; work them out again only when a usage scan or the names change.
+      const names = setup.get().contentNames;
+      if (projMemo?.version !== projVersion || projMemo.names !== names) projMemo = { version: projVersion, names, proj: usageMod?.sessionProjects?.(names) ?? {} };
+      const { proj } = projMemo;
       if (Object.keys(proj).length) {
         next = { ...next, sessions: Object.fromEntries(Object.entries(next.sessions).map(([k, s]) => [k, proj[s.session_id] ? { ...s, content_project: proj[s.session_id] } : s])) };
       }
-      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, body: pack(headless.apply(slimState(next), own)), version: ++queryVersion };
+      stateMemo = { state, usage: agentUsage.version, own: ownKey, proj: projVersion, body: pack(headless.apply(slimState(next), own, hidden.claudeIds)), version: ++queryVersion };
     }
     return stateMemo;
   };
@@ -236,14 +248,19 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     res.end(body.text);
   };
 
-  const send = (res, type, data) => res.write(`event: ${type}\ndata: ${type === "state" && data === state ? stateBody().body.text : JSON.stringify(data)}\n\n`);
+  // The state is megabytes; encode its frame once per version, not once per open stream.
+  const send = (res, type, data) => {
+    if (type !== "state" || data !== state) return res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    const body = stateBody().body;
+    return res.write(body.frame ??= Buffer.from(`event: state\ndata: ${body.text}\n\n`));
+  };
   const json = (res, code, obj, headers) => {
     res.writeHead(code, { "content-type": "application/json", ...headers });
     res.end(JSON.stringify(obj));
   };
 
   const shownTitles = () => Object.fromEntries(Object.entries(titler?.titles() ?? {}).filter(([k]) => history.visibleKey(k)));
-  const shownSessions = () => sessions.list().filter((x) => history.visibleCreated(x.created));
+  const shownSessions = () => { const hide = new Set(automations.hiddenSessions().ids); return sessions.list().filter((x) => history.visibleCreated(x.created) && !hide.has(x.id)); };
   const shownEvents = async () => (history.cutoff() === null ? allEvents() : (await allEvents()).filter(history.visibleEvent));
 
   function allEvents() {
@@ -517,6 +534,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
 
     if (pathname.startsWith("/api/projects") && await projects.route(req, res, url)) return;
+    if (pathname.startsWith("/api/themes") && await themes.route(req, res, url)) return;
 
     // Folder browser for the new-chat composer. Non-loopback callers already passed the access check above.
     if (pathname === "/api/fs/dirs" && req.method === "GET") {
@@ -533,6 +551,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname.startsWith("/api/connectors")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
       if (handleConnectors(req, res, url, { json, readBody, device: deviceOf(req, res) }, { extraDir: setup.get().connectorsDir })) return;
+    }
+
+    if (pathname.startsWith("/api/automation")) {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      if (automations.handle(req, res, url, { json, readBody })) return;
     }
 
     // Canopy's own config; /api/config/ belongs to the Claude config routes
@@ -587,6 +610,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, shownTitles());
+    if (pathname === "/api/cloud-agents" && req.method === "GET") return json(res, 200, await cloudAgents.list());
     if (pathname === "/api/limits" && req.method === "GET") {
       const refresh = url.searchParams.get("refresh") === "1";
       if (refresh && crossSite(req)) { res.writeHead(403); return res.end(); }
@@ -675,6 +699,17 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       try { return json(res, 200, { files: rankFiles(await listFiles(folder), url.searchParams.get("q") ?? "", 20) }); }
       catch (err) { return json(res, 500, { error: err.message }); }
     }
+    if (pathname === "/api/explorer") {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      const known = (c) => {
+        if (typeof c !== "string" || c.includes(" ") || !path.isAbsolute(c)) return null;
+        const norm = (p) => path.resolve(p).toLowerCase();
+        return [...Object.values(settle().sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(f => f && norm(f) === norm(c)) ?? null;
+      };
+      const run = (cwd, fn) => { const folder = known(cwd); if (!folder) return json(res, 404, { error: "unknown folder" }); try { json(res, 200, fn(folder)); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } };
+      if (req.method === "POST") return readBody(req, res, (b) => run(b.cwd, (f) => explorer.create(f, b.path, !!b.dir)));
+      return run(url.searchParams.get("cwd"), (f) => explorer.list(f, url.searchParams.get("path") ?? ""));
+    }
     if (pathname === "/api/search") {
       try { return json(res, 200, searchEvents(await shownEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: shownTitles() })); }
       catch (err) { return json(res, 500, { error: err.message }); }
@@ -757,9 +792,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     clearInterval(usageTimer);
     clearInterval(autoTimer);
     clearTimeout(indexTimer);
+    automations.stop();
     sessions.shutdown();
   });
   server.sessions = sessions;
+  server.automations = automations;
   server.terminals = new Set();
   server.closeClients = () => {
     for (const c of clients) c.end();
@@ -784,12 +821,14 @@ export function main() {
   const auth = createAuth();
   auth.accessToken();
   const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode });
-  const server = createServer({ dataDir, sessionsDir, setup, projects, titler, engines, auth, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
+  const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
+  const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   installProcessHandlers(server);
   server.listen(port, process.env.HOST || "0.0.0.0", () => {
     console.log(`canopy listening on ${port}, data ${dataDir}`);
     void engines.refresh();
+    void server.automations.start();
   });
 }
 

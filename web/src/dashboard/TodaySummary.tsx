@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Donut } from './Donut';
 import { fmtTokens } from '../components/homeParts';
 import type { Facts } from './facts';
 import { TileSkeleton } from './Skeletons';
@@ -59,16 +60,7 @@ export function TodaySummary({ facts, changes, pulls, now }: {
           </div>
         )}
         {s.total > 0 && (
-          <div className="dts-share">
-            <div className="dts-bar" role="img" aria-label={`Share of today's ${s.unit} by project: ${s.parts.map(([p, v]) => `${p} ${Math.round((v / s.total) * 100)}%`).join(', ')}`}>
-              {s.parts.map(([p, v], i) => (
-                <i key={p} title={`${p}: ${Math.round((v / s.total) * 100)}% of ${s.unit}`} style={{ width: `calc(${(v / s.total) * 100}% - 2px)`, background: p === 'Other' ? OTHER : COLORS[i % COLORS.length] }} />
-              ))}
-            </div>
-            <p className="hm-legend dg-chart-legend">
-              {s.parts.map(([p, v], i) => <span key={p}><i className="hm-dot" style={{ background: p === 'Other' ? OTHER : COLORS[i % COLORS.length] }} />{p} {Math.round((v / s.total) * 100)}%</span>)}
-            </p>
-          </div>
+          <Donut rows={s.parts.map(([p, v], i) => ({ key: p, label: p, value: v, color: p === 'Other' ? OTHER : COLORS[i % COLORS.length] }))} format={(v) => v.toLocaleString()} total={s.total} totalLabel={s.unit} size={96} />
         )}
         {(changes.length > 0 || pulls.length > 0) && (
           <div className="dts-changes">

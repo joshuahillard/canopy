@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "name": "Canopy Default",
+  "author": "Canopy",
+  "description": "The built-in green Canopy look, dark and light.",
+  "dark": {
+    "bg": "#131714", "surface": "#1b201c", "surface-2": "#222823", "raised": "#222823", "hover": "#2a312b",
+    "border": "#2c342e", "border-strong": "#75827a",
+    "text": "#eaefeb", "text-2": "#b7c2bb", "text-3": "#9eaba3",
+    "working": "#8cc4a4", "waiting": "#d9ad5f", "done": "#b3d39f", "idle": "#8d9890", "stale": "#de8a84", "ended": "#5e6862",
+    "main": "#8cc4a4", "stream": "#a3b8c8",
+    "accent-fill": "#3d7a5a", "accent-text": "#8cc4a4", "on-accent": "#ffffff", "focus-ring": "#8cc4a4"
+  },
+  "light": {
+    "bg": "#e7ebe4", "surface": "#f2f5ef", "surface-2": "#fbfcf9", "raised": "#fbfcf9", "hover": "#dfe5db",
+    "border": "#d0d9cc", "border-strong": "#68756c",
+    "text": "#18201b", "text-2": "#425047", "text-3": "#56645b",
+    "working": "#2f6b4d", "waiting": "#7f5207", "done": "#4a6b22", "idle": "#56645b", "stale": "#b5302d", "ended": "#5e6a62",
+    "main": "#2f6b4d", "stream": "#3d5f73",
+    "accent-fill": "#3d7a5a", "accent-text": "#2f6b4d", "on-accent": "#ffffff", "focus-ring": "#2f6b4d"
+  },
+  "fonts": { "sans": "\"Inter\", \"Segoe UI Variable\", \"Segoe UI\", system-ui, sans-serif" },
+  "radius": { "s": "6px", "m": "12px" },
+  "mascot": { "vine": "#b3d39f", "leaf": "#3d7a5a", "carl": "#a3b8c8" }
+}

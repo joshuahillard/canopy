@@ -71,7 +71,15 @@ export const customCss = `
 .cc-ring circle:hover { stroke-width: 16; }
 .cc-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 .cc-center b { font-size: 20px; line-height: 24px; font-weight: 600; }
-.cc-center span { font-size: 11px; color: var(--text-3); }
+.cc-donut .cc-legend li:has(> .cc-leg-btn) { display: block; }
+.cc-leg-btn { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 6px; width: 100%; font: inherit; color: inherit; background: none; border: 0; padding: 2px 4px; margin: 0 -4px; border-radius: var(--radius-s); text-align: left; cursor: pointer; outline: none; }
+span.cc-leg-btn { cursor: default; }
+.cc-legend li[data-hot] .cc-leg-btn { background: var(--hover); }
+.cc-leg-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
+.cc-detail { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 16px; color: var(--text-2); }
+.cc-detail b { font-weight: 500; color: var(--text); }
+.cc-detail-hint { color: var(--text-3); }
+.cc-center span { font-size: 11px; color: var(--text-3); max-width: 70%; }
 
 /* Single number */
 .cc-number { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 4px; }
