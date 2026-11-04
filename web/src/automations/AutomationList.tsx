@@ -1,4 +1,5 @@
 import { Plus, Search } from 'lucide-react';
+import { Button, IconButton } from '../ui';
 import { MODELS } from '../models';
 import { Switch } from '../settings/ui';
 import { TriggerMark } from './TemplateGallery';
@@ -16,18 +17,15 @@ export function AutomationList({ automations, loading, query, onQuery, activeId,
   onNew: () => void; onAllRuns: () => void; allRunsActive: boolean;
 }) {
   return (
-    <aside className="flex w-[280px] shrink-0 flex-col border-r border-border" aria-label="Automations">
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border px-2">
-        <label className="relative flex h-7 min-w-0 flex-1 items-center">
+    <aside className="glass relative z-[1] flex w-[280px] shrink-0 flex-col overflow-hidden rounded-[var(--r-card)]" aria-label="Automations">
+      <div className="flex shrink-0 items-center gap-1 border-b border-border p-2">
+        <label className="relative flex min-w-0 flex-1 items-center">
           <Search size={12} aria-hidden className="pointer-events-none absolute left-2 text-text-2" />
           <span className="sr-only">Filter automations</span>
           <input value={query} onChange={(e) => onQuery(e.target.value)} placeholder="Filter automations" spellCheck={false} autoComplete="off"
-            className="h-7 w-full rounded-[var(--radius-s)] bg-transparent pl-7 pr-2 text-[length:var(--fs-meta)] text-text outline-none placeholder:text-text-2" />
+            className="st-input !min-h-[var(--control-h-lg)] !pl-7" />
         </label>
-        <button type="button" title="New automation" aria-label="New automation" onClick={onNew}
-          className="grid size-6 shrink-0 place-items-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text">
-          <Plus size={14} strokeWidth={1.75} aria-hidden />
-        </button>
+        <IconButton icon={Plus} label="New automation" onClick={onNew} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-none p-1.5">
         {loading ? <p className="px-3 py-8 text-center text-[length:var(--fs-meta)] text-text-2">Loading</p>
@@ -60,10 +58,9 @@ export function AutomationList({ automations, loading, query, onQuery, activeId,
             </ul>
           ) : <p className="px-3 py-8 text-center text-[length:var(--fs-meta)] text-text-2">{query.trim() ? 'No matching automations' : 'No automations yet'}</p>}
       </div>
-      <button type="button" onClick={onAllRuns} aria-pressed={allRunsActive}
-        className={`h-9 shrink-0 border-t border-border px-3 text-left text-[length:var(--fs-meta)] hover:bg-hover ${allRunsActive ? 'text-text' : 'text-text-2'}`}>
-        All runs
-      </button>
+      <div className="shrink-0 border-t border-border p-2">
+        <Button variant="ghost" onClick={onAllRuns} aria-pressed={allRunsActive} className="w-full !justify-start">All runs</Button>
+      </div>
     </aside>
   );
 }

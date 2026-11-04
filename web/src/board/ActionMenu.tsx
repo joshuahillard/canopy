@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { LucideIcon } from 'lucide-react';
 import { leafIn } from '../ui/motion';
 
-export interface ActionEntry { label: string; icon?: LucideIcon; danger?: boolean; onSelect: () => void }
+export interface ActionEntry { label: string; icon?: LucideIcon; danger?: boolean; hint?: string; onSelect: () => void }
 
 /** Small "..." style action menu: trigger is any node, items run a callback. */
 export function ActionMenu({ label, trigger, entries, className = '' }: { label: string; trigger: ReactNode; entries: ActionEntry[]; className?: string }) {
@@ -16,7 +16,7 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
   const list = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const id = useId();
-  const width = 200;
+  const width = 232;
 
   useLayoutEffect(() => {
     if (!open || !btn.current) return;
@@ -72,12 +72,13 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
             variants={reduce ? { hidden: { opacity: 0 }, shown: { opacity: 1 }, exit: { opacity: 0 } } : leafIn}
             initial="hidden" animate="shown" exit="exit"
             style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width, zIndex: 1000 }}
-            className="bd-menu glass rounded-[var(--radius-s)] p-1 outline-none">
+            className="bd-menu glass rounded-[var(--r-card)] border border-[var(--border-strong)] p-[var(--space-r-2)] shadow-[var(--shadow-2)] outline-none">
             {entries.map((en, i) => (
               <div key={en.label} id={`${id}-${i}`} role="menuitem" tabIndex={-1} onMouseMove={() => setActive(i)} onClick={() => choose(i)}
-                className={`flex min-h-8 cursor-pointer items-center gap-2.5 rounded-[var(--radius-s)] px-2.5 py-1.5 text-[13px] ${i === active ? 'bg-hover' : ''} ${en.danger ? 'text-[var(--stale)]' : 'text-text'}`}>
-                {en.icon && <en.icon size={14} className="shrink-0 opacity-80" aria-hidden />}
-                <span className="truncate">{en.label}</span>
+                className={`st-tab cursor-pointer ${i === active ? 'bg-hover text-text' : ''} ${en.danger ? '!text-[var(--stale)]' : ''}`}>
+                <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>{en.icon && <en.icon size={16} />}</span>
+                <span className="min-w-0 flex-1 truncate">{en.label}</span>
+                {en.hint && <kbd className="nk-kbd bd-menu-hint" data-hint={en.hint} aria-hidden />}
               </div>
             ))}
           </motion.div>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, CircleDot, Clock, GitBranch, Github, Plus, Search, X } from 'lucide-react';
-import { Menu } from '../ui';
+import { Button, IconButton, Menu } from '../ui';
 import { DAYS, TRIGGER_EVENTS, TRIGGER_KINDS, newTrigger, type AutomationTrigger } from './model';
 
 const MAX_TRIGGERS = 8;
@@ -28,7 +28,7 @@ function Pill({ label, value, options, onChange }: { label: string; value: strin
   return <Menu label={label} trigger={<span>{shown}</span>} entries={options} value={value} onSelect={onChange} width={180} />;
 }
 
-const field = 'st-input !w-36 !min-h-8';
+const field = 'st-input !w-36';
 
 function TimeSentence({ trigger, onChange }: { trigger: AutomationTrigger; onChange: (t: AutomationTrigger) => void }) {
   const k = trigger.scheduleKind;
@@ -69,10 +69,7 @@ function TriggerRow({ trigger, onChange, onRemove }: { trigger: AutomationTrigge
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-[length:var(--fs-body)] text-text">
         {trigger.kind === 'time' ? <TimeSentence trigger={trigger} onChange={onChange} /> : <EventSentence trigger={trigger} onChange={onChange} />}
       </div>
-      <button type="button" aria-label="Remove trigger" title="Remove trigger" onClick={onRemove}
-        className="grid size-7 shrink-0 place-items-center rounded-md text-text-2 opacity-60 hover:bg-hover hover:text-text hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100">
-        <X size={14} />
-      </button>
+      <IconButton icon={X} label="Remove trigger" onClick={onRemove} />
     </div>
   );
 }
@@ -99,12 +96,9 @@ function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: Automat
   };
   return (
     <div ref={box} className="relative" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
-      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => (open ? close() : setOpen(true))}
-        className="flex h-12 w-full items-center gap-2 px-3 text-left text-[length:var(--fs-body)] text-text-2 hover:bg-hover hover:text-text disabled:pointer-events-none disabled:opacity-50">
-        <Plus size={14} aria-hidden />Add trigger
-      </button>
+      <Button variant="ghost" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => (open ? close() : setOpen(true))} icon={Plus}>Add trigger</Button>
       {open && (
-        <div role="menu" aria-label="Choose automation trigger" className="absolute left-2 top-full z-30 mt-1 w-72 overflow-hidden rounded-[var(--r-card)] border border-border-strong bg-raised shadow-lg">
+        <div role="menu" aria-label="Choose automation trigger" className="glass absolute left-0 top-full z-30 mt-1 w-72 overflow-hidden rounded-[var(--r-card)]">
           <label className="flex h-11 items-center gap-2.5 border-b border-border px-3 text-text-2 focus-within:text-text">
             <Search size={14} aria-hidden />
             <span className="sr-only">Search triggers</span>
@@ -146,9 +140,9 @@ function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: Automat
 
 export function TriggerEditor({ triggers, onChange }: { triggers: AutomationTrigger[]; onChange: (triggers: AutomationTrigger[]) => void }) {
   return (
-    <div className="rounded-md border border-border">
+    <div className="glass rounded-[var(--r-card)] p-2">
       {triggers.length > 0 && (
-        <ul className="border-b border-border px-3 py-1.5">
+        <ul className="border-b border-border px-2 py-1">
           {triggers.map((t) => (
             <li key={t.id}>
               <TriggerRow trigger={t} onChange={(next) => onChange(triggers.map((x) => (x.id === next.id ? next : x)))} onRemove={() => onChange(triggers.filter((x) => x.id !== t.id))} />

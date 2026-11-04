@@ -42,13 +42,14 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
   const begin = (draft: Draft) => setPane({ kind: 'new', draft, n: Date.now() });
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 text-text">
+    <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 text-text">
+      <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
       <AutomationList automations={visible} loading={list === null} query={query} onQuery={setQuery}
         activeId={effective.kind === 'edit' ? effective.id : null} projectName={projectName}
         onSelect={(id) => setPane({ kind: 'edit', id })} onToggle={toggle}
         onNew={() => setPane({ kind: 'gallery' })} onAllRuns={() => setPane({ kind: 'runs' })} allRunsActive={effective.kind === 'runs'} />
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {error && <p role="alert" className="m-4 shrink-0 rounded-[var(--radius-s)] border border-border px-3 py-2 text-[length:var(--fs-meta)] text-[var(--stale)]">{error}</p>}
+      <main className="glass relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--r-card)]">
+        {error && <p role="alert" className="m-4 shrink-0 rounded-[var(--r-control)] border border-[var(--stale)] px-3 py-2 text-[length:var(--fs-meta)] text-text">{error}</p>}
         {effective.kind === 'gallery' && (
           <TemplateGallery onBlank={() => begin(newDraft(cwd))} onPick={(t) => begin(draftFromTemplate(t, cwd))} />
         )}

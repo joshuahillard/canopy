@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Plus, Settings2, ShieldAlert, User } from 'lucide-react';
-import { Button } from '../ui/buttons';
+import { Filter, Save, Settings2, User } from 'lucide-react';
+import { Button, Menu, Segmented } from '../ui';
 import type { BoardCfg, Filters, GroupKey, ShownKey, SortKey, View } from './boardCfg';
 import { SHOWN_KEYS } from './boardCfg';
 
@@ -29,12 +29,9 @@ export interface ToolbarProps {
   /** The working copy differs from the saved view. */
   modified: boolean;
   values: Record<ListFilter, string[]>;
-  issues: number;
-  attention: boolean;
   onView: (patch: Partial<View>) => void;
   onSwitch: (name: string) => void;
   onSave: (name: string) => void;
-  onAttention: () => void;
   onFields: () => void;
 }
 
@@ -52,17 +49,17 @@ function CheckPop({ label, count, groups }: { label: string; count: number; grou
   }, [open]);
   return (
     <div ref={root} className="tb-pop" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); e.preventDefault(); setOpen(false); root.current?.querySelector('button')?.focus(); } }}>
-      <button type="button" className={`tb-chip ${count ? 'is-set' : ''}`} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {label}{count > 0 && <span className="tb-n">{count}</span>}<ChevronDown size={12} aria-hidden />
-      </button>
+      <Button icon={Filter} className={count ? 'tb-set' : ''} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {label}{count > 0 && <span className="tb-n">{count}</span>}
+      </Button>
       {open && (
         <div className="tb-pop-menu glass" role="group" aria-label={label}>
           {groups.map((g, gi) => (
             <div key={g.title ?? gi} role="group" aria-label={g.title} className="tb-grp">
-              {g.title && <div className="tb-grp-h">{g.title}{g.onClear && !!g.selected && <button type="button" className="tb-opt-clear" onClick={g.onClear}>Clear</button>}</div>}
+              {g.title && <div className="tb-grp-h">{g.title}{g.onClear && !!g.selected && <Button variant="ghost" className="tb-opt-clear" onClick={g.onClear}>Clear</Button>}</div>}
               {g.options.length === 0 && <div className="tb-empty">Nothing to pick yet</div>}
               {g.options.map((o) => (
-                <label key={o.value} className="tb-opt">
+                <label key={o.value} className="st-tab tb-opt">
                   <input type="checkbox" checked={g.checked(o.value)} onChange={() => g.onToggle(o.value)} />
                   <span className="truncate">{o.label}</span>
                 </label>
@@ -75,11 +72,11 @@ function CheckPop({ label, count, groups }: { label: string; count: number; grou
   );
 }
 
-function Select({ label, value, onChange, children }: { label: string; value: string; onChange: (v: string) => void; children: ReactNode }) {
+function Select({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
   return (
-    <label className="tb-field"><span>{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}>{children}</select>
-    </label>
+    <span className="tb-field"><span aria-hidden>{label}</span>
+      <Menu label={label} trigger={<span>{options.find((o) => o.value === value)?.label ?? value}</span>} entries={options} value={value} onSelect={onChange} width={200} />
+    </span>
   );
 }
 
@@ -99,49 +96,35 @@ export function Toolbar(p: ToolbarProps) {
   return (
     <div className="tb" role="toolbar" aria-label="Board view controls">
       <div className="tb-row">
-        <div className="tb-tabs" role="tablist" aria-label="Saved views">
-          {cfg.views.map((v) => (
-            <button key={v.name} type="button" role="tab" className="tb-tab" aria-selected={v.name === cfg.view} onClick={() => p.onSwitch(v.name)}>
-              {v.name}{v.name === cfg.view && p.modified && <span className="tb-dot" title="Unsaved changes" aria-label="unsaved changes" />}
-            </button>
-          ))}
+        <div className="tb-tabs">
+          <Segmented label="Saved views" value={cfg.view} onChange={p.onSwitch} options={cfg.views.map((v) => ({ value: v.name, label: v.name }))} />
+          {p.modified && <span className="tb-dot" title="Unsaved changes" role="img" aria-label="unsaved changes" />}
           {naming ? (
             <form className="tb-name" onSubmit={(e) => { e.preventDefault(); finishSave(); }}>
-              <input autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="View name" placeholder="View name"
+              <input className="st-input" autoFocus value={name} onChange={(e) => setName(e.target.value)} aria-label="View name" placeholder="View name"
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(false); } }} />
               <Button type="submit" variant="primary" disabled={!name.trim()}>Save</Button>
             </form>
-          ) : <button type="button" className="tb-chip tb-chip-save" onClick={startSave}><Plus size={13} aria-hidden />Save view</button>}
+          ) : <Button icon={Save} onClick={startSave}>Save view</Button>}
         </div>
         <div className="tb-right">
-          <button type="button" className={`tb-chip ${p.attention ? 'is-set' : ''}`} aria-pressed={p.attention} onClick={p.onAttention}>
-            <ShieldAlert size={13} aria-hidden />Attention{p.issues > 0 && <span className="tb-n">{p.issues}</span>}
-          </button>
           <Button icon={Settings2} onClick={p.onFields}>Board fields</Button>
         </div>
       </div>
       <div className="tb-row bd-filters" role="search">
         {p.search}
-        <Select label="Group" value={view.groupBy} onChange={(v) => p.onView({ groupBy: v as GroupKey, swimlane: view.swimlane === v ? null : view.swimlane })}>
-          {GROUPS.map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
-        </Select>
-        <Select label="Lanes" value={view.swimlane ?? ''} onChange={(v) => p.onView({ swimlane: v ? (v as GroupKey) : null })}>
-          <option value="">None</option>
-          {GROUPS.filter((g) => g.value !== view.groupBy && g.value !== 'status').map((g) => <option key={g.value} value={g.value}>{g.label}</option>)}
-        </Select>
-        <Select label="Sort" value={view.sort} onChange={(v) => p.onView({ sort: v as SortKey })}>
-          {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-        </Select>
+        <Select label="Group" value={view.groupBy} onChange={(v) => p.onView({ groupBy: v as GroupKey, swimlane: view.swimlane === v ? null : view.swimlane })} options={GROUPS} />
+        <Select label="Lanes" value={view.swimlane ?? ''} onChange={(v) => p.onView({ swimlane: v ? (v as GroupKey) : null })}
+          options={[{ value: '', label: 'None' }, ...GROUPS.filter((g) => g.value !== view.groupBy && g.value !== 'status')]} />
+        <Select label="Sort" value={view.sort} onChange={(v) => p.onView({ sort: v as SortKey })} options={SORTS} />
         <span className="tb-sep" aria-hidden />
         <CheckPop label="Filters" count={filterCount} groups={[
           ...LIST_FILTERS.map((x) => ({ title: x.label, options: p.values[x.key].map((v) => ({ value: v, label: v })), selected: f[x.key].length,
             checked: (v: string) => f[x.key].includes(v), onToggle: (v: string) => toggleIn(x.key, v), onClear: () => setFilters({ [x.key]: [] } as Partial<Filters>) })),
           { title: 'Show only', options: FLAGS.map((x) => ({ value: x.key, label: x.label })), checked: (v: string) => f[v as FlagKey], onToggle: (v: string) => setFilters({ [v]: !f[v as FlagKey] } as Partial<Filters>) },
         ]} />
-        <button type="button" className={`tb-chip ${view.me ? 'is-set' : ''}`} aria-pressed={view.me} disabled={!cfg.me}
-          title={cfg.me ? `Show only cards owned by ${cfg.me}` : 'Set your name in Board fields to use Me mode'} onClick={() => p.onView({ me: !view.me })}>
-          <User size={13} aria-hidden />Me
-        </button>
+        <Button icon={User} className={view.me ? 'tb-set' : ''} aria-pressed={view.me} disabled={!cfg.me}
+          title={cfg.me ? `Show only cards owned by ${cfg.me}` : 'Set your name in Board fields to use Me mode'} onClick={() => p.onView({ me: !view.me })}>Me</Button>
         {anyFilter && <Button variant="ghost" onClick={clearAll}>Clear all</Button>}
         {p.children}
         <span className="tb-grow" />

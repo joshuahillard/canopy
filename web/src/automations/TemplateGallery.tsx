@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Segmented } from '../ui';
 import { AlertCircle, CheckCircle, CircleDot, Clock, File, Gauge, GitPullRequest, Inbox, Lock, Plus, Search, StickyNote, Terminal, type LucideIcon } from 'lucide-react';
 import { AUTOMATION_TEMPLATES, AUTOMATION_TEMPLATE_CATEGORIES, templatesForCategory } from './templates';
 
@@ -14,7 +15,7 @@ export function TriggerMark({ kind, size = 12 }: { kind: string; size?: number }
   return <Icon size={size} strokeWidth={1.75} aria-hidden className="shrink-0" />;
 }
 
-const card = 'flex min-h-37 flex-col rounded-xl border p-4 text-left hover:bg-hover';
+const card = 'cg-glass-sm flex min-h-37 flex-col rounded-[var(--r-card)] p-4 text-left hover:brightness-125';
 const disc = 'grid size-9 shrink-0 place-items-center rounded-full bg-[var(--raised)] text-text-2';
 
 export function TemplateGallery({ onBlank, onPick }: { onBlank: () => void; onPick: (t: Template) => void }) {
@@ -25,16 +26,10 @@ export function TemplateGallery({ onBlank, onPick }: { onBlank: () => void; onPi
       <div className="mx-auto w-full max-w-5xl px-8 pb-10 pt-5">
         <h1 className="text-[length:var(--fs-page)] font-semibold leading-tight text-text">New automation</h1>
         <p className="mt-1.5 text-[length:var(--fs-body)] text-text-2">Pick an example or start from scratch.</p>
-        <div className="mt-4 flex flex-wrap gap-1.5" role="group" aria-label="Template categories">
-          {AUTOMATION_TEMPLATE_CATEGORIES.map((c) => (
-            <button key={c.id} type="button" aria-pressed={c.id === category} onClick={() => setCategory(c.id)}
-              className={`h-7 rounded-full px-3 text-[length:var(--fs-meta)] font-medium ${c.id === category ? 'bg-[var(--raised)] text-text' : 'text-text-2 hover:bg-hover hover:text-text'}`}>
-              {c.label}
-            </button>
-          ))}
-        </div>
+        <Segmented className="mt-4 max-w-full flex-wrap" label="Template categories" value={category}
+          options={AUTOMATION_TEMPLATE_CATEGORIES.map((c) => ({ value: c.id as string, label: c.label }))} onChange={setCategory} />
         <div className="mt-4 grid grid-cols-1 gap-3 min-[780px]:grid-cols-2">
-          <button type="button" onClick={onBlank} className={`${card} border-dashed border-border`}>
+          <button type="button" onClick={onBlank} className={`${card} !border-dashed`}>
             <div className="flex gap-3">
               <span className={disc}><Plus size={16} strokeWidth={1.75} aria-hidden /></span>
               <span className="min-w-0">
@@ -46,7 +41,7 @@ export function TemplateGallery({ onBlank, onPick }: { onBlank: () => void; onPi
           {templates.map((t) => {
             const Icon = ICONS[t.icon] ?? File;
             return (
-              <button key={t.id} type="button" onClick={() => onPick(t)} className={`${card} border-border`}>
+              <button key={t.id} type="button" onClick={() => onPick(t)} className={`${card}`}>
                 <div className="flex gap-3">
                   <span className={disc}><Icon size={16} strokeWidth={1.75} aria-hidden /></span>
                   <span className="min-w-0">
