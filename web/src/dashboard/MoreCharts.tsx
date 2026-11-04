@@ -114,10 +114,10 @@ export function HourHeatmap({ cells, format, label = 'Activity by weekday and ho
         onMouseLeave={() => { if (!focused) setTip(null); }}
       >
         {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
-          <text key={h} x={gutter + h * step} y={11} fill="var(--text-3)" fontSize={11}>{hourTick(h)}</text>
+          <text key={h} x={gutter + h * step} y={11} fill="var(--text-3)" style={{ fontSize: "var(--fs-quiet)" }}>{hourTick(h)}</text>
         ))}
         {WEEKDAYS.map((d, r) => (
-          <text key={d} x={0} y={top + r * step + cell / 2 + 4} fill="var(--text-3)" fontSize={11}>{d}</text>
+          <text key={d} x={0} y={top + r * step + cell / 2 + 4} fill="var(--text-3)" style={{ fontSize: "var(--fs-quiet)" }}>{d}</text>
         ))}
         {WEEKDAYS.map((_, r) => (
           <g key={r} role="row">

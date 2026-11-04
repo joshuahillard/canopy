@@ -41,7 +41,7 @@ export function Donut({ rows, format, total, totalLabel = 'total', size = 120, m
           })}
         </svg>
         <div className="cc-center">
-          <b className="dg-num" style={{ fontSize: Math.min(20, size / 8, size / center.length) }}>{center}</b>
+          <b className="dg-num" style={{ fontSize: Math.max(12, Math.min(20, size / 8, size / center.length)) }}>{center}</b>
           <span className="dg-trunc">{hot ? hot.label : sum ? totalLabel : 'Empty'}</span>
         </div>
       </div>

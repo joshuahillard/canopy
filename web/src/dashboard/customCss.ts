@@ -21,7 +21,7 @@ export const customCss = `
 
 /* Vertical columns and line share a plot area with a y gutter */
 .cc-cols, .cc-line, .cc-xaxis { margin-left: 44px; }
-.cc-ygrid { position: absolute; left: 0; top: 0; width: 100%; height: 160px; display: flex; flex-direction: column; justify-content: space-between; font-size: 11px; line-height: 12px; color: var(--text-3); pointer-events: none;
+.cc-ygrid { position: absolute; left: 0; top: 0; width: 100%; height: 160px; display: flex; flex-direction: column; justify-content: space-between; font-size: var(--fs-quiet); line-height: 12px; color: var(--text-3); pointer-events: none;
   background: linear-gradient(var(--border), var(--border)) 44px 0 / calc(100% - 44px) 1px no-repeat, linear-gradient(var(--border), var(--border)) 44px 50% / calc(100% - 44px) 1px no-repeat, linear-gradient(var(--border), var(--border)) 44px 100% / calc(100% - 44px) 1px no-repeat;
   opacity: .9; }
 .cc-ygrid span { width: 40px; text-align: right; background: var(--raised); font-variant-numeric: tabular-nums; transform: translateY(-6px); }
@@ -33,7 +33,7 @@ export const customCss = `
 .cc-stack { display: flex; flex-direction: column; min-height: 1px; gap: 2px; border-radius: 4px 4px 0 0; overflow: hidden; }
 .cc-seg { display: block; min-height: 1px; }
 .cc-stack .cc-seg:first-child { border-radius: 4px 4px 0 0; }
-.cc-xl { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-size: 11px; line-height: 12px; color: var(--text-3); white-space: nowrap; }
+.cc-xl { position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%); font-size: var(--fs-quiet); line-height: 12px; color: var(--text-3); white-space: nowrap; }
 
 .cc-line { position: relative; height: 160px; margin-bottom: 18px; }
 .cc-line svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -42,7 +42,7 @@ export const customCss = `
 .cc-pt i { position: absolute; left: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--cc-1); border: 2px solid var(--raised); box-sizing: content-box; transition: opacity 80ms; pointer-events: none; }
 .cc-pt:focus-visible i { opacity: 1 !important; }
 .cc-xaxis { position: relative; height: 0; }
-.cc-xaxis span { position: absolute; top: -14px; transform: translateX(-50%); font-size: 11px; line-height: 12px; color: var(--text-3); white-space: nowrap; }
+.cc-xaxis span { position: absolute; top: -14px; transform: translateX(-50%); font-size: var(--fs-quiet); line-height: 12px; color: var(--text-3); white-space: nowrap; }
 
 /* Horizontal rows for categories */
 .cc-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -79,7 +79,7 @@ span.cc-leg-btn { cursor: default; }
 .cc-detail { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .cc-detail b { font-weight: 500; color: var(--text); }
 .cc-detail-hint { color: var(--text-3); }
-.cc-center span { font-size: 11px; color: var(--text-3); max-width: 70%; }
+.cc-center span { font-size: var(--fs-quiet); color: var(--text-3); max-width: 70%; }
 
 /* Single number */
 .cc-number { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 4px; }

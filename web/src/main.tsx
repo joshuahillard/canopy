@@ -640,7 +640,7 @@ function App() {
       </div>
       {chatRoute && <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}
         animate={{ width: showPanel ? geom.panelW : 0 }}
-        transition={reduce || dragging ? { duration: 0 } : leafSpring}>
+        transition={reduce || dragging || geom.follow ? { duration: 0 } : leafSpring}>
         <div className="aw-panel-inner">
           <RightPanel session={session} open={showPanel} modal={panelOverlay} follow={geom.follow} onClose={closePanel} />
         </div>

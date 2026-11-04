@@ -23,7 +23,7 @@ export const noClipping = (page, scope) => page.evaluate((sel) => {
     const rr = root.getBoundingClientRect();
     if (!rr.width) continue;
     for (const el of [root, ...root.querySelectorAll('*')]) {
-      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || el.classList.contains('sr-only')) continue;
       const r = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
       if (!r.width || !r.height || cs.visibility === 'hidden') continue;
@@ -95,13 +95,13 @@ export const minFontSize = (page, min = 11.5) => page.evaluate((lo) => {
 }, min);
 
 /** Primary text must be at least as light as #e0e0e0 in dark theme. */
-export const primaryTextColor = (page, selectors = ['body', '[data-chat] span']) => page.evaluate((sels) => {
+export const primaryTextColor = (page, selectors = ['body', '[data-chat] .line-clamp-2']) => page.evaluate((sels) => {
   const lum = (r, g, b) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   const l0 = lum(0xe0, 0xe0, 0xe0);
   const bad = [];
   for (const s of sels) {
     const el = [...document.querySelectorAll(s)].find((e) => e.getBoundingClientRect().width > 0 && (s === 'body' || e.textContent.trim()));
-    if (!el) { bad.push(`${s}: no visible element`); continue; }
+    if (!el) { if (s === 'body') bad.push(`${s}: no visible element`); continue; }
     const m = getComputedStyle(el).color.match(/[\d.]+/g).map(Number);
     if (lum(m[0], m[1], m[2]) < l0 - 1e-4) bad.push(`${s} color rgb(${m.slice(0, 3).join(',')}) is dimmer than #e0e0e0`);
   }

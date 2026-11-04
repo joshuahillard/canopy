@@ -138,3 +138,6 @@ html.tb-mac .aw-center > .aw-reopen-rail { left: calc(8px + var(--aw-mac-tab-gap
 html.tb-mac .aw-center:has(> .aw-reopen-rail) .aw-tabbar { padding-left: calc(48px + var(--aw-mac-tab-gap)); }
 html.tb-mac .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { padding-left: calc(84px + var(--aw-mac-tab-gap)); }
 .aw-list-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.is-follow .aw-list { border-right-width: 0; visibility: hidden; }
+.is-follow .aw-list > * { display: none; }
+.is-follow .aw-nav-head > .nk-icon-btn:not(:only-child) { display: none; }

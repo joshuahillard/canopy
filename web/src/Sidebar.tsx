@@ -382,7 +382,7 @@ export function Sidebar(p: {
     <div role="group" aria-label="Chats working" className={`aw-working-tray relative${workingInList ? '' : ' aw-attention p-1.5'}`}>
                   <div className="flex items-center gap-2 px-2 py-1 pr-9 text-[12px] text-text-2">
                     <span>Working</span>
-                    <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[9px] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
+                    <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
                   </div>
                   {working.map((r) => {
                     const step = trayStep(r.tool, sessionsByKey.get(r.key));
@@ -498,7 +498,7 @@ ${projectTip(r)}` : r.title}
                 ) : null}
               </span>
             </span>
-            <span className={`line-clamp-2 break-words text-[length:var(--fs-title)] leading-snug ${unread ? 'font-semibold' : 'font-medium'} ${active || isWorkingRow || unread || ro ? 'text-text' : 'text-text-2'}`}>
+            <span className={`line-clamp-2 break-words text-[length:var(--fs-title)] leading-snug ${unread ? 'font-semibold' : 'font-medium'} text-[color:var(--text-primary)]`}>
               {bulk.has(r.key) && <span className="sr-only">Selected: </span>}
               {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{isWorkingRow ? <Shimmer>{r.title}</Shimmer> : r.title}
             </span>
