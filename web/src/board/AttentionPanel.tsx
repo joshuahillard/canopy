@@ -12,7 +12,7 @@ export function AttentionPanel(p: { board: BoardJson; cfg: BoardCfg; today: stri
   const toggle = (g: IssueGroup) => setClosed((c) => { const n = new Set(c); if (!n.delete(g)) n.add(g); return n; });
   const groups = ORDER.map((g) => ({ g, rows: issues.filter((i) => i.group === g) })).filter((x) => x.rows.length);
   return (
-    <aside className="at-panel" aria-label="Attention">
+    <aside className="at-panel glass" aria-label="Attention">
       <header className="at-head">
         <h2 className="at-title">Attention <span className="at-total">{issues.length}</span></h2>
         <button type="button" className="nk-icon-btn" aria-label="Close attention panel" onClick={p.onClose}><X size={16} /></button>

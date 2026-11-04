@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Plus, Settings2, ShieldAlert, User } from 'lucide-react';
+import { Bell, ChevronDown, Columns3, Filter, Plus, Save, Settings2, User } from 'lucide-react';
 import { Button } from '../ui/buttons';
 import type { BoardCfg, Filters, GroupKey, ShownKey, SortKey, View } from './boardCfg';
 import { SHOWN_KEYS } from './boardCfg';
@@ -53,7 +53,7 @@ function CheckPop({ label, count, groups }: { label: string; count: number; grou
   return (
     <div ref={root} className="tb-pop" onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); e.preventDefault(); setOpen(false); root.current?.querySelector('button')?.focus(); } }}>
       <button type="button" className={`tb-chip ${count ? 'is-set' : ''}`} aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {label}{count > 0 && <span className="tb-n">{count}</span>}<ChevronDown size={12} aria-hidden />
+        <span className="tb-ico"><Filter size={14} aria-hidden /></span>{label}{count > 0 && <span className="tb-n">{count}</span>}<span className="tb-ico tb-caret"><ChevronDown size={14} aria-hidden /></span>
       </button>
       {open && (
         <div className="tb-pop-menu glass" role="group" aria-label={label}>
@@ -102,7 +102,7 @@ export function Toolbar(p: ToolbarProps) {
         <div className="tb-tabs" role="tablist" aria-label="Saved views">
           {cfg.views.map((v) => (
             <button key={v.name} type="button" role="tab" className="tb-tab" aria-selected={v.name === cfg.view} onClick={() => p.onSwitch(v.name)}>
-              {v.name}{v.name === cfg.view && p.modified && <span className="tb-dot" title="Unsaved changes" aria-label="unsaved changes" />}
+              <span className="tb-ico"><Columns3 size={14} aria-hidden /></span>{v.name}{v.name === cfg.view && p.modified && <span className="tb-dot" title="Unsaved changes" aria-label="unsaved changes" />}
             </button>
           ))}
           {naming ? (
@@ -111,11 +111,11 @@ export function Toolbar(p: ToolbarProps) {
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(false); } }} />
               <Button type="submit" variant="primary" disabled={!name.trim()}>Save</Button>
             </form>
-          ) : <button type="button" className="tb-chip tb-chip-save" onClick={startSave}><Plus size={13} aria-hidden />Save view</button>}
+          ) : <button type="button" className="tb-chip tb-chip-save" onClick={startSave}><span className="tb-ico"><Save size={14} aria-hidden /></span>Save view</button>}
         </div>
         <div className="tb-right">
           <button type="button" className={`tb-chip ${p.attention ? 'is-set' : ''}`} aria-pressed={p.attention} onClick={p.onAttention}>
-            <ShieldAlert size={13} aria-hidden />Attention{p.issues > 0 && <span className="tb-n">{p.issues}</span>}
+            <span className="tb-ico"><Bell size={14} aria-hidden /></span>Attention{p.issues > 0 && <><span className="tb-attn-dot" aria-hidden /><span className="tb-n">{p.issues}</span></>}
           </button>
           <Button icon={Settings2} onClick={p.onFields}>Board fields</Button>
         </div>
@@ -140,7 +140,7 @@ export function Toolbar(p: ToolbarProps) {
         ]} />
         <button type="button" className={`tb-chip ${view.me ? 'is-set' : ''}`} aria-pressed={view.me} disabled={!cfg.me}
           title={cfg.me ? `Show only cards owned by ${cfg.me}` : 'Set your name in Board fields to use Me mode'} onClick={() => p.onView({ me: !view.me })}>
-          <User size={13} aria-hidden />Me
+          <span className="tb-ico"><User size={14} aria-hidden /></span>Me
         </button>
         {anyFilter && <Button variant="ghost" onClick={clearAll}>Clear all</Button>}
         {p.children}
