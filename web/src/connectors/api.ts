@@ -42,10 +42,10 @@ export const removeAccount = (id: string, account: string) => refreshAfter(send<
 export const runAction = <T,>(id: string, name: string, body: Record<string, unknown> = {}) => send<T>('POST', `/api/connectors/${id}/actions/${name}`, body);
 export const repairHooks = () => request<{ ok: boolean; changed: boolean }>('/api/setup/hooks/repair', { method: 'POST' });
 
-/** One status line: the account name when signed in, else the state and the CLI's detail when it adds something. A CLI with no status command shows as Installed. */
+/** One status line: the CLI's own "Signed in as ..." detail when it has one, else the state and the detail when it adds something. A CLI with no status command shows as Installed. */
 export const statusText = (s: ConnectorStatus) => {
   const state = s.pending ? 'Signing in' : !s.installed ? 'Not installed' : s.signedIn ? 'Signed in' : /unknown/i.test(s.detail) ? 'Installed' : 'Not signed in';
-  if (s.signedIn && !s.pending) return s.detail.replace(/^signed in( as)?\s*:?\s*/i, '').trim() || state;
+  if (s.signedIn && !s.pending && /^signed in/i.test(s.detail)) return s.detail;
   return s.detail && s.detail.toLowerCase() !== state.toLowerCase() ? `${state} · ${s.detail}` : state;
 };
 
