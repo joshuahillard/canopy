@@ -301,13 +301,10 @@ async function runScan(st) {
   const [claude, codex] = await Promise.all([listJsonl(claudeRoot), listJsonl(codexRoot)]);
   const found = [...claude.map((p) => [p, "claude"]), ...codex.map((p) => [p, "codex"])];
   const live = new Set(found.map(([p]) => p));
-  // Claude Code deletes old transcripts; keep their rollups so the year view keeps its history.
+  // Claude Code deletes old transcripts; keep their rollups so All time keeps its history.
   for (const [p, f] of st.files) if (!live.has(p)) f.gone = true;
-  const oldest = dayKey(Date.now() - 400 * DAY_MS);
+  // No age cutoff: All time on the dashboard reads every day the rollups hold.
   for (const [p, f] of st.files) {
-    for (const key of Object.keys(f.days)) if (key < oldest) delete f.days[key];
-    const firstMinute = Math.floor((Date.now() - 400 * DAY_MS) / 60_000);
-    for (const m of f.minutes) if (m < firstMinute) f.minutes.delete(m);
     if (f.gone && !Object.keys(f.days).length) { st.files.delete(p); st.dirty = true; }
   }
   const counts = { claude: { files: claude.length, scanned: 0 }, codex: { files: codex.length, scanned: 0 } };
@@ -367,7 +364,6 @@ function respond(st, now, hiddenFolders = [], historySince = null) {
     const f = segments(folder);
     return !hidden.some((h) => f.some((_, i) => h.every((seg, j) => f[i + j] === seg)));
   };
-  const cutoff = dayKey(now - 365 * DAY_MS);
   const days = new Map();
   // A chat that started before historySince stays in the totals but is flagged old, so chat lists skip it.
   const since = Date.parse(historySince ?? "");
@@ -385,7 +381,6 @@ function respond(st, now, hiddenFolders = [], historySince = null) {
   }
   for (const f of st.files.values()) {
     for (const [key, d] of Object.entries(f.days)) {
-      if (key < cutoff) continue;
       const out = days.get(key) ?? {
         day: key, byModel: {}, byFolder: {}, agents: {}, activeMinutes: 0, bySession: {}, hours: Array(24).fill(0), tools: {}, cache: {},
       };

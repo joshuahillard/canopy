@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, SlidersHorizontal } from 'lucide-react';
 import { RANGE_LABEL, type UsageRange } from './usageMath';
 
-const HEADER_RANGES: UsageRange[] = ['today', 'days7', 'days30'];
+const HEADER_RANGES: UsageRange[] = ['today', 'days7', 'days30', 'all'];
 
-/** Today, 7 days, 30 days. Nothing is selected while widgets hold mixed ranges. */
+/** Today, 7 days, 30 days, All time. Nothing is selected while widgets hold mixed ranges. */
 export function RangeSegment({ value, onChange }: { value: UsageRange | null; onChange: (r: UsageRange) => void }) {
   return (
     <span className="dg-seg hm-range-seg" role="radiogroup" aria-label="Range for all widgets"

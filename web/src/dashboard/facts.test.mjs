@@ -291,3 +291,26 @@ test('factsChatRows includes old sessions, sorts by cost, carries project', () =
   assert.equal(rows[2].project, 'Vault'); assert.equal(rows[2].engine, 'codex');
   assert.equal(factsChatRows(facts(), 'all', now, 1).length, 1);
 });
+
+test('all time breakdown by day starts at the first day with data and buckets long spans', () => {
+  const f = filterFacts(facts(), null, 'all', now);
+  const w = dataSetWindow(null, 'all', now, f);
+  assert.ok(w.from > '2026-01-01' && w.to === '2026-11-04', JSON.stringify(w));
+  const short = breakdown(f, 'messages', 'day', w);
+  assert.equal(short.length, Math.round((Date.UTC(2026, 10, 4) - Date.parse(w.from)) / 864e5) + 1);
+  assert.equal(short.reduce((n, x) => n + x.value, 0), metricTotal(f, 'messages'));
+  const rows = (n) => Array.from({ length: n }, (_, i) => {
+    const d = new Date(2024, 0, 1 + i);
+    return { key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, label: '', value: 1, parts: { a: 1 } };
+  });
+  const weeks = F.bucketDayRows(rows(300));
+  assert.equal(weeks.length, 43);
+  assert.equal(weeks[0].key, '2024-01-01');
+  assert.equal(weeks.reduce((n, x) => n + x.value, 0), 300);
+  assert.equal(weeks[0].parts.a, 7);
+  const months = F.bucketDayRows(rows(800));
+  assert.equal(months[0].key, '2024-01-01');
+  assert.equal(months[0].value, 31);
+  assert.equal(months[0].label, '2024-01');
+  assert.equal(F.bucketDayRows(rows(100)).length, 100);
+});

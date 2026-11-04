@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentRows, costGroups, dailySeries, dayValues, errorRateWords, folderRows, hourTotals, inRange, modelRows, streaks, timelineBars, totals } from './usageMath.ts';
+import { agentRows, bucketSeries, costGroups, dailySeries, grainFor, spanDays, dayValues, errorRateWords, folderRows, hourTotals, inRange, modelRows, streaks, timelineBars, totals } from './usageMath.ts';
 
 const now = new Date(2026, 10, 2, 1, 0).getTime();
 const day = (d, byModel, extra = {}) => ({ day: d, byModel, byFolder: {}, agents: {}, activeMinutes: 0, ...extra });
@@ -154,4 +154,37 @@ test('hour totals pick one day', () => {
   const rows = [r('2026-11-02', 3, 2, 10), r('2026-11-02', 3, 1, 5), r('2026-11-01', 3, 9, 9)];
   assert.equal(hourTotals(rows, '2026-11-02', 'msgs')[3], 3);
   assert.equal(hourTotals(rows, '2026-11-02', 'tokens')[3], 17);
+});
+
+test('all time starts at the first day with usage and never drops history', () => {
+  assert.equal(inRange(days, 'all', now).length, 4);
+  assert.equal(spanDays(days, 'all', now), 33);
+  assert.equal(spanDays([], 'all', now), 30);
+  const old = [day('2024-01-01', { m: { tokens: 1, cost: 2, msgs: 1 } }), ...days];
+  const s = dailySeries(old, 'all', now, 'cost');
+  assert.equal(s.length, spanDays(old, 'all', now));
+  assert.equal(s[0].day, '2024-01-01');
+  assert.equal(s.at(-1).day, '2026-11-02');
+  assert.equal(s.reduce((n, x) => n + x.value, 0), 2 + 1 + 0.5 + 0.1 + 0.05);
+});
+
+test('long spans bucket by week then month and keep every total', () => {
+  assert.equal(grainFor(120), 'day');
+  assert.equal(grainFor(121), 'week');
+  assert.equal(grainFor(730), 'week');
+  assert.equal(grainFor(731), 'month');
+  const old = [day('2024-01-01', { m: { tokens: 1, cost: 2, msgs: 1 } }), ...days];
+  const daily = dailySeries(old, 'all', now, 'cost');
+  const weeks = bucketSeries(daily, 'week');
+  assert.equal(weeks[0].day, '2024-01-01');
+  assert.ok(weeks.length < daily.length / 6);
+  assert.ok(weeks.every(w => new Date(w.day + 'T12:00:00').getDay() === 1));
+  const months = bucketSeries(daily, 'month');
+  assert.equal(months[0].day, '2024-01-01');
+  assert.equal(months.at(-1).day, '2026-11-01');
+  assert.equal(months.at(-1).byModel['claude-opus-5-5'], 0.1 + 0.05);
+  const sum = (a) => Math.round(a.reduce((n, x) => n + x.value, 0) * 1e6);
+  assert.equal(sum(weeks), sum(daily));
+  assert.equal(sum(months), sum(daily));
+  assert.equal(bucketSeries(daily, 'day'), daily);
 });

@@ -206,7 +206,7 @@ export function CustomChartWidget({ chart, facts, set, range, now }: { chart: Cu
   const view = useMemo(() => {
     if (!facts || !allowed) return null;
     const f = filterFacts(facts, set, range, now);
-    const w = dataSetWindow(set, range, now);
+    const w = dataSetWindow(set, range, now, f);
     return { rows: breakdown(f, metric, by, { from: w.from, to: w.to }), total: metricTotal(f, metric) };
   }, [facts, set, range, now, metric, by, allowed]);
 
