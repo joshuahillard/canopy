@@ -2,6 +2,6 @@
 .th-surface { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 6px; color: var(--text); font-size: 13px; }
 .th-t2 { color: var(--text-2); }
 .th-t3 { color: var(--text-3); }
-.th-btn { align-self: flex-start; background: var(--accent-fill); color: var(--on-accent, #fff); padding: 4px 10px; border-radius: 6px; }
+.th-btn { align-self: flex-start; background: color-mix(in srgb, var(--accent-fill) 34%, var(--glass-fill)); border: 1px solid color-mix(in srgb, var(--accent-fill) 70%, var(--glass-edge)); color: var(--text); padding: 4px 10px; border-radius: 6px; box-shadow: var(--glass-highlight), var(--shadow-1); }
 .th-dots { display: flex; gap: 6px; }
 .th-dots i { width: 10px; height: 10px; border-radius: 999px; display: block; }
