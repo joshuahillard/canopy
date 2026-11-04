@@ -12,6 +12,7 @@ import { createHeadless } from "./headless.mjs";
 import { createMonocodeChats } from "./monocodeChats.mjs";
 import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
+import { createCloudAgents } from "./cloudAgents.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler } from "./titles.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
@@ -79,7 +80,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -587,6 +588,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (pathname === "/api/engines") return json(res, 200, engines ? { ...engines.get(), refreshing: engines.busy() } : { updated: null, hosts: {} });
     if (pathname === "/api/titles") return json(res, 200, shownTitles());
+    if (pathname === "/api/cloud-agents" && req.method === "GET") return json(res, 200, await cloudAgents.list());
     if (pathname === "/api/limits" && req.method === "GET") {
       const refresh = url.searchParams.get("refresh") === "1";
       if (refresh && crossSite(req)) { res.writeHead(403); return res.end(); }
