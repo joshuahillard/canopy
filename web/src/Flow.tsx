@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'motion/react';
+import { AnimatePresence, animate, motion, useMotionValue, useTransform, type MotionValue } from 'motion/react';
 import { ChevronLeft, ChevronRight, MoreHorizontal, X } from 'lucide-react';
 import type { Session } from './shared';
-import { centerOffset, clampCamera, cameraFor, fitLandscape, fitScale, flowEvents, followBox, layoutSession, type LayoutNode, type Worker } from './flowLayout';
+import { FIT_EDGE, centerOffset, clampCamera, cameraFor, fitLandscape, fitScale, flowEvents, followBox, layoutSession, type LayoutNode, type Worker } from './flowLayout';
 import { leafSpring, leafFade, leafEase, edgeDraw, useReducedMotionLive } from './ui/motion';
 import { modelInfo } from './models';
 import { BrandLogo, logoFor, type LogoKind } from './logos';
@@ -253,6 +253,26 @@ const MAX_ANIMATED = 3;
 
 type Camera = { cx: MotionValue<number>; cy: MotionValue<number>; cs: MotionValue<number> };
 /** Landscape: one camera transform. Portrait: the original scaled box inside a scrolling viewport. */
+/** Shifts the main session so it stays on screen while the camera pans a graph taller than the box. */
+function useMainShift(cy: MotionValue<number>, cs: MotionValue<number>, node: { y: number; h: number } | undefined, viewH: number, on: boolean) {
+  return useTransform(() => {
+    if (!on || !node) return 0;
+    const s = cs.get(), top = (FIT_EDGE - cy.get()) / s, bottom = (viewH - FIT_EDGE - cy.get()) / s - node.h;
+    return Math.min(Math.max(node.y, top), Math.max(top, bottom)) - node.y;
+  });
+}
+
+/** An edge leaving the main session follows its shift: start point and first control point move with it. */
+function shiftedPath(path: string, dy: number) {
+  const n = path.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number);
+  return `M ${n[0]} ${n[1] + dy} C ${n[2]} ${n[3] + dy}, ${n[4]} ${n[5]}, ${n[6]} ${n[7]}`;
+}
+
+function MainEdgePath({ id, path, shift, opacity }: { id: string; path: string; shift: MotionValue<number>; opacity: number }) {
+  const d = useTransform(shift, dy => shiftedPath(path, dy));
+  return <motion.path id={id} d={d} fill="none" stroke={DEEP} strokeWidth={1.6} strokeLinecap="round" opacity={opacity} />;
+}
+
 function Stage({ landscape, camera, reduced, offset, offsetX, scale, boundsW, boundsH, children }: { landscape: boolean; camera: Camera; reduced: boolean; offset: number; offsetX: number; scale: number; boundsW: number; boundsH: number; children: ReactNode }) {
   if (landscape) return <motion.div data-follow-camera className="absolute left-0 top-0" style={{ x: camera.cx, y: camera.cy, scale: camera.cs, originX: 0, originY: 0, width: boundsW, height: boundsH }}>{children}</motion.div>;
   return <div key={String(reduced)} className="relative" style={{ marginTop: offset, marginLeft: offsetX, height: boundsH * scale, width: boundsW * scale }}>
@@ -435,6 +455,10 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
     return () => window.removeEventListener('canopy:highlight', highlight);
   }, []);
   const workerById = new Map(layout.nodes.map(n => [n.id, n.worker]));
+  const mainNode = layout.nodes.find(n => n.id === session.key);
+  // Only a graph that pans vertically pins the main session; one that fits never moves it.
+  const pinMain = landscape && !fits && !!mainNode && mainNode.h > 0 && (fit?.layout.bounds.height ?? 0) * scale > viewH;
+  const mainShift = useMainShift(cy, cs, mainNode, viewH, pinMain);
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
     <div ref={viewport} className={`min-h-0 min-w-0 flex-1 ${landscape ? 'relative overflow-hidden' : 'overflow-x-hidden overflow-y-auto'}`} style={{ overflowAnchor: 'none', cursor: landscape && !fits ? (grabbing ? 'grabbing' : 'grab') : undefined, ...(landscape && !fits && (cut.l || cut.r || cut.t || cut.b) ? fadeStyle(cut) : {}) }} aria-label="Canopy worker tree"
       {...(landscape ? { 'data-follow-viewport': '', 'data-fits': String(fits), onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerCancel: endDrag } : {})}>
@@ -447,10 +471,10 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
               const id = edgeDomId(edge.id);
               const opacity = child && isDone(child) ? 0.35 : 0.55;
               return <g key={edge.id}>
-                <motion.path id={id} fill="none" stroke={DEEP} strokeWidth={1.6} strokeLinecap="round"
+                {pinMain && edge.from === session.key ? <MainEdgePath id={id} path={edge.path} shift={mainShift} opacity={opacity} /> : <motion.path id={id} fill="none" stroke={DEEP} strokeWidth={1.6} strokeLinecap="round"
                   initial={reduced ? { d: edge.path, pathLength: 1, opacity: 0.55 } : { d: edge.path, pathLength: 0, opacity: 0.55 }}
                   animate={{ d: edge.path, pathLength: 1, opacity }} exit={{ opacity: 0 }}
-                  transition={reduced ? { duration: 0 } : { pathLength: edgeDraw, opacity: leafFade, d: { duration: 0.35, ease: leafEase } }} />
+                  transition={reduced ? { duration: 0 } : { pathLength: edgeDraw, opacity: leafFade, d: { duration: 0.35, ease: leafEase } }} />}
                 {flowing && [0, 1].map(k => <circle key={k} r={2.2} fill="var(--working)" opacity={0.9}>
                   <animateMotion dur="3.2s" begin={`${k * 1.6}s`} repeatCount="indefinite" calcMode="linear"><mpath href={`#${id}`} /></animateMotion>
                 </circle>)}
@@ -473,8 +497,10 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
                   initial: reduced ? false : { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 },
                   exit: reduced ? { opacity: 0 } : { opacity: 0, scale: 0.985, transition: leafFade },
                   transition: reduced ? { duration: 0 } : { layout: leafSpring, opacity: { ...leafFade, delay }, y: { ...leafFade, delay } } })}>
-              <WorkerNode node={node} index={i} sessionKey={session.key} highlighted={highlighted === node.id || opened === node.id} now={now}
-                liveId={node.id === session.key ? liveId : null} onSelect={() => { setHighlighted(highlighted === node.id ? null : node.id); setOpened(opened === node.id ? null : node.id); }} />
+              <motion.div className="h-full w-full" style={node.id === session.key ? { y: mainShift } : undefined}>
+                <WorkerNode node={node} index={i} sessionKey={session.key} highlighted={highlighted === node.id || opened === node.id} now={now}
+                  liveId={node.id === session.key ? liveId : null} onSelect={() => { setHighlighted(highlighted === node.id ? null : node.id); setOpened(opened === node.id ? null : node.id); }} />
+              </motion.div>
             </motion.div>;
           })}
         </AnimatePresence>

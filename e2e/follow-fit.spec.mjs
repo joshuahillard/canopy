@@ -192,6 +192,20 @@ for (const [w, h] of SIZES) {
       });
       await shot(page, 'huge', w, h);
       expect(inside, 'working nodes fully inside the viewport').toBeGreaterThanOrEqual(1);
+      if (w === 2560) {
+        const geo = await page.evaluate(() => {
+          const v = document.querySelector('[data-follow-viewport]').getBoundingClientRect();
+          // The card (button) is what moves when the main session is pinned on screen.
+          const nodes = [...document.querySelectorAll('[data-follow-viewport] [data-agent-id]')].map((n) => n.querySelector('button').getBoundingClientRect());
+          const main = nodes.reduce((a, b) => (b.left < a.left ? b : a));
+          const lefts = [...new Set(nodes.map((r) => Math.round(r.left)))].sort((a, b) => a - b);
+          const width = nodes[0].width;
+          const gaps = lefts.slice(1).map((x, i) => x - lefts[i] - width);
+          return { mainInside: main.left >= v.left && main.right <= v.right && main.top >= v.top && main.bottom <= v.bottom, gaps };
+        });
+        expect(geo.mainInside, 'main session fully inside the viewport').toBe(true);
+        for (const g of geo.gaps) expect(g, 'column gap px').toBeLessThan(120);
+      }
 
       const before = await transformOf(page);
       const box = await viewport(page).boundingBox();

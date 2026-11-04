@@ -164,19 +164,21 @@ export function fitLandscape(session: Session, view: View, { min = READ_FLOOR, m
   const tight = layoutSession(session, { direction: 'right', colGap: TIGHT_COL_GAP, rowGap: TIGHT_ROW_GAP, margin: zero, heightOf });
   const { width: cw, height: ch } = tight.bounds;
   const room = { w: view.w - 2 * FIT_EDGE, h: view.h - 2 * FIT_EDGE };
-  const best = Math.min(room.w / cw, room.h / ch);
-  const fits = best >= min;
-  const scale = fits ? Math.min(max, best) : min;
+  const sx = room.w / cw, sy = room.h / ch;
+  const fits = Math.min(sx, sy) >= min;
+  // When one axis overflows at the floor, scale up until the other axis fills; the camera pans only the overflow.
+  const scale = Math.min(max, Math.max(min, fits ? Math.min(sx, sy) : sx >= min ? sx : sy >= min ? sy : min));
   const cols = tight.columns, rows = tight.rows ?? 1;
   let nodeW = LANDSCAPE_NODE_WIDTH, colGap = TIGHT_COL_GAP, rowGap = TIGHT_ROW_GAP;
   let spareW = room.w / scale - cw;
   if (spareW > 0) {
     nodeW = Math.min(MAX_NODE_W, nodeW + spareW / cols);
     spareW -= (nodeW - LANDSCAPE_NODE_WIDTH) * cols;
-    if (cols > 1 && spareW > 0) colGap += spareW / (cols - 1);
+    // Gaps stay tight whenever the graph pans.
+    if (fits && cols > 1 && spareW > 0) colGap += spareW / (cols - 1);
   }
   const spareH = room.h / scale - ch;
-  if (spareH > 0 && rows > 1) rowGap += spareH / (rows - 1);
+  if (fits && spareH > 0 && rows > 1) rowGap += spareH / (rows - 1);
   const m = FIT_EDGE / scale;
   const layout = layoutSession(session, { direction: 'right', nodeW, colGap, rowGap, margin: { x: m, y: m }, heightOf });
   return { layout, scale, fits, offset: {
@@ -195,7 +197,7 @@ export function followBox(nodes: LayoutNode[], ids: string[]): Rect | null {
 
 /** Camera translation for `translate(x,y) scale(s)`: center an axis that fits, else clamp to [view - size, 0]. */
 export function clampCamera(t: { x: number; y: number }, view: View, scale: number, bounds: Bounds) {
-  const axis = (pos: number, v: number, b: number) => b * scale <= v ? (v - b * scale) / 2 : Math.min(0, Math.max(v - b * scale, pos));
+  const axis = (pos: number, v: number, b: number) => b * scale <= v + 0.5 ? (v - b * scale) / 2 : Math.min(0, Math.max(v - b * scale, pos));
   return { x: axis(t.x, view.w, bounds.width), y: axis(t.y, view.h, bounds.height) };
 }
 
