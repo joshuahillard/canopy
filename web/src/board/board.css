@@ -23,10 +23,10 @@
 .bd-filters .is-set { border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--border)); }
 
 /* Columns */
-.bd-columns { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; padding: var(--space-1) var(--space-1) var(--space-4); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0; scroll-padding-inline: calc(var(--control-h-lg) + var(--space-3)) calc(var(--control-h-lg) + var(--space-5)); scroll-snap-type: x proximity; }
+.bd-columns { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1; min-height: 0; overflow-x: auto; overflow-y: auto; padding: var(--space-1) var(--space-1) var(--space-4); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0; scroll-padding-inline: calc(var(--control-h-lg) + var(--space-3)) calc(var(--control-h-lg) + var(--space-5)); scroll-snap-type: x proximity; }
 .bd-columns > .bd-col { scroll-snap-align: start; }
 .bd-col {
-  position: relative; container-type: inline-size; display: flex; flex-direction: column; flex: 1 0 var(--bd-col-w, 260px); min-width: var(--board-col-floor); max-height: calc(100vh - 220px);
+  position: relative; container-type: inline-size; display: flex; flex-direction: column; flex: 1 0 var(--bd-col-w, 260px); min-width: var(--board-col-floor);
   border-radius: var(--radius-m); padding: var(--space-2);
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
@@ -44,7 +44,7 @@
 .bd-col-rename { flex: 1; margin: var(--space-1); height: 32px; font-weight: 500; }
 .bd-col-confirm { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); font-size: var(--fs-body); color: var(--text-2); }
 /* 4 px of top padding pulled up into the header's bottom padding, so the scroller does not clip the first card's hover lift, focus ring or button hit areas. */
-.bd-cards { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-height: 24px; overflow-y: auto; padding: var(--space-1) 0 var(--space-2); margin-top: -4px; }
+.bd-cards { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-height: 24px; padding: var(--space-1) 0 var(--space-2); margin-top: -4px; }
 .bd-slot, .bd-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .bd-list:empty { display: none; }
 .bd-col-empty { padding: var(--space-3) var(--space-2); border: 1px dashed var(--border); border-radius: var(--radius-s); font-size: var(--text-meta); color: var(--text-3); text-align: center; }
