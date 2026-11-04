@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, MoreHorizontal, X } from 'lucide-react';
 import type { Session } from './shared';
 import { centerOffset, fitScale, flowEvents, layoutSession, type LayoutNode, type Worker } from './flowLayout';
 import { leafSpring, leafFade, leafEase, edgeDraw, useReducedMotionLive } from './ui/motion';
@@ -139,18 +139,6 @@ function WorkerNode({ node, index, sessionKey, highlighted, now, liveId, onSelec
   </div>;
 }
 
-function SummaryNode({ node, onToggle }: { node: LayoutNode; onToggle: () => void }) {
-  const summary = node.summary!;
-  return <button type="button" aria-expanded={summary.expanded} onClick={onToggle}
-    className="flex h-full w-full items-center gap-2.5 rounded-[6px] py-2 pl-7 pr-3 text-left text-text-2 hover:bg-hover focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate text-[14px] font-medium leading-5 text-text-2">{summary.count} finished</span>
-      <span className="truncate text-[13px] text-text-3">{tokensLabel(summary.tokens)} · {summary.expanded ? 'hide' : 'show'}</span>
-    </span>
-    {summary.expanded ? <ChevronDown size={14} className="shrink-0 text-text-3" /> : <ChevronRight size={14} className="shrink-0 text-text-3" />}
-  </button>;
-}
-
 /** What one opened node did: who, on what, why, where it stands and the files it changed. */
 function NodeDetails({ branch, worker, now, onClose }: { branch: Branch; worker: Worker; now: number; onClose: () => void }) {
   const isMain = !('agent_type' in worker);
@@ -237,28 +225,16 @@ function Tree({ session, liveId, landscape }: { session: Session; liveId: string
   const [highlighted, setHighlighted] = useState<string | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
   const [viewH, setViewH] = useState(0);
-  const [expanded, setExpanded] = useState(new Set<string>());
   const [target, setTarget] = useState<{ id: string; focus: boolean } | null>(null);
   const [width, setWidth] = useState<number | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const nodeRefs = useRef(new Map<string, HTMLElement>());
-  const [completed, setCompleted] = useState(() => new Map(Object.values(session.subagents).filter(w => w.status === 'done').map(w => [w.agent_id, Date.parse(w.ended || '') || Date.now() - 4000])));
   useEffect(() => {
     if (!visible) return;
     setNow(Date.now());
     const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 1000);
     return () => clearInterval(timer);
   }, [visible]);
-  useEffect(() => {
-    setCompleted(previous => {
-      const next = new Map(previous);
-      for (const worker of Object.values(session.subagents)) {
-        if (worker.status !== 'done') next.delete(worker.agent_id);
-        else if (!next.has(worker.agent_id)) next.set(worker.agent_id, Date.now());
-      }
-      return next.size === previous.size && [...next].every(([id, ts]) => previous.get(id) === ts) ? previous : next;
-    });
-  }, [session]);
   useLayoutEffect(() => {
     // Measure before first paint so a saved panel width never overflows for a frame.
     if (!viewport.current) return;
@@ -268,15 +244,13 @@ function Tree({ session, liveId, landscape }: { session: Session; liveId: string
     observer.observe(viewport.current);
     return () => observer.disconnect();
   }, []);
-  // A finished worker keeps its node for four seconds so the ring can settle before it folds away.
-  const settling = new Set(Object.values(session.subagents).filter(w => w.status === 'done' && now - (completed.get(w.agent_id) ?? now) < 4000).map(w => w.agent_id));
-  const layout = layoutSession(session, { width: width ?? 400, expanded, settling, direction: landscape ? 'right' : 'down' });
+  const layout = layoutSession(session, { width: width ?? 400, direction: landscape ? 'right' : 'down' });
   const { width: boundsW, height: boundsH } = layout.bounds;
   const scale = viewH && width ? fitScale(width, viewH, boundsW, boundsH) : 1;
   const offset = centerOffset(viewH, boundsH * scale);
   const offsetX = Math.max(0, ((width ?? 0) - boundsW * scale) / 2);
   const tree = useMemo(() => buildTree(session, { now }), [session, now]);
-  const openNode = opened ? layout.nodes.find(n => n.id === opened && !n.summary) : undefined;
+  const openNode = opened ? layout.nodes.find(n => n.id === opened) : undefined;
   const openBranch = openNode ? tree.byId.get(openNode.id) : undefined;
   useEffect(() => {
     if (!opened) return;
@@ -290,20 +264,9 @@ function Tree({ session, liveId, landscape }: { session: Session; liveId: string
     .filter(w => w.status === 'working' && !activityLabel(w, now).quiet)
     .sort((a, b) => lastActivity(b) - lastActivity(a)).slice(0, MAX_ANIMATED).map(w => w.agent_id)), [session, now]);
   const reveal = useCallback((id: string, focus = false) => {
-    setExpanded(previous => {
-      const next = new Set(previous);
-      let worker = session.subagents[id];
-      const seen = new Set<string>();
-      while (worker && !seen.has(worker.agent_id)) {
-        seen.add(worker.agent_id);
-        if (worker.status === 'done' && Date.now() - (completed.get(worker.agent_id) ?? Date.now()) >= 4000) next.add(worker.parent);
-        worker = session.subagents[worker.parent];
-      }
-      return next;
-    });
     setHighlighted(id);
     setTarget({ id, focus });
-  }, [session, completed]);
+  }, []);
   useEffect(() => {
     if (!target) return;
     const node = layout.nodes.find(n => n.id === target.id);
@@ -319,15 +282,7 @@ function Tree({ session, liveId, landscape }: { session: Session; liveId: string
     window.addEventListener('canopy:highlight', highlight);
     return () => window.removeEventListener('canopy:highlight', highlight);
   }, []);
-  function toggleSummary(parentId: string) {
-    setExpanded(previous => {
-      const next = new Set(previous);
-      if (next.has(parentId)) next.delete(parentId); else next.add(parentId);
-      return next;
-    });
-  }
   const workerById = new Map(layout.nodes.map(n => [n.id, n.worker]));
-  const foldIds = new Set(layout.nodes.filter(n => n.summary).map(n => n.id));
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
     <div ref={viewport} className={`min-h-0 min-w-0 flex-1 ${landscape ? 'overflow-auto' : 'overflow-x-hidden overflow-y-auto'}`} style={{ overflowAnchor: 'none' }} aria-label="Canopy worker tree">
       {width !== null && <div key={String(reduced)} className="relative" style={{ marginTop: offset, marginLeft: offsetX, height: boundsH * scale, width: boundsW * scale }}>
@@ -336,7 +291,7 @@ function Tree({ session, liveId, landscape }: { session: Session; liveId: string
           <AnimatePresence>
             {layout.edges.map(edge => {
               const child = workerById.get(edge.to);
-              const flowing = !!child && animated.has(edge.to) && !reduced && !foldIds.has(edge.to);
+              const flowing = !!child && animated.has(edge.to) && !reduced;
               const id = edgeDomId(edge.id);
               return <g key={edge.id}>
                 <motion.path id={id} d={edge.path} fill="none" stroke={DEEP} strokeWidth={1.6} strokeLinecap="round"
@@ -355,10 +310,9 @@ function Tree({ session, liveId, landscape }: { session: Session; liveId: string
             ref={element => { if (element) nodeRefs.current.set(node.id, element); else nodeRefs.current.delete(node.id); }}
             className="absolute" style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
             initial={reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.985, transition: leafFade }}
-            transition={reduced ? { duration: 0 } : { layout: leafSpring, opacity: { ...leafFade, delay: node.id === session.key || node.summary ? 0 : 0.6 }, y: { ...leafFade, delay: node.id === session.key || node.summary ? 0 : 0.6 } }}>
-            {node.summary ? <SummaryNode node={node} onToggle={() => toggleSummary(node.summary!.parentId)} />
-              : <WorkerNode node={node} index={i} sessionKey={session.key} highlighted={highlighted === node.id || opened === node.id} now={now}
-                liveId={node.id === session.key ? liveId : null} onSelect={() => { setHighlighted(highlighted === node.id ? null : node.id); setOpened(opened === node.id ? null : node.id); }} />}
+            transition={reduced ? { duration: 0 } : { layout: leafSpring, opacity: { ...leafFade, delay: node.id === session.key ? 0 : 0.6 }, y: { ...leafFade, delay: node.id === session.key ? 0 : 0.6 } }}>
+            <WorkerNode node={node} index={i} sessionKey={session.key} highlighted={highlighted === node.id || opened === node.id} now={now}
+                liveId={node.id === session.key ? liveId : null} onSelect={() => { setHighlighted(highlighted === node.id ? null : node.id); setOpened(opened === node.id ? null : node.id); }} />
           </motion.div>)}
         </AnimatePresence>
         </div>

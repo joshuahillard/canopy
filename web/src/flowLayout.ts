@@ -1,5 +1,5 @@
 import type { Session, Subagent } from './shared';
-import { countTokens, liveEvents, workerName } from './canopy/live.ts';
+import { liveEvents, workerName } from './canopy/live.ts';
 
 /** Compact node: logo, task name, agent type and model, a two-line step and a token count. */
 export const NODE_WIDTH = 220;
@@ -27,7 +27,6 @@ export interface LayoutNode {
   worker: Worker;
   name: string;
   parentId?: string;
-  summary?: { parentId: string; count: number; tokens: number; expanded: boolean };
 }
 export interface LayoutEdge { id: string; from: string; to: string; reason: string; path: string; railX?: number }
 
@@ -36,8 +35,8 @@ export const COLUMN_GAP = 56;
 /** Landscape node width. */
 export const LANDSCAPE_NODE_WIDTH = 240;
 
-export function layoutSession(session: Session, { width = 400, expanded = new Set<string>(), settling = new Set<string>(), direction = 'down' }: {
-  width?: number; expanded?: ReadonlySet<string>; settling?: ReadonlySet<string>; direction?: 'down' | 'right';
+export function layoutSession(session: Session, { width = 400, direction = 'down' }: {
+  width?: number; direction?: 'down' | 'right';
 } = {}) {
   const nodeWidth = nodeWidthFor(width);
   const columns = Math.max(1, Math.floor((width - PAD * 2 + GAP) / (nodeWidth + GAP)));
@@ -59,27 +58,12 @@ export function layoutSession(session: Session, { width = 400, expanded = new Se
   function addWorker(worker: Subagent, from: string) {
     nodes.push({ id: worker.agent_id, x: 0, y: 0, w: nodeWidth, h: NODE_HEIGHT, worker, parentId: worker.parent, name: workerName(worker) });
     links.push({ id: `${from}>${worker.agent_id}`, from, to: worker.agent_id, reason: worker.reason || '' });
-    addChildren(worker.agent_id, worker.agent_id);
+    addChildren(worker.agent_id);
   }
-  function addChildren(parentId: string, visibleParent: string) {
-    const siblings = children.get(parentId) || [];
-    const done = siblings.filter(worker => worker.status === 'done' && !settling.has(worker.agent_id));
-    let summaryAdded = false;
-    for (const worker of siblings) {
-      if (!done.includes(worker)) { addWorker(worker, visibleParent); continue; }
-      if (summaryAdded) continue;
-      summaryAdded = true;
-      const id = `${parentId}:done`;
-      nodes.push({ id, x: 0, y: 0, w: nodeWidth, h: NODE_HEIGHT, worker: session, name: 'Finished workers',
-        summary: { parentId, count: done.length, tokens: done.reduce((n, w) => n + countTokens(w), 0), expanded: expanded.has(parentId) } });
-      links.push({ id: `${visibleParent}>${id}`, from: visibleParent, to: id, reason: '' });
-      for (const finished of done) {
-        if (expanded.has(parentId)) addWorker(finished, id);
-        else addChildren(finished.agent_id, id);
-      }
-    }
+  function addChildren(parentId: string) {
+    for (const worker of children.get(parentId) || []) addWorker(worker, parentId);
   }
-  addChildren(session.key, session.key);
+  addChildren(session.key);
   const byId = new Map(nodes.map(node => [node.id, node]));
   const branches = new Map<string, LayoutNode[]>();
   for (const link of links) branches.set(link.from, [...(branches.get(link.from) || []), byId.get(link.to)!]);
