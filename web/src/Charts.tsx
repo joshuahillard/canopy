@@ -1,4 +1,5 @@
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { useState } from 'react';
 import { hostColor } from './machines';
 
 const TICK = { fill: 'var(--color-text-3)', fontSize: 12 };
@@ -71,3 +72,43 @@ export function HostActivityChart({ data, hosts, height = 240 }: { data: HomeBuc
 }
 
 
+
+/** Stable palette color for a named entity, so color follows the entity and never its rank. */
+export const nameColor = (name: string) => `var(--cc-${([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 7) + 1})`;
+
+export type DonutRow = { key: string; label: string; value: number; color: string };
+
+/** Pie of parts of a whole: a ring with 2px gaps, the hovered or focused part in the center, a legend with percents. Rows past `max` fold into Other. */
+export function Donut({ rows, format, total, totalLabel = 'total', size = 120, max = 6 }: { rows: DonutRow[]; format: (v: number) => string; total?: number; totalLabel?: string; size?: number; max?: number }) {
+  const [at, setAt] = useState<number | null>(null);
+  const sorted = rows.filter(r => r.value > 0).sort((a, b) => b.value - a.value);
+  const shown = sorted.length > max
+    ? [...sorted.slice(0, max - 1), { key: 'Other', label: 'Other', value: sorted.slice(max - 1).reduce((n, r) => n + r.value, 0), color: 'var(--cc-other)' }]
+    : sorted;
+  const sum = shown.reduce((n, r) => n + r.value, 0);
+  const pct = (v: number) => `${Math.round((v / (sum || 1)) * 100)}%`;
+  const R = 38, C = 2 * Math.PI * R, gap = shown.length > 1 ? 1.6 : 0;
+  const hot = at === null ? null : shown[at];
+  const center = hot ? pct(hot.value) : format(total ?? sum);
+  let acc = 0;
+  return (
+    <div className="cc-donut">
+      <div className="cc-ring" style={{ width: size, height: size }}>
+        <svg viewBox="0 0 100 100" role="presentation" onMouseLeave={() => setAt(null)}>
+          {!sum && <circle cx="50" cy="50" r={R} fill="none" stroke="var(--border)" strokeWidth="14" />}
+          {shown.map((r, i) => {
+            const len = (r.value / sum) * C, start = acc;
+            acc += len;
+            return <circle key={r.key} cx="50" cy="50" r={R} fill="none" stroke={r.color} strokeWidth="14" strokeDasharray={`${Math.max(0, len - gap)} ${C}`} strokeDashoffset={-start} transform="rotate(-90 50 50)"
+              tabIndex={0} aria-label={`${r.label}: ${format(r.value)}, ${pct(r.value)}`} onMouseEnter={() => setAt(i)} onFocus={() => setAt(i)} onBlur={() => setAt(null)} />;
+          })}
+        </svg>
+        <div className="cc-center">
+          <b className="dg-num" style={{ fontSize: Math.min(20, size / 8, size / center.length) }}>{center}</b>
+          <span className="dg-trunc">{hot ? hot.label : sum ? totalLabel : 'Empty'}</span>
+        </div>
+      </div>
+      {shown.length > 1 && <ul className="cc-legend">{shown.map(r => <li key={r.key}><i style={{ background: r.color }} /><span className="dg-trunc">{r.label}</span><b className="dg-num">{format(r.value)} · {pct(r.value)}</b></li>)}</ul>}
+    </div>
+  );
+}

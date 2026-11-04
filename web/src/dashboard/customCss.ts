@@ -71,7 +71,7 @@ export const customCss = `
 .cc-ring circle:hover { stroke-width: 16; }
 .cc-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
 .cc-center b { font-size: 20px; line-height: 24px; font-weight: 600; }
-.cc-center span { font-size: 11px; color: var(--text-3); }
+.cc-center span { font-size: 11px; color: var(--text-3); max-width: 70%; }
 
 /* Single number */
 .cc-number { display: flex; flex-direction: column; gap: 4px; padding: 8px 0 4px; }

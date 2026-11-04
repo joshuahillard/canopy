@@ -25,6 +25,7 @@ export const WIDGET_IDS = [
   'activity',
   'recent',
   'today',
+  'cloudAgents',
 ] as const;
 
 export type WidgetId = (typeof WIDGET_IDS)[number];
@@ -76,6 +77,7 @@ export const WIDGET_LABELS: Record<WidgetId, string> = {
   activity: 'Activity, last 2 hours',
   recent: 'Recent chats',
   today: 'Today',
+  cloudAgents: 'Agents, local and cloud',
 };
 
 export const DEFAULT_SIZE: Record<WidgetId, WidgetSize> = {
@@ -103,6 +105,7 @@ export const DEFAULT_SIZE: Record<WidgetId, WidgetSize> = {
   activity: 3,
   recent: 2,
   today: 2,
+  cloudAgents: 2,
 };
 
 /** Ranges each widget offers. Widgets not listed have no range picker. */

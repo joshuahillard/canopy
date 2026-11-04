@@ -49,32 +49,11 @@ export const dashCss = `
 .dg-cell-name { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .dg-cell-name i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 .dg-cell-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dg-share { height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-3) 18%, transparent); overflow: hidden; min-width: 40px; }
-.dg-share > i { display: block; height: 100%; border-radius: 999px; background: var(--accent-text); }
-.dg-share-cell { vertical-align: middle; }
 .dg-empty { display: flex; align-items: center; justify-content: center; min-height: 64px; color: var(--text-3); font-size: 12px; }
 
 /* Agent outcomes */
-.dg-agents { display: grid; grid-template-columns: minmax(64px, 132px) minmax(32px, 1fr) 40px max-content; gap: 8px 10px; align-items: center; font-size: 12px; line-height: 16px; }
-.dg-agent { display: contents; }
-.dg-agent-name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dg-agent-bar { display: flex; height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--text-3) 18%, transparent); gap: 1px; }
-.dg-agent-bar i { display: block; height: 100%; }
-.dg-agent-ok { background: color-mix(in srgb, var(--text-3) 70%, transparent); }
-.dg-agent-failed { background: var(--danger, var(--stale)); }
-.dg-agent-pct { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
-.dg-agent-counts { text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dg-agent-counts b { font-weight: 500; color: var(--text-2); }
-.dg-agent-counts .is-failed { color: var(--danger, var(--stale)); }
 
 /* Folder list */
-.dg-folders { display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 16px; }
-.dg-folder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(48px, 88px) 52px 84px; gap: 10px; align-items: center; min-width: 0; }
-.dg-folders.no-cost .dg-folder { grid-template-columns: minmax(0, 1fr) minmax(48px, 120px) 52px; }
-.dg-folder-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); direction: rtl; text-align: left; }
-.dg-folder-path bdi { direction: ltr; unicode-bidi: isolate; }
-.dg-folder-path b { font-weight: 500; color: var(--text); }
-.dg-folder-n { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Live strip */
 .dg-live { min-width: 0; position: relative; }
@@ -95,8 +74,8 @@ export const dashCss = `
 @font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-tight.woff2) format("woff2-variations"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url(fonts/jetbrains-mono.woff2) format("woff2-variations"); }
 .hm-page h1, .hm-page .hm-num, .hm-page .dm-fc-big, .hm-page .dt-cache-big { font-family: "Inter Tight", var(--font-sans); letter-spacing: -0.015em; }
-.hm-page .dg-table td:not(:first-child), .hm-page .dg-agent-counts, .hm-page .dg-agent-pct, .hm-page .dm-chat-n, .hm-page .dt-tool-n, .hm-page .dt-tool-err,
-.hm-page .dg-folder-n, .hm-page .dg-day-row b, .hm-page .recharts-cartesian-axis-tick text { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; letter-spacing: -0.01em; }
+.hm-page .dg-table td:not(:first-child), .hm-page .dm-chat-n, .hm-page .dt-tool-n, .hm-page .dt-tool-err,
+.hm-page .dg-day-row b, .hm-page .recharts-cartesian-axis-tick text { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 12px; letter-spacing: -0.01em; }
 
 /* Widget chrome: panels, controls, layout picker, repo rows. */
 .dg-tile-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 8px; min-width: 0; }
@@ -235,21 +214,11 @@ export const dashCss = `
 .dts-col:hover i { filter: brightness(1.2); }
 .dts-axis { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; line-height: 14px; color: var(--text-3); }
 .dts-tip { margin: 2px 0 0; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--text-2); }
-.dts-bar { display: flex; gap: 2px; height: 10px; }
-.dts-bar i { display: block; height: 100%; min-width: 2px; border-radius: 4px; }
 .dts-changes ul { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .dts-changes li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dts-changes b { font-weight: 500; color: var(--text); }
 
 /* Cost by project or folder */
-.dcb { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; }
-.dcb li { display: grid; grid-template-columns: minmax(80px, 34%) minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-width: 0; padding: 2px 4px; border-radius: var(--radius-s); }
-.dcb li:hover { background: var(--hover); }
-.dcb li:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
-.dcb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.dcb-bar { height: 8px; }
-.dcb-bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent-text); }
-.dcb-n { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dcb-note { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--text-3); }
 .dg-basis { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.dcb-note { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--text-3); }
 `;

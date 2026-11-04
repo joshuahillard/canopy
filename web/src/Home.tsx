@@ -2,10 +2,10 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useState, useSyn
 import { getSetup } from './setup/api';
 import type { State } from './shared';
 import { PageHeader } from './ui/PageHeader';
-import type { HomeBucket } from './Charts';
+import { Donut, type HomeBucket } from './Charts';
 // recharts loads in its own chunk so the dashboard paints before the charts arrive.
 const HostActivityChart = lazy(() => import('./Charts').then((m) => ({ default: m.HostActivityChart })));
-import { RecentChats, TokenBar, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
+import { RecentChats, fmtCost, fmtSecs, fmtTokens, usePoll, type Metrics, type Pull } from './components/homeParts';
 import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './numbers';
 import { homeCss } from './components/homeStyles';
 import { mergeLive, workingChats as busyChats } from './Sidebar';
@@ -23,11 +23,12 @@ import { DataSetManager } from './dashboard/DataSetManager';
 import { dataSetCss } from './dashboard/dataSetCss';
 import { RecentTimeline } from './dashboard/RecentTimeline';
 import { TodaySummary } from './dashboard/TodaySummary';
+import { CloudAgentsWidget } from './dashboard/CloudWidgets';
 import { CostByProjectWidget } from './dashboard/CostWidgets';
 import { CustomChartWidget } from './dashboard/CustomChart';
 import { CustomChartBuilder } from './dashboard/CustomChartBuilder';
 import { customCss } from './dashboard/customCss';
-import { modelLabel, Sparkline } from './dashboard/UsageCharts';
+import { modelColor, modelLabel, Sparkline } from './dashboard/UsageCharts';
 import { AgentTimeWidget, AgentsWidget, CostByDayWidget, FoldersWidget, LiveStripWidget, ModelsWidget, RepoGraphsWidget, UsageGraphWidget } from './dashboard/UsageWidgets';
 import { Info } from './dashboard/Info';
 import { LayoutPicker } from './dashboard/LayoutPicker';
@@ -373,7 +374,7 @@ export function Home(props: HomeProps) {
         return wrap(
           <Tile value={val == null ? DASH : fmtTokens(val)} label={`Tokens, ${when} (excl. cache reads)`} ariaValue={val != null ? fmtTokens(val) : 'no data'} title={HOME_USAGE_BASIS}
             context={statusText && r === 'today' ? statusText : tu ? (set ? null : change(r, 'tokens', val)) ?? `Across ${count} model${count === 1 ? '' : 's'}` : 'Reading usage history...'}
-            extra={hold ? <div style={{ height: 28 }} aria-hidden /> : byModel && count > 0 && <TokenBar byModel={byModel} />} />,
+            extra={hold ? <div style={{ height: 28 }} aria-hidden /> : byModel && count > 0 && <Donut size={88} format={fmtTokens} rows={Object.entries(byModel).map(([m, t]) => ({ key: m, label: modelLabel(m), value: t, color: modelColor(m) }))} />} />,
         );
       }
       case 'stats':
@@ -401,6 +402,8 @@ export function Home(props: HomeProps) {
           : <Section id="hm-recent" title="Recent chats"><p className="hm-empty">{statusText ?? 'No chats yet'}</p></Section>);
       case 'today':
         return wrap(<TodaySummary facts={facts} changes={m?.changes ?? []} pulls={pulls} now={now} />);
+      case 'cloudAgents':
+        return wrap(<CloudAgentsWidget localRunning={workingNow.agents} local={chats.filter(c => !c.empty && !c.archived).slice(0, 20).map(c => ({ id: c.key, name: c.title, status: c.status, startedAt: c.since, durationMs: Math.max(0, c.last - c.since) }))} />);
       case 'costByProject':
         return wrap(<CostByProjectWidget facts={fx} now={minute} range={rng} />);
       case 'productivity':

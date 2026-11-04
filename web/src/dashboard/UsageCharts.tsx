@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
 import { fmtCost, fmtModelCost, fmtTokens } from '../components/homeParts';
 import { modelInfo } from '../models';
 import { isSubscription } from './facts';
+import { Donut, nameColor } from '../Charts';
 
 // ---- Model helpers ---------------------------------------------------------
 
@@ -55,22 +55,13 @@ function Empty({ height }: { height?: number }) {
 
 export type ModelRow = { model: string; tokens: number; cost: number; msgs: number; share: number };
 
-function ShareBar({ share, color }: { share: number; color?: string }) {
-  return <div className="dg-share" aria-hidden><i style={{ width: `${Math.max(0, Math.min(1, share)) * 100}%`, background: color }} /></div>;
-}
+/** Stable categorical color by name, so an entity keeps its color whatever its rank. */
 
 export function ModelBars({ rows }: { rows: ModelRow[] }) {
   if (!rows.length) return <Empty />;
-  const max = Math.max(...rows.map((r) => r.tokens), 1);
   return (
-    <div className="dg-folders no-cost" role="list" aria-label="Tokens by model">
-      {rows.map((r) => (
-        <div key={r.model} role="listitem" className="dg-folder">
-          <span className="dg-cell-name" title={r.model}><i style={{ background: modelColor(r.model) }} /><span>{modelLabel(r.model)}</span></span>
-          <ShareBar share={r.tokens / max} color={modelColor(r.model)} />
-          <span className="dg-folder-n">{fmtTokens(r.tokens)}</span>
-        </div>
-      ))}
+    <div role="group" aria-label="Tokens by model">
+      <Donut rows={rows.map((r) => ({ key: r.model, label: modelLabel(r.model), value: r.tokens, color: modelColor(r.model) }))} format={fmtTokens} totalLabel="tokens" />
     </div>
   );
 }
@@ -85,7 +76,7 @@ export function ModelTable({ rows }: { rows: ModelRow[] }) {
         {rows.map((r) => (
           <tr key={r.model}>
             <td className="dg-name"><span className="dg-cell-name" title={r.model}><i style={{ background: modelColor(r.model) }} /><span>{modelLabel(r.model)}</span></span></td>
-            <td className="dg-share-cell" title={`${(r.share * 100).toFixed(1)}%`}><ShareBar share={r.share} color={modelColor(r.model)} /></td>
+            <td className="dg-share-cell">{(r.share * 100).toFixed(1)}%</td>
             <td>{fmtTokens(r.tokens)}</td>
             <td>{costText(r.model, r.cost)}</td>
             <td>{r.msgs.toLocaleString()}</td>
@@ -101,25 +92,11 @@ export function ModelTable({ rows }: { rows: ModelRow[] }) {
 export type AgentRow = { type: string; ok: number; failed: number };
 
 export function AgentOutcomes({ rows }: { rows: AgentRow[] }) {
-  const sorted = useMemo(() => [...rows].sort((a, b) => (b.ok + b.failed) - (a.ok + a.failed)), [rows]);
-  if (!sorted.length) return <Empty />;
+  if (!rows.length) return <Empty />;
+  const label = (r: AgentRow) => `${r.type} (${Math.round((r.ok / ((r.ok + r.failed) || 1)) * 100)}% ok${r.failed ? `, ${r.failed} failed` : ''})`;
   return (
-    <div className="dg-agents" role="list" aria-label="Agent outcomes by type">
-      {sorted.map((r) => {
-        const total = r.ok + r.failed;
-        const pct = total ? (r.ok / total) * 100 : 0;
-        return (
-          <div className="dg-agent" key={r.type} role="listitem" aria-label={`${r.type}: ${pct.toFixed(0)}% ok, ${r.ok} ok, ${r.failed} failed`}>
-            <span className="dg-agent-name" title={r.type}>{r.type}</span>
-            <div className="dg-agent-bar" aria-hidden>
-              {r.ok > 0 && <i className="dg-agent-ok" style={{ width: `${(r.ok / total) * 100}%` }} />}
-              {r.failed > 0 && <i className="dg-agent-failed" style={{ width: `${(r.failed / total) * 100}%` }} />}
-            </div>
-            <span className="dg-agent-pct">{pct.toFixed(0)}%</span>
-            <span className="dg-agent-counts"><b>{r.ok}</b> ok{r.failed > 0 && <> <span className="is-failed">{r.failed}</span> failed</>}</span>
-          </div>
-        );
-      })}
+    <div role="group" aria-label="Agent dispatches by type, with ok percent and failures">
+      <Donut rows={rows.map((r) => ({ key: r.type, label: label(r), value: r.ok + r.failed, color: nameColor(r.type) }))} format={(v) => String(v)} totalLabel="dispatches" />
     </div>
   );
 }
@@ -137,19 +114,10 @@ function splitPath(path: string): { head: string; tail: string } {
 
 export function FolderList({ rows, showCost = true }: { rows: FolderRow[]; showCost?: boolean }) {
   if (!rows.length) return <Empty />;
+  const label = (r: FolderRow) => `${splitPath(r.path).tail}${showCost ? ` (${r.subscription ? 'subscription' : fmtCost(r.cost)})` : ''}`;
   return (
-    <div className={showCost ? "dg-folders" : "dg-folders no-cost"} role="list" aria-label="Usage by folder">
-      {rows.map((r) => {
-        const { head, tail } = splitPath(r.path);
-        return (
-          <div className="dg-folder" key={r.path} role="listitem">
-            <span className="dg-folder-path" title={r.path}><bdi>{head}<b>{tail}</b></bdi></span>
-            <ShareBar share={r.share} />
-            <span className="dg-folder-n">{fmtTokens(r.tokens)}</span>
-            {showCost && <span className="dg-folder-n">{r.subscription ? 'subscription' : fmtCost(r.cost)}</span>}
-          </div>
-        );
-      })}
+    <div role="group" aria-label="Usage by folder">
+      <Donut rows={rows.map((r) => ({ key: r.path, label: label(r), value: r.tokens, color: nameColor(r.path) }))} format={fmtTokens} totalLabel="tokens" />
     </div>
   );
 }

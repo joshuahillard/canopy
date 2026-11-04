@@ -19,34 +19,36 @@ function preset(specs: Spec[]): DashboardItem[] {
   return [...shown, ...WIDGET_IDS.filter(id => !ids.has(id)).map(id => item(id, undefined, undefined, true))];
 }
 
+// Productivity first, usage beneath it; each group opens with its square tile graphs.
 export const PRESETS: Record<string, () => DashboardItem[]> = {
-  // Every widget except cost, usage first. Cost has its own layout.
+  // Every widget except cost. Cost has its own layout.
   Overview: () => preset([
-    ['usageGraph', 3], ['tokensToday', 2], ['models', 2], ['timeByProject', 3], ['liveStrip', 3],
-    ['productivity', 3], ['agentTime', 2], ['hours', 2], ['tools', 2], ['folders', 2], ['agentOutcomes', 2],
-    ['recent', 2], ['today', 2], ['agentsWorking', 1], ['waitingOnYou', 1], ['activity', 3], ['stats', 3], ['repoGraphs', 3],
+    ['repoGraphs', 3], ['hours', 2], ['agentTime', 2], ['productivity', 3], ['timeByProject', 3],
+    ['today', 2], ['recent', 2], ['agentsWorking', 1], ['waitingOnYou', 1], ['stats', 3],
+    ['usageGraph', 3], ['tokensToday', 2], ['models', 2], ['tools', 2], ['folders', 2],
+    ['agentOutcomes', 2], ['cloudAgents', 2], ['liveStrip', 3], ['activity', 3],
   ]),
   Cost: () => preset([
     ['costToday', 2, 'days30'], ['month', 2], ['costByDay', 3, 'days30'], ['costByProject', 2, 'days30'],
     ['topChats', 2, 'days30'], ['cache', 2, 'days30'], ['models', 2, 'days30'],
   ]),
   Usage: () => preset([
+    ['hours', 2, 'days90'], ['agentTime', 2, 'days30'],
     ['productivity', 3, 'days30'], ['timeByProject', 3, 'days30'],
-    ['tokensToday', 2, 'days30'], ['agentTime', 2, 'days30'],
     ['usageGraph', 3],
-    ['models', 2, 'days90'], ['folders', 2, 'days90'],
-    ['tools', 2, 'days90'], ['hours', 2, 'days90'],
+    ['tokensToday', 2, 'days30'], ['models', 2, 'days90'],
+    ['folders', 2, 'days90'], ['tools', 2, 'days90'],
   ]),
   Live: () => preset([
-    ['agentsWorking', 1], ['waitingOnYou', 1], ['costToday', 2],
-    ['tokensToday', 2], ['stats', 2],
+    ['agentsWorking', 1], ['waitingOnYou', 1], ['today', 2],
+    ['recent', 2], ['stats', 2],
+    ['costToday', 2], ['tokensToday', 2], ['cloudAgents', 2],
     ['liveStrip', 3], ['activity', 3],
-    ['recent', 2], ['today', 2],
   ]),
   'Repos and agents': () => preset([
     ['repoGraphs', 3],
-    ['agentOutcomes', 2, 'days90'], ['folders', 2, 'days90'],
-    ['agentTime', 2, 'days30'], ['models', 2, 'days30'],
+    ['agentTime', 2, 'days30'], ['agentOutcomes', 2, 'days90'],
+    ['cloudAgents', 2], ['folders', 2, 'days90'], ['models', 2, 'days30'],
     ['tools', 3, 'days30'],
   ]),
 };
@@ -55,6 +57,15 @@ export const DEFAULT_PRESET = 'Overview';
 export const LEGACY_PRESETS = ['Everything'];
 const OLD_OVERVIEW = 'costToday,tokensToday,liveStrip,usageGraph,costByDay,models,recent,today';
 const OLD_EVERYTHING = 'productivity,timeByProject,costToday,tokensToday,liveStrip,usageGraph,costByDay,models,month,cache,topChats,tools,recent,today,agentOutcomes,folders,hours,agentTime,repoGraphs';
+/** Preset orders before productivity moved above usage. A working copy in one of these orders was never arranged by hand. */
+const OLD_ORDERS: Record<string, string> = {
+  'usageGraph,tokensToday,models,timeByProject,liveStrip,productivity,agentTime,hours,tools,folders,agentOutcomes,recent,today,agentsWorking,waitingOnYou,activity,stats,repoGraphs': 'Overview',
+  'productivity,timeByProject,tokensToday,agentTime,usageGraph,models,folders,tools,hours': 'Usage',
+  'agentsWorking,waitingOnYou,costToday,tokensToday,stats,liveStrip,activity,recent,today': 'Live',
+  'repoGraphs,agentOutcomes,folders,agentTime,models,tools': 'Repos and agents',
+  [OLD_OVERVIEW]: DEFAULT_PRESET,
+  [OLD_EVERYTHING]: DEFAULT_PRESET,
+};
 const nameTaken = (name: string) => Boolean(PRESETS[name]) || LEGACY_PRESETS.includes(name);
 
 export function defaultLayout(): DashboardItem[] {
@@ -190,12 +201,15 @@ export function loadLayout(): DashboardItem[] {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultLayout();
     const chartIds = storedChartIds();
-    const items = normalize(JSON.parse(raw), chartIds);
-    // A working copy still holding an old preset order moves to the current Overview, unless it is the active layout the user saved.
-    const order = items.filter(d => !d.hidden).map(d => d.id).join();
-    if (order !== OLD_OVERVIEW && order !== OLD_EVERYTHING) return items;
+    const parsed = JSON.parse(raw);
+    const items = normalize(parsed, chartIds);
+    const stored = new Set((Array.isArray(parsed) ? parsed : parsed?.items ?? []).map((r: { id?: unknown }) => r?.id));
+    // A working copy still holding an old preset order moves to that preset's current order, unless it is the active layout the user saved.
+    // Any other order was set by hand and is kept.
+    const old = OLD_ORDERS[items.filter(d => !d.hidden && stored.has(d.id)).map(d => d.id).join()];
+    if (!old) return items;
     const { active, saved } = loadSaved(chartIds);
-    return saved[active] ? items : defaultLayout();
+    return saved[active] ? items : PRESETS[old]();
   } catch {
     return defaultLayout();
   }
