@@ -183,7 +183,7 @@ The app checks on start and every 4 hours through `<server>/api/shell-update`. T
 
 ### Releasing
 
-Bump the version in `src-tauri/tauri.conf.json`, write `release-notes/<version>.md`, then push the tag `vX.Y.Z`.
+Open a `release: vX.Y.Z` pull request that bumps the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and adds `release-notes/<version>.md`. After it merges, tag `vX.Y.Z` from `main` and push the tag. The desktop workflow verifies the version, builds both platforms, publishes the release and mirrors it to `canopy-releases` (needs the `RELEASES_TOKEN` secret). Tags are never moved; a bad release gets a patch version.
 
 ### Building locally
 
