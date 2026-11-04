@@ -78,7 +78,7 @@ test('connector rows, sign in post, and rail icon only when signed in', async ({
   await page.getByTestId('connector-claude').getByRole('button', { name: 'Sign in' }).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toMatch(/\/api\/connectors\/claude\/signin$/);
-  await expect(page.getByTestId('rail-github').first()).toBeAttached();
+  await expect(page.getByTestId('rail-github')).toHaveCount(0);
   await expect(page.getByTestId('rail-jira')).toHaveCount(0);
   await expect(page.getByTestId('rail-claude')).toHaveCount(0);
 });

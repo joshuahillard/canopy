@@ -80,9 +80,37 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
 export type ChatItem =
   | { kind: 'user'; key: string; ts: string; text: string }
   | { kind: 'assistant'; key: string; ts: string; text: string; streaming: boolean }
-  | { kind: 'tool'; key: string; ts: string; id: string; name: string; input: unknown; result: { content: string; isError: boolean } | null }
+  | { kind: 'tool'; key: string; ts: string; id: string; name: string; input: unknown; result: { content: string; isError: boolean } | null; permission?: ToolPermission }
   | { kind: 'result'; key: string; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string }
   | { kind: 'error'; key: string; ts: string; message: string };
+
+export type ToolPermission = { requestId: string; toolName: string; input: unknown; reason?: string; state: 'pending' | 'allowed' | 'denied' | 'cancelled' };
+
+/** Applies a permission event to the chat items in place: the request lands on its tool call, answers and withdrawals settle it. */
+export function applyPermission(items: ChatItem[], ev: SessionEvent): void {
+  const settle = (state: ToolPermission['state'], requestId?: string) => items.forEach((it, i) => {
+    if (it.kind === 'tool' && it.permission?.state === 'pending' && (!requestId || it.permission.requestId === requestId)) items[i] = { ...it, permission: { ...it.permission, state } };
+  });
+  if (ev.type === 'permission') {
+    const permission: ToolPermission = { requestId: ev.requestId, toolName: ev.toolName, input: ev.input, reason: ev.reason, state: 'pending' };
+    const at = ev.toolUseId ? items.findIndex(it => it.kind === 'tool' && it.id === ev.toolUseId) : -1;
+    const hit = items[at];
+    if (hit?.kind === 'tool') items[at] = { ...hit, permission };
+    else items.push({ kind: 'tool', key: `perm-${ev.requestId}`, ts: ev.ts, id: ev.toolUseId || ev.requestId, name: ev.toolName, input: ev.input, result: null, permission });
+  } else if (ev.type === 'permission_answer') {
+    items.forEach((it, i) => { if (it.kind === 'tool' && it.permission?.requestId === ev.requestId) items[i] = { ...it, permission: { ...it.permission, state: ev.allow ? 'allowed' : 'denied' } }; });
+  } else if (ev.type === 'permission_cancel') settle('cancelled', ev.requestId);
+  else if (ev.type === 'result' || ev.type === 'end') settle('cancelled');
+}
+
+/** The latest request still waiting on the user. */
+export function pendingOf(items: ChatItem[]): PendingPermission | null {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind === 'tool' && it.permission?.state === 'pending') return { requestId: it.permission.requestId, toolName: it.permission.toolName, input: it.permission.input, reason: it.permission.reason, ts: it.ts };
+  }
+  return null;
+}
 
 export interface PendingPermission { requestId: string; toolName: string; input: unknown; reason?: string; ts: string }
 
@@ -102,7 +130,7 @@ export interface SessionHandle {
   queue: string[];
   error: string | null;
   send: (text: string) => void;
-  answer: (allow: boolean, message?: string) => Promise<void>;
+  answer: (allow: boolean, message?: string, requestId?: string) => Promise<void>;
   stop: () => Promise<void>;
   /** Remove a queued message by index. */
   unqueue: (index: number) => void;
@@ -248,7 +276,9 @@ export function useSession(id: string | null): SessionHandle {
           streamMid.current = ev.messageId;
           break;
         case 'permission_cancel':
-          if (st.pending && st.pending.requestId === ev.requestId) st.pending = null;
+        case 'permission_answer':
+          applyPermission(items, ev);
+          st.pending = pendingOf(items);
           break;
         case 'status':
           st.busy = ev.busy;
@@ -272,7 +302,9 @@ export function useSession(id: string | null): SessionHandle {
           }
           break;
         case 'permission':
-          st.pending = { requestId: ev.requestId, toolName: ev.toolName, input: ev.input, reason: ev.reason, ts: ev.ts };
+          stopStreaming(items);
+          applyPermission(items, ev);
+          st.pending = pendingOf(items);
           st.busy = true;
           break;
         case 'result': {
@@ -282,6 +314,7 @@ export function useSession(id: string | null): SessionHandle {
           stopStreaming(items);
           items.push({ kind: 'result', key: nextKey(), ts: ev.ts, isError: ev.isError, text: ev.text, costUsd: ev.costUsd, durationMs: ev.durationMs, tokens: ev.tokens, model: ev.model ?? observedModel });
           st.busy = false;
+          applyPermission(items, ev);
           st.pending = null;
           st.items = items;
           if (!replay && st.queue.length) {
@@ -300,6 +333,7 @@ export function useSession(id: string | null): SessionHandle {
           stopStreaming(items);
           st.ended = true;
           st.busy = false;
+          applyPermission(items, ev);
           st.pending = null;
           break;
       }
@@ -410,14 +444,16 @@ export function useSession(id: string | null): SessionHandle {
     publish();
   }, [id, publish, sendNow]);
 
-  const answer = useCallback(async (allow: boolean, message?: string) => {
+  const answer = useCallback(async (allow: boolean, message?: string, requestId = store.current.pending?.requestId) => {
     const epoch = generation.current;
-    const p = store.current.pending;
-    if (!id || !p) return;
+    if (!id || !requestId) return;
     try {
-      await answerPermission(id, p.requestId, allow, message);
+      await answerPermission(id, requestId, allow, message);
       if (generation.current !== epoch) return;
-      if (store.current.pending?.requestId === p.requestId) store.current.pending = null;
+      const items = store.current.items.slice();
+      applyPermission(items, { type: 'permission_answer', ts: new Date().toISOString(), requestId, allow });
+      store.current.items = items;
+      store.current.pending = pendingOf(items);
       store.current.error = null;
     } catch (e) {
       if (generation.current !== epoch) return;

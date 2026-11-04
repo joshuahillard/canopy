@@ -248,7 +248,7 @@ const tone = (iso: string | null, now: number) => {
 const TONE_TEXT = { active: 'Active', recent: 'Seen in the last day', quiet: 'Quiet' } as const;
 
 /** Server and one row per machine; refreshes every 15 s while the tab is visible. */
-export function HealthPage() {
+export function HealthPage({ embedded }: { embedded?: boolean } = {}) {
   const { data, at, error, retry } = useLoad(getHealth, 15_000);
   const [adding, setAdding] = useState<string | null>(null);
   const [addErr, setAddErr] = useState('');
@@ -269,9 +269,11 @@ export function HealthPage() {
 
   const checked = data ? `Updated ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}. Refreshes every 15 s.` : 'Checking the server';
   return (
-    <div className="hl-page">
-      <div className="hl-wrap">
-        <PageHeader title="Health" subtitle={checked} actions={<Button icon={RefreshCw} onClick={retry}>Refresh</Button>} />
+    <div className={embedded ? undefined : 'hl-page'}>
+      <div className={embedded ? 'flex flex-col gap-4' : 'hl-wrap'}>
+        {embedded
+          ? <div className="flex items-center justify-between gap-3"><p className="text-[12px] text-text-2">{checked}</p><Button icon={RefreshCw} onClick={retry}>Refresh</Button></div>
+          : <PageHeader title="Health" subtitle={checked} actions={<Button icon={RefreshCw} onClick={retry}>Refresh</Button>} />}
         {error && !data && <Failed error={error} onRetry={retry} />}
         {!error && !data && <Skeleton rows={5} label="Checking the server" />}
         {data && <HealthBody h={data} now={now} stale={error} adding={adding} addErr={addErr} onAdd={addMachine} />}

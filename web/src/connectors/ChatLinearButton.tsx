@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Pencil } from 'lucide-react';
 import { Button } from '../ui';
 import { GlassOverlay } from '../ui/GlassOverlay';
 import { BrandLogo } from '../logos';
@@ -7,29 +7,49 @@ import { setMark, useChatMarks } from '../qol/chatMarks';
 import type { LinkedIssue } from '../qol/chatMarks';
 import { runAction, useConnectors } from './api';
 import { safeHref } from '../safeHref';
+import { pickIssue } from './linearPick';
+import type { Picked } from './linearPick';
 
 type Issue = LinkedIssue & { state?: { name: string } };
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
-/** Chat header button: link this chat to a Linear issue and post a reply to it as a comment. Hidden until Linear is connected. */
-export function ChatLinearButton({ sessionKey, lastReply }: { sessionKey: string; lastReply?: string }) {
+const picks = new Map<string, Picked<Issue>>();
+const exact = async (key: string) => (await runAction<{ issues: Issue[] }>('linear', 'issues', { query: key })).issues.find((i) => i.identifier === key) ?? null;
+
+/** Chat header button: comment on the Linear issue this chat is about (linked, branch, chat text or title), with a preview before posting. Hidden until Linear is connected. */
+export function ChatLinearButton({ sessionKey, lastReply, branch, texts, title }: { sessionKey: string; lastReply?: string; branch?: string; texts?: string[]; title?: string }) {
   const { list } = useConnectors();
   const linked = useChatMarks()[sessionKey]?.linear;
-  const [open, setOpen] = useState(false);
-  if (!sessionKey || !list?.find((c) => c.id === 'linear')?.status.signedIn) return null;
+  const [open, setOpen] = useState<false | 'preview' | 'pick'>(false);
+  const [picked, setPicked] = useState<Picked<Issue> | null>(picks.get(sessionKey) ?? null);
+  const connected = !!sessionKey && !!list?.find((c) => c.id === 'linear')?.status.signedIn;
+  const textKey = `${texts?.length ?? 0}:${texts?.[0]?.length ?? 0}`;
+  useEffect(() => {
+    if (!connected || linked || picks.has(sessionKey)) return;
+    let live = true;
+    let all: Promise<Issue[]> | undefined;
+    pickIssue<Issue>({ branch, texts, title, lookup: exact, assigned: () => (all ??= runAction<{ issues: Issue[] }>('linear', 'issues', {}).then((r) => r.issues)) })
+      .then((p) => { if (p && live) { picks.set(sessionKey, p); setPicked(p); } }, () => {});
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connected, sessionKey, linked?.id, branch, title, textKey]);
+  if (!connected) return null;
+  const target: Picked<Issue> | null = linked ? { issue: linked, source: 'linked' } : picked;
+  const label = target ? `Comment on ${target.issue.identifier}` : 'Link a Linear issue';
   return <>
-    <button type="button" onClick={() => setOpen(true)} title={linked ? `${linked.identifier}: ${linked.title}` : 'Link a Linear issue'}
-      aria-label={linked ? `Linear issue ${linked.identifier}` : 'Link a Linear issue'}
-      className="nk-icon-btn inline-flex w-auto items-center gap-1.5 px-2 text-[12px] text-text-2">
-      <BrandLogo kind="linear" size={14} />{linked && <span className="aw-hdr-label">{linked.identifier}</span>}
+    <button type="button" onClick={() => setOpen(target ? 'preview' : 'pick')} title={target ? `${target.issue.title} (${target.source === 'linked' ? 'linked' : `found from ${target.source}`})` : label}
+      aria-label={label} className="nk-icon-btn inline-flex w-auto items-center gap-1.5 px-2 text-[12px] text-text-2">
+      <BrandLogo kind="linear" size={14} />{target && <span className="aw-hdr-label">{label}</span>}
     </button>
-    {open && <LinearDialog sessionKey={sessionKey} linked={linked} lastReply={lastReply} onClose={() => setOpen(false)} />}
+    {target && <button type="button" onClick={() => setOpen('pick')} title="Change Linear issue" aria-label="Change Linear issue" className="nk-icon-btn"><Pencil size={13} aria-hidden /></button>}
+    {open && <LinearDialog sessionKey={sessionKey} target={target?.issue} linked={linked} lastReply={lastReply} startPicking={open === 'pick'} onClose={() => setOpen(false)} />}
   </>;
 }
 
-function LinearDialog({ sessionKey, linked, lastReply, onClose }: { sessionKey: string; linked?: LinkedIssue; lastReply?: string; onClose: () => void }) {
+function LinearDialog({ sessionKey, target, linked, lastReply, startPicking, onClose }: { sessionKey: string; target?: Issue; linked?: LinkedIssue; lastReply?: string; startPicking: boolean; onClose: () => void }) {
   const titleId = useId();
-  const [picking, setPicking] = useState(!linked);
+  const [picking, setPicking] = useState(startPicking || !target);
+  const [body, setBody] = useState(lastReply ?? '');
   const [query, setQuery] = useState('');
   const [issues, setIssues] = useState<Issue[] | null>(null);
   const [error, setError] = useState('');
@@ -46,11 +66,14 @@ function LinearDialog({ sessionKey, linked, lastReply, onClose }: { sessionKey: 
     return () => { live = false; clearTimeout(t); };
   }, [picking, query]);
 
-  const link = ({ id, identifier, title, url }: Issue) => { setMark(sessionKey, { linear: { id, identifier, title, url } }); setPicking(false); setPosted(''); };
+  const link = ({ id, identifier, title, url }: Issue) => { setMark(sessionKey, { linear: { id, identifier, title, url } }); picks.delete(sessionKey); setPicking(false); setPosted(''); };
   const post = async () => {
-    if (!linked || !lastReply) return;
+    if (!target || !body.trim()) return;
     setPosting(true); setError('');
-    try { setPosted((await runAction<{ url: string }>('linear', 'comment', { issueId: linked.id, body: lastReply, confirm: true })).url); }
+    try {
+      setPosted((await runAction<{ url: string }>('linear', 'comment', { issueId: target.id, body, confirm: true })).url);
+      if (!linked) link(target);
+    }
     catch (e) { setError(msg(e)); } finally { setPosting(false); }
   };
 
@@ -67,20 +90,19 @@ function LinearDialog({ sessionKey, linked, lastReply, onClose }: { sessionKey: 
         {issues?.length === 0 && <li className="px-2 py-3 text-[12px] text-text-3">No issues found.</li>}
         {!issues && !error && <li className="px-2 py-3 text-[12px] text-text-3">Loading</li>}
       </ul>
-    </> : linked && <>
-      <a href={safeHref(linked.url)} target="_blank" rel="noreferrer" className="mb-3 flex items-baseline gap-2 rounded-[var(--radius-s)] border border-border px-2 py-1.5 text-[13px] hover:bg-hover">
-        <span className="shrink-0 text-text-3">{linked.identifier}</span><span className="min-w-0 flex-1 truncate">{linked.title}</span><ExternalLink size={12} aria-hidden className="shrink-0 text-text-3" />
+    </> : target && <>
+      <a href={safeHref(target.url)} target="_blank" rel="noreferrer" className="mb-3 flex items-baseline gap-2 rounded-[var(--radius-s)] border border-border px-2 py-1.5 text-[13px] hover:bg-hover">
+        <span className="shrink-0 text-text-3">{target.identifier}</span><span className="min-w-0 flex-1 truncate">{target.title}</span><ExternalLink size={12} aria-hidden className="shrink-0 text-text-3" />
       </a>
-      <p className="mb-1 text-[12px] text-text-2">{lastReply ? 'The latest reply in this chat, posted as a comment:' : 'This chat has no reply to post yet.'}</p>
-      {lastReply && <pre className="mb-3 max-h-[30vh] overflow-y-auto whitespace-pre-wrap rounded-[var(--radius-s)] border border-border p-2 text-[12px] text-text-2">{lastReply}</pre>}
+      <textarea className="st-input mb-3 max-h-[30vh] min-h-24 w-full text-[12px]" aria-label="Comment" placeholder="This chat has no reply to post yet." value={body} onChange={(e) => setBody(e.target.value)} />
       {posted && <p role="status" className="mb-2 text-[12px]">Posted. <a href={safeHref(posted)} target="_blank" rel="noreferrer" className="text-accent-text underline">Open the comment</a></p>}
     </>}
     {error && <p role="alert" className="mb-2 text-[12px] text-stale">{error}</p>}
     <div className="flex justify-end gap-2">
-      {!picking && <Button onClick={() => { setMark(sessionKey, { linear: undefined }); onClose(); }}>Unlink</Button>}
+      {!picking && linked && <Button onClick={() => { setMark(sessionKey, { linear: undefined }); onClose(); }}>Unlink</Button>}
       {!picking && <Button onClick={() => setPicking(true)}>Change issue</Button>}
       <Button onClick={onClose}>{picking ? 'Cancel' : 'Close'}</Button>
-      {!picking && <Button variant="primary" disabled={!lastReply || posting || !!posted} onClick={() => void post()}>{posting ? 'Posting' : posted ? 'Posted' : 'Post to Linear'}</Button>}
+      {!picking && <Button variant="primary" disabled={!body.trim() || posting || !!posted} onClick={() => void post()}>{posting ? 'Posting' : posted ? 'Posted' : 'Post comment'}</Button>}
     </div>
   </GlassOverlay>;
 }

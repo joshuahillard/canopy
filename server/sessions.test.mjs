@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "./server.mjs";
 import { spawn } from "node:child_process";
 import { createSessionManager } from "./sessions.mjs";
+import { SESSION_MODES } from "./claudeAdapter.mjs";
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-claude.mjs");
 
@@ -728,3 +729,33 @@ test("a chat gets the connector env of the device that started it, never over ss
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+for (const mode of SESSION_MODES) {
+  for (const allow of [true, false]) {
+    test(`approval in ${mode} mode (allow ${allow}) carries toolUseId`, async () => {
+      const t = await setup();
+      const call = t.api(t.port);
+      try {
+        const created = await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "run a tool", mode });
+        assert.equal(created.status, 201);
+        const id = created.body.id;
+        const w = openWs(t.port, id);
+        await w.opened;
+        const perm = await w.waitFor((e) => e.type === "permission_request");
+        assert.ok(perm.toolUseId);
+        const view = await waitStatus(call, id, "waiting");
+        assert.equal(view.pending[0].toolUseId, perm.toolUseId);
+        const r = await call("POST", `/api/sessions/${id}/permission`, { requestId: perm.requestId, allow });
+        assert.equal(r.status, 200);
+        const resp = await w.waitFor((e) => e.type === "permission_response");
+        assert.equal(resp.allow, allow);
+        await w.waitFor((e) => e.type === "result");
+        const argv = JSON.parse(fs.readFileSync(t.argvFile, "utf8"));
+        assert.equal(argv[argv.indexOf("--permission-mode") + 1], mode);
+        w.ws.close();
+      } finally {
+        await cleanup(t, t.server);
+      }
+    });
+  }
+}
