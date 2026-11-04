@@ -34,6 +34,8 @@ import { deleteChat } from "./chatDelete.mjs";
 import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
 import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen } from "./eventLog.mjs";
+import { createExplorer } from "./explorer.mjs";
+const explorer = createExplorer();
 import { normIp, crossSite, proxied, hostOf, fromBrowserElsewhere, cspFor } from "./httpGuard.mjs";
 
 export { cspFor };
@@ -674,6 +676,17 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (!folder) return json(res, 404, { error: "unknown folder" });
       try { return json(res, 200, { files: rankFiles(await listFiles(folder), url.searchParams.get("q") ?? "", 20) }); }
       catch (err) { return json(res, 500, { error: err.message }); }
+    }
+    if (pathname === "/api/explorer") {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      const known = (c) => {
+        if (typeof c !== "string" || c.includes(" ") || !path.isAbsolute(c)) return null;
+        const norm = (p) => path.resolve(p).toLowerCase();
+        return [...Object.values(settle().sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(f => f && norm(f) === norm(c)) ?? null;
+      };
+      const run = (cwd, fn) => { const folder = known(cwd); if (!folder) return json(res, 404, { error: "unknown folder" }); try { json(res, 200, fn(folder)); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } };
+      if (req.method === "POST") return readBody(req, res, (b) => run(b.cwd, (f) => explorer.create(f, b.path, !!b.dir)));
+      return run(url.searchParams.get("cwd"), (f) => explorer.list(f, url.searchParams.get("path") ?? ""));
     }
     if (pathname === "/api/search") {
       try { return json(res, 200, searchEvents(await shownEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: shownTitles() })); }
