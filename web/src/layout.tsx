@@ -49,6 +49,26 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   return [layout, update];
 }
 
+/** A full page (Board, Automations, Linear work items) shows the chat list at its minimum and the menu on its rail. Derived only: nothing here is saved. */
+export function pageLayout(saved: Layout, pageOpen: boolean, visit: Partial<Layout> = {}): Layout {
+  return pageOpen ? { ...saved, list: LIMITS.list[0], navCollapsed: true, ...visit } : saved;
+}
+
+/** The layout to render. While a page is open, nav and list changes made by hand last for that visit only and never reach the saved layout. */
+export function usePageLayout(saved: Layout, setSaved: (patch: Partial<Layout>) => void, pageOpen: boolean): [Layout, (patch: Partial<Layout>) => void] {
+  const [visit, setVisit] = useState<Partial<Layout>>({});
+  useEffect(() => { if (!pageOpen) setVisit({}); }, [pageOpen]);
+  const set = useCallback((patch: Partial<Layout>) => {
+    if (!pageOpen) { setSaved(patch); return; }
+    const mine: Partial<Layout> = {}; const rest: Partial<Layout> = {};
+    for (const k of Object.keys(patch) as (keyof Layout)[]) ((k === 'nav' || k === 'list' || k === 'navCollapsed' || k === 'navPinned') ? mine : rest)[k] = patch[k] as never;
+    for (const k of ['nav', 'list'] as const) if (mine[k] !== undefined) mine[k] = clamp(k, mine[k]);
+    if (Object.keys(mine).length) setVisit((v) => ({ ...v, ...mine }));
+    if (Object.keys(rest).length) setSaved(rest);
+  }, [pageOpen, setSaved]);
+  return [pageLayout(saved, pageOpen, visit), set];
+}
+
 /** After leaving by hand, Follow workers returns only for a worker that was not running when the user left. */
 export function followReenters(leftWith: string[] | null, running: string[]): boolean {
   return running.length > 0 && (leftWith === null || running.some((id) => !leftWith.includes(id)));

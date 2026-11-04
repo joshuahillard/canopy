@@ -28,7 +28,7 @@ import { liveIdFromKey } from './api';
 import type { LiveSessionInfo } from './api';
 import type { State } from './shared';
 import { MODELS } from './models';
-import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, useViewportWidth, centerColumnMin } from './layout';
+import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, usePageLayout, useViewportWidth, centerColumnMin } from './layout';
 import { workingWorkerIds } from './FlowPanel';
 import { Tabs } from './Tabs';
 import { ContextMenuHost } from './ui/ContextMenu';
@@ -207,7 +207,7 @@ function App() {
     return MOCK || p.has('chat') || p.has('view') ? null : {};
   });
   const [wall, setWall] = useState(Date.now());
-  const [layout, setLayout] = useLayout();
+  const [savedLayout, setSavedLayout] = useLayout();
   const vw = useViewportWidth();
   const titles = useTitles();
   const { sessions: lives } = useLiveSessions();
@@ -266,6 +266,7 @@ function App() {
   const workItems = useWorkItemsPage();
   useEffect(() => { if (board.open) closeWorkItems(); }, [board.open]);
   const autoOpen = useAutomationsRoute();
+  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || !!workItems || !!autoOpen); // Settings is an overlay, not a page
   useEffect(() => { if (board.open || workItems) closeAutomations(); }, [board.open, workItems]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
