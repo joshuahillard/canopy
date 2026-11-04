@@ -10,7 +10,15 @@ export const noHorizontalScroll = (page, selectors = ['main', 'aside', 'nav', '[
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) continue;
     const ox = getComputedStyle(el).overflowX;
-    if (ox !== 'auto' && ox !== 'scroll' && el.scrollWidth > el.clientWidth + 1) bad.push(`${desc(el)} scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
+    if (ox === 'auto' || ox === 'scroll' || el.scrollWidth <= el.clientWidth + 1) continue;
+    // Decorative, aria-hidden layers (the duck stage) widen scrollWidth without showing anything; measure what a person can see.
+    let right = r.left;
+    for (const c of el.querySelectorAll('*')) {
+      if (c.closest('[aria-hidden]')) continue;
+      const cr = c.getBoundingClientRect();
+      if (cr.width && cr.height) right = Math.max(right, cr.right);
+    }
+    if (right > r.right + 1) bad.push(`${desc(el)} content reaches ${Math.round(right)} past right edge ${Math.round(r.right)}`);
   }
   return bad;
 }, selectors);

@@ -9,7 +9,7 @@
   height: 0;
   pointer-events: none;
   z-index: 5;
-  clip-path: inset(-180px 0 0 0);
+  clip-path: inset(-180px -90px 0 -90px);
 }
 .duck { position: absolute; left: 0; bottom: 0; will-change: transform, opacity; }
 .duck-flip { position: relative; width: 100%; height: 100%; transform: scaleX(var(--face, 1)); }
