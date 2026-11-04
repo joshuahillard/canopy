@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import { AnimatePresence, animate, motion, useMotionValue, type MotionValue } from 'motion/react';
 import { ChevronLeft, ChevronRight, MoreHorizontal, X } from 'lucide-react';
 import type { Session } from './shared';
-import { centerOffset, fitScale, flowEvents, layoutSession, type LayoutNode, type Worker } from './flowLayout';
+import { centerOffset, clampCamera, cameraFor, fitLandscape, fitScale, flowEvents, followBox, layoutSession, type LayoutNode, type Worker } from './flowLayout';
 import { leafSpring, leafFade, leafEase, edgeDraw, useReducedMotionLive } from './ui/motion';
 import { modelInfo } from './models';
 import { BrandLogo, logoFor, type LogoKind } from './logos';
@@ -41,10 +41,14 @@ export function runsOn(worker: Worker): { label: string; title: string; logo: Lo
 }
 
 const edgeDomId = (id: string) => `canopy-edge-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-/** Average glyph width of the 13 px step text; the budget keeps the word-boundary cut inside two lines. */
+/** Variant stage only: delete this flag once one fit style is picked. */
+const PAN_PAUSE_MS = 5000;
+const DRAG_THRESHOLD = 4;
+const rectOf = (n: LayoutNode) => ({ x: n.x, y: n.y, w: n.w, h: n.h });
+/** Average glyph width of the 13 px step text; the budget keeps the word-boundary cut on one line. */
 const STEP_CHAR_PX = 6.6;
 const STEP_INSET = 64;
-const stepBudget = (nodeWidth: number) => Math.max(24, Math.floor((nodeWidth - STEP_INSET) / STEP_CHAR_PX) * 2 - 2);
+const stepBudget = (nodeWidth: number) => Math.max(12, Math.floor((nodeWidth - STEP_INSET) / STEP_CHAR_PX) - 1);
 
 interface NodeAction { id: string; label: string; run: () => void | Promise<void>; confirm?: string }
 
@@ -124,17 +128,17 @@ function WorkerNode({ node, index, sessionKey, highlighted, now, liveId, onSelec
     ...(isMain && liveId ? [{ id: 'stop', label: 'Stop', confirm: 'Stop this chat? The session ends now.', run: () => stopSession(liveId) }] : []),
   ];
   return <div className="group relative h-full w-full">
-    <span aria-hidden="true" className="absolute left-3 top-[20px] h-0 w-0"><VineLeaf index={index} running={status === 'running'} failed={status === 'failed'} /></span>
+    <span aria-hidden="true" className="absolute left-3 top-[20px] h-0 w-0" style={done ? { opacity: 0.6 } : undefined}><VineLeaf index={index} running={status === 'running'} failed={status === 'failed'} /></span>
     <button type="button" onClick={onSelect}
       className={`block h-full w-full min-w-0 overflow-hidden rounded-[6px] py-2 pl-7 pr-8 [@media(pointer:coarse)]:pr-14 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${highlighted ? 'bg-hover' : ''}`}
       title={reason ? `Reason: ${plainText(reason)}` : undefined}
       aria-label={`${plainText(name)}, ${type}, ${model.label}, ${stepText}, ${WORD[status]}`}>
       <span className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-5 text-text" title={plainText(name)}>{clampWords(plainText(name), Math.floor((node.w - 110) / 7.2))}</span>
-        <span className="shrink-0 text-[13px]" style={{ color: COLOR[status] }}>{WORD[status]}</span>
+        <span className={`min-w-0 flex-1 truncate text-[length:var(--fs-title)] font-medium leading-5 ${done ? 'text-text-2' : 'text-text'}`} title={plainText(name)}>{clampWords(plainText(name), Math.floor((node.w - 110) / 7.2))}</span>
+        <span className="shrink-0 text-[length:var(--fs-body)]" style={{ color: COLOR[status] }}>{WORD[status]}</span>
       </span>
-      <span className="block truncate text-[13px] leading-[18px] text-text-3" title={model.title}>{meta}</span>
-      <span className={`line-clamp-2 block break-words text-[13px] leading-[1.45] ${done ? 'text-text-3' : 'text-text-2'}`} title={stepText}>{step}</span>
+      <span className={`block truncate text-[length:var(--fs-body)] leading-[18px] ${done ? 'text-text-3' : 'text-text'}`} title={stepText}>{step}</span>
+      <span className="block truncate text-[length:var(--fs-meta)] leading-[18px] text-text-3" title={model.title}>{meta}</span>
     </button>
     <NodeActions name={plainText(name)} actions={actions} />
   </div>;
@@ -220,6 +224,15 @@ function Caption({ session, events, reduced, now, onPick }: { session: Session; 
 /** At most this many workers breathe and carry travelling dots; the rest show a still dot. */
 const MAX_ANIMATED = 3;
 
+type Camera = { cx: MotionValue<number>; cy: MotionValue<number>; cs: MotionValue<number> };
+/** Landscape: one camera transform. Portrait: the original scaled box inside a scrolling viewport. */
+function Stage({ landscape, camera, reduced, offset, offsetX, scale, boundsW, boundsH, children }: { landscape: boolean; camera: Camera; reduced: boolean; offset: number; offsetX: number; scale: number; boundsW: number; boundsH: number; children: ReactNode }) {
+  if (landscape) return <motion.div data-follow-camera className="absolute left-0 top-0" style={{ x: camera.cx, y: camera.cy, scale: camera.cs, originX: 0, originY: 0, width: boundsW, height: boundsH }}>{children}</motion.div>;
+  return <div key={String(reduced)} className="relative" style={{ marginTop: offset, marginLeft: offsetX, height: boundsH * scale, width: boundsW * scale }}>
+    <div className="absolute left-0 top-0" style={{ width: boundsW, height: boundsH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>{children}</div>
+  </div>;
+}
+
 function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: string | null; landscape: boolean }) {
   const reduced = useReducedMotionLive();
   const session = useFullTrails(sent) ?? sent;
@@ -247,11 +260,98 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
     observer.observe(viewport.current);
     return () => observer.disconnect();
   }, []);
-  const layout = layoutSession(session, { width: width ?? 400, direction: landscape ? 'right' : 'down' });
+  const view = { w: width ?? 0, h: viewH };
+  const fit = landscape && width && viewH ? fitLandscape(session, view) : null;
+  const layout = fit?.layout ?? layoutSession(session, { width: width ?? 400, direction: landscape ? 'right' : 'down' });
   const { width: boundsW, height: boundsH } = layout.bounds;
-  const scale = viewH && width ? fitScale(width, viewH, boundsW, boundsH) : 1;
+  const scale = fit ? fit.scale : viewH && width ? fitScale(width, viewH, boundsW, boundsH) : 1;
   const offset = centerOffset(viewH, boundsH * scale);
   const offsetX = Math.max(0, ((width ?? 0) - boundsW * scale) / 2);
+  const fits = fit?.fits ?? true;
+  const cx = useMotionValue(0);
+  const cy = useMotionValue(0);
+  const cs = useMotionValue(1);
+  const latest = useRef({ fit, layout, view, scale });
+  latest.current = { fit, layout, view, scale };
+  const pausedUntil = useRef(0);
+  const pauseTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const placed = useRef(false);
+  const lastView = useRef('');
+  const moves = useRef<{ stop: () => void }[]>([]);
+  const drag = useRef<{ sx: number; sy: number; x0: number; y0: number; active: boolean } | null>(null);
+  const [resume, setResume] = useState(0);
+  const [grabbing, setGrabbing] = useState(false);
+  const working = landscape ? layout.nodes.filter(n => { const st = statusOf(n.worker, now); return st === 'running' || st === 'waiting'; }).map(n => n.id) : [];
+  const workingKey = working.join('\n');
+  const layoutKey = `${scale.toFixed(3)}|${boundsW}|${boundsH}|${layout.nodes.length}|${fits}`;
+  const go = useCallback((t: { x: number; y: number }, s: number, quick: boolean) => {
+    moves.current.forEach(m => m.stop());
+    moves.current = [];
+    if (reduced || !placed.current) { cx.set(t.x); cy.set(t.y); cs.set(s); placed.current = true; return; }
+    const transition = quick ? { duration: 0.2, ease: leafEase } : leafSpring;
+    moves.current = [animate(cx, t.x, transition), animate(cy, t.y, transition), animate(cs, s, transition)];
+  }, [reduced, cx, cy, cs]);
+  const pause = useCallback(() => {
+    pausedUntil.current = Date.now() + PAN_PAUSE_MS;
+    clearTimeout(pauseTimer.current);
+    pauseTimer.current = setTimeout(() => setResume(n => n + 1), PAN_PAUSE_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(pauseTimer.current), []);
+  useEffect(() => {
+    const L = latest.current;
+    if (!landscape || !L.fit) return;
+    const viewKey = `${L.view.w}|${L.view.h}`;
+    const quick = viewKey !== lastView.current;
+    lastView.current = viewKey;
+    if (L.fit.fits) { go(L.fit.offset, L.scale, quick); return; }
+    if (Date.now() < pausedUntil.current) {
+      if (quick) go(clampCamera({ x: cx.get(), y: cy.get() }, L.view, L.scale, L.layout.bounds), L.scale, true);
+      return;
+    }
+    const ids = workingKey ? workingKey.split('\n') : [];
+    const nodes = L.layout.nodes;
+    const recent = nodes.filter(n => ids.includes(n.id)).sort((a, b) => lastActivity(b.worker) - lastActivity(a.worker))[0];
+    go(cameraFor(followBox(nodes, ids), L.view, L.scale, L.layout.bounds, recent ? rectOf(recent) : null), L.scale, quick);
+  }, [landscape, workingKey, layoutKey, width, viewH, resume, go, cx, cy]);
+  useEffect(() => {
+    const el = viewport.current;
+    if (!landscape || !el) return;
+    const wheel = (event: WheelEvent) => {
+      const L = latest.current;
+      if (!L.fit || L.fit.fits) return;
+      event.preventDefault();
+      const dx = event.shiftKey ? event.deltaY || event.deltaX : event.deltaX;
+      const dy = event.shiftKey ? 0 : event.deltaY;
+      moves.current.forEach(m => m.stop());
+      const next = clampCamera({ x: cx.get() - dx, y: cy.get() - dy }, L.view, L.scale, L.layout.bounds);
+      cx.set(next.x); cy.set(next.y);
+      pause();
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [landscape, cx, cy, pause]);
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!landscape || fits || event.button !== 0 || (event.target as Element).closest('button')) return;
+    drag.current = { sx: event.clientX, sy: event.clientY, x0: cx.get(), y0: cy.get(), active: false };
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const dx = event.clientX - d.sx;
+    const dy = event.clientY - d.sy;
+    if (!d.active) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      d.active = true;
+      setGrabbing(true);
+      event.currentTarget.setPointerCapture(event.pointerId);
+      moves.current.forEach(m => m.stop());
+    }
+    const L = latest.current;
+    const next = clampCamera({ x: d.x0 + dx, y: d.y0 + dy }, L.view, L.scale, L.layout.bounds);
+    cx.set(next.x); cy.set(next.y);
+    pause();
+  };
+  const endDrag = () => { drag.current = null; setGrabbing(false); };
   const tree = useMemo(() => buildTree(session, { now }), [session, now]);
   const openNode = opened ? layout.nodes.find(n => n.id === opened) : undefined;
   const openBranch = openNode ? tree.byId.get(openNode.id) : undefined;
@@ -274,12 +374,18 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
     if (!target) return;
     const node = layout.nodes.find(n => n.id === target.id);
     if (!node || !viewport.current) return;
+    if (landscape) {
+      if (!fits) { pause(); go(cameraFor(rectOf(node), view, scale, layout.bounds), scale, false); }
+      if (target.focus) nodeRefs.current.get(target.id)?.focus({ preventScroll: true });
+      setTarget(null);
+      return;
+    }
     const el = viewport.current;
     const pos = landscape ? { left: Math.max(0, node.x * scale + offsetX - (el.clientWidth - node.w * scale) / 2) } : { top: Math.max(0, node.y * scale + offset - (el.clientHeight - node.h * scale) / 2) };
     el.scrollTo({ ...pos, behavior: reduced ? 'instant' : 'smooth' });
     if (target.focus) nodeRefs.current.get(target.id)?.focus({ preventScroll: true });
     setTarget(null);
-  }, [target, layout, reduced, landscape, offset, offsetX, scale]);
+  }, [target, layout, reduced, landscape, offset, offsetX, scale, fits, view.w, view.h, go, pause]);
   useEffect(() => {
     const highlight = (event: Event) => setHighlighted((event as CustomEvent<{ agentId: string | null }>).detail.agentId);
     window.addEventListener('canopy:highlight', highlight);
@@ -287,20 +393,21 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
   }, []);
   const workerById = new Map(layout.nodes.map(n => [n.id, n.worker]));
   return <div className="flex h-full min-h-0 min-w-0 flex-col">
-    <div ref={viewport} className={`min-h-0 min-w-0 flex-1 ${landscape ? 'overflow-auto' : 'overflow-x-hidden overflow-y-auto'}`} style={{ overflowAnchor: 'none' }} aria-label="Canopy worker tree">
-      {width !== null && <div key={String(reduced)} className="relative" style={{ marginTop: offset, marginLeft: offsetX, height: boundsH * scale, width: boundsW * scale }}>
-        <div className="absolute left-0 top-0" style={{ width: boundsW, height: boundsH, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+    <div ref={viewport} className={`min-h-0 min-w-0 flex-1 ${landscape ? 'relative overflow-hidden' : 'overflow-x-hidden overflow-y-auto'}`} style={{ overflowAnchor: 'none', cursor: landscape && !fits ? (grabbing ? 'grabbing' : 'grab') : undefined }} aria-label="Canopy worker tree"
+      {...(landscape ? { 'data-follow-viewport': '', 'data-fits': String(fits), onPointerDown, onPointerMove, onPointerUp: endDrag, onPointerCancel: endDrag } : {})}>
+      {width !== null && <Stage landscape={landscape} camera={{ cx, cy, cs }} reduced={reduced} offset={offset} offsetX={offsetX} scale={scale} boundsW={boundsW} boundsH={boundsH}>
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" width={boundsW} height={boundsH}>
           <AnimatePresence>
             {layout.edges.map(edge => {
               const child = workerById.get(edge.to);
               const flowing = !!child && animated.has(edge.to) && !reduced;
               const id = edgeDomId(edge.id);
+              const opacity = child && isDone(child) ? 0.35 : 0.55;
               return <g key={edge.id}>
-                <motion.path id={id} d={edge.path} fill="none" stroke={DEEP} strokeWidth={1.6} strokeLinecap="round"
-                  initial={reduced ? { pathLength: 1, opacity: 0.55 } : { pathLength: 0, opacity: 0.55 }}
-                  animate={{ pathLength: 1, opacity: child && isDone(child) ? 0.35 : 0.55 }} exit={{ opacity: 0 }}
-                  transition={reduced ? { duration: 0 } : { pathLength: edgeDraw, opacity: leafFade }} />
+                <motion.path id={id} fill="none" stroke={DEEP} strokeWidth={1.6} strokeLinecap="round"
+                  initial={reduced ? { d: edge.path, pathLength: 1, opacity: 0.55 } : { d: edge.path, pathLength: 0, opacity: 0.55 }}
+                  animate={{ d: edge.path, pathLength: 1, opacity }} exit={{ opacity: 0 }}
+                  transition={reduced ? { duration: 0 } : { pathLength: edgeDraw, opacity: leafFade, d: { duration: 0.35, ease: leafEase } }} />
                 {flowing && [0, 1].map(k => <circle key={k} r={2.2} fill="var(--working)" opacity={0.9}>
                   <animateMotion dur="3.2s" begin={`${k * 1.6}s`} repeatCount="indefinite" calcMode="linear"><mpath href={`#${id}`} /></animateMotion>
                 </circle>)}
@@ -309,17 +416,26 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
           </AnimatePresence>
         </svg>
         <AnimatePresence initial={false}>
-          {layout.nodes.map((node, i) => <motion.div key={node.id} layout={!reduced} data-agent-id={node.id}
-            ref={element => { if (element) nodeRefs.current.set(node.id, element); else nodeRefs.current.delete(node.id); }}
-            className="absolute" style={{ left: node.x, top: node.y, width: node.w, height: node.h }}
-            initial={reduced ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.985, transition: leafFade }}
-            transition={reduced ? { duration: 0 } : { layout: leafSpring, opacity: { ...leafFade, delay: node.id === session.key ? 0 : 0.6 }, y: { ...leafFade, delay: node.id === session.key ? 0 : 0.6 } }}>
-            <WorkerNode node={node} index={i} sessionKey={session.key} highlighted={highlighted === node.id || opened === node.id} now={now}
+          {layout.nodes.map((node, i) => {
+            const delay = node.id === session.key ? 0 : 0.6;
+            const place = { x: node.x, y: node.y, width: node.w, height: node.h };
+            return <motion.div key={node.id} data-agent-id={node.id}
+              ref={element => { if (element) nodeRefs.current.set(node.id, element); else nodeRefs.current.delete(node.id); }}
+              className="absolute"
+              {...(landscape
+                ? { style: { left: 0, top: 0 }, initial: reduced ? place : { ...place, opacity: 0 }, animate: { ...place, opacity: 1 },
+                  exit: reduced ? { opacity: 0 } : { opacity: 0, transition: leafFade },
+                  transition: reduced ? { duration: 0 } : { x: leafSpring, y: leafSpring, width: leafSpring, height: leafSpring, opacity: { ...leafFade, delay } } }
+                : { layout: !reduced, style: { left: node.x, top: node.y, width: node.w, height: node.h },
+                  initial: reduced ? false : { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 },
+                  exit: reduced ? { opacity: 0 } : { opacity: 0, scale: 0.985, transition: leafFade },
+                  transition: reduced ? { duration: 0 } : { layout: leafSpring, opacity: { ...leafFade, delay }, y: { ...leafFade, delay } } })}>
+              <WorkerNode node={node} index={i} sessionKey={session.key} highlighted={highlighted === node.id || opened === node.id} now={now}
                 liveId={node.id === session.key ? liveId : null} onSelect={() => { setHighlighted(highlighted === node.id ? null : node.id); setOpened(opened === node.id ? null : node.id); }} />
-          </motion.div>)}
+            </motion.div>;
+          })}
         </AnimatePresence>
-        </div>
-      </div>}
+      </Stage>}
     </div>
     {openNode && openBranch && <NodeDetails branch={openBranch} worker={openNode.worker} now={now} onClose={() => setOpened(null)} />}
     <Caption session={session} events={events} reduced={reduced} now={now} onPick={id => reveal(id, false)} />
