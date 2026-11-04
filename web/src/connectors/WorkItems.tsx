@@ -27,7 +27,7 @@ const field = 'h-7 rounded-[var(--radius-s)] border border-border bg-transparent
 const fire = (name: string, detail: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
 /** GitHub or Linear work items with filters. Start chat seeds a new chat from the item. */
-export function WorkItemsPage({ id }: { id: 'github' | 'linear' }) {
+export function WorkItemsPage({ id, embedded }: { id: 'github' | 'linear'; embedded?: boolean }) {
   const name = id === 'github' ? 'GitHub' : 'Linear';
   const { list } = useConnectors();
   const signedIn = !!list?.find((c) => c.id === id)?.status.signedIn;
@@ -47,9 +47,10 @@ export function WorkItemsPage({ id }: { id: 'github' | 'linear' }) {
   const shown = useMemo(() => filterWork(items ?? [], f), [items, f]);
   const set = (p: Partial<WorkFilter>) => setF((x) => ({ ...x, ...p }));
 
-  return <main id="main" tabIndex={-1} className="su-page outline-none">
-    <div className="su-card">
-      <header className="su-head"><h1 className="text-[18px] text-text">{name}</h1></header>
+  const Wrap = embedded ? 'div' : 'main';
+  return <Wrap {...(embedded ? {} : { id: 'main', tabIndex: -1, className: 'su-page outline-none' })}>
+    <div className={embedded ? 'flex flex-col gap-4' : 'su-card'}>
+      {!embedded && <header className="su-head"><h1 className="text-[18px] text-text">{name}</h1></header>}
       {list && !signedIn ? <p className="flex items-center gap-2 text-[13px] text-text-2">{name} is not signed in.
         <button type="button" className={field} onClick={() => fire('canopy:open-settings', 'connections')}>Open Connections</button></p> : <>
         <div className="mb-3 flex flex-wrap items-center gap-2" role="search" aria-label={`${name} filters`}>
@@ -85,5 +86,5 @@ export function WorkItemsPage({ id }: { id: 'github' | 'linear' }) {
           </ul>}
       </>}
     </div>
-  </main>;
+  </Wrap>;
 }

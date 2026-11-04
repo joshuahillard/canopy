@@ -1,13 +1,13 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { closeBoard } from '../board/route';
-import { closeHealth } from '../healthRoute';
 
-/** Work items page open state. The URL is ?view=github or ?view=linear; Settings opens over it like it does over health. */
+/** Work items page open state. The URL is ?view=linear; Settings opens over it. GitHub lives in Settings. */
 type WorkItemsId = 'github' | 'linear';
+export const openSettingsSection = (detail: 'github' | 'health') => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail }));
 const url = (id: string) => `?view=${id}`;
 const read = (prev: string | null): string | null => {
   const view = new URLSearchParams(location.search).get('view');
-  return view === 'github' || view === 'linear' ? view : view === 'settings' ? prev : null;
+  return view === 'linear' ? view : view === 'settings' ? prev : null;
 };
 let open = read(null);
 const subs = new Set<() => void>();
@@ -16,8 +16,8 @@ const set = (next: string | null) => { open = next; subs.forEach((f) => f()); };
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => set(read(open)));
 
 export function openWorkItems(id: WorkItemsId) {
+  if (id === 'github') return openSettingsSection('github');
   closeBoard();
-  closeHealth();
   if (location.search !== url(id)) history.pushState(null, '', url(id));
   set(id);
 }

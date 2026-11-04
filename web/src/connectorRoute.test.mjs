@@ -12,11 +12,18 @@ globalThis.fetch = async (url, init) => {
   return { ok: true, json: async () => (isList ? [conn(signedIn)] : { pending: false }) };
 };
 
-test('rail buttons for github and linear open the work items page', () => {
+test('github and health are not in the nav; linear rail button opens the work items page', () => {
   const src = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /title="Health"/);
+  assert.match(src, /c\.id !== 'github'/);
   const rail = src.slice(src.indexOf('toolConnectors.map'));
-  assert.match(rail.slice(0, 900), /openWorkItems\(c\.id/);
-  assert.match(rail.slice(0, 900), /c\.id === 'github' \|\| c\.id === 'linear'/);
+  assert.match(rail.slice(0, 900), /c\.id === 'linear' \? \(\) => openWorkItems\('linear'\)/);
+});
+
+test('settings sections include github and health', () => {
+  const src = readFileSync(new URL('./Settings.tsx', import.meta.url), 'utf8');
+  assert.match(src, /id: 'github', label: 'GitHub'/);
+  assert.match(src, /id: 'health', label: 'Health'/);
 });
 
 test('concurrent loads share one request', async () => {

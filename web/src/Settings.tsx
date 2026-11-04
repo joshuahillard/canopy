@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Bell, BookOpen, Bot, Database, Globe, KanbanSquare, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
+import { Activity, Bell, BookOpen, Bot, Database, Github, Globe, KanbanSquare, Keyboard, Palette, Plug, Puzzle, X } from 'lucide-react';
 import { GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
@@ -15,6 +15,8 @@ import { VaultSection } from './vault/VaultSettings'; // board lane
 import { BoardSection } from './board/BoardSettings';
 import { openBoard } from './board/route';
 import { DataSection } from './settings/Data';
+import { WorkItemsPage } from './connectors/WorkItems';
+import { HealthPage } from './setup/Setup';
 import { NotifySettings } from './qol/NotifySettings';
 
 export type TextSize = 'small' | 'default' | 'large';
@@ -140,7 +142,7 @@ export function applyAppearance(s: AppSettings): void {
   root.classList.toggle('nk-title-1', s.titleLines === 1);
 }
 
-type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data';
+type Section = 'appearance' | 'notifications' | 'providers' | 'connections' | 'mcp' | 'plugins' | 'shortcuts' | 'vault' | 'board' | 'data' | 'github' | 'health';
 const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'notifications', label: 'Notifications', icon: Bell },
@@ -152,6 +154,8 @@ const SECTIONS: { id: Section; label: string; icon: typeof Palette }[] = [
   { id: 'vault', label: 'Obsidian vault', icon: BookOpen }, // board lane
   { id: 'board', label: 'Board', icon: KanbanSquare },
   { id: 'data', label: 'Data', icon: Database },
+  { id: 'github', label: 'GitHub', icon: Github },
+  { id: 'health', label: 'Health', icon: Activity },
 ];
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
@@ -219,6 +223,8 @@ export function Settings({ open, onClose, settings, onChange, section: requested
           {section === 'vault' && <VaultSection />}
           {section === 'board' && <BoardSection onOpenBoard={(p) => { onClose(); openBoard(p); }} />}
           {section === 'data' && <DataSection />}
+          {section === 'github' && <WorkItemsPage id="github" embedded />}
+          {section === 'health' && <HealthPage embedded />}
           {section === 'notifications' && <NotifySettings sound={settings.sound} onSound={(sound) => onChange({ sound })} />}
           {section === 'shortcuts' && <ShortcutsSection settings={settings} onChange={onChange} />}
         </div>
