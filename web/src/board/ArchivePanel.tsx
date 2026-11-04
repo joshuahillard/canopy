@@ -33,7 +33,7 @@ export function ArchivePanel(p: ArchivePanelProps) {
           <p className="bd-archive-hint">Open a card and press Archive, or pick Archive done cards from a list menu.</p>
         </div>
       ) : <>
-        <label className="bd-archive-target">
+        <label className="bd-archive-target st-row">
           <span className="bd-detail-label">Restore to</span>
           <select className="bd-detail-select" value={listId} aria-label="Restore to list" onChange={(e) => setTarget(e.target.value)}>
             {p.lists.map((l) => <option key={l.id} value={l.id}>{l.title}</option>)}
@@ -43,7 +43,7 @@ export function ArchivePanel(p: ArchivePanelProps) {
           {p.cards.map((c) => {
             const t = cardLabel(c.text) || 'Untitled card';
             return (
-              <li key={c.index} className="bd-archive-row">
+              <li key={c.index} className="bd-archive-row st-row">
                 <span className={`bd-check ${c.checked ? 'is-on' : ''}`} aria-hidden><Check size={10} strokeWidth={3} /></span>
                 <span className={`bd-archive-title ${c.checked ? 'is-done' : ''}`} title={c.text}>{t}</span>
                 <Button variant="ghost" icon={RotateCcw} aria-label={`Restore ${t}`} disabled={!listId} onClick={() => p.onRestore(c.index, listId)}>Restore</Button>

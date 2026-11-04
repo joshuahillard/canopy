@@ -84,14 +84,14 @@ test("a failed title call is saved and tried again after the wait without a new 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
   const file = path.join(dir, "titles.json");
   let calls = 0;
-  const t = createTitler({ file, retryMs: 30, run: async () => { if (++calls === 1) throw new Error("title timeout"); return "Folder support"; } });
+  const t = createTitler({ file, retryMs: 500, run: async () => { if (++calls === 1) throw new Error("title timeout"); return "Folder support"; } });
   const state = { sessions: { a: session("add folders") } };
   t.scan(state);
   while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
   t.scan(state);
   assert.equal(calls, 1, "no retry before the wait");
   assert.ok(JSON.parse(fs.readFileSync(file, "utf8")).a.retryAt, "the retry time survives a restart");
-  await new Promise((r) => setTimeout(r, 150));
+  await new Promise((r) => setTimeout(r, 700));
   while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
   assert.equal(calls, 2);
   assert.deepEqual(t.titles(), { a: "Folder support" });

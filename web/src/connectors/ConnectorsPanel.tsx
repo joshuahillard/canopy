@@ -1,11 +1,24 @@
-import { useState } from 'react';
-import { addAccount, removeAccount, renameAccount, signInConnector, signOutConnector, statusText, useConnectors } from './api';
+import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
+import { addAccount, removeAccount, renameAccount, signInConnector, signOutConnector, statusText } from './api';
 import type { Connector, ConnectorAccount } from './api';
 import { ConnectorIcon } from './ConnectorIcon';
 import { useEngines } from '../ModelPicker';
+import { visibleAccounts } from './accounts';
 import { SignInPanel, useSignIn } from './useSignIn';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
+
+/** Sign in / Sign out for one account, shared by the single-account connector row and AccountRow. */
+export function SignControls({ c, a, si, busy, onSignOut }: { c: Connector; a: ConnectorAccount; si: ReturnType<typeof useSignIn>; busy: boolean; onSignOut: () => void }) {
+  const s = a.status;
+  return s.signedIn && si.phase !== 'done' ? (
+    <button type="button" className="pv-ghost" disabled={busy} onClick={onSignOut}>Sign out</button>
+  ) : (
+    <SignInPanel label="Sign in" className="pv-ghost" phase={si.phase} error={si.error} prompt={si.prompt} onClick={() => void si.start()}
+      disabled={!s.installed || !!s.pending} title={s.installed ? `Sign in to ${a.name}` : `Install ${c.name} first`} />
+  );
+}
 
 /** One named sign-in under a CLI connector: click the name to rename it. */
 function AccountRow({ c, a, onChange }: { c: Connector; a: ConnectorAccount; onChange: () => Promise<void> }) {
@@ -37,51 +50,79 @@ function AccountRow({ c, a, onChange }: { c: Connector; a: ConnectorAccount; onC
         {(err || s.error) && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{err || s.error}</p>}
       </div>
       <div className="pv-controls">
-        {s.signedIn && si.phase !== 'done' ? (
-          <button type="button" className="pv-ghost" disabled={busy} onClick={() => void act(() => signOutConnector(c.id, a.id))}>Sign out</button>
-        ) : (
-          <SignInPanel label="Sign in" className="pv-ghost" phase={si.phase} error={si.error} prompt={si.prompt} onClick={() => void si.start()}
-            disabled={!s.installed || !!s.pending} title={s.installed ? `Sign in to ${a.name}` : `Install ${c.name} first`} />
-        )}
+        <SignControls c={c} a={a} si={si} busy={busy} onSignOut={() => void act(() => signOutConnector(c.id, a.id))} />
         {!a.default && <button type="button" className="pv-ghost" disabled={busy} title={`Sign out and remove ${a.name}`} onClick={() => void act(() => removeAccount(c.id, a.id))}>Remove</button>}
       </div>
     </div>
   );
 }
 
-/** A CLI connector with its accounts listed under it. Claude and Codex can add more. */
-function CliConnector({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
-  const { engines } = useEngines();
-  const [err, setErr] = useState('');
-  const n = c.group === 'Models' && c.status.installed ? engines.find((x) => x.id === c.id)?.models.length ?? 0 : 0;
-  const { accounts } = c;
+/** Add account: creates the slot, starts its sign-in and drops the slot again when sign-in fails. Errors go to setErr. */
+export function useAddAccount(c: Connector, onChange: () => Promise<void>, setErr: (e: string) => void) {
+  const [addId, setAddId] = useState<string | null>(null);
+  const addSi = useSignIn(c.id, () => { void onChange().then(() => setAddId(null)); });
+  useEffect(() => {
+    if (addId && addSi.phase === 'error') {
+      const id = addId;
+      setErr(addSi.error || 'Could not add the account.');
+      setAddId(null);
+      void removeAccount(c.id, id).catch(() => undefined).then(() => onChange());
+    }
+  }, [addId, addSi.phase, addSi.error, c.id, onChange, setErr]);
   const add = async () => {
     setErr('');
-    try { await addAccount(c.id, `Account ${accounts.length + 1}`); await onChange(); } catch (e) { setErr(msg(e)); }
+    try {
+      const r = await addAccount(c.id, `Account ${visibleAccounts(c.accounts).length + 1}`);
+      setAddId(r.id);
+      void addSi.start(r.id);
+    } catch (e) { setErr(msg(e)); }
   };
-  return (
+  return { addId, addSi, add };
+}
+
+/** A CLI connector. One account sits on the connector row; more accounts list under it. Claude and Codex can add more. */
+export function CliConnector({ c, onChange, lead, badge, testId }: { c: Connector; onChange: () => Promise<void>; lead?: ReactNode; badge?: ReactNode; testId?: string }) {
+  const { engines } = useEngines();
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const n = c.group === 'Models' && c.status.installed ? engines.find((x) => x.id === c.id)?.models.length ?? 0 : 0;
+  const { addId, addSi, add } = useAddAccount(c, onChange, setErr);
+  const visible = visibleAccounts(c.accounts).filter((a) => a.id !== addId);
+  const single = visible.length === 1 ? visible[0] : null;
+  const si = useSignIn(c.id, () => void onChange());
+  const signOut = async () => {
+    setBusy(true); setErr('');
+    try { await signOutConnector(c.id, single?.id); await onChange(); } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
+  };
+  const status = single?.status ?? c.status;
+  const sub = !c.status.installed ? statusText(c.status)
+    : [n > 0 && `${n} ${n === 1 ? 'model' : 'models'}`, single ? statusText(status) : `${visible.length} accounts`].filter(Boolean).join(' · ');
+  const shownErr = err || (single ? status.error : '');
+  const body = (
     <>
-      <div className="pv-row" data-testid={`connector-${c.id}`}>
+      <div className="pv-row pv-wrap" data-testid={`connector-${c.id}`}>
         <div className="flex min-w-0 items-center gap-3">
           <span className="pv-tile"><ConnectorIcon id={c.id} icon={c.icon} /></span>
           <div className="min-w-0">
-            <div className="text-[length:var(--fs-body)] font-semibold text-text">{c.name}</div>
-            <p className="pv-sub" style={{ marginTop: 0 }}>
-              {!c.status.installed ? statusText(c.status) : [n > 0 && `${n} ${n === 1 ? 'model' : 'models'}`, `${accounts.length} ${accounts.length === 1 ? 'account' : 'accounts'}`].filter(Boolean).join(' · ')}
-            </p>
-            {err && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{err}</p>}
+            <div className="flex items-center gap-2 text-[length:var(--fs-body)] font-semibold text-text">{c.name}{badge}</div>
+            <p className="pv-sub" style={{ marginTop: 0 }}>{sub}</p>
+            {shownErr && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{shownErr}</p>}
           </div>
         </div>
-        {c.multiAccount && c.status.installed && (
-          <div className="pv-controls"><button type="button" className="pv-ghost" onClick={() => void add()}>Add account</button></div>
-        )}
+        <div className="pv-controls">
+          {lead}
+          {single && c.status.installed && <SignControls c={c} a={single} si={si} busy={busy} onSignOut={() => void signOut()} />}
+          {addId && addSi.phase === 'waiting' && <SignInPanel label="Add account" phase="waiting" error="" prompt={addSi.prompt} onClick={() => undefined} />}
+          {c.multiAccount && c.status.installed && !addId && <button type="button" className="pv-ghost" onClick={() => void add()}>Add account</button>}
+        </div>
       </div>
-      {c.status.installed && accounts.map((a) => <AccountRow key={a.id} c={c} a={a} onChange={onChange} />)}
+      {c.status.installed && !single && visible.map((a) => <AccountRow key={a.id} c={c} a={a} onChange={onChange} />)}
     </>
   );
+  return testId ? <div className="pv-prov" data-testid={testId}>{body}</div> : body;
 }
 
-function Row({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
+export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promise<void>; lead?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [vals, setVals] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -99,7 +140,7 @@ function Row({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
   const signIn = () => (needsForm && !open ? setOpen(true) : void act(() => signInConnector(c.id, vals)));
   const shownErr = cli ? err : err || s.error;
   return (
-    <div className="pv-row" data-testid={`connector-${c.id}`}>
+    <div className="pv-row pv-wrap" data-testid={`connector-${c.id}`}>
       <div className="flex min-w-0 items-center gap-3">
         <span className="pv-tile"><ConnectorIcon id={c.id} icon={c.icon} /></span>
         <div className="min-w-0">
@@ -109,6 +150,7 @@ function Row({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
         </div>
       </div>
       <div className="pv-controls">
+        {lead}
         {open && needsForm && (
           <form className="cn-form" onSubmit={(e) => { e.preventDefault(); void act(() => signInConnector(c.id, vals)); }}>
             {c.fields.map((f) => (
@@ -129,28 +171,5 @@ function Row({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
         )}
       </div>
     </div>
-  );
-}
-
-/** Settings > Connections: connectors grouped by `group`. */
-export function ConnectorsPanel() {
-  const { list, error, reload } = useConnectors();
-  const groups = [...new Set(list?.map((c) => c.group))];
-  return (
-    <section className="flex flex-col gap-2" aria-label="Connectors">
-      <h4 className="text-[length:var(--fs-body)] font-semibold text-text">Connectors</h4>
-      {error && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{error}</p>}
-      {groups.map((g) => (
-        <div key={g} className="flex flex-col gap-1">
-          <span className="text-[length:var(--fs-meta)] text-text-3">{g}</span>
-          <div className="pv-card" data-testid={`connectors-${g}`}>
-            {list?.filter((c) => c.group === g).map((c) => c.auth === 'cli-login'
-              ? <CliConnector key={c.id} c={c} onChange={() => reload()} />
-              : <Row key={c.id} c={c} onChange={() => reload()} />)}
-          </div>
-        </div>
-      ))}
-      {!list && !error && <div className="pv-card"><div className="pv-row text-[length:var(--fs-meta)] text-text-2">Loading</div></div>}
-    </section>
   );
 }

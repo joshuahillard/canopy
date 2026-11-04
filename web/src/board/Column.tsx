@@ -1,6 +1,6 @@
 import { useEscape } from './useEscape';
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
-import { Archive, ArrowLeft, ArrowRight, CheckCircle2, ChevronsLeft, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArrowLeft, ArrowRight, CheckCircle2, ChevronsLeft, Circle, CircleCheck, CirclePause, CirclePlay, MessageSquarePlus, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../ui/buttons';
 import type { State } from '../shared';
 import type { VaultConfig } from '../vault/store';
@@ -9,6 +9,12 @@ import { ActionMenu } from './ActionMenu';
 import { Card } from './Card';
 import { ChatPicker } from './ChatPicker';
 import type { BoardCfg, Color, ShownKey } from './boardCfg';
+
+/** Status icon for a column, picked from its title; a complete list always shows the check. */
+const listIcon = (title: string, complete: boolean) =>
+  complete || /(done|shipped|complete|closed)/i.test(title) ? CircleCheck
+    : /(wait|waiting|blocked|review|hold)/i.test(title) ? CirclePause
+      : /(doing|progress|active|working|now)/i.test(title) ? CirclePlay : Circle;
 
 export interface DropTarget { listId: string; index: number }
 
@@ -130,17 +136,17 @@ export function Column(p: ColumnProps) {
     header = <>
       <button type="button" className="bd-col-title" title={p.virtual ? list.title : `${list.title} (double-click to rename, drag to reorder)`} onDoubleClick={() => { if (!p.virtual) setRenaming(true); }}
         draggable={!p.virtual} onDragStart={p.virtual ? undefined : p.onColumnDragStart} onDragEnd={p.onDragEnd}>
-        {list.complete && <CheckCircle2 size={13} className="shrink-0 text-[var(--done)]" aria-label="Complete list" />}
+        <span className="bd-col-ico" aria-hidden>{(() => { const Icon = listIcon(list.title, list.complete); return <Icon size={14} />; })()}</span>
+        {list.complete && <span className="sr-only">Complete list</span>}
         <span className="bd-col-name">{list.title}</span>
         <span className={`bd-col-count ${wipState ? `is-${wipState}` : ''}`} aria-label={`${visibleCards.length} cards${p.wipLimit ? `, limit ${p.wipLimit}` : ''}${wipState === 'over' ? ', over the limit' : wipState === 'at' ? ', at the limit' : ''}`}>{hidden ? `${visibleCards.length}/${list.cards.length}` : list.cards.length}{p.wipLimit ? `/${p.wipLimit}` : ''}</span>
         {p.points > 0 && <span className="bd-col-points" title={`${p.points} points`} aria-label={`${p.points} points`}>{p.points} pt</span>}
       </button>
       <div className="bd-col-tools">
-        {!p.virtual && <button type="button" className="nk-icon-btn" aria-label="Add card" title="Add card" onClick={() => { setPicking(false); setAdding(true); }}><Plus size={15} aria-hidden /></button>}
-        <ActionMenu label={`List actions for ${list.title}`} trigger={<MoreHorizontal size={15} aria-hidden />} entries={[
+        <ActionMenu label={`List actions for ${list.title}`} trigger={<MoreHorizontal size={14} aria-hidden />} entries={[
           { label: 'Collapse', icon: ChevronsLeft, onSelect: () => p.onCollapse(true) },
           ...(p.virtual ? [] : [
-            { label: 'Add card', icon: Plus, onSelect: () => setAdding(true) },
+            { label: 'Add card', icon: Plus, hint: 'C', onSelect: () => setAdding(true) },
             { label: 'Add from chat', icon: MessageSquarePlus, onSelect: () => setPicking(true) },
             { label: 'Rename', icon: Pencil, onSelect: () => setRenaming(true) },
             ...(p.listIndex > 0 ? [{ label: 'Move left', icon: ArrowLeft, onSelect: () => p.onMoveList(-1) }] : []),
@@ -208,8 +214,8 @@ export function Column(p: ColumnProps) {
         )}
       </div>
       {!p.virtual && <footer className="bd-col-foot">
-        <button type="button" className="bd-col-add" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />Add card</button>
-        <button type="button" className="bd-col-add" onClick={() => setPicking(true)} aria-haspopup="dialog" aria-expanded={picking} aria-label="From chat" title="From chat"><MessageSquarePlus size={14} aria-hidden /><span className="bd-col-add-t">From chat</span></button>
+        <button type="button" className="bd-col-add" onClick={() => setAdding(true)}><span className="bd-col-ico" aria-hidden><Plus size={14} /></span>Add card</button>
+        <button type="button" className="bd-col-add" onClick={() => setPicking(true)} aria-haspopup="dialog" aria-expanded={picking} aria-label="From chat" title="From chat"><span className="bd-col-ico" aria-hidden><MessageSquarePlus size={14} /></span><span className="bd-col-add-t">From chat</span></button>
       </footer>}
       {picking && <ChatPicker state={p.state} onPick={(t) => { p.onAddCard(t); setPicking(false); }} onClose={() => setPicking(false)} />}
     </section>

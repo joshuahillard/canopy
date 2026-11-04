@@ -2,7 +2,7 @@
 // Until the server ships the route, the facts are derived from /api/usage so the dashboard never breaks.
 import { useEffect, useSyncExternalStore } from 'react';
 import { sharedPollStore } from '../api';
-import { dayKey, rangeStart, type UsageRange } from './usageMath';
+import { bucketStart, dayKey, grainFor, rangeStart, type UsageRange } from './usageMath';
 import type { UsageDay, UsageResponse } from './usageTypes';
 
 export type FactRow = {
@@ -192,13 +192,19 @@ const addDay = (key: string, n: number) => {
 };
 
 /** Inclusive local-day window of a data set (or a plain range when set is null). */
-export function dataSetWindow(set: DataSet | null, range: UsageRange, now: number): { from: string; to: string } {
+export function dataSetWindow(set: DataSet | null, range: UsageRange, now: number, f?: Facts): { from: string; to: string } {
   if (set && set.range === 'custom' && (set.from || set.to)) {
     const a = set.from || set.to!, b = set.to || set.from!;
     return a <= b ? { from: a, to: b } : { from: b, to: a };
   }
   const r: UsageRange = set && set.range !== 'custom' ? set.range : range;
-  return { from: rangeStart(r, now), to: dayKey(now) };
+  const to = dayKey(now);
+  if (r === 'all' && f) {
+    // All time begins at the first day with data, not a century back.
+    const first = [...f.rows.map(x => x.day), ...Object.keys(f.activeMinutes), ...f.tools.map(t => t.day), ...f.agents.map(a => a.day)].sort()[0];
+    return { from: first && first < to ? first : to, to };
+  }
+  return { from: rangeStart(r, now), to };
 }
 
 const has = (list: string[] | undefined, v: string) => !list || list.length === 0 || list.includes(v);
@@ -356,6 +362,21 @@ function contributions(f: Facts, m: Metric, by: Breakdown): Contribution[] {
   return out;
 }
 
+/** Long spans read as weeks (up to 2 years) or months instead of hundreds of thin day bars. Rows are keyed by the first day of the bucket. */
+export function bucketDayRows(rows: BreakdownRow[]): BreakdownRow[] {
+  const grain = grainFor(rows.length);
+  if (grain === 'day') return rows;
+  const out = new Map<string, BreakdownRow>();
+  for (const r of rows) {
+    const key = bucketStart(r.key, grain);
+    const b = out.get(key) ?? { key, label: grain === 'month' ? key.slice(0, 7) : `Week of ${key}`, value: 0 };
+    b.value += r.value;
+    for (const [k, v] of Object.entries(r.parts ?? {})) { b.parts ??= {}; b.parts[k] = (b.parts[k] ?? 0) + v; }
+    out.set(key, b);
+  }
+  return [...out.values()];
+}
+
 export function breakdown(f: Facts, m: Metric, by: Breakdown, opts: { from?: string; to?: string; limit?: number } = {}): BreakdownRow[] {
   if (by === 'none') return [{ key: 'all', label: 'Total', value: metricTotal(f, m) }];
   if (!isAllowed(m, by)) return [];
@@ -387,7 +408,7 @@ export function breakdown(f: Facts, m: Metric, by: Breakdown, opts: { from?: str
     const days: string[] = [];
     if (opts.from && opts.to) for (let d = opts.from; d <= opts.to; d = addDay(d, 1)) days.push(d);
     else days.push(...[...groups.keys()].sort());
-    return days.map(d => groups.get(d) ?? { key: d, label: d, value: 0 });
+    return bucketDayRows(days.map(d => groups.get(d) ?? { key: d, label: d, value: 0 }));
   }
   if (by === 'hour') return Array.from({ length: 24 }, (_, h) => groups.get(String(h)) ?? { key: String(h), label: `${h}:00`, value: 0 });
   let rows = [...groups.values()].sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));

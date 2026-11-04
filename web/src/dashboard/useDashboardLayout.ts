@@ -3,7 +3,7 @@ import { WIDGET_LABELS, rangesOf, type DashboardItem, type ItemId, type TileTime
 import { DEFAULT_PRESET, MAX_SETS, PRESETS, normalize, normalizeSets, defaultLayout, loadLayout, loadSaved, loadSets, saveLayout, storeSaved, storeSets, type DashboardSets, type SavedLayouts } from './storage';
 import type { CustomChart, DataSet } from './facts';
 
-const RANGE_ORDER: TileTimeRange[] = ['today', 'days7', 'days30', 'days90', 'year'];
+const RANGE_ORDER: TileTimeRange[] = ['today', 'days7', 'days30', 'days90', 'year', 'all'];
 const nearestRange = (id: ItemId, range: TileTimeRange): TileTimeRange => {
   const allowed = rangesOf(id) ?? [range];
   if (allowed.includes(range)) return range;

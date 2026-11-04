@@ -88,10 +88,49 @@ export function agentRows(days: UsageDay[]) {
   return [...by.values()].sort((a, b) => b.ok + b.failed - (a.ok + a.failed));
 }
 
+/** Days in the range. All time runs from the first day with usage (at least 30) to today. */
+export function spanDays(days: UsageDay[], range: UsageRange, now: number): number {
+  if (range !== 'all') return RANGE_DAYS[range];
+  const first = days.reduce<string | null>((m, d) => (m === null || d.day < m ? d.day : m), null);
+  if (!first) return 30;
+  const [y, mo, da] = first.split('-').map(Number);
+  const t = new Date(now);
+  const gap = Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - Date.UTC(y, mo - 1, da)) / 86_400_000);
+  return Math.max(30, gap + 1);
+}
+
+export type Grain = 'day' | 'week' | 'month';
+/** Bars stay readable: daily up to 120 days, weekly up to 2 years, then monthly. */
+export const grainFor = (n: number): Grain => (n <= 120 ? 'day' : n <= 730 ? 'week' : 'month');
+
+/** First day of the week (Monday) or month that holds the day. */
+export function bucketStart(day: string, grain: Grain): string {
+  if (grain === 'day') return day;
+  const [y, m, d] = day.split('-').map(Number);
+  return grain === 'month'
+    ? `${y}-${String(m).padStart(2, '0')}-01`
+    : dayKey(new Date(y, m - 1, d - ((new Date(y, m - 1, d).getDay() + 6) % 7)).getTime());
+}
+
+type Point = { day: string; value: number; byModel: Record<string, number> };
+/** Sums a daily series into weeks (starting Monday) or months. Each bucket is keyed by its first day. */
+export function bucketSeries(series: Point[], grain: Grain): Point[] {
+  if (grain === 'day') return series;
+  const out = new Map<string, Point>();
+  for (const p of series) {
+    const key = bucketStart(p.day, grain);
+    const b = out.get(key) ?? { day: key, value: 0, byModel: {} };
+    b.value += p.value;
+    for (const [model, v] of Object.entries(p.byModel)) b.byModel[model] = (b.byModel[model] ?? 0) + v;
+    out.set(key, b);
+  }
+  return [...out.values()];
+}
+
 /** One entry per calendar day in the range, zero-filled, for bar charts. */
 export function dailySeries(days: UsageDay[], range: UsageRange, now: number, metric: 'tokens' | 'cost') {
   const byDay = new Map(days.map(d => [d.day, d]));
-  const n = RANGE_DAYS[range];
+  const n = spanDays(days, range, now);
   const d0 = new Date(now);
   const out: { day: string; value: number; byModel: Record<string, number> }[] = [];
   for (let i = n - 1; i >= 0; i--) {
@@ -214,7 +253,7 @@ function daysBack(days: UsageDay[], now: number, from: number, to: number): Usag
  * "Last 7 full days up 12% on the 7 before", or null for today, the year (history keeps one year only) or no baseline.
  */
 export function periodChange(days: UsageDay[], range: UsageRange, now: number, metric: 'cost' | 'tokens' | 'activeMinutes'): string | null {
-  if (range === 'today' || range === 'year') return null;
+  if (range === 'today' || range === 'year' || range === 'all') return null;
   const n = RANGE_DAYS[range];
   // No comparison until history covers the whole earlier window.
   const d = new Date(now);

@@ -1,3 +1,5 @@
+import { openTabFor } from './chatKeys';
+import { STARRED_FILTER } from './qol/chatMarks';
 import { useBuildReload } from './useBuildReload';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -26,15 +28,15 @@ import { liveIdFromKey } from './api';
 import type { LiveSessionInfo } from './api';
 import type { State } from './shared';
 import { MODELS } from './models';
-import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, useViewportWidth, centerColumnMin } from './layout';
+import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, usePageLayout, useViewportWidth, centerColumnMin } from './layout';
 import { workingWorkerIds } from './FlowPanel';
 import { Tabs } from './Tabs';
 import { ContextMenuHost } from './ui/ContextMenu';
 import { mergeLive } from './Sidebar';
 import { cleanTitle } from './sessions';
 import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
-import { closeWorkItems, keepWorkItemsUrl, openSettingsSection, openWorkItems, useWorkItemsPage } from './connectors/route';
-import { WorkItemsPage } from './connectors/WorkItems';
+import { closeInbox, keepInboxUrl, openInbox, useInboxPage } from './inbox/route';
+import { openSettingsSection } from './connectors/route';
 import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRoute } from './automationsRoute';
 import { hostNames } from './machines';
 import { useMachines } from './useMachines';
@@ -49,6 +51,7 @@ const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
 const AutomationsPage = lazy(() => import('./automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })));
+const InboxPage = lazy(() => import('./inbox/InboxView').then((m) => ({ default: m.InboxPage })));
 const Board = lazy(() => import('./board/Board').then((m) => ({ default: m.Board }))); // board lane
 
 // Same blocks as the boot skeleton in index.html (styles in ui/boot.css), so a page swap does not move anything.
@@ -90,21 +93,21 @@ type Route = {
 const readListFilter = (): string => {
   const p = new URLSearchParams(location.search);
   const view = p.get('view');
-  if (view === 'inbox') return 'inbox';
   if (view === 'archived') return 'archived';
   if (view === 'home') return 'all';
   if (view === 'chats') {
     const project = p.get('project');
     if (project) return project;
   }
-  return localStorage.getItem(FILTER_KEY) ?? 'all';
+  const saved = localStorage.getItem(FILTER_KEY);
+  return saved && saved !== 'inbox' ? saved : 'all';
 };
 
 const parseRoute = (): Route => {
   const p = new URLSearchParams(location.search);
   const chat = p.get('chat');
   const view = p.get('view');
-  if (view === 'settings' || view === 'health' || view === 'github') {
+  if (view === 'settings' || view === 'health') {
     return {
       active: chat ?? 'home',
       listFilter: readListFilter(),
@@ -132,8 +135,7 @@ const buildSearch = (route: Route): string => {
     p.set('chat', route.active);
     return p.toString();
   }
-  if (route.listFilter === 'inbox') p.set('view', 'inbox');
-  else if (route.listFilter === 'archived') p.set('view', 'archived');
+  if (route.listFilter === 'archived') p.set('view', 'archived');
   else if (route.listFilter !== 'all') {
     p.set('view', 'chats');
     p.set('project', route.listFilter);
@@ -205,7 +207,7 @@ function App() {
     return MOCK || p.has('chat') || p.has('view') ? null : {};
   });
   const [wall, setWall] = useState(Date.now());
-  const [layout, setLayout] = useLayout();
+  const [savedLayout, setSavedLayout] = useLayout();
   const vw = useViewportWidth();
   const titles = useTitles();
   const { sessions: lives } = useLiveSessions();
@@ -261,10 +263,11 @@ function App() {
     syncUrl(routeRef.current, false);
   }, []);
   const board = useBoardPage(); // board lane
-  const workItems = useWorkItemsPage();
-  useEffect(() => { if (board.open) closeWorkItems(); }, [board.open]);
+  const inbox = useInboxPage();
+  useEffect(() => { if (board.open) closeInbox(); }, [board.open]);
   const autoOpen = useAutomationsRoute();
-  useEffect(() => { if (board.open || workItems) closeAutomations(); }, [board.open, workItems]);
+  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen); // Settings is an overlay, not a page
+  useEffect(() => { if (board.open || inbox.open) closeAutomations(); }, [board.open, inbox.open]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -311,11 +314,11 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeWorkItems(); closeAutomations(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
-    if (!next.settingsOpen) { keepBoardUrl(); keepWorkItemsUrl(); keepAutomationsUrl(); } // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); } // board lane
   }, []);
 
   const home = active === 'home';
@@ -323,6 +326,8 @@ function App() {
     if (justCreated) justStarted.current = key;
     const show = () => {
       setChatNotFound(null);
+      const existing = openTabFor(tabKeysRef.current, key, lives, state.sessions);
+      if (existing) { setActive(existing); setNewChatPage(null); pushRoute({ active: existing, settingsOpen: false, settingsSection: null }); return; }
       setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
       setActive(key);
       setNewChatPage(null);
@@ -355,6 +360,10 @@ function App() {
     return () => window.removeEventListener('canopy:open-chat', onOpen);
   }, [openChat]);
   const goHome = useCallback(() => {
+    if (['archived', STARRED_FILTER].includes(routeRef.current.listFilter ?? '')) {
+      setListFilter('all');
+      routeRef.current = { ...routeRef.current, listFilter: 'all' };
+    }
     setActive('home');
     setNewChatPage(null);
     setChatNotFound(null);
@@ -458,7 +467,7 @@ function App() {
     ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
     : undefined;
   const session = home ? null : state.sessions[hookKey ?? active] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !workItems && !autoOpen && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !settingsOpen;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
   const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkerIds(session, clock), active);
@@ -471,20 +480,18 @@ function App() {
   const keys = resolveBindings(settings.bindings);
   const panelLabel = showPanel ? 'Hide Canopy panel' : 'Show Canopy panel';
   const navLabel = layout.navOpen ? 'Hide menu' : 'Show menu';
-  const listLabel = layout.listOpen ? 'Hide chat list' : 'Show chat list';
   const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
   const commands = [
     { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },
     { id: 'home', label: 'Home', keys: formatKeys(keys['app.home']), run: goHome },
     { id: 'board', label: 'Open board', run: () => openBoard() }, // board lane
     { id: 'health', label: 'Open health', run: () => openSettingsSection('health') },
-    { id: 'github', label: 'Open GitHub', run: () => openWorkItems('github') },
-    { id: 'linear', label: 'Open Linear', run: () => openWorkItems('linear') },
+    { id: 'github', label: 'Open GitHub', run: () => openInbox('github') },
+    { id: 'linear', label: 'Open Linear', run: () => openInbox('linear') },
     { id: 'automations', label: 'Open automations', run: openAutomations },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
-    { id: 'list', label: listLabel, run: () => setLayout({ listOpen: !layout.listOpen }) },
     ...(defaultModel ? [{ id: 'model-current', label: `Default model: ${defaultModel.label}`, status: true as const, run: () => {} }] : []),
     ...MODELS.filter((m) => m.id !== settings.sessions.model).map((m) => ({
       id: `model-${m.id}`,
@@ -530,11 +537,11 @@ function App() {
       const session = state.sessions[active];
       const label = titles[active] ?? (session?.ask ? cleanTitle(session.ask) : row?.title) ?? 'New chat';
       title = `${label} - ${base}`;
-    } else if (listFilter === 'inbox') title = `Inbox - ${base}`;
+    } else if (inbox.open) title = `Inbox - ${base}`;
     else if (listFilter === 'archived') title = `Archived - ${base}`;
     else if (active === 'home') title = `Home - ${base}`;
     document.title = title;
-  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open]);
+  }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open, inbox.open]);
 
   const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;
 
@@ -568,11 +575,12 @@ function App() {
         '--aw-list-drawer-left': `${navW}px`,
       } as React.CSSProperties}
     >
+      <div className="aw-shell-field" aria-hidden><div className="dg-field" /></div>
       <Sidebar state={state} ready={ready} now={clock} activeKey={home ? null : active} home={home} settingsOpen={settingsOpen} onHome={goHome}
         onOpen={(key) => { openChat(key); if (geom.listDrawer) setListDrawerOpen(false); }}
         onNewChat={openNewChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
-        listFilter={listFilter} onListFilter={changeListFilter}
+        listFilter={listFilter} onListFilter={changeListFilter} showArchived={!!settings.showArchivedInSidebar}
         navOpen={layout.navOpen} listOpen={!geom.listDrawer && layout.listOpen && !geom.follow} navRail={geom.navRail}
         navPinned={layout.navPinned}
         onPinNav={() => setLayout({ navPinned: !layout.navPinned })}
@@ -580,7 +588,7 @@ function App() {
         navCollapsed={layout.navCollapsed}
         onCollapseNav={() => setLayout(geom.navRail ? { navOpen: false } : { navCollapsed: true })}
         onExpandNav={() => setLayout({ navCollapsed: false, navPinned: vw < BP_NAV })}
-        onCollapseList={() => (geom.listDrawer ? setListDrawerOpen(false) : setLayout({ listOpen: false }))}
+        onCloseDrawer={() => setListDrawerOpen(false)}
         footer={<StatusStrip connected={connected} clock={clock} />} />
       <div role="region" aria-label="Resize handles" className="contents">
       {geom.showNavSplitter && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
@@ -612,8 +620,10 @@ function App() {
             <Suspense fallback={pageFallback}>
               <Board state={state} now={clock} onOpenChat={openChat} />
             </Suspense>
-          ) : workItems === 'linear' ? (
-            <WorkItemsPage id="linear" />
+          ) : inbox.open ? (
+            <Suspense fallback={pageFallback}>
+              <InboxPage tab={inbox.tab} onTab={openInbox} />
+            </Suspense>
           ) : autoOpen ? (
             <Suspense fallback={pageFallback}>
               <AutomationsPage onOpenChat={openChat} />
@@ -654,7 +664,7 @@ function App() {
       <Palette open={palette} sessions={paletteSessions} deleted={deleted} onClose={closePalette} commands={commands}
         onPick={(key) => { setPalette(false); openChat(key); }} />
       <Suspense fallback={null}>
-        <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings}
+        <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings} state={state}
           section={settingsSection} onSection={(id) => { setSettingsSection(id); pushRoute({ settingsSection: id }); }} />
       </Suspense>
     </div>

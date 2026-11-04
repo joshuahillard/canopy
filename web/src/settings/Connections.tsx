@@ -2,7 +2,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Globe, Plus, Trash2 } from 'lucide-react';
 import { getHealth, getSetup, putSetup } from '../setup/api';
-import { ConnectorsPanel } from '../connectors/ConnectorsPanel';
 import { repairHooks } from '../connectors/api';
 import type { Health, Machine } from '../setup/api';
 import { useEngines } from '../ModelPicker';
@@ -15,7 +14,8 @@ const ago = (iso: string | null) => {
   if (s < 86400) return `Seen ${Math.round(s / 3600)} h ago`;
   return `Seen ${Math.round(s / 86400)} d ago`;
 };
-export function ConnectionsSection() {
+/** The machines block, the last group on the Providers page. */
+export function MachinesSection() {
   const { data: enginesData } = useEngines();
   const [machines, setMachines] = useState<Machine[] | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
@@ -50,8 +50,7 @@ export function ConnectionsSection() {
 
   return (
     <>
-      <ConnectorsPanel />
-            <section className="flex flex-col gap-2">
+      <section className="flex flex-col gap-2">
         <div className="flex items-end justify-between gap-4">
           <h4 className="text-[var(--fs-body)] font-semibold text-text">Your machines</h4>
           <button type="button" className="pv-ghost" aria-expanded={adding} title="Add a machine Canopy should listen to" onClick={() => setAdding((v) => !v)}><Plus size={13} aria-hidden />Add machine</button>
@@ -115,3 +114,4 @@ export function ConnectionsSection() {
     </>
   );
 }
+

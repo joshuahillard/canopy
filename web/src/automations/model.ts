@@ -1,13 +1,16 @@
-export type Schedule =
-  | { kind: 'hourly'; minute: number }
-  | { kind: 'daily' | 'weekdays'; time: string }
-  | { kind: 'weekly'; dayOfWeek: number; time: string };
-export type Trigger = { kind: 'time' } | { kind: 'github'; event: 'pr' } | { kind: 'linear' };
+export type ScheduleKind = 'hourly' | 'daily' | 'weekdays' | 'weekly';
+export type TriggerKind = 'time' | 'github' | 'linear' | 'jira' | 'gitlab' | 'azuredevops';
+export interface AutomationTrigger {
+  id: string; kind: TriggerKind; event: string; scheduleKind: ScheduleKind;
+  minute: number; time: string; dayOfWeek: number; repo: string; branch: string; actor: string;
+}
 export interface Workspace { mode: 'current' | 'worktree' | 'existing'; path?: string }
-export type RunStatus = 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
+export type RunStatusView = 'pending' | 'running' | 'waiting' | 'succeeded' | 'failed' | 'skipped' | 'cancelled';
 export interface Run {
-  id: string; automationId: string; status: RunStatus; sessionId: string | null; startedAt: string; endedAt: string | null;
-  error: string | null; summary: string | null; posted: boolean; needsInput: boolean; source: { title: string; url: string } | null;
+  id: string; automationId: string; status: 'pending' | 'running' | 'waiting' | 'done' | 'failed' | 'cancelled';
+  sessionId: string | null; startedAt: string; endedAt: string | null; error: string | null; summary: string | null;
+  posted: boolean; needsInput: boolean; source: { title: string; url: string } | null;
+  trigger: 'scheduled' | 'manual' | 'event'; event: string | null; skipped?: boolean;
 }
 export const PERMISSION_MODES = [
   { id: 'acceptEdits', label: 'Accept edits' }, { id: 'default', label: 'Ask each time' }, { id: 'plan', label: 'Plan only' },
@@ -15,81 +18,177 @@ export const PERMISSION_MODES = [
 ] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number]['id'];
 export interface Automation {
-  id: string; name: string; prompt: string; cwd: string; model: string | null; mode?: PermissionMode; enabled: boolean;
-  schedule: Schedule | null; trigger: Trigger; workspace: Workspace; created: string; lastError: string | null;
-  nextDue: string | null; lastRun: Run | null;
+  id: string; name: string; description?: string; prompt: string; cwd: string; model: string | null; mode?: PermissionMode;
+  enabled: boolean; triggers: AutomationTrigger[]; missedRunGraceMinutes: number; workspace: Workspace;
+  created: string; lastError: string | null; nextDue: string | null; lastRun: Run | null;
 }
-export type TriggerKind = Trigger['kind'];
-export interface Form {
-  name: string; prompt: string; cwd: string; model: string; triggerKind: TriggerKind;
-  scheduleKind: Schedule['kind']; minute: number; time: string; dayOfWeek: number;
-  workspaceMode: Workspace['mode']; workspacePath: string; permissionMode: PermissionMode;
+export interface Draft {
+  id?: string; name: string; description: string; prompt: string; cwd: string; model: string; permissionMode: PermissionMode;
+  workspaceMode: Workspace['mode']; workspacePath: string; triggers: AutomationTrigger[]; missedRunGraceMinutes: number; enabled: boolean;
+}
+export interface TemplateLike {
+  name: string; description: string; prompt: string;
+  trigger: Partial<AutomationTrigger> & Pick<AutomationTrigger, 'kind' | 'event'>;
 }
 
 export const MAX_AUTOMATIONS = 20;
+export const MAX_TRIGGERS = 8;
+export const DEFAULT_GRACE_MINUTES = 120;
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const pad = (n: number) => String(n).padStart(2, '0');
 
-export function scheduleLabel(s: Schedule | null, t: Trigger = { kind: 'time' }): string {
-  if (t.kind === 'github') return 'On each new GitHub PR';
-  if (t.kind === 'linear') return 'On each new Linear issue';
-  if (!s) return 'No schedule';
-  if (s.kind === 'hourly') return `Hourly at :${String(s.minute).padStart(2, '0')}`;
-  if (s.kind === 'daily') return `Daily at ${s.time}`;
-  if (s.kind === 'weekdays') return `Weekdays at ${s.time}`;
-  return `${DAYS[(s as { dayOfWeek: number }).dayOfWeek] ?? '?'}s at ${s.time}`;
-}
+const UNSUPPORTED = 'No connector in Canopy';
+export const TRIGGER_KINDS: { id: TriggerKind; label: string; supported: boolean; note?: string }[] = [
+  { id: 'time', label: 'Schedule', supported: true },
+  { id: 'github', label: 'GitHub', supported: true },
+  { id: 'linear', label: 'Linear', supported: true },
+  { id: 'jira', label: 'Jira', supported: false, note: UNSUPPORTED },
+  { id: 'gitlab', label: 'GitLab', supported: false, note: UNSUPPORTED },
+  { id: 'azuredevops', label: 'Azure DevOps', supported: false, note: UNSUPPORTED },
+];
+export const TRIGGER_EVENTS: Record<TriggerKind, { id: string; label: string }[]> = {
+  time: [{ id: 'schedule', label: 'On a schedule' }],
+  github: [
+    { id: 'pull_request_opened', label: 'a pull request is opened' },
+    { id: 'draft_opened', label: 'a draft pull request is opened' },
+    { id: 'issue_opened', label: 'an issue is opened' },
+  ],
+  linear: [{ id: 'issue_created', label: 'an issue is created' }],
+  jira: [{ id: 'issue_created', label: 'an issue is created' }],
+  gitlab: [{ id: 'merge_request_opened', label: 'a merge request is opened' }],
+  azuredevops: [{ id: 'pull_request_created', label: 'a pull request is created' }],
+};
 
-export function validate(f: Form): string | null {
-  if (!f.name.trim()) return 'Name is required.';
-  if (!f.prompt.trim()) return 'Prompt is required.';
-  if (!f.cwd.trim()) return 'Pick a project or enter a folder path.';
-  if (f.triggerKind === 'time') {
-    if (f.scheduleKind === 'hourly') {
-      if (!Number.isInteger(f.minute) || f.minute < 0 || f.minute > 59) return 'Minute must be 0 to 59.';
-    } else if (!TIME.test(f.time)) return 'Time must be HH:MM (24 hour).';
-    if (f.scheduleKind === 'weekly' && !(Number.isInteger(f.dayOfWeek) && f.dayOfWeek >= 0 && f.dayOfWeek <= 6)) return 'Pick a weekday.';
-  }
-  if (f.workspaceMode === 'existing' && !f.workspacePath.trim()) return 'Enter the worktree path.';
-  return null;
-}
-
-export function toPayload(f: Form) {
-  const schedule: Schedule = f.scheduleKind === 'hourly' ? { kind: 'hourly', minute: f.minute }
-    : f.scheduleKind === 'weekly' ? { kind: 'weekly', dayOfWeek: f.dayOfWeek, time: f.time }
-    : { kind: f.scheduleKind, time: f.time };
-  const trigger: Trigger = f.triggerKind === 'github' ? { kind: 'github', event: 'pr' } : f.triggerKind === 'linear' ? { kind: 'linear' } : { kind: 'time' };
-  const workspace: Workspace = f.workspaceMode === 'existing' ? { mode: 'existing', path: f.workspacePath.trim() } : { mode: f.workspaceMode };
-  return { name: f.name.trim(), prompt: f.prompt.trim(), cwd: f.cwd.trim(), model: f.model || null, mode: f.permissionMode, schedule, trigger, workspace };
-}
-
-export function fromAutomation(a: Pick<Automation, 'name' | 'prompt' | 'cwd' | 'model' | 'mode' | 'schedule' | 'trigger' | 'workspace'>): Form {
-  const s = a.schedule ?? EMPTY_SCHEDULE;
+let seq = 0;
+export function newTrigger(kind: TriggerKind = 'time'): AutomationTrigger {
   return {
-    name: a.name, prompt: a.prompt, cwd: a.cwd, model: a.model ?? '', triggerKind: a.trigger.kind,
-    scheduleKind: s.kind, minute: s.kind === 'hourly' ? s.minute : 0, time: s.kind === 'hourly' ? '09:00' : s.time,
-    dayOfWeek: s.kind === 'weekly' ? s.dayOfWeek : 1, workspaceMode: a.workspace.mode, workspacePath: a.workspace.path ?? '',
-    permissionMode: a.mode ?? 'acceptEdits',
+    id: `t-${Date.now().toString(36)}${(seq++).toString(36)}`, kind, event: TRIGGER_EVENTS[kind][0].id,
+    scheduleKind: 'daily', minute: 0, time: '09:00', dayOfWeek: 1, repo: '', branch: '', actor: '',
   };
 }
 
-const EMPTY_SCHEDULE: Schedule = { kind: 'daily', time: '09:00' };
+export function triggerLabel(t: AutomationTrigger): string {
+  if (t.kind === 'time') {
+    if (t.scheduleKind === 'hourly') return `Every hour at :${pad(t.minute)}`;
+    if (t.scheduleKind === 'daily') return `Every day at ${t.time}`;
+    if (t.scheduleKind === 'weekdays') return `Every weekday at ${t.time}`;
+    return `Every ${DAYS[t.dayOfWeek] ?? 'week'} at ${t.time}`;
+  }
+  const what = TRIGGER_EVENTS[t.kind]?.find((e) => e.id === t.event)?.label ?? t.event;
+  return `When ${what}${t.repo ? ` in ${t.repo}` : ''}${t.branch ? ` on ${t.branch}` : ''}${t.actor ? ` by ${t.actor}` : ''}`;
+}
 
-export const EMPTY_FORM: Form = {
-  name: '', prompt: '', cwd: '', model: '', triggerKind: 'time', scheduleKind: 'daily', minute: 0, time: '09:00', dayOfWeek: 1,
-  workspaceMode: 'current', workspacePath: '', permissionMode: 'acceptEdits',
-};
+export function automationScheduleLabel(a: Pick<Automation, 'triggers'>): string {
+  if (!a.triggers.length) return 'No triggers';
+  const first = triggerLabel(a.triggers[0]);
+  return a.triggers.length > 1 ? `${first} +${a.triggers.length - 1}` : first;
+}
 
-export const TEMPLATES: { id: string; label: string; form: Partial<Form> }[] = [
-  { id: 'repo-summary', label: 'Daily repo summary', form: {
-    name: 'Daily repo summary', triggerKind: 'time', scheduleKind: 'daily', time: '08:00',
-    prompt: 'Summarize what changed in this repo in the last 24 hours: commits, merged and open PRs, failing checks. Keep it under 200 words.' } },
-  { id: 'pr-review', label: 'PR review on a new PR', form: {
-    name: 'PR review', triggerKind: 'github', workspaceMode: 'worktree',
-    prompt: 'Review the new pull request. Check correctness, tests and risky changes. Report findings, most severe first.' } },
-  { id: 'linear-triage', label: 'Linear issue triage', form: {
-    name: 'Linear issue triage', triggerKind: 'linear',
-    prompt: 'Triage the new Linear issue: restate the problem, find the likely code area in this repo, and suggest a priority and first step.' } },
-];
+export const newDraft = (cwd = ''): Draft => ({
+  name: '', description: '', prompt: '', cwd, model: '', permissionMode: 'acceptEdits', workspaceMode: 'current', workspacePath: '',
+  triggers: [newTrigger('time')], missedRunGraceMinutes: DEFAULT_GRACE_MINUTES, enabled: true,
+});
 
-export const applyTemplate = (id: string): Form => ({ ...EMPTY_FORM, ...TEMPLATES.find((t) => t.id === id)?.form });
+export function draftFromTemplate(tpl: TemplateLike, cwd = ''): Draft {
+  return {
+    ...newDraft(cwd), name: tpl.name, description: tpl.description, prompt: tpl.prompt,
+    triggers: [{ ...newTrigger(tpl.trigger.kind), ...tpl.trigger }],
+  };
+}
+
+export function draftFromAutomation(a: Automation): Draft {
+  return {
+    id: a.id, name: a.name, description: a.description ?? '', prompt: a.prompt, cwd: a.cwd, model: a.model ?? '',
+    permissionMode: a.mode ?? 'acceptEdits', workspaceMode: a.workspace.mode, workspacePath: a.workspace.path ?? '',
+    triggers: a.triggers.map((t) => ({ ...t })), missedRunGraceMinutes: a.missedRunGraceMinutes, enabled: a.enabled,
+  };
+}
+
+function validateTrigger(t: AutomationTrigger): string | null {
+  const spec = TRIGGER_KINDS.find((k) => k.id === t.kind);
+  if (!spec?.supported) return `${spec?.label ?? t.kind}: ${UNSUPPORTED}.`;
+  if (t.kind !== 'time') return null;
+  if (t.scheduleKind === 'hourly') {
+    if (!Number.isInteger(t.minute) || t.minute < 0 || t.minute > 59) return 'Minute must be 0 to 59.';
+  } else if (!TIME.test(t.time)) return 'Time must be HH:MM (24 hour).';
+  if (t.scheduleKind === 'weekly' && !(Number.isInteger(t.dayOfWeek) && t.dayOfWeek >= 0 && t.dayOfWeek <= 6)) return 'Pick a weekday.';
+  return null;
+}
+
+export function validate(d: Draft): string | null {
+  if (!d.name.trim()) return 'Name is required.';
+  if (!d.prompt.trim()) return 'Prompt is required.';
+  if (!d.cwd.trim()) return 'Pick a project or enter a folder path.';
+  if (!d.triggers.length) return 'Add at least one trigger.';
+  if (d.triggers.length > MAX_TRIGGERS) return `At most ${MAX_TRIGGERS} triggers.`;
+  for (const t of d.triggers) { const e = validateTrigger(t); if (e) return e; }
+  if (!Number.isInteger(d.missedRunGraceMinutes) || d.missedRunGraceMinutes < 0) return 'Missed-run grace must be 0 or more minutes.';
+  if (d.workspaceMode === 'existing' && !d.workspacePath.trim()) return 'Enter the worktree path.';
+  return null;
+}
+
+export function toPayload(d: Draft) {
+  const workspace: Workspace = d.workspaceMode === 'existing' ? { mode: 'existing', path: d.workspacePath.trim() } : { mode: d.workspaceMode };
+  return {
+    name: d.name.trim(), description: d.description.trim(), prompt: d.prompt.trim(), cwd: d.cwd.trim(), model: d.model || null,
+    mode: d.permissionMode, workspace, triggers: d.triggers, missedRunGraceMinutes: d.missedRunGraceMinutes, enabled: d.enabled,
+  };
+}
+
+/** Accepts a server record, including legacy ones with only `trigger` and `schedule`. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function normalize(raw: any): Automation {
+  let triggers: AutomationTrigger[];
+  if (Array.isArray(raw.triggers)) triggers = raw.triggers.map((t: Partial<AutomationTrigger>) => ({ ...newTrigger(t.kind ?? 'time'), ...t }));
+  else {
+    const kind: TriggerKind = raw.trigger?.kind ?? 'time';
+    const t = newTrigger(kind);
+    if (kind === 'time' && raw.schedule) { const { kind: sk, ...s } = raw.schedule; Object.assign(t, s, { scheduleKind: sk }); }
+    else if (raw.trigger?.event && raw.trigger.event !== 'pr') t.event = raw.trigger.event;
+    else if (kind === 'github') t.event = 'pull_request_opened';
+    triggers = [t];
+  }
+  const { trigger: _t, schedule: _s, ...rest } = raw;
+  return {
+    ...rest, triggers, missedRunGraceMinutes: raw.missedRunGraceMinutes ?? DEFAULT_GRACE_MINUTES,
+    workspace: raw.workspace ?? { mode: 'current' }, lastRun: raw.lastRun ?? null,
+  };
+}
+
+export function runStatus(run: Pick<Run, 'status' | 'skipped'>): RunStatusView {
+  if (run.status === 'done') return run.skipped ? 'skipped' : 'succeeded';
+  return run.status;
+}
+
+export function runTriggerLabel(run: Pick<Run, 'trigger' | 'source'>): string {
+  if (run.trigger === 'manual') return 'Manual';
+  if (run.trigger === 'event') return run.source?.title ? `Event: ${run.source.title}` : 'Event';
+  return 'Scheduled';
+}
+
+export function formatRunAt(at: string | number | null | undefined): string {
+  const ms = typeof at === 'number' ? at : at ? Date.parse(at) : NaN;
+  if (!Number.isFinite(ms) || ms <= 0) return '—';
+  const d = new Date(ms);
+  return `${d.getDate()} ${d.toLocaleDateString(undefined, { month: 'short' })}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function formatRunDuration(run: Pick<Run, 'status' | 'startedAt' | 'endedAt'>, now = Date.now()): string {
+  const live = run.status === 'pending' || run.status === 'running';
+  const start = Date.parse(run.startedAt);
+  const end = run.endedAt ? Date.parse(run.endedAt) : live ? now : NaN;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return '—';
+  const minutes = Math.floor((end - start) / 60_000);
+  if (minutes < 1) return '< 1m';
+  if (minutes < 60) return `${minutes}m`;
+  const rest = minutes % 60;
+  return rest ? `${Math.floor(minutes / 60)}h ${rest}m` : `${minutes / 60}h`;
+}
+
+export function nextRunPreview(at: string | number): string {
+  const d = new Date(at);
+  const day = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
+  const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(d).find((p) => p.type === 'timeZoneName')?.value ?? '';
+  return `Next run ${day}, ${pad(d.getHours())}:${pad(d.getMinutes())} ${zone}`.trim();
+}

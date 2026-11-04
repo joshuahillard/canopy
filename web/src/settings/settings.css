@@ -43,20 +43,27 @@
 .st-row .nk-seg-item { height: 100%; align-items: center; line-height: 1; }
 
 /* Providers: MonoCode-style grouped cards, one row per CLI or account. */
-.pv-card { border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); overflow: hidden; }
+.pv-card { border: 1px solid var(--border); border-radius: var(--radius-m); overflow: hidden; } /* glass: listed in ui/tokens.css */
+.st-group { display: flex; flex-direction: column; gap: var(--space-half); }
+.st-group-label { padding: 0 var(--space-3) var(--space-1); font-size: var(--fs-meta); font-weight: 600; color: var(--text-2); }
+.st-rail [role="tablist"] { gap: var(--space-4); }
 .pv-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
 .pv-row + .pv-row { border-top: 1px solid var(--border); }
 .pv-row-stack { flex-direction: column; align-items: stretch; gap: 8px; }
+.pv-prov + .pv-prov { border-top: 1px solid var(--border); }
+.pv-prov > .pv-row + .pv-row { border-top: 1px dashed var(--border); }
+.pv-wrap { flex-wrap: wrap; }
+.pv-wrap > .pv-controls { flex: 0 1 auto; flex-wrap: wrap; }
+.pv-expand { border-top: 1px dashed var(--border); padding: var(--space-r-3) var(--space-r-4); }
 .pv-account { padding-left: 52px; }
 .pv-sub { font-size: var(--fs-meta); color: var(--text-2); margin-top: 4px; }
 .pv-controls { display: flex; align-items: center; gap: 8px; flex: none; }
 .pv-badge { font-size: var(--fs-chip); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); background: var(--hover); border: 1px solid var(--border); border-radius: var(--r-chip); padding: 1px 6px; }
 .pv-badge-quiet { background: none; border-color: transparent; color: var(--text-3); }
 .pv-tag { font-size: var(--fs-chip); color: var(--text-2); background: var(--hover); border-radius: var(--r-chip); padding: 0 5px; }
-.pv-tile { width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg, transparent); }
-.pv-ghost { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h-lg); padding: 0 10px; font-size: var(--fs-meta); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--glass-fill); white-space: nowrap; }
-.pv-ghost:hover:not(:disabled) { background: var(--hover); }
-.pv-ghost:disabled { color: var(--text-3); border-color: var(--border); cursor: default; }
+.pv-tile { width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: transparent; }
+.pv-ghost { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h-lg); padding: 0 10px; font-size: var(--fs-meta); color: var(--text-primary); border: 1px solid var(--glass-edge); border-radius: var(--radius-s); background: var(--glass-fill); box-shadow: var(--glass-highlight), var(--shadow-1); white-space: nowrap; cursor: pointer; }
+.pv-ghost:disabled { color: var(--text-3); border-color: var(--border); cursor: default; box-shadow: none; }
 .pv-select { position: relative; display: inline-flex; align-items: center; }
 .pv-select select { appearance: none; height: var(--control-h-lg); padding: 0 28px 0 10px; font-size: var(--fs-meta); color: var(--text-primary); background: var(--glass-fill); border: 1px solid var(--border-strong); border-radius: var(--radius-s); max-width: 220px; }
 .pv-select select:hover { background: var(--hover); }

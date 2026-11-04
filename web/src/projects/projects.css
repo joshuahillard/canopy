@@ -2,7 +2,7 @@
 .aw-proj:hover .aw-proj-more, .aw-proj-more:focus-visible, .aw-proj-more[aria-expanded="true"] { opacity: 1; }
 .aw-proj:hover .aw-proj-meta, .aw-proj:has(.aw-proj-more:focus-visible) .aw-proj-meta { visibility: hidden; }
 .aw-proj-more:hover { color: var(--text); background: var(--hover); }
-.aw-proj-btn { height: auto !important; min-height: 38px; padding-top: 4px; padding-bottom: 4px; }
+.aw-proj-btn { height: auto !important; min-height: var(--row-h-proj); padding-top: var(--space-r-1); padding-bottom: var(--space-r-1); }
 .aw-proj-icon { position: relative; width: 18px; height: 18px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .aw-nav.is-compact .aw-nav-icon .aw-proj-icon { display: flex; }
 .aw-proj-icon img { width: 18px; height: 18px; border-radius: 4px; object-fit: cover; }
@@ -31,6 +31,6 @@
 .aw-proj-new input[type="text"], .aw-proj-new select { height: 30px; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: transparent; padding: 0 8px; font-size: 13px; color: var(--text); }
 .aw-proj-new select option { background: var(--bg); color: var(--text); }
 .aw-proj-error { font-size: 12px; color: var(--text); border-left: 2px solid var(--waiting); padding-left: 8px; }
-.aw-proj-primary { background: var(--raised); color: var(--text); }
+.aw-proj-primary { background: color-mix(in srgb, var(--accent-fill) 34%, var(--glass-fill)); border-color: color-mix(in srgb, var(--accent-fill) 70%, var(--glass-edge)); color: var(--text); }
 .aw-proj-primary:disabled { opacity: 1; color: var(--text-2); border-style: dashed; cursor: not-allowed; }
 .aw-proj-menu input::placeholder { color: var(--text-2); opacity: 1; }

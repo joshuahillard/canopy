@@ -187,3 +187,51 @@ export function setCardDue(text: string, due: string | null): string {
   const [first, rest] = splitFirst(text);
   return tidy(`${first} @{${due}}`) + rest;
 }
+
+// Chat rows on a card: one per linked chat, read from the live session state.
+export interface SessionLike { status: string; model: string | null; git_branch?: string | null; last_seen: string; ask: string | null }
+export type RowStatus = 'working' | 'waiting' | 'done' | 'idle' | 'stale' | 'ended';
+export interface ChatRow { key: string; label: string; ask: string | null; status: RowStatus; modelName: string | null; modelVar: string | null; branch: string | null; lastSeen: string | null }
+
+const FAMILIES = ['opus', 'sonnet', 'haiku', 'fable', 'codex', 'grok'];
+
+/** "claude-opus-5-5[1m]" becomes "Opus"; "gpt-6.1-sol" becomes "Sol"; "gpt-5" becomes "GPT". Null for no model. */
+export function modelShort(id: string | null | undefined): { name: string; modelVar: string | null } | null {
+  if (!id) return null;
+  const base = id.replace(/\[.*\]$/, '').toLowerCase();
+  const word = base.match(/opus|sonnet|haiku|fable|codex|grok|composer|astra|sol|luna/)?.[0];
+  if (word) return { name: word[0].toUpperCase() + word.slice(1), modelVar: FAMILIES.includes(word) ? `var(--model-${word})` : null };
+  if (/^(gpt|o\d)/.test(base)) return { name: 'GPT', modelVar: 'var(--model-codex)' };
+  return { name: base.replace(/^claude-/, ''), modelVar: null };
+}
+
+/** A finished chat shows as done; one the board has not loaded shows as ended. */
+export const rowStatus = (s: SessionLike | undefined): RowStatus =>
+  !s ? 'ended' : s.status === 'ended' ? 'done' : (['working', 'waiting', 'idle', 'stale'].includes(s.status) ? (s.status as RowStatus) : 'idle');
+
+/** "now", "12m", "3h", "yesterday", "5d". */
+export function ageText(iso: string | null | undefined, nowMs: number): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(t)) return '';
+  const min = Math.max(0, Math.floor((nowMs - t) / 60000));
+  if (min < 1) return 'now';
+  if (min < 60) return `${min}m`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h}h`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? 'yesterday' : `${d}d`;
+}
+
+export function chatRows(chats: ChatLink[], sessions: Record<string, SessionLike | undefined>): ChatRow[] {
+  return chats.map((c) => {
+    const s = sessions[c.key];
+    const m = modelShort(s?.model);
+    return { key: c.key, label: c.label, ask: s?.ask ?? null, status: rowStatus(s), modelName: m?.name ?? null, modelVar: m?.modelVar ?? null, branch: s?.git_branch || null, lastSeen: s?.last_seen ?? null };
+  });
+}
+
+/** Footer facts: the branch of the most recently active chat that has one, the chat count, and the newest activity age. */
+export function cardFoot(rows: ChatRow[], nowMs: number): { branch: string | null; chats: number; age: string } {
+  const byRecent = [...rows].sort((a, b) => (Date.parse(b.lastSeen ?? '') || 0) - (Date.parse(a.lastSeen ?? '') || 0));
+  return { branch: byRecent.find((r) => r.branch)?.branch ?? null, chats: rows.length, age: ageText(byRecent[0]?.lastSeen, nowMs) };
+}

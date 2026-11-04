@@ -114,11 +114,11 @@ test("getUsage returns at once with scanning true, then serves the finished scan
   assert.deepEqual((await getUsage(opts)).days, done.days);
 });
 
-test("days older than 366 days are left out", async () => {
+test("no age cutoff: days older than a year stay for All time", async () => {
   _resetUsage();
   const now = new Date(2027, 9, 31, 12).getTime();
   const res = await scanUsage({ ...scratch("old"), now });
-  assert.deepEqual(res.days.map((d) => d.day), [D2]);
+  assert.deepEqual(res.days.map((d) => d.day), [D1, D2]);
 });
 
 const ROLLOUT = "019a1b2c-3d4e-7f80-9a1b-2c3d4e5f6a7b";
