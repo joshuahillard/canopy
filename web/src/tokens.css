@@ -17,7 +17,7 @@
  --fs-chip         chip, badge and avatar text, at the floor
  --control-h-lg    toolbar, search and field height (32 px, the icon button hit target)
  --board-col-min / --board-col-max  Board column width range; columns share the area between them
-   --board-col-floor / --board-cols  Narrowest a column may get before the board scrolls; columns that fit with no scroll
+ --board-col-floor / --board-cols  Narrowest a column may get before the board scrolls; columns that fit with no scroll
  --space-half      6 px, the one step between --space-1 and --space-2 used by tight rows
  --dg-name-col     Dashboard Commits name column, shared by the repo strips and the All repos row
 */
