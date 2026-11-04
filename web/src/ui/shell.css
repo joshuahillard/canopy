@@ -116,7 +116,7 @@ html.has-titlebar:not(.tb-mac) { --aw-controls-w: 138px; }
 /* Tab row and the Canopy panel header leave room for the controls, whichever one sits at the top right. */
 html.has-titlebar .aw-tabbar { padding-right: var(--aw-controls-w); }
 html.has-titlebar .aw-app.has-panel-top .aw-tabbar { padding-right: 0; }
-html.has-titlebar .aw-app.has-panel-top .aw-panel-inner aside.flex > section.flex > div:first-child,
+html.has-titlebar .aw-app.has-panel-top .aw-panel-inner section[aria-label="Canopy"] > div:first-child,
 html.has-titlebar .aw-app.has-panel-top .aw-panel-inner aside.flex > div.flex.h-9 { padding-right: calc(var(--aw-controls-w) + 8px); }
 /* macOS: the traffic lights sit at the left of the nav head. */
 /* macOS: the logo sits on its own row under the traffic lights; the collapse button stays in the lights row. */
