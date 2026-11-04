@@ -1,354 +1,62 @@
-import { Check, CircleDot, GitPullRequest } from "../../../shared/ui/icons";
-import { type ReactNode } from "react";
-import type { InboxKind } from "../model/githubTasks";
-import {
-  DEFAULT_INBOX_FILTERS,
-  hasActiveInboxFilters,
-  isTrackerSource,
-  type InboxFilters,
-  type InboxSource,
-  type InboxTimeFilter,
-  type LinearProjectOption,
-} from "../model/inboxFilters";
-import type { JiraProject } from "../model/jira";
-import type { LinearTeam } from "../model/linear";
-import { Popover } from "../../../shared/ui/Popover";
-import { ProjectLogoIcon } from "../../projects/ui/ProjectLogoIcon";
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ListFilter } from 'lucide-react';
+import { IconButton } from '../ui';
+import { DEFAULT_INBOX_FILTERS, linearProjectOptions, type InboxFilters, type InboxTime } from '../connectors/inboxFilters';
+import type { InboxItem, InboxProvider, LinearTeam } from '../connectors/inboxModel';
+import { setHiddenLinear } from '../connectors/inboxSeen';
 
-export const INBOX_FILTER_MENU_WIDTH = 228;
+const TIMES: { id: InboxTime; label: string }[] = [{ id: 'all', label: 'All time' }, { id: 'day', label: 'Today' }, { id: 'week', label: 'Last 7 days' }, { id: 'month', label: 'Last 30 days' }];
+const STATUSES = ['open', 'draft', 'closed', 'merged'] as const;
+const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
-type ProjectOption = {
-  path: string;
-  name: string;
-  logoPath: string | null;
-};
+const Check = ({ on, label, onChange }: { on: boolean; label: string; onChange: () => void }) =>
+  <label className="flex min-h-8 cursor-pointer items-center gap-2 rounded-[var(--r-control)] px-2 text-[length:var(--fs-body)] text-[color:var(--text-primary)] hover:bg-[var(--hover)]">
+    <input type="checkbox" checked={on} onChange={onChange} />{label}
+  </label>;
+const Heading = ({ children }: { children: string }) => <p className="px-2 pb-0.5 pt-2 text-[length:var(--fs-meta)] text-[color:var(--text-2)]">{children}</p>;
 
-type Props = {
-  x: number;
-  y: number;
-  projects: ProjectOption[];
-  linearProjects: LinearProjectOption[];
-  linearTeams: LinearTeam[];
-  hiddenLinearTeamIds: string[];
-  jiraProjects: JiraProject[];
-  hiddenJiraProjectIds: string[];
-  source: InboxSource;
-  filters: InboxFilters;
-  onChange: (filters: InboxFilters) => void;
-  /** Shared with Settings → Inbox → Linear; narrows the fetch, not just the list. */
-  onLinearTeamsChange: (ids: string[]) => void;
-  /** Shared with Settings → Inbox → Jira; narrows the fetch, not just the list. */
-  onJiraProjectsChange: (ids: string[]) => void;
-  onClose: () => void;
-};
-
-const TIME_OPTIONS: { id: InboxTimeFilter; label: string }[] = [
-  { id: "all", label: "All time" },
-  { id: "today", label: "Today" },
-  { id: "7d", label: "Last 7 days" },
-  { id: "30d", label: "Last 30 days" },
-];
-
-const KIND_OPTIONS: {
-  id: InboxKind;
-  label: string;
-  icon: ReactNode;
-}[] = [
-  {
-    id: "issue",
-    label: "Issues",
-    icon: <CircleDot className="size-3.5 shrink-0" strokeWidth={1.75} />,
-  },
-  {
-    id: "pr",
-    label: "Pull requests",
-    icon: <GitPullRequest className="size-3.5 shrink-0" strokeWidth={1.75} />,
-  },
-];
-
-export function InboxFiltersMenu({
-  x,
-  y,
-  projects,
-  linearProjects,
-  linearTeams,
-  hiddenLinearTeamIds,
-  jiraProjects,
-  hiddenJiraProjectIds,
-  source,
-  filters,
-  onChange,
-  onLinearTeamsChange,
-  onJiraProjectsChange,
-  onClose,
-}: Props) {
-  const hiddenProjects = new Set(filters.hiddenProjects);
-  const hiddenLinearProjects = new Set(filters.hiddenLinearProjects);
-  const hiddenTeams = new Set(hiddenLinearTeamIds);
-  const hiddenKinds = new Set(filters.hiddenKinds);
-  const teamsActive = source === "linear" && hiddenLinearTeamIds.length > 0;
-  const hiddenJira = new Set(hiddenJiraProjectIds);
-  const jiraProjectsActive =
-    source === "jira" && hiddenJiraProjectIds.length > 0;
-  const tracker = isTrackerSource(source);
-
-  const toggleAssigned = () => {
-    onChange({ ...filters, assignedToMe: !filters.assignedToMe });
-  };
-
-  const toggleKind = (kind: InboxKind) => {
-    const next = new Set(hiddenKinds);
-    if (next.has(kind)) next.delete(kind);
-    else next.add(kind);
-    onChange({ ...filters, hiddenKinds: [...next] });
-  };
-
-  const toggleProject = (path: string) => {
-    const next = new Set(hiddenProjects);
-    if (next.has(path)) next.delete(path);
-    else next.add(path);
-    onChange({ ...filters, hiddenProjects: [...next] });
-  };
-
-  const toggleLinearTeam = (id: string) => {
-    const next = new Set(hiddenTeams);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onLinearTeamsChange([...next]);
-  };
-
-  const toggleJiraProject = (id: string) => {
-    const next = new Set(hiddenJira);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onJiraProjectsChange([...next]);
-  };
-
-  const toggleLinearProject = (id: string) => {
-    const next = new Set(hiddenLinearProjects);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onChange({ ...filters, hiddenLinearProjects: [...next] });
-  };
-
-  const setTime = (time: InboxTimeFilter) => {
-    onChange({ ...filters, time });
-  };
-
-  const toggleStatus = (key: keyof InboxFilters["status"]) => {
-    onChange({
-      ...filters,
-      status: { ...filters.status, [key]: !filters.status[key] },
-    });
-  };
-
-  return (
-    <Popover
-      anchor={{ x, y }}
-      gap={0}
-      width={INBOX_FILTER_MENU_WIDTH}
-      maxHeight={480}
-      onDismiss={onClose}
-      role="menu"
-      aria-label="Filter inbox"
-      onContextMenu={(event) => event.preventDefault()}
-      className="overflow-y-auto overscroll-none p-1"
-    >
-      <FilterItem
-        label={
-          source === "gitlab" || source === "azuredevops"
-            ? "Needs attention"
-            : "Assigned to me"
-        }
-        checked={filters.assignedToMe}
-        onClick={toggleAssigned}
-      />
-
-      <SectionLabel>Status</SectionLabel>
-      <FilterItem
-        label="Open"
-        checked={filters.status.open}
-        onClick={() => toggleStatus("open")}
-      />
-      {!tracker ? (
-        <FilterItem
-          label="Draft"
-          checked={filters.status.draft}
-          onClick={() => toggleStatus("draft")}
-        />
-      ) : null}
-      <FilterItem
-        label="Closed"
-        checked={filters.status.closed}
-        onClick={() => toggleStatus("closed")}
-      />
-      {!tracker ? (
-        <FilterItem
-          label="Merged"
-          checked={filters.status.merged}
-          onClick={() => toggleStatus("merged")}
-        />
-      ) : null}
-
-      <SectionLabel>Time</SectionLabel>
-      {TIME_OPTIONS.map((option) => (
-        <FilterItem
-          key={option.id}
-          label={option.label}
-          checked={filters.time === option.id}
-          onClick={() => setTime(option.id)}
-        />
-      ))}
-
-      {!tracker ? (
-        <>
-          <SectionLabel>Type</SectionLabel>
-          {KIND_OPTIONS.map((option) => (
-            <FilterItem
-              key={option.id}
-              label={
-                source === "gitlab" && option.id === "pr"
-                  ? "Merge requests"
-                  : option.label
-              }
-              checked={!hiddenKinds.has(option.id)}
-              icon={option.icon}
-              onClick={() => toggleKind(option.id)}
-            />
-          ))}
-        </>
-      ) : null}
-
-      {source === "linear" && linearTeams.length > 0 ? (
-        <>
-          <SectionLabel>Teams</SectionLabel>
-          {linearTeams.map((team) => (
-            <FilterItem
-              key={team.id}
-              label={team.name || team.key}
-              checked={!hiddenTeams.has(team.id)}
-              onClick={() => toggleLinearTeam(team.id)}
-            />
-          ))}
-        </>
-      ) : null}
-
-      {source === "linear" && linearProjects.length > 0 ? (
-        <>
-          <SectionLabel>Projects</SectionLabel>
-          {linearProjects.map((project) => (
-            <FilterItem
-              key={project.id}
-              label={project.name}
-              checked={!hiddenLinearProjects.has(project.id)}
-              onClick={() => toggleLinearProject(project.id)}
-            />
-          ))}
-        </>
-      ) : null}
-
-      {source === "jira" && jiraProjects.length > 0 ? (
-        <>
-          <SectionLabel>Projects</SectionLabel>
-          {jiraProjects.map((project) => (
-            <FilterItem
-              key={project.id}
-              label={project.name || project.key}
-              checked={!hiddenJira.has(project.id)}
-              onClick={() => toggleJiraProject(project.id)}
-            />
-          ))}
-        </>
-      ) : null}
-
-      {!tracker &&
-      !(
-        (source === "gitlab" || source === "azuredevops") &&
-        filters.assignedToMe
-      ) &&
-      projects.length > 0 ? (
-        <>
-          <SectionLabel>Projects</SectionLabel>
-          {projects.map((project) => (
-            <FilterItem
-              key={project.path}
-              label={project.name}
-              checked={!hiddenProjects.has(project.path)}
-              icon={
-                project.logoPath ? (
-                  <ProjectLogoIcon
-                    path={project.logoPath}
-                    className="size-3.5 shrink-0 rounded-sm"
-                    imageClassName="size-3.5"
-                  />
-                ) : undefined
-              }
-              onClick={() => toggleProject(project.path)}
-            />
-          ))}
-        </>
-      ) : null}
-
-      {hasActiveInboxFilters(
-        filters,
-        source,
-        hiddenLinearTeamIds,
-        hiddenJiraProjectIds,
-      ) ? (
-        <>
-          <div role="separator" className="my-1 h-px bg-content/10" />
-          <button
-            type="button"
-            role="menuitem"
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              onChange(DEFAULT_INBOX_FILTERS);
-              if (teamsActive) onLinearTeamsChange([]);
-              if (jiraProjectsActive) onJiraProjectsChange([]);
-            }}
-            className="flex h-7 w-full items-center rounded-lg px-2 text-left text-[13px] leading-none text-content/70 hover:bg-content/5 hover:text-content"
-          >
-            Clear filters
-          </button>
-        </>
-      ) : null}
-    </Popover>
-  );
-}
-
-function SectionLabel({ children }: { children: string }) {
-  return (
-    <div className="px-2 pb-0.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-content/40">
-      {children}
-    </div>
-  );
-}
-
-function FilterItem({
-  label,
-  checked,
-  icon,
-  onClick,
-}: {
-  label: string;
-  checked: boolean;
-  icon?: ReactNode;
-  onClick: () => void;
+export function InboxFiltersMenu({ provider, f, set, items, teams, hiddenTeams, active }: {
+  provider: InboxProvider; f: InboxFilters; set: (p: Partial<InboxFilters>) => void; items: InboxItem[]; teams: LinearTeam[]; hiddenTeams: string[]; active: boolean;
 }) {
-  return (
-    <button
-      type="button"
-      role="menuitemcheckbox"
-      aria-checked={checked}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onClick}
-      className="flex h-7 w-full items-center gap-2 rounded-lg px-2 text-left text-[13px] leading-none text-content hover:bg-content/5"
-    >
-      {icon}
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {checked ? (
-        <Check className="size-3.5 shrink-0" strokeWidth={2.25} />
-      ) : null}
-    </button>
-  );
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const linear = provider === 'linear';
+  const repos = useMemo(() => [...new Set(items.map((i) => i.repo))].sort(), [items]);
+  const projects = useMemo(() => linearProjectOptions(items), [items]);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
+  }, [open]);
+  return <div ref={box} className="relative">
+    <IconButton icon={ListFilter} label="Filters" active={open || active} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((v) => !v)} />
+    {open && <div role="group" aria-label="Inbox filters" className="cg-glass-sm absolute right-0 top-9 z-20 max-h-[60vh] w-64 overflow-y-auto rounded-[var(--r-control)] border border-[var(--border)] p-1">
+      <Check on={f.assignedToMe} label="Assigned to me" onChange={() => set({ assignedToMe: !f.assignedToMe })} />
+      <Heading>Status</Heading>
+      {STATUSES.filter((s) => !linear || s === 'open' || s === 'closed').map((s) =>
+        <Check key={s} on={f.status[s]} label={s[0].toUpperCase() + s.slice(1)} onChange={() => set({ status: { ...f.status, [s]: !f.status[s] } })} />)}
+      {!linear && <>
+        <Heading>Show</Heading>
+        <Check on={!f.hiddenKinds.includes('issue')} label="Issues" onChange={() => set({ hiddenKinds: toggle(f.hiddenKinds, 'issue') })} />
+        <Check on={!f.hiddenKinds.includes('pr')} label="Pull requests" onChange={() => set({ hiddenKinds: toggle(f.hiddenKinds, 'pr') })} />
+      </>}
+      <Heading>Time</Heading>
+      <select aria-label="Time" value={f.time} onChange={(e) => set({ time: e.target.value as InboxTime })} className="st-input mx-2 !w-[calc(100%-1rem)]">
+        {TIMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+      </select>
+      {linear ? <>
+        <Heading>Teams</Heading>
+        {teams.map((t) => <Check key={t.id} on={!hiddenTeams.includes(t.id)} label={t.name} onChange={() => void setHiddenLinear({ teams: toggle(hiddenTeams, t.id) })} />)}
+        <Heading>Projects</Heading>
+        {projects.map((p) => <Check key={p.id} on={!f.hiddenLinearProjects.includes(p.id)} label={p.name} onChange={() => { const next = toggle(f.hiddenLinearProjects, p.id); set({ hiddenLinearProjects: next }); void setHiddenLinear({ projects: next }); }} />)}
+      </> : <>
+        <Heading>Repositories</Heading>
+        {repos.map((r) => <Check key={r} on={!f.hiddenProjects.includes(r)} label={r} onChange={() => set({ hiddenProjects: toggle(f.hiddenProjects, r) })} />)}
+      </>}
+      <button type="button" className="mx-2 my-2 text-[length:var(--fs-meta)] text-[color:var(--text-2)] underline" onClick={() => set({ ...DEFAULT_INBOX_FILTERS })}>Reset filters</button>
+    </div>}
+  </div>;
 }

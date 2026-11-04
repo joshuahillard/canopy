@@ -1,112 +1,43 @@
-import { CircleDot, GitPullRequest, X } from "../../../shared/ui/icons";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import type { GithubLabel, InboxComposerCard } from "../model/githubTasks";
-import { InboxProviderMark } from "./InboxProviderMark";
+import { Circle, CircleCheck, CircleDot, CircleX, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, type LucideIcon } from 'lucide-react';
+import type { InboxItem, InboxLabel } from '../connectors/inboxModel';
+import { inboxItemRef, inboxItemStatus } from '../connectors/inboxFilters';
+import { ago } from '../sidebarRows';
+import { InboxProviderMark } from './InboxProviderMark';
 
-type Props = {
-  card: InboxComposerCard;
-  onDismiss?: () => void;
-};
+export function statusIcon(item: InboxItem): LucideIcon {
+  const s = inboxItemStatus(item);
+  if (item.kind === 'linear') return s === 'Closed' ? (item.stateType === 'canceled' ? CircleX : CircleCheck) : Circle;
+  if (item.kind === 'pr') return s === 'Merged' ? GitMerge : s === 'Closed' ? GitPullRequestClosed : s === 'Draft' ? GitPullRequestDraft : GitPullRequest;
+  return s === 'Closed' ? CircleCheck : CircleDot;
+}
+export const kindLabel = (item: InboxItem) => (item.kind === 'pr' ? 'PR' : 'Issue');
 
-export function InboxMiniCard({ card, onDismiss }: Props) {
-  const KindIcon = card.kind === "pr" ? GitPullRequest : CircleDot;
-  const kindLabel =
-    card.kind === "pr"
-      ? card.provider === "gitlab"
-        ? "Merge request"
-        : "Pull request"
-      : "Issue";
-  const providerLabel =
-    card.provider === "linear"
-      ? "Linear"
-      : card.provider === "jira"
-        ? "Jira"
-        : card.provider === "gitlab"
-          ? "GitLab"
-          : card.provider === "azuredevops"
-            ? "ADO"
-            : "GitHub";
+const dot = (color: string) => (/^#?[0-9a-fA-F]{6}$/.test(color.trim()) ? `#${color.trim().replace(/^#/, '')}` : null);
 
-  return (
-    <div className="px-3 pt-2">
-      <div className="relative rounded-md border border-content/10 bg-content/6 px-2.5 py-2 pr-8">
-        <button
-          type="button"
-          title={`Open in ${providerLabel}`}
-          aria-label={`Open ${kindLabel} ${card.identifier} in ${providerLabel}`}
-          disabled={!card.url}
-          onClick={() => {
-            if (card.url) void openUrl(card.url);
-          }}
-          className="flex w-full flex-col text-left disabled:cursor-default"
-        >
-          <span className="flex min-w-0 items-center gap-1.5">
-            <InboxProviderMark
-              provider={card.provider}
-              className="size-3.5 shrink-0"
-            />
-            <KindIcon
-              className="size-3 shrink-0 text-content/45"
-              strokeWidth={1.75}
-            />
-            <span className="min-w-0 truncate text-[11px] text-content/50">
-              {kindLabel} · {card.identifier}
-            </span>
-          </span>
-          <span className="mt-1 line-clamp-1 text-[13px] font-semibold leading-snug text-content">
-            {card.title}
-          </span>
-          <span className="mt-1 flex min-w-0 items-center gap-2">
-            {card.source ? (
-              <span className="min-w-0 flex-1 truncate text-[11px] text-content/45">
-                {card.source}
-              </span>
-            ) : (
-              <span className="min-w-0 flex-1" />
-            )}
-            {card.labels.length > 0 ? (
-              <span className="flex min-w-0 shrink-0 items-center gap-1">
-                {card.labels.map((label) => (
-                  <InboxMiniLabel key={label.name} label={label} />
-                ))}
-              </span>
-            ) : null}
-          </span>
-        </button>
-        {onDismiss ? (
-          <button
-            type="button"
-            title="Remove"
-            aria-label={`Remove ${kindLabel} ${card.identifier}`}
-            onClick={onDismiss}
-            className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded text-content/40 hover:bg-content/10 hover:text-content"
-          >
-            <X className="size-3" strokeWidth={2} />
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
+export function InboxLabelChip({ label }: { label: InboxLabel }) {
+  const c = dot(label.color);
+  return <span className="inline-flex min-w-0 max-w-[10rem] items-center gap-1 rounded-[var(--r-chip)] bg-[var(--hover)] px-1.5 text-[length:var(--fs-chip)] text-[color:var(--text-2)]">
+    {c && <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: c }} />}
+    <span className="min-w-0 truncate">{label.name}</span>
+  </span>;
 }
 
-function InboxMiniLabel({ label }: { label: GithubLabel }) {
-  const color = labelColor(label.color);
-  return (
-    <span className="inline-flex min-w-0 max-w-20 items-center gap-1 rounded bg-content/8 px-1.5 py-px text-[10px] text-content/50">
-      {color ? (
-        <span
-          aria-hidden
-          className="size-1.5 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-        />
-      ) : null}
-      <span className="min-w-0 truncate">{label.name}</span>
+export function InboxMiniCard({ item, active, unseen, onSelect }: { item: InboxItem; active: boolean; unseen: boolean; onSelect: () => void }) {
+  const Status = statusIcon(item);
+  const ref = inboxItemRef(item);
+  return <button type="button" aria-current={active ? 'true' : undefined} onClick={onSelect}
+    className={`flex w-full flex-col gap-1 rounded-[var(--r-control)] px-3 py-2 text-left transition-colors hover:bg-[var(--hover)] ${active ? 'bg-[var(--hover)]' : ''}`}>
+    <span className="flex min-w-0 items-center gap-1.5 text-[length:var(--fs-meta)] text-[color:var(--text-2)]">
+      <InboxProviderMark provider={item.provider} size={14} />
+      <Status size={13} aria-hidden className="shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{kindLabel(item)} · {ref}</span>
+      <span className="shrink-0">{ago(Date.parse(item.updatedAt) || Date.now(), Date.now())}</span>
+      {unseen && <span className="aw-unread-dot" style={{ margin: 0 }} role="img" aria-label="Unread" />}
     </span>
-  );
-}
-
-function labelColor(value: string): string | null {
-  const hex = value.trim().replace(/^#/, "");
-  if (!/^[0-9a-fA-F]{6}$/.test(hex)) return null;
-  return `#${hex}`;
+    <span className={`line-clamp-1 break-words text-[length:var(--fs-title)] text-[color:var(--text-primary)] ${unseen ? 'font-semibold' : 'font-medium'}`}>{item.title}</span>
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="min-w-0 flex-1 truncate text-[length:var(--fs-chip)] text-[color:var(--text-quiet)]">{item.provider === 'linear' ? item.teamName || item.repo : item.repo}</span>
+      {item.labels.slice(0, 2).map((l) => <InboxLabelChip key={l.name} label={l} />)}
+    </span>
+  </button>;
 }
