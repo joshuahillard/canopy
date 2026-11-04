@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MODELS } from '../models';
 import { useProjects } from '../projects/projects';
 import { AutomationEditor } from './AutomationEditor';
+import { CloudAgents } from './CloudAgents';
 import { AutomationList } from './AutomationList';
 import { RunHistory } from './RunHistory';
 import { TemplateGallery } from './TemplateGallery';
-import { listAutomations, setEnabled } from './api';
+import { listAutomations, listRemoteAgents, setEnabled } from './api';
 import { draftFromAutomation, draftFromTemplate, newDraft, triggerLabel, type Automation, type Draft } from './model';
 
-type Pane = { kind: 'gallery' } | { kind: 'runs' } | { kind: 'new'; draft: Draft; n: number } | { kind: 'edit'; id: string };
+type Pane = { kind: 'gallery' } | { kind: 'runs' } | { kind: 'agents' } | { kind: 'new'; draft: Draft; n: number } | { kind: 'edit'; id: string };
 
 export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => void }) {
   const [list, setList] = useState<Automation[] | null>(null);
@@ -19,6 +20,10 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
   const cwd = projects.projects.find((p) => p.isLocal && p.folder && !p.archived)?.folder ?? undefined;
   const names = useMemo(() => new Map(projects.projects.filter((p) => p.folder).map((p) => [p.folder!, p.name])), [projects.projects]);
   const projectName = useCallback((dir: string) => names.get(dir) ?? dir.split(/[\\/]/).filter(Boolean).pop() ?? dir, [names]);
+
+  const [agentNames, setAgentNames] = useState<Map<string, string>>(new Map());
+  useEffect(() => { void listRemoteAgents().then((r) => r.data && setAgentNames(new Map(r.data.agents.map((a) => [a.id, a.name])))); }, []);
+  const agentName = useCallback((id: string) => agentNames.get(id) ?? id, [agentNames]);
 
   const load = useCallback(async () => {
     const r = await listAutomations();
@@ -47,7 +52,8 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
       <AutomationList automations={visible} loading={list === null} query={query} onQuery={setQuery}
         activeId={effective.kind === 'edit' ? effective.id : null} projectName={projectName}
         onSelect={(id) => setPane({ kind: 'edit', id })} onToggle={toggle}
-        onNew={() => setPane({ kind: 'gallery' })} onAllRuns={() => setPane({ kind: 'runs' })} allRunsActive={effective.kind === 'runs'} />
+        onNew={() => setPane({ kind: 'gallery' })} onAllRuns={() => setPane({ kind: 'runs' })} allRunsActive={effective.kind === 'runs'}
+        onAgents={() => setPane({ kind: 'agents' })} agentsActive={effective.kind === 'agents'} agentName={agentName} />
       <main className="glass relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--r-card)]">
         {error && <p role="alert" className="m-4 shrink-0 rounded-[var(--r-control)] border border-[var(--stale)] px-3 py-2 text-[length:var(--fs-meta)] text-text">{error}</p>}
         {effective.kind === 'gallery' && (
@@ -55,6 +61,9 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
         )}
         {effective.kind === 'runs' && (
           <div className="min-h-0 flex-1 overflow-y-auto p-6"><RunHistory onOpenChat={onOpenChat} /></div>
+        )}
+        {effective.kind === 'agents' && (
+          <div className="min-h-0 flex-1 overflow-y-auto p-6"><CloudAgents projectName={projectName} /></div>
         )}
         {effective.kind === 'new' && (
           <AutomationEditor key={effective.n} initial={effective.draft} automation={null} onOpenChat={onOpenChat}

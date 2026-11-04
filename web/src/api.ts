@@ -23,6 +23,7 @@ export interface LiveSessionInfo {
   updated: string;         // ISO
   claudeSessionId: string | null; // Claude's own session_id, matches hook Session.session_id
   account?: string | null; // connector account id; null is the default account
+  root?: string | null;    // project folder an imported chat files under when its cwd is outside it
 }
 
 /** Normalized stream events from WebSocket /ws/sessions/:id (snake or camel fields from the server are normalized by normalizeEvent). */
@@ -255,6 +256,7 @@ function toInfo(j: Rec): LiveSessionInfo {
     updated: str(j.last) ?? str(j.updated) ?? str(j.updated_at) ?? str(j.last_seen) ?? created,
     claudeSessionId: str(j.claude_session_id) ?? str(j.claudeSessionId) ?? str(j.sessionId) ?? null,
     account: str(j.account) ?? null,
+    root: str(j.root) ?? null,
   };
 }
 
