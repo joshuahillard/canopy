@@ -106,13 +106,19 @@ fn ipv4_first(mut addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
     addrs
 }
 
-fn server_token(app: &AppHandle, url: &str) -> Option<String> {
-    if is_loopback(url) {
-        return None;
-    }
-    let p = app.path().app_config_dir().ok()?.join("server.json");
-    let v = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(p).ok()?).ok()?;
+fn token_of(json: &str) -> Option<String> {
+    let v = serde_json::from_str::<serde_json::Value>(json).ok()?;
     v["token"].as_str().filter(|t| !t.is_empty()).map(String::from)
+}
+
+// A token in server.json means the server is somewhere else, even when the URL is loopback (an SSH tunnel to localhost:8790).
+fn server_token(app: &AppHandle, _url: &str) -> Option<String> {
+    let p = app.path().app_config_dir().ok()?.join("server.json");
+    token_of(&std::fs::read_to_string(p).ok()?)
+}
+
+fn is_remote(url: &str, token: Option<&str>) -> bool {
+    !is_loopback(url) || token.is_some()
 }
 
 fn url_encode(s: &str) -> String {
@@ -208,7 +214,7 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
     if healthy(url) {
         return Ok(());
     }
-    if !is_loopback(url) {
+    if is_remote(url, server_token(app, url).as_deref()) {
         return if wait_healthy(url, 30) { Ok(()) } else { Err(format!("Canopy server at {url} is not answering.")) };
     }
     if cfg!(windows) {
@@ -428,6 +434,17 @@ mod tests {
     fn token_is_encoded() {
         assert_eq!(url_encode("ab-1_.~"), "ab-1_.~");
         assert_eq!(url_encode("a b&c"), "a%20b%26c");
+    }
+
+    #[test]
+    fn a_token_makes_a_loopback_url_remote() {
+        assert_eq!(token_of(r#"{"url":"http://localhost:8790","token":"abc"}"#), Some("abc".to_string()));
+        assert_eq!(token_of(r#"{"url":"http://localhost:8790","token":""}"#), None);
+        assert_eq!(token_of(r#"{"url":"http://localhost:8790"}"#), None);
+        assert!(is_remote("http://localhost:8790", Some("abc")));
+        assert!(!is_remote("http://localhost:8790", None));
+        assert!(!is_remote("http://127.0.0.1:8790", None));
+        assert!(is_remote("http://192.168.1.20:8790", None));
     }
 
     #[test]
