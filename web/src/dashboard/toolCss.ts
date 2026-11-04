@@ -4,16 +4,12 @@ export const toolCss = `
 .dt-tools { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; }
 .dt-tools-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dt-tool-head { font-size: 12px; line-height: 14px; color: var(--text-3); }
-.dt-tool { display: grid; grid-template-columns: minmax(0, 1fr) minmax(40px, 120px) 48px 76px; align-items: center; column-gap: 10px; min-width: 0; }
+.dt-tool { display: grid; grid-template-columns: minmax(0, 1fr) 48px 76px; align-items: center; column-gap: 10px; min-width: 0; }
 .dt-tool-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
 .dt-tool-name span { color: var(--text-3); }
-.dt-tool-bar { height: 8px; border-radius: 0 4px 4px 0; background: transparent; overflow: hidden; }
-.dt-tool-bar i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent-text); }
 .dt-tool-n { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dt-tool-err { text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dt-tool-err.is-err { color: var(--text); font-weight: 500; }
-@container (max-width: 360px) { .dt-tool { grid-template-columns: minmax(0, 1fr) 48px 76px; } .dt-tool-bar { display: none; } .dt-tool-head span:nth-child(2) { display: none; } }
-.dt-tool:not(.dt-tool-head):hover { background: var(--hover); }
 .dt-tool:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 
 /* Cache savings */
