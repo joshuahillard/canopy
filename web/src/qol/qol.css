@@ -25,8 +25,7 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
   font-size: var(--fs-body); white-space: nowrap; color: var(--text); animation: aw-enter 180ms ease-out 1; }
 .aw-reconnect.is-back { padding-right: 14px; color: var(--text); }
 .aw-reconnect.is-back svg { color: var(--done); }
-.aw-reconnect-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--hover); color: var(--text); font-size: var(--fs-meta); white-space: nowrap; }
-.aw-reconnect-btn:hover { background: color-mix(in srgb, var(--hover) 70%, var(--text) 10%); }
+.aw-reconnect-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--glass-fill); border: 1px solid var(--glass-edge); box-shadow: var(--glass-highlight), var(--shadow-1); color: var(--text); font-size: var(--fs-meta); white-space: nowrap; }
 @media (max-width: 640px) { .aw-reconnect { border-radius: 12px; flex-wrap: wrap; } }
 .aw-files { width: min(1180px, 96vw); height: min(780px, calc(100vh - 140px)); display: flex; flex-direction: column; }
 .aw-files-body { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; min-height: 0; flex: 1; }
