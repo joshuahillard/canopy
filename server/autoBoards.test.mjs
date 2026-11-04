@@ -119,15 +119,49 @@ test("sync writes one board per project and skips old chats", () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("a chat whose project changes stays on its first board", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-auto-"));
+const cardsOf = (dir, name) => { const p = path.join(dir, "Canopy/Boards/Auto", name); return fs.existsSync(p) ? parseBoard(fs.readFileSync(p, "utf8")).lists.flatMap((l) => l.cards.map((c) => c.text)) : null; };
+const mkCtx = (dir) => ({ resolve: (rel) => path.join(dir, rel), writeAtomic: (abs, text) => { fs.writeFileSync(abs, text); return true; }, invalidate() {}, memFile: path.join(dir, "mem.json") });
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "canopy-auto-"));
+const sync = (st, cfg, ctx) => syncAutoBoards(st, cfg, ctx, { ...opts, now: NOW });
+
+test("a chat whose project changes moves to the new project board and leaves the old one", () => {
+  const dir = tmp();
   try {
-    const ctx = { resolve: (rel) => path.join(dir, rel), writeAtomic: (abs, text) => { fs.writeFileSync(abs, text); return true; }, invalidate() {}, memFile: path.join(dir, "mem.json") };
-    const cfg = normalizeAuto({});
-    syncAutoBoards({ sessions: { "A:1": ses("A:1", "working") } }, cfg, ctx, { ...opts, now: NOW });
-    const r = syncAutoBoards({ sessions: { "A:1": ses("A:1", "waiting", { content_project: "other" }) } }, cfg, ctx, { ...opts, now: NOW });
-    assert.deepEqual(r.boards.map((b) => b.path), ["Canopy/Boards/Auto/canopy.md"]);
-    assert.equal(fs.existsSync(path.join(dir, "Canopy/Boards/Auto/other.md")), false);
+    const ctx = mkCtx(dir), cfg = normalizeAuto({});
+    sync({ sessions: { "A:1": ses("A:1", "working", { content_project: "Library Nook" }), "A:2": ses("A:2", "working", { content_project: "Library Nook" }) } }, cfg, ctx);
+    assert.equal(cardsOf(dir, "Library Nook.md").length, 2);
+    sync({ sessions: { "A:1": ses("A:1", "working", { content_project: "Canopy" }), "A:2": ses("A:2", "working", { content_project: "Library Nook" }) } }, cfg, ctx);
+    assert.equal(cardsOf(dir, "Canopy.md").length, 1);
+    assert.ok(cardsOf(dir, "Canopy.md")[0].includes("chat=A%3A1"));
+    const old = cardsOf(dir, "Library Nook.md");
+    assert.equal(old.length, 1);
+    assert.ok(!old[0].includes("chat=A%3A1") && old[0].includes("chat=A%3A2"));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a hand-edited card is left alone when its chat moves", () => {
+  const dir = tmp();
+  try {
+    const ctx = mkCtx(dir), cfg = normalizeAuto({});
+    sync({ sessions: { "A:1": ses("A:1", "working", { content_project: "Library Nook" }) } }, cfg, ctx);
+    const f = path.join(dir, "Canopy/Boards/Auto/Library Nook.md");
+    fs.writeFileSync(f, fs.readFileSync(f, "utf8").replace("- [ ] ", "- [ ] my note "));
+    sync({ sessions: { "A:1": ses("A:1", "working", { content_project: "Canopy" }) } }, cfg, ctx);
+    const old = cardsOf(dir, "Library Nook.md");
+    assert.equal(old.length, 1);
+    assert.match(old[0], /my note/);
+    assert.ok(old[0].includes("chat=A%3A1"));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a chat that aged out of the window stays on its card", () => {
+  const dir = tmp();
+  try {
+    const ctx = mkCtx(dir), cfg = normalizeAuto({});
+    sync({ sessions: { "A:1": ses("A:1", "working"), "A:2": ses("A:2", "working") } }, cfg, ctx);
+    const before = cardsOf(dir, "canopy.md");
+    sync({ sessions: { "A:1": ses("A:1", "working", { last_seen: "2026-10-01T00:00:00Z" }), "A:2": ses("A:2", "working") } }, cfg, ctx);
+    assert.deepEqual(cardsOf(dir, "canopy.md"), before);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

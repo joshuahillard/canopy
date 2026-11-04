@@ -19,7 +19,7 @@ const PRESETS: { id: string; name: string; columns: AutoColumn[] }[] = [
     { title: 'To do', statuses: ['idle', 'stale'], done: false },
     { title: 'Doing', statuses: ['working'], done: false },
     { title: 'Waiting on you', statuses: ['waiting'], done: false },
-    { title: 'Done', statuses: ['ended'], done: true },
+    { title: 'Done', statuses: ['ended', 'done'], done: true },
   ] },
   { id: 'status', name: 'By chat status', columns: [
     { title: 'Waiting on you', statuses: ['waiting'], done: false },

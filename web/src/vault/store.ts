@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
-export interface AutoColumn { title: string; statuses: ('waiting' | 'working' | 'idle' | 'stale' | 'ended')[]; done: boolean }
+export interface AutoColumn { title: string; statuses: ('waiting' | 'working' | 'idle' | 'stale' | 'ended' | 'done')[]; done: boolean }
 /** Auto boards, server/autoBoards.mjs. */
 export interface AutoBoards {
   enabled: boolean;

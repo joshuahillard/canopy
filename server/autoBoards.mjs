@@ -204,7 +204,7 @@ export function newAutoBoard(title, cfg) {
  * refreshes titles the user has not edited, and with `rebuild` makes the columns match the config.
  * mem: { [chatKey]: { status, text } } for this board; returns the next mem.
  */
-export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebuild = false }) {
+export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebuild = false, all = null }) {
   let changed = false;
   const next = { ...mem };
   let lists = board.lists.map((l) => ({ ...l, cards: [...l.cards] }));
@@ -240,13 +240,30 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
 
   const where = new Map();
   for (const l of lists) for (const c of l.cards) for (const k of chatKeysOf(c.text)) if (!where.has(k)) where.set(k, { list: l, card: c });
+  // A chat that now belongs to another board (in `all`, not in this board's sessions) leaves its card here,
+  // but only while the card still holds what the server wrote. A card left with no chat is deleted.
+  if (all) {
+    const here = new Set(sessions.map((s) => s.key));
+    for (const l of lists) for (const card of [...l.cards]) {
+      const moved = chatKeysOf(card.text).filter((k) => !here.has(k) && all.has(k));
+      const entry = moved.length && Object.keys(next).find((k) => next[k].text === card.text);
+      if (!entry) continue;
+      const lines = card.text.split("\n").filter((ln) => !chatKeysOf(ln).some((k) => moved.includes(k)));
+      const i = l.cards.indexOf(card);
+      if (!lines.slice(1).some((ln) => chatKeysOf(ln).length)) { l.cards.splice(i, 1); delete next[entry]; }
+      else { const text = lines.join("\n"); l.cards[i] = { ...card, text }; next[entry] = { ...next[entry], text }; }
+      for (const k of moved) where.delete(k);
+      for (const k of chatKeysOf(card.text)) if (where.get(k)?.card === card) where.set(k, { list: l, card: l.cards[i] });
+      changed = true;
+    }
+  }
   const archived = new Set();
   for (const line of (board.archive ?? "").split("\n")) for (const k of chatKeysOf(line)) archived.add(k);
 
   // Cards are features: chats on one branch or topic share a card, so memory is kept per card (its sorted first chat key).
   const live = sessions.filter((s) => where.has(s.key) || !archived.has(s.key));
   for (const cluster of clusterChats(live, titles)) {
-    const { id: cid, keys, status } = cluster;
+    const { id: cid, keys, status, chats } = cluster;
     const text = cardTextFor(cluster, cfg, origin, titles);
     const target = findList(out, columnFor(cfg, status).title) ?? lists[0];
     const hit = keys.map((k) => where.get(k)).find(Boolean);
@@ -258,9 +275,12 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
       changed = true;
       continue;
     }
-    if (prev && hit.card.text === prev.text && text !== prev.text) {
+    // Without a branch or topic feature, an unedited card whose chat set changed keeps its title line; only the chat links refresh.
+    const feature = chats.find((c) => c.topic_feature) || chats.find((c) => branchOf(c));
+    const want = prev && !feature && chatKeysOf(prev.text).sort().join() !== keys.join() ? [prev.text.split("\n")[0], ...text.split("\n").slice(1)].join("\n") : text;
+    if (prev && hit.card.text === prev.text && want !== prev.text) {
       const i = hit.list.cards.indexOf(hit.card);
-      hit.card = { ...hit.card, text };
+      hit.card = { ...hit.card, text: want };
       hit.list.cards[i] = hit.card;
       changed = true;
     }
@@ -269,7 +289,7 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
       target.cards.push({ ...hit.card, checked: target.complete });
       changed = true;
     }
-    next[cid] = { status, text: prev && hit.card.text !== prev.text && hit.card.text !== text ? prev.text : text };
+    next[cid] = { status, text: prev && hit.card.text !== prev.text && hit.card.text !== want ? prev.text : want };
   }
   return { board: out, changed, mem: next };
 }
@@ -324,7 +344,7 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
   try { mem = JSON.parse(fs.readFileSync(ctx.memFile, "utf8")); } catch {}
   const migrate = mem.__version !== MEM_VERSION;
   if (migrate) delete mem.__boards;
-  // A chat stays on the first board it landed on for this grouping, even when its project changes mid-chat.
+  // Project boards follow a chat's current project. Other groupings keep a chat on the first board it landed on.
   // Boards are rebuilt, not merged: the first run on the new model archives every existing auto board.
   const archived = migrate && !dry ? archiveOld(cfg, ctx, new Set(), mem) : [];
   const sticky = (mem.__boards ??= {})[`${cfg.groupBy}:${cfg.folder}`] ??= {};
@@ -336,10 +356,11 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
     if (!name) continue;
     projects.add(name);
     if (cfg.groupBy === "project" && skip.has(name.toLowerCase())) continue;
-    const rel = sticky[s.key] ??= `${cfg.folder}/${fileName(name)}.md`;
+    const rel = cfg.groupBy === "project" ? `${cfg.folder}/${fileName(name)}.md` : (sticky[s.key] ??= `${cfg.folder}/${fileName(name)}.md`);
     if (!groups.has(rel)) groups.set(rel, { title: name, list: [] });
     groups.get(rel).list.push(s);
   }
+  const all = new Set([...groups.values()].flatMap((g) => g.list.map((s) => s.key)));
   if (dry) return { boards: [], archived: [], projects: [...projects].sort() };
   const result = [];
   let wrote = false;
@@ -356,7 +377,7 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
       board = newAutoBoard(title, cfg);
       created = true;
     }
-    const step = planBoard(board, list, cfg, mem[rel] ?? {}, { origin, titles, rebuild });
+    const step = planBoard(board, list, cfg, mem[rel] ?? {}, { origin, titles, rebuild, all });
     if (created || step.changed) {
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       // A board Obsidian changed in between is left alone; the next sync reads it fresh.
