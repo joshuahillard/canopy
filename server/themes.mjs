@@ -150,9 +150,11 @@ export function createThemes({ dir, run, fetch: doFetch = globalThis.fetch } = {
     if (!ID.test(id)) throw fail(422, "The theme name makes no usable id.");
     if (fs.existsSync(fileOf(id)) && !replace) {
       if (!keep) throw fail(409, "A theme with that name is already installed.", { id });
+      const base = id;
       for (let n = 2; fs.existsSync(fileOf(id)); n++) {
+        if (n > 1000) throw fail(409, "Too many themes share that name.");
         theme = { ...v.theme, name: `${v.theme.name} ${n}` };
-        id = slugOf(theme.name);
+        id = `${base.slice(0, 40 - String(n).length - 1).replace(/-+$/, "")}-${n}`;
       }
     }
     save(id, theme, source);

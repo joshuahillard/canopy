@@ -186,3 +186,20 @@ test("install does not overwrite an existing theme unless replace or keep is set
     assert.equal(rep.body.id, first.body.id);
   } finally { t.close(); }
 });
+
+test("keep both on a long name still gets a distinct id of at most 40 characters", async () => {
+  const long = { ...GOOD, name: "A very long theme name that goes past forty characters" };
+  const t = await start({ fetch: async () => respond(JSON.stringify(long)) });
+  try {
+    const url = "https://github.com/o/r";
+    const ids = [(await t.call("POST", "/api/themes/install", { url })).body.id];
+    for (let i = 0; i < 3; i++) {
+      const r = await t.call("POST", "/api/themes/install", { url, keep: true });
+      assert.equal(r.status, 200);
+      ids.push(r.body.id);
+    }
+    assert.equal(new Set(ids).size, 4);
+    for (const id of ids) assert.match(id, /^[a-z0-9-]{1,40}$/);
+    assert.match(ids[1], /-2$/);
+  } finally { t.close(); }
+});
