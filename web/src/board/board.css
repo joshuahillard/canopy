@@ -25,7 +25,7 @@
 .bd-columns { display: flex; align-items: flex-start; gap: var(--space-2); flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; padding: var(--space-1) var(--space-1) var(--space-4); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0; scroll-padding-inline: calc(var(--control-h-lg) + var(--space-3)) calc(var(--control-h-lg) + var(--space-5)); scroll-snap-type: x proximity; }
 .bd-columns > .bd-col { scroll-snap-align: start; }
 .bd-col {
-  position: relative; display: flex; flex-direction: column; flex: 0 0 var(--bd-col-w, 260px); min-width: var(--board-col-floor); max-height: calc(100vh - 220px);
+  position: relative; container-type: inline-size; display: flex; flex-direction: column; flex: 0 0 var(--bd-col-w, 260px); min-width: var(--board-col-floor); max-height: calc(100vh - 220px);
   border-radius: var(--radius-m); border: 1px solid transparent;
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
@@ -48,9 +48,10 @@
 .bd-col-empty { padding: var(--space-3) var(--space-2); border: 1px dashed var(--border); border-radius: var(--radius-s); font-size: var(--text-meta); color: var(--text-3); text-align: center; }
 .bd-col-foot { display: flex; gap: 2px; padding: 0 var(--space-1) var(--space-1); }
 .bd-col-add, .bd-col-new { display: inline-flex; align-items: center; gap: var(--space-half); height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-s); font-size: var(--fs-body); color: var(--text-3); transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.bd-col-add { white-space: nowrap; }
 .bd-col-add:hover, .bd-col-new:hover { background: var(--hover); color: var(--text); }
 .bd-col-add:focus-visible, .bd-col-new:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); }
-.bd-col-new { flex: 0 0 auto; justify-content: flex-start; height: 40px; border: 1px dashed var(--border); border-radius: var(--radius-m); padding: 0 var(--space-3); }
+.bd-col-new { flex: 0 0 var(--board-add-w); white-space: nowrap; justify-content: flex-start; height: 40px; border: 1px dashed var(--border); border-radius: var(--radius-m); padding: 0 var(--space-3); }
 
 /* Cards */
 .bd-card {
@@ -115,8 +116,8 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 .bd-tag::before { content: "#"; margin-right: 1px; }
 .bd-tag:hover { color: var(--tag-c); background: color-mix(in srgb, var(--tag-c) 22%, var(--raised)); border-color: color-mix(in srgb, var(--tag-c) 50%, var(--border)); }
 .bd-tag .bd-chip-title { max-width: 140px; }
-.bd-due { display: inline-flex; align-items: center; gap: 3px; flex: 0 1 auto; min-width: 0; overflow: hidden; height: 18px; font-size: var(--fs-meta); line-height: 1; color: var(--text-3); font-variant-numeric: tabular-nums; cursor: default; white-space: nowrap; }
-.bd-due-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-due { display: inline-flex; align-items: center; gap: 3px; flex: none; height: 18px; font-size: var(--fs-meta); line-height: 1; color: var(--text-3); font-variant-numeric: tabular-nums; cursor: default; white-space: nowrap; }
+.bd-due-t { flex: none; white-space: nowrap; }
 .bd-due.is-soon, .bd-due.is-today { color: var(--amber); font-weight: 600; }
 .bd-due.is-overdue { color: var(--stale); font-weight: 600; }
 .bd-due.is-invalid { color: var(--stale); text-decoration: underline dashed; }
@@ -283,7 +284,7 @@ html[data-theme="light"] .bd-fc, html[data-theme="light"] .bd-avatar, html[data-
 .bd-fc.bd-c-gray, .bd-avatar.bd-c-gray { --c: var(--text); }
 .bd-fc.bd-c-gray { background: color-mix(in srgb, var(--text) 10%, var(--raised)); border-color: color-mix(in srgb, var(--text) 28%, var(--border)); }
 
-.bd-fields { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); flex: 1 1 0; min-width: 0; height: 18px; overflow: hidden; }
+.bd-fields { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); flex: 0 1 auto; min-width: min-content; height: 18px; overflow: hidden; }
 .bd-fields > * { flex: none; }
 .bd-fields > .bd-fc { flex: none; max-width: none; }
 .bd-foot { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-half); margin-top: var(--space-1); min-width: 0; min-height: 20px; }
@@ -329,3 +330,9 @@ html[data-theme="light"] .bd-fc, html[data-theme="light"] .bd-avatar, html[data-
 @media (max-width: 480px) { .bd-detail-grid { grid-template-columns: minmax(0, 1fr); } }
 /* Card menus stay solid over cards: card text must never show through a menu (board.spec, Josh 1712 legibility rule). */
 .bd-menu.glass { background: var(--raised); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Narrow columns (five lists at 1712): drop the points label, due icon and size badge first, and show From chat as an icon. */
+@container (max-width: 240px) {
+  .bd-col-points, .bd-due-ic, .bd-foot .bd-size { display: none; }
+  .bd-col-add-t { display: none; }
+}

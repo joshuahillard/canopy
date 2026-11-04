@@ -1,6 +1,6 @@
 import { useEscape } from './useEscape';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { Archive, ArrowRightLeft, Ban, Bot, CalendarDays, CalendarX2, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
+import { AlarmClock, Archive, ArrowRightLeft, Ban, Bot, CalendarDays, CalendarX2, Check, FileText, MoreHorizontal, Trash2 } from 'lucide-react';
 import type { State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { statusColor, type Status } from '../StatusBadge';
@@ -46,7 +46,7 @@ export interface CardProps {
 const FIELD_CAP = 2;
 const CHIP_CAP = 3;
 
-const dueText = (date: string, s: DueState) => (s === 'today' ? 'Today' : s === 'overdue' ? `Overdue · ${date}` : date);
+const dueText = (date: string, s: DueState) => (s === 'today' ? 'Today' : date);
 
 export const modelLabel = (id: string | null | undefined) => (id ? modelInfo(id)?.label ?? id.replace(/\[.*\]$/, '') : null);
 
@@ -199,7 +199,7 @@ export function Card(p: CardProps) {
               <div className="bd-fields">{fieldChips.slice(0, FIELD_CAP)}{fieldChips.length > FIELD_CAP && <span className="bd-more" title={fieldChips.slice(FIELD_CAP).map((c) => c.props.title).join(', ')}>+{fieldChips.length - FIELD_CAP}</span>}</div>
               {showDue && meta.due && dueState && (
                 <span className={`bd-due is-${dueState}`} aria-label={dueName} title={`Due ${meta.due}`}>
-                  <CalendarDays size={11} aria-hidden /><span className="bd-due-t">{dueText(dueDateLabel(meta.due, today), dueState)}</span>
+                  {dueState === 'overdue' ? <AlarmClock size={11} aria-hidden /> : <CalendarDays size={11} aria-hidden className="bd-due-ic" />}<span className="bd-due-t">{dueText(dueDateLabel(meta.due, today), dueState)}</span>
                 </span>
               )}
               {showDue && badDue && (

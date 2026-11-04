@@ -19,6 +19,7 @@
  --board-col-min / --board-col-max  Board column width range; columns share the area between them
  --board-col-floor / --board-cols  Narrowest a column may get before the board scrolls; columns that fit with no scroll
  --space-half      6 px, the one step between --space-1 and --space-2 used by tight rows
+ --board-add-w     Board Add list button width; the column width calc leaves room for it so five lists fit with no scroll cue
  --dg-name-col     Dashboard Commits name column, shared by the repo strips and the All repos row
 */
 :root {
@@ -30,6 +31,6 @@
   --tab-min: 120px; --tab-max: 200px;
   --r-control: var(--radius-s); --r-card: var(--radius-m); --r-chip: 4px;
   --fs-chip: var(--fs-floor); --control-h-lg: 32px; --space-half: 6px;
-  --board-col-min: 232px; --board-col-max: 300px; --board-col-floor: 176px; --board-cols: 5;
+  --board-col-min: 232px; --board-col-max: 300px; --board-col-floor: 176px; --board-cols: 5; --board-add-w: 104px;
   --dg-name-col: 148px;
 }

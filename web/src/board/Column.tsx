@@ -209,7 +209,7 @@ export function Column(p: ColumnProps) {
       </div>
       {!p.virtual && <footer className="bd-col-foot">
         <button type="button" className="bd-col-add" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />Add card</button>
-        <button type="button" className="bd-col-add" onClick={() => setPicking(true)} aria-haspopup="dialog" aria-expanded={picking}><MessageSquarePlus size={14} aria-hidden />From chat</button>
+        <button type="button" className="bd-col-add" onClick={() => setPicking(true)} aria-haspopup="dialog" aria-expanded={picking} aria-label="From chat" title="From chat"><MessageSquarePlus size={14} aria-hidden /><span className="bd-col-add-t">From chat</span></button>
       </footer>}
       {picking && <ChatPicker state={p.state} onPick={(t) => { p.onAddCard(t); setPicking(false); }} onClose={() => setPicking(false)} />}
     </section>
