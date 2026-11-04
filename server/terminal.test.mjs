@@ -114,3 +114,16 @@ test("server: remote client with access token gets the terminal, others do not",
     server.closeClients(); server.closeAllConnections(); await new Promise((r) => server.close(r));
   }
 });
+
+test("server: terminal upgrade refused when the peer address is not allowed", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const secretsDir = path.join(dir, "secrets");
+  const auth = createAuth(secretsDir);
+  const server = createServer({ dataDir: dir, spawnPty: () => fakePty(), isLocal: () => false, secretsDir, auth, allow: () => false });
+  const port = await new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port)));
+  try {
+    assert.match(await rawUpgrade(port, { "x-canopy-token": auth.accessToken(), Origin: `http://127.0.0.1:${port}` }), /403/);
+  } finally {
+    server.closeClients(); server.closeAllConnections(); await new Promise((r) => server.close(r));
+  }
+});
