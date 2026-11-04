@@ -266,7 +266,7 @@ export function RepoGraphsWidget({ repos, now, tall = false }: { repos: ReposRes
       {!repos ? <div className="dg-repo-list">{[0, 1, 2].map(i => <BlockGraphSkeleton key={i} compact />)}</div> : list.length === 0 ? <p className="hm-empty">No commits found in the folders your chats used</p> : (
         <div className="dg-repo-list">
           <div className="dg-repo-row" data-repo-row="all">
-            <div className="dg-repo-name"><b>All repos</b><span>{commits(total)}</span></div>
+            <div className="dg-repo-name"><b>All repos</b></div>
             <BlockGraph values={combined} end={dayKey(now)} format={commits} label="Commits per day across all repos. Press Enter or click a day for its commits." compact onSelect={pick(null)} />
           </div>
           {picked?.path === null && <RepoDay day={picked.day} repos={list} onClose={() => close(null)} />}
