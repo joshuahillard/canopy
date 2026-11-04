@@ -181,10 +181,10 @@ function CliRow({ cli, settings, onChange, folder, installed, connector, models,
   const lockedHidden = !!folder && (settings.providers?.hidden ?? []).includes(cli.id);
   return (
     <div className="pv-prov" data-testid={`provider-${cli.id}`}>
-      <div className="pv-row pv-wrap">
-        <div className="flex min-w-0 items-center gap-[var(--space-r-3)]">
-          <span className="pv-tile">{cli.logo ? <BrandLogo kind={cli.logo} size={15} /> : <Terminal size={15} className="text-text-2" aria-hidden />}</span>
-          <div className="min-w-0">
+      <div className="pv-row !items-start">
+        <div className="flex min-w-0 flex-1 items-start gap-[var(--space-r-3)]">
+          <span className="pv-tile !h-[var(--space-r-5)]">{cli.logo ? <BrandLogo kind={cli.logo} size={15} /> : <Terminal size={15} className="text-text-2" aria-hidden />}</span>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-[var(--space-r-2)] text-[length:var(--fs-body)] font-semibold text-text">{cli.name}{isDefault && !folder && <span className="pv-badge">Default</span>}</div>
             <p className="pv-sub" style={{ marginTop: 0 }}>
               {installed === null ? 'Loading' : installed ? `${models.length} ${models.length === 1 ? 'model' : 'models'} available.` : unavailableHint(cli)}
@@ -261,10 +261,7 @@ export function ProvidersPage({ settings, onChange }: P) {
   const setProviders = (providers: NonNullable<AppSettings['providers']>) => onChange({ providers });
   return (
     <>
-      <header className="flex flex-col gap-[var(--space-r-1)]">
-        <h4 className="text-[length:var(--fs-title)] font-semibold text-text">Providers</h4>
-        <p className="pv-sub" style={{ marginTop: 0 }}>Provider accounts, agent CLIs Canopy can drive, and the model new sessions start with.</p>
-      </header>
+      <p className="pv-sub" style={{ marginTop: 0 }}>Provider accounts, agent CLIs Canopy can drive, and the model new sessions start with.</p>
       <AccountsGroup mask={settings.providers?.maskEmails ?? false} showRemaining={settings.providers?.showRemaining ?? true} />
       <UsageGroup settings={settings} setProviders={setProviders} />
       <CliGroup settings={settings} onChange={onChange} />

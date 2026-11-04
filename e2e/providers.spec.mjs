@@ -64,7 +64,8 @@ test('Providers has Accounts, Usage and privacy, then Agent CLIs, in that order,
   await page.goto(`${base}/?view=settings&section=models`);
   await expect(page.getByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Accounts', level: 4 })).toBeVisible();
-  const tops = await page.evaluate(() => ['Providers', 'Accounts', 'Usage and privacy', 'Agent CLIs', 'New chats', 'Your machines'].map((t) => [...document.querySelectorAll('h4')].find((h) => h.textContent === t)?.getBoundingClientRect().top ?? -1));
+  await expect(page.getByRole('heading', { name: 'Providers' })).toHaveCount(1);
+  const tops = await page.evaluate(() => ['Accounts', 'Usage and privacy', 'Agent CLIs', 'New chats', 'Your machines'].map((t) => [...document.querySelectorAll('h4')].find((h) => h.textContent === t)?.getBoundingClientRect().top ?? -1));
   expect(tops.every((t, i) => t > 0 && (i === 0 || t > tops[i - 1]))).toBe(true);
   await expect(page.getByTestId('machines')).toBeVisible();
   for (const t of ['Claude usage', 'Tools', 'Privacy', 'Connectors']) await expect(page.getByRole('heading', { name: t, level: 4, exact: true })).toHaveCount(0);
@@ -90,6 +91,7 @@ test('accounts: usage meter, default tag, rename and remove, show remaining and 
   await expect(account.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
   await expect(account.getByRole('meter', { name: 'Weekly limit' })).toHaveAttribute('aria-valuenow', '57');
   await expect(account.getByRole('meter', { name: 'Weekly limit' })).toContainText('57% left');
+  expect((await account.getByRole('meter', { name: 'Weekly limit' }).boundingBox()).height).toBeLessThan(30);
   const extra = page.getByTestId(`account-${second.id}`);
   await expect(extra).toContainText('Work');
   await expect(extra.getByRole('button', { name: 'Remove Work' })).toBeVisible();
