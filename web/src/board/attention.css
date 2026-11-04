@@ -1,5 +1,5 @@
 /* Attention panel and header health bar. Canopy tokens only, so light and dark follow the theme. */
-.at-panel { display: flex; flex-direction: column; width: 340px; flex: none; align-self: flex-start; min-height: 0; max-height: calc(100vh - 160px); border: 1px solid var(--border-strong); border-radius: var(--r-card); box-shadow: var(--shadow-2); }
+.at-panel { display: flex; flex-direction: column; width: 340px; flex: none; align-self: flex-start; min-height: 0; max-height: calc(100vh - 160px); border-radius: var(--r-card); }
 @media (max-width: 1024px) { .at-panel { width: 280px; } }
 .at-head { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-bottom: 1px solid var(--border); }
 .at-title { flex: 1; margin: 0; font-size: var(--fs-title); font-weight: 600; color: var(--text); }

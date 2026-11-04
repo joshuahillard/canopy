@@ -151,7 +151,7 @@ export function Card(p: CardProps) {
       p.onEditEnd(save ? draft.trim() : null);
     };
     return (
-      <div className="bd-card is-editing" data-card-id={card.id} role="listitem">
+      <div className="bd-card cg-glass-sm is-editing" data-card-id={card.id} role="listitem">
         <textarea ref={ta} className="bd-card-input" value={draft} aria-label="Card text" rows={1}
           onChange={(e) => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${e.target.scrollHeight}px`; }}
           onKeyDown={(e) => {
@@ -164,7 +164,7 @@ export function Card(p: CardProps) {
 
   return (
     <div
-      className={`bd-card ${card.checked ? 'is-done' : ''} ${grabbed ? 'is-grabbed' : ''} ${p.open ? 'is-open' : ''} ${p.selected ? 'is-selected' : ''}`}
+      className={`bd-card cg-glass-sm ${card.checked ? 'is-done' : ''} ${grabbed ? 'is-grabbed' : ''} ${p.open ? 'is-open' : ''} ${p.selected ? 'is-selected' : ''}`}
       aria-current={p.open || undefined}
       data-card-id={card.id}
       role="listitem"
