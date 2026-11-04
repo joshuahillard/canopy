@@ -362,6 +362,12 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
   }
   const all = new Set([...groups.values()].flatMap((g) => g.list.map((s) => s.key)));
   if (dry) return { boards: [], archived: [], projects: [...projects].sort() };
+  // A project board with no current chats is still visited, so chats that moved to another project leave it.
+  if (cfg.groupBy === "project") {
+    for (const rel of Object.keys(mem)) {
+      if (rel.startsWith(`${cfg.folder}/`) && !rel.startsWith(`${cfg.folder}/Archive/`) && !groups.has(rel) && fs.existsSync(ctx.resolve(rel))) groups.set(rel, { title: rel.slice(cfg.folder.length + 1, -3), list: [] });
+    }
+  }
   const result = [];
   let wrote = false;
   for (const [rel, { list }] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {

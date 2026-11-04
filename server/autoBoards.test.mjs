@@ -344,3 +344,15 @@ test("ten real titles: release chats cluster, unrelated chats stay apart", () =>
   const rel = cards.find((c) => chatKeysOf(c.text).includes("A:3"));
   assert.deepEqual(chatKeysOf(rel.text).sort(), ["A:3", "A:4"]);
 });
+
+test("a board whose only chat moved away is emptied, not left with a stale card", () => {
+  const dir = tmp();
+  try {
+    const ctx = mkCtx(dir), cfg = normalizeAuto({});
+    sync({ sessions: { "A:1": ses("A:1", "working", { content_project: "two-pc" }) } }, cfg, ctx);
+    assert.equal(cardsOf(dir, "two-pc.md").length, 1);
+    sync({ sessions: { "A:1": ses("A:1", "working", { content_project: "Input Sharing" }) } }, cfg, ctx);
+    assert.equal(cardsOf(dir, "Input Sharing.md").length, 1);
+    assert.equal(cardsOf(dir, "two-pc.md").length, 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
