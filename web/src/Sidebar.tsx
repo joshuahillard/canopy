@@ -596,7 +596,7 @@ ${projectTip(r)}` : r.title}
 
   return (
     <>
-      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${navCompact ? ' is-compact' : ''}`}>
+      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border${navCompact ? ' is-compact' : ''}`}>
         <div className="aw-nav-head">
           {!navCompact && (
             <button type="button" aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
@@ -743,7 +743,7 @@ ${projectTip(r)}` : r.title}
         aria-label="Chats"
         inert={p.listDrawer ? !p.listDrawerOpen : p.listOpen === false}
         onKeyDown={arrowNav(listRef)}
-        className={`aw-list flex h-full min-h-0 flex-col border-r border-border bg-[var(--bg)]${p.listDrawer ? ' aw-list-drawer' : ''}${p.listDrawerOpen ? ' is-open' : ''}`}
+        className={`aw-list flex h-full min-h-0 flex-col border-r border-border${p.listDrawer ? ' aw-list-drawer' : ''}${p.listDrawerOpen ? ' is-open' : ''}`}
       >
         <div className="aw-list-head">
           <h2 className={`text-[15px] font-semibold text-text${project?.sp ? ' flex items-center gap-2' : ' truncate'}`}>{project?.sp && <ProjectIcon project={project.sp} />}<span className="truncate">{heading}</span></h2>
