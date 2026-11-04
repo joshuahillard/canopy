@@ -10,6 +10,9 @@ export interface AutoBoards {
   follow: 'status' | 'manual';
   days: number;
   tags: { machine: boolean; model: boolean; branch: boolean };
+  hideTrivial: boolean;
+  hideScheduled: boolean;
+  skipProjects: string[];
 }
 
 /** Server vault config, GET and PUT /api/vault. Paths inside the vault use forward slashes. */
