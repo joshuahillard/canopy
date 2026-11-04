@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import net from "node:net";
 import { createServer } from "./server.mjs";
+import { createAuth } from "./auth.mjs";
 import { isLoopback, terminalGuard, resolveCwd, attachTerminal } from "./terminal.mjs";
 
 const req = (addr, origin, host = "localhost:8790") => ({ socket: { remoteAddress: addr }, headers: { host, ...(origin ? { origin } : {}) } });
@@ -18,6 +19,10 @@ test("guard: loopback only, Origin required, same site", () => {
   assert.ok(!terminalGuard(req("192.168.1.5", "http://localhost:8790"), cross));
   assert.ok(!terminalGuard(req("127.0.0.1"), cross));
   assert.ok(!terminalGuard(req("127.0.0.1", "http://evil.example"), cross));
+  assert.ok(!terminalGuard({ ...req("127.0.0.1", "http://localhost:8790"), headers: { host: "localhost:8790", origin: "http://localhost:8790", "x-forwarded-for": "1.2.3.4" } }, cross));
+  assert.ok(terminalGuard(req("192.168.1.5", "http://localhost:8790"), cross, { authed: true }));
+  assert.ok(!terminalGuard(req("192.168.1.5"), cross, { authed: true }));
+  assert.ok(!terminalGuard(req("192.168.1.5", "http://evil.example"), cross, { authed: true }));
 });
 
 test("resolveCwd falls back to home", () => {
@@ -87,6 +92,24 @@ test("server: terminal upgrade refused for evil or missing Origin, accepted for 
     assert.match(await rawUpgrade(port, { Origin: `http://127.0.0.1:${port}` }), /101/);
     const lim = await fetch(`http://127.0.0.1:${port}/api/limits?refresh=1`, { headers: { Origin: "http://evil.example" } });
     assert.equal(lim.status, 403);
+  } finally {
+    server.closeClients(); server.closeAllConnections(); await new Promise((r) => server.close(r));
+  }
+});
+
+test("server: remote client with access token gets the terminal, others do not", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const secretsDir = path.join(dir, "secrets");
+  const auth = createAuth(secretsDir);
+  const token = auth.accessToken();
+  const server = createServer({ dataDir: dir, spawnPty: () => fakePty(), isLocal: () => false, secretsDir, auth });
+  const port = await new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port)));
+  const same = `http://127.0.0.1:${port}`;
+  try {
+    assert.match(await rawUpgrade(port, { "x-canopy-token": token, Origin: same }), /101/);
+    assert.match(await rawUpgrade(port, { Origin: same }), /401/);
+    assert.match(await rawUpgrade(port, { "x-canopy-token": token, Origin: "http://evil.example" }), /403/);
+    assert.match(await rawUpgrade(port, { "x-canopy-token": token }), /403/);
   } finally {
     server.closeClients(); server.closeAllConnections(); await new Promise((r) => server.close(r));
   }
