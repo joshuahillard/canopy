@@ -36,7 +36,8 @@ import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route
 import { closeHealth, keepHealthUrl, openHealth, useHealthPage } from './healthRoute';
 import { hostNames } from './machines';
 import { useMachines } from './useMachines';
-import { HealthPage, SetupScreen } from './setup/Setup';
+import { HealthPage } from './setup/Setup';
+import { Onboarding } from './onboarding/Onboarding';
 import { StatusBar } from './statusbar/StatusBar';
 import { UpdateBubbles } from './updates/UpdateBubbles';
 import { TerminalHost } from './terminal/TerminalHost';
@@ -546,7 +547,7 @@ function App() {
   ].filter(Boolean).join(' ');
 
   if (forceSetup || (machines.loaded && !machines.setupDone && !navigator.webdriver)) {
-    return <SetupScreen onDone={() => { setForceSetup(false); void machines.reload(); }} />;
+    return <Onboarding onDone={() => { setForceSetup(false); void machines.reload(); }} />;
   }
 
   return (

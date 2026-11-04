@@ -100,6 +100,71 @@ function snippetAt(text, idx, len) {
   return (start > 0 ? "..." : "") + s + (idx + len + 60 < text.length ? "..." : "");
 }
 
+const STORAGE_IDS = new Set(["icloud", "gdrive", "dropbox", "onedrive", "local"]);
+
+/** What to create for a first-run choice: the vault to link, folders, and starter files. */
+export function scaffoldPlan({ id, path: root } = {}) {
+  const inFolder = id === "obsidian" || id === "folder";
+  if (!inFolder && !STORAGE_IDS.has(id)) throw fail(400, "Unknown storage choice.");
+  if (typeof root !== "string" || !path.isAbsolute(root) && !path.win32.isAbsolute(root)) throw fail(400, "The folder must be an absolute path.");
+  const base = inFolder ? "Canopy/" : "";
+  const vaultPath = inFolder ? root : path.join(root, "Canopy");
+  const boardsFolder = base + "Boards", notesFolder = base + "Chats";
+  const board = [
+    "---", "title: Getting Started", "aliases: [Getting Started]", "kanban-plugin: basic", "---", "",
+    "## To do", "", "- [ ] Start a chat from New chat", "- [ ] Watch the agent tree while it works", "- [ ] Open the Inbox", "", "",
+    "## Doing", "", "", "",
+    "## Done", "", "**Complete**", "", "",
+    "%% kanban:settings", "```", '{"kanban-plugin":"basic"}', "```", "%%", "",
+  ].join("\n");
+  const readme = [
+    "---", "title: Canopy", "aliases: [Canopy]", "---", "",
+    "# Canopy", "",
+    "- Boards: your Kanban boards. Getting Started is the first one.",
+    "- Chats: notes Canopy saves from your chats.", "",
+  ].join("\n");
+  return {
+    vault: { path: vaultPath, boardsFolder, notesFolder, defaultBoard: `${boardsFolder}/Getting Started.md` },
+    dirs: [boardsFolder, notesFolder],
+    files: [{ rel: `${boardsFolder}/Getting Started.md`, text: board }, { rel: `${base}README.md`, text: readme }],
+  };
+}
+
+export function scaffoldPrompt(plan) {
+  const lines = [
+    "Set up my Canopy folder. Your working folder is the vault root. Do exactly these steps and nothing else.",
+    "Use only the Write tool; the folders already exist. Never overwrite or delete anything that exists: skip any file that is already there.",
+    ...plan.files.map((f) => `Create the file ${f.rel} with exactly this content:
+\`\`\`
+${f.text}
+\`\`\``),
+    "Write one short line per step as you go. When every step is done, reply Done.",
+  ];
+  return lines.join("\n");
+}
+
+/** Writes the plan without an agent. Skips files that exist; returns the rels it wrote. */
+export function writeScaffold(plan) {
+  const root = path.resolve(plan.vault.path);
+  const inside = (rel) => {
+    const abs = path.resolve(root, rel);
+    const r = path.relative(root, abs);
+    if (!r || r.startsWith("..") || path.isAbsolute(r)) throw fail(400, "The path must stay inside the folder.");
+    return abs;
+  };
+  fs.mkdirSync(root, { recursive: true });
+  for (const d of plan.dirs) fs.mkdirSync(inside(d), { recursive: true });
+  const wrote = [];
+  for (const f of plan.files) {
+    const abs = inside(f.rel);
+    if (fs.existsSync(abs)) continue;
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    writeAtomic(abs, f.text);
+    wrote.push(f.rel);
+  }
+  return wrote;
+}
+
 export function createVault({ configFile, obsidianConfig } = {}) {
   let config = { path: null, boardsFolder: "Canopy/Boards", notesFolder: "Canopy/Chats", defaultBoard: null };
   try { config = { ...config, ...JSON.parse(fs.readFileSync(configFile, "utf8")) }; } catch {}
