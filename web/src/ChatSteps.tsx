@@ -3,6 +3,7 @@ import { Bot, ChevronRight, FileText, Search, Terminal, Wrench } from 'lucide-re
 import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { Shimmer } from './ui/Shimmer';
 import { Markdown } from './markdown';
+import { AgentSynopsis } from './canopy/AgentSynopsis';
 import { leafEase, useReducedMotionLive } from './ui/motion';
 import { Vine, VineLeaf, seedOf, useVineLayout } from './canopy/Vine';
 import { usePageVisible } from './LeafDrift';
@@ -141,6 +142,7 @@ function DispatchLine({ row, index, busy, anchor = 'rail' }: { row: DispatchRow;
   return <div data-dispatch-agent={row.agentId}>
     <Disclosure anchor={anchor} onHover={highlight} label={label}>
       <VineBranch steps={row.steps} result={row.result} busy={busy} />
+      {row.result && row.agentId && <AgentSynopsis agentId={row.agentId} report={row.result} />}
     </Disclosure>
   </div>;
 }
