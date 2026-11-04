@@ -1,5 +1,6 @@
 // Connector fetchers: GET /api/connectors, sign in and out, hook repair.
 import { useEffect, useSyncExternalStore } from 'react';
+import type { GithubPrAction, InboxDetails, InboxItem, InboxProvider, InboxSeenState, LinearTeam } from './inboxModel';
 
 export interface ConnectorField { key: string; label: string; type: 'text' | 'secret' }
 export interface ConnectorStatus { installed: boolean; signedIn: boolean; detail: string; pending?: boolean; error?: string; prompt?: { code: string; url: string } | null }
@@ -84,3 +85,17 @@ export function useConnectors() {
   }, [anyPending]);
   return { list, error, reload: loadConnectors };
 }
+
+// Inbox (work items): GitHub PRs and issues, Linear issues. Shapes in inboxModel.ts.
+export const fetchInboxItems = async (provider: InboxProvider, opts: { state: 'open' | 'all'; mine?: boolean; teamIds?: string[] }): Promise<InboxItem[]> => {
+  const r = await runAction<{ items?: InboxItem[]; issues?: InboxItem[] }>(provider, provider === 'github' ? 'items' : 'issues', opts);
+  return (provider === 'github' ? r.items : r.issues) ?? [];
+};
+export const fetchInboxDetails = (item: InboxItem) =>
+  runAction<InboxDetails>(item.provider, 'details', item.provider === 'github' ? { kind: item.kind, repo: item.repo, number: item.number } : { id: item.id });
+export const githubPrAction = (item: InboxItem, action: GithubPrAction) =>
+  runAction<{ ok: boolean }>('github', 'prAction', { repo: item.repo, number: item.number, action });
+export const linearTeams = async () => (await runAction<{ teams?: LinearTeam[] }>('linear', 'teams')).teams ?? [];
+export const getInboxSeen = () => request<InboxSeenState>('/api/connectors/inbox-seen');
+export const postInboxSeen = (body: { seed?: Record<string, number>; seen?: Record<string, number>; hiddenLinearTeams?: string[]; hiddenLinearProjects?: string[] }) =>
+  send<InboxSeenState>('POST', '/api/connectors/inbox-seen', body);
