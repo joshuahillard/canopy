@@ -80,22 +80,22 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
     catch (e) { setError(`Could not rename chat: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
-  return <header className="aw-chat-head relative z-20 shrink-0 bg-surface px-6 pb-3 pt-5">
+  return <header className="aw-chat-head @container relative z-20 shrink-0 bg-surface px-6 pb-3 pt-5">
     <style>{HEADER_FOCUS}</style>
     <div className="flex flex-nowrap items-center gap-2 [&>*]:shrink-0">
       {editing ? <form className="!shrink flex min-w-0 flex-1 items-center gap-2" onSubmit={(e) => { e.preventDefault(); void rename(); }}>
         <input aria-label="Chat title" autoFocus value={draft} disabled={saving} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); setEditing(false); } }} className="min-w-0 flex-1 rounded border border-border bg-raised px-2 py-1 text-base text-text" />
         <Button type="submit" disabled={saving || !draft.trim()}>Save</Button><Button disabled={saving} onClick={() => setEditing(false)}>Cancel</Button>
-      </form> : <h1 title={savedTitle} className="!shrink min-w-0 flex-1 basis-0 truncate text-[17px] leading-[24px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
-      {(liveId || chatKey) && !editing && <IconButton icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
-      {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={mark.starred ? 'aw-starred' : ''} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
-      {chatKey && !editing && <IconButton icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
+      </form> : <h1 title={savedTitle} className="!shrink min-w-[min(12rem,45%)] flex-1 basis-0 truncate text-[17px] leading-[24px] font-medium tracking-[-0.01em] text-text">{savedTitle}</h1>}
+      {(liveId || chatKey) && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pencil} label="Rename chat" onClick={() => { setDraft(savedTitle); setEditing(true); }} />}
+      {chatKey && !editing && <IconButton icon={Star} label={mark.starred ? 'Remove star' : 'Star chat'} active={!!mark.starred} className={`@max-[34rem]:!hidden${mark.starred ? ' aw-starred' : ''}`} onClick={() => setMark(chatKey, { starred: !mark.starred })} />}
+      {chatKey && !editing && <IconButton className="@max-[34rem]:!hidden" icon={Pin} label={mark.pinned ? 'Unpin chat' : 'Pin chat to top'} active={!!mark.pinned} onClick={() => setMark(chatKey, { pinned: !mark.pinned })} />}
       {!editing && onFiles && <Button variant="ghost" icon={FileDiff} aria-label="Files changed" title="Files changed" onClick={onFiles}><span className="aw-hdr-label">Files</span></Button>}
       {/* Kept mounted while loading or renaming so palette export commands always have a listener. */}
       <ExportMenu data={exportData} hidden={editing} waiting={loading} />
       {!editing && extra}
-      {onToggleCanopy && <Button variant="ghost" icon={Network} className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
-        title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy}>Canopy</Button>}
+      {onToggleCanopy && <IconButton icon={Network} label="Canopy" className="aw-canopy-opener" aria-expanded={!!canopyOpen} aria-controls="aw-canopy-panel"
+        title={canopyOpen ? 'Hide Canopy panel' : 'Show Canopy panel'} onClick={onToggleCanopy} />}
     </div>
     {error && <p role="alert" className="mt-2 text-[13px] text-stale">{error}</p>}
   </header>;
@@ -277,7 +277,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           setVisibleCount(count => count + 60);
           if (firstVisible === 0) void handle.loadEarlier();
         }}>{handle.loadingEarlier ? 'Loading earlier history…' : 'Load earlier'}</Button>}
-        {!loading && firstVisible === 0 && !handle.hasEarlier && rows.length > 0 && <p className="py-4 text-[12px] text-text-3">Start of saved history</p>}
+        {!loading && firstVisible === 0 && !handle.hasEarlier && rows.length > 0 && <p className="py-4 text-[length:var(--fs-meta)] text-text-3">Earlier history not saved</p>}
         {!loading && visibleBlocks.map((row, index) => {
           if (row.kind === 'run') return <ToolRun key={row.key} onAnswer={handle.answer} rows={row.rows} busy={!!busy && row.rows.some(r => r.kind === 'tools' && r.steps.some(step => step.output === null))} enter={index >= visibleBlocks.length - 6} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;

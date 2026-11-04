@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { PageHeader } from '../ui';
 import { safeHref } from '../safeHref';
 import { useChatMarks } from '../qol/chatMarks';
 import { runAction, useConnectors } from './api';
@@ -23,7 +24,7 @@ const fetchItems = async (id: 'github' | 'linear'): Promise<WorkItem[]> => {
 const load = (id: string): WorkFilter => {
   try { return { ...NO_FILTER, ...JSON.parse(localStorage.getItem(`canopy.work.${id}`) ?? '{}') }; } catch { return NO_FILTER; }
 };
-const field = 'h-7 rounded-[var(--radius-s)] border border-border bg-transparent px-2 text-[12px] text-text';
+const field = 'h-7 rounded-[var(--radius-s)] border border-border bg-transparent px-2 text-[length:var(--fs-meta)] text-text';
 const fire = (name: string, detail: unknown) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
 /** GitHub or Linear work items with filters. Start chat seeds a new chat from the item. */
@@ -50,8 +51,8 @@ export function WorkItemsPage({ id, embedded }: { id: 'github' | 'linear'; embed
   const Wrap = embedded ? 'div' : 'main';
   return <Wrap {...(embedded ? {} : { id: 'main', tabIndex: -1, className: 'su-page outline-none' })}>
     <div className={embedded ? 'flex flex-col gap-4' : 'su-card'}>
-      {!embedded && <header className="su-head"><h1 className="text-[18px] text-text">{name}</h1></header>}
-      {list && !signedIn ? <p className="flex items-center gap-2 text-[13px] text-text-2">{name} is not signed in.
+      {!embedded && <PageHeader title={name} />}
+      {list && !signedIn ? <p className="flex items-center gap-2 text-[length:var(--fs-body)] text-text-2">{name} is not signed in.
         <button type="button" className={field} onClick={() => fire('canopy:open-settings', 'connections')}>Open Connections</button></p> : <>
         <div className="mb-3 flex flex-wrap items-center gap-2" role="search" aria-label={`${name} filters`}>
           <input type="search" aria-label="Search title, number or repo" placeholder="Search" value={f.text} onChange={(e) => set({ text: e.target.value })} className={field} />
@@ -68,16 +69,16 @@ export function WorkItemsPage({ id, embedded }: { id: 'github' | 'linear'; embed
           </select>}
           <input type="text" aria-label="Author or assignee" placeholder="Author or assignee" value={f.person} onChange={(e) => set({ person: e.target.value })} className={field} />
         </div>
-        {error ? <p role="alert" className="text-[13px] text-text">{error}</p>
-          : !items ? <p role="status" className="text-[13px] text-text-3">Loading</p>
-          : !shown.length ? <p className="text-[13px] text-text-3">No matching items.</p>
+        {error ? <p role="alert" className="text-[length:var(--fs-body)] text-text">{error}</p>
+          : !items ? <p role="status" className="text-[length:var(--fs-body)] text-text-2">Loading</p>
+          : !shown.length ? <p className="text-[length:var(--fs-body)] text-text-2">No matching items.</p>
           : <ul aria-label={`${name} items`}>
             {shown.map((i) => {
               const linked = id === 'linear' ? Object.entries(marks).filter(([, m]) => m.linear?.id === i.id || m.linear?.identifier === i.ref) : [];
               return <li key={i.id} className="flex items-start gap-2 rounded-[var(--radius-s)] px-2 py-1.5 hover:bg-hover">
                 <a href={safeHref(i.url)} target="_blank" rel="noreferrer" className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] text-text">{i.ref} {i.title}</span>
-                  <span className="block truncate text-[12px] text-text-3">{[i.repo, i.kind === 'pr' ? 'PR' : 'Issue', i.state, i.author, i.assignees.join(', ')].filter(Boolean).join(' · ')}</span>
+                  <span className="block truncate text-[length:var(--fs-body)] text-text">{i.ref} {i.title}</span>
+                  <span className="block truncate text-[length:var(--fs-meta)] text-text-2">{[i.repo, i.kind === 'pr' ? 'PR' : 'Issue', i.state, i.author, i.assignees.join(', ')].filter(Boolean).join(' · ')}</span>
                 </a>
                 {linked.map(([key, m]) => <button key={key} type="button" className={field} aria-label={`Open chat ${m.title ?? key}`} onClick={() => fire('canopy:open-chat', { key })}>{m.title ?? 'Chat'}</button>)}
                 <button type="button" className={field} aria-label={`Start chat about ${i.ref}`} onClick={() => fire('canopy:new-chat', { prompt: `${i.ref} ${i.title}\n${i.url}` })}>Start chat</button>

@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Plus, RefreshCw, X } from 'lucide-react';
 import { Button, IconButton, PageHeader, Panel } from '../ui';
 import { setMachines } from '../machines';
@@ -242,11 +242,8 @@ export function HealthPage({ embedded }: { embedded?: boolean } = {}) {
 }
 
 const PATH_STYLE = { overflowWrap: 'normal', wordBreak: 'keep-all' } as const;
-/** A path wraps only after a separator (a <wbr> after each slash), never mid-word. */
-function breakablePath(path: string): ReactNode {
-  const parts = path.split(/(?<=[\\/])/);
-  return parts.map((part, i) => <Fragment key={i}>{part}{i < parts.length - 1 && <wbr />}</Fragment>);
-}
+/** A long path keeps its start and its file name; the full path is in the title. */
+const middle = (p: string) => (p.length > 44 ? `${p.slice(0, 18)}...${p.slice(-23)}` : p);
 
 const SEVERITY = { high: 'Needs work now', medium: 'Needs attention', low: 'Minor' } as const;
 const DOT = { high: 'var(--stale)', medium: 'var(--waiting)', low: 'var(--ended)' } as const;
@@ -310,16 +307,14 @@ function HealthBody({ h, now, stale, adding, addErr, onAdd, onChanged }: { h: He
     <>
       {stale && <p role="status" className="text-[13px] text-stale">Last refresh failed: {stale}. Showing the previous result.</p>}
       <Problems h={h} onChanged={onChanged} />
-      <div className="hl-grid">
-        <Panel title="Server">
+      <Panel title="Server">
           <dl className="hl-dl">
             <dt>Uptime</dt><dd>{uptime(h.server.uptime)}</dd>
             <dt>Port</dt><dd>{h.server.port}</dd>
-            <dt>Data folder</dt><dd className="hl-path" style={PATH_STYLE} title={h.server.dataDir}>{breakablePath(h.server.dataDir)}</dd>
-            <dt>Config</dt><dd className="hl-path" style={PATH_STYLE} title={h.server.configPath}>{breakablePath(h.server.configPath)}</dd>
+            <dt>Data folder</dt><dd className="hl-path" title={h.server.dataDir}>{middle(h.server.dataDir)}</dd>
+            <dt>Config</dt><dd className="hl-path" title={h.server.configPath}>{middle(h.server.configPath)}</dd>
           </dl>
-        </Panel>
-      </div>
+      </Panel>
 
       <Panel title="Machines">
         {h.machines.length === 0
@@ -333,7 +328,7 @@ function HealthBody({ h, now, stale, adding, addErr, onAdd, onChanged }: { h: He
                     <span className={`hl-dot is-${t}`} aria-hidden="true" />
                     <span className="min-w-0">
                       <span className="hl-name">{m.label}{m.local && <span className="hl-meta"> · this machine</span>}{m.label !== m.name && <span className="hl-meta"> · {m.name}</span>}</span>
-                      <span className="block hl-meta"><span className="sr-only">{TONE_TEXT[t]}. </span>{m.lastEvent ? `${m.lastEventName ?? 'Event'} · ${rel(m.lastEvent, now)}` : 'No events yet'}</span>
+                      <span className="block hl-meta"><span className="sr-only">{TONE_TEXT[t]}. </span>{m.lastEvent ? `Last ${(m.lastEventName ?? 'event').toLowerCase()} ${rel(m.lastEvent, now)}` : 'No events yet'}</span>
                     </span>
                     <span className="hl-count">{m.events24h.toLocaleString('en-US')} {m.events24h === 1 ? 'event' : 'events'} in 24 h</span>
                   </li>

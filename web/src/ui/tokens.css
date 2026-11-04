@@ -164,6 +164,9 @@
 .nk-panel, .hm-section, .hm-tile { --cg-kt: 0.3; --cg-bt: 10; --cg-pt: 80; }
 .cg-glass, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar { --cg-kt: 0.75; --cg-bt: 18; --cg-pt: 72; }
 .aw-attention { --cg-kt: 1; --cg-bt: 18; --cg-pt: 62; }
+/* Modal sheets (Settings, palette, card detail) sit over busy pages, so they keep the glass edge and hues but a denser base and a
+   stronger blur: page text behind never shows through the sheet's own text. */
+.nk-overlay { --cg-kt: 0.6; --cg-bt: 32; --cg-pt: 92; }
 html.cg-solid :is(.glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .up-card, .aw-sb-popover, .aw-tour, .aw-away, .aw-reconnect, .aw-findbar, .aw-toast, .vt-pop, .dg-chart-tip, .dg-info-tip, .tp-pop, .nk-panel, .hm-section, .hm-tile) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .cg-composer:focus-within { border-color: var(--border-strong); }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

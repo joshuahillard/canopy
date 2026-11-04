@@ -63,7 +63,7 @@ export function Location({ onNext, onBack }: { onNext: (choice: Choice) => void;
   const current = rows.find((r) => r.key === sel);
   if (!det) {
     return error
-      ? <p role="alert" className="text-[13px] text-stale">{error}</p>
+      ? <p role="alert" className="text-[length:var(--fs-body)] text-stale">{error}</p>
       : <div role="status" aria-busy="true" className="flex flex-col gap-3"><span className="sr-only">Looking for your files</span>{[100, 82, 64].map((w) => <span key={w} className="su-skel" style={{ width: `${w}%` }} aria-hidden="true" />)}</div>;
   }
   return (
@@ -75,15 +75,15 @@ export function Location({ onNext, onBack }: { onNext: (choice: Choice) => void;
             <label key={r.key} className="vt-pick" aria-disabled={r.disabled || undefined} style={r.disabled ? { opacity: 0.55 } : undefined}>
               <input type="radio" name="where" value={r.key} checked={sel === r.key} disabled={r.disabled} onChange={() => setSel(r.key)} />
               <span className="min-w-0 flex-1">
-                <span className="block text-[13px] text-text">{r.name}</span>
-                <span className="block text-[12px] text-text-2" style={{ overflowWrap: 'anywhere' }}>{r.note}</span>
+                <span className="block text-[length:var(--fs-body)] text-text">{r.name}</span>
+                <span className="block text-[length:var(--fs-meta)] text-text-2" style={{ overflowWrap: 'anywhere' }}>{r.note}</span>
               </span>
             </label>
           ))}
         </div>
         <div><Button icon={FolderOpen} variant="ghost" disabled={busy} onClick={() => void choose()}>Choose a folder...</Button></div>
       </fieldset>
-      {error && <p role="alert" className="text-[13px] text-stale">{error}</p>}
+      {error && <p role="alert" className="text-[length:var(--fs-body)] text-stale">{error}</p>}
       <div className="su-actions">
         <Button variant="ghost" onClick={onBack}>Back</Button>
         <Button variant="primary" disabled={!current || busy} onClick={() => current && onNext(current.choice)}>Set up this folder</Button>

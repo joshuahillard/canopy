@@ -131,7 +131,7 @@ export function Column(p: ColumnProps) {
       <button type="button" className="bd-col-title" title={p.virtual ? list.title : `${list.title} (double-click to rename, drag to reorder)`} onDoubleClick={() => { if (!p.virtual) setRenaming(true); }}
         draggable={!p.virtual} onDragStart={p.virtual ? undefined : p.onColumnDragStart} onDragEnd={p.onDragEnd}>
         {list.complete && <CheckCircle2 size={13} className="shrink-0 text-[var(--done)]" aria-label="Complete list" />}
-        <span className="truncate">{list.title}</span>
+        <span className="bd-col-name">{list.title}</span>
         <span className={`bd-col-count ${wipState ? `is-${wipState}` : ''}`} aria-label={`${visibleCards.length} cards${p.wipLimit ? `, limit ${p.wipLimit}` : ''}${wipState === 'over' ? ', over the limit' : wipState === 'at' ? ', at the limit' : ''}`}>{hidden ? `${visibleCards.length}/${list.cards.length}` : list.cards.length}{p.wipLimit ? `/${p.wipLimit}` : ''}</span>
         {p.points > 0 && <span className="bd-col-points" title={`${p.points} points`} aria-label={`${p.points} points`}>{p.points} pt</span>}
       </button>
@@ -158,11 +158,11 @@ export function Column(p: ColumnProps) {
 
   if (p.collapsed) {
     return (
-      <section ref={colEl} className={`${colClass} is-collapsed`} aria-label={`${list.title}, ${list.cards.length} cards, collapsed`} data-list-id={list.id}
+      <section ref={colEl} className={`${colClass} is-collapsed`} aria-label={`${list.title}, ${list.cards.length} cards${p.wipLimit ? `, limit ${p.wipLimit}` : ''}, collapsed`} data-list-id={list.id}
         onDragOver={(e) => { if (colEl.current) p.onColumnDragOver(e, colEl.current); }} onDrop={p.onDrop}>
-        <button type="button" className="bd-col-strip" aria-expanded={false} aria-label={`Expand ${list.title}, ${list.cards.length} cards`} title={`Expand ${list.title}`} onClick={() => p.onCollapse(false)}>
+        <button type="button" className="bd-col-strip" aria-expanded={false} aria-label={`Expand ${list.title}, ${list.cards.length} cards${p.wipLimit ? `, limit ${p.wipLimit}` : ''}${wipState === 'over' ? ', over the limit' : wipState === 'at' ? ', at the limit' : ''}`} title={`Expand ${list.title}`} onClick={() => p.onCollapse(false)}>
           <span className="bd-col-bar" aria-hidden />
-          <span className="bd-col-strip-count">{list.cards.length}</span>
+          <span className={`bd-col-strip-count ${wipState ? `is-${wipState}` : ''}`}>{list.cards.length}{p.wipLimit ? `/${p.wipLimit}` : ''}</span>
           <span className="bd-col-strip-title">{list.title}</span>
         </button>
       </section>

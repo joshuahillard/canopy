@@ -7,7 +7,7 @@
   100% { box-shadow: 0 0 0 0 transparent; background-color: transparent; }
 }
 .aw-jump-flash { animation: aw-jump-flash 2.4s ease-out 1; border-radius: var(--radius-m); }
-.aw-tag { --tag-h: 205; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px; font-size: 12px; line-height: 1; white-space: nowrap;
+.aw-tag { --tag-h: 205; display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 999px; font-size: var(--fs-meta); line-height: 1; white-space: nowrap;
   color: oklch(0.82 0.09 var(--tag-h)); background: oklch(0.82 0.09 var(--tag-h) / 0.12); box-shadow: inset 0 0 0 1px oklch(0.82 0.09 var(--tag-h) / 0.22); }
 button.aw-tag { cursor: pointer; transition: background-color var(--ease), box-shadow var(--ease); }
 button.aw-tag:hover { background: oklch(0.82 0.09 var(--tag-h) / 0.2); }
@@ -19,13 +19,13 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 /* Tailwind does not emit bg-[var(--bg)], so the chat list drawer at tablet width was see-through. */
 .aw-list-drawer { background-color: var(--bg); }
 .aw-time { height: 30px; padding: 0 8px; border-radius: var(--radius-s); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font-variant-numeric: tabular-nums; }
-.aw-toast { position: absolute; right: 0; top: 40px; z-index: 31; white-space: nowrap; padding: 6px 10px; border-radius: var(--radius-s); font-size: 12.5px; color: var(--text); animation: aw-enter 150ms ease-out 1; }
+.aw-toast { position: absolute; right: 0; top: 40px; z-index: 31; white-space: nowrap; padding: 6px 10px; border-radius: var(--radius-s); font-size: var(--fs-meta); color: var(--text); animation: aw-enter 150ms ease-out 1; }
 .aw-reconnect { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 720px);
   padding: 7px 8px 7px 14px; border-radius: 999px;
-  font-size: 13px; white-space: nowrap; color: var(--text); animation: aw-enter 180ms ease-out 1; }
+  font-size: var(--fs-body); white-space: nowrap; color: var(--text); animation: aw-enter 180ms ease-out 1; }
 .aw-reconnect.is-back { padding-right: 14px; color: var(--text); }
 .aw-reconnect.is-back svg { color: var(--done); }
-.aw-reconnect-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--hover); color: var(--text); font-size: 12.5px; white-space: nowrap; }
+.aw-reconnect-btn { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 999px; background: var(--hover); color: var(--text); font-size: var(--fs-meta); white-space: nowrap; }
 .aw-reconnect-btn:hover { background: color-mix(in srgb, var(--hover) 70%, var(--text) 10%); }
 @media (max-width: 640px) { .aw-reconnect { border-radius: 12px; flex-wrap: wrap; } }
 .aw-files { width: min(1180px, 96vw); height: min(780px, calc(100vh - 140px)); display: flex; flex-direction: column; }
@@ -36,7 +36,7 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
   .aw-files-body { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 30%) 1fr; }
   .aw-files-list { border-right: 0; border-bottom: 1px solid var(--border); }
 }
-.aw-diff { margin: 0; overflow-x: auto; font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 12.5px; line-height: 1.55; tab-size: 2; }
+.aw-diff { margin: 0; overflow-x: auto; font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: var(--fs-meta); line-height: 1.55; tab-size: 2; }
 .aw-diff > div { padding: 0 12px 0 0; white-space: pre; min-width: max-content; }
 .aw-diff-sign { display: inline-block; width: 22px; text-align: center; color: var(--text-3); user-select: none; }
 .aw-diff-add { background: color-mix(in srgb, var(--done) 13%, transparent); }
@@ -44,7 +44,7 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 .aw-diff-del { background: color-mix(in srgb, var(--stale) 13%, transparent); }
 .aw-diff-del .aw-diff-sign { color: var(--stale); }
 .aw-diff-same { color: var(--text-2); }
-.aw-diff-gap { padding-left: 22px !important; color: var(--text-3); background: var(--raised); font-size: 12px; }
+.aw-diff-gap { padding-left: 22px !important; color: var(--text-3); background: var(--raised); font-size: var(--fs-meta); }
 /* Long paths keep their end (the file name) and cut from the start. */
 .aw-path-start { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .aw-diff > div { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; padding-left: 22px; text-indent: -22px; }
@@ -69,7 +69,7 @@ fieldset:disabled .st-sw { filter: grayscale(1); opacity: 0.55; }
 .aw-bulkbar { display: flex; flex-direction: column; gap: 4px; margin: 0 8px 8px; padding: 6px 6px 4px 8px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); animation: aw-enter 150ms ease-out 1; }
 .aw-bulkbar-act { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; height: 46px; padding: 4px 2px; border-radius: 6px;
-  font-size: 12.5px; line-height: 16px; white-space: nowrap; color: var(--text-2); }
+  font-size: var(--fs-meta); line-height: 16px; white-space: nowrap; color: var(--text-2); }
 .aw-bulkbar-act:hover { background: var(--hover); color: var(--text); }
 /* Chat header: Files and Share keep their words while the header has room, then fall back to the icon (the name stays on the button). */
 .aw-chat-head { container-type: inline-size; }

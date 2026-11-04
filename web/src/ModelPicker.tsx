@@ -156,10 +156,10 @@ export function ModelPicker({ value, onSelect, disabled }: {
       >
         <BrandLogo kind={logoFor(m.id, engine?.id)} size={14} className="mt-0.5" />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13.5px] font-medium text-text">{m.label}</span>
-          {m.blurb && <span className="block truncate text-[12px] text-text-3">{m.blurb}</span>}
+          <span className="block truncate text-[length:var(--fs-body)] font-medium text-text">{m.label}</span>
+          {m.blurb && <span className="block truncate text-[length:var(--fs-meta)] text-text-3">{m.blurb}</span>}
         </span>
-        {m.hosts.length > 0 && m.hosts.length < 2 && <span className="mt-0.5 shrink-0 rounded-full border border-border px-1.5 text-[12px] text-text-3">{hostLabel(m.hosts[0])} only</span>}
+        {m.hosts.length > 0 && m.hosts.length < 2 && <span className="mt-0.5 shrink-0 rounded-full border border-border px-1.5 text-[length:var(--fs-meta)] text-text-3">{hostLabel(m.hosts[0])} only</span>}
         {selected && <Check size={16} className="mt-0.5 shrink-0 text-[var(--accent-text)]" aria-label="Selected" />}
       </button>
     );
@@ -176,7 +176,7 @@ export function ModelPicker({ value, onSelect, disabled }: {
         aria-label={`Model: ${label}`}
         title={label}
         onClick={() => { setTab(current); setOpen((o) => !o); }}
-        className="flex min-h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[13px] text-text hover:bg-hover disabled:opacity-50"
+        className="flex min-h-8 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-raised px-2.5 text-[length:var(--fs-body)] text-text hover:bg-hover disabled:opacity-50"
       >
         <BrandLogo kind={logoFor(value)} size={12} />
         <span>{label}</span>
@@ -205,11 +205,11 @@ export function ModelPicker({ value, onSelect, disabled }: {
                     role="tab"
                     aria-selected={e.id === engine?.id}
                     onClick={() => setTab(e.id)}
-                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-s)] px-2 py-1.5 text-[13px] ${e.id === engine?.id ? 'bg-hover text-text' : 'text-text-2 hover:text-text'}`}
+                    className={`flex flex-1 items-center justify-center gap-1.5 rounded-[var(--radius-s)] px-2 py-1.5 text-[length:var(--fs-body)] ${e.id === engine?.id ? 'bg-hover text-text' : 'text-text-2 hover:text-text'}`}
                   >
                     <BrandLogo kind={e.id === 'codex' ? 'codex' : logoFor(null, e.id)} size={12} />
                     {e.label}
-                    <span className="text-[12px] text-text-3 tabular-nums">{e.models.length}</span>
+                    <span className="text-[length:var(--fs-meta)] text-text-3 tabular-nums">{e.models.length}</span>
                   </button>
                 ))}
               </div>
@@ -221,21 +221,21 @@ export function ModelPicker({ value, onSelect, disabled }: {
                   placeholder={`Search ${engine?.label ?? ''} models`}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3"
+                  className="min-w-0 flex-1 bg-transparent text-[length:var(--fs-body)] text-text outline-none placeholder:text-text-3"
                 />
               </label>
               {engine && !engine.runnable && (
-                <p className="mx-3 mt-2 text-[12px] text-text-3">Canopy can list Grok Build models but cannot run chats on them yet.</p>
+                <p className="mx-3 mt-2 text-[length:var(--fs-meta)] text-text-3">Canopy can list Grok Build models but cannot run chats on them yet.</p>
               )}
               <div role="listbox" aria-label={`${engine?.label ?? ''} models`} className="min-h-0 flex-1 overflow-y-auto p-2">
-                {rec.length > 0 && <div className="px-3 pb-1 pt-1 text-[12px] font-medium uppercase tracking-wide text-text-3">Recommended</div>}
+                {rec.length > 0 && <div className="px-3 pb-1 pt-1 text-[length:var(--fs-meta)] font-medium uppercase tracking-wide text-text-3">Recommended</div>}
                 {rec.map(row)}
-                {rest.length > 0 && <div className="px-3 pb-1 pt-3 text-[12px] font-medium uppercase tracking-wide text-text-3">All models</div>}
+                {rest.length > 0 && <div className="px-3 pb-1 pt-3 text-[length:var(--fs-meta)] font-medium uppercase tracking-wide text-text-3">All models</div>}
                 {rest.map(row)}
-                {!flat.length && <p className="px-3 py-4 text-[13px] text-text-3">No models match.</p>}
+                {!flat.length && <p className="px-3 py-4 text-[length:var(--fs-body)] text-text-3">No models match.</p>}
               </div>
               {engine && Object.keys(engine.versions).length > 0 && (
-                <div className="border-t border-border px-3 py-2 text-[12px] text-text-3">
+                <div className="border-t border-border px-3 py-2 text-[length:var(--fs-meta)] text-text-3">
                   {Object.entries(engine.versions).map(([h, v]) => `${hostLabel(h)}: ${v}`).join('   ')}
                 </div>
               )}

@@ -33,7 +33,7 @@ function Folder({ cwd, path, name, depth, startOpen }: { cwd: string; path: stri
   };
   const pad = { paddingLeft: depth * 12 + 4 };
   return <li role="treeitem" aria-expanded={open} aria-label={name}>
-    <div className="group flex items-center gap-1 py-0.5 text-[13px] text-text" style={pad}>
+    <div className="group flex items-center gap-1 py-0.5 text-[length:var(--fs-body)] text-text" style={pad}>
       <button type="button" aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`} onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-1 text-left">
         <ChevronRight size={12} className={open ? 'rotate-90' : ''} aria-hidden />
         <span className="truncate">{name}</span>
@@ -43,12 +43,12 @@ function Folder({ cwd, path, name, depth, startOpen }: { cwd: string; path: stri
     </div>
     {open && <ul role="group">
       {adding && <li role="none" style={{ paddingLeft: (depth + 1) * 12 + 4 }}>
-        <input autoFocus aria-label={adding === 'file' ? 'New file name' : 'New folder name'} placeholder={adding === 'file' ? 'File name' : 'Folder name'} onKeyDown={submit} className="w-full rounded border border-border bg-transparent px-1 text-[13px] text-text" />
+        <input autoFocus aria-label={adding === 'file' ? 'New file name' : 'New folder name'} placeholder={adding === 'file' ? 'File name' : 'Folder name'} onKeyDown={submit} className="w-full rounded border border-border bg-transparent px-1 text-[length:var(--fs-body)] text-text" />
       </li>}
-      {error && <li role="alert" className="text-[12px] text-text-2" style={{ paddingLeft: (depth + 1) * 12 + 4 }}>{error}</li>}
+      {error && <li role="alert" className="text-[length:var(--fs-meta)] text-text-2" style={{ paddingLeft: (depth + 1) * 12 + 4 }}>{error}</li>}
       {entries?.map(en => en.dir
         ? <Folder key={en.name} cwd={cwd} path={join(path, en.name)} name={en.name} depth={depth + 1} />
-        : <li key={en.name} role="treeitem" aria-label={en.name} className="truncate py-0.5 text-[13px] text-text-2" style={{ paddingLeft: (depth + 1) * 12 + 16 }}>{en.name}</li>)}
+        : <li key={en.name} role="treeitem" aria-label={en.name} className="truncate py-0.5 text-[length:var(--fs-body)] text-text" style={{ paddingLeft: (depth + 1) * 12 + 16 }}>{en.name}</li>)}
     </ul>}
   </li>;
 }

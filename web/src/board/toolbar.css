@@ -1,47 +1,60 @@
 /* Board toolbar, bulk bar, lanes and the attention layout. Canopy tokens only, so light and dark follow the theme. */
-.tb { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
-.tb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 28px; }
-.tb-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.tb { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-2); }
+.tb-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-half); min-height: var(--control-h-lg); }
+.tb-right { display: flex; align-items: center; gap: var(--space-half); margin-left: auto; }
 .tb-grow { flex: 1; }
 .tb-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
 .tb-tabs { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
-.tb-tab { height: 28px; padding: 0 10px; border-radius: var(--radius-s); font-size: 13px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
+.tb-tab { height: 28px; padding: 0 10px; border-radius: var(--r-control); font-size: var(--fs-body); color: var(--text-2); display: inline-flex; align-items: center; gap: var(--space-half); }
 .tb-tab:hover { background: var(--hover); color: var(--text); }
-.tb-tab[aria-selected="true"] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent-fill); border-radius: var(--radius-s) var(--radius-s) 0 0; }
+.tb-tab[aria-selected="true"] { color: var(--text); font-weight: var(--fw-semibold); box-shadow: inset 0 -2px 0 var(--accent-fill); border-radius: var(--r-control) var(--r-control) 0 0; }
 .tb-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--accent-fill); }
-.tb-link { height: 28px; padding: 0 8px; font-size: 12.5px; color: var(--text-3); border-radius: var(--radius-s); }
+.tb-link { height: 28px; padding: 0 var(--space-2); font-size: var(--fs-meta); color: var(--text-2); border-radius: var(--r-control); }
 .tb-link:hover { color: var(--text); background: var(--hover); }
-.tb-name { display: inline-flex; gap: 4px; align-items: center; }
-.tb-name input { height: 28px; width: 150px; }
-.tb-field { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-3); }
-.tb-field select { height: 28px; padding: 0 6px; font-size: 12.5px; border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--raised); color: var(--text); }
-.tb-chip { display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 9px; font-size: 12.5px; color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; background: transparent; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+.tb-name { display: inline-flex; gap: var(--space-1); align-items: center; }
+.tb-name input { height: var(--control-h-lg); width: 150px; }
+.tb-field { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-meta); color: var(--text-2); }
+.tb-field select { appearance: none; height: var(--control-h-lg); padding: 0 var(--space-4) 0 var(--space-3); font-size: var(--fs-meta); color: var(--text); border: 1px solid var(--border); border-radius: 999px; background-color: transparent; background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(135deg, var(--text-2) 50%, transparent 50%); background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50%; background-size: 4px 4px; background-repeat: no-repeat; transition: background-color var(--dur-fast) var(--ease-out); cursor: pointer; }
+.tb-field select:hover { background-color: var(--hover); }
+.tb-field select option { background: var(--raised); color: var(--text); }
+.tb-chip { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-h-lg); padding: 0 var(--space-3); font-size: var(--fs-meta); color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; background: transparent; transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
 .tb-chip:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .tb-chip:disabled { color: var(--text-3); border-style: dashed; cursor: not-allowed; }
 .tb-chip.is-set { color: var(--text); border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--border)); background: color-mix(in srgb, var(--accent-fill) 12%, transparent); }
-.tb-n { font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; }
+.tb-n { font-variant-numeric: tabular-nums; font-size: var(--fs-meta); font-weight: var(--fw-semibold); }
 .tb button:focus-visible, .tb select:focus-visible, .tb-bulk button:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .tb-pop { position: relative; }
-.tb-pop-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 190px; max-height: 280px; overflow: auto; padding: 4px; border-radius: var(--radius-m); border: 1px solid var(--border); box-shadow: var(--shadow-l, 0 8px 24px rgb(0 0 0 / .25)); }
-.tb-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; font-size: 13px; border-radius: var(--radius-s); cursor: pointer; }
+.tb-pop-menu { position: absolute; z-index: 30; top: calc(100% + var(--space-1)); left: 0; min-width: 220px; max-height: min(420px, 60vh); overflow: auto; padding: var(--space-1); border-radius: var(--r-card); border: 1px solid var(--border); box-shadow: var(--shadow-l, 0 8px 24px rgb(0 0 0 / .25)); }
+.tb-grp + .tb-grp { margin-top: var(--space-1); padding-top: var(--space-1); border-top: 1px solid var(--border); }
+.tb-grp-h { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-2); font-size: var(--fs-meta); font-weight: var(--fw-semibold); color: var(--text-2); }
+.tb-opt { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-half) var(--space-2); font-size: var(--fs-body); border-radius: var(--r-control); cursor: pointer; }
 .tb-opt:hover { background: var(--hover); }
-.tb-opt-clear { width: 100%; padding: 6px 8px; font-size: 12.5px; color: var(--text-3); text-align: left; }
-.tb-empty { padding: 8px; font-size: 12.5px; color: var(--text-3); }
+.tb-opt-clear { padding: 0 var(--space-1); font-size: var(--fs-meta); font-weight: var(--fw-regular); color: var(--text-2); border-radius: var(--r-chip); }
+.tb-opt-clear:hover { color: var(--text); background: var(--hover); }
+.tb-empty { padding: var(--space-2); font-size: var(--fs-meta); color: var(--text-2); }
 
-.tb-bulk { position: fixed; z-index: 40; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: var(--radius-m); border: 1px solid var(--border-strong); box-shadow: 0 8px 28px rgb(0 0 0 / .3); }
-.tb-bulk-count { font-size: 13px; font-weight: 600; padding-right: 6px; }
-.tb-bulk-due { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text-2); }
+/* Floats above the bottom cards; the page reserves the same room (.bd-page.has-bulk). */
+.tb-bulk { position: fixed; z-index: 40; left: 50%; bottom: var(--space-5); transform: translateX(-50%); display: flex; align-items: center; gap: var(--space-half); padding: var(--space-half) var(--space-3); border-radius: var(--r-card); border: 1px solid var(--border-strong); box-shadow: 0 8px 28px rgb(0 0 0 / .3); }
+.tb-bulk-count { font-size: var(--fs-body); font-weight: var(--fw-semibold); padding-right: var(--space-half); }
+.tb-bulk-due { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--fs-meta); color: var(--text-2); }
 .tb-bulk-due input { height: 30px; }
 
-/* Layout: board area plus optional attention panel. */
-.bd-body { display: flex; flex: 1; min-height: 0; gap: 12px; }
-.bd-body-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* Layout: board area plus optional attention panel. The area is a size container, so five columns share its width and the panel narrows them instead of covering them. */
+.bd-body { display: flex; flex: 1; min-height: 0; gap: var(--space-3); }
+.bd-body-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; --bd-col-w: clamp(var(--board-col-min), calc((100cqw - 2 * var(--space-6)) / 5), var(--board-col-max)); }
 .bd-page .bd-col { max-height: calc(100vh - 300px); }
-.bd-lanes { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding-bottom: 16px; }
-.bd-lane { display: flex; flex-direction: column; gap: 4px; width: max-content; min-width: 100%; }
-.bd-lane-head { display: flex; align-items: center; gap: 6px; position: sticky; left: 0; font-size: 13px; font-weight: 600; color: var(--text-2); padding: 2px 4px; }
-.bd-lane-row { display: flex; align-items: flex-start; gap: 8px; }
+.bd-page.has-bulk { padding-bottom: calc(var(--space-6) * 3); }
+.bd-page.has-bulk .bd-col { max-height: calc(100vh - 300px - 5rem); }
+.bd-lanes { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-4); }
+.bd-lane { display: flex; flex-direction: column; gap: var(--space-1); width: max-content; min-width: 100%; }
+.bd-lane-head { display: flex; align-items: center; gap: var(--space-half); position: sticky; left: 0; margin: 0; padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--text); }
+.bd-lane-row { display: flex; align-items: flex-start; gap: var(--space-2); }
 .bd-page .bd-lane .bd-col { max-height: 60vh; }
+/* A lane cell with no cards keeps its column slot but drops to a thin strip, so a lane is as tall as its busiest cell. */
+.bd-lane .bd-col:not(:has(.bd-slot)) { opacity: 0.7; }
+.bd-lane .bd-col:not(:has(.bd-slot)) .bd-col-head { min-height: var(--control-h-lg); }
+.bd-lane .bd-col:not(:has(.bd-slot)) .bd-col-empty { display: none; }
+.bd-lane .bd-col:not(:has(.bd-slot)) .bd-cards { min-height: var(--space-2); padding-block: 0; }
 
 /* Scroll arrows sit at mid-height, clear of the column header strip. */
 .bd-page .bd-scroll-btn { top: 50%; transform: translateY(-50%); }

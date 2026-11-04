@@ -174,6 +174,18 @@ export function CardDetail(p: CardDetailProps) {
             <Pick id={`${id}-client`} label="Client" value={fields.client} opts={p.cfg.options.client} onPick={(v) => setF('client', v)} />
             <Pick id={`${id}-type`} label="Type" value={fields.type} opts={p.cfg.options.type} onPick={(v) => setF('type', v)} />
             <Pick id={`${id}-priority`} label="Priority" value={fields.priority} opts={p.cfg.options.priority} onPick={(v) => setF('priority', v)} />
+            <div className="bd-detail-fld">
+              <label htmlFor={`${id}-due`} className="bd-detail-label">Due</label>
+              <div className="bd-detail-row">
+                <input ref={dueEl} id={`${id}-due`} type="date" className="bd-detail-select" value={meta.due ?? ''} aria-label="Due date" aria-describedby={badDue ? `${id}-bad-due` : undefined}
+                  onChange={(e) => p.onText(setCardDue(card.text, e.target.value || null))} />
+                {meta.due && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, null)); dueEl.current?.focus(); }}>Clear</Button>}
+                {badDue && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, meta.due)); dueEl.current?.focus(); }}>Remove bad date</Button>}
+              </div>
+            </div>
+            {badDue && <p id={`${id}-bad-due`} className="bd-detail-warn bd-detail-wide">{meta.due
+              ? <>The card also says @{'{'}{badDue}{'}'}, which is not a real day, so the board ignores it.</>
+              : <>The card says @{'{'}{badDue}{'}'}, which is not a real day. Pick a date to replace it.</>}</p>}
             <Pick id={`${id}-health`} label="Health" value={fields.health} opts={p.cfg.options.health} onPick={(v) => setF('health', v)} />
             <Typed id={`${id}-size`} label="Size (points)" type="number" value={fields.size == null ? null : String(fields.size)} onCommit={(v) => setF('size', v)} />
             <Typed id={`${id}-start`} label="Start" type="date" value={fields.start} onCommit={(v) => setF('start', v)} />
@@ -183,6 +195,7 @@ export function CardDetail(p: CardDetailProps) {
           <Typed id={`${id}-accept`} label="Acceptance criteria" multiline value={fields.accept} onCommit={(v) => setF('acceptance', v)} />
           <div className="bd-detail-row">
             <button type="button" className={`bd-detail-done ${fields.blocked ? 'is-on' : ''}`} aria-pressed={fields.blocked} onClick={() => setF('blocked', fields.blocked ? null : 'yes')}>
+              <span className={`bd-check ${fields.blocked ? 'is-on' : ''}`} aria-hidden><Check size={10} strokeWidth={3} /></span>
               {fields.blocked ? 'Blocked' : 'Mark blocked'}
             </button>
             {fields.blocked && <Typed id={`${id}-reason`} label="Reason" className="bd-detail-grow" value={fields.reason} onCommit={(v) => setF('blocked-reason', v)} />}
@@ -205,19 +218,6 @@ export function CardDetail(p: CardDetailProps) {
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(); } if (e.key === 'Escape') { skip.current = true; setTagDraft(''); } }} onBlur={() => { if (!skip.current) addTag(); }} />
             </span>
           </div>
-        </div>
-
-        <div className="bd-detail-field">
-          <label htmlFor={`${id}-due`} className="bd-detail-label">Due</label>
-          <div className="bd-detail-row">
-            <input ref={dueEl} id={`${id}-due`} type="date" className="bd-detail-select" value={meta.due ?? ''} aria-label="Due date" aria-describedby={badDue ? `${id}-bad-due` : undefined}
-              onChange={(e) => p.onText(setCardDue(card.text, e.target.value || null))} />
-            {meta.due && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, null)); dueEl.current?.focus(); }}>Clear</Button>}
-            {badDue && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, meta.due)); dueEl.current?.focus(); }}>Remove bad date</Button>}
-          </div>
-          {badDue && <p id={`${id}-bad-due`} className="bd-detail-warn">{meta.due
-            ? <>The card also says @{'{'}{badDue}{'}'}, which is not a real day, so the board ignores it.</>
-            : <>The card says @{'{'}{badDue}{'}'}, which is not a real day. Pick a date to replace it.</>}</p>}
         </div>
 
         {linkCount > 0 && (

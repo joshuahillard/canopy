@@ -621,7 +621,7 @@ function App() {
           ) : home && linkChat ? chatFallback : home ? (
             <>
               {chatNotFound && (
-                <p className="border-b border-border bg-[var(--raised)] px-4 py-2 text-center text-[13px] text-text-2" role="status">
+                <p className="cg-glass-sm mx-auto mt-[var(--space-3)] w-fit rounded-[var(--r-card)] px-[var(--space-4)] py-[var(--space-2)] text-center text-[length:var(--fs-body)] text-text" role="status">
                   {chatNotFound.error ? <>Could not load this chat from the server. <button type="button" className="font-medium text-accent-text underline underline-offset-2" onClick={() => openChat(chatNotFound.key)}>Try again</button></> : 'Chat not found.'}
                 </p>
               )}
