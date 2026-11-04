@@ -29,14 +29,14 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         <header className="su-head">
           <div className="ob-top">
             <CanopyMark size={28} sprout />
-            {step < 4 && <button type="button" className="ob-skip" onClick={() => void finish()}>Skip setup</button>}
+            {step < 4 && step !== 1 && <button type="button" className="ob-skip" onClick={() => void finish()}>Skip setup</button>}
           </div>
           <ol className="ob-dots" aria-label={`Step ${step + 1} of ${TITLES.length}`}>
             {TITLES.map((t, i) => <li key={t} className={i === step ? 'is-now' : i < step ? 'is-past' : ''} aria-current={i === step ? 'step' : undefined}><span className="sr-only">{t}</span></li>)}
           </ol>
           <h1>{TITLES[step]}</h1>
         </header>
-        {step === 0 && <Welcome onNext={next} onSkipTour={() => setStep(1)} />}
+        {step === 0 && <Welcome onNext={next} />}
         {step === 1 && <MachineStep onNext={next} onSkip={() => void finish()} />}
         {step === 2 && <Location onBack={() => setStep(1)} onNext={(c) => { setChoice(c); setStep(3); }} />}
         {step === 3 && choice && <Build choice={choice} onBack={() => setStep(2)} onDone={(m) => { setMade(m); setStep(4); }} />}

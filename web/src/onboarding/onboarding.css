@@ -1,13 +1,10 @@
-.ob-top { display: flex; align-items: center; justify-content: space-between; }
-.ob-skip { font-size: var(--fs-meta); color: var(--text-2); background: none; border: 0; padding: var(--space-r-1) var(--space-half); border-radius: var(--radius-s); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.ob-skip:hover { color: var(--text); }
-.ob-skip:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
-.ob-dots { display: flex; gap: var(--space-half); list-style: none; margin: 4px 0 0; padding: 0; }
+.ob-top { display: flex; align-items: center; margin-bottom: var(--space-r-2); }
+.ob-dots { display: flex; gap: var(--space-half); list-style: none; margin: var(--space-r-1) 0 0; padding: 0; }
 .ob-dots li { width: 8px; height: 8px; border-radius: 999px; background: var(--border); transition: background 0.2s, width 0.2s; }
 .ob-dots li.is-past { background: var(--done); }
 .ob-dots li.is-now { width: 22px; background: var(--accent-fill); }
 .ob-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-r-2); counter-reset: ob; }
-.ob-card { padding: var(--space-r-3) var(--space-r-4); border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); animation: ob-in 0.35s ease-out both; animation-delay: calc(var(--i) * 60ms); }
+.ob-cards .ob-card { padding: var(--space-r-3) var(--space-r-4); border-radius: var(--r-card); animation: ob-in 0.35s ease-out both; animation-delay: calc(var(--i) * 60ms); }
 .ob-card h2 { font-size: var(--fs-title); font-weight: 600; color: var(--text); }
 .ob-card p { font-size: var(--fs-body); color: var(--text-2); margin-top: 2px; }
 .ob-stage { position: relative; height: 96px; overflow: hidden; border-radius: var(--radius-m); border: 1px solid var(--border); background: var(--raised); }
@@ -20,3 +17,4 @@
   .ob-card { animation: none; }
   .ob-dots li { transition: none; }
 }
+.su-actions .nk-btn { min-height: var(--control-h-lg); }
