@@ -55,6 +55,17 @@ class CloudWriteGuardTest(unittest.TestCase):
         self.assertAllowed("Bash", command="curl https://api.linear.app/graphql -d '{\"query\":\"{ viewer { id } }\"}'")
         self.assertAllowed("Bash", command="curl -X GET https://api.clickup.com/api/v2/task/1")
 
+    def test_curl_body_writes_denied(self) -> None:
+        self.assertDenied("Bash", command="curl https://api.clickup.com/api/v2/list/1/task -d '{\"name\":\"x\"}'")
+        self.assertDenied("Bash", command="curl -X PATCH https://www.googleapis.com/calendar/v3/calendars/primary/events/1")
+        self.assertDenied("Bash", command="curl --json '{}' https://gmail.googleapis.com/gmail/v1/users/me/messages/send")
+        self.assertAllowed("Bash", command="curl https://www.googleapis.com/drive/v3/files?q=x")
+
+    def test_agent_cannot_open_its_own_window(self) -> None:
+        self.open_window(30)
+        self.assertDenied("Bash", command="python3 ~/.claude/scripts/mono-writes-open.py 30")
+        self.assertDenied("Write", file_path=str(self.window), content="{}")
+
     def test_linear_mutation_denied(self) -> None:
         self.assertDenied("Bash", command="curl https://api.linear.app/graphql -d '{\"query\":\"mutation { issueCreate }\"}'")
 

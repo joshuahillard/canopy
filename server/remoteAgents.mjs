@@ -10,6 +10,8 @@ import { envVar } from "./platform.mjs";
 
 const MAX_RUNS = 200;
 const GUARD = fileURLToPath(new URL("./cloud_write_guard.py", import.meta.url));
+// Credentials that would override the login folder's sign-in.
+const AUTH_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"];
 const fail = (status, message) => Object.assign(new Error(message), { status });
 
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
@@ -48,7 +50,7 @@ export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "
   const save = () => writePrivate(file, cfg);
   const env = () => {
     const e = { ...process.env, CLAUDE_CONFIG_DIR: cfg.configDir };
-    delete e.CLAUDECODE;
+    for (const k of ["CLAUDECODE", ...AUTH_ENV]) delete e[k];
     return e;
   };
 
@@ -82,8 +84,12 @@ export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "
     const settings = readJson(path.join(home, ".claude", "settings.json"), {});
     const guard = { hooks: [{ type: "command", command: `python3 ${JSON.stringify(GUARD)}`, timeout: 10 }] };
     settings.hooks = { ...settings.hooks, PreToolUse: [...(settings.hooks?.PreToolUse ?? []), guard] };
+    delete settings.apiKeyHelper;
+    for (const k of AUTH_ENV) delete settings.env?.[k];
     writePrivate(path.join(dir, "settings.json"), settings);
-    writePrivate(path.join(dir, "mcp.json"), { mcpServers: readJson(path.join(home, ".claude.json"), {}).mcpServers ?? {} });
+    // Secrets live in env and headers; they are never copied, so a server that needs them stays off.
+    const servers = Object.entries(readJson(path.join(home, ".claude.json"), {}).mcpServers ?? {}).filter(([, s]) => !s.env && !s.headers);
+    writePrivate(path.join(dir, "mcp.json"), { mcpServers: Object.fromEntries(servers) });
     return { prompt, settings: path.join(dir, "settings.json"), mcp: path.join(dir, "mcp.json") };
   }
 
@@ -101,7 +107,7 @@ export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "
       "--bg", "--remote-control", a.name, "--model", a.model, "--effort", a.effort, "--permission-mode", "auto",
       // --add-dir and --mcp-config take lists, so a single-value flag ends them before the prompt.
       "--add-dir", home, "--mcp-config", f.mcp, "--append-system-prompt-file", f.prompt, "--settings", f.settings,
-      ...(prompt ? [prompt] : []),
+      ...(prompt ? ["--", prompt] : []),
     ];
     const out = await run(args, { env: env(), cwd: where });
     const id = /backgrounded\W+([0-9a-f]{6,})/.exec(out)?.[1];

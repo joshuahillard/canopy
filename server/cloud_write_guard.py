@@ -26,10 +26,12 @@ TOOL_PATTERN = re.compile(
     r"|mcp__claude_ai_Slack__slack_(send_message|schedule_message|add_reaction|create_canvas|update_canvas|create_conversation)"
     r"|mcp__github-local__(create_or_update_file|delete_file|push_files|merge_pull_request|create_pull_request|issue_write|pull_request_review_write|sub_issue_write|update_pull_request|add_issue_comment|add_reply_to_pull_request_comment|create_branch|create_repository|fork_repository)"
     r")")
+# A write method, or a body flag that makes curl send a POST.
+WRITE_CURL = re.compile(r"(-X\s*|--request[\s=]+)['\"]?(POST|PUT|PATCH|DELETE)\b|\s(-d|--data[\w-]*|-F|--form|--json|-T|--upload-file)[\s=]", re.I)
 LINEAR_VERB = re.compile(r"(^|_)(create|update|delete|save|archive)(_|$)", re.I)
 BASH_PATTERNS = [
     (re.compile(r"api\.linear\.app", re.I), re.compile(r"\bmutation\b", re.I)),
-    (re.compile(r"api\.clickup\.com", re.I), re.compile(r"(-X\s*|--request[\s=]+)['\"]?(POST|PUT|DELETE)\b", re.I)),
+    (re.compile(r"api\.clickup\.com|googleapis\.com/(gmail|calendar|drive|upload)", re.I), WRITE_CURL),
     (re.compile(r"\bslack\s+api\s+(chat\.|reactions\.|conversations\.(create|invite|archive)\b)", re.I), None),
     (re.compile(r"\bgh\s+pr\s+(create|merge|close|edit|comment|review)\b", re.I), None),
     (re.compile(r"\bgh\s+issue\s+(create|close|edit|comment)\b", re.I), None),
@@ -51,6 +53,12 @@ def window_open() -> tuple[bool, str]:
     if datetime.now(timezone.utc) >= until:
         return False, f"window expired at {until.isoformat()}"
     return True, f"window open until {until.isoformat()} ({data.get('note', '')})"
+
+
+def opens_window(tool_input: dict) -> bool:
+    """Only Josh opens the window; an agent touching the window file or its opener is denied."""
+    text = json.dumps(tool_input)
+    return "mono-writes-open" in text or WINDOW.name in text
 
 
 def in_scope(tool: str, tool_input: dict) -> str | None:
@@ -75,10 +83,14 @@ def main() -> int:
         return 0
     tool = str(payload.get("tool_name") or "")
     tool_input = payload.get("tool_input")
-    scope = in_scope(tool, tool_input if isinstance(tool_input, dict) else {})
-    if not scope:
-        return 0
-    allowed, detail = window_open()
+    tool_input = tool_input if isinstance(tool_input, dict) else {}
+    if opens_window(tool_input):
+        scope, allowed, detail = f"{tool}: the write window", False, "only Josh opens it"
+    else:
+        scope = in_scope(tool, tool_input)
+        if not scope:
+            return 0
+        allowed, detail = window_open()
     try:
         LOG.parent.mkdir(parents=True, exist_ok=True)
         with LOG.open("a", encoding="utf-8") as stream:

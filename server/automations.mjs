@@ -468,7 +468,11 @@ export function createAutomations({
     start() {
       started = true;
       stopping = false;
-      for (const r of db.runs) if (ACTIVE.has(r.status) && !live.has(r.id)) { r.status = "failed"; r.error = "server restarted"; r.endedAt = new Date(now()).toISOString(); }
+      for (const r of db.runs) if (ACTIVE.has(r.status) && !live.has(r.id)) {
+        Object.assign(r, { status: "failed", error: "server restarted", endedAt: new Date(now()).toISOString() });
+        // Nobody watches a cloud session after a restart, so it stops instead of running past its timeout.
+        if (r.cloudId) remote?.stop(r.cloudId).catch(() => {});
+      }
       save();
       armPoll();
       void poll().catch(() => {});

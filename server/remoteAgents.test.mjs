@@ -15,8 +15,8 @@ function setup({ email = MAVEN, environment = null } = {}) {
   const project = path.join(d, "project");
   for (const f of [login, path.join(home, ".claude"), project]) fs.mkdirSync(f, { recursive: true });
   fs.writeFileSync(path.join(login, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: email }, userID: "u" }));
-  fs.writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "rtk" }] }] } }));
-  fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ mcpServers: { "maven-intelligence": { command: "mi" } } }));
+  fs.writeFileSync(path.join(home, ".claude", "settings.json"), JSON.stringify({ apiKeyHelper: "k", env: { ANTHROPIC_API_KEY: "x", KEEP: "1" }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "rtk" }] }] } }));
+  fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ mcpServers: { "maven-intelligence": { command: "mi" }, secret: { command: "s", env: { TOKEN: "t" } } } }));
   fs.writeFileSync(path.join(d, "SOUL.md"), "# Desk soul");
   fs.writeFileSync(path.join(d, "rules.md"), "Shared rules");
   const file = path.join(d, "cloud-agents.json");
@@ -56,20 +56,25 @@ test("a set self-hosted environment refuses instead of starting", async () => {
 test("starts a background Remote Control session on the login with the soul, rules, MCP servers and write guard", async () => {
   const t = setup();
   try {
+    process.env.ANTHROPIC_API_KEY = "sk-test";
     const r = await t.ra.start("desk", { prompt: "Run the habit" });
+    delete process.env.ANTHROPIC_API_KEY;
     assert.equal(r.id, "abc123");
     assert.equal(r.account, MAVEN);
     const { args, opts } = t.calls[0];
     assert.equal(opts.env.CLAUDE_CONFIG_DIR, t.login);
+    assert.equal(opts.env.ANTHROPIC_API_KEY, undefined);
     assert.equal(opts.cwd, t.project);
     assert.deepEqual(args.slice(0, 9), ["--bg", "--remote-control", "Desk", "--model", "claude-opus-5-5", "--effort", "high", "--permission-mode", "auto"]);
     assert.equal(args.at(-1), "Run the habit");
-    assert.equal(args.at(-3), "--settings", "a list flag right before the prompt would swallow it");
+    assert.equal(args.at(-2), "--", "a list flag right before the prompt would swallow it");
     const at = (flag) => args[args.indexOf(flag) + 1];
     assert.equal(at("--add-dir"), t.home);
     assert.equal(fs.readFileSync(at("--append-system-prompt-file"), "utf8"), "# Desk soul\n\n---\n\nShared rules\n");
     const settings = JSON.parse(fs.readFileSync(at("--settings"), "utf8"));
     assert.equal(settings.hooks.PreToolUse.length, 2);
+    assert.equal(settings.apiKeyHelper, undefined);
+    assert.deepEqual(settings.env, { KEEP: "1" });
     assert.match(settings.hooks.PreToolUse[1].hooks[0].command, /cloud_write_guard\.py/);
     assert.deepEqual(JSON.parse(fs.readFileSync(at("--mcp-config"), "utf8")), { mcpServers: { "maven-intelligence": { command: "mi" } } });
     const login = JSON.parse(fs.readFileSync(path.join(t.login, ".claude.json"), "utf8"));
@@ -129,5 +134,22 @@ test("a habit whose cloud agent refuses to start records a failed run with the r
     const run = await autos.runNow(a.id);
     assert.equal(run.status, "failed");
     assert.match(run.error, /only on jhillard@mavenagi.com/);
+  } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+test("after a restart a cloud run nobody watches is failed and its session stopped", async () => {
+  const t = setup();
+  try {
+    const file = path.join(t.d, "automations.json");
+    const opts = { file, sessions: { stop() {}, subscribe() { return () => {}; } }, setTimer: () => 0, clearTimer: () => {} };
+    const autos = createAutomations({ ...opts, remote: t.ra });
+    const a = autos.create({ name: "Meeting capture", prompt: "Capture", cwd: t.project, agent: "desk", triggers: [{ kind: "time", scheduleKind: "hourly", minute: 40 }] });
+    await autos.runNow(a.id);
+    const stopped = [];
+    const again = createAutomations({ ...opts, remote: { stop: async (id) => { stopped.push(id); } } });
+    await again.start();
+    again.stop();
+    assert.deepEqual(stopped, ["abc123"]);
+    assert.equal(again.runs(a.id)[0].error, "server restarted");
   } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
 });
