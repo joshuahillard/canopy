@@ -7,6 +7,7 @@ const RANGE_CHOICES: { id: DataSet['range']; label: string }[] = [
   { id: 'days30', label: '30 days' },
   { id: 'days90', label: '90 days' },
   { id: 'year', label: '1 year' },
+  { id: 'all', label: 'All time' },
   { id: 'custom', label: 'Custom' },
 ];
 const FILTERS: { facet: Facet; label: string }[] = [

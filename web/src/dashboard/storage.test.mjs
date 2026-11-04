@@ -21,14 +21,14 @@ test('normalize keeps saved order, drops unknown ids and bad ranges, appends new
   const items = normalize({ items: [
     { id: 'models', size: 3, range: 'year' },
     { id: 'bogus', size: 1 },
-    { id: 'costByDay', range: 'year' },
+    { id: 'costByDay', range: 'decade' },
     { id: 'models', size: 1 },
   ] });
   assert.equal(items[0].id, 'models');
   assert.equal(items[0].size, 3);
   assert.equal(items[0].range, 'year');
   assert.equal(items[1].id, 'costByDay');
-  assert.equal(items[1].range, 'days30', 'year is not offered for cost per day');
+  assert.equal(items[1].range, 'days30', 'decade is not offered for cost per day');
   assert.equal(items.length, WIDGET_IDS.length);
 });
 

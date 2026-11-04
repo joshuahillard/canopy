@@ -5,7 +5,7 @@ const CostByDayChart = lazy(() => import('./CostChart').then((m) => ({ default: 
 import { BlockGraph } from './BlockGraph';
 import { AgentOutcomes, costText, FolderList, LiveStrip, ModelBars, ModelTable, modelLabel, Sparkline } from './UsageCharts';
 import { fmtCost, fmtTokens } from '../components/homeParts';
-import { agentRows, dailySeries, dayKey, dayValues, folderRows, homeRelative, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
+import { agentRows, bucketSeries, dailySeries, dayKey, grainFor, dayValues, folderRows, homeRelative, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { RepoGraph, ReposResponse, UsageDay, UsageResponse } from './usageTypes';
 import { useRangeLabel, useRangeSlot } from './rangeSlot';
 import { BarsSkeleton, BlockGraphSkeleton, HeatmapSkeleton, RowsSkeleton, TileSkeleton } from './Skeletons';
@@ -311,7 +311,9 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
   const rangeLabel = useRangeLabel(range);
   const [fit, setFit] = useState<'all' | 'typical'>('typical');
   const [draft, setDraft] = useState<string | null>(null);
-  const series = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric), [usage, range, now, metric]);
+  const daily = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric), [usage, range, now, metric]);
+  const grain = grainFor(daily.length);
+  const series = useMemo(() => bucketSeries(daily, grain), [daily, grain]);
   const costs = useMemo(() => dailySeries(usage?.days ?? [], range, now, 'cost'), [usage, range, now]);
   const over = budget ? costs.filter(d => d.value > budget).length : 0;
   const any = series.some(d => d.value > 0);
@@ -323,7 +325,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
     setDraft(null);
   };
   return (
-    <Panel id="dg-cost" info={metric === 'cost' ? COST_INFO : undefined} scanning={Boolean(usage?.scanning) && any} title={`${metric === 'cost' ? 'Cost' : 'Tokens'} per day, ${rangeLabel}`} meta={
+    <Panel id="dg-cost" info={metric === 'cost' ? COST_INFO : undefined} scanning={Boolean(usage?.scanning) && any} title={`${metric === 'cost' ? 'Cost' : 'Tokens'} per ${grain}, ${rangeLabel}`} meta={
       <span className="dg-controls">
         {draft == null ? (
           <button type="button" className="dg-link" onClick={() => setDraft(budget ? String(budget) : '')}>
@@ -343,7 +345,7 @@ export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
         <Seg label="Scale" value={fit} onChange={setFit} options={[['all', 'All days'], ['typical', 'Typical days']]} />
       </span>
     }>
-      {any ? <ChartBoundary height={220}><Suspense fallback={<div style={{ minHeight: 248 }}><BarsSkeleton /></div>}><CostByDayChart days={series} metric={metric} budget={metric === 'cost' ? budget : null} height={220} fit={fit} /></Suspense></ChartBoundary> : <Pending usage={usage} kind="bars" />}
+      {any ? <ChartBoundary height={220}><Suspense fallback={<div style={{ minHeight: 248 }}><BarsSkeleton /></div>}><CostByDayChart days={series} metric={metric} budget={metric === 'cost' && grain === 'day' ? budget : null} height={220} fit={fit} grain={grain} /></Suspense></ChartBoundary> : <Pending usage={usage} kind="bars" />}
     </Panel>
   );
 }
