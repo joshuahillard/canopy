@@ -145,3 +145,10 @@ test("edits in an Obsidian vault that is not the linked one are weak; a named re
   const r = detectProject({ key: "v", cwd: other, ask: "as I work on canopy, sum up the day", touch: { [`${other}/Notes`]: 3 }, iterations: 4 }, { known, vaultRoot: `${root}/vault`, scratch: [] });
   assert.equal(r.name, "Canopy");
 });
+
+test("a bare folder outside repos and Documents is not a project", () => {
+  const vm = `${root}/VMs/iso`;
+  fs.mkdirSync(vm, { recursive: true });
+  const r = detectProject({ key: "i", cwd: vm, ask: "set up test VMs", title: "VM setup", touch: { [vm]: 4 }, iterations: 3 }, { known: [], scratch: [], home: `${root}/home` });
+  assert.equal(r.name, "Unsorted");
+});

@@ -43,7 +43,11 @@ export function detectProject(s, ctx = {}) {
   const cached = ctx.cached?.(s.key, s.title ?? "", s.ask ?? "") ?? null;
   const feature = cached?.feature || null;
   const opts = { home, scratch: scratchDirs };
-  const resolve = (dir) => contentProject({}, dir, names, opts);
+  // A bare folder outside any repo and outside Documents (for example C:/VMs/iso) is not a project.
+  const resolve = (dir) => {
+    const r = contentProject({}, dir, names, opts);
+    return r.root && (repoRoot(dir) || within(dir, path.join(home, "Documents"))) ? r : { name: "Other", root: null };
+  };
   const labeled = (name, root) => (root && known.find((k) => k.root && norm(k.root) === norm(root))?.name) || name;
   const out = (name, root, why, drop = false) => ({ name: labeled(name, root), root: root ?? null, why, drop, feature });
 

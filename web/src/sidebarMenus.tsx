@@ -138,8 +138,8 @@ export function Menu(p: {
       ))}
       {p.folderId && <button type="button" role="menuitem" className={itemCls} onClick={() => move(null)}>Take out of folder</button>}
       {p.projects?.map((x) => (
-        <button key={x.name} type="button" role="menuitem" className={`${itemCls} gap-2`} onClick={() => setProject(x.name, x.folder)}>
-          <Folder size={14} aria-hidden /> <span className="truncate">Move to project {x.name}</span>
+        <button key={x.name} type="button" role="menuitem" className={`${itemCls} h-auto min-h-7 gap-2 py-1`} onClick={() => setProject(x.name, x.folder)}>
+          <Folder size={14} className="shrink-0" aria-hidden /> <span className="break-words">Move to project {x.name}</span>
         </button>
       ))}
       {!!p.projects?.length && <button type="button" role="menuitem" className={itemCls} onClick={() => setProject(null, null)}>Project: Automatic</button>}

@@ -106,12 +106,12 @@ export function BoardSection({ onOpenBoard }: { onOpenBoard: (path: string) => v
         <Switch on={auto.enabled} label="Auto boards" onChange={(enabled) => void save({ enabled }).then(() => { if (enabled) void sync(false, true); })} />
       </Row>
 
-      <Field label="Projects">
+      <Field label="Detected projects">
         {names.length === 0
           ? <Hint>No projects found yet. Start a chat, then refresh.</Hint>
           : <>
-            <Hint>Checked projects get a board.</Hint>
-            <ul className="flex flex-col gap-1" aria-label="Projects">
+            <Hint>Projects found in your chats, which can differ from the sidebar list. Checked ones get a board.</Hint>
+            <ul className="flex flex-col gap-1" aria-label="Detected projects">
               {names.map((n) => (
                 <li key={n}>
                   <label className="ab-done"><input type="checkbox" checked={!skip.includes(n)} onChange={(e) => setProject(n, e.target.checked)} />{n}</label>
