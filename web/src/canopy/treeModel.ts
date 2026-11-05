@@ -155,8 +155,9 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
     const quiet = !finished && live && worker.status !== 'waiting' && now - lastActivity(worker) >= QUIET_AFTER_MS;
     const waiting = !finished && live && worker.status === 'waiting';
     const status: BranchStatus = finished ? (failed(worker) ? 'failed' : 'done') : waiting ? 'waiting' : quiet ? 'quiet' : 'running';
-    const ask = [...worker.trail].reverse().find(t => t.kind === 'message')?.text;
-    const request = !waiting ? null : worker.current_tool ? [worker.current_tool.name, worker.current_tool.summary].filter(Boolean).join(' ') : ask ?? null;
+    // A waiting worker's latest message is its permission Notification (shared/reduce.mjs).
+    const request = !waiting ? null : worker.current_tool ? [worker.current_tool.name, worker.current_tool.summary].filter(Boolean).join(' ')
+      : [...worker.trail].reverse().find(t => t.kind === 'message')?.text ?? null;
     const end = finished ? ended : quiet ? lastActivity(worker) : null;
     latest = Math.max(latest, end ?? begun, ...tools.map(t => t.ts));
     byId.set(worker.agent_id, {

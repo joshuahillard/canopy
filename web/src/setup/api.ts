@@ -16,8 +16,7 @@ export interface StorageApp { id: StorageId; label: string; path: string; found:
 export type ChoiceId = 'obsidian' | 'folder' | StorageId;
 export interface Choice { id: ChoiceId; path: string }
 export interface ScaffoldResult {
-  sessionId: string | null;
-  wrote?: string[];
+  wrote: string[];
   vault: { path: string; boardsFolder: string; notesFolder: string; defaultBoard: string };
 }
 

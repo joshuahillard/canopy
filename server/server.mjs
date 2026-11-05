@@ -598,7 +598,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return readBody(req, res, (b) => { try {
         const plan = scaffoldPlan(b.choice ?? {});
         for (const d of ["", ...plan.dirs, path.posix.dirname(plan.vault.defaultBoard)]) fs.mkdirSync(path.join(plan.vault.path, d), { recursive: true });
-        json(res, 200, { sessionId: null, wrote: writeScaffold(plan), vault: plan.vault });
+        json(res, 200, { wrote: writeScaffold(plan), vault: plan.vault });
       } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
 

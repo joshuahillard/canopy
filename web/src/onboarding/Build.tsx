@@ -42,7 +42,7 @@ export function Build({ choice, onDone, onBack }: { choice: Choice; onDone: (mad
   useEffect(() => {
     if (outcome !== 'done' || !scaffold || finished.current) return;
     finished.current = true;
-    void link(scaffold, scaffold.wrote ?? []);
+    void link(scaffold, scaffold.wrote);
   }, [outcome, scaffold, link]);
 
   const container = useRef<HTMLUListElement>(null);

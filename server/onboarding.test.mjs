@@ -117,7 +117,6 @@ test("scaffold route writes the two files itself and starts no agent even when C
     const target = path.join(root, "cloud");
     const r = await post({ choice: { id: "dropbox", path: target } });
     assert.equal(r.status, 200);
-    assert.equal(r.body.sessionId, null);
     assert.equal(r.body.vault.path, path.join(target, "Canopy"));
     assert.deepEqual(r.body.wrote, ["Boards/Getting Started.md", "README.md"]);
     assert.ok(fs.existsSync(path.join(r.body.vault.path, "Boards", "Getting Started.md")));
@@ -131,14 +130,12 @@ test("scaffold route writes the files itself", async () => {
   const none = { get: () => ({ hosts: {} }), refresh: async () => {}, busy: () => false };
   await withServer(none, async ({ post, root }) => {
     const r = await post({ choice: { id: "folder", path: path.join(root, "v") } });
-    assert.equal(r.body.sessionId, null);
     assert.deepEqual(r.body.wrote, ["Canopy/Boards/Getting Started.md", "Canopy/README.md"]);
     assert.ok(fs.existsSync(path.join(root, "v", "Canopy", "Boards", "Getting Started.md")));
   });
   await withServer(undefined, async ({ post, root }) => {
     const target = path.join(root, "docs");
     const r = await post({ choice: { id: "local", path: target } });
-    assert.equal(r.body.sessionId, null);
     assert.equal(r.body.wrote.length, 2);
     const again = await post({ choice: { id: "local", path: target } });
     assert.deepEqual(again.body.wrote, []);
