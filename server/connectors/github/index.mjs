@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { cliConnector, resolveCli, SIGN_IN_MS } from "../cli.mjs";
 
 const repo = (args) => {
@@ -5,11 +8,27 @@ const repo = (args) => {
   return args.path;
 };
 
-// Maven work never reaches a personal device: GitHub items from these owners are dropped on the server.
-export const BLOCKED_OWNERS = /^mavenagi/i;
-const ownerOf = (s) => /^(?:https:\/\/github\.com\/)?([^/]+)\//.exec(String(s ?? ""))?.[1] ?? "";
-export const blockedRepo = (s) => BLOCKED_OWNERS.test(ownerOf(s));
-const allowed = (s) => { if (blockedRepo(s)) throw Object.assign(new Error("This repository is hidden on this device."), { status: 403 }); return s; };
+// GitHub repos cloned on this device: owner/name from each clone's origin remote, for the Inbox's Repositories list.
+// Looks one and two folders deep under each root; a worktree (a .git file, not a folder) is its main clone's repo.
+const GITHUB_REMOTE = /^\s*url\s*=\s*(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?\s*$/m;
+export function clonedRepos(roots = [path.join(os.homedir(), "Developer"), path.join(os.homedir(), "Documents")]) {
+  const found = new Set();
+  const dirs = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith(".") && e.name !== "node_modules").map((e) => path.join(d, e.name)); } catch { return []; } };
+  const origin = (d) => {
+    let text = "";
+    try { text = fs.readFileSync(path.join(d, ".git", "config"), "utf8"); } catch { return null; }
+    const section = /\[remote "origin"\]([^[]*)/.exec(text)?.[1] ?? "";
+    return GITHUB_REMOTE.exec(section)?.[1] ?? null;
+  };
+  for (const root of roots) {
+    for (const d of dirs(root)) {
+      const r = origin(d);
+      if (r) { found.add(r); continue; }
+      for (const dd of dirs(d)) { const rr = origin(dd); if (rr) found.add(rr); }
+    }
+  }
+  return [...found].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+}
 
 const FIELDS = "number,title,url,state,repository,author,assignees,labels,updatedAt";
 const bad = (m) => Object.assign(new Error(m), { status: 400 });
@@ -63,8 +82,12 @@ c.actions = {
     async run(ctx, args) {
       const r = await c.call(ctx, ["pr", "list", "--json", "number,title,url,state", "--limit", "20"], { cwd: repo(args), timeout: 30_000 });
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || "gh pr list failed");
-      return { prs: JSON.parse(r.stdout || "[]").filter((p) => !blockedRepo(p.url)) };
+      return { prs: JSON.parse(r.stdout || "[]") };
     },
+  },
+  repos: {
+    kind: "read", label: "Repositories cloned on this device",
+    async run() { return { repos: clonedRepos() }; },
   },
   // Pull requests and issues that involve you. Canopy has no per-project repo list, so this searches across repos where MonoCode lists one repo.
   items: {
@@ -77,8 +100,7 @@ c.actions = {
         return JSON.parse(r.stdout || "[]");
       };
       const flag = state === "all" ? [] : ["--state", "open"];
-      const [prs, issues, merged] = (await Promise.all([search("prs", flag), search("issues", flag), state === "open" ? [] : search("prs", ["--merged"])]))
-        .map((list) => list.filter((p) => !blockedRepo(p.repository?.nameWithOwner)));
+      const [prs, issues, merged] = (await Promise.all([search("prs", flag), search("issues", flag), state === "open" ? [] : search("prs", ["--merged"])]));
       const done = new Set(merged.map((p) => p.url));
       const pool = [...prs, ...merged.filter((p) => !prs.some((q) => q.url === p.url))];
       const items = [...pool.map((p) => ({ p, kind: "pr" })), ...issues.map((p) => ({ p, kind: "issue" }))].map(({ p, kind }) => ({
@@ -94,7 +116,7 @@ c.actions = {
   details: {
     kind: "read", label: "Item body and comments",
     async run(ctx, { kind, repo, number } = {}) {
-      const r = await c.call(ctx, [checkKind(kind), "view", checkNumber(number), "--repo", allowed(checkRepo(repo)), "--json", "body,author,comments"], { timeout: 30_000 });
+      const r = await c.call(ctx, [checkKind(kind), "view", checkNumber(number), "--repo", checkRepo(repo), "--json", "body,author,comments"], { timeout: 30_000 });
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh ${kind} view failed`);
       const v = JSON.parse(r.stdout || "{}");
       return {
@@ -107,7 +129,7 @@ c.actions = {
     kind: "write", label: "Post a comment",
     async run(ctx, { kind, repo, number, body } = {}) {
       if (typeof body !== "string" || !body.trim()) throw bad("The comment is empty.");
-      const r = await c.call(ctx, [checkKind(kind), "comment", checkNumber(number), "--repo", allowed(checkRepo(repo)), "--body", body.trim()], { timeout: 30_000 });
+      const r = await c.call(ctx, [checkKind(kind), "comment", checkNumber(number), "--repo", checkRepo(repo), "--body", body.trim()], { timeout: 30_000 });
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh ${kind} comment failed`);
       return { url: r.stdout.trim().split(/\r?\n/).pop() ?? "" };
     },
@@ -117,7 +139,7 @@ c.actions = {
     async run(ctx, { repo, number, action } = {}) {
       const sub = Object.hasOwn(PR_ACTIONS, action) ? PR_ACTIONS[action] : null;
       if (!sub) throw bad("unknown pull request action");
-      const r = await c.call(ctx, ["pr", sub[0], checkNumber(number), "--repo", allowed(checkRepo(repo)), ...sub.slice(1)], { timeout: 60_000 });
+      const r = await c.call(ctx, ["pr", sub[0], checkNumber(number), "--repo", checkRepo(repo), ...sub.slice(1)], { timeout: 60_000 });
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh pr ${action} failed`);
       return { ok: true };
     },

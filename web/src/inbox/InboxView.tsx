@@ -5,7 +5,7 @@ import { Markdown, markdownStyles } from '../markdown';
 import { safeHref } from '../safeHref';
 import { ago } from '../sidebarRows';
 import { useProjects } from '../projects/projects';
-import { fetchInboxDetails, fetchInboxItems, githubPrAction, linearTeams, useConnectors } from '../connectors/api';
+import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, linearTeams, useConnectors } from '../connectors/api';
 import {
   applyInboxFilters, hasActiveInboxFilters, inboxFetchState, inboxItemRef, inboxItemStatus, loadInboxFilters, saveInboxFilters, type InboxFilters,
 } from '../connectors/inboxFilters';
@@ -124,6 +124,8 @@ export function InboxPage({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
   useEffect(() => { setF(loadInboxFilters(id)); setItems(null); setSelected(null); setError(''); }, [id]);
   useEffect(() => { saveInboxFilters(id, f); }, [id, f]);
   useEffect(() => { if (signedIn && id === 'linear') void linearTeams().then(setTeams, () => {}); }, [id, signedIn]);
+  const [cloned, setCloned] = useState<string[]>([]);
+  useEffect(() => { if (signedIn && id === 'github') void githubRepos().then(setCloned, () => {}); }, [id, signedIn]);
   useEffect(() => {
     if (!signedIn || (id === 'linear' && hiddenTeams.length > 0 && !teams.length)) return;
     let live = true;
@@ -154,7 +156,7 @@ export function InboxPage({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
               <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[color:var(--text-2)]" />
               <input type="search" aria-label="Filter inbox" placeholder="Filter inbox" value={f.search} onChange={(e) => set({ search: e.target.value })} className="st-input !pl-8" />
             </label>
-            <InboxFiltersMenu provider={id} f={f} set={set} items={items ?? []} teams={teams} hiddenTeams={hiddenTeams} active={hasActiveInboxFilters(f, id, hiddenTeams)} />
+            <InboxFiltersMenu provider={id} f={f} set={set} items={items ?? []} teams={teams} hiddenTeams={hiddenTeams} active={hasActiveInboxFilters(f, id, hiddenTeams)} cloned={id === 'github' ? cloned : []} />
             <IconButton icon={CheckCheck} label="Mark all read" onClick={() => void markInboxSeen(shown)} />
             <IconButton icon={RefreshCw} label="Refresh" onClick={() => setReload((n) => n + 1)} />
           </div>

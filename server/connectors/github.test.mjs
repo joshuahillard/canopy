@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePlatform } from "../platform.mjs";
 import { defaultCtx } from "./cli.mjs";
-import github from "./github/index.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import github, { clonedRepos } from "./github/index.mjs";
 
 const mac = makePlatform({ platform: "darwin", home: "/Users/x", env: {} });
 const lbl = [{ name: "bug", color: "d73a4a" }];
@@ -93,28 +96,36 @@ test("prAction rejects bad input with 400 and runs nothing", async () => {
   }
 });
 
-test("Maven work never leaves the server: items, prs, details and prAction drop or refuse mavenagi owners", async () => {
+test("Maven repos come through like any other: items, prs, details and prAction", async () => {
   const maven = pr(7, "open", "2026-01-05T00:00:00Z", { url: "https://github.com/mavenagi-apps/MavenOS/pull/7", repository: { nameWithOwner: "mavenagi-apps/MavenOS" } });
-  const mavenIssue = { ...issue(8, "open", "2026-01-05T00:00:00Z"), url: "https://github.com/MavenAGI/x/issues/8", repository: { nameWithOwner: "MavenAGI/x" } };
-  const { ctx } = setup({ prs: [...data.prs, maven], merged: [], issues: [...data.issues, mavenIssue] });
+  const { ctx } = setup({ prs: [...data.prs, maven], merged: [], issues: data.issues });
   const { items } = await github.actions.items.run(ctx, {});
-  assert.deepEqual(items.map((i) => i.repo), ["o/r", "o/r"]);
+  assert.equal(items.some((i) => i.repo === "mavenagi-apps/MavenOS"), true);
   const list = setup({}, [{ number: 7, url: maven.url }, { number: 1, url: "https://github.com/o/r/pull/1" }]);
-  assert.deepEqual((await github.actions.prs.run(list.ctx, { path: "/x" })).prs.map((p) => p.number), [1]);
-  for (const [name, args] of [["details", { kind: "pr", repo: "mavenagi-apps/MavenOS", number: 7 }], ["prAction", { repo: "mavenagi/x", number: 7, action: "close" }]]) {
-    const s = setup({});
-    await assert.rejects(github.actions[name].run(s.ctx, args), (e) => e.status === 403);
-    assert.equal(s.gh().length, 0);
-  }
+  assert.deepEqual((await github.actions.prs.run(list.ctx, { path: "/x" })).prs.map((p) => p.number), [7, 1]);
+  const s = setup({});
+  await github.actions.prAction.run(s.ctx, { repo: "mavenagi/x", number: 7, action: "close" });
+  assert.equal(s.gh().length, 1);
 });
 
-test("comment posts with gh, trims the body, rejects empty input and mavenagi owners", async () => {
+test("clonedRepos lists GitHub origins one and two folders deep and skips other remotes", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "cloned-"));
+  try {
+    const clone = (rel, url) => { fs.mkdirSync(path.join(root, rel, ".git"), { recursive: true }); fs.writeFileSync(path.join(root, rel, ".git", "config"), `[core]\n\tbare = false\n[remote "origin"]\n\turl = ${url}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`); };
+    clone("a", "https://github.com/joshuahillard/canopy.git");
+    clone("maven/os", "git@github.com:mavenagi-apps/MavenOS.git");
+    clone("other", "https://gitlab.com/x/y.git");
+    fs.mkdirSync(path.join(root, "plain"));
+    assert.deepEqual(clonedRepos([root, path.join(root, "missing")]), ["joshuahillard/canopy", "mavenagi-apps/MavenOS"]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("comment posts with gh, trims the body, rejects empty input", async () => {
   const s = setup(data);
   assert.equal(github.actions.comment.kind, "write");
   const r = await github.actions.comment.run(s.ctx, { kind: "pr", repo: "o/r", number: 4, body: " Hi " });
   assert.equal(typeof r.url, "string");
   assert.deepEqual(s.gh()[0].slice(1), ["pr", "comment", "4", "--repo", "o/r", "--body", "Hi"]);
   await assert.rejects(github.actions.comment.run(s.ctx, { kind: "pr", repo: "o/r", number: 4, body: " " }), (e) => e.status === 400);
-  await assert.rejects(github.actions.comment.run(s.ctx, { kind: "pr", repo: "mavenagi/x", number: 4, body: "x" }), (e) => e.status === 403);
   assert.equal(s.gh().length, 1);
 });
