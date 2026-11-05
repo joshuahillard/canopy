@@ -38,7 +38,7 @@ import { WindowedRows } from './WindowedRows';
 import { byLast } from './chatOrder';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-import { AGE_KEY, ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, statusLabel, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
+import { AGE_KEY, ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inClosestProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, statusLabel, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
 import { navCls, type ChatFolder, DeleteConfirm, HandoffConfirm, Menu, ProjectMenu, arrowNav, Count } from './sidebarMenus';
 export { isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
 export { NewSession as NewSessionDialog } from './NewSession';
@@ -332,8 +332,9 @@ export function Sidebar(p: {
   // Each chat sits under the first project that owns it; the rest have no project. The Archived view stays a flat list.
   const treeOn = filter !== 'archived';
   const claimed = new Set<string>();
-  const groups = treeOn ? [...machineProjects, ...customProjects].map((x) => {
-    const rs = looseRows.filter((r) => !claimed.has(r.key) && inProject(r, x));
+  const allProjects = [...machineProjects, ...customProjects];
+  const groups = treeOn ? allProjects.map((x) => {
+    const rs = looseRows.filter((r) => !claimed.has(r.key) && inClosestProject(r, x, allProjects));
     for (const r of rs) claimed.add(r.key);
     return { x, rs, open: !!query.trim() || !collapsed[x.id] };
   }).filter((g) => !query.trim() || g.rs.length) : [];
@@ -660,7 +661,7 @@ ${projectTip(r)}` : r.title}
                 </label>
               )}
               {navCompact && machineProjects.map((x) => {
-                const mine = rows.filter((r) => inProject(r, x));
+                const mine = rows.filter((r) => inClosestProject(r, x, machineProjects));
                 const busy = mine.filter((r) => workingKeys.has(r.key)).length;
                 return <ProjectRow key={x.id} project={x.sp!} selected={filter === x.id} compact online={online(x.host!)} editor={serverProjects.editor}
                   fallbackColor={hostColor(x.host!)} count={mine.length} busy={busy} className={navCls} onSelect={() => setFilter(x.id)} />;
@@ -728,7 +729,7 @@ ${projectTip(r)}` : r.title}
                   })}
                   {folderEdit === 'new' && <div className={navCls}>{folderInput()}</div>}
                   {groups.map(({ x, rs, open }) => {
-                    const mine = rows.filter((r) => inProject(r, x));
+                    const mine = rows.filter((r) => inClosestProject(r, x, allProjects));
                     const busy = mine.filter((r) => workingKeys.has(r.key)).length;
                     const sel = filter === x.id;
                     return (
