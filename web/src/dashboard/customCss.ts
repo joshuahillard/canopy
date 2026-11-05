@@ -53,13 +53,13 @@ export const customCss = `
 .cc-bar { display: flex; height: 100%; gap: 2px; border-radius: 0 4px 4px 0; overflow: hidden; min-width: 2px; }
 .cc-bar .cc-seg { min-width: 1px; }
 .cc-bar .cc-seg:last-child { border-radius: 0 4px 4px 0; }
-.cc-rv { font-size: var(--fs-meta); font-weight: 500; min-width: 48px; text-align: right; color: var(--text); }
+.cc-rv { font-size: var(--fs-meta); font-weight: var(--fw-medium); min-width: 48px; text-align: right; color: var(--text); }
 
 /* Legend */
 .cc-legend { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-meta); color: var(--text-2); }
 .cc-legend li { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .cc-legend i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
-.cc-legend b { font-weight: 500; color: var(--text); margin-left: 4px; }
+.cc-legend b { font-weight: var(--fw-medium); color: var(--text); margin-left: 4px; }
 .cc-donut .cc-legend { flex-direction: column; flex-wrap: nowrap; margin: 0; gap: 6px; min-width: 0; flex: 1 1 180px; max-width: 420px; }
 .cc-donut .cc-legend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; width: 100%; }
 
@@ -77,7 +77,7 @@ span.cc-leg-btn { cursor: default; }
 .cc-legend li[data-hot] .cc-leg-btn { background: var(--hover); }
 .cc-leg-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .cc-detail { flex-basis: 100%; display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-meta); line-height: 16px; color: var(--text-2); }
-.cc-detail b { font-weight: 500; color: var(--text); }
+.cc-detail b { font-weight: var(--fw-medium); color: var(--text); }
 .cc-detail-hint { color: var(--text-3); }
 .cc-center span { font-size: var(--fs-quiet); color: var(--text-3); max-width: 70%; }
 

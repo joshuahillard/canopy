@@ -10,7 +10,7 @@
 @import "./src/settings/settings.css";
 @import "./src/updates/updates.css";
 /* IBM Plex Sans runs heavy; Tailwind weights follow the --fw tokens. */
-@theme { --font-weight-semibold: 540; --font-weight-bold: 600; }
+@theme { --font-weight-medium: 450; --font-weight-semibold: 450; --font-weight-bold: 500; }
 /* board lane */
 @import "./src/board/board.css";
 @import "./src/vault/vault.css";
@@ -104,7 +104,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .su-body { grid-column: 2; display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
 .su-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .su-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.su-field > label, .su-label { font-size: 12px; font-weight: 500; color: var(--text-2); }
+.su-field > label, .su-label { font-size: 12px; font-weight: var(--fw-medium); color: var(--text-2); }
 .su-field legend { padding: 0; margin-bottom: 4px; }
 .su-found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .su-found li { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 13px; }
@@ -138,7 +138,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .hl-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--ended); }
 .hl-dot.is-active { background: var(--done); }
 .hl-dot.is-recent { background: var(--waiting); }
-.hl-name { color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
+.hl-name { color: var(--text); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
 .hl-meta { color: var(--text-2); font-size: 12px; font-weight: 400; }
 .hl-count { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 @media (max-width: 768px) {

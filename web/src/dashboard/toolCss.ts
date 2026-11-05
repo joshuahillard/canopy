@@ -9,20 +9,20 @@ export const toolCss = `
 .dt-tool-name span { color: var(--text-3); }
 .dt-tool-n { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dt-tool-err { text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.dt-tool-err.is-err { color: var(--text); font-weight: 500; }
+.dt-tool-err.is-err { color: var(--text); font-weight: var(--fw-medium); }
 .dt-tool:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 
 /* Cache savings */
 .dt-cache { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dt-cache-line { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dt-cache-line b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.dt-cache-line b { font-weight: var(--fw-medium); color: var(--text); font-variant-numeric: tabular-nums; }
 .dt-cache-spark { display: block; margin-top: 4px; }
 .dt-cache-bar { fill: var(--done); }
 .dt-cache-bar.is-zero { fill: color-mix(in srgb, var(--text-3) 22%, transparent); }
 
 /* Add widget gallery */
 .dt-gallery { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
-.dt-group-title { margin: 0 0 6px; font-size: 12px; line-height: 14px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
+.dt-group-title { margin: 0 0 6px; font-size: 12px; line-height: 14px; font-weight: var(--fw-medium); letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
 .dt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; min-width: 0; }
 .dt-card { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-m); background: color-mix(in srgb, var(--raised) 40%, transparent); min-width: 0; }
 .dt-card-icon { color: var(--text-3); margin-top: 1px; }

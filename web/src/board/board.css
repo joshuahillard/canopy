@@ -41,7 +41,7 @@
 .bd-col-title:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .bd-col-count { flex: none; font-size: var(--fs-meta); font-weight: var(--fw-regular); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .bd-col-tools { display: flex; align-items: center; gap: 0; }
-.bd-col-rename { flex: 1; margin: var(--space-1); height: 32px; font-weight: 500; }
+.bd-col-rename { flex: 1; margin: var(--space-1); height: 32px; font-weight: var(--fw-medium); }
 .bd-col-confirm { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); font-size: var(--fs-body); color: var(--text-2); }
 /* 4 px of top padding pulled up into the header's bottom padding, so the scroller does not clip the first card's hover lift, focus ring or button hit areas. */
 .bd-cards { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-height: 24px; padding: var(--space-1) 0 var(--space-2); margin-top: -4px; }
@@ -191,16 +191,16 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 @media (max-width: 767px) { .bd-detail { width: 100vw; border-left: 0; } }
 .bd-archive { display: flex; flex-direction: column; max-height: min(640px, calc(100vh - 24vh)); }
 .bd-detail-head { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--border); }
-.bd-detail-h { flex: 1; margin: 0; font-size: var(--fs-body); font-weight: 500; color: var(--text-2); }
+.bd-detail-h { flex: 1; margin: 0; font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text-2); }
 .bd-detail-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); padding: 16px 20px 20px; }
 .bd-detail-field { display: flex; flex-direction: column; gap: var(--space-1); }
-.bd-detail-label { font-size: var(--text-meta); font-weight: 500; color: var(--text-2); }
+.bd-detail-label { font-size: var(--text-meta); font-weight: var(--fw-medium); color: var(--text-2); }
 .bd-detail-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .bd-detail-inline { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
 .bd-detail-title {
   width: calc(100% + 16px); min-height: 36px; padding: var(--space-1) var(--space-2); margin: 0 -8px;
   border: 1px solid transparent; border-radius: var(--radius-s); background: transparent; color: var(--text);
-  font-size: 16px; font-weight: 500; line-height: 1.4; outline: none;
+  font-size: 16px; font-weight: var(--fw-medium); line-height: 1.4; outline: none;
 }
 .bd-detail-title:hover { background: var(--hover); }
 .bd-detail-title:focus-visible { border-color: var(--border); background: var(--glass-fill); outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
@@ -233,7 +233,7 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 .bd-detail-links li > svg { flex: none; }
 .bd-detail-link-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-detail-link-meta { flex: none; font-size: var(--text-meta); color: var(--text-3); white-space: nowrap; }
-.bd-detail-toggle { align-self: flex-start; height: 28px; padding: 0 var(--space-2); margin-left: -8px; border-radius: var(--radius-s); font-size: var(--text-meta); font-weight: 500; color: var(--text-3); }
+.bd-detail-toggle { align-self: flex-start; height: 28px; padding: 0 var(--space-2); margin-left: -8px; border-radius: var(--radius-s); font-size: var(--text-meta); font-weight: var(--fw-medium); color: var(--text-3); }
 .bd-detail-toggle::before { content: "\25B8"; display: inline-block; width: 12px; margin-right: var(--space-1); transition: transform var(--dur-fast) var(--ease-out); }
 .bd-detail-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
 .bd-detail-toggle:hover { background: var(--hover); color: var(--text); }
@@ -279,7 +279,7 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 .bd-link-go { font-size: var(--text-meta); font-weight: var(--fw-semibold); color: var(--accent-text); flex-shrink: 0; }
 .bd-link-err { margin-top: var(--space-3); color: var(--stale); }
 .bd-link-note { margin-top: var(--space-4); }
-.bd-link-tag { margin-left: var(--space-2); padding: 0 var(--space-half); border: 1px solid var(--border); border-radius: var(--radius-s); font-size: var(--text-meta); font-weight: 500; color: var(--text-2); }
+.bd-link-tag { margin-left: var(--space-2); padding: 0 var(--space-half); border: 1px solid var(--border); border-radius: var(--radius-s); font-size: var(--text-meta); font-weight: var(--fw-medium); color: var(--text-2); }
 /* The page header's Buttons mark keyboard focus around their whole 32 px hit box, not only the 24 px face. */
 .bd-page .nk-page-header-row .nk-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; border-radius: var(--r-control); }
 .bd-page .nk-page-header-row .nk-btn:focus-visible::before { outline: none; }

@@ -74,7 +74,7 @@
   --lift: #ffffff;
   --text: #eaefeb; --text-2: #b7c2bb; --text-3: #9eaba3;
   /* Reading type: softer than the shell. IBM Plex Sans here ships the wght axis only, so optical sizing is a no-op until an opsz build lands. */
-  --text-body: 14.5px; --leading-body: 1.65; --text-bubble: 14px; --text-tool: 13px; --text-meta: 12.5px; --weight-heading: 500;
+  --text-body: 14.5px; --leading-body: 1.65; --text-bubble: 14px; --text-tool: 13px; --text-meta: 12.5px; --weight-heading: 450;
   --working: #8cc4a4; --waiting: #d9ad5f; --done: #b3d39f; --idle: #8d9890; --stale: #de8a84; --ended: #5e6862;
   --main: #8cc4a4; --stream: #a3b8c8;
   --working-glow: rgba(140,196,164,0.28);

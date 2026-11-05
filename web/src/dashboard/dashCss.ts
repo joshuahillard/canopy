@@ -21,7 +21,7 @@ export const dashCss = `
   border: 1px solid var(--border); border-radius: var(--r-card); box-shadow: var(--overlay-shadow);
   padding: 5px 8px; font-size: var(--fs-meta); line-height: 15px; color: var(--text); white-space: nowrap; max-width: 260px;
 }
-.dg-tip b { font-weight: 500; }
+.dg-tip b { font-weight: var(--fw-medium); }
 .dg-tip.dg-tip-below { transform: translate(-50%, 8px); }
 .dg-bg-svg:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 4px; border-radius: 4px; }
 .dg-tip-date { color: var(--text-2); }
@@ -34,13 +34,13 @@ export const dashCss = `
 .dg-chart-tip-row { display: flex; align-items: center; gap: 6px; }
 .dg-chart-tip-row i { width: 7px; height: 7px; border-radius: 2px; flex: none; }
 .dg-chart-tip-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dg-chart-tip-row b { font-weight: 500; font-variant-numeric: tabular-nums; margin-left: 10px; }
+.dg-chart-tip-row b { font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; margin-left: 10px; }
 .dg-chart-tip-total { border-top: 1px solid var(--border); margin-top: 3px; padding-top: 3px; }
 .dg-chart-tip-over { color: var(--waiting); }
 
 /* Tables and lists */
 .dg-table { width: 100%; border-collapse: collapse; font-size: var(--fs-meta); line-height: 16px; table-layout: fixed; }
-.dg-table th { font-weight: 500; color: var(--text-3); text-align: right; padding: 0 0 6px; font-size: var(--fs-meta); white-space: nowrap; }
+.dg-table th { font-weight: var(--fw-medium); color: var(--text-3); text-align: right; padding: 0 0 6px; font-size: var(--fs-meta); white-space: nowrap; }
 .dg-table th:first-child, .dg-table td:first-child { text-align: left; }
 .dg-table td { padding: 4px 0; color: var(--text-2); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .dg-table td:not(:first-child) { padding-left: 10px; }
@@ -103,13 +103,13 @@ export const dashCss = `
 .dg-budget input[aria-invalid="true"] { border-color: var(--waiting); }
 .dg-day { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--r-card); background: color-mix(in srgb, var(--text) 5%, transparent); }
 .dg-day-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: var(--fs-meta); color: var(--text-2); }
-.dg-day-head b { font-size: var(--fs-body); font-weight: 500; color: var(--text); }
+.dg-day-head b { font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text); }
 .dg-day-head .dg-link { margin-left: auto; }
 .dg-day-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 10px; }
-.dg-day-cols h3 { margin: 0 0 4px; font-size: var(--fs-meta); font-weight: 500; color: var(--text-3); }
+.dg-day-cols h3 { margin: 0 0 4px; font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-3); }
 .dg-day-row { display: flex; gap: 10px; align-items: baseline; width: 100%; padding: 3px 0; border: 0; background: none; font-size: var(--fs-meta); line-height: 16px; color: var(--text-2); text-align: left; }
 .dg-day-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dg-day-row b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dg-day-row b { font-weight: var(--fw-medium); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .dg-day-open { cursor: pointer; border-radius: var(--r-control); padding: 3px 4px; margin: 0 -4px; width: calc(100% + 8px); }
 .dg-day-open:hover { background: var(--hover); color: var(--text); }
 .dg-day-open:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
@@ -133,7 +133,7 @@ export const dashCss = `
 .dg-strips { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .dg-strip { display: grid; grid-template-columns: var(--dg-name-col) minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 24px; }
 .dg-strip-name { border: 0; background: none; padding: 2px 4px; margin-left: -4px; text-align: left; color: var(--text); font-size: var(--fs-body); cursor: pointer; border-radius: var(--r-control); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dg-strip-name b { font-weight: 500; }
+.dg-strip-name b { font-weight: var(--fw-medium); }
 .dg-strip-name:hover { background: var(--hover); }
 .dg-strip-name:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 0; }
 .dg-strip-name[aria-expanded="true"]::after { content: ' (daily)'; color: var(--text-3); font-size: var(--fs-meta); }
@@ -146,18 +146,18 @@ export const dashCss = `
 .dg-wk-4 { fill: var(--done); }
 @container (max-width: 560px) { .dg-strip { grid-template-columns: 96px minmax(0, 1fr) 40px; gap: 8px; } }
 .dg-summary { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: var(--fs-meta); line-height: 16px; color: var(--text-2); }
-.dg-summary b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.dg-summary b { font-weight: var(--fw-medium); color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-scanning { color: var(--text-3); }
 .dg-detail { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; min-width: 160px; }
 .dg-detail > div { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-meta); line-height: 15px; color: var(--text-2); }
-.dg-detail b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.dg-detail b { font-weight: var(--fw-medium); color: var(--text); font-variant-numeric: tabular-nums; }
 .dg-detail-sub { border-top: 1px solid var(--border); padding-top: 3px; margin-top: 2px; }
 .dg-pending { min-height: 96px; display: flex; align-items: center; justify-content: center; text-align: center; }
 .dg-basis { white-space: normal; color: var(--text-3); margin-top: auto; }
 .dg-repo-list { display: flex; flex-direction: column; gap: 10px; }
 .dg-repo-row { display: grid; grid-template-columns: var(--dg-name-col) minmax(0, 1fr); align-items: start; gap: 12px; }
 .dg-repo-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding-top: 14px; }
-.dg-repo-name b { font-size: var(--fs-body); font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-repo-name b { font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dg-repo-name span { font-size: var(--fs-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
 .dg-more { align-self: flex-start; border: 1px solid var(--border); border-radius: var(--r-control); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-2); font-size: var(--fs-meta); min-height: 32px; padding: 5px 10px; cursor: pointer; }
 .dg-more:hover { background: var(--hover); color: var(--text); }
@@ -204,7 +204,7 @@ export const dashCss = `
 .dts { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .dts-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .dts-nums div { display: flex; flex-direction: column; min-width: 0; }
-.dts-n { font-size: 28px; line-height: 32px; font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.dts-n { font-size: 28px; line-height: 32px; font-weight: var(--fw-medium); color: var(--text); font-variant-numeric: tabular-nums; }
 .dts-nums span { font-size: var(--fs-meta); line-height: 16px; color: var(--text-3); }
 .dts-strip { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; height: 56px; align-items: end; }
 .dts-col { display: flex; align-items: flex-end; height: 100%; }
@@ -215,7 +215,7 @@ export const dashCss = `
 .dts-tip { margin: 2px 0 0; min-height: 16px; font-size: var(--fs-meta); line-height: 16px; color: var(--text-2); }
 .dts-changes ul { margin: 4px 0 0; padding: 0; list-style: none; font-size: var(--fs-meta); line-height: 16px; color: var(--text-2); }
 .dts-changes li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dts-changes b { font-weight: 500; color: var(--text); }
+.dts-changes b { font-weight: var(--fw-medium); color: var(--text); }
 
 /* Cost by project or folder */
 .dg-basis { margin: 8px 0 0; font-size: var(--fs-meta); line-height: 16px; color: var(--text-3); }

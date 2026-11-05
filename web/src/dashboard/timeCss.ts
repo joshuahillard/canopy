@@ -23,7 +23,7 @@ export const timeCss = `
 .tp-total { font-size: 13px; font-weight: var(--fw-semibold); color: var(--text); }
 .tp { display: flex; flex-direction: column; gap: 14px; }
 .tp-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
-.tp-sub { margin: 0 0 6px; font-size: var(--fs-meta); font-weight: 500; color: var(--text-primary); }
+.tp-sub { margin: 0 0 6px; font-size: var(--fs-meta); font-weight: var(--fw-medium); color: var(--text-primary); }
 .tp-cap { font-weight: 400; }
 .tp-dot { width: 8px; height: 8px; border-radius: 2px; flex: none; }
 @container (max-width: 975px) { .tp-cols { grid-template-columns: minmax(0, 1fr); gap: 16px; } }

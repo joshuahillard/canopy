@@ -39,7 +39,7 @@
 .aw-tab { isolation: isolate; margin: 0 2px; }
 .aw-tab::before { content: ""; position: absolute; inset: 7px 0; z-index: -1; border-radius: 999px; border: 1px solid var(--glass-edge); background: var(--glass-fill); box-shadow: var(--glass-highlight); transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
 .aw-tab:not(.is-active):hover::before { background: var(--glass-fill-hover); }
-.aw-tab.is-active { font-weight: 500; }
+.aw-tab.is-active { font-weight: var(--fw-medium); }
 .aw-tab.is-active::before { background: var(--pill); border-color: color-mix(in srgb, var(--accent-text) 35%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); -webkit-backdrop-filter: blur(10px) saturate(160%); backdrop-filter: blur(10px) saturate(160%); }
 .aw-tab:not(.is-active):hover { color: var(--text-2); }
 .aw-tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

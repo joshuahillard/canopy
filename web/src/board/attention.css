@@ -11,14 +11,14 @@
 .at-group-btn:hover { background: var(--hover); }
 .at-group-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 .at-group-name { flex: 1; }
-.at-count { min-width: 20px; padding: 0 var(--space-half); border-radius: var(--space-3); background: var(--hover); font-weight: 500; text-align: center; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.at-count { min-width: 20px; padding: 0 var(--space-half); border-radius: var(--space-3); background: var(--hover); font-weight: var(--fw-medium); text-align: center; font-variant-numeric: tabular-nums; color: var(--text-2); }
 .at-slips .at-count, .at-wip .at-count { background: color-mix(in srgb, var(--stale) 18%, transparent); color: var(--stale); }
 .at-gaps .at-count, .at-stale .at-count, .at-paused .at-count { background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
 .at-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 .at-row { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: var(--space-1) var(--space-3); border-radius: var(--r-control); text-align: left; color: var(--text-2); transition: background var(--dur-fast) var(--ease-out); }
 .at-row:hover { background: var(--hover); color: var(--text); }
 .at-row:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
-.at-row-title { font-size: var(--fs-body); font-weight: 500; line-height: 18px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-row-title { font-size: var(--fs-body); font-weight: var(--fw-medium); line-height: 18px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .at-row-reason { font-size: var(--fs-meta); line-height: 16px; color: var(--text-3); }
 
 .at-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-4); font-size: var(--text-meta); color: var(--text-3); font-variant-numeric: tabular-nums; }
