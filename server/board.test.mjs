@@ -265,3 +265,20 @@ test("a CRLF board with field lines, unknown key, date, tags, archive and canopy
   assert.equal(again.archive, b.archive);
   assert.equal(again.settings, b.settings);
 });
+
+test("DELETE /api/boards/file removes a board file and refuses a plain note", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "board-delete-"));
+  try {
+    fs.writeFileSync(path.join(dir, "a.md"), "---\nkanban-plugin: basic\n---\n\n## Todo\n\n- [ ] x\n");
+    fs.writeFileSync(path.join(dir, "note.md"), "plain note\n");
+    let invalidated = 0;
+    const ctx = { json: (res, status, body) => ({ status, body }), resolve: (rel) => path.join(dir, rel), invalidate: () => invalidated++ };
+    const del = (rel) => boardRoute({ method: "DELETE" }, null, new URL(`http://x/api/boards/file?path=${encodeURIComponent(rel)}`), ctx);
+    assert.equal((await del("note.md")).status, 400);
+    assert.equal(fs.existsSync(path.join(dir, "note.md")), true);
+    assert.equal((await del("a.md")).status, 200);
+    assert.equal(fs.existsSync(path.join(dir, "a.md")), false);
+    assert.equal(invalidated, 1);
+    assert.equal((await del("a.md")).status, 404);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

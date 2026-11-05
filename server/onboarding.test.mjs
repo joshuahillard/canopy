@@ -104,7 +104,7 @@ async function withServer(engines, fn) {
     const r = await fetch(`http://127.0.0.1:${port}/api/setup/scaffold`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
-  try { await fn({ post, root }); } finally {
+  try { await fn({ post, root, server }); } finally {
     server.closeClients(); server.closeAllConnections();
     await new Promise((r) => server.close(r));
     await server.sessions.shutdown();
@@ -112,15 +112,17 @@ async function withServer(engines, fn) {
   }
 }
 
-test("scaffold route starts a session when Claude is installed", async () => {
+test("scaffold route writes the two files itself and starts no agent even when Claude is installed", async () => {
   const engines = { get: () => ({ hosts: { [localName()]: { engines: { claude: { version: "1", path: "claude" } } } } }), refresh: async () => {}, busy: () => false };
-  await withServer(engines, async ({ post, root }) => {
+  await withServer(engines, async ({ post, root, server }) => {
     const target = path.join(root, "cloud");
     const r = await post({ choice: { id: "dropbox", path: target } });
     assert.equal(r.status, 200);
-    assert.equal(typeof r.body.sessionId, "string");
+    assert.equal(r.body.sessionId, null);
     assert.equal(r.body.vault.path, path.join(target, "Canopy"));
-    assert.ok(fs.existsSync(r.body.vault.path));
+    assert.deepEqual(r.body.wrote, ["Boards/Getting Started.md", "README.md"]);
+    assert.ok(fs.existsSync(path.join(r.body.vault.path, "Boards", "Getting Started.md")));
+    assert.equal(Object.keys(server.sessions.list?.() ?? {}).length, 0);
     const bad = await post({ choice: { id: "dropbox", path: "relative" } });
     assert.equal(bad.status, 400);
   });

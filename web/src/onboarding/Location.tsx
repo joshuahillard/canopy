@@ -27,9 +27,9 @@ function initial(det: Detect, rows: Row[]): string {
   const pre = det.preselect;
   if (pre) {
     const hit = rows.find((r) => r.choice.path === pre.path && !r.disabled);
-    if (hit) return hit.key;
+    if (hit && hit.choice.id !== 'obsidian') return hit.key;
   }
-  return (rows.find((r) => r.choice.id === 'obsidian') ?? rows.find((r) => !r.disabled))?.key ?? '';
+  return rows.find((r) => !r.disabled && r.choice.id !== 'obsidian')?.key ?? '';
 }
 
 export function Location({ onNext, onBack }: { onNext: (choice: Choice) => void; onBack: () => void }) {
@@ -83,10 +83,16 @@ export function Location({ onNext, onBack }: { onNext: (choice: Choice) => void;
         </div>
         <div><Button icon={FolderOpen} variant="ghost" disabled={busy} onClick={() => void choose()}>Choose a folder...</Button></div>
       </fieldset>
+      {current && (
+        <p role="status" className="text-[length:var(--fs-meta)] text-text-2" style={{ overflowWrap: 'anywhere' }}>
+          {current.choice.id === 'obsidian' && 'This is an existing Obsidian vault. Nothing in it is changed except the new Canopy folder. '}
+          Canopy will create {current.choice.path.replace(/[\/]+$/, '')}/Canopy with Boards/Getting Started.md and README.md, plus empty Boards and Chats folders. Existing files are never overwritten.
+        </p>
+      )}
       {error && <p role="alert" className="text-[length:var(--fs-body)] text-stale">{error}</p>}
       <div className="su-actions">
         <Button variant="ghost" onClick={onBack}>Back</Button>
-        <Button variant="primary" disabled={!current || busy} onClick={() => current && onNext(current.choice)}>Set up this folder</Button>
+        <Button variant="primary" disabled={!current || busy} onClick={() => current && onNext(current.choice)}>{current?.choice.id === 'obsidian' ? 'Add Canopy to this vault' : 'Set up this folder'}</Button>
       </div>
     </>
   );

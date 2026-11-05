@@ -278,6 +278,13 @@ export async function boardRoute(req, res, url, ctx) {
       ctx.invalidate();
       return json(res, 200, load(rel));
     }
+    if (req.method === "DELETE") {
+      if (!fs.existsSync(abs)) return json(res, 404, { error: "That board file does not exist." });
+      if (!isKanban(fs.readFileSync(abs, "utf8"))) return json(res, 400, { error: "That file is not a Kanban board." });
+      fs.unlinkSync(abs);
+      ctx.invalidate();
+      return json(res, 200, { deleted: rel });
+    }
   }
   return json(res, 404, { error: "Not found." });
 }

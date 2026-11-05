@@ -29,6 +29,7 @@ export function LinkVault({ vault, onLinked }: { vault: VaultConfig; onLinked: (
       <div className="bd-empty-icon"><KanbanSquare size={28} aria-hidden /></div>
       <h2>{state.label}</h2>
       <p>{lost ? (vault.error ?? 'The vault folder could not be read.') : 'Link an Obsidian vault to use boards.'}</p>
+      <p className="bd-link-note">Auto boards are off. Linking writes nothing. Turning them on in Board settings writes one board per project as Canopy/Boards/Auto/&lt;project&gt;.md in the vault.</p>
       <div className="bd-link-actions">
         {state.kind === 'detected' && <Button variant="primary" aria-disabled={busy !== null} onClick={() => { if (busy === null) void link(state.detected); }}>
           {busy === state.detected.path ? 'Linking...' : `Link ${state.detected.name}`}</Button>}
