@@ -95,6 +95,7 @@ export const fetchInboxDetails = (item: InboxItem) =>
   runAction<InboxDetails>(item.provider, 'details', item.provider === 'github' ? { kind: item.kind, repo: item.repo, number: item.number } : { id: item.id });
 export const githubPrAction = (item: InboxItem, action: GithubPrAction) =>
   runAction<{ ok: boolean }>('github', 'prAction', { repo: item.repo, number: item.number, action });
+export const githubRepos = async () => (await runAction<{ repos?: string[] }>('github', 'repos')).repos ?? [];
 export const linearTeams = async () => (await runAction<{ teams?: LinearTeam[] }>('linear', 'teams')).teams ?? [];
 export const getInboxSeen = () => request<InboxSeenState>('/api/connectors/inbox-seen');
 export const postInboxSeen = (body: { seed?: Record<string, number>; seen?: Record<string, number>; hiddenLinearTeams?: string[]; hiddenLinearProjects?: string[] }) =>

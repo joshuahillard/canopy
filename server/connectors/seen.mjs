@@ -2,9 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeAtomic } from "../vault.mjs";
-import { blockedRepo } from "./github/index.mjs";
 
-const blockedKey = (k) => k.startsWith("github:") && blockedRepo(k.slice(7));
 
 const MAX_ITEMS = 5000;
 const ms = (v) => { const t = typeof v === "number" ? v : Date.parse(v); return Number.isFinite(t) ? t : 0; };
@@ -14,9 +12,7 @@ export function createSeenStore({ file }) {
   const get = () => {
     let s = {};
     try { s = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* missing or unreadable: start empty */ }
-    const raw = s.items && typeof s.items === "object" && !Array.isArray(s.items) ? s.items : {};
-    // Keys are github:<url>; blocked owners' keys are dropped on read and so on the next write.
-    const items = Object.fromEntries(Object.entries(raw).filter(([k]) => !blockedKey(k)));
+    const items = s.items && typeof s.items === "object" && !Array.isArray(s.items) ? s.items : {};
     return { seeded: s.seeded === true, items, hiddenLinearTeams: strings(s.hiddenLinearTeams), hiddenLinearProjects: strings(s.hiddenLinearProjects) };
   };
 
@@ -24,7 +20,7 @@ export function createSeenStore({ file }) {
     const s = get();
     // The web client sends { key: updatedAtMs }; [{ key, updatedAt }] also works.
     const entries = (list) => (Array.isArray(list) ? list : list && typeof list === "object" ? Object.entries(list).map(([key, updatedAt]) => ({ key, updatedAt })) : [])
-      .filter((e) => e && typeof e.key === "string" && e.key && !blockedKey(e.key));
+      .filter((e) => e && typeof e.key === "string" && e.key);
     const seed = entries(body.seed);
     if (!s.seeded && seed.length) {
       s.seeded = true;

@@ -77,11 +77,12 @@ test("accepts the web client's { key: updatedAtMs } form", (t) => {
   assert.equal(s.get().seeded, true);
 });
 
-test("stored seen keys for blocked GitHub owners are dropped", (t) => {
+test("Maven seen keys are kept like any other", (t) => {
   const file = path.join(tmp(t), "seen.json");
-  fs.writeFileSync(file, JSON.stringify({ seeded: true, items: { "github:https://github.com/mavenagi-apps/MavenOS/pull/7": 1, "github:https://github.com/o/r/pull/1": 2, "linear:x": 3 } }));
+  const maven = "github:https://github.com/mavenagi-apps/MavenOS/pull/7";
+  fs.writeFileSync(file, JSON.stringify({ seeded: true, items: { [maven]: 1, "linear:x": 3 } }));
   const s = createSeenStore({ file });
-  assert.deepEqual(Object.keys(s.get().items), ["github:https://github.com/o/r/pull/1", "linear:x"]);
-  s.update({ seen: { "github:https://github.com/mavenagi/y/pull/1": 5 } });
-  assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, "utf8")).items).some((k) => /mavenagi/i.test(k)), false);
+  assert.equal(s.get().items[maven], 1);
+  s.update({ seen: { [maven]: 5 } });
+  assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).items[maven], 5);
 });

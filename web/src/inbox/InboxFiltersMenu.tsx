@@ -15,13 +15,14 @@ const Check = ({ on, label, onChange }: { on: boolean; label: string; onChange: 
   </label>;
 const Heading = ({ children }: { children: string }) => <p className="px-2 pb-0.5 pt-2 text-[length:var(--fs-meta)] text-[color:var(--text-2)]">{children}</p>;
 
-export function InboxFiltersMenu({ provider, f, set, items, teams, hiddenTeams, active }: {
-  provider: InboxProvider; f: InboxFilters; set: (p: Partial<InboxFilters>) => void; items: InboxItem[]; teams: LinearTeam[]; hiddenTeams: string[]; active: boolean;
+export function InboxFiltersMenu({ provider, f, set, items, teams, hiddenTeams, active, cloned = [] }: {
+  provider: InboxProvider; f: InboxFilters; set: (p: Partial<InboxFilters>) => void; items: InboxItem[]; teams: LinearTeam[]; hiddenTeams: string[]; active: boolean; cloned?: string[];
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const linear = provider === 'linear';
-  const repos = useMemo(() => [...new Set(items.map((i) => i.repo))].sort(), [items]);
+  // Every repo cloned on this device, plus any repo an item comes from, so each can be ticked or unticked.
+  const repos = useMemo(() => [...new Set([...cloned, ...items.map((i) => i.repo)])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })), [cloned, items]);
   const projects = useMemo(() => linearProjectOptions(items), [items]);
   useEffect(() => {
     if (!open) return;
