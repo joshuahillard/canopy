@@ -48,7 +48,7 @@ export function CanopyDetails({ detail, chat, habits, reloadHabits, tab, onTab, 
           <>
             {!chat?.runs.length && <p className="cn-meta">This Canopy has not launched any branches.</p>}
             {chat?.runs.map((r) => (
-              <button key={r.sessionId} type="button" className="cn-item" title="Open this session" onClick={() => { history.pushState(null, '', `?chat=${encodeURIComponent(r.sessionId)}`); window.dispatchEvent(new PopStateEvent('popstate')); }}>
+              <button key={r.sessionId} type="button" className="cn-item" title="Open this session" onClick={() => { if (r.url) { window.open(r.url, '_blank', 'noopener'); return; } history.pushState(null, '', `?chat=${encodeURIComponent(r.sessionId)}`); window.dispatchEvent(new PopStateEvent('popstate')); }}>
                 <span className="cn-item-top"><span className="truncate cn-text">{r.title}</span><span className="cn-meta">{whenLabel(r.startedAt)}</span></span>
                 {r.resultLine && <span className="cn-meta cn-clamp">{r.resultLine}</span>}
               </button>

@@ -68,8 +68,9 @@ export function convertSession(row, { projects, dailyDesk, mavenAccount, host } 
 
 // Assumed MonoCode schema (confirm on the Mac): mono_transcripts(id, session_id), mono_turns(id, transcript_id),
 // mono_blocks(id, turn_id, seq, is_draft, block_json). A session with a transcript row reads its blocks from there.
+// Blocks sort by turn (mono_turns.id) first, because seq restarts at 0 in every turn.
 const TRANSCRIPT_BLOCKS = `SELECT b.block_json FROM mono_blocks b JOIN mono_turns t ON t.id = b.turn_id
-  JOIN mono_transcripts r ON r.id = t.transcript_id WHERE r.session_id = ? AND NOT COALESCE(b.is_draft, 0) ORDER BY b.seq`;
+  JOIN mono_transcripts r ON r.id = t.transcript_id WHERE r.session_id = ? AND NOT COALESCE(b.is_draft, 0) ORDER BY t.id, b.seq`;
 const HAS_TRANSCRIPT = "SELECT 1 FROM mono_transcripts WHERE session_id = ? LIMIT 1";
 
 // Habit-run chats (automation_id set) belong to the Canopy whose soul folder owns the habit.
@@ -83,20 +84,30 @@ function canopyOf(row, manifest, habitName) {
 export function importChats({ dbFile = defaultFile(), sessionsDir, host, projects, dailyDesk, mavenAccount, dryRun = false, reimport = null, manifest = null } = {}) {
   const db = new (process.getBuiltinModule("node:sqlite").DatabaseSync)(dbFile, { readOnly: true });
   let rows;
+  const out = { imported: 0, skipped: 0, byHarness: {}, byRoot: {}, resumable: 0, badBlocks: 0 };
   const blocksOf = new Map();
   const names = new Map();
   try {
     rows = db.prepare("SELECT * FROM sessions").all();
+    let has, blocks;
     try {
-      const has = db.prepare(HAS_TRANSCRIPT);
-      const blocks = db.prepare(TRANSCRIPT_BLOCKS);
-      for (const r of rows) if (has.get(r.id)) blocksOf.set(r.id, JSON.stringify(blocks.all(r.id).map((b) => JSON.parse(b.block_json))));
-    } catch { /* no mono_* tables: blocks_json only */ }
+      has = db.prepare(HAS_TRANSCRIPT);
+      blocks = db.prepare(TRANSCRIPT_BLOCKS);
+    } catch (err) {
+      if (!/no such (table|column)/i.test(String(err?.message))) throw err; // no mono_* tables: blocks_json only
+    }
+    if (has) for (const r of rows) {
+      if (!has.get(r.id)) continue;
+      const parsed = [];
+      for (const b of blocks.all(r.id)) {
+        try { parsed.push(JSON.parse(b.block_json)); } catch { out.badBlocks++; }
+      }
+      blocksOf.set(r.id, JSON.stringify(parsed));
+    }
     try { for (const a of db.prepare("SELECT id, name FROM automations").all()) names.set(a.id, a.name); } catch { /* no automations table */ }
   } finally { db.close(); }
   const only = reimport ? new Set(reimport) : null;
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const out = { imported: 0, skipped: 0, byHarness: {}, byRoot: {}, resumable: 0 };
   if (!dryRun) fs.mkdirSync(sessionsDir, { recursive: true });
   for (const src of rows) {
     const metaFile = path.join(sessionsDir, `${src.id}.json`);

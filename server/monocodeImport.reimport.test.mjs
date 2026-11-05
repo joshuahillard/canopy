@@ -34,7 +34,7 @@ function monoDb(name) {
 
 const texts = (f) => fs.readFileSync(f, "utf8").trim().split("\n").map((l) => JSON.parse(l).text).filter(Boolean);
 
-test("sessions with a transcript read mono_blocks in seq order and skip drafts", () => {
+test("sessions with a transcript read mono_blocks in turn then seq order and skip drafts", () => {
   const { db, dbFile, addSession } = monoDb("t.db");
   addSession(row({ id: "m1" }));
   addSession(row({ id: "m2" }));
@@ -47,7 +47,7 @@ test("sessions with a transcript read mono_blocks in seq order and skip drafts",
   db.close();
   const sessionsDir = path.join(tmp, "chats-m");
   importChats({ dbFile, sessionsDir, ...opts });
-  assert.deepEqual(texts(path.join(sessionsDir, "m1.jsonl")), ["first", "third", "fourth"]);
+  assert.deepEqual(texts(path.join(sessionsDir, "m1.jsonl")), ["first", "fourth", "third"]);
   assert.deepEqual(texts(path.join(sessionsDir, "m2.jsonl")), ["legacy"]);
 });
 
@@ -80,4 +80,47 @@ test("reimport rewrites only named sessions, backs up, and groups habit runs und
   assert.equal(files.filter((f) => /^a2\.[a-z]+\.bak-/.test(f)).length, 0);
   assert.deepEqual(texts(path.join(sessionsDir, files.find((f) => /^a1\.jsonl\.bak-/.test(f)))), ["old a1"]);
   assert.deepEqual(texts(path.join(sessionsDir, "a1.jsonl")), ["from blocks"]);
+});
+
+test("seq restarts in every turn, so blocks sort by turn first", () => {
+  const { db, dbFile, addSession } = monoDb("turns.db");
+  addSession(row({ id: "m1" }));
+  db.exec("INSERT INTO mono_transcripts VALUES ('t1','m1'); INSERT INTO mono_turns VALUES ('u1','t1'), ('u2','t1')");
+  const blk = db.prepare("INSERT INTO mono_blocks VALUES (?,?,?,?,?)");
+  for (const turn of ["u2", "u1"]) for (const seq of [3, 2, 1, 0]) blk.run(`${turn}-${seq}`, turn, seq, 0, JSON.stringify({ role: "assistant", text: `${turn}.${seq}` }));
+  db.close();
+  const sessionsDir = path.join(tmp, "chats-turns");
+  importChats({ dbFile, sessionsDir, ...opts });
+  assert.deepEqual(texts(path.join(sessionsDir, "m1.jsonl")), ["u1.0", "u1.1", "u1.2", "u1.3", "u2.0", "u2.1", "u2.2", "u2.3"]);
+});
+
+test("one bad block is skipped and counted, and later sessions still import", () => {
+  const { db, dbFile, addSession } = monoDb("bad.db");
+  addSession(row({ id: "m1", created_at: T }));
+  addSession(row({ id: "m2", created_at: T + 1 }));
+  db.exec("INSERT INTO mono_transcripts VALUES ('t1','m1'), ('t2','m2'); INSERT INTO mono_turns VALUES ('u1','t1'), ('u2','t2')");
+  const blk = db.prepare("INSERT INTO mono_blocks VALUES (?,?,?,?,?)");
+  blk.run("a", "u1", 0, 0, JSON.stringify({ role: "assistant", text: "good one" }));
+  blk.run("b", "u1", 1, 0, "{not json");
+  blk.run("c", "u2", 0, 0, JSON.stringify({ role: "assistant", text: "later session" }));
+  db.close();
+  const sessionsDir = path.join(tmp, "chats-bad");
+  const out = importChats({ dbFile, sessionsDir, ...opts });
+  assert.equal(out.badBlocks, 1);
+  assert.equal(out.imported, 2);
+  assert.deepEqual(texts(path.join(sessionsDir, "m1.jsonl")), ["good one"]);
+  assert.deepEqual(texts(path.join(sessionsDir, "m2.jsonl")), ["later session"]);
+});
+
+test("a database with no mono tables still imports from blocks_json", () => {
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  const dbFile = path.join(tmp, "plain.db");
+  const db = new DatabaseSync(dbFile);
+  db.exec("CREATE TABLE sessions (id, cwd, harness, model, runtime_mode, title, provider_session_id, blocks_json, created_at, updated_at, archived, provider_account_id, automation_id)");
+  const r = row({ id: "p1" });
+  db.prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)").run(r.id, r.cwd, r.harness, r.model, r.runtime_mode, r.title, r.provider_session_id, r.blocks_json, r.created_at, r.updated_at, r.archived, r.provider_account_id, r.automation_id);
+  db.close();
+  const sessionsDir = path.join(tmp, "chats-plain");
+  assert.equal(importChats({ dbFile, sessionsDir, ...opts }).imported, 1);
+  assert.deepEqual(texts(path.join(sessionsDir, "p1.jsonl")), ["legacy"]);
 });

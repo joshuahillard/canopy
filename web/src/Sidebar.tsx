@@ -34,6 +34,7 @@ import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { asAge, filterByAge, filterByQuery } from './listFilter';
 import { Toast, type ToastMessage } from './Toast';
 import { AttentionBubble } from './AttentionBubble';
+import { WindowedRows } from './WindowedRows';
 import { byLast } from './chatOrder';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
@@ -379,10 +380,9 @@ export function Sidebar(p: {
     />
   );
 
-  // The Working card sits in the one column, just above Settings. On the icon rail it is hidden.
-  const workingInList = false;
+  // The Working card sits in the one column, just above Settings. On the icon rail it is one button with the count that opens the first working chat.
   const workingCard = (
-    <div role="group" aria-label="Chats working" className={`aw-working-tray relative${workingInList ? '' : ' aw-attention p-1.5'}`}>
+    <div role="group" aria-label="Chats working" className="aw-working-tray aw-attention relative p-1.5">
                   <div className="flex items-center gap-2 px-2 py-1 pr-9 text-[12px] text-text-2">
                     <span>Working</span>
                     <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
@@ -550,7 +550,9 @@ ${projectTip(r)}` : r.title}
 
   const unreadShown = shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status));
   const openSearch = () => { setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()); };
-  const flat = (rs: Row[]) => rs.map((r) => tile(r));
+  const heights = useRef(new Map<string, number>()).current;
+  const forced = new Set([tabKey, rovingKey, menuKey, renaming, deleteKey, tagging].filter((k): k is string => !!k));
+  const flat = (rs: Row[]) => <WindowedRows rows={rs} forced={forced} heights={heights} render={tile} />;
   const online = (h: string) => { const reach = machineReachLabel(h, enginesData, rows); return reach !== 'Offline' && reach !== 'No data'; };
 
   return (
@@ -801,6 +803,13 @@ ${projectTip(r)}` : r.title}
         {toast && <Toast toast={toast} onClose={() => setToast((t) => (t?.id === toast.id ? null : t))} />}
         {!navCompact && <AttentionBubble chats={rows.filter((r) => r.status === 'waiting')} onOpen={p.onOpen} now={p.now} />}
         {!navCompact && working.length > 0 && <div className="aw-working-nav shrink-0 px-2 pb-2">{workingCard}</div>}
+        {navCompact && working.length > 0 && (
+          <button type="button" title={`${working.length} chat${working.length === 1 ? '' : 's'} working`} aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working. Open the first`} onClick={() => p.onOpen(working[0].key)}
+            className="aw-attention relative mx-1 mb-2 flex h-9 shrink-0 items-center justify-center rounded-[var(--radius-s)] hover:bg-hover">
+            <CanopyMark size={16} blooming className="cm-steady" />
+            <span aria-hidden className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-1 text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
+          </button>
+        )}
         <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
           <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text${navCompact ? ' w-full justify-center' : ''}`}>
             <Settings size={16} />

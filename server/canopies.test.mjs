@@ -33,11 +33,12 @@ function setup({ expectEmail = MAVEN } = {}) {
   habit("h2", "desk", "2026-01-03T00:00:00Z", "Two flags");
   habit("h3", "build", "2026-01-04T00:00:00Z", "other canopy");
   const calls = [];
+  const fake = { agents: "[]" };
   let n = 0;
   const run = async (args) => {
     calls.push(args);
     if (args[0] === "--bg") return `backgrounded · abc12${++n}3\n`;
-    if (args[0] === "agents") return "[]";
+    if (args[0] === "agents") return fake.agents;
     return "";
   };
   let canopies;
@@ -48,7 +49,7 @@ function setup({ expectEmail = MAVEN } = {}) {
     { id: "a3", agent: "build", enabled: false, nextDue: "2026-02-01T00:00:00.000Z" },
   ] };
   canopies = createCanopies({ file, remote, automations, sessionsDir: sessions, now: () => 1_700_000_000_000 });
-  return { d, file, sessions, calls, remote, canopies };
+  return { d, file, sessions, calls, remote, canopies, fake, login, project };
 }
 
 test("list joins cloud agents, canopies.json and automation schedules", async () => {
@@ -66,7 +67,7 @@ test("chat returns the one ongoing chat plus run cards for that Canopy only", ()
   assert.equal(c.chatId, "chat-desk");
   assert.equal(c.events.length, 1);
   assert.deepEqual(c.runs.map((r) => r.sessionId), ["h2", "h1"]);
-  assert.deepEqual(c.runs[1], { sessionId: "h1", title: "Run h1", startedAt: "2026-01-02T00:00:00Z", resultLine: "All clear" });
+  assert.deepEqual(c.runs[1], { kind: "season", sessionId: "h1", title: "Run h1", startedAt: "2026-01-02T00:00:00Z", resultLine: "All clear" });
   assert.throws(() => t.canopies.chat("nobody"), { status: 404 });
 });
 
@@ -195,4 +196,63 @@ test("projects save as a list and memory files are editable only when listed", (
   assert.equal(fs.readFileSync(mem, "utf8"), "changed");
   assert.equal(fs.readdirSync(t.d).filter((f) => f.startsWith("memory.md.bak-")).length, 1);
   assert.throws(() => t.canopies.writeMemory("desk", path.join(t.d, "desk.SOUL.md"), "x"), { status: 400 });
+});
+
+// A finished cloud run: `claude agents` reports it done and its transcript sits under the login's projects folder.
+function finishRun(t, runId, sessionId, records) {
+  t.fake.agents = JSON.stringify([{ id: runId, sessionId, state: "done" }]);
+  const dir = path.join(t.login, "projects", fs.realpathSync(t.project).replace(/[^A-Za-z0-9]/g, "-"));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${sessionId}.jsonl`), records.map((r) => JSON.stringify(r)).join("\n") + "\n");
+}
+const answer = [
+  { type: "user", message: { content: "go" } },
+  { type: "assistant", message: { content: [{ type: "text", text: "Looking." }, { type: "tool_use", id: "tu1", name: "Read", input: { file_path: "/x" } }] } },
+  { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "tu1", content: "file body" }] } },
+  { type: "assistant", message: { content: [{ type: "text", text: "All done\nwith detail" }] } },
+];
+const chatLines = (t) => fs.readFileSync(path.join(t.sessions, "chat-desk.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+
+test("a finished run's answer and tool steps land in the Canopy chat once, with a run card", async () => {
+  const t = setup();
+  const { run } = await t.canopies.send("desk", "go");
+  finishRun(t, run.id, "sess-1", answer);
+  await t.canopies.sync({ force: true });
+  await t.canopies.sync({ force: true });
+  const ev = chatLines(t);
+  assert.deepEqual(ev.map((e) => e.type), ["user", "user", "assistant_text", "tool_use", "tool_result", "assistant_text"]);
+  assert.equal(ev.filter((e) => e.runId === run.id).length, 4, "second sync adds nothing");
+  assert.deepEqual(ev.map((e) => e.seq), [1, 2, 3, 4, 5, 6]);
+  const card = t.canopies.chat("desk").runs.find((r) => r.sessionId === run.id);
+  assert.equal(card.resultLine, "All done");
+});
+
+test("a finished run flips busy to false once synced", async () => {
+  const t = setup();
+  const { run } = await t.canopies.send("desk", "go");
+  assert.equal(t.canopies.list()[0].busy, true);
+  finishRun(t, run.id, "sess-2", answer);
+  await t.canopies.sync({ force: true });
+  assert.equal(t.canopies.list()[0].busy, false);
+});
+
+test("the sync a poll triggers is throttled", async () => {
+  const t = setup();
+  await t.canopies.send("desk", "go");
+  await t.canopies.sync();
+  await t.canopies.sync();
+  assert.equal(t.calls.filter((c) => c[0] === "agents").length, 1);
+});
+
+test("run cards come from an index that rebuilds when the sessions folder changes", () => {
+  const t = setup();
+  assert.equal(t.canopies.chat("desk").runs.length, 2);
+  fs.writeFileSync(path.join(t.sessions, "h4.json"), JSON.stringify({ id: "h4", canopy: "desk", title: "Run h4", created: "2026-01-05T00:00:00Z" }));
+  const future = new Date(Date.now() + 5000);
+  fs.utimesSync(t.sessions, future, future);
+  assert.deepEqual(t.canopies.chat("desk").runs.map((r) => r.sessionId), ["h4", "h2", "h1"]);
+  // Unchanged folder: an edited meta is not re-read.
+  fs.writeFileSync(path.join(t.sessions, "h4.json"), JSON.stringify({ id: "h4", canopy: "build", title: "moved", created: "2026-01-05T00:00:00Z" }));
+  fs.utimesSync(t.sessions, future, future);
+  assert.equal(t.canopies.chat("desk").runs.length, 3, "served from the index");
 });

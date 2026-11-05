@@ -8,6 +8,7 @@ import path from "node:path";
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
 const lines = (file) => { try { return fs.readFileSync(file, "utf8").split("\n").flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { return []; } };
+const REFRESH_MS = 3000;
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 
 export function createCanopies({ file, remote, automations, sessionsDir, now = Date.now } = {}) {
@@ -40,16 +41,59 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
   };
   const chatFile = (sid) => (sid && SAFE_ID.test(sid) ? path.join(sessionsDir, `${sid}.jsonl`) : null);
 
-  const runCards = (id) => {
+  // Canopy id -> its session metas. Rebuilt only when the sessions folder changes (a file added or removed),
+  // so the 5 s chat poll no longer reads every session file.
+  let index = { stamp: null, by: new Map() };
+  const sessionIndex = () => {
+    let stamp = null;
+    try { stamp = fs.statSync(sessionsDir).mtimeMs; } catch { return new Map(); }
+    if (index.stamp === stamp) return index.by;
+    const by = new Map();
     let names = [];
     try { names = fs.readdirSync(sessionsDir).filter((n) => n.endsWith(".json")); } catch { /* no chats yet */ }
-    return names.flatMap((n) => {
+    for (const n of names) {
       const meta = readJson(path.join(sessionsDir, n), null);
-      if (meta?.canopy !== id) return [];
-      const last = lines(path.join(sessionsDir, `${meta.id}.jsonl`)).reverse().find((e) => e.type === "assistant_text" && e.text?.trim());
-      return [{ sessionId: meta.id, title: meta.title, startedAt: meta.created, resultLine: last?.text.trim().split("\n")[0] ?? "" }];
-    }).sort((p, q) => String(q.startedAt).localeCompare(String(p.startedAt)));
+      if (typeof meta?.canopy === "string") by.set(meta.canopy, [...(by.get(meta.canopy) ?? []), meta]);
+    }
+    index = { stamp, by };
+    return by;
   };
+
+  const runCards = (id, chatEvents) => {
+    const habits = (sessionIndex().get(id) ?? []).map((meta) => {
+      const last = lines(path.join(sessionsDir, `${meta.id}.jsonl`)).reverse().find((e) => e.type === "assistant_text" && e.text?.trim());
+      return { kind: "season", sessionId: meta.id, title: meta.title, startedAt: meta.created, resultLine: last?.text.trim().split("\n")[0] ?? "" };
+    });
+    // Cloud runs started from the Canopy chat: the answer was copied into the chat by sync().
+    const cloud = remote.runs().filter((r) => r.agentId === id && !r.automationId).map((r) => {
+      const answer = [...chatEvents].reverse().find((e) => e.runId === r.id && e.type === "assistant_text");
+      return { kind: "run", sessionId: r.id, title: `Run ${new Date(r.startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`, startedAt: r.startedAt, resultLine: answer?.text.split("\n")[0] ?? (r.state === "running" ? "Running" : ""), url: r.url ?? undefined };
+    });
+    return [...habits, ...cloud].sort((p, q) => String(q.startedAt).localeCompare(String(p.startedAt)));
+  };
+
+  // Reads the cloud runs once (throttled), then copies each finished run's answer and tool steps into its Canopy's chat.
+  // Each run lands once: its events carry runId and a run already in the chat is skipped.
+  let lastRefresh = -Infinity;
+  async function sync({ force = false } = {}) {
+    if (force || now() - lastRefresh >= REFRESH_MS) {
+      lastRefresh = now();
+      await remote.refresh().catch(() => {});
+    }
+    const ex = extras();
+    for (const r of remote.runs()) {
+      if (r.state === "running" || !r.sessionId || !ex.has(r.agentId)) continue;
+      const f = chatFile(ex.get(r.agentId).monoSession);
+      if (!f || !fs.existsSync(f)) continue;
+      const prior = lines(f);
+      if (prior.some((e) => e.runId === r.id)) continue;
+      const events = remote.events(r.id);
+      if (!events.length) continue;
+      let seq = prior.at(-1)?.seq ?? 0;
+      const ts = new Date(now()).toISOString();
+      fs.appendFileSync(f, events.map((e) => JSON.stringify({ seq: ++seq, ts, ...e, runId: r.id }) + "\n").join(""));
+    }
+  }
 
   async function send(id, text, { from = null } = {}) {
     if (typeof text !== "string" || !text.trim()) throw fail(400, "text is required");
@@ -83,9 +127,11 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
     chat(id) {
       const { x } = canopy(id);
       const f = chatFile(x.monoSession);
-      return { chatId: x.monoSession ?? null, events: f ? lines(f) : [], runs: runCards(id) };
+      const events = f ? lines(f) : [];
+      return { chatId: x.monoSession ?? null, events, runs: runCards(id, events) };
     },
     send,
+    sync,
     detail(id) {
       const { a, x } = canopy(id);
       return { id, name: x.name ?? a.name, color: x.color ?? null, job: x.job ?? null, model: x.model ?? a.model ?? "", effort: x.effort ?? a.effort ?? "", chatId: x.monoSession ?? null, archived: x.archive ?? [], projects: x.projects ?? [], cwd: a.cwd ?? "" };
@@ -124,6 +170,7 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       fs.mkdirSync(sessionsDir, { recursive: true });
       fs.writeFileSync(path.join(sessionsDir, `${chat}.json`), JSON.stringify({ id: chat, title: `${api.detail(id).name} chat`, created: stamp }));
       fs.writeFileSync(path.join(sessionsDir, `${chat}.jsonl`), "");
+      index.stamp = null;
       saveExtra(id, { monoSession: chat, archive: [...(x.archive ?? []), ...(x.monoSession ? [x.monoSession] : [])] });
       return { chatId: chat, archived: api.detail(id).archived };
     },
@@ -161,11 +208,11 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       if (!m) return false;
       const reply = (fn) => Promise.resolve().then(fn).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message }));
       const [, id, what] = m;
-      if (!id && req.method === "GET") reply(() => ({ canopies: api.list() }));
+      if (!id && req.method === "GET") reply(async () => { await sync(); return { canopies: api.list() }; });
       else if (id && !what && req.method === "GET") reply(() => api.detail(id));
       else if (id && !what && req.method === "PUT") readBody(req, res, (b) => reply(() => api.update(id, b)));
       else if (what === "reset" && req.method === "POST") reply(() => api.reset(id));
-      else if (what === "chat" && req.method === "GET") reply(() => api.chat(id));
+      else if (what === "chat" && req.method === "GET") reply(async () => { await sync(); return api.chat(id); });
       else if (what === "soul" && req.method === "GET") reply(() => api.soul(id));
       else if (what === "soul" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeSoul(id, b?.text)));
       else if (what === "memory" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeMemory(id, b?.path, b?.text)));

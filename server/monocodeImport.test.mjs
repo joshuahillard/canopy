@@ -82,7 +82,7 @@ test("import is idempotent and leaves the source db untouched", () => {
   const before = [fs.statSync(dbFile).mtimeMs, fs.readFileSync(dbFile)];
   const sessionsDir = path.join(tmp, "chats");
   const sum = importChats({ dbFile, sessionsDir, ...opts });
-  assert.deepEqual(sum, { imported: 2, skipped: 0, byHarness: { claude: 1, codex: 1 }, byRoot: { none: 1, "/desk": 1 }, resumable: 1 });
+  assert.deepEqual(sum, { imported: 2, skipped: 0, byHarness: { claude: 1, codex: 1 }, byRoot: { none: 1, "/desk": 1 }, resumable: 1, badBlocks: 0 });
   const meta = JSON.parse(fs.readFileSync(path.join(sessionsDir, "s1.json"), "utf8"));
   assert.equal(meta.imported, "monocode");
   assert.equal(fs.readFileSync(path.join(sessionsDir, "s1.jsonl"), "utf8").trim().split("\n").length, 7);

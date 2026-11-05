@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { call } from '../settings/ui';
 import type { Automation, Run } from '../automations/model';
+import { createPollStore, latestToken } from './polled';
 
 export interface CanopySummary { id: string; name: string; job: string | null; color: string | null; busy: boolean; nextRun: string | null; chatId: string | null }
 export interface CanopyEvent { seq?: number; ts?: string; type: string; text?: string; from?: string }
-export interface RunCard { sessionId: string; title: string; startedAt: string; resultLine: string }
+export interface RunCard { kind?: "season" | "run"; sessionId: string; title: string; startedAt: string; resultLine: string; url?: string }
 export interface CanopyChat { chatId: string | null; events: CanopyEvent[]; runs: RunCard[] }
 
 export const sendCanopyMessage = (id: string, text: string) => call(`api/canopies/${encodeURIComponent(id)}/message`, 'POST', { text });
@@ -27,19 +28,30 @@ export const canopiesChanged = () => window.dispatchEvent(new Event('canopies-ch
 
 export const dispatchCanopy = (id: string, to: string, task: string) => call(`api/canopies/${encodeURIComponent(id)}/dispatch`, 'POST', { to, task });
 
-/** Polls a Canopy endpoint; `reload` fetches now. */
+/** Polls a Canopy endpoint; `reload` fetches now. A response for an older key or an older request is dropped. */
 function usePolled<T>(load: () => Promise<{ ok: boolean; data: T | null }>, key: string, every: number) {
   const [data, setData] = useState<T | null>(null);
-  const reload = useCallback(async () => { const r = await load(); if (r.ok && r.data) setData(r.data); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const token = useRef(latestToken()).current;
+  const reload = useCallback(async () => {
+    const t = token.next();
+    const r = await load();
+    if (token.isCurrent(t) && r.ok && r.data) setData(r.data);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setData(null); void reload();
     const t = setInterval(reload, every);
     window.addEventListener('canopies-changed', reload);
-    return () => { clearInterval(t); window.removeEventListener('canopies-changed', reload); };
-  }, [reload, every]);
+    return () => { token.invalidate(); clearInterval(t); window.removeEventListener('canopies-changed', reload); };
+  }, [reload, every]); // eslint-disable-line react-hooks/exhaustive-deps
   return [data, reload] as const;
 }
-export const useCanopies = () => usePolled(() => call<{ canopies: CanopySummary[] }>('api/canopies'), 'list', 10_000);
+/** The Canopy list is polled once for the whole app; every caller reads the same data. */
+const listStore = createPollStore(() => call<{ canopies: CanopySummary[] }>('api/canopies'), 10_000, {
+  setInterval: (f, ms) => setInterval(f, ms),
+  clearInterval: (t) => clearInterval(t as ReturnType<typeof setInterval>),
+  on: (f) => { window.addEventListener('canopies-changed', f); return () => window.removeEventListener('canopies-changed', f); },
+});
+export const useCanopies = () => [useSyncExternalStore(listStore.subscribe, listStore.get, () => null), listStore.reload] as const;
 export const useCanopyDetail = (id: string) => usePolled(() => call<CanopyDetail>(`api/canopies/${encodeURIComponent(id)}`), id, 30_000);
 export const useHabits = (agent: string) => usePolled(async () => { const r = await call<{ automations: Habit[] }>('api/automations'); return { ...r, data: r.data ? r.data.automations.filter((h) => h.agent === agent) : null }; }, `habits-${agent}`, 10_000);
 export const useCanopyChat = (id: string) => usePolled(() => call<CanopyChat>(`api/canopies/${encodeURIComponent(id)}/chat`), id, 5_000);

@@ -638,7 +638,12 @@ function App() {
               <InboxPage tab={inbox.tab} onTab={openInbox} />
             </Suspense>
           ) : canopyId ? (
-            openCanopyRow && canopyList ? <CanopyView canopy={openCanopyRow} all={canopyList.canopies} /> : pageFallback
+            openCanopyRow && canopyList ? <CanopyView canopy={openCanopyRow} all={canopyList.canopies} /> : canopyList ? (
+              <div className="aw-boot-home" role="status">
+                <p className="text-[length:var(--fs-title)] text-text">This Canopy no longer exists.</p>
+                <button type="button" className="mt-3 rounded-[var(--radius-s)] border border-border px-3 py-1.5 text-[13px] text-text hover:bg-hover" onClick={() => { closeCanopy(); goHome(); }}>Back to chats</button>
+              </div>
+            ) : pageFallback
           ) : autoOpen ? (
             <Suspense fallback={pageFallback}>
               <AutomationsPage onOpenChat={openChat} />

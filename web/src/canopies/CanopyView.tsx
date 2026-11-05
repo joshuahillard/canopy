@@ -73,7 +73,7 @@ export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: Canopy
           </aside>
         </>
       )}
-      {dialog === 'settings' && <CanopySettings key={detail.name + detail.model} detail={detail} onClose={() => setDialog(null)} />}
+      {dialog === 'settings' && <CanopySettings key={detail.id} detail={detail} onClose={() => setDialog(null)} />}
       {dialog === 'reset' && <ConfirmReset detail={detail} onClose={() => setDialog(null)} onDone={() => { setDialog(null); void reloadChat(); }} />}
       {handTo && <HandTo from={canopy} to={others.find((c) => c.id === handTo)!} onClose={() => setHandTo(null)} />}
     </div>
@@ -127,7 +127,7 @@ function ChatPane({ canopy, detail, status, chat, reload }: { canopy: CanopySumm
               <div className="cn-run-head">
                 <span className={`cn-dot${canopy.busy && it.key === newest ? ' is-busy' : ''}`} />
                 <span className="cn-title">{it.run.title}</span>
-                <span className="cn-chip">season</span>
+                <span className="cn-chip">{it.run.kind === "run" ? "cloud run" : "season"}</span>
                 <span className="grow" />
                 <span className="cn-meta">{whenLabel(it.run.startedAt)}</span>
               </div>

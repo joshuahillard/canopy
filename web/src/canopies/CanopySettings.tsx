@@ -51,6 +51,13 @@ function General({ detail }: { detail: CanopyDetail }) {
   const [effort, setEffort] = useState(detail.effort || 'high');
   const [color, setColor] = useState(detail.color);
   const [picked, setPicked] = useState(detail.projects ?? []);
+  // A fresh detail (after a save, or a change made elsewhere) updates the fields without remounting the dialog.
+  useEffect(() => setName(detail.name), [detail.name]);
+  useEffect(() => setModel(detail.model), [detail.model]);
+  useEffect(() => setEffort(detail.effort || 'high'), [detail.effort]);
+  useEffect(() => setColor(detail.color), [detail.color]);
+  const projectsKey = (detail.projects ?? []).join(',');
+  useEffect(() => setPicked(detail.projects ?? []), [projectsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [msg, setMsg] = useState('');
   const [confirm, setConfirm] = useState(false);
   const save = async (patch: Parameters<typeof putCanopy>[1]) => {
