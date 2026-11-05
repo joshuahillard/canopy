@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { Branch, BranchStatus, CanopyTree } from './treeModel.ts';
 import { shortAge, tokensLabel } from './live.ts';
 import { Shimmer } from '../ui/Shimmer.tsx';
-import { laneLine, laneSections } from './lanes.ts';
+import { laneLine, laneSections, splitPinned } from './lanes.ts';
 import { Vine, VineLeaf, seedOf, useVineLayout } from './Vine.tsx';
 import { DuckArt } from '../mascot/Duck.tsx';
 
@@ -53,8 +53,8 @@ function Section({ title, lanes, now, start, carl, onOpen }: { title: string; la
 /** Every agent in the chat on one vine: the chat first, then running, anything that needs a look, and the finished ones. */
 export function AgentList({ tree, now, carl, onOpen }: { tree: CanopyTree; now: number; carl: Carl; onOpen: (id: string) => void }) {
   const { main, now: pinned, rest } = laneSections(tree);
-  const running = pinned.filter(l => l.branch.status !== 'waiting');
-  const waiting = pinned.filter(l => l.branch.status === 'waiting');
+  const running = splitPinned(tree, pinned, false);
+  const waiting = splitPinned(tree, pinned, true);
   const problems = rest.filter(l => l.branch.status === 'failed' || l.branch.status === 'quiet');
   const done = rest.filter(l => l.branch.status === 'done').reverse().map(l => ({ ...l, indent: 0 }));
   const groups: [string, Lane[]][] = [['This chat', [main]], ['Needs you', waiting], ['Running now', running], ['Needs a look', problems], ['Done', done]];

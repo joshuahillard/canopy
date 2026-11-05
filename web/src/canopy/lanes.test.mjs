@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree } from './treeModel.ts';
-import { axisTicks, fitWindow, laneColor, laneLine, laneSections, panWindow, problemCounts, problemSummary, zoomWindow } from './lanes.ts';
+import { axisTicks, fitWindow, laneColor, laneLine, laneSections, panWindow, splitPinned, problemCounts, problemSummary, zoomWindow } from './lanes.ts';
 
 const T = s => `2026-11-01T00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}Z`;
 const tok = n => ({ input: n, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
@@ -106,4 +106,12 @@ test('a waiting worker is filed as waiting, never goes quiet, and carries its re
     assert.equal(tree.branches.filter(b => b.status === 'quiet').length, 0);
     assert.equal(laneLine(tree.byId.get('w'), at), 'Bash npm test');
   }
+});
+
+test('a waiting worker under a running dispatcher sits at the top of Needs you, not indented', () => {
+  const s = session([worker('p'), worker('c', { parent: 'p', status: 'waiting', started: T(20) }), worker('d', { parent: 'p', started: T(21) })]);
+  const tree = buildTree(s, { now });
+  const { now: pinned } = laneSections(tree);
+  assert.deepEqual(splitPinned(tree, pinned, true).map(l => [l.branch.id, l.indent]), [['c', 0]]);
+  assert.deepEqual(splitPinned(tree, pinned, false).map(l => [l.branch.id, l.indent]), [['p', 0], ['d', 1]]);
 });
