@@ -335,7 +335,37 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(ServerChild(Mutex::new(None)))
         .manage(Shell(Mutex::new(None)))
+        .on_menu_event(|app, e| {
+            let id = e.id().as_ref();
+            if id == "close-tab" || id == "settings" {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.eval(&format!("window.dispatchEvent(new CustomEvent('canopy:menu',{{detail:'{id}'}}))"));
+                }
+            }
+        })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            {
+                use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
+                // Cmd+W closes a tab in the page and never the window; the default menu's Close Window would quit the app.
+                let settings = MenuItemBuilder::with_id("settings", "Settings...").accelerator("Cmd+,").build(app)?;
+                let close_tab = MenuItemBuilder::with_id("close-tab", "Close Tab").accelerator("Cmd+W").build(app)?;
+                let app_menu = SubmenuBuilder::new(app, "Canopy")
+                    .item(&PredefinedMenuItem::about(app, None, None)?)
+                    .separator()
+                    .item(&settings)
+                    .separator()
+                    .hide()
+                    .hide_others()
+                    .separator()
+                    .quit()
+                    .build()?;
+                let edit = SubmenuBuilder::new(app, "Edit")
+                    .undo().redo().separator().cut().copy().paste().select_all()
+                    .build()?;
+                let window_menu = SubmenuBuilder::new(app, "Window").item(&close_tab).minimize().build()?;
+                app.set_menu(MenuBuilder::new(app).items(&[&app_menu, &edit, &window_menu]).build()?)?;
+            }
             let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Canopy")
                 .inner_size(1280.0, 820.0)

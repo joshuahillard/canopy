@@ -9,6 +9,7 @@ import { useFileMentions } from './qol/FileMentions';
 import { ComposerDuck, useDuckColor } from './mascot/Duck';
 import { liveKey, transferSession, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
 import { engineOf } from './models';
+import { confirmHandOff } from './qol/keys';
 import type { SessionHandle } from './useSession';
 
 export const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -57,11 +58,11 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   }, [active]);
   // Switching the model or the account always hands the chat off: this chat stops and a new one picks up the conversation.
   const handOff = async (next: { model: string; account?: string }) => {
-    if (!liveId || saving) return;
+    if (!liveId || saving || !confirmHandOff(handle.busy, (m) => window.confirm(m))) return;
     setSaving(true); setError('');
     try {
       const { id } = await transferSession(liveId, { model: next.model || 'claude-opus-5-5', ...(next.account ? { account: next.account } : {}) });
-      window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: liveKey(id) }));
+      window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: { key: liveKey(id), justCreated: true } }));
     } catch (e) { setError(`Could not hand off: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
