@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { call } from '../settings/ui';
+import type { Automation, Run } from '../automations/model';
 
 export interface CanopySummary { id: string; name: string; job: string | null; color: string | null; busy: boolean; nextRun: string | null; chatId: string | null }
 export interface CanopyEvent { seq?: number; ts?: string; type: string; text?: string; from?: string }
@@ -12,16 +13,35 @@ export const sendCanopyMessage = (id: string, text: string) => call(`api/canopie
 export const getSoul = (id: string) => call<{ text: string }>(`api/canopies/${encodeURIComponent(id)}/soul`);
 export const putSoul = (id: string, text: string) => call(`api/canopies/${encodeURIComponent(id)}/soul`, 'PUT', { text });
 export const getMemory = (id: string) => call<{ files: { path: string; text: string | null }[] }>(`api/canopies/${encodeURIComponent(id)}/memory`);
+export interface CanopyDetail { id: string; name: string; color: string | null; job: string | null; model: string; effort: string; chatId: string | null; archived: string[] }
+export const getCanopy = (id: string) => call<CanopyDetail>(`api/canopies/${encodeURIComponent(id)}`);
+export const putCanopy = (id: string, body: Partial<Pick<CanopyDetail, 'name' | 'color' | 'model' | 'effort'>>) => call<CanopyDetail>(`api/canopies/${encodeURIComponent(id)}`, 'PUT', body);
+export const resetCanopyChat = (id: string) => call<{ chatId: string; archived: string[] }>(`api/canopies/${encodeURIComponent(id)}/reset`, 'POST');
+export type Habit = Automation;
+export const listHabits = () => call<{ automations: Habit[] }>('api/automations');
+export const habitRuns = (id: string) => call<{ runs: Run[] }>(`api/automations/${encodeURIComponent(id)}/runs`);
+export const runHabit = (id: string) => call(`api/automations/${encodeURIComponent(id)}/run`, 'POST');
+export const setHabitEnabled = (id: string, enabled: boolean) => call(`api/automations/${encodeURIComponent(id)}`, 'PATCH', { enabled });
+/** Tells every polled Canopy view to reload now (after a setting changes). */
+export const canopiesChanged = () => window.dispatchEvent(new Event('canopies-changed'));
+
 export const dispatchCanopy = (id: string, to: string, task: string) => call(`api/canopies/${encodeURIComponent(id)}/dispatch`, 'POST', { to, task });
 
 /** Polls a Canopy endpoint; `reload` fetches now. */
 function usePolled<T>(load: () => Promise<{ ok: boolean; data: T | null }>, key: string, every: number) {
   const [data, setData] = useState<T | null>(null);
   const reload = useCallback(async () => { const r = await load(); if (r.ok && r.data) setData(r.data); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setData(null); void reload(); const t = setInterval(reload, every); return () => clearInterval(t); }, [reload, every]);
+  useEffect(() => {
+    setData(null); void reload();
+    const t = setInterval(reload, every);
+    window.addEventListener('canopies-changed', reload);
+    return () => { clearInterval(t); window.removeEventListener('canopies-changed', reload); };
+  }, [reload, every]);
   return [data, reload] as const;
 }
 export const useCanopies = () => usePolled(listCanopies, 'list', 10_000);
+export const useCanopyDetail = (id: string) => usePolled(() => getCanopy(id), id, 30_000);
+export const useHabits = (agent: string) => usePolled(async () => { const r = await listHabits(); return { ...r, data: r.data ? r.data.automations.filter((h) => h.agent === agent) : null }; }, `habits-${agent}`, 10_000);
 export const useCanopyChat = (id: string) => usePolled(() => canopyChat(id), id, 5_000);
 
 /** "7:00 tomorrow", "Fri 9:00", "7:00" for today. */

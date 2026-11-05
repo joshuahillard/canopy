@@ -1,47 +1,99 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Send, Save } from 'lucide-react';
-import { Button, IconButton, Segmented } from '../ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, MoreHorizontal, PanelRight, Send } from 'lucide-react';
+import { Button, IconButton } from '../ui';
 import { Menu } from '../ui/Menu';
 import { Markdown } from '../markdown';
 import { CanopyLogo } from './CanopyLogo';
-import { dispatchCanopy, getMemory, getSoul, putSoul, sendCanopyMessage, useCanopyChat, whenLabel, type CanopySummary, type RunCard } from './api';
+import { CanopyDetails, type DetailTab } from './CanopyDetails';
+import { CanopySettings, ConfirmReset } from './CanopySettings';
+import { dispatchCanopy, sendCanopyMessage, useCanopyChat, useCanopyDetail, useHabits, whenLabel, type CanopyDetail, type CanopySummary, type RunCard } from './api';
 
-type Tab = 'chat' | 'soul' | 'memory';
 type Item = { at: number; kind: 'user' | 'say'; key: string; text: string; from?: string } | { at: number; kind: 'run'; key: string; run: RunCard };
+type Status = 'idle' | 'running' | 'needs-you';
+const STATUS_LABEL: Record<Status, string> = { idle: 'Idle', running: 'Running now', 'needs-you': 'Needs you' };
+
+const PANEL_KEY = 'canopy.canopyPanel';
+const MIN_W = 288, MAX_W = 640, DEFAULT_W = 360;
+const readPanel = (): { open: boolean; width: number } => {
+  try { const j = JSON.parse(localStorage.getItem(PANEL_KEY) ?? ''); return { open: j.open !== false, width: Math.min(MAX_W, Math.max(MIN_W, Number(j.width) || DEFAULT_W)) }; } catch { return { open: true, width: DEFAULT_W }; }
+};
 
 export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: CanopySummary[] }) {
-  const [tab, setTab] = useState<Tab>('chat');
-  useEffect(() => setTab('chat'), [canopy.id]);
-  const others = all.filter((c) => c.id !== canopy.id);
+  const [panel, setPanel] = useState(readPanel);
+  const [tab, setTab] = useState<DetailTab>('overview');
+  const [dialog, setDialog] = useState<'settings' | 'reset' | null>(null);
   const [handTo, setHandTo] = useState<string | null>(null);
+  useEffect(() => { setTab('overview'); setDialog(null); }, [canopy.id]);
+  useEffect(() => { try { localStorage.setItem(PANEL_KEY, JSON.stringify(panel)); } catch { /* storage off */ } }, [panel]);
+  const [chat, reloadChat] = useCanopyChat(canopy.id);
+  const [habits, reloadHabits] = useHabits(canopy.id);
+  const [fetched] = useCanopyDetail(canopy.id);
+  const detail: CanopyDetail = fetched ?? { id: canopy.id, name: canopy.name, color: canopy.color, job: canopy.job, model: '', effort: '', chatId: canopy.chatId, archived: [] };
+  const list = habits;
+  const status: Status = canopy.busy ? 'running' : list?.some((h) => h.lastRun?.needsInput || h.lastRun?.status === 'waiting') ? 'needs-you' : 'idle';
+  const others = all.filter((c) => c.id !== canopy.id);
+
+  const drag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const startX = e.clientX, startW = panel.width;
+    const move = (ev: PointerEvent) => setPanel((p) => ({ ...p, width: Math.min(MAX_W, Math.max(MIN_W, startW + startX - ev.clientX)) }));
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  const nudge = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    setPanel((p) => ({ ...p, width: Math.min(MAX_W, Math.max(MIN_W, p.width + (e.key === 'ArrowLeft' ? 24 : -24))) }));
+  };
+
   return (
-    <div className="cn-view relative flex min-h-0 min-w-0 flex-1 flex-col text-text">
+    <div className="cn-view relative flex min-h-0 min-w-0 flex-1 text-text">
       <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
-      <header className="cn-head">
-        <CanopyLogo color={canopy.color} size={28} />
-        <div className="min-w-0 grow">
-          <h1 className="cn-title">{canopy.name}</h1>
-          <p className="cn-meta">One ongoing chat, habit runs inline</p>
+      <div className="cn-main">
+        <div className="cn-bar">
+          <span className="cn-chip" data-testid="canopy-state"><span className={`cn-dot${status === 'running' ? ' is-busy' : status === 'needs-you' ? ' is-needs' : ''}`} />{STATUS_LABEL[status]}</span>
+          <span className="grow" />
+          {others.length > 0 && (
+            <Menu label="Hand to another Canopy" title="Hand to" width={220}
+              trigger={<span className="cn-hand"><ArrowRight size={16} />Hand to</span>}
+              entries={[{ heading: 'Hand to' }, ...others.map((c) => ({ value: c.id, label: c.name, icon: <CanopyLogo color={c.color} size={16} /> }))]}
+              onSelect={setHandTo} />
+          )}
+          <Menu label={`${canopy.name} menu`} title="Canopy menu" width={200} trigger={<MoreHorizontal size={16} />}
+            entries={[{ value: 'settings', label: 'Settings' }, { value: 'reset', label: 'Reset chat' }]} onSelect={(v) => setDialog(v as 'settings' | 'reset')} />
+          <IconButton icon={PanelRight} label={panel.open ? 'Hide details' : 'Show details'} active={panel.open} onClick={() => setPanel((p) => ({ ...p, open: !p.open }))} />
         </div>
-        <span className="cn-chip" data-testid="canopy-state"><span className={`cn-dot${canopy.busy ? ' is-busy' : ''}`} />{canopy.busy ? 'Running now' : 'Idle'}</span>
-        <Segmented<Tab> label="Canopy view" value={tab} onChange={setTab} options={[{ value: 'chat', label: 'Chat' }, { value: 'soul', label: 'Soul' }, { value: 'memory', label: 'Memory' }]} />
-        {others.length > 0 && (
-          <Menu label="Hand to another Canopy" title="Hand to" width={220}
-            trigger={<span className="cn-hand"><ArrowRight size={16} />Hand to</span>}
-            entries={[{ heading: 'Hand to' }, ...others.map((c) => ({ value: c.id, label: c.name, icon: <CanopyLogo color={c.color} size={16} /> }))]}
-            onSelect={setHandTo} />
-        )}
-      </header>
-      {tab === 'chat' && <ChatPane canopy={canopy} />}
-      {tab === 'soul' && <SoulPane id={canopy.id} />}
-      {tab === 'memory' && <MemoryPane id={canopy.id} />}
+        <ChatPane canopy={canopy} detail={detail} status={status} chat={chat} reload={reloadChat} />
+      </div>
+      {panel.open && (
+        <>
+          <div className="cn-resize" role="separator" aria-orientation="vertical" aria-label="Resize details" aria-valuenow={panel.width} aria-valuemin={MIN_W} aria-valuemax={MAX_W} tabIndex={0} onPointerDown={drag} onKeyDown={nudge} />
+          <aside className="cn-aside" style={{ width: panel.width }} aria-label={`${canopy.name} details`}>
+            <CanopyDetails detail={detail} chat={chat} habits={list} reloadHabits={reloadHabits} tab={tab} onTab={setTab} busy={canopy.busy} />
+          </aside>
+        </>
+      )}
+      {dialog === 'settings' && <CanopySettings key={detail.name + detail.model} detail={detail} onClose={() => setDialog(null)} />}
+      {dialog === 'reset' && <ConfirmReset detail={detail} onClose={() => setDialog(null)} onDone={() => { setDialog(null); void reloadChat(); }} />}
       {handTo && <HandTo from={canopy} to={others.find((c) => c.id === handTo)!} onClose={() => setHandTo(null)} />}
     </div>
   );
 }
 
-function ChatPane({ canopy }: { canopy: CanopySummary }) {
-  const [chat, reload] = useCanopyChat(canopy.id);
+/** Logo on a name pill, then the status line. With no messages yet it fills the pane and says hello. */
+function CanopyHeader({ canopy, detail, status, greeting }: { canopy: CanopySummary; detail: CanopyDetail; status: Status; greeting: boolean }) {
+  return (
+    <header className={`cn-hero${greeting ? ' is-greeting' : ''}`}>
+      <CanopyLogo color={canopy.color} size={greeting ? 56 : 36} />
+      <div className="cn-pill"><h1 className="cn-pill-name">{canopy.name}</h1></div>
+      {greeting
+        ? <p className="cn-greet">{detail.job ? `I handle this: ${detail.job}. Ask what is going on, or hand me work.` : 'Ask me something, or hand me work.'}</p>
+        : <span className="cn-meta cn-status"><span className={`cn-dot${status === 'running' ? ' is-busy' : status === 'needs-you' ? ' is-needs' : ''}`} />{STATUS_LABEL[status]}</span>}
+    </header>
+  );
+}
+
+function ChatPane({ canopy, detail, status, chat, reload }: { canopy: CanopySummary; detail: CanopyDetail; status: Status; chat: ReturnType<typeof useCanopyChat>[0]; reload: () => Promise<void> }) {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -55,7 +107,8 @@ function ChatPane({ canopy }: { canopy: CanopySummary }) {
   }, [chat]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [items.length]);
   const newest = chat?.runs[0]?.sessionId;
-  const send = async () => {
+  const greeting = !!chat && items.length === 0;
+  const send = useCallback(async () => {
     if (!text.trim() || sending) return;
     setSending(true); setError('');
     const r = await sendCanopyMessage(canopy.id, text);
@@ -63,12 +116,12 @@ function ChatPane({ canopy }: { canopy: CanopySummary }) {
     if (!r.ok) { setError(r.error ?? 'Could not send'); return; }
     setText('');
     await reload();
-  };
+  }, [text, sending, canopy.id, reload]);
   return (
     <>
-      <div className="cn-scroll">
+      <div className={`cn-scroll${greeting ? ' is-greeting' : ''}`}>
         <div className="cn-msgs">
-          {chat && items.length === 0 && <p className="cn-meta">No messages yet. Say something to {canopy.name}.</p>}
+          <CanopyHeader canopy={canopy} detail={detail} status={status} greeting={greeting} />
           {items.map((it) => it.kind === 'run' ? (
             <div key={it.key} id={`cn-run-${it.key}`} className="cg-glass cn-run">
               <div className="cn-run-head">
@@ -98,48 +151,6 @@ function ChatPane({ canopy }: { canopy: CanopySummary }) {
   );
 }
 
-function SoulPane({ id }: { id: string }) {
-  const [saved, setSaved] = useState<string | null>(null);
-  const [text, setText] = useState('');
-  const [msg, setMsg] = useState('');
-  useEffect(() => {
-    setSaved(null); setMsg('');
-    void getSoul(id).then((r) => { if (r.ok && r.data) { setSaved(r.data.text); setText(r.data.text); } else setMsg(r.error ?? 'SOUL.md could not be read.'); });
-  }, [id]);
-  const save = async () => {
-    const r = await putSoul(id, text);
-    if (r.ok) { setSaved(text); setMsg('Saved. The previous version is kept next to it as a .bak file.'); } else setMsg(r.error ?? 'Could not save');
-  };
-  return (
-    <div className="cn-scroll">
-      <div className="cn-msgs">
-        <div className="cn-pane-head"><span className="cn-title">SOUL.md</span><span className="grow" /><Button variant="primary" icon={Save} disabled={saved === null || text === saved} onClick={save}>Save</Button></div>
-        <textarea className="st-input cn-soul" value={text} aria-label="SOUL.md" spellCheck={false} disabled={saved === null} onChange={(e) => setText(e.target.value)} />
-        {msg && <p className="cn-meta" role="status">{msg}</p>}
-      </div>
-    </div>
-  );
-}
-
-function MemoryPane({ id }: { id: string }) {
-  const [files, setFiles] = useState<{ path: string; text: string | null }[] | null>(null);
-  useEffect(() => { setFiles(null); void getMemory(id).then((r) => setFiles(r.data?.files ?? [])); }, [id]);
-  return (
-    <div className="cn-scroll">
-      <div className="cn-msgs">
-        {files?.length === 0 && <p className="cn-meta">No memory files for this Canopy.</p>}
-        {files?.map((f) => (
-          <section key={f.path} className="cg-glass cn-run">
-            <span className="cn-title">{f.path.split(/[\\/]/).pop()}</span>
-            <span className="cn-meta">{f.path}</span>
-            {f.text === null ? <p className="cn-meta">This file could not be read.</p> : <Markdown text={f.text} />}
-          </section>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function HandTo({ from, to, onClose }: { from: CanopySummary; to: CanopySummary; onClose: () => void }) {
   const [task, setTask] = useState('');
   const [err, setErr] = useState('');
@@ -155,7 +166,7 @@ function HandTo({ from, to, onClose }: { from: CanopySummary; to: CanopySummary;
       <form role="dialog" aria-label={`Hand to ${to.name}`} className="cg-glass cn-hand-sheet" onSubmit={(e) => { e.preventDefault(); void go(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
         <div className="cn-pane-head"><CanopyLogo color={to.color} size={20} /><span className="cn-title">Hand to {to.name}</span></div>
         <textarea autoFocus className="st-input cn-task" rows={4} placeholder={`What should ${to.name} do?`} aria-label="Task" value={task} onChange={(e) => setTask(e.target.value)} />
-        {err && <p role="alert" className="cn-error">{err}</p>}
+        {err && <p role="alert" className="cn-error cn-error-in">{err}</p>}
         <div className="cn-actions"><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" disabled={busy || !task.trim()}>Hand over</Button></div>
       </form>
     </div>

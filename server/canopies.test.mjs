@@ -122,3 +122,49 @@ test("soul read and write back up the old file; memory returns listed files", ()
   assert.equal(m[1].text, null);
   assert.deepEqual(t.canopies.memory("build").files, []);
 });
+
+test("update saves name, color, model and effort to canopies.json with a backup first", () => {
+  const t = setup();
+  const extra = path.join(t.d, "canopies.json");
+  const out = t.canopies.update("desk", { name: "Desk 2", color: "#112233", model: "m-2", effort: "low" });
+  assert.deepEqual([out.name, out.color, out.model, out.effort, out.job], ["Desk 2", "#112233", "m-2", "low", "Runs the day"]);
+  assert.equal(t.canopies.list().find((c) => c.id === "desk").name, "Desk 2");
+  const saved = JSON.parse(fs.readFileSync(extra, "utf8")).canopies.find((e) => e.id === "desk");
+  assert.equal(saved.monoSession, "chat-desk");
+  const baks = fs.readdirSync(t.d).filter((n) => n.startsWith("canopies.json.bak-"));
+  assert.equal(baks.length, 1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(t.d, baks[0]), "utf8")).canopies[0].color, "#8ab4f8");
+});
+
+test("update also writes the map shape and rejects bad values", () => {
+  const t = setup();
+  fs.writeFileSync(path.join(t.d, "canopies.json"), JSON.stringify({ desk: { color: "#000000", monoSession: "chat-desk" } }));
+  t.canopies.update("desk", { color: "#abcdef" });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(t.d, "canopies.json"), "utf8")).desk.color, "#abcdef");
+  for (const body of [{ color: "red" }, { name: "" }, { effort: 5 }, {}]) assert.throws(() => t.canopies.update("desk", body), { status: 400 });
+  assert.throws(() => t.canopies.update("nope", { name: "x" }), { status: 404 });
+});
+
+test("reset starts a fresh chat and keeps the old one archived", () => {
+  const t = setup();
+  const r = t.canopies.reset("desk");
+  assert.notEqual(r.chatId, "chat-desk");
+  assert.deepEqual(r.archived, ["chat-desk"]);
+  assert.deepEqual(t.canopies.chat("desk").events, []);
+  assert.equal(t.canopies.chat("desk").chatId, r.chatId);
+  assert.ok(fs.existsSync(path.join(t.sessions, "chat-desk.jsonl")), "old chat is kept");
+  assert.equal(t.canopies.chat("desk").runs.length, 2, "habit runs stay");
+});
+
+test("PUT and reset routes answer over HTTP handlers", async () => {
+  const t = setup();
+  const res = { code: 0, body: null };
+  const json = (_r, code, body) => { res.code = code; res.body = body; };
+  const readBody = (_req, _res, cb) => cb({ name: "Routed" });
+  t.canopies.handle({ method: "PUT" }, {}, new URL("http://x/api/canopies/desk"), { json, readBody });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(res.body.name, "Routed");
+  t.canopies.handle({ method: "POST" }, {}, new URL("http://x/api/canopies/desk/reset"), { json, readBody });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.deepEqual(res.body.archived, ["chat-desk"]);
+});
