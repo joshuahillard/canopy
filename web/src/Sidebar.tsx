@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Hand, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Workflow } from 'lucide-react';
+import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Workflow } from 'lucide-react';
 import { IconButton } from './ui';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark } from './CanopyMark';
@@ -22,6 +22,7 @@ import { markDeleted, setRowArchived, useArchivedKeys, useDeletedKeys } from './
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openInbox, useInboxRoute } from './inbox/route';
 import { openAutomations, useAutomationsRoute } from './automationsRoute';
+import { CanopiesSection, FoldTitle, useFold } from './canopies/CanopiesSection';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
@@ -33,15 +34,17 @@ import { BulkBar, useChatSelection } from './qol/BulkBar';
 import { asAge, filterByAge, filterByQuery } from './listFilter';
 import { Toast, type ToastMessage } from './Toast';
 import { AttentionBubble } from './AttentionBubble';
+import { WindowedRows } from './WindowedRows';
 import { byLast } from './chatOrder';
-import { WINDOW_MIN, windowRows } from './chatWindow';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-import { AGE_KEY, ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inClosestProject, inProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
+import { AGE_KEY, ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inClosestProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, statusLabel, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
 import { navCls, type ChatFolder, DeleteConfirm, HandoffConfirm, Menu, ProjectMenu, arrowNav, Count } from './sidebarMenus';
 export { isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
 export { NewSession as NewSessionDialog } from './NewSession';
 
+
+const COLLAPSED_KEY = 'canopy.projectsCollapsed';
 
 export function Sidebar(p: {
   state: State;
@@ -107,12 +110,13 @@ export function Sidebar(p: {
   // Roving tabindex: the chat list is one Tab stop, on the row last focused.
   const [rovingKey, setRovingKey] = useState<string | null>(null);
   const pendingFocus = useRef<string | null>(null);
-  // Windowing: the scroll box, the loose list inside it, measured row strides and the visible span.
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const looseRef = useRef<HTMLDivElement>(null);
-  const heights = useRef(new Map<string, number>()).current;
-  const [view, setView] = useState({ top: 0, height: 800 });
-  const [, setMeasured] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  // Projects start open; a collapsed project is remembered here.
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => readJson(COLLAPSED_KEY, {}));
+  useEffect(() => { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed)); }, [collapsed]);
+  const [projectsOpen, toggleProjects] = useFold('canopy.projectsSectionFolded');
+  const toggleProject = (id: string) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
     for (const live of lives) {
@@ -130,7 +134,7 @@ export function Sidebar(p: {
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const titles = useTitles();
   const navRef = useRef<HTMLElement>(null);
-  const listRef = useRef<HTMLElement>(null);
+  const listRef = navRef;
 
   useEffect(() => { localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects)); }, [projects]);
   useEffect(() => { localStorage.setItem(FILTER_KEY, filter); }, [filter]);
@@ -184,7 +188,7 @@ export function Sidebar(p: {
   // The filter button picks archived or not and which stages show; Inbox and the Archived page keep their own meaning.
   const show = chatFilter.show === 'active' && p.showArchived ? 'both' : chatFilter.show;
   const base = show === 'archived' ? archived : show === 'both' ? [...rows, ...archived] : rows;
-  const picked = filter === 'archived' ? archived : project ? base.filter((r) => inClosestProject(r, project, machineProjects)) : markFilter(filter, base, marks) ?? base;
+  const picked = filter === 'archived' ? archived : markFilter(filter, base, marks) ?? base;
   const scoped = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(r.status)) : picked;
   const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -197,7 +201,7 @@ export function Sidebar(p: {
   const aged = ageActive ? filterByAge(matched, age, p.now, (r) => !!marks[r.key]?.pinned || r.key === p.activeKey) : { shown: matched, hidden: 0 };
   const shown = aged.shown;
   const bulk = useChatSelection(useMemo(() => shown.map((r) => r.key), [shown]));
-  const heading = filter === 'archived' ? 'Archived' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : project?.name ?? 'All chats';
+  const heading = filter === 'archived' ? 'Archived' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : '';
 
   const machinesLegend = `Host dots on chat tiles: ${hostNames().map(hostLabel).join(', ')}.`;
 
@@ -325,18 +329,25 @@ export function Sidebar(p: {
   const pinnedRows = grouped ? loose.filter((r) => marks[r.key]?.pinned) : [];
   const looseRows = grouped ? loose.filter((r) => !marks[r.key]?.pinned) : loose;
   const insideOf = (f: ChatFolder) => shown.filter((r) => folderOf[r.key] === f.id && !marks[r.key]?.pinned);
-  // Every chat row in the order it is drawn: pinned, open folders, then the rest.
+  // Each chat sits under the first project that owns it; the rest have no project. The Archived view stays a flat list.
+  const treeOn = filter !== 'archived';
+  const claimed = new Set<string>();
+  const allProjects = [...machineProjects, ...customProjects];
+  const groups = treeOn ? allProjects.map((x) => {
+    const rs = looseRows.filter((r) => !claimed.has(r.key) && inClosestProject(r, x, allProjects));
+    for (const r of rs) claimed.add(r.key);
+    return { x, rs, open: !!query.trim() || !collapsed[x.id] };
+  }).filter((g) => !query.trim() || g.rs.length) : [];
+  const orphanRows = treeOn ? looseRows.filter((r) => !claimed.has(r.key)) : looseRows;
+  // Every chat row in the order it is drawn: pinned, open folders, open projects, then chats with no project.
   const navKeys = [
     ...pinnedRows.map((r) => r.key),
     ...(grouped ? folders.filter((f) => f.open).flatMap((f) => insideOf(f).map((r) => r.key)) : []),
-    ...looseRows.map((r) => r.key),
+    ...groups.filter((g) => g.open).flatMap((g) => g.rs.map((r) => r.key)),
+    ...orphanRows.map((r) => r.key),
   ];
   navKeysRef.current = navKeys;
   const tabKey = rovingKey && navKeys.includes(rovingKey) ? rovingKey : p.activeKey && navKeys.includes(p.activeKey) ? p.activeKey : navKeys[0];
-  const windowed = looseRows.length >= WINDOW_MIN;
-  const looseKeys = looseRows.map((r) => r.key);
-  const forced = new Set([tabKey, rovingKey, menuKey, renaming, deleteKey, tagging].filter((k): k is string => !!k));
-  const span = windowed ? windowRows({ keys: looseKeys, heights, top: view.top, height: view.height, forced }) : null;
   const moveChat = (key: string, id: string | null) => {
     if (!key) return;
     setFolderOf((m) => {
@@ -370,10 +381,9 @@ export function Sidebar(p: {
     />
   );
 
-  // The Working card sits in the nav, just above Settings. With the nav on the icon rail or hidden it moves to the foot of the chat list.
-  const workingInList = navCompact || p.navOpen === false;
+  // The Working card sits in the one column, just above Settings. On the icon rail it is one button with the count that opens the first working chat.
   const workingCard = (
-    <div role="group" aria-label="Chats working" className={`aw-working-tray relative${workingInList ? '' : ' aw-attention p-1.5'}`}>
+    <div role="group" aria-label="Chats working" className="aw-working-tray aw-attention relative p-1.5">
                   <div className="flex items-center gap-2 px-2 py-1 pr-9 text-[12px] text-text-2">
                     <span>Working</span>
                     <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
@@ -408,17 +418,12 @@ export function Sidebar(p: {
     </div>
   );
 
-  const tile = (r: Row, inWindow = false) => {
+  const tile = (r: Row) => {
     const active = r.key === p.activeKey && !p.home;
     const isWorkingRow = heldKeys.has(r.key);
-    // Another app runs this chat (no Canopy session): its text stays at AA contrast, one step brighter than a Canopy chat's meta lines.
-    const ro = !r.live;
-    const meta = ro ? 'text-text-2' : 'text-text-3';
     const unread = !active && isUnread(seen, r.key, r.last, r.status);
-    const showHost = filter === 'all';
-    const pathLabel = r.branch ? `${r.project}/${r.branch}` : r.project;
     return (
-      <motion.div key={r.key} data-row={r.key} variants={rowVariants} initial={inWindow ? false : 'hidden'} animate="shown" exit="exit" className="group relative mb-1"
+      <motion.div key={r.key} data-row={r.key} variants={rowVariants} initial="hidden" animate="shown" exit="exit" className="group relative"
           onFocus={() => setRovingKey(r.key)}
           onContextMenu={(e) => {
           e.preventDefault();
@@ -473,43 +478,20 @@ ${projectTip(r)}` : r.title}
               e.preventDefault();
               bulk.click({ shiftKey: e.shiftKey, ctrlKey: !e.shiftKey, metaKey: false }, r.key, tileOrder());
             }}
-            className={`flex w-full flex-col gap-1 rounded-[var(--radius-m)] px-3 py-2.5 text-left transition-colors hover:bg-hover ${active ? 'bg-[var(--raised)] shadow-[var(--shadow-1)]' : ''}`}
+            className={`aw-chat-btn${active ? ' is-on' : ''}`}
           >
-            <span className={`line-clamp-2 break-words text-[length:var(--fs-title)] leading-snug ${unread ? 'font-semibold' : 'font-medium'} text-[color:var(--text-primary)]`}>
+            <span className={`cn-dot${isWorkingRow ? ' is-busy' : ''}`} style={!isWorkingRow && (r.status === 'waiting' || r.status === 'stale') ? { background: statusColor(r.status) } : undefined} aria-hidden />
+            <span className={`aw-chat-title${unread ? ' is-unread' : ''}`}>
               {bulk.has(r.key) && <span className="sr-only">Selected: </span>}
-              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{r.title}
+              {unread && <span className="aw-unread-dot" role="img" aria-label="New reply" />}{isWorkingRow ? <Shimmer>{r.title}</Shimmer> : r.title}
             </span>
+            {(isWorkingRow || r.status === 'waiting' || r.status === 'stale') && <span className="sr-only">{statusLabel(isWorkingRow ? 'working' : r.status)}</span>}
             <MarkBadges chatKey={r.key} />
-            <span className={`flex min-w-0 items-center gap-1.5 text-[12px] ${meta}`}>
-              {isWorkingRow ? <span data-row-mark="working" title={modelLabel(r.model)} className="flex size-3 shrink-0 items-center justify-center"><ModelLogo model={r.model} /></span> : <span title={modelLabel(r.model)} className="flex shrink-0"><ModelLogo model={r.model} /></span>}
-              <WorkingDuck cwd={r.cwd} host={r.host} waddle={false} />
-              {/* The branch wraps out of the one visible line when it does not fit, so no name is cut mid-word. */}
-              <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap items-center overflow-hidden" title={showHost ? `${pathLabel} on ${hostLabel(r.host)}` : pathLabel}>
-                {r.project !== 'Unsorted' && <span className="min-w-0 max-w-full truncate">{r.project}</span>}
-                {r.branch && <span className="shrink-0 whitespace-nowrap">/{r.branch}</span>}
-              </span>
-              {isWorkingRow ? (
-                <span className="flex shrink-0 items-center gap-1 text-[12px]" style={{ color: 'var(--accent-text)' }}>
-                  <Shimmer>Working</Shimmer>
-                  <CanopyMark size={12} blooming className="cm-steady" />
-                </span>
-              ) : r.status === 'waiting' ? (
-                <span className="flex shrink-0 items-center gap-1 text-[12px]" style={{ color: 'var(--waiting)' }}>
-                  <Hand size={12} aria-hidden />
-                  Waiting
-                </span>
-              ) : r.status === 'stale' ? (
-                <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-text-3">
-                  <span className="aw-nav-machine-dot" style={{ background: statusColor(r.status) }} aria-hidden />
-                  Stale
-                </span>
-              ) : null}
-              <span className="ml-auto shrink-0 tabular-nums group-hover:invisible group-focus-within:invisible">{ago(r.last, p.now)}</span>
-            </span>
+            <span className="aw-chat-time">{ago(r.last, p.now)}</span>
           </button>
         )}
         {renaming !== r.key && (
-          <div className="aw-chat-actions absolute right-2 top-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="aw-chat-actions absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
             <IconButton
               icon={MoreHorizontal}
               label="Chat actions"
@@ -565,38 +547,17 @@ ${projectTip(r)}` : r.title}
     );
   };
 
-  // Windowing: follow the scroll box, then measure the mounted rows so spacers match real heights.
-  const syncView = () => {
-    const sc = scrollRef.current;
-    if (!sc) return;
-    const loose = looseRef.current;
-    const top = loose ? Math.max(0, sc.getBoundingClientRect().top - loose.getBoundingClientRect().top) : 0;
-    setView((v) => (Math.abs(v.top - top) < 24 && v.height === sc.clientHeight ? v : { top, height: sc.clientHeight }));
-  };
-  useEffect(() => {
-    const sc = scrollRef.current;
-    if (!sc || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(syncView);
-    ro.observe(sc);
-    syncView();
-    return () => ro.disconnect();
-  }, [windowed]);
-  useLayoutEffect(() => {
-    if (!windowed) return;
-    let changed = false;
-    for (const el of looseRef.current?.querySelectorAll<HTMLElement>('[data-row]') ?? []) {
-      const stride = el.getBoundingClientRect().height + 6;
-      const key = el.dataset.row!;
-      if (Math.abs((heights.get(key) ?? 0) - stride) > 0.5) { heights.set(key, stride); changed = true; }
-    }
-    if (changed) setMeasured((n) => n + 1);
-    syncView();
-  });
   useLayoutEffect(() => { runPendingFocus(); });
 
+  const unreadShown = shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status));
+  const openSearch = () => { setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()); };
+  const heights = useRef(new Map<string, number>()).current;
+  const forced = new Set([tabKey, rovingKey, menuKey, renaming, deleteKey, tagging].filter((k): k is string => !!k));
+  const flat = (rs: Row[]) => <WindowedRows rows={rs} forced={forced} heights={heights} render={tile} />;
+  const online = (h: string) => { const reach = machineReachLabel(h, enginesData, rows); return reach !== 'Offline' && reach !== 'No data'; };
+
   return (
-    <>
-      <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border${navCompact ? ' is-compact' : ''}`}>
+    <nav ref={navRef} aria-label="Canopy" inert={p.navOpen === false} onKeyDown={arrowNav(navRef)} className={`aw-nav flex h-full min-h-0 flex-col border-r border-border${navCompact ? ' is-compact' : ''}`}>
         <div className="aw-nav-head">
           {!navCompact && (
             <button type="button" aria-current={homeOn ? 'page' : undefined} aria-label="Canopy home" title="Home" onClick={p.onHome} className="aw-nav-home">
@@ -613,6 +574,8 @@ ${projectTip(r)}` : r.title}
             />
           )}
           <span className="flex items-center gap-0.5">
+            {!navCompact && <IconButton icon={Search} label="Search conversations" active={searchOpen || !!query} aria-expanded={searchOpen || !!query} onClick={() => (searchOpen || query ? (setQuery(''), setSearchOpen(false)) : openSearch())} />}
+            {!navCompact && <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />}
             {p.onCollapseNav && <IconButton icon={PanelLeftClose} label={navCompact ? 'Hide menu' : 'Collapse menu'} onClick={p.onCollapseNav} />}
           </span>
           </>}
@@ -652,223 +615,186 @@ ${projectTip(r)}` : r.title}
           ))}
         </div>
 
-        {ready && (
-          <>
-            <div className={`aw-nav-section relative mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
-              <span className="text-[12px] text-text-3" title={machinesLegend}>Projects</span>
-              {!navCompact && serverProjects.available && <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => setNewProject((o) => !o)} />}
-              {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} />}
-            </div>
-            <div className={`min-h-0 flex-1 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
-              {machineProjects.map((x) => {
-                const mine = rows.filter((r) => inClosestProject(r, x, machineProjects));
-                const busy = mine.filter((r) => workingKeys.has(r.key)).length;
-                const reach = machineReachLabel(x.host!, enginesData, rows);
-                return (
-                  <ProjectRow
-                    key={x.id}
-                    project={x.sp!}
-                    selected={filter === x.id}
-                    compact={navCompact}
-                    online={reach !== 'Offline' && reach !== 'No data'}
-                    editor={serverProjects.editor}
-                    fallbackColor={hostColor(x.host!)}
-                    count={mine.length}
-                    busy={busy}
-                    className={navCls}
-                    onSelect={() => setFilter(x.id)}
-                  />
-                );
-              })}
-              <ArchivedProjects projects={archivedProjects} compact={navCompact} />
-            </div>
-          </>
-        )}
-
-        {customProjects.length > 0 && (
-          <>
-            <div className={`aw-nav-section mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
-              <span className="text-[12px] text-text-3">Other projects</span>
-              {!navCompact && <IconButton icon={Plus} label="Add project" onClick={() => { setDraft(''); setAdding(true); }} />}
-            </div>
-            <div className={`min-h-0 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
-              {customProjects.map((x) => {
-                const mine = rows.filter((r) => inProject(r, x));
-                const busy = mine.filter((r) => workingKeys.has(r.key)).length;
-                const sel = filter === x.id;
-                return (
-                  <div key={x.id} className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
-                    {renamingProject === x.id ? (
-                      <div className={navCls}>{projectInput}</div>
-                    ) : (
-                      <button type="button" data-nav aria-pressed={sel} title={x.name} onClick={() => setFilter(x.id)} className={`${navCls} ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${navCompact ? ' aw-nav-icon' : ''}`}>
-                        <DuckArt className="duck-icon" color={DUCK_YELLOW} waddle={busy > 0} />
-                        {!navCompact && (
-                          <>
-                            <span className="min-w-0 flex-1 truncate">{busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
-                            {!busy && <Count n={mine.length} />}
-                          </>
-                        )}
-                      </button>
-                    )}
-                    {projectMenu === x.id && (
-                      <ProjectMenu
-                        project={x}
-                        onClose={() => setProjectMenu(null)}
-                        onRename={() => { setDraft(x.name); setRenamingProject(x.id); }}
-                        onRemove={() => { setProjects((ps) => ps.filter((y) => y.id !== x.id)); if (sel) setFilter('all'); }}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-              {adding && !navCompact && <div className={navCls}>{projectInput}</div>}
-            </div>
-          </>
-        )}
-
-        {!workingInList && working.length > 0 && <div className="aw-working-nav shrink-0 px-2 pb-2">{workingCard}</div>}
-        {/* mt-auto pins the footer to the bottom before the machine list (the flex-1 block) is drawn. */}
-        <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
-          <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text${navCompact ? ' w-full justify-center' : ''}`}>
-            <Settings size={16} />
-            {!navCompact && 'Settings'}
-          </button>
-          {!navCompact && p.footer}
-        </div>
-      </nav>
-
-      <section
-        ref={listRef}
-        aria-label="Chats"
-        inert={p.listDrawer ? !p.listDrawerOpen : p.listOpen === false}
-        onKeyDown={arrowNav(listRef)}
-        className={`aw-list flex h-full min-h-0 flex-col border-r border-border${p.listDrawer ? ' aw-list-drawer' : ''}${p.listDrawerOpen ? ' is-open' : ''}`}
-      >
-        <div className="aw-list-head">
-          <h2 className={`text-[15px] font-semibold text-text${project?.sp ? ' flex items-center gap-2' : ' truncate'}`}>{project?.sp && <ProjectIcon project={project.sp} />}<span className="truncate">{heading}</span></h2>
-          <span className="aw-list-head-actions">
-            {shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status)) && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
-            <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
-            {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
-            <IconButton icon={Plus} label="New chat" onClick={p.onNewChat} />
-            {p.listDrawer && p.listDrawerOpen && p.onCloseDrawer && <IconButton icon={PanelLeftClose} label="Close chat list" onClick={p.onCloseDrawer} />}
-          </span>
-        </div>
-        <div className="flex items-center gap-1 px-3 pb-2">
-          <label className="aw-list-search flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
-            <Search size={14} aria-hidden />
-            <input
-              type="search"
-              aria-label="Search conversations"
-              placeholder="Search conversations"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape' && query) {
-                  // Clearing the search is all this Escape does; a chat selection stays.
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setQuery('');
-                }
-              }}
-              className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3"
-            />
-          </label>
-          <ChatFilterMenu value={chatFilter} onChange={setChatFilter} age={age} onAge={setAge} />
-        </div>
         <div
-          ref={scrollRef}
-          onScroll={syncView}
-          className="min-h-0 flex-1 overflow-y-auto px-2 pb-3"
+          className="aw-nav-scroll min-h-0 flex-1 overflow-y-auto"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
-          {ready && shown.length === 0 && (
-            <div className="flex flex-col items-start gap-2 px-3 py-6 text-[13px] text-text-2">
-              <p className="m-0">{filter === 'archived' ? 'No archived chats.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
-              {query ? <button type="button" className="nk-btn nk-btn-ghost" onClick={() => setQuery('')}>Clear search</button>
-                : filter !== 'archived' && filter !== STARRED_FILTER && <button type="button" className="nk-btn nk-btn-ghost" onClick={p.onNewChat}>New chat</button>}
+        <CanopiesSection compact={navCompact} settingsOpen={p.settingsOpen} />
+
+        {ready && (
+          <>
+            <div className={`aw-nav-section relative mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
+              {navCompact ? <span className="text-[length:var(--fs-floor)] uppercase tracking-wider text-text-2" title={machinesLegend}>{heading || 'Projects'}</span> : <FoldTitle open={projectsOpen} onToggle={toggleProjects} label={heading || 'Projects'} title={machinesLegend} />}
+              {!navCompact && (
+                <span className="aw-nav-section-actions">
+                  {unreadShown && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
+                  <ChatFilterMenu value={chatFilter} onChange={setChatFilter} age={age} onAge={setAge} />
+                  <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
+                  {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
+                  <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => (serverProjects.available ? setNewProject((o) => !o) : (setDraft(''), setAdding(true)))} />
+                </span>
+              )}
+              {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} />}
             </div>
-          )}
-          {pinnedRows.map((r) => tile(r))}
-          {grouped && folders.map((f) => {
-            const inside = insideOf(f);
-            const busy = inside.some((r) => r.status === 'working');
-            return (
-              <div
-                key={f.id}
-                className={`mb-1 rounded-[var(--radius-m)] ${dropTarget === f.id ? 'bg-hover shadow-[inset_0_0_0_1px_var(--accent-text)]' : ''}`}
-                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(f.id); }}
-                onDragLeave={() => setDropTarget((t) => (t === f.id ? null : t))}
-                onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), f.id); }}
-              >
-                <div className="group relative" onContextMenu={(e) => { e.preventDefault(); setFolderMenu(f.id); }}>
-                  {folderEdit === f.id ? (
-                    <div className={navCls}>{folderInput(f)}</div>
-                  ) : (
-                    <button type="button" data-nav aria-expanded={f.open} onClick={() => setFolders((fs) => fs.map((x) => (x.id === f.id ? { ...x, open: !x.open } : x)))} className={`${navCls} text-text-2`}>
-                      <motion.span animate={{ rotate: f.open ? 90 : 0 }} transition={reduce ? { duration: 0 } : leafSpring} className="flex"><ChevronRight size={14} aria-hidden /></motion.span>
-                      {busy ? <CanopyMark size={16} blooming /> : <Folder size={16} aria-hidden />}
-                      <span className="min-w-0 flex-1 truncate text-text">{busy ? <Shimmer>{f.name}</Shimmer> : f.name}</span>
-                      <Count n={inside.length} />
+            {(navCompact || projectsOpen || !!query) && <div className={navCompact ? 'px-1' : 'px-3'}>
+              {!navCompact && (searchOpen || !!query) && (
+                <label className="aw-list-search flex h-8 min-w-0 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
+                  <Search size={14} aria-hidden />
+                  <input
+                    ref={searchRef}
+                    type="search"
+                    aria-label="Search conversations"
+                    placeholder="Search conversations"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        // Clearing the search is all this Escape does; a chat selection stays.
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (query) setQuery(''); else setSearchOpen(false);
+                      }
+                    }}
+                    className="min-w-0 flex-1 bg-transparent text-[13px] text-text outline-none placeholder:text-text-3"
+                  />
+                </label>
+              )}
+              {navCompact && machineProjects.map((x) => {
+                const mine = rows.filter((r) => inClosestProject(r, x, machineProjects));
+                const busy = mine.filter((r) => workingKeys.has(r.key)).length;
+                return <ProjectRow key={x.id} project={x.sp!} selected={filter === x.id} compact online={online(x.host!)} editor={serverProjects.editor}
+                  fallbackColor={hostColor(x.host!)} count={mine.length} busy={busy} className={navCls} onSelect={() => setFilter(x.id)} />;
+              })}
+              {!navCompact && (
+                <>
+                  {ready && shown.length === 0 && (
+                    <div className="flex flex-col items-start gap-2 px-3 py-4 text-[13px] text-text-2">
+                      <p className="m-0">{filter === 'archived' ? 'No archived chats.' : filter === STARRED_FILTER && !query ? 'No starred chats. Star one from its menu.' : query ? 'No chats match.' : 'No chats here yet.'}</p>
+                      {query ? <button type="button" className="nk-btn nk-btn-ghost" onClick={() => setQuery('')}>Clear search</button>
+                        : filter !== 'archived' && filter !== STARRED_FILTER && <button type="button" className="nk-btn nk-btn-ghost" onClick={p.onNewChat}>New chat</button>}
+                    </div>
+                  )}
+                  {pinnedRows.length > 0 && <div className="aw-tree-label">Pinned</div>}
+                  {flat(pinnedRows)}
+                  {grouped && folders.map((f) => {
+                    const inside = insideOf(f);
+                    const busy = inside.some((r) => r.status === 'working');
+                    return (
+                      <div
+                        key={f.id}
+                        className={`rounded-[var(--radius-m)] ${dropTarget === f.id ? 'bg-hover shadow-[inset_0_0_0_1px_var(--accent-text)]' : ''}`}
+                        onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(f.id); }}
+                        onDragLeave={() => setDropTarget((t) => (t === f.id ? null : t))}
+                        onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), f.id); }}
+                      >
+                        <div className="group relative" onContextMenu={(e) => { e.preventDefault(); setFolderMenu(f.id); }}>
+                          {folderEdit === f.id ? (
+                            <div className={navCls}>{folderInput(f)}</div>
+                          ) : (
+                            <button type="button" data-nav aria-expanded={f.open} onClick={() => setFolders((fs) => fs.map((x) => (x.id === f.id ? { ...x, open: !x.open } : x)))} className={`${navCls} text-text-2`}>
+                              <motion.span animate={{ rotate: f.open ? 90 : 0 }} transition={reduce ? { duration: 0 } : leafSpring} className="flex"><ChevronRight size={14} aria-hidden /></motion.span>
+                              {busy ? <CanopyMark size={16} blooming /> : <Folder size={16} aria-hidden />}
+                              <span className="min-w-0 flex-1 truncate text-text">{busy ? <Shimmer>{f.name}</Shimmer> : f.name}</span>
+                              <Count n={inside.length} />
+                            </button>
+                          )}
+                          {folderMenu === f.id && (
+                            <ProjectMenu
+                              project={{ id: f.id, name: f.name }}
+                              onClose={() => setFolderMenu(null)}
+                              onRename={() => { setDraft(f.name); setFolderEdit(f.id); }}
+                              onRemove={() => {
+                                setFolders((fs) => fs.filter((x) => x.id !== f.id));
+                                setFolderOf((m) => Object.fromEntries(Object.entries(m).filter(([, v]) => v !== f.id)));
+                              }}
+                            />
+                          )}
+                        </div>
+                        <AnimatePresence initial={false}>
+                          {f.open && (
+                            <motion.div
+                              initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                              animate={reduce ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
+                              exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
+                              transition={leafFade}
+                              className="aw-tree overflow-hidden"
+                            >
+                              {inside.length ? flat(inside) : <p className="aw-tree-empty">Drag a chat here</p>}
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
+                    );
+                  })}
+                  {folderEdit === 'new' && <div className={navCls}>{folderInput()}</div>}
+                  {groups.map(({ x, rs, open }) => {
+                    const mine = rows.filter((r) => inClosestProject(r, x, allProjects));
+                    const busy = mine.filter((r) => workingKeys.has(r.key)).length;
+                    const sel = filter === x.id;
+                    return (
+                      <div key={x.id}>
+                        {x.sp ? (
+                          <ProjectRow
+                            project={x.sp}
+                            selected={sel}
+                            compact={false}
+                            online={online(x.host!)}
+                            editor={serverProjects.editor}
+                            fallbackColor={hostColor(x.host!)}
+                            count={mine.length}
+                            busy={busy}
+                            className={navCls}
+                            expanded={open}
+                            onToggle={() => toggleProject(x.id)}
+                            onSelect={() => { setFilter(x.id); if (collapsed[x.id]) toggleProject(x.id); }}
+                          />
+                        ) : (
+                          <div className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
+                            {renamingProject === x.id ? (
+                              <div className={navCls}>{projectInput}</div>
+                            ) : (
+                              <button type="button" data-nav aria-pressed={sel} aria-expanded={open} title={x.name} onClick={() => { setFilter(x.id); if (collapsed[x.id]) toggleProject(x.id); }} className={`${navCls} aw-proj-btn has-chev ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}`}>
+                                <DuckArt className="duck-icon" color={DUCK_YELLOW} waddle={busy > 0} />
+                                <span className="min-w-0 flex-1 truncate">{busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
+                                {!busy && <Count n={mine.length} />}
+                              </button>
+                            )}
+                            {renamingProject !== x.id && <button type="button" className="aw-proj-chev" aria-expanded={open} aria-label={open ? `Collapse ${x.name}` : `Expand ${x.name}`} onClick={() => toggleProject(x.id)}><ChevronRight size={14} aria-hidden /></button>}
+                            {projectMenu === x.id && (
+                              <ProjectMenu
+                                project={x}
+                                onClose={() => setProjectMenu(null)}
+                                onRename={() => { setDraft(x.name); setRenamingProject(x.id); }}
+                                onRemove={() => { setProjects((ps) => ps.filter((y) => y.id !== x.id)); if (sel) setFilter('all'); }}
+                              />
+                            )}
+                          </div>
+                        )}
+                        {open && (
+                          <div className="aw-tree">
+                            {rs.length ? flat(rs) : <p className="aw-tree-empty">No chats yet.</p>}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {adding && <div className={navCls}>{projectInput}</div>}
+                  {orphanRows.length > 0 && (groups.length > 0 || pinnedRows.length > 0) && <div className="aw-tree-label">Chats</div>}
+                  <div className="aw-flat">{flat(orphanRows)}</div>
+                  {aged.hidden > 0 && (
+                    <button type="button" onClick={() => setAge('all')} className="px-3 py-2 text-left text-[12px] text-text-3 underline-offset-2 hover:text-text-2 hover:underline">
+                      {aged.hidden} older chat{aged.hidden === 1 ? '' : 's'} hidden
                     </button>
                   )}
-                  {folderMenu === f.id && (
-                    <ProjectMenu
-                      project={{ id: f.id, name: f.name }}
-                      onClose={() => setFolderMenu(null)}
-                      onRename={() => { setDraft(f.name); setFolderEdit(f.id); }}
-                      onRemove={() => {
-                        setFolders((fs) => fs.filter((x) => x.id !== f.id));
-                        setFolderOf((m) => Object.fromEntries(Object.entries(m).filter(([, v]) => v !== f.id)));
-                      }}
-                    />
-                  )}
-                </div>
-                <AnimatePresence initial={false}>
-                  {f.open && (
-                    <motion.div
-                      initial={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                      animate={reduce ? { opacity: 1 } : { opacity: 1, height: 'auto' }}
-                      exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                      transition={leafFade}
-                      className="ml-3 flex flex-col gap-1 overflow-hidden border-l border-border pl-1"
-                    >
-                      {inside.length ? inside.map((r) => tile(r)) : <p className="px-3 py-2 text-[12px] text-text-3">Drag a chat here</p>}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            );
-          })}
-          {folderEdit === 'new' && <div className={navCls}>{folderInput()}</div>}
-          {span ? (
-            <div ref={looseRef} className="flex flex-col gap-0.5">
-              {span.indices.map((k, n) => {
-                const gap = span.offsets[k] - span.offsets[n ? span.indices[n - 1] + 1 : 0];
-                return (
-                  <Fragment key={looseKeys[k]}>
-                    {gap > 0 && <div aria-hidden style={{ height: gap }} />}
-                    {tile(looseRows[k], true)}
-                  </Fragment>
-                );
-              })}
-              {span.offsets[looseKeys.length] - span.offsets[span.indices[span.indices.length - 1] + 1] > 0 && <div aria-hidden style={{ height: span.offsets[looseKeys.length] - span.offsets[span.indices[span.indices.length - 1] + 1] }} />}
-            </div>
-          ) : (
-            <motion.div variants={leafStagger} initial="hidden" animate="shown" className="flex flex-col gap-0.5">
-              <AnimatePresence initial={false}>
-                {looseRows.map((r) => tile(r))}
-              </AnimatePresence>
-            </motion.div>
-          )}
-          {aged.hidden > 0 && (
-            <button type="button" onClick={() => setAge('all')} className="px-3 py-2 text-left text-[12px] text-text-3 underline-offset-2 hover:text-text-2 hover:underline">
-              {aged.hidden} older chat{aged.hidden === 1 ? '' : 's'} hidden
-            </button>
-          )}
+                  <ArchivedProjects projects={archivedProjects} compact={false} />
+                </>
+              )}
+            </div>}
+          </>
+        )}
         </div>
+
         <BulkBar keys={bulk.selected} lastOf={(k) => all.find((r) => r.key === k)?.last ?? Date.now()} onClear={bulk.clear}
           onArchive={(keys) => {
             const hit = all.filter((r) => keys.includes(r.key));
@@ -876,10 +802,22 @@ ${projectTip(r)}` : r.title}
             notify(hit.length === 1 ? 'Chat archived' : `${hit.length} chats archived`, () => { for (const r of hit) setArchived(r, false, true); });
           }} />
         {toast && <Toast toast={toast} onClose={() => setToast((t) => (t?.id === toast.id ? null : t))} />}
-        <AttentionBubble chats={rows.filter((r) => r.status === 'waiting')} onOpen={p.onOpen} now={p.now} hasWork={workingInList && working.length > 0}>
-{workingInList && workingCard}
-        </AttentionBubble>
-      </section>
-    </>
+        {!navCompact && <AttentionBubble chats={rows.filter((r) => r.status === 'waiting')} onOpen={p.onOpen} now={p.now} />}
+        {!navCompact && working.length > 0 && <div className="aw-working-nav shrink-0 px-2 pb-2">{workingCard}</div>}
+        {navCompact && working.length > 0 && (
+          <button type="button" title={`${working.length} chat${working.length === 1 ? '' : 's'} working`} aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working. Open the first`} onClick={() => p.onOpen(working[0].key)}
+            className="aw-attention relative mx-1 mb-2 flex h-9 shrink-0 items-center justify-center rounded-[var(--radius-s)] hover:bg-hover">
+            <CanopyMark size={16} blooming className="cm-steady" />
+            <span aria-hidden className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-1 text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
+          </button>
+        )}
+        <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
+          <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text${navCompact ? ' w-full justify-center' : ''}`}>
+            <Settings size={16} />
+            {!navCompact && 'Settings'}
+          </button>
+          {!navCompact && p.footer}
+        </div>
+    </nav>
   );
 }

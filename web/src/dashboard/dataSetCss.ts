@@ -4,7 +4,7 @@ export const dataSetCss = `
 .ds-dialog { position: fixed; inset: 0; margin: auto; width: min(640px, 92vw); max-width: 92vw; max-height: 88vh; overflow: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); color: var(--text); }
 .ds-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
 .ds-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--border); }
-.ds-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.ds-head h2 { margin: 0; font-size: 15px; font-weight: var(--fw-semibold); }
 .ds-body { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px 18px; overflow-y: auto; max-height: calc(100vh - 140px); }
 .ds-note, .ds-empty { margin: 0; font-size: 13px; color: var(--text-2); }
 .ds-error { margin: 0; font-size: 12px; color: var(--waiting); }

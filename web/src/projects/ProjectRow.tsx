@@ -1,7 +1,7 @@
 import { Shimmer } from '../ui/Shimmer';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Globe, MoreHorizontal, Pin } from 'lucide-react';
+import { ChevronRight, Globe, MoreHorizontal, Pin } from 'lucide-react';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
 import { hostLabel, hostNames, localHost } from '../machines';
@@ -151,6 +151,8 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
 export function ProjectRow(p: {
   project: ServerProject; selected: boolean; compact: boolean; online: boolean; editor: string | null; fallbackColor: string;
   count: number; busy: number; className: string; onSelect: () => void;
+  /** In the project tree: whether its chats show, and the chevron that folds them. */
+  expanded?: boolean; onToggle?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -159,7 +161,7 @@ export function ProjectRow(p: {
   return (
     <div className="aw-proj group relative" onContextMenu={(e) => { e.preventDefault(); setOpen(true); }}>
       <button type="button" data-nav aria-pressed={p.selected} title={x.folder ? `${x.name}: ${x.folder}` : x.name} onClick={p.onSelect}
-        className={`aw-proj-btn ${p.className} ${p.selected ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}${p.compact ? ' aw-nav-icon' : ''}`}>
+        className={`aw-proj-btn${p.onToggle ? ' has-chev' : ''} ${p.className} ${p.selected ? 'bg-[var(--raised)] text-text shadow-[inset_0_0_0_1px_var(--border)]' : 'text-text-2'}${p.compact ? ' aw-nav-icon' : ''}`}>
         <ProjectIcon project={x} busy={p.busy > 0} />
         {!p.compact && (
           <>
@@ -181,6 +183,9 @@ export function ProjectRow(p: {
           </>
         )}
       </button>
+      {p.onToggle && !p.compact && (
+        <button type="button" className="aw-proj-chev" aria-expanded={p.expanded} aria-label={`${p.expanded ? 'Collapse' : 'Expand'} ${x.name}`} onClick={p.onToggle}><ChevronRight size={14} aria-hidden /></button>
+      )}
       {!p.compact && (
         <button ref={moreRef} type="button" className="aw-proj-more" aria-label={`Project settings for ${x.name}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <MoreHorizontal size={14} />

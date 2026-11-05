@@ -17,7 +17,6 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 .nk-icon-btn.aw-starred { color: var(--waiting); }
 .nk-icon-btn.aw-starred svg { fill: currentColor; }
 /* Tailwind does not emit bg-[var(--bg)], so the chat list drawer at tablet width was see-through. */
-.aw-list-drawer { background-color: var(--bg); }
 .aw-time { height: 30px; padding: 0 8px; border-radius: var(--radius-s); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font-variant-numeric: tabular-nums; }
 .aw-toast { position: absolute; right: 0; top: 40px; z-index: 31; white-space: nowrap; padding: 6px 10px; border-radius: var(--radius-s); font-size: var(--fs-meta); color: var(--text); animation: aw-enter 150ms ease-out 1; }
 .aw-reconnect { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 720px);
@@ -61,10 +60,10 @@ button.aw-tag[data-pressed] { background: oklch(0.82 0.09 var(--tag-h) / 0.28); 
 .aw-budget { top: auto; bottom: 16px; }
 /* A switch inside a disabled group reads as off, so it never looks on and off at once. */
 fieldset:disabled .st-sw { filter: grayscale(1); opacity: 0.55; }
-.aw-list-head-actions .nk-icon-btn[aria-label="Mark all as read"] { color: var(--accent-text); }
+.aw-nav-section-actions .nk-icon-btn[aria-label="Mark all as read"] { color: var(--accent-text); }
 .aw-away { position: fixed; right: 20px; bottom: 20px; z-index: 66; width: min(380px, calc(100vw - 32px)); padding: 12px 10px 10px 14px; border-radius: 12px;
   animation: aw-enter 200ms ease-out 1; }
-.aw-list [data-selected] { box-shadow: inset 0 0 0 1px var(--accent-text); background: color-mix(in srgb, var(--accent-fill) 14%, transparent); }
+.aw-nav [data-selected] { box-shadow: inset 0 0 0 1px var(--accent-text); background: color-mix(in srgb, var(--accent-fill) 14%, transparent); }
 .aw-bulkbar { display: flex; flex-direction: column; gap: 4px; margin: 0 8px 8px; padding: 6px 6px 4px 8px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--overlay, var(--raised)); box-shadow: var(--overlay-shadow); animation: aw-enter 150ms ease-out 1; }
 .aw-bulkbar-act { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; flex: 1 1 auto; min-width: 0; height: 46px; padding: 4px 2px; border-radius: 6px;

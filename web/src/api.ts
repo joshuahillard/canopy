@@ -23,6 +23,7 @@ export interface LiveSessionInfo {
   updated: string;         // ISO
   claudeSessionId: string | null; // Claude's own session_id, matches hook Session.session_id
   account?: string | null; // connector account id; null is the default account
+  canopy?: boolean;        // a habit run of a Canopy: shown under that Canopy, never in the chat list
   root?: string | null;    // project folder an imported chat files under when its cwd is outside it
 }
 
@@ -257,6 +258,7 @@ function toInfo(j: Rec): LiveSessionInfo {
     claudeSessionId: str(j.claude_session_id) ?? str(j.claudeSessionId) ?? str(j.sessionId) ?? null,
     account: str(j.account) ?? null,
     root: str(j.root) ?? null,
+    canopy: !!j.canopy,
   };
 }
 

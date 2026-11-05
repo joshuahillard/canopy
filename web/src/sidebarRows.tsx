@@ -60,6 +60,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
     if (s.session_id) byClaudeId.set(`${s.host}:${s.session_id}`, s.key);
   }
   for (const live of lives) {
+    if (live.canopy) continue; // a habit run shows under its Canopy, never as a chat row or in the counts
     const hookKey = live.claudeSessionId ? byClaudeId.get(`${live.host}:${live.claudeSessionId}`) : undefined;
     const hook = hookKey ? rows.get(hookKey) : undefined;
     const key = hook?.key ?? liveKey(live.id);

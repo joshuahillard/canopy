@@ -130,7 +130,7 @@ export const markdownStyles = `
       .canopy-markdown > :last-child { margin-bottom: 0; }
       .canopy-markdown h1,.canopy-markdown h2,.canopy-markdown h3,.canopy-markdown h4,.canopy-markdown h5,.canopy-markdown h6 { font-weight: var(--weight-heading, 500); line-height: 1.3; letter-spacing: -0.01em; margin: 1.6em 0 .5em; }
       .canopy-markdown h1 { font-size: 1.35em; } .canopy-markdown h2 { font-size: 1.2em; } .canopy-markdown h3 { font-size: 1.08em; }
-      .canopy-markdown strong { font-weight: 500; color: var(--text); }
+      .canopy-markdown strong { font-weight: var(--fw-medium); color: var(--text); }
       .canopy-markdown ul,.canopy-markdown ol { list-style-position: outside; padding-left: 1.25em; margin: .75em 0; }
       .canopy-markdown ul { list-style: disc; } .canopy-markdown ol { list-style: decimal; }
       .canopy-markdown li { padding-left: .125em; margin: .25em 0; }

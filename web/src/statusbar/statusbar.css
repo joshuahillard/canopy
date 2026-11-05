@@ -10,7 +10,7 @@
 @keyframes aw-sb-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .aw-sb-spin { animation: none; } }
 .aw-sb-popover { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 50; width: 300px; padding: 14px; border-radius: 10px; color: var(--text); }
-.aw-sb-title { font-size: 14px; font-weight: 600; margin: 0 0 2px; }
+.aw-sb-title { font-size: 14px; font-weight: var(--fw-semibold); margin: 0 0 2px; }
 .aw-sb-sub { margin: 0; font-size: 12px; color: var(--text-3); }
 .aw-sb-note { margin: 0; font-size: 13px; color: var(--text-2); }
 .aw-sb-card { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); }

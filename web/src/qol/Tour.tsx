@@ -8,7 +8,7 @@ export const TOUR_EVENT = 'canopy:tour';
 /** target lists selectors in order of preference; the first one on screen gets the ring. */
 interface Step { title: string; body: string; target: string[] }
 const STEPS: Step[] = [
-  { title: 'Your chats', target: ['.aw-list:not(.aw-list-drawer)', '.aw-tabbar-list-btn'], body: 'Every chat on your machines, newest first.' },
+  { title: 'Your chats', target: ['.aw-nav-scroll'], body: 'Every chat on your machines, newest first.' },
   { title: 'Search everything', target: ['.aw-nav button[title="Search"]'], body: `${formatKeys('Mod+K')} searches titles and messages.` },
   { title: 'Watch the agents', target: ['#main'], body: 'Home shows what runs now and what waits on you.' },
 ];

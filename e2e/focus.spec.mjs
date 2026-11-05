@@ -38,9 +38,12 @@ for (const scheme of ['dark', 'light']) {
   test(`the chat list search frame shows focus (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto(`${base}/?view=home`);
+    await page.getByRole('button', { name: 'Search conversations' }).click();
     const input = page.getByRole('searchbox', { name: 'Search conversations' });
     const frame = page.locator('label', { has: input });
     await expect(input).toBeVisible();
+    await page.waitForTimeout(300);
+    await input.blur();
     await page.waitForTimeout(300);
     const blurred = await border(frame);
     await input.focus();

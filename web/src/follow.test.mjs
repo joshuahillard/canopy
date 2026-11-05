@@ -27,7 +27,8 @@ test('Follow workers is ignored below the chat list breakpoint and when off', ()
   assert.equal(shellGeometry(layout, 800, true, false, true).follow, false);
   const off = shellGeometry(layout, 1920, true, false);
   assert.equal(off.follow, false);
-  assert.equal(off.listW, 300);
+  assert.equal(off.listW, 0);
+  assert.equal(off.navW, 216);
 });
 
 test('after leaving by hand, Follow workers returns only for a new worker', () => {

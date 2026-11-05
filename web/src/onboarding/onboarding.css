@@ -5,7 +5,7 @@
 .ob-dots li.is-now { width: 22px; background: var(--accent-fill); }
 .ob-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-r-2); counter-reset: ob; }
 .ob-cards .ob-card { padding: var(--space-r-3) var(--space-r-4); border-radius: var(--r-card); animation: ob-in 0.35s ease-out both; animation-delay: calc(var(--i) * 60ms); }
-.ob-card h2 { font-size: var(--fs-title); font-weight: 600; color: var(--text); }
+.ob-card h2 { font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--text); }
 .ob-card p { font-size: var(--fs-body); color: var(--text-2); margin-top: 2px; }
 .ob-stage { position: relative; height: 96px; overflow: hidden; border-radius: var(--radius-m); border: 1px solid var(--border); background: var(--raised); }
 .ob-duck { position: absolute; right: 24px; bottom: 8px; width: 64px; height: 64px; }

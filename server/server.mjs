@@ -15,6 +15,7 @@ import { acceptWebSocket } from "./ws.mjs";
 import { createLimits } from "./limits.mjs";
 import { createCloudAgents } from "./cloudAgents.mjs";
 import { createRemoteAgents } from "./remoteAgents.mjs";
+import { createCanopies } from "./canopies.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler, runClaude } from "./titles.mjs";
 import { createTopicClassifier } from "./topicClassifier.mjs";
@@ -183,9 +184,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const listFiles = createFileLister();
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
     connectorEnv: (device) => sharedConnectors({ extraDir: setup.get().connectorsDir }).env(device) });
-  const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json") });
+  const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json"), overrides: (id) => canopies.runSettings(id) });
   const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, remote: remoteAgents,
     connectors: { action: (...a) => sharedConnectors({ extraDir: setup.get().connectorsDir }).action(...a) } });
+  const canopies = createCanopies({ file: path.join(dataDir, "..", "cloud-agents.json"), remote: remoteAgents, automations, sessionsDir });
   const handoff = createHandoff({ sessions, machines: () => setup.get().machines, projects });
   const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};
   const harnessUpdates = createHarnessUpdates({
@@ -610,6 +612,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname.startsWith("/api/remote-agents")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
       if (remoteAgents.handle(req, res, url, { json, readBody })) return;
+    }
+
+    if (pathname.startsWith("/api/canopies")) {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      if (canopies.handle(req, res, url, { json, readBody })) return;
     }
 
     if (pathname.startsWith("/api/automation")) {

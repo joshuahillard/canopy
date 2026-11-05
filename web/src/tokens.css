@@ -26,7 +26,7 @@
 */
 :root {
   --fs-page: 24px; --fs-title: 14px; --fs-row-title: 13px; --fs-body: 13px; --fs-meta: 12.5px; --fs-quiet: 11.5px; --fs-floor: 11.5px;
-  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600;
+  --fw-regular: 400; --fw-medium: 450; --fw-semibold: 450; --fw-bold: 500;
   --text-primary: var(--text); --text-quiet: var(--text-3);
   --space-r-1: 0.25rem; --space-r-2: 0.5rem; --space-r-3: 0.75rem; --space-r-4: 1rem; --space-r-5: 1.5rem; --space-r-6: 2rem;
   --icon-col: 1.625rem;

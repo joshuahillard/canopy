@@ -4,6 +4,6 @@
 .nk-seg.is-static .nk-seg-pill { transition: none; }
 .nk-seg-item { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 100%; padding: 0 10px; border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 13px; line-height: 1; white-space: nowrap; border-radius: calc(var(--radius-s) - 2px); cursor: pointer; transition: color 120ms var(--ease-out); }
 .nk-seg-item:hover { color: var(--text); }
-.nk-seg-item.is-active { color: var(--text); font-weight: 600; }
+.nk-seg-item.is-active { color: var(--text); font-weight: var(--fw-semibold); }
 .nk-seg-item:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .nk-seg-pill { transition: none; } }

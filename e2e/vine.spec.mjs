@@ -274,15 +274,8 @@ test.describe('working chat shimmer', () => {
     expect(await group.locator('[data-shimmer]').innerText(), 'shimmer holds the tool label').toMatch(/shimmer-beta/);
     const row = page.locator(`button[data-chat="${WKEY}"]`);
     await expect(row).toBeVisible();
-    const word = row.locator('[data-shimmer]').filter({ hasText: /^Working$/ });
-    await expect(word.first()).toBeVisible();
     await expect(row.locator('[data-shimmer]').first()).toBeVisible();
-    const afterWord = await word.first().evaluate((el) => {
-      const host = el.parentElement;
-      return host ? [...host.querySelectorAll('svg')].filter((s) => el.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING).length : -1;
-    });
-    expect(afterWord, 'plant mark svg after the word Working in the row').toBeGreaterThanOrEqual(1);
-    await expect(row.locator('[data-shimmer]').first()).toBeVisible();
+    await expect(row.locator('.cn-dot.is-busy')).toHaveCount(1);
     const card = page.getByRole('group', { name: 'Chats working' });
     await expect(card).toBeVisible();
     await expect(card.getByText('Working', { exact: true })).toBeVisible();

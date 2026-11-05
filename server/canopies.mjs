@@ -1,0 +1,227 @@
+// Canopies: the standing agents carried over from MonoCode monos. Each Canopy is a cloud agent (cloud-agents.json) plus
+// optional extras in canopies.json beside it: { <id>: { color, job, monoSession, memory: [paths] } } or { canopies: [{ id, ... }] }.
+// One ongoing chat per Canopy (the imported mono session); habit runs show as cards. Starts go through remote-agents,
+// so the login check and the cloud write guard apply to every message.
+import fs from "node:fs";
+import path from "node:path";
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
+const lines = (file) => { try { return fs.readFileSync(file, "utf8").split("\n").flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { return []; } };
+const REFRESH_MS = 3000;
+const SAFE_ID = /^[A-Za-z0-9._-]+$/;
+
+export function createCanopies({ file, remote, automations, sessionsDir, now = Date.now } = {}) {
+  const extraFile = path.join(path.dirname(file), "canopies.json");
+
+  const agents = () => readJson(file, {}).agents ?? [];
+  const extras = () => {
+    const j = readJson(extraFile, {});
+    const list = Array.isArray(j.canopies) ? j.canopies : Object.entries(j).map(([id, v]) => ({ id, ...v }));
+    return new Map(list.filter((e) => e && typeof e.id === "string").map((e) => [e.id, e]));
+  };
+  // Writes one Canopy's entry back in the shape the file already has, after a timestamped .bak copy.
+  const saveExtra = (id, patch) => {
+    const j = readJson(extraFile, {});
+    const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
+    if (fs.existsSync(extraFile)) fs.copyFileSync(extraFile, `${extraFile}.bak-${stamp}`);
+    const next = { ...(extras().get(id) ?? { id }), ...patch };
+    if (Array.isArray(j.canopies)) {
+      const rest = j.canopies.filter((e) => e?.id !== id);
+      fs.writeFileSync(extraFile, JSON.stringify({ ...j, canopies: [...rest, next] }, null, 2));
+    } else {
+      const { id: _id, ...value } = next;
+      fs.writeFileSync(extraFile, JSON.stringify({ ...j, [id]: value }, null, 2));
+    }
+  };
+  const canopy = (id) => {
+    const a = agents().find((x) => x.id === id);
+    if (!a) throw fail(404, "No such Canopy.");
+    return { a, x: extras().get(id) ?? {} };
+  };
+  const chatFile = (sid) => (sid && SAFE_ID.test(sid) ? path.join(sessionsDir, `${sid}.jsonl`) : null);
+
+  // Canopy id -> its session metas. Rebuilt only when the sessions folder changes (a file added or removed),
+  // so the 5 s chat poll no longer reads every session file.
+  let index = { stamp: null, by: new Map() };
+  const sessionIndex = () => {
+    let stamp = null;
+    try { stamp = fs.statSync(sessionsDir).mtimeMs; } catch { return new Map(); }
+    if (index.stamp === stamp) return index.by;
+    const by = new Map();
+    let names = [];
+    try { names = fs.readdirSync(sessionsDir).filter((n) => n.endsWith(".json")); } catch { /* no chats yet */ }
+    for (const n of names) {
+      const meta = readJson(path.join(sessionsDir, n), null);
+      if (typeof meta?.canopy === "string") by.set(meta.canopy, [...(by.get(meta.canopy) ?? []), meta]);
+    }
+    index = { stamp, by };
+    return by;
+  };
+
+  const runCards = (id, chatEvents) => {
+    const habits = (sessionIndex().get(id) ?? []).map((meta) => {
+      const last = lines(path.join(sessionsDir, `${meta.id}.jsonl`)).reverse().find((e) => e.type === "assistant_text" && e.text?.trim());
+      return { kind: "season", sessionId: meta.id, title: meta.title, startedAt: meta.created, resultLine: last?.text.trim().split("\n")[0] ?? "" };
+    });
+    // Cloud runs started from the Canopy chat: the answer was copied into the chat by sync().
+    const cloud = remote.runs().filter((r) => r.agentId === id && !r.automationId).map((r) => {
+      const answer = [...chatEvents].reverse().find((e) => e.runId === r.id && e.type === "assistant_text");
+      return { kind: "run", sessionId: r.id, title: `Run ${new Date(r.startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`, startedAt: r.startedAt, resultLine: answer?.text.split("\n")[0] ?? (r.state === "running" ? "Running" : ""), url: r.url ?? undefined };
+    });
+    return [...habits, ...cloud].sort((p, q) => String(q.startedAt).localeCompare(String(p.startedAt)));
+  };
+
+  // Reads the cloud runs once (throttled), then copies each finished run's answer and tool steps into its Canopy's chat.
+  // Each run lands once: its events carry runId and a run already in the chat is skipped.
+  let lastRefresh = -Infinity;
+  async function sync({ force = false } = {}) {
+    if (force || now() - lastRefresh >= REFRESH_MS) {
+      lastRefresh = now();
+      await remote.refresh().catch(() => {});
+    }
+    const ex = extras();
+    for (const r of remote.runs()) {
+      if (r.state === "running" || !r.sessionId || !ex.has(r.agentId)) continue;
+      const f = chatFile(ex.get(r.agentId).monoSession);
+      if (!f || !fs.existsSync(f)) continue;
+      const prior = lines(f);
+      if (prior.some((e) => e.runId === r.id)) continue;
+      const events = remote.events(r.id);
+      if (!events.length) continue;
+      let seq = prior.at(-1)?.seq ?? 0;
+      const ts = new Date(now()).toISOString();
+      fs.appendFileSync(f, events.map((e) => JSON.stringify({ seq: ++seq, ts, ...e, runId: r.id }) + "\n").join(""));
+    }
+  }
+
+  async function send(id, text, { from = null } = {}) {
+    if (typeof text !== "string" || !text.trim()) throw fail(400, "text is required");
+    const { x } = canopy(id);
+    const prompt = from ? `Task from ${from}: ${text.trim()}` : text.trim();
+    // The same start path as the remote-agents routes: login check, trust, write guard.
+    const run = await remote.start(id, { prompt });
+    const f = chatFile(x.monoSession);
+    if (f && fs.existsSync(f)) {
+      const prior = lines(f);
+      const ev = { seq: (prior.at(-1)?.seq ?? 0) + 1, ts: new Date(now()).toISOString(), type: "user", text: text.trim(), ...(from ? { from } : {}) };
+      fs.appendFileSync(f, JSON.stringify(ev) + "\n");
+    }
+    return { run, chatId: x.monoSession ?? null };
+  }
+
+  const api = {
+    list() {
+      const state = remote.list().agents;
+      const autos = automations?.list() ?? [];
+      const extra = extras();
+      return agents().map((a) => {
+        const x = extra.get(a.id) ?? {};
+        const due = autos.filter((u) => u.agent === a.id && u.enabled !== false && u.nextDue).map((u) => u.nextDue).sort()[0] ?? null;
+        return {
+          id: a.id, name: x.name ?? a.name, job: x.job ?? null, color: x.color ?? null,
+          busy: state.find((s) => s.id === a.id)?.lastRun?.state === "running", nextRun: due, chatId: x.monoSession ?? null,
+        };
+      });
+    },
+    chat(id) {
+      const { x } = canopy(id);
+      const f = chatFile(x.monoSession);
+      const events = f ? lines(f) : [];
+      return { chatId: x.monoSession ?? null, events, runs: runCards(id, events) };
+    },
+    send,
+    sync,
+    detail(id) {
+      const { a, x } = canopy(id);
+      return { id, name: x.name ?? a.name, color: x.color ?? null, job: x.job ?? null, model: x.model ?? a.model ?? "", effort: x.effort ?? a.effort ?? "", chatId: x.monoSession ?? null, archived: x.archive ?? [], projects: x.projects ?? [], cwd: a.cwd ?? "" };
+    },
+    // The model and effort a start uses: canopies.json wins over cloud-agents.json.
+    runSettings(id) {
+      const a = agents().find((y) => y.id === id);
+      const x = extras().get(id) ?? {};
+      return { model: x.model || a?.model, effort: x.effort || a?.effort };
+    },
+    update(id, body) {
+      canopy(id);
+      const patch = {};
+      for (const k of ["name", "model", "effort"]) {
+        if (body?.[k] === undefined) continue;
+        if (typeof body[k] !== "string" || !body[k].trim() || body[k].length > 80) throw fail(400, `${k} must be a short non-empty string`);
+        patch[k] = body[k].trim();
+      }
+      if (body?.projects !== undefined) {
+        if (!Array.isArray(body.projects) || body.projects.length > 50 || body.projects.some((p) => typeof p !== "string" || !p || p.length > 200)) throw fail(400, "projects must be a list of project ids");
+        patch.projects = [...new Set(body.projects)];
+      }
+      if (body?.color !== undefined) {
+        if (typeof body.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(body.color)) throw fail(400, "color must be a #rrggbb value");
+        patch.color = body.color;
+      }
+      if (Object.keys(patch).length === 0) throw fail(400, "nothing to update");
+      saveExtra(id, patch);
+      return api.detail(id);
+    },
+    // A fresh ongoing chat. The old one stays on disk and is listed under archived.
+    reset(id) {
+      const { x } = canopy(id);
+      const stamp = new Date(now()).toISOString();
+      const chat = `chat-${id}-${stamp.replace(/[^0-9]/g, "")}`;
+      fs.mkdirSync(sessionsDir, { recursive: true });
+      fs.writeFileSync(path.join(sessionsDir, `${chat}.json`), JSON.stringify({ id: chat, title: `${api.detail(id).name} chat`, created: stamp }));
+      fs.writeFileSync(path.join(sessionsDir, `${chat}.jsonl`), "");
+      index.stamp = null;
+      saveExtra(id, { monoSession: chat, archive: [...(x.archive ?? []), ...(x.monoSession ? [x.monoSession] : [])] });
+      return { chatId: chat, archived: api.detail(id).archived };
+    },
+    async dispatch(from, { to, task } = {}) {
+      const { a } = canopy(from);
+      if (typeof to !== "string" || to === from) throw fail(400, "to must name another Canopy");
+      canopy(to);
+      return send(to, task, { from: a.name });
+    },
+    soul(id) {
+      const { a } = canopy(id);
+      try { return { text: fs.readFileSync(a.soul, "utf8") }; } catch { throw fail(404, "SOUL.md could not be read."); }
+    },
+    writeSoul(id, text) {
+      const { a } = canopy(id);
+      if (typeof text !== "string") throw fail(400, "text is required");
+      if (fs.existsSync(a.soul)) fs.copyFileSync(a.soul, `${a.soul}.bak-${new Date(now()).toISOString().replace(/[:.]/g, "-")}`);
+      fs.writeFileSync(a.soul, text);
+      return { ok: true };
+    },
+    memory(id) {
+      const { x } = canopy(id);
+      return { files: (x.memory ?? []).map((p) => { try { return { path: p, text: fs.readFileSync(p, "utf8") }; } catch { return { path: p, text: null }; } }) };
+    },
+    // Edits one memory file the Canopy lists, after a .bak copy. Other paths are refused.
+    writeMemory(id, file, text) {
+      const { x } = canopy(id);
+      if (typeof text !== "string" || !(x.memory ?? []).includes(file)) throw fail(400, "file is not one of this Canopy's memory files");
+      if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak-${new Date(now()).toISOString().replace(/[:.]/g, "-")}`);
+      fs.writeFileSync(file, text);
+      return { ok: true };
+    },
+    handle(req, res, url, { json, readBody }) {
+      const m = /^\/api\/canopies(?:\/([^/]+)(?:\/(chat|message|soul|memory|dispatch|reset))?)?$/.exec(url.pathname);
+      if (!m) return false;
+      const reply = (fn) => Promise.resolve().then(fn).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message }));
+      const [, id, what] = m;
+      if (!id && req.method === "GET") reply(async () => { await sync(); return { canopies: api.list() }; });
+      else if (id && !what && req.method === "GET") reply(() => api.detail(id));
+      else if (id && !what && req.method === "PUT") readBody(req, res, (b) => reply(() => api.update(id, b)));
+      else if (what === "reset" && req.method === "POST") reply(() => api.reset(id));
+      else if (what === "chat" && req.method === "GET") reply(async () => { await sync(); return api.chat(id); });
+      else if (what === "soul" && req.method === "GET") reply(() => api.soul(id));
+      else if (what === "soul" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeSoul(id, b?.text)));
+      else if (what === "memory" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeMemory(id, b?.path, b?.text)));
+      else if (what === "memory" && req.method === "GET") reply(() => api.memory(id));
+      else if (what === "message" && req.method === "POST") readBody(req, res, (b) => reply(() => send(id, b?.text)));
+      else if (what === "dispatch" && req.method === "POST") readBody(req, res, (b) => reply(() => api.dispatch(id, b ?? {})));
+      else return false;
+      return true;
+    },
+  };
+  return api;
+}

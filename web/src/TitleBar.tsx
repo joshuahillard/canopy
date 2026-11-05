@@ -29,7 +29,7 @@ export default function TitleBar() {
     const blank = (e: MouseEvent) => {
       const t = e.target as Element | null;
       if (!t || e.button !== 0 || e.clientY >= ROW_H) return false;
-      if (!t.closest('.aw-nav-head, .aw-list-head, .aw-tabbar, .aw-panel-inner')) return false;
+      if (!t.closest('.aw-nav-head, .aw-tabbar, .aw-panel-inner')) return false;
       return !t.closest('button, a, input, textarea, select, [role="tab"], [role="button"], [contenteditable="true"], [role="dialog"], .aw-tab-item');
     };
     const down = (e: MouseEvent) => { if (e.detail === 1 && blank(e)) void call('start_dragging')?.catch(() => {}); };

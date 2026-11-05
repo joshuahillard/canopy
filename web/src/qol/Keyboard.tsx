@@ -27,7 +27,7 @@ const FIXED: { group: string; label: string; keys: string }[] = [
 
 /** Move to the next or previous chat tile in the visible list order. */
 function stepChat(delta: number) {
-  const tiles = [...document.querySelectorAll<HTMLElement>('.aw-list [data-chat]')];
+  const tiles = [...document.querySelectorAll<HTMLElement>('.aw-nav [data-chat]')];
   if (!tiles.length) return;
   const i = tiles.findIndex((t) => t.getAttribute('aria-current') === 'true');
   const next = tiles[i < 0 ? (delta > 0 ? 0 : tiles.length - 1) : Math.max(0, Math.min(tiles.length - 1, i + delta))];

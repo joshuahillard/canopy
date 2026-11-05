@@ -45,7 +45,25 @@ export function lastText(file) {
   return "";
 }
 
-export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "cloud-agents"), run = defaultRun, home = os.homedir(), now = Date.now } = {}) {
+/** Assistant text and tool steps of a Claude transcript file, as Canopy chat events. */
+export function transcriptEvents(file) {
+  let lines = [];
+  try { lines = fs.readFileSync(file, "utf8").split("\n"); } catch { return []; }
+  const out = [];
+  for (const line of lines) {
+    let rec;
+    try { rec = JSON.parse(line); } catch { continue; }
+    const blocks = Array.isArray(rec.message?.content) ? rec.message.content : [];
+    for (const b of blocks) {
+      if (rec.type === "assistant" && b?.type === "text" && b.text?.trim()) out.push({ type: "assistant_text", text: b.text.trim() });
+      else if (rec.type === "assistant" && b?.type === "tool_use") out.push({ type: "tool_use", id: b.id, name: b.name, input: b.input ?? {} });
+      else if (rec.type === "user" && b?.type === "tool_result") out.push({ type: "tool_result", toolUseId: b.tool_use_id, content: typeof b.content === "string" ? b.content : (b.content ?? []).map((c) => c?.text ?? "").join("\n"), isError: !!b.is_error });
+    }
+  }
+  return out;
+}
+
+export function createRemoteAgents({ file, overrides = () => ({}), dir = path.join(path.dirname(file), "cloud-agents"), run = defaultRun, home = os.homedir(), now = Date.now } = {}) {
   const cfg = { configDir: null, expectEmail: null, environment: null, rules: [], agents: [], runs: [], ...readJson(file, {}) };
   const save = () => writePrivate(file, cfg);
   const env = () => {
@@ -101,10 +119,11 @@ export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "
     // ponytail: self-hosted environments (claude --environment ccpool_...) are a setting only; build the start path when Maven AGI has one.
     if (cfg.environment) throw fail(501, `Cloud agents are set to run in ${cfg.environment}, and Canopy cannot start those yet.`);
     const where = cwd ?? a.cwd;
+    const { model = a.model, effort = a.effort } = overrides(agentId);
     trust(where);
     const f = files(a);
     const args = [
-      "--bg", "--remote-control", a.name, "--model", a.model, "--effort", a.effort, "--permission-mode", "auto",
+      "--bg", "--remote-control", a.name, "--model", model, "--effort", effort, "--permission-mode", "auto",
       // --add-dir and --mcp-config take lists, so a single-value flag ends them before the prompt.
       "--add-dir", home, "--mcp-config", f.mcp, "--append-system-prompt-file", f.prompt, "--settings", f.settings,
       ...(prompt ? ["--", prompt] : []),
@@ -149,6 +168,14 @@ export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "
       await refresh();
       const r = find(id);
       return { state: r.state, url: r.url, text: r.state === "done" && r.sessionId ? lastText(transcript(r)) : null };
+    },
+    /** Every run on record, newest last. */
+    runs: () => cfg.runs.map((r) => ({ ...r })),
+    /** The chat events (answer text and tool steps) a run's transcript holds so far. */
+    events(id) {
+      const r = find(id);
+      if (!r.sessionId) return [];
+      try { return transcriptEvents(transcript(r)); } catch { return []; }
     },
     async stop(id) {
       const r = find(id);

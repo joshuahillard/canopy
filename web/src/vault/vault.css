@@ -8,7 +8,7 @@
 .vt-pick[aria-checked="true"], .vt-pick.is-on { border-color: var(--accent-text); }
 .vt-pick[aria-disabled="true"] { cursor: default; }
 .vt-pick.is-on:hover { background: var(--raised); }
-.vt-go { flex: none; font-size: var(--text-meta); font-weight: 600; color: var(--accent-text); }
+.vt-go { flex: none; font-size: var(--text-meta); font-weight: var(--fw-semibold); color: var(--accent-text); }
 .vt-pick.is-on .vt-go { color: var(--done); }
 .vt-short { width: 240px; }
 .vt-dialog { width: min(560px, calc(100vw - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 12px; }

@@ -25,6 +25,7 @@ Canopy is a page of Library Nook, visually. Same black, same frosted glass, same
 ## Sizes and color
 
 - Sizes come from web/src/tokens.css. `npm --prefix web run check:tokens` fails new raw px values. Add a token first when a value is missing.
+- Font: IBM Plex Sans (bundled from @fontsource-variable/ibm-plex-sans) for all UI text, JetBrains Mono for code. Josh picked it on 2026-11-04 to replace Inter. Weights: regular 400, medium and semibold 450, bold 500 (--fw tokens in web/src/tokens.css). Josh found 600 too bold.
 - Text: page titles `--fs-page` 24, titles `--fs-title` 14, body `--fs-body` 13, meta `--fs-meta` 12.5, floor `--fs-floor` 11.5. Nothing smaller.
 - Primary text is never dimmer than #e0e0e0 in dark.
 - Logos keep their size, use the official mark (docs/LOGOS.md), and never sit in a boxed or filled background.
@@ -36,4 +37,4 @@ Canopy is a page of Library Nook, visually. Same black, same frosted glass, same
 
 ## Reference apps
 
-When Josh asks to match another app whose source is on disk (MonoCode: ~/Documents/Personal/monocode-ref), copy its source files into Canopy first and adapt them. The structure comes from that source; the look comes from this file.
+When Josh asks to match another app whose source is on disk (MonoCode: ~/Documents/Personal/monocode-ref), read its source first and reuse its behavior: data flow, state and features. The layout, look, motion and wording come from this file and Canopy's tokens, never from the reference app. MonoCode is MIT licensed; keep its notice in THIRD_PARTY_NOTICES.md when code is copied.

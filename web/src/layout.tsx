@@ -11,8 +11,8 @@ export interface Layout {
   /** The user folded the menu to its icon rail. */
   navCollapsed: boolean;
 }
-export const LIMITS = { nav: [180, 340], list: [280, 520], panel: [280, 720] } as const;
-export const BP_NAV = 1280;
+export const LIMITS = { nav: [260, 480], list: [280, 520], panel: [280, 720] } as const;
+export const BP_NAV = 1000;
 /** Below this window width the Canopy panel opens as an overlay sheet so the chat keeps its room. */
 export const BP_PANEL = 1800;
 export const BP_LIST = 900;
@@ -24,20 +24,23 @@ export const FOLLOW_CHAT = 360;
 /** How long the tree keeps the screen after the last worker finishes. */
 export const FOLLOW_LINGER_MS = 5000;
 export const centerColumnMin = (vw: number) => (vw < BP_CENTER ? 0 : Math.min(CHAT_MIN, vw - NAV_RAIL - LIMITS.list[0]));
-const DEFAULT: Layout = { nav: 216, list: 300, panel: 300, navOpen: true, listOpen: true, navPinned: false, navCollapsed: false };
-const KEY = 'canopy.layout.v3';
+const DEFAULT: Layout = { nav: 336, list: 300, panel: 300, navOpen: true, listOpen: true, navPinned: false, navCollapsed: false };
+const KEY = 'canopy.layout.v4';
 /** v2 saved the old 400 px Canopy default; carry its other choices over once with the panel cut to the new default. */
 const OLD_KEY = 'canopy.layout.v2';
+const PREV_KEY = 'canopy.layout.v3';
 const clamp = (k: keyof typeof LIMITS, v: number) => Math.round(Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], v)));
 
 export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   const [layout, setLayout] = useState<Layout>(() => {
     try {
       const saved = localStorage.getItem(KEY);
-      const parsed = JSON.parse(saved ?? localStorage.getItem(OLD_KEY) ?? '{}') as Partial<Layout>;
+      const parsed = JSON.parse(saved ?? localStorage.getItem(PREV_KEY) ?? localStorage.getItem(OLD_KEY) ?? '{}') as Partial<Layout>;
       if (saved === null && parsed.panel !== undefined) parsed.panel = Math.min(parsed.panel, DEFAULT.panel);
+      // v3 saved the width of the old nav column; the one column starts at its own default.
+      if (saved === null) delete parsed.nav;
       const merged = { ...DEFAULT, ...parsed, listOpen: true, navPinned: !!parsed.navPinned, navCollapsed: !!parsed.navCollapsed };
-      return { ...merged, list: clamp('list', merged.list) };
+      return { ...merged, nav: clamp('nav', merged.nav), list: clamp('list', merged.list) };
     } catch { return DEFAULT; }
   });
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(layout)); }, [layout]);
@@ -49,9 +52,9 @@ export function useLayout(): [Layout, (patch: Partial<Layout>) => void] {
   return [layout, update];
 }
 
-/** A full page (Board, Automations, Inbox) shows the chat list at its minimum and the menu on its rail. Derived only: nothing here is saved. */
+/** A full page (Board, Automations, Inbox) keeps the one column as it is; hand changes last for that visit only. Derived only: nothing here is saved. */
 export function pageLayout(saved: Layout, pageOpen: boolean, visit: Partial<Layout> = {}): Layout {
-  return pageOpen ? { ...saved, list: LIMITS.list[0], navCollapsed: true, ...visit } : saved;
+  return pageOpen ? { ...saved, ...visit } : saved;
 }
 
 /** The layout to render. While a page is open, nav and list changes made by hand last for that visit only and never reach the saved layout. */
@@ -130,9 +133,9 @@ export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, li
     return { vw, navRail: true, navW, listDrawer: false, listW: 0, panelOverlay: false, panelW: vw - navW - FOLLOW_CHAT,
       showNavSplitter: false, showListSplitter: false, showPanelSplitter: false, follow: true };
   }
-  const listDrawer = vw < BP_LIST;
-  // The chat list never drops below its minimum; the chat and the panel give up room first.
-  const listW = listDrawer || !layout.listOpen ? 0 : Math.max(LIMITS.list[0], Math.min(layout.list, vw - NAV_RAIL - CHAT_MIN));
+  // Chats live in the one nav column now: there is no separate list column or drawer.
+  const listDrawer = false;
+  const listW = 0;
   const fits = (nav: number) => vw - nav - listW - CHAT_MIN >= LIMITS.panel[0];
   // An open panel folds the menu to its rail when that is what lets it dock beside the chat.
   const navRail = layout.navOpen && (layout.navCollapsed || !layout.navPinned
@@ -153,7 +156,7 @@ export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, li
     listW,
     panelOverlay,
     showNavSplitter: layout.navOpen && !navRail && vw >= BP_NAV,
-    showListSplitter: !listDrawer && layout.listOpen,
+    showListSplitter: false,
     showPanelSplitter: panelOpen && !panelOverlay,
     follow: false,
   };

@@ -18,7 +18,7 @@ export const homeCss = `
 
 .hm-tile { border-radius: var(--radius-m); padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 148px; height: 100%; min-width: 0; }
 .hm-label { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-num { font-size: 44px; font-weight: 500; line-height: 48px; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-num { font-size: 44px; font-weight: var(--fw-medium); line-height: 48px; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-context { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm-tokenbar { display: flex; gap: 2px; height: 4px; margin-top: 4px; border-radius: 2px; overflow: hidden; }
 .hm-tokenbar > div { min-width: 3px; }
@@ -28,11 +28,11 @@ export const homeCss = `
 
 .hm-stats { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 2px 2px 0; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .hm-stats span { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
-.hm-stats b { font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.hm-stats b { font-weight: var(--fw-medium); color: var(--text); font-variant-numeric: tabular-nums; }
 
 .hm-section { display: flex; flex-direction: column; min-width: 0; padding: 2px 16px 12px; border-radius: var(--radius-m); }
 .hm-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 0 12px; }
-.hm-section h2 { margin: 0; font-size: 14px; font-weight: 500; line-height: 18px; color: var(--text); }
+.hm-section h2 { margin: 0; font-size: 14px; font-weight: var(--fw-medium); line-height: 18px; color: var(--text); }
 .hm-section-meta { font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .hm-empty { margin: 0; padding: 10px 0; font-size: 13px; color: var(--text-3); }
 
@@ -55,12 +55,12 @@ export const homeCss = `
 .hm-dash-handle:active { cursor: grabbing; }
 .hm-dash-handle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 .hm-dash-toolbar-mid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-.hm-dash-pill { min-width: 28px; height: 28px; padding: 0 8px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
+.hm-dash-pill { min-width: 28px; height: 28px; padding: 0 8px; font-size: 12px; font-weight: var(--fw-semibold); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
 .hm-dash-pill.is-on { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; }
 .hm-dash-range { height: 28px; font-size: 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--surface); color: var(--text); padding: 0 8px; }
 .hm-dash-remove { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
 .hm-dash-tray { margin-top: var(--space-4); padding: var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius-m); background: var(--surface); }
-.hm-dash-tray-title { margin: 0 0 var(--space-2); font-size: 13px; font-weight: 600; color: var(--text); }
+.hm-dash-tray-title { margin: 0 0 var(--space-2); font-size: 13px; font-weight: var(--fw-semibold); color: var(--text); }
 .hm-dash-tray-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .hm-dash-tray-btn { font-size: 12px; padding: 6px 10px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--raised); color: var(--text); }
 .hm-dash-tray-btn:hover { background: var(--hover); }

@@ -37,6 +37,25 @@
 .aw-delete-bubble .aw-delete-bubble__title { white-space: normal; overflow-wrap: anywhere; overflow: visible; text-overflow: clip; }
 
 
-/* Taller rows: chat tiles in the Chats column and the Working and Needs-you bubble rows. */
-.aw-list [data-chat] { min-height: var(--row-h-chat); padding-top: var(--row-pad-y); padding-bottom: var(--row-pad-y); justify-content: center; }
+/* One column: the chats of each project nest under it, as rows of status dot, title and time (Variant A, Grove). */
+.aw-nav-section-actions { display: flex; align-items: center; gap: var(--space-1); }
+.aw-nav-section-actions .nk-icon-btn { width: var(--icon-btn); height: var(--icon-btn); }
+.aw-tree { margin-left: 1.25rem; padding-left: var(--space-2); border-left: 1px solid var(--glass-edge); }
+.aw-tree-label { padding: var(--space-2) var(--space-2) var(--space-1); font-size: var(--fs-floor); color: var(--text-2); }
+.aw-tree-empty { margin: 0; padding: var(--space-2); font-size: var(--fs-meta); color: var(--text-2); }
+.aw-nav [data-chat] { min-height: var(--icon-btn); }
+.aw-chat-btn { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--icon-btn); padding: 0 var(--space-2); border-radius: var(--r-control); text-align: left; color: var(--text-primary); }
+.aw-chat-btn:hover, .aw-chat-btn.is-on { background: var(--glass-fill-hover); }
+.aw-chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-body); font-weight: var(--fw-regular); }
+.aw-chat-title.is-unread { font-weight: var(--fw-semibold); }
+.aw-chat-time { flex: none; font-size: var(--fs-floor); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.group:hover .aw-chat-time, .group:focus-within .aw-chat-time { visibility: hidden; }
+.aw-chat-btn .aw-unread-dot { margin-right: var(--space-1); }
+/* Project rows in the tree: a chevron folds the chats under the row. */
+.aw-proj-btn.has-chev { padding-left: 1.5rem !important; }
+.aw-proj-chev { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 1.5rem; height: var(--icon-btn); border-radius: var(--r-control); color: var(--text-2); }
+.aw-proj-chev:hover { color: var(--text); }
+.aw-proj-chev[aria-expanded="true"] svg { transform: rotate(90deg); }
+.aw-proj-chev svg { transition: transform 160ms; }
 .aw-attention button { min-height: var(--row-h-bubble); justify-content: center; }
+.aw-chat-title .shimmer-text { display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }

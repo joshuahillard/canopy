@@ -98,3 +98,10 @@ test('A chat whose status says working but has had no activity for 30 minutes no
   assert.equal(holdWorking([{ ...row, status: 'idle' }], live(now + 1), seen, now + TRAY_HOLD_MS + 1).has('x'), false);
   assert.equal(holdWorking([row], live(now + 1), seen, now + TRAY_HOLD_MS + 1).has('x'), false);
 });
+
+test('habit runs of a Canopy never become chat rows', () => {
+  const run = { ...engine('idle', at(1)), id: 'habit', claudeSessionId: null, cwd: 'C:/p', canopy: true, title: 'Morning run' };
+  const chat = { ...engine('idle', at(1)), id: 'chat', claudeSessionId: null, cwd: 'C:/p', title: 'A chat' };
+  const rows = mergeLive({ sessions: {} }, [run, chat]);
+  assert.deepEqual(rows.map((r) => r.title), ['A chat']);
+});
