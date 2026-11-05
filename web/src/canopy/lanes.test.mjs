@@ -97,14 +97,15 @@ test('a waiting worker is filed as waiting, never goes quiet, and carries its re
   const later = Date.parse(T(60)) + 10 * 60_000;
   const s = session([worker('w', { status: 'waiting', current_tool: { name: 'Bash', summary: 'npm test' }, trail: [{ ts: T(20), kind: 'message', text: 'needs permission' }] }),
     worker('m', { status: 'waiting', trail: [{ ts: T(20), kind: 'message', text: 'Claude needs your permission to use Edit' }] })]);
+  s.subagents.w.current_tool.command = 'rm -rf ./dist && npm run build';
   for (const at of [now, later]) {
     const tree = buildTree(s, { now: at });
     assert.equal(tree.byId.get('w').status, 'waiting');
-    assert.equal(tree.byId.get('w').request, 'Bash npm test');
+    assert.equal(tree.byId.get('w').request, 'Bash rm -rf ./dist && npm run build');
     assert.equal(tree.byId.get('m').request, 'Claude needs your permission to use Edit');
     assert.deepEqual(laneSections(tree).now.map(l => l.branch.id).sort(), ['m', 'w']);
     assert.equal(tree.branches.filter(b => b.status === 'quiet').length, 0);
-    assert.equal(laneLine(tree.byId.get('w'), at), 'Bash npm test');
+    assert.equal(laneLine(tree.byId.get('w'), at), 'Bash rm -rf ./dist && npm run build');
   }
 });
 
