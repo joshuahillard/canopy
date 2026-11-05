@@ -140,7 +140,7 @@ export const CHAT_FILTER_KEY = 'canopy.chatFilter';
 export const loadProjects = (): Project[] => {
   try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
 };
-export { inProject, projectChoices, projectTip } from './projectMatch';
+export { inClosestProject, inProject, projectChoices, projectTip } from './projectMatch';
 
 
 export const statusColor = (status: SessionStatus) => {
