@@ -12,10 +12,10 @@ button{font:inherit;color:inherit}
 .ib{width:var(--icon-btn);height:var(--icon-btn);display:grid;place-items:center;border-radius:var(--r-control);border:1px solid var(--glass-edge);background:var(--glass-fill);cursor:pointer;flex:none}
 .ib:hover{background:var(--glass-fill-hover);transform:translateY(var(--btn-lift));box-shadow:var(--shadow-btn)}
 .ib svg{width:var(--icon);height:var(--icon);fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.carl{--c:var(--accent-text);flex:none;display:inline-block}
-.carl .l{fill:color-mix(in srgb,var(--c) 70%,#000)}
-.carl .b{fill:var(--c)}
-.carl .s{fill:color-mix(in srgb,var(--c) 45%,#fff)}
+.canopy{--c:var(--accent-text);flex:none;display:inline-block}
+.canopy .l{fill:color-mix(in srgb,var(--c) 70%,#000)}
+.canopy .b{fill:var(--c)}
+.canopy .s{fill:color-mix(in srgb,var(--c) 45%,#fff)}
 .t-title{font-size:var(--fs-title);font-weight:var(--fw-semibold);color:var(--text-primary)}
 .t-meta{font-size:var(--fs-meta);color:var(--text-2)}
 .t-quiet{font-size:var(--fs-floor);color:var(--text-2)}

@@ -1,25 +1,25 @@
 # Surface study: making Canopy's main surface its own
 
-Two static variants of sidebar plus chat, each with a new Carls section. Sample data is made up. Open through any local http server rooted at the repo (the pages link `web/src/tokens.css` and `web/src/ui/tokens.css`). `gen.py` writes the two HTML files, `shoot.mjs` takes the screenshots in WSL.
+Two static variants of sidebar plus chat, each with a new Canopies section. Sample data is made up. Open through any local http server rooted at the repo (the pages link `web/src/tokens.css` and `web/src/ui/tokens.css`). `gen.py` writes the two HTML files, `shoot.mjs` takes the screenshots in WSL.
 
 Screenshots in `shots/`: variant-a and variant-b at 1712x1000 and 2560x1440, dark, scale 1.
 
-## Carls
+## Canopies
 
-A Carl is a standing agent drawn as the Canopy mark (leaf pair, bud, stem from `web/src/CanopyMark.tsx`) in its own color, with name, job line, busy state and next habit run. Opening a Carl shows its one ongoing chat with habit runs as inline cards.
+A Canopy is a standing agent drawn as the Canopy mark (leaf pair, bud, stem from `web/src/CanopyMark.tsx`) in its own color, with name, job line, busy state and next habit run. Opening a Canopy shows its one ongoing chat with habit runs as inline cards.
 
 ## Variant A, Grove
 
-- Carls are the main navigation column. Each Carl row carries job, state dot and next run; its habit runs nest under it.
+- Canopies are the main navigation column. Each Canopy row carries job, state dot and next run; its habit runs nest under it.
 - Projects follow, with chats nested under each project on a hairline branch line.
 - Sprig icons for projects and a seedling empty state ("No chats yet. Plant one.").
 - Versus MonoCode: no flat session list and no tab strip. The tree is the navigation.
 
 ## Variant B, Canopy layers
 
-- Narrow icon rail, then a glass column that starts with a strip of five Carls (mark, name, state dot).
-- Below the strip: the selected Carl's card and its next run, then chat tiles on glass with project and age.
-- Versus MonoCode: chat rows are glass tiles instead of dense text rows, and the Carl strip sets a different vertical rhythm.
+- Narrow icon rail, then a glass column that starts with a strip of five Canopies (mark, name, state dot).
+- Below the strip: the selected Canopy's card and its next run, then chat tiles on glass with project and age.
+- Versus MonoCode: chat rows are glass tiles instead of dense text rows, and the Canopy strip sets a different vertical rhythm.
 
 Both: glass classes from the kit, 32 px icon buttons, sizes from tokens, primary text `--text` (#eaefeb), smallest text 11.5 px (checked in the browser at both sizes, none under 11.5 px).
 
