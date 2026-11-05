@@ -37,10 +37,16 @@ function walk(tree: CanopyTree, id: string, out: Branch[]) {
   for (const child of children) { out.push(child); walk(tree, child.id, out); }
 }
 
-function pinnedAncestors(tree: CanopyTree, b: Branch): number {
+function pinnedAncestors(tree: CanopyTree, b: Branch, same: (p: Branch) => boolean = pinned): number {
   let n = 0;
-  for (let p = b.parentId && tree.byId.get(b.parentId); p && p.parentId; p = p.parentId ? tree.byId.get(p.parentId) : undefined) if (pinned(p)) n++;
+  for (let p = b.parentId && tree.byId.get(b.parentId); p && p.parentId; p = p.parentId ? tree.byId.get(p.parentId) : undefined) if (same(p)) n++;
   return n;
+}
+
+/** Pinned lanes that are (or are not) waiting on you, indented only under ancestors in the same group. */
+export function splitPinned(tree: CanopyTree, pinnedLanes: Lane[], waiting: boolean): Lane[] {
+  const inGroup = (b: Branch) => pinned(b) && (b.status === 'waiting') === waiting;
+  return pinnedLanes.filter(l => inGroup(l.branch)).map(l => ({ ...l, indent: pinnedAncestors(tree, l.branch, inGroup) }));
 }
 
 export function laneSections(tree: CanopyTree): LaneSections {
@@ -87,7 +93,7 @@ export function shortResult(text: string | null, max = 90): string | null {
 export function laneLine(b: Branch, now: number): string {
   switch (b.status) {
     case 'running': return b.step ? b.step[0].toUpperCase() + b.step.slice(1) : 'Working';
-    case 'waiting': return 'Waiting for your answer';
+    case 'waiting': return b.request ?? 'Waiting for your answer';
     case 'quiet': return `No update for ${shortAge(Math.max(0, now - (b.end ?? b.start)))}`;
     case 'failed': return shortResult(b.result) ?? 'Returned an error';
     case 'done': return shortResult(b.result) ?? (b.parentId ? 'Returned' : 'Idle');

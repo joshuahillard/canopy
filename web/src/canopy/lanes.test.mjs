@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTree } from './treeModel.ts';
-import { axisTicks, fitWindow, laneColor, laneLine, laneSections, panWindow, problemCounts, problemSummary, zoomWindow } from './lanes.ts';
+import { axisTicks, fitWindow, laneColor, laneLine, laneSections, panWindow, splitPinned, problemCounts, problemSummary, zoomWindow } from './lanes.ts';
 
 const T = s => `2026-11-01T00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}Z`;
 const tok = n => ({ input: n, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
@@ -91,4 +91,28 @@ test('quiet workers are not pinned as running; a running child keeps its indent 
   const { now: pinned, rest } = laneSections(buildTree(s, { now: later }));
   assert.deepEqual(pinned.map(l => [l.branch.id, l.indent]), [['p', 0], ['c', 1]]);
   assert.deepEqual(rest.map(l => l.branch.id), ['q']);
+});
+
+test('a waiting worker is filed as waiting, never goes quiet, and carries its request', () => {
+  const later = Date.parse(T(60)) + 10 * 60_000;
+  const s = session([worker('w', { status: 'waiting', current_tool: { name: 'Bash', summary: 'npm test' }, trail: [{ ts: T(20), kind: 'message', text: 'needs permission' }] }),
+    worker('m', { status: 'waiting', trail: [{ ts: T(20), kind: 'message', text: 'Claude needs your permission to use Edit' }] })]);
+  s.subagents.w.current_tool.command = 'rm -rf ./dist && npm run build';
+  for (const at of [now, later]) {
+    const tree = buildTree(s, { now: at });
+    assert.equal(tree.byId.get('w').status, 'waiting');
+    assert.equal(tree.byId.get('w').request, 'Bash rm -rf ./dist && npm run build');
+    assert.equal(tree.byId.get('m').request, 'Claude needs your permission to use Edit');
+    assert.deepEqual(laneSections(tree).now.map(l => l.branch.id).sort(), ['m', 'w']);
+    assert.equal(tree.branches.filter(b => b.status === 'quiet').length, 0);
+    assert.equal(laneLine(tree.byId.get('w'), at), 'Bash rm -rf ./dist && npm run build');
+  }
+});
+
+test('a waiting worker under a running dispatcher sits at the top of Needs you, not indented', () => {
+  const s = session([worker('p'), worker('c', { parent: 'p', status: 'waiting', started: T(20) }), worker('d', { parent: 'p', started: T(21) })]);
+  const tree = buildTree(s, { now });
+  const { now: pinned } = laneSections(tree);
+  assert.deepEqual(splitPinned(tree, pinned, true).map(l => [l.branch.id, l.indent]), [['c', 0]]);
+  assert.deepEqual(splitPinned(tree, pinned, false).map(l => [l.branch.id, l.indent]), [['p', 0], ['d', 1]]);
 });

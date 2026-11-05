@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "./server.mjs";
 import { makePlatform } from "./platform.mjs";
 import { detect, detectStorage, localName } from "./setup.mjs";
-import { scaffoldPlan, scaffoldPrompt, writeScaffold } from "./vault.mjs";
+import { scaffoldPlan, writeScaffold } from "./vault.mjs";
 import { parseBoard } from "./board.mjs";
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-claude.mjs");
@@ -71,7 +71,6 @@ test("scaffoldPlan shapes", () => {
     assert.equal(b.vault.defaultBoard, "Boards/Getting Started.md");
     assert.deepEqual(b.files.map((f) => f.rel), ["Boards/Getting Started.md", "README.md"]);
     for (const f of b.files) assert.match(f.text, /^---\ntitle: .+\naliases: \[.+\]\n/);
-    assert.match(scaffoldPrompt(b), /Getting Started\.md[\s\S]*Done/);
     for (const bad of [{ id: "icloud", path: "rel/path" }, { id: "nope", path: root }, {}]) {
       assert.throws(() => scaffoldPlan(bad), (e) => e.status === 400);
     }
@@ -104,7 +103,7 @@ async function withServer(engines, fn) {
     const r = await fetch(`http://127.0.0.1:${port}/api/setup/scaffold`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
-  try { await fn({ post, root }); } finally {
+  try { await fn({ post, root, server }); } finally {
     server.closeClients(); server.closeAllConnections();
     await new Promise((r) => server.close(r));
     await server.sessions.shutdown();
@@ -112,34 +111,33 @@ async function withServer(engines, fn) {
   }
 }
 
-test("scaffold route starts a session when Claude is installed", async () => {
+test("scaffold route writes the two files itself and starts no agent even when Claude is installed", async () => {
   const engines = { get: () => ({ hosts: { [localName()]: { engines: { claude: { version: "1", path: "claude" } } } } }), refresh: async () => {}, busy: () => false };
-  await withServer(engines, async ({ post, root }) => {
+  await withServer(engines, async ({ post, root, server }) => {
     const target = path.join(root, "cloud");
     const r = await post({ choice: { id: "dropbox", path: target } });
     assert.equal(r.status, 200);
-    assert.equal(typeof r.body.sessionId, "string");
     assert.equal(r.body.vault.path, path.join(target, "Canopy"));
-    assert.ok(fs.existsSync(r.body.vault.path));
+    assert.deepEqual(r.body.wrote, ["Boards/Getting Started.md", "README.md"]);
+    assert.ok(fs.existsSync(path.join(r.body.vault.path, "Boards", "Getting Started.md")));
+    assert.equal(Object.keys(server.sessions.list?.() ?? {}).length, 0);
     const bad = await post({ choice: { id: "dropbox", path: "relative" } });
     assert.equal(bad.status, 400);
   });
 });
 
-test("scaffold route writes files itself on fallback or without Claude", async () => {
+test("scaffold route writes the files itself", async () => {
   const none = { get: () => ({ hosts: {} }), refresh: async () => {}, busy: () => false };
   await withServer(none, async ({ post, root }) => {
     const r = await post({ choice: { id: "folder", path: path.join(root, "v") } });
-    assert.equal(r.body.sessionId, null);
     assert.deepEqual(r.body.wrote, ["Canopy/Boards/Getting Started.md", "Canopy/README.md"]);
     assert.ok(fs.existsSync(path.join(root, "v", "Canopy", "Boards", "Getting Started.md")));
   });
   await withServer(undefined, async ({ post, root }) => {
     const target = path.join(root, "docs");
-    const r = await post({ choice: { id: "local", path: target }, fallback: true });
-    assert.equal(r.body.sessionId, null);
+    const r = await post({ choice: { id: "local", path: target } });
     assert.equal(r.body.wrote.length, 2);
-    const again = await post({ choice: { id: "local", path: target }, fallback: true });
+    const again = await post({ choice: { id: "local", path: target } });
     assert.deepEqual(again.body.wrote, []);
   });
 });

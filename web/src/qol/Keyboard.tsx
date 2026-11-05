@@ -6,8 +6,10 @@ import { COMMAND_EVENT } from '../useShortcuts';
 import { startTour } from './Tour';
 import { PromptsDialog } from './SlashPrompts';
 import { PROMPTS_EVENT } from './commands';
+import { digitTabNumber } from './keys';
 
 const MOD = formatKeys('Mod');
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 /** Keys that are fixed in code rather than rebindable, listed so the sheet is complete. */
 const FIXED: { group: string; label: string; keys: string }[] = [
@@ -33,14 +35,14 @@ function stepChat(delta: number) {
   next.scrollIntoView({ block: 'nearest' });
 }
 
-/** Mod+1 to 8 picks that tab, Mod+9 the last one. Alt+digit works too, since browser tabs keep Ctrl+digit for themselves. */
+/** Mod+1 to 8 picks that tab, Mod+9 the last one. Off Mac, Alt+digit works too (browser tabs keep Ctrl+digit), but never inside a text box. */
 function digitTab(e: KeyboardEvent) {
-  // AltGr arrives as Ctrl+Alt on Windows and types characters on many layouts; leave it alone.
-  if (!/^Digit[1-9]$/.test(e.code) || e.shiftKey || !(e.ctrlKey || e.metaKey || e.altKey)) return;
-  if (e.getModifierState('AltGraph') || (e.ctrlKey && e.altKey)) return;
+  const el = document.activeElement as HTMLElement | null;
+  const editable = !!el?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName ?? '');
+  const n = digitTabNumber(e, MAC, editable);
+  if (!n) return;
   if (document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
   const tabs = [...document.querySelectorAll<HTMLElement>('.aw-tabbar button.aw-tab[role="tab"]')];
-  const n = Number(e.code.slice(5));
   const tab = n === 9 ? tabs.at(-1) : tabs[n - 1];
   if (!tab) return;
   e.preventDefault();

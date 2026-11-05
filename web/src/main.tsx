@@ -18,6 +18,7 @@ import { leafSpring } from './ui/motion';
 import { useAgentSounds } from './sound';
 import { useNotifications } from './qol/useNotifications';
 import { KeyboardHelp } from './qol/Keyboard';
+import { parseOpenChat } from './qol/keys';
 import { ReconnectBanner } from './qol/ReconnectBanner';
 import { Tour } from './qol/Tour';
 import { BudgetWatch } from './qol/BudgetWatch';
@@ -354,9 +355,8 @@ function App() {
   }, [state, lives, pushRoute, loadOldChat]);
   useEffect(() => {
     const onOpen = (e: Event) => {
-      const d = (e as CustomEvent<string | { key?: string }>).detail;
-      const key = typeof d === 'string' ? d : d?.key;
-      if (key) openChat(key);
+      const { key, justCreated } = parseOpenChat((e as CustomEvent<string | { key?: string; justCreated?: boolean }>).detail);
+      if (key) openChat(key, justCreated);
     };
     window.addEventListener('canopy:open-chat', onOpen);
     return () => window.removeEventListener('canopy:open-chat', onOpen);
@@ -459,8 +459,15 @@ function App() {
       }
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [closeTab, pushRoute]);
+    // The Mac app menu sends Close Tab and Settings here, so Cmd+W never closes the window.
+    const onMenu = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      if (id === 'close-tab' && activeRef.current !== 'home') closeTab(activeRef.current);
+      if (id === 'settings') openSettings();
+    };
+    window.addEventListener('canopy:menu', onMenu);
+    return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('canopy:menu', onMenu); };
+  }, [closeTab, pushRoute, openSettings]);
 
   const clock = MOCK || !live ? t : Math.max(wall, dataAt);
   const liveId = liveIdFromKey(active);

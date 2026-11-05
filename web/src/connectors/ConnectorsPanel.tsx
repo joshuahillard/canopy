@@ -13,7 +13,7 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wr
 export function SignControls({ c, a, si, busy, onSignOut }: { c: Connector; a: ConnectorAccount; si: ReturnType<typeof useSignIn>; busy: boolean; onSignOut: () => void }) {
   const s = a.status;
   return s.signedIn && si.phase !== 'done' ? (
-    <button type="button" className="pv-ghost" disabled={busy} onClick={onSignOut}>Sign out</button>
+    <button type="button" className="pv-ghost" disabled={busy} onClick={() => { if (window.confirm(`Sign out of ${a.name}? This signs the ${c.name} CLI out for the whole computer, terminal included.`)) onSignOut(); }}>Sign out</button>
   ) : (
     <SignInPanel label="Sign in" className="pv-ghost" phase={si.phase} error={si.error} prompt={si.prompt} onClick={() => void si.start()}
       disabled={!s.installed || !!s.pending} title={s.installed ? `Sign in to ${a.name}` : `Install ${c.name} first`} />

@@ -190,7 +190,8 @@ function applyEvent(s, ev) {
         ses.waiting_reason = null;
       }
       const summary = toolSummary(ev.tool_name, input);
-      target.current_tool = { name: ev.tool_name, summary, tool_use_id: ev.tool_use_id ?? null, since: ts };
+      const command = ev.tool_name === "Bash" && typeof input?.command === "string" ? clip(input.command.trim().split("\n")[0].trim(), 300) : null;
+      target.current_tool = { name: ev.tool_name, summary, command, tool_use_id: ev.tool_use_id ?? null, since: ts };
       target.tool_count += 1;
       const entry = { ts, kind: "tool", text: summary, tool_name: ev.tool_name, tool_use_id: ev.tool_use_id };
       if (sub) entry.agent_id = sub.agent_id;

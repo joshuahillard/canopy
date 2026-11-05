@@ -87,7 +87,7 @@ export function automationScheduleLabel(a: Pick<Automation, 'triggers'>): string
 
 export const newDraft = (cwd = ''): Draft => ({
   name: '', description: '', prompt: '', cwd, model: '', permissionMode: 'acceptEdits', workspaceMode: 'current', workspacePath: '',
-  triggers: [newTrigger('time')], missedRunGraceMinutes: DEFAULT_GRACE_MINUTES, enabled: true,
+  triggers: [newTrigger('time')], missedRunGraceMinutes: DEFAULT_GRACE_MINUTES, enabled: false,
 });
 
 export function draftFromTemplate(tpl: TemplateLike, cwd = ''): Draft {

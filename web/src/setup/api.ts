@@ -16,8 +16,7 @@ export interface StorageApp { id: StorageId; label: string; path: string; found:
 export type ChoiceId = 'obsidian' | 'folder' | StorageId;
 export interface Choice { id: ChoiceId; path: string }
 export interface ScaffoldResult {
-  sessionId: string | null;
-  wrote?: string[];
+  wrote: string[];
   vault: { path: string; boardsFolder: string; notesFolder: string; defaultBoard: string };
 }
 
@@ -65,7 +64,7 @@ export const putSetup = (patch: SetupPatch) =>
 export const getDetect = (signal?: AbortSignal) => request<Detect>('/api/setup/detect', { signal });
 export const getHealth = (signal?: AbortSignal) => request<Health>('/api/health', { signal });
 
-export const postScaffold = (choice: Choice, fallback = false) =>
-  request<ScaffoldResult>('/api/setup/scaffold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ choice, fallback }) });
+export const postScaffold = (choice: Choice) =>
+  request<ScaffoldResult>('/api/setup/scaffold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ choice }) });
 export const pickFolder = (start?: string) =>
   request<{ path: string | null }>('/api/fs/pick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ start }) });

@@ -36,7 +36,7 @@ export const PRESETS = {
 };
 
 export const DEFAULT_AUTO = {
-  enabled: true,
+  enabled: false,
   groupBy: "project",
   folder: "Canopy/Boards/Auto",
   columns: PRESETS.tasks,
@@ -265,9 +265,12 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
   }
   const archived = new Set();
   for (const line of (board.archive ?? "").split("\n")) for (const k of chatKeysOf(line)) archived.add(k);
+  // A chat the server placed earlier whose card is now gone (deleted, not archived) stays off the board.
+  const deleted = new Set();
+  for (const e of Object.values(next)) if (typeof e?.text === "string" && e.list !== null) for (const k of chatKeysOf(e.text)) if (!where.has(k)) deleted.add(k);
 
   // Cards are features: chats on one branch or topic share a card, so memory is kept per card (its sorted first chat key).
-  const live = sessions.filter((s) => where.has(s.key) || !archived.has(s.key));
+  const live = sessions.filter((s) => where.has(s.key) || !(archived.has(s.key) || deleted.has(s.key)));
   for (const cluster of clusterChats(live, titles)) {
     const { id: cid, keys, status } = cluster;
     const text = cardTextFor(cluster, cfg, origin, titles);
@@ -348,6 +351,21 @@ function autoSessions(state, cfg, { now = Date.now(), visible = () => true, titl
 
 const ARCHIVE = "Archive";
 
+/** Moves one board file into <folder>/Archive/ under a free name; returns its new rel path, or null when it cannot move. */
+function moveToArchive(folder, abs, ctx) {
+  const base = path.basename(abs, ".md");
+  let target;
+  try {
+    for (let n = 1; ; n++) {
+      target = ctx.resolve(`${folder}/${ARCHIVE}/${n > 1 ? `${base} ${n}` : base}.md`);
+      if (!fs.existsSync(target)) break;
+    }
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.renameSync(abs, target);
+  } catch { return null; }
+  return `${folder}/${ARCHIVE}/${path.basename(target)}`;
+}
+
 /** Moves auto boards that lack the current version stamp into Archive/, decided per board. Nothing is deleted.
  *  Boards that memory from this model already tracks (written before the stamp existed) are kept and stamped on the next write. */
 function archiveOld(cfg, ctx, mem) {
@@ -363,17 +381,9 @@ function archiveOld(cfg, ctx, mem) {
     let head;
     try { head = fs.readFileSync(abs, "utf8").split(/\r?\n/).slice(0, 30); } catch { continue; }
     if (!head.some((l) => /^canopy-auto\s*:/.test(l)) || head.some((l) => l.trim() === STAMP)) continue;
-    const base = name.slice(0, -3);
-    let target;
-    try {
-      for (let n = 1; ; n++) {
-        target = ctx.resolve(`${cfg.folder}/${ARCHIVE}/${n > 1 ? `${base} ${n}` : base}.md`);
-        if (!fs.existsSync(target)) break;
-      }
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-    } catch { continue; }
-    fs.renameSync(abs, target);
-    moved.push(`${cfg.folder}/${ARCHIVE}/${path.basename(target)}`);
+    const to = moveToArchive(cfg.folder, abs, ctx);
+    if (!to) continue;
+    moved.push(to);
     delete mem[rel];
     for (const sticky of Object.values(mem.__boards ?? {})) for (const k of Object.keys(sticky)) if (sticky[k] === rel) delete sticky[k];
   }
@@ -389,10 +399,36 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
   let mem = {};
   try { mem = JSON.parse(fs.readFileSync(ctx.memFile, "utf8")); } catch {}
   if (!mem || typeof mem !== "object" || Array.isArray(mem)) mem = {};
+  // Memory belongs to the vault it was written for; a different vault starts clean.
+  if (ctx.root && mem.__root && mem.__root !== ctx.root) mem = {};
+  if (ctx.root) mem.__root = ctx.root;
   // Project boards follow a chat's current project. Other groupings keep a chat on the first board it landed on.
   // Boards are rebuilt, not merged: auto boards without the version stamp are archived once, whatever memory holds.
   const archived = dry ? [] : archiveOld(cfg, ctx, mem);
-  const sticky = (mem.__boards ??= {})[`${cfg.groupBy}:${cfg.folder}`] ??= {};
+  const setKey = `${cfg.groupBy}:${cfg.folder}`;
+  // Changing grouping or folder replaces the previous auto set instead of adding a second one.
+  if (!dry && mem.__set && mem.__set.key !== setKey) {
+    for (const rel of mem.__set.files ?? []) {
+      try {
+        const abs = ctx.resolve(rel);
+        if (fs.readFileSync(abs, "utf8").split(/\r?\n/).slice(0, 30).some((l) => /^canopy-auto\s*:/.test(l))) {
+          const to = moveToArchive(mem.__set.key.slice(mem.__set.key.indexOf(":") + 1), abs, ctx);
+          if (to) archived.push(to);
+        }
+      } catch {}
+      delete mem[rel];
+    }
+    delete mem.__boards?.[mem.__set.key];
+    delete mem.__set;
+    ctx.invalidate();
+  }
+  if (rebuild && !dry) for (const rel of Object.keys(mem)) if (rel.endsWith(".md") && !fs.existsSync(ctx.resolve(rel))) delete mem[rel];
+  const sticky = (mem.__boards ??= {})[setKey] ??= {};
+  // "Agent Rules" and "agent-rules" are one board: the first spelling seen keeps the file.
+  const norm = (n) => n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const byNorm = new Map();
+  for (const rel of Object.keys(mem)) if (rel.startsWith(`${cfg.folder}/`) && rel.endsWith(".md") && !rel.slice(cfg.folder.length + 1).includes("/")) byNorm.set(norm(rel.slice(cfg.folder.length + 1, -3)), rel);
+  const relFor = (name) => { const n = norm(name); if (!byNorm.has(n)) byNorm.set(n, `${cfg.folder}/${fileName(name)}.md`); return byNorm.get(n); };
   const skip = new Set(cfg.skipProjects.map((p) => p.toLowerCase()));
   const projects = new Set();
   const groups = new Map();
@@ -401,7 +437,7 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
     if (!name) continue;
     projects.add(name);
     if (cfg.groupBy === "project" && skip.has(name.toLowerCase())) continue;
-    const rel = cfg.groupBy === "project" ? `${cfg.folder}/${fileName(name)}.md` : (sticky[s.key] ??= `${cfg.folder}/${fileName(name)}.md`);
+    const rel = cfg.groupBy === "project" ? relFor(name) : (sticky[s.key] ??= relFor(name));
     if (!groups.has(rel)) groups.set(rel, { title: name, list: [] });
     groups.get(rel).list.push(s);
   }
@@ -419,6 +455,7 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
     list.sort((a, b) => String(a.started ?? "").localeCompare(String(b.started ?? "")));
     const title = rel.slice(cfg.folder.length + 1, -3);
     const abs = ctx.resolve(rel);
+    if (!fs.existsSync(abs) && mem[rel]) continue; // deleted on purpose; a rebuild brings it back
     let board, version = null, created = false;
     if (fs.existsSync(abs)) {
       const buf = fs.readFileSync(abs);
@@ -442,6 +479,7 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
   }
   if (archived.length) wrote = true;
   mem.__version = AUTO_VERSION;
+  mem.__set = { key: setKey, files: Object.keys(mem).filter((k) => k.startsWith(`${cfg.folder}/`) && k.endsWith(".md") && !k.startsWith(`${cfg.folder}/${ARCHIVE}/`)) };
   try { fs.mkdirSync(path.dirname(ctx.memFile), { recursive: true }); ctx.writeAtomic(ctx.memFile, JSON.stringify(mem)); } catch (err) { console.error("auto boards: memory not saved:", err.message); }
   if (wrote) ctx.invalidate();
   return { boards: result, archived, projects: [...projects].sort() };

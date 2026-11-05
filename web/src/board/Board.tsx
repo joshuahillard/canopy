@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, Bell, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, KanbanSquare, Plus, Search, Settings2, X } from 'lucide-react';
+import { Archive, Bell, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, KanbanSquare, Plus, Search, Settings2, Trash2, X } from 'lucide-react';
 import type { State } from '../shared';
 import { Button } from '../ui/buttons';
 import { Menu, type MenuEntry } from '../ui/Menu';
@@ -662,6 +662,17 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     } catch (e) { setNotice((e as Error).message); }
   };
 
+  const deleteBoard = async () => {
+    if (!path || !window.confirm(`Delete the board ${boards?.find((b) => b.path === path)?.title ?? path}? Its file is removed from the vault and cannot be undone here.`)) return;
+    try {
+      const r = await fetch(`/api/boards/file?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
+      if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Could not delete the board.');
+      const rest = (boards ?? []).filter((b) => b.path !== path);
+      await refreshBoards();
+      openBoard(rest[0]?.path ?? null);
+    } catch (e) { setNotice((e as Error).message); }
+  };
+
   const title = file ? boardTitle(file.path, file.board.frontmatter) : boards?.find((b) => b.path === path)?.title ?? 'Board';
   const obsidian = path ? obsidianUrl(vault, path) : null;
   const counts = board ? { cards: board.lists.reduce((n, l) => n + l.cards.length, 0), lists: board.lists.length } : null;
@@ -690,6 +701,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       { kind: 'action', label: 'New board', icon: <Plus size={14} aria-hidden />, onPick: () => setCreating(true) },
       { kind: 'action', label: 'Board settings', icon: <Settings2 size={14} aria-hidden />, onPick: () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'board' })) },
       ...(archived.length > 0 ? [{ kind: 'action' as const, label: `Archived cards (${archived.length})`, icon: <Archive size={14} aria-hidden />, onPick: () => setArchiveOpen(true) }] : []),
+      ...(path ? [{ kind: 'action' as const, label: 'Delete board', icon: <Trash2 size={14} aria-hidden />, onPick: () => void deleteBoard() }] : []),
       ...(obsidian ? [{ kind: 'action' as const, label: 'Open in Obsidian', icon: <ExternalLink size={14} aria-hidden />, href: obsidian }] : []),
     ] }]} />
   </>;

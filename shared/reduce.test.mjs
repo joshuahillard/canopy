@@ -43,6 +43,7 @@ test("main-pc fixture reduces to the expected session", () => {
 test("summary per tool type", () => {
   const st = run(load("main-pc-session.jsonl").slice(0, 4));
   assert.equal(st.sessions["MAIN-PC:s-main-1"].current_tool.summary, "Show working tree status");
+  assert.equal(st.sessions["MAIN-PC:s-main-1"].current_tool.command, "git status --short");
   assert.equal(st.sessions["MAIN-PC:s-main-1"].status, "working");
   const multi = run([{ host: "H", session_id: "m", ts: "2026-11-01T10:00:00.000Z", event: "PreToolUse", tool_name: "MultiEdit", tool_input: { file_path: "C:/x/a.ts", edits: [] } }]);
   assert.equal(multi.sessions["H:m"].current_tool.summary, "C:/x/a.ts");

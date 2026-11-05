@@ -32,7 +32,7 @@ import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
 import { pickFolder } from "./folderPicker.mjs";
 import { createFsBrowse } from "./fsBrowse.mjs";
-import { createVault, scaffoldPlan, scaffoldPrompt, writeAtomic, writeScaffold } from "./vault.mjs";
+import { createVault, scaffoldPlan, writeAtomic, writeScaffold } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
 import { createThemes } from "./themes.mjs";
 import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
@@ -598,9 +598,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return readBody(req, res, (b) => { try {
         const plan = scaffoldPlan(b.choice ?? {});
         for (const d of ["", ...plan.dirs, path.posix.dirname(plan.vault.defaultBoard)]) fs.mkdirSync(path.join(plan.vault.path, d), { recursive: true });
-        if (b.fallback === true || (engines && !localEngines().claude)) return json(res, 200, { sessionId: null, wrote: writeScaffold(plan), vault: plan.vault });
-        const view = sessions.create({ cwd: plan.vault.path, prompt: scaffoldPrompt(plan), mode: "acceptEdits", title: "Set up Canopy", device: deviceOf(req, res) });
-        json(res, 200, { sessionId: view.id, vault: plan.vault });
+        json(res, 200, { wrote: writeScaffold(plan), vault: plan.vault });
       } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
 

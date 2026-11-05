@@ -16,6 +16,8 @@ export interface Trail {
 export interface CurrentTool {
   name: string;
   summary: string;
+  /** The full first line of a Bash command, so a permission request shows what will run. */
+  command?: string | null;
   tool_use_id: string | null;
   since: string;
 }

@@ -23,11 +23,20 @@ export function DataSection() {
     window.location.reload();
   };
 
+  const showAll = async () => {
+    setBusy(true); setErr('');
+    const r = await call<SetupView>('api/setup', 'PUT', { historySince: null });
+    setBusy(false);
+    if (!r.ok) { setErr(r.error ?? 'Could not show hidden chats'); return; }
+    window.location.reload();
+  };
+
   return (
     <>
       <Field label="Chat history">
         <Hint>{since ? `Showing chats since ${new Date(since).toLocaleString()}.` : 'Showing every chat.'}</Hint>
         {!asking && <div><Button className="st-danger" variant="ghost" title="Hides chats that began before now, on every device. Nothing is deleted." onClick={() => setAsking(true)}>Start fresh</Button></div>}
+        {since && !asking && <div><Button variant="ghost" disabled={busy} title="Undoes Start fresh and lists every chat again." onClick={showAll}>Show hidden chats</Button></div>}
         {asking && (
           <div role="group" aria-label="Confirm start fresh" className="flex items-center gap-2">
             <span className="text-[13px] text-text">Hide all chats started before now?</span>

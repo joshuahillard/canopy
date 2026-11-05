@@ -98,3 +98,6 @@ test('formatRunAt and nextRunPreview use day month, 24h time', () => {
   assert.equal(formatRunAt('nope'), '—');
   assert.match(nextRunPreview(d.toISOString()), /^Next run .*4.*, 09:05/);
 });
+test('new drafts start paused', () => {
+  assert.equal(newDraft('/x').enabled, false);
+});

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DEFAULT_AUTO, PRESETS, chatKeyOf, chatKeysOf, groupOf, normalizeAuto, planBoard, newAutoBoard, syncAutoBoards } from "./autoBoards.mjs";
-import { parseBoard } from "./board.mjs";
+import { parseBoard, serializeBoard } from "./board.mjs";
 import { createVault } from "./vault.mjs";
 
 const NOW = Date.parse("2026-11-02T22:00:00Z");
@@ -536,7 +536,7 @@ test("an Archive junction pointing outside the vault moves nothing out", () => {
     fs.writeFileSync(path.join(folder, "Old.md"), legacy);
     const cfgFile = path.join(d, "cfg", "vault.json");
     fs.mkdirSync(path.dirname(cfgFile));
-    fs.writeFileSync(cfgFile, JSON.stringify({ path: vdir }));
+    fs.writeFileSync(cfgFile, JSON.stringify({ path: vdir, autoBoards: { enabled: true } }));
     const vault = createVault({ configFile: cfgFile });
     vault.setAutoSource(() => ({ state: { sessions: {} }, titles: {}, visible: () => true, origin: opts.origin }));
     const r = vault.autoSync();
@@ -544,4 +544,118 @@ test("an Archive junction pointing outside the vault moves nothing out", () => {
     assert.deepEqual(fs.readdirSync(outside), []);
     assert.equal(fs.readFileSync(path.join(folder, "Old.md"), "utf8"), legacy);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+const stateOf = (...list) => ({ sessions: Object.fromEntries(list.map((s) => [s.key, s])) });
+const mdIn = (dir, folder) => { try { return fs.readdirSync(path.join(dir, folder)).filter((n) => n.endsWith(".md")).sort(); } catch { return []; } };
+
+test("auto boards are off by default", () => {
+  assert.equal(DEFAULT_AUTO.enabled, false);
+  assert.equal(normalizeAuto({}).enabled, false);
+});
+
+test("regrouping replaces the previous auto set instead of adding to it", () => withVault((dir) => {
+  const ctx = { resolve: (rel) => path.join(dir, rel), writeAtomic: (abs, text) => { fs.writeFileSync(abs, text); return true; }, invalidate() {}, memFile: path.join(dir, "mem.json") };
+  const st = stateOf(ses("A:1", "working"), ses("A:2", "working", { content_project: "other" }));
+  syncAutoBoards(st, normalizeAuto({ groupBy: "project" }), ctx, { ...opts, now: NOW });
+  assert.deepEqual(mdIn(dir, "Canopy/Boards/Auto"), ["canopy.md", "other.md"]);
+  syncAutoBoards(st, normalizeAuto({ groupBy: "single" }), ctx, { ...opts, now: NOW });
+  assert.deepEqual(mdIn(dir, "Canopy/Boards/Auto"), ["Canopy Work.md"]);
+  syncAutoBoards(st, normalizeAuto({ groupBy: "single", folder: "Elsewhere" }), ctx, { ...opts, now: NOW });
+  assert.deepEqual(mdIn(dir, "Canopy/Boards/Auto"), []);
+  assert.deepEqual(mdIn(dir, "Elsewhere"), ["Canopy Work.md"]);
+}));
+
+test("a deleted auto card stays deleted after a rescan", () => withVault((dir, ctx) => {
+  const cfg = normalizeAuto({});
+  const st = stateOf(ses("A:1", "working"), ses("A:2", "working", { ask: "other job here" }));
+  const run = () => syncAutoBoards(st, cfg, ctx, { ...opts, now: NOW });
+  run();
+  const file = path.join(dir, "Canopy/Boards/Auto/canopy.md");
+  const b = parseBoard(fs.readFileSync(file, "utf8"));
+  const l = b.lists.find((x) => x.cards.length);
+  l.cards = l.cards.filter((c) => !c.text.includes("A%3A1"));
+  fs.writeFileSync(file, serializeBoard(b));
+  run(); run();
+  const after = parseBoard(fs.readFileSync(file, "utf8"));
+  assert.equal(after.lists.flatMap((x) => x.cards).filter((c) => c.text.includes("A%3A1")).length, 0);
+  assert.equal(after.lists.flatMap((x) => x.cards).filter((c) => c.text.includes("A%3A2")).length, 1);
+}));
+
+test("a deleted auto board file is not written back until a rebuild", () => withVault((dir, ctx) => {
+  const cfg = normalizeAuto({});
+  const st = stateOf(ses("A:1", "working"));
+  const run = (o) => syncAutoBoards(st, cfg, ctx, { ...opts, now: NOW, ...o });
+  run();
+  const file = path.join(dir, "Canopy/Boards/Auto/canopy.md");
+  fs.unlinkSync(file);
+  run();
+  assert.equal(fs.existsSync(file), false);
+  run({ rebuild: true });
+  assert.equal(fs.existsSync(file), true);
+}));
+
+test("project names that differ only in case or separator share one board", () => withVault((dir, ctx) => {
+  const cfg = normalizeAuto({});
+  const run = (st) => syncAutoBoards(st, cfg, ctx, { ...opts, now: NOW });
+  run(stateOf(ses("A:1", "working", { content_project: "agent-rules" })));
+  run(stateOf(ses("A:1", "working", { content_project: "agent-rules" }), ses("A:2", "working", { content_project: "Agent Rules", ask: "another job" })));
+  assert.deepEqual(mdIn(dir, "Canopy/Boards/Auto"), ["agent-rules.md"]);
+  const both = stateOf(ses("B:1", "working", { content_project: "Agent Rules" }), ses("B:2", "working", { content_project: "agent_rules", ask: "more" }));
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-auto-"));
+  try {
+    const ctx2 = { ...ctx, resolve: (rel) => path.join(dir2, rel), memFile: path.join(dir2, "mem.json") };
+    syncAutoBoards(both, cfg, ctx2, { ...opts, now: NOW });
+    assert.equal(mdIn(dir2, "Canopy/Boards/Auto").length, 1);
+  } finally { fs.rmSync(dir2, { recursive: true, force: true }); }
+}));
+
+test("a chat recorded with no card (board had no lists) is placed once a list exists", () => {
+  const cfg = normalizeAuto({});
+  const s = ses("A:1", "working");
+  const first = planBoard(newAutoBoard("canopy", cfg), [s], cfg, {}, opts);
+  const key = Object.keys(first.mem)[0];
+  const mem = { [key]: { ...first.mem[key], list: null } };
+  const second = planBoard(newAutoBoard("canopy", cfg), [s], cfg, mem, opts);
+  assert.equal(where(second.board, "A:1"), "Doing");
+});
+
+test("regrouping moves the old auto set to Archive instead of deleting it", () => withVault((dir, ctx) => {
+  const st = stateOf(ses("A:1", "working"), ses("A:2", "working", { content_project: "other" }));
+  syncAutoBoards(st, normalizeAuto({ groupBy: "project" }), ctx, { ...opts, now: NOW });
+  const r = syncAutoBoards(st, normalizeAuto({ groupBy: "single" }), ctx, { ...opts, now: NOW });
+  assert.deepEqual(mdIn(dir, A), ["Canopy Work.md"]);
+  assert.deepEqual(mdIn(dir, `${A}/Archive`), ["canopy.md", "other.md"]);
+  assert.equal(r.archived.length, 2);
+}));
+
+test("deleted-board memory does not follow a different linked vault", () => {
+  const a = tmp(), b = tmp(), memDir = tmp();
+  try {
+    const memFile = path.join(memDir, "mem.json");
+    const mk = (dir) => ({ ...mkCtx(dir), memFile, root: dir });
+    const st = stateOf(ses("A:1", "working"));
+    const cfg = normalizeAuto({});
+    syncAutoBoards(st, cfg, mk(a), { ...opts, now: NOW });
+    syncAutoBoards(st, cfg, mk(b), { ...opts, now: NOW });
+    assert.deepEqual(mdIn(b, A), ["canopy.md"]);
+  } finally { for (const d of [a, b, memDir]) fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("auto boards stay off for a new link but on for a vault that already has auto-board memory", () => {
+  const run = (withMem) => {
+    const d = tmp();
+    try {
+      const vdir = path.join(d, "vault"), cfgFile = path.join(d, "cfg", "vault.json");
+      fs.mkdirSync(vdir); fs.mkdirSync(path.dirname(cfgFile));
+      fs.writeFileSync(cfgFile, JSON.stringify({ path: vdir }));
+      if (withMem) fs.writeFileSync(path.join(d, "cfg", "auto-boards.json"), JSON.stringify({ __set: { key: "project:Canopy/Boards/Auto", files: [] } }));
+      const v = createVault({ configFile: cfgFile });
+      v.setAutoSource(() => ({ state: stateOf(ses("A:1", "working")), titles: {}, visible: () => true, origin: opts.origin }));
+      v.autoSync();
+      return mdIn(vdir, A);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  };
+  assert.deepEqual(run(false), []);
+  assert.deepEqual(run(true), ["canopy.md"]);
 });
