@@ -40,13 +40,15 @@ function setup({ expectEmail = MAVEN } = {}) {
     if (args[0] === "agents") return "[]";
     return "";
   };
-  const remote = createRemoteAgents({ file, run, home });
+  let canopies;
+  const remote = createRemoteAgents({ file, run, home, overrides: (id) => canopies.runSettings(id) });
   const automations = { list: () => [
     { id: "a1", agent: "desk", enabled: true, nextDue: "2026-02-02T09:00:00.000Z" },
     { id: "a2", agent: "desk", enabled: true, nextDue: "2026-02-01T09:00:00.000Z" },
     { id: "a3", agent: "build", enabled: false, nextDue: "2026-02-01T00:00:00.000Z" },
   ] };
-  return { d, file, sessions, calls, remote, canopies: createCanopies({ file, remote, automations, sessionsDir: sessions, now: () => 1_700_000_000_000 }) };
+  canopies = createCanopies({ file, remote, automations, sessionsDir: sessions, now: () => 1_700_000_000_000 });
+  return { d, file, sessions, calls, remote, canopies };
 }
 
 test("list joins cloud agents, canopies.json and automation schedules", async () => {
@@ -167,4 +169,30 @@ test("PUT and reset routes answer over HTTP handlers", async () => {
   t.canopies.handle({ method: "POST" }, {}, new URL("http://x/api/canopies/desk/reset"), { json, readBody });
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(res.body.archived, ["chat-desk"]);
+});
+
+test("a start uses the model and effort saved in canopies.json, else the cloud agent default", async () => {
+  const t = setup();
+  const flag = (n, f) => { const a = t.calls.filter((c) => c[0] === "--bg")[n]; return a[a.indexOf(f) + 1]; };
+  await t.canopies.send("desk", "one");
+  assert.deepEqual([flag(0, "--model"), flag(0, "--effort")], ["claude-opus-5-5", "high"]);
+  t.canopies.update("desk", { model: "claude-sonnet-5-5", effort: "low" });
+  await t.canopies.send("desk", "two");
+  assert.deepEqual([flag(1, "--model"), flag(1, "--effort")], ["claude-sonnet-5-5", "low"]);
+  await t.remote.start("desk", { prompt: "habit" });
+  assert.equal(flag(2, "--model"), "claude-sonnet-5-5");
+  await t.canopies.send("build", "other");
+  assert.equal(flag(3, "--model"), "claude-opus-5-5");
+});
+
+test("projects save as a list and memory files are editable only when listed", () => {
+  const t = setup();
+  assert.deepEqual(t.canopies.detail("desk").projects, []);
+  assert.deepEqual(t.canopies.update("desk", { projects: ["p1", "p2", "p1"] }).projects, ["p1", "p2"]);
+  assert.throws(() => t.canopies.update("desk", { projects: "p1" }), { status: 400 });
+  const mem = path.join(t.d, "memory.md");
+  t.canopies.writeMemory("desk", mem, "changed");
+  assert.equal(fs.readFileSync(mem, "utf8"), "changed");
+  assert.equal(fs.readdirSync(t.d).filter((f) => f.startsWith("memory.md.bak-")).length, 1);
+  assert.throws(() => t.canopies.writeMemory("desk", path.join(t.d, "desk.SOUL.md"), "x"), { status: 400 });
 });

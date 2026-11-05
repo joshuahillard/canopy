@@ -88,7 +88,13 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
     send,
     detail(id) {
       const { a, x } = canopy(id);
-      return { id, name: x.name ?? a.name, color: x.color ?? null, job: x.job ?? null, model: x.model ?? a.model ?? "", effort: x.effort ?? a.effort ?? "", chatId: x.monoSession ?? null, archived: x.archive ?? [] };
+      return { id, name: x.name ?? a.name, color: x.color ?? null, job: x.job ?? null, model: x.model ?? a.model ?? "", effort: x.effort ?? a.effort ?? "", chatId: x.monoSession ?? null, archived: x.archive ?? [], projects: x.projects ?? [], cwd: a.cwd ?? "" };
+    },
+    // The model and effort a start uses: canopies.json wins over cloud-agents.json.
+    runSettings(id) {
+      const a = agents().find((y) => y.id === id);
+      const x = extras().get(id) ?? {};
+      return { model: x.model || a?.model, effort: x.effort || a?.effort };
     },
     update(id, body) {
       canopy(id);
@@ -97,6 +103,10 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
         if (body?.[k] === undefined) continue;
         if (typeof body[k] !== "string" || !body[k].trim() || body[k].length > 80) throw fail(400, `${k} must be a short non-empty string`);
         patch[k] = body[k].trim();
+      }
+      if (body?.projects !== undefined) {
+        if (!Array.isArray(body.projects) || body.projects.length > 50 || body.projects.some((p) => typeof p !== "string" || !p || p.length > 200)) throw fail(400, "projects must be a list of project ids");
+        patch.projects = [...new Set(body.projects)];
       }
       if (body?.color !== undefined) {
         if (typeof body.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(body.color)) throw fail(400, "color must be a #rrggbb value");
@@ -138,6 +148,14 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       const { x } = canopy(id);
       return { files: (x.memory ?? []).map((p) => { try { return { path: p, text: fs.readFileSync(p, "utf8") }; } catch { return { path: p, text: null }; } }) };
     },
+    // Edits one memory file the Canopy lists, after a .bak copy. Other paths are refused.
+    writeMemory(id, file, text) {
+      const { x } = canopy(id);
+      if (typeof text !== "string" || !(x.memory ?? []).includes(file)) throw fail(400, "file is not one of this Canopy's memory files");
+      if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak-${new Date(now()).toISOString().replace(/[:.]/g, "-")}`);
+      fs.writeFileSync(file, text);
+      return { ok: true };
+    },
     handle(req, res, url, { json, readBody }) {
       const m = /^\/api\/canopies(?:\/([^/]+)(?:\/(chat|message|soul|memory|dispatch|reset))?)?$/.exec(url.pathname);
       if (!m) return false;
@@ -150,6 +168,7 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       else if (what === "chat" && req.method === "GET") reply(() => api.chat(id));
       else if (what === "soul" && req.method === "GET") reply(() => api.soul(id));
       else if (what === "soul" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeSoul(id, b?.text)));
+      else if (what === "memory" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeMemory(id, b?.path, b?.text)));
       else if (what === "memory" && req.method === "GET") reply(() => api.memory(id));
       else if (what === "message" && req.method === "POST") readBody(req, res, (b) => reply(() => send(id, b?.text)));
       else if (what === "dispatch" && req.method === "POST") readBody(req, res, (b) => reply(() => api.dispatch(id, b ?? {})));

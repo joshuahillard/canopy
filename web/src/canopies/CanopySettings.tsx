@@ -1,43 +1,100 @@
-import { useEffect, useState } from 'react';
-import { Button, GlassOverlay, Segmented } from '../ui';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Folder, X } from 'lucide-react';
+import { Button, GlassOverlay, IconButton, Segmented } from '../ui';
+import { ModelPicker } from '../ModelPicker';
+import { Row } from '../settings/ui';
+import { SWATCHES, useProjects } from '../projects/projects';
 import { CanopyLogo } from './CanopyLogo';
+import { MemoryList, SoulEditor } from './CanopyFiles';
 import { canopiesChanged, putCanopy, resetCanopyChat, type CanopyDetail } from './api';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
-const HEX = /^#[0-9a-fA-F]{6}$/;
+type Section = 'general' | 'soul' | 'memory';
+const SECTIONS: { id: Section; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'soul', label: 'Roots' }, { id: 'memory', label: 'Rings' }];
 
-/** Name, color, model and effort for one Canopy; saved to canopies.json by the server, with a backup first. */
+/** "hsl(211 92% 62%)" as #rrggbb, because canopies.json stores hex. */
+export function hslToHex(hsl: string): string {
+  const [h, s, l] = (hsl.match(/[\d.]+/g) ?? ['0', '0', '0']).map(Number);
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
+  const f = (n: number) => { const k = (n + h / 30) % 12; return Math.round(255 * (l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, '0'); };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+const PALETTE = SWATCHES.map((s) => ({ ...s, value: hslToHex(s.hex) }));
+
+const Group = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="st-group"><div className="st-group-label">{label}</div><div className="pv-card cn-card">{children}</div></div>
+);
+
+/** One large dialog for a Canopy: General (look, name, model, projects, chat), Roots and Rings. Each change saves as it is made. */
 export function CanopySettings({ detail, onClose }: { detail: CanopyDetail; onClose: () => void }) {
+  const [section, setSection] = useState<Section>('general');
+  return (
+    <GlassOverlay open onClose={onClose} label={`${detail.name} settings`} className="st-shell">
+      <div className="st-rail" role="tablist" aria-orientation="vertical" aria-label="Canopy settings">
+        <div className="cn-rail-title"><CanopyLogo color={detail.color} size={24} /><span className="cn-title truncate">{detail.name}</span></div>
+        {SECTIONS.map((s) => <button key={s.id} type="button" role="tab" aria-selected={section === s.id} className="st-tab" onClick={() => setSection(s.id)}>{s.label}</button>)}
+      </div>
+      <div className="st-body cn-set-body">
+        <div className="cn-pane-head"><h2 className="cn-title grow">{SECTIONS.find((s) => s.id === section)?.label}</h2><IconButton icon={X} label="Close" onClick={onClose} /></div>
+        {section === 'general' && <General detail={detail} />}
+        {section === 'soul' && <SoulEditor id={detail.id} />}
+        {section === 'memory' && <MemoryList id={detail.id} />}
+      </div>
+    </GlassOverlay>
+  );
+}
+
+function General({ detail }: { detail: CanopyDetail }) {
+  const { projects } = useProjects();
   const [name, setName] = useState(detail.name);
-  const [color, setColor] = useState(detail.color ?? '');
   const [model, setModel] = useState(detail.model);
   const [effort, setEffort] = useState(detail.effort || 'high');
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true); setErr('');
-    const r = await putCanopy(detail.id, { name, color, model, effort });
-    setBusy(false);
-    if (!r.ok) { setErr(r.error ?? 'Could not save'); return; }
-    canopiesChanged(); onClose();
+  const [color, setColor] = useState(detail.color);
+  const [picked, setPicked] = useState(detail.projects ?? []);
+  const [msg, setMsg] = useState('');
+  const [confirm, setConfirm] = useState(false);
+  const save = async (patch: Parameters<typeof putCanopy>[1]) => {
+    const r = await putCanopy(detail.id, patch);
+    setMsg(r.ok ? 'Saved' : r.error ?? 'Could not save');
+    if (r.ok) canopiesChanged();
+    return r.ok;
   };
+  const known = projects.filter((p) => !p.archived);
+  const toggle = (id: string) => { const next = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]; setPicked(next); void save({ projects: next }); };
   return (
-    <GlassOverlay open onClose={onClose} label={`${detail.name} settings`} className="cn-dialog">
-      <form className="cn-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-        <div className="cn-pane-head"><CanopyLogo color={HEX.test(color) ? color : null} size={24} /><h2 className="cn-title">{detail.name} settings</h2></div>
-        <label className="cn-field"><span className="cn-meta">Name</span><input className="st-input" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></label>
-        <div className="cn-field"><span className="cn-meta">Color</span>
-          <div className="cn-swatches">
-            <input type="color" className="cn-picker" aria-label="Pick a color" value={HEX.test(color) ? color : ''} onChange={(e) => setColor(e.target.value)} />
-            <input className="st-input cn-hex" value={color} placeholder="#rrggbb" aria-label="Color hex" onChange={(e) => setColor(e.target.value)} />
+    <>
+      <Group label="Look">
+        <Row label="Logo and color" hint="Shown in the sidebar and on this Canopy's page.">
+          <div className="cn-look">
+            <CanopyLogo color={color} size={32} />
+            <div className="cn-swatches" role="radiogroup" aria-label="Color">
+              {PALETTE.map((s) => <button key={s.id} type="button" role="radio" aria-checked={color?.toLowerCase() === s.value} aria-label={s.label} title={s.label} className="st-swatch" style={{ background: s.hex }} onClick={() => { setColor(s.value); void save({ color: s.value }); }} />)}
+            </div>
+          </div>
+        </Row>
+        <Row label="Name"><input className="st-input cn-name" value={name} aria-label="Name" onChange={(e) => setName(e.target.value)} onBlur={() => { if (name.trim() && name.trim() !== detail.name) void save({ name: name.trim() }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></Row>
+      </Group>
+      <Group label="Work">
+        <Row label="Model" hint="Chat messages and season runs start with this model."><ModelPicker value={model} onSelect={(id) => { setModel(id); void save({ model: id }); }} /></Row>
+        <Row label="Effort" hint="How hard it thinks before answering."><Segmented label="Effort" value={effort} onChange={(v) => { setEffort(v); void save({ effort: v }); }} options={[...new Set([...EFFORTS, effort])].map((v) => ({ value: v, label: v }))} /></Row>
+        <div className="cn-stack">
+          <div className="min-w-0"><div className="cn-row-title">Projects it works in</div><p className="cn-meta">Pick from the projects Canopy knows. Saved with this Canopy.</p></div>
+          <div className="cn-pick">
+            {known.length === 0 && <span className="cn-meta">No projects yet.</span>}
+            {known.map((p) => <button key={p.id} type="button" aria-pressed={picked.includes(p.id)} className="cn-pick-item" onClick={() => toggle(p.id)}><Folder size={14} />{p.name}</button>)}
           </div>
         </div>
-        <label className="cn-field"><span className="cn-meta">Model</span><input className="st-input" value={model} onChange={(e) => setModel(e.target.value)} /></label>
-        <div className="cn-field"><span className="cn-meta">Effort</span><Segmented label="Effort" value={effort} onChange={setEffort} options={[...new Set([...EFFORTS, effort])].map((v) => ({ value: v, label: v }))} /></div>
-        {err && <p role="alert" className="cn-error cn-error-in">{err}</p>}
-        <div className="cn-actions"><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" disabled={busy || !name.trim() || !HEX.test(color)}>Save</Button></div>
-      </form>
-    </GlassOverlay>
+      </Group>
+      <Group label="Conversation">
+        {confirm
+          ? <div className="cn-stack">
+              <div className="min-w-0"><div className="cn-row-title">Start a fresh chat with {detail.name}?</div><p className="cn-meta">The current conversation is archived, not deleted. Season runs and rings stay as they are.</p></div>
+              <div className="cn-actions"><Button onClick={() => setConfirm(false)}>Cancel</Button><Button variant="primary" onClick={async () => { const r = await resetCanopyChat(detail.id); setConfirm(false); setMsg(r.ok ? 'Chat reset. The old one is archived.' : r.error ?? 'Could not reset'); if (r.ok) canopiesChanged(); }}>Reset chat</Button></div>
+            </div>
+          : <Row label="Reset chat" hint="Archives the current conversation and starts an empty one."><Button onClick={() => setConfirm(true)}>Reset chat…</Button></Row>}
+      </Group>
+      <p className="cn-meta cn-saved" role="status">{msg}</p>
+    </>
   );
 }
 
@@ -57,7 +114,7 @@ export function ConfirmReset({ detail, onClose, onDone }: { detail: CanopyDetail
     <GlassOverlay open onClose={onClose} label={`Reset ${detail.name} chat`} className="cn-dialog">
       <div className="cn-form">
         <h2 className="cn-title">Start a fresh chat with {detail.name}?</h2>
-        <p className="cn-meta">The current conversation is archived, not deleted. Habit runs and memory stay as they are.</p>
+        <p className="cn-meta">The current conversation is archived, not deleted. Season runs and rings stay as they are.</p>
         {err && <p role="alert" className="cn-error cn-error-in">{err}</p>}
         <div className="cn-actions"><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={busy} onClick={go}>Reset chat</Button></div>
       </div>

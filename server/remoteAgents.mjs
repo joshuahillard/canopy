@@ -45,7 +45,7 @@ export function lastText(file) {
   return "";
 }
 
-export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "cloud-agents"), run = defaultRun, home = os.homedir(), now = Date.now } = {}) {
+export function createRemoteAgents({ file, overrides = () => ({}), dir = path.join(path.dirname(file), "cloud-agents"), run = defaultRun, home = os.homedir(), now = Date.now } = {}) {
   const cfg = { configDir: null, expectEmail: null, environment: null, rules: [], agents: [], runs: [], ...readJson(file, {}) };
   const save = () => writePrivate(file, cfg);
   const env = () => {
@@ -101,10 +101,11 @@ export function createRemoteAgents({ file, dir = path.join(path.dirname(file), "
     // ponytail: self-hosted environments (claude --environment ccpool_...) are a setting only; build the start path when Maven AGI has one.
     if (cfg.environment) throw fail(501, `Cloud agents are set to run in ${cfg.environment}, and Canopy cannot start those yet.`);
     const where = cwd ?? a.cwd;
+    const { model = a.model, effort = a.effort } = overrides(agentId);
     trust(where);
     const f = files(a);
     const args = [
-      "--bg", "--remote-control", a.name, "--model", a.model, "--effort", a.effort, "--permission-mode", "auto",
+      "--bg", "--remote-control", a.name, "--model", model, "--effort", effort, "--permission-mode", "auto",
       // --add-dir and --mcp-config take lists, so a single-value flag ends them before the prompt.
       "--add-dir", home, "--mcp-config", f.mcp, "--append-system-prompt-file", f.prompt, "--settings", f.settings,
       ...(prompt ? ["--", prompt] : []),

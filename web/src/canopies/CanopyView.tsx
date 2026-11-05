@@ -127,7 +127,7 @@ function ChatPane({ canopy, detail, status, chat, reload }: { canopy: CanopySumm
               <div className="cn-run-head">
                 <span className={`cn-dot${canopy.busy && it.key === newest ? ' is-busy' : ''}`} />
                 <span className="cn-title">{it.run.title}</span>
-                <span className="cn-chip">habit</span>
+                <span className="cn-chip">season</span>
                 <span className="grow" />
                 <span className="cn-meta">{whenLabel(it.run.startedAt)}</span>
               </div>

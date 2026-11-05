@@ -13,15 +13,19 @@ export const sendCanopyMessage = (id: string, text: string) => call(`api/canopie
 export const getSoul = (id: string) => call<{ text: string }>(`api/canopies/${encodeURIComponent(id)}/soul`);
 export const putSoul = (id: string, text: string) => call(`api/canopies/${encodeURIComponent(id)}/soul`, 'PUT', { text });
 export const getMemory = (id: string) => call<{ files: { path: string; text: string | null }[] }>(`api/canopies/${encodeURIComponent(id)}/memory`);
-export interface CanopyDetail { id: string; name: string; color: string | null; job: string | null; model: string; effort: string; chatId: string | null; archived: string[] }
+export const putMemory = (id: string, path: string, text: string) => call(`api/canopies/${encodeURIComponent(id)}/memory`, 'PUT', { path, text });
+export interface CanopyDetail { id: string; name: string; color: string | null; job: string | null; model: string; effort: string; chatId: string | null; archived: string[]; projects?: string[]; cwd?: string }
 export const getCanopy = (id: string) => call<CanopyDetail>(`api/canopies/${encodeURIComponent(id)}`);
-export const putCanopy = (id: string, body: Partial<Pick<CanopyDetail, 'name' | 'color' | 'model' | 'effort'>>) => call<CanopyDetail>(`api/canopies/${encodeURIComponent(id)}`, 'PUT', body);
+export const putCanopy = (id: string, body: Partial<Pick<CanopyDetail, 'name' | 'color' | 'model' | 'effort' | 'projects'>>) => call<CanopyDetail>(`api/canopies/${encodeURIComponent(id)}`, 'PUT', body);
 export const resetCanopyChat = (id: string) => call<{ chatId: string; archived: string[] }>(`api/canopies/${encodeURIComponent(id)}/reset`, 'POST');
 export type Habit = Automation;
 export const listHabits = () => call<{ automations: Habit[] }>('api/automations');
 export const habitRuns = (id: string) => call<{ runs: Run[] }>(`api/automations/${encodeURIComponent(id)}/runs`);
 export const runHabit = (id: string) => call(`api/automations/${encodeURIComponent(id)}/run`, 'POST');
 export const setHabitEnabled = (id: string, enabled: boolean) => call(`api/automations/${encodeURIComponent(id)}`, 'PATCH', { enabled });
+export const setHabitPrompt = (id: string, prompt: string) => call(`api/automations/${encodeURIComponent(id)}`, 'PATCH', { prompt });
+export const removeHabit = (id: string) => call(`api/automations/${encodeURIComponent(id)}`, 'DELETE');
+export const createHabit = (body: Record<string, unknown>) => call<Habit>('api/automations', 'POST', body);
 /** Tells every polled Canopy view to reload now (after a setting changes). */
 export const canopiesChanged = () => window.dispatchEvent(new Event('canopies-changed'));
 
