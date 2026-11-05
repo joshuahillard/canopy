@@ -37,7 +37,7 @@ import { byLast } from './chatOrder';
 import { WINDOW_MIN, windowRows } from './chatWindow';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-import { AGE_KEY, ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
+import { AGE_KEY, ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inClosestProject, inProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
 import { navCls, type ChatFolder, DeleteConfirm, HandoffConfirm, Menu, ProjectMenu, arrowNav, Count } from './sidebarMenus';
 export { isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
 export { NewSession as NewSessionDialog } from './NewSession';
@@ -184,7 +184,7 @@ export function Sidebar(p: {
   // The filter button picks archived or not and which stages show; Inbox and the Archived page keep their own meaning.
   const show = chatFilter.show === 'active' && p.showArchived ? 'both' : chatFilter.show;
   const base = show === 'archived' ? archived : show === 'both' ? [...rows, ...archived] : rows;
-  const picked = filter === 'archived' ? archived : project ? base.filter((r) => inProject(r, project)) : markFilter(filter, base, marks) ?? base;
+  const picked = filter === 'archived' ? archived : project ? base.filter((r) => inClosestProject(r, project, machineProjects)) : markFilter(filter, base, marks) ?? base;
   const scoped = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(r.status)) : picked;
   const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -661,7 +661,7 @@ ${projectTip(r)}` : r.title}
             </div>
             <div className={`min-h-0 flex-1 overflow-y-auto ${navCompact ? 'px-1' : 'px-3'}`}>
               {machineProjects.map((x) => {
-                const mine = rows.filter((r) => inProject(r, x));
+                const mine = rows.filter((r) => inClosestProject(r, x, machineProjects));
                 const busy = mine.filter((r) => workingKeys.has(r.key)).length;
                 const reach = machineReachLabel(x.host!, enginesData, rows);
                 return (
