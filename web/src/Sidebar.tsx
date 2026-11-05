@@ -22,7 +22,7 @@ import { markDeleted, setRowArchived, useArchivedKeys, useDeletedKeys } from './
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openInbox, useInboxRoute } from './inbox/route';
 import { openAutomations, useAutomationsRoute } from './automationsRoute';
-import { CanopiesSection } from './canopies/CanopiesSection';
+import { CanopiesSection, FoldTitle, useFold } from './canopies/CanopiesSection';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
@@ -114,6 +114,7 @@ export function Sidebar(p: {
   // Projects start open; a collapsed project is remembered here.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => readJson(COLLAPSED_KEY, {}));
   useEffect(() => { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed)); }, [collapsed]);
+  const [projectsOpen, toggleProjects] = useFold('canopy.projectsSectionFolded');
   const toggleProject = (id: string) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
@@ -621,7 +622,7 @@ ${projectTip(r)}` : r.title}
         {ready && (
           <>
             <div className={`aw-nav-section relative mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
-              <span className="text-[length:var(--fs-floor)] uppercase tracking-wider text-text-2" title={machinesLegend}>{heading || 'Projects'}</span>
+              {navCompact ? <span className="text-[length:var(--fs-floor)] uppercase tracking-wider text-text-2" title={machinesLegend}>{heading || 'Projects'}</span> : <FoldTitle open={projectsOpen} onToggle={toggleProjects} label={heading || 'Projects'} title={machinesLegend} />}
               {!navCompact && (
                 <span className="aw-nav-section-actions">
                   {unreadShown && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
@@ -633,7 +634,7 @@ ${projectTip(r)}` : r.title}
               )}
               {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} />}
             </div>
-            <div className={navCompact ? 'px-1' : 'px-3'}>
+            {(navCompact || projectsOpen || !!query) && <div className={navCompact ? 'px-1' : 'px-3'}>
               {!navCompact && (searchOpen || !!query) && (
                 <label className="aw-list-search flex h-8 min-w-0 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
                   <Search size={14} aria-hidden />
@@ -786,7 +787,7 @@ ${projectTip(r)}` : r.title}
                   <ArchivedProjects projects={archivedProjects} compact={false} />
                 </>
               )}
-            </div>
+            </div>}
           </>
         )}
         </div>
