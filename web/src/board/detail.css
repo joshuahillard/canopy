@@ -1,13 +1,13 @@
 /* Card detail sheet: GlassOverlay glass with Settings' st-row, st-input and st-tab; only board layout lives here. */
 .bd-detail .bd-detail-head { min-height: 48px; padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5); border-bottom: 1px solid var(--border); }
-.bd-detail .bd-detail-h { font-size: var(--fs-title); font-weight: 600; color: var(--text); }
+.bd-detail .bd-detail-h { font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--text); }
 .bd-detail .bd-detail-body { gap: var(--space-3); padding: var(--space-3) var(--space-5) var(--space-5); }
-.bd-detail .bd-detail-label { font-size: var(--fs-meta); font-weight: 600; color: var(--text-2); }
+.bd-detail .bd-detail-label { font-size: var(--fs-meta); font-weight: var(--fw-semibold); color: var(--text-2); }
 .bd-detail .bd-detail-field > .bd-detail-label[id] { padding-bottom: var(--space-1); border-bottom: 1px solid var(--border); }
 
 .bd-detail .st-input { min-width: 0; }
 .bd-detail .bd-detail-area { padding: var(--space-2); line-height: 1.5; }
-.bd-detail .bd-detail-title { margin: 0; font-size: var(--fs-title); font-weight: 600; }
+.bd-detail .bd-detail-title { margin: 0; font-size: var(--fs-title); font-weight: var(--fw-semibold); }
 .bd-detail .bd-detail-title:hover { background: var(--hover); }
 .bd-detail .bd-detail-inline { margin-left: auto; }
 .bd-detail .bd-detail-inline .bd-detail-select { min-width: 140px; }
@@ -15,7 +15,7 @@
 
 /* One control height; 14 px icon box with aligned labels. */
 .bd-detail .bd-detail-done, .bd-detail .bd-detail-toggle { height: var(--control-h-lg); display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--fs-body); }
-.bd-detail .bd-detail-toggle { margin-left: 0; font-weight: 600; }
+.bd-detail .bd-detail-toggle { margin-left: 0; font-weight: var(--fw-semibold); }
 .bd-detail .bd-detail-done .bd-check { width: 14px; height: 14px; flex: none; }
 .bd-detail :is(.nk-btn, .nk-icon-btn) { min-height: var(--control-h-lg); display: inline-flex; align-items: center; gap: var(--space-2); line-height: 1; }
 .bd-detail :is(.nk-btn, .nk-icon-btn) svg { width: 14px; height: 14px; flex: none; }

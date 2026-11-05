@@ -5,8 +5,8 @@ export const timeCss = `
 .pr-card:hover { border-color: color-mix(in srgb, var(--accent-fill) 55%, var(--border)); transform: translateY(-1px); }
 .pr-card[data-stat="time"] { background: color-mix(in srgb, var(--accent-fill) 16%, transparent); border-color: color-mix(in srgb, var(--accent-fill) 45%, var(--border)); }
 .pr-card .hm-label { white-space: nowrap; }
-.pr-num { font-size: 34px; line-height: 38px; font-weight: 600; letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pr-top { display: flex; align-items: center; gap: 8px; min-height: 38px; font-size: 22px; line-height: 28px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-num { font-size: 34px; line-height: 38px; font-weight: var(--fw-semibold); letter-spacing: -0.01em; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pr-top { display: flex; align-items: center; gap: 8px; min-height: 38px; font-size: 22px; line-height: 28px; font-weight: var(--fw-semibold); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pr-top .tp-dot { width: 12px; height: 12px; border-radius: 3px; }
 .pr-trend { display: inline-flex; gap: 5px; align-items: baseline; font-size: 12px; line-height: 16px; color: var(--text-2); }
 .pr-trend[data-dir="up"] { color: var(--text); }
@@ -20,7 +20,7 @@ export const timeCss = `
 .hm-dash-widget[data-widget="costToday"] .hm-num, .hm-dash-widget[data-widget="tokensToday"] .hm-num { font-size: 26px; line-height: 30px; }
 .hm-dash-widget[data-widget="costToday"] .dg-spark { height: 24px; }
 
-.tp-total { font-size: 13px; font-weight: 600; color: var(--text); }
+.tp-total { font-size: 13px; font-weight: var(--fw-semibold); color: var(--text); }
 .tp { display: flex; flex-direction: column; gap: 14px; }
 .tp-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
 .tp-sub { margin: 0 0 6px; font-size: var(--fs-meta); font-weight: 500; color: var(--text-primary); }

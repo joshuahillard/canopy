@@ -55,12 +55,12 @@ export const homeCss = `
 .hm-dash-handle:active { cursor: grabbing; }
 .hm-dash-handle:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }
 .hm-dash-toolbar-mid { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-.hm-dash-pill { min-width: 28px; height: 28px; padding: 0 8px; font-size: 12px; font-weight: 600; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
+.hm-dash-pill { min-width: 28px; height: 28px; padding: 0 8px; font-size: 12px; font-weight: var(--fw-semibold); border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
 .hm-dash-pill.is-on { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; }
 .hm-dash-range { height: 28px; font-size: 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-s); background: var(--surface); color: var(--text); padding: 0 8px; }
 .hm-dash-remove { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--surface); color: var(--text-2); }
 .hm-dash-tray { margin-top: var(--space-4); padding: var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius-m); background: var(--surface); }
-.hm-dash-tray-title { margin: 0 0 var(--space-2); font-size: 13px; font-weight: 600; color: var(--text); }
+.hm-dash-tray-title { margin: 0 0 var(--space-2); font-size: 13px; font-weight: var(--fw-semibold); color: var(--text); }
 .hm-dash-tray-list { display: flex; flex-wrap: wrap; gap: 8px; }
 .hm-dash-tray-btn { font-size: 12px; padding: 6px 10px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--raised); color: var(--text); }
 .hm-dash-tray-btn:hover { background: var(--hover); }
