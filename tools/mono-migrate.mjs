@@ -81,7 +81,17 @@ if (!accounts.extra.some((a) => a.id === MAVEN_ID)) {
   write(accountsFile, accounts);
 }
 
+// --reimport-monos: rebuild the Canopy chats from MonoCode's mono_blocks (old files saved as .bak-<time>) and tag habit runs with their Canopy.
+const reimportMonos = process.argv.includes("--reimport-monos");
+const manifest = {
+  habits: Object.fromEntries(AGENTS.flatMap(([soul]) => readJson(path.join(mono, "monos", soul, "habits.json"), []).map((h) => [h.name, soul]))),
+  agents: Object.fromEntries(AGENTS.map(([soul, id]) => [soul, id])),
+};
+const monoDb = new (process.getBuiltinModule("node:sqlite").DatabaseSync)(path.join(mono, "monocode.db"), { readOnly: true });
+let monoIds = [];
+try { monoIds = monoDb.prepare("SELECT s.id FROM sessions s WHERE s.automation_id IS NOT NULL OR EXISTS (SELECT 1 FROM mono_transcripts t WHERE t.session_id = s.id)").all().map((r) => r.id); } finally { monoDb.close(); }
 const chats = importChats({
+  ...(reimportMonos ? { reimport: monoIds, manifest } : {}),
   dbFile: path.join(mono, "monocode.db"), sessionsDir: path.join(canopy, "sessions"), host: readJson(path.join(canopy, "config.json"), {}).machines?.find((m) => m.local)?.name,
   projects, dailyDesk: folderOf("Daily Desk"), mavenAccount: MAVEN_ID,
 });

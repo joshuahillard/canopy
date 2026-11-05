@@ -1,0 +1,113 @@
+// Canopies: the standing agents carried over from MonoCode monos. Each Canopy is a cloud agent (cloud-agents.json) plus
+// optional extras in canopies.json beside it: { <id>: { color, job, monoSession, memory: [paths] } } or { canopies: [{ id, ... }] }.
+// One ongoing chat per Canopy (the imported mono session); habit runs show as cards. Starts go through remote-agents,
+// so the login check and the cloud write guard apply to every message.
+import fs from "node:fs";
+import path from "node:path";
+
+const fail = (status, message) => Object.assign(new Error(message), { status });
+const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
+const lines = (file) => { try { return fs.readFileSync(file, "utf8").split("\n").flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { return []; } };
+const SAFE_ID = /^[A-Za-z0-9._-]+$/;
+
+export function createCanopies({ file, remote, automations, sessionsDir, now = Date.now } = {}) {
+  const extraFile = path.join(path.dirname(file), "canopies.json");
+
+  const agents = () => readJson(file, {}).agents ?? [];
+  const extras = () => {
+    const j = readJson(extraFile, {});
+    const list = Array.isArray(j.canopies) ? j.canopies : Object.entries(j).map(([id, v]) => ({ id, ...v }));
+    return new Map(list.filter((e) => e && typeof e.id === "string").map((e) => [e.id, e]));
+  };
+  const canopy = (id) => {
+    const a = agents().find((x) => x.id === id);
+    if (!a) throw fail(404, "No such Canopy.");
+    return { a, x: extras().get(id) ?? {} };
+  };
+  const chatFile = (sid) => (sid && SAFE_ID.test(sid) ? path.join(sessionsDir, `${sid}.jsonl`) : null);
+
+  const runCards = (id) => {
+    let names = [];
+    try { names = fs.readdirSync(sessionsDir).filter((n) => n.endsWith(".json")); } catch { /* no chats yet */ }
+    return names.flatMap((n) => {
+      const meta = readJson(path.join(sessionsDir, n), null);
+      if (meta?.canopy !== id) return [];
+      const last = lines(path.join(sessionsDir, `${meta.id}.jsonl`)).reverse().find((e) => e.type === "assistant_text" && e.text?.trim());
+      return [{ sessionId: meta.id, title: meta.title, startedAt: meta.created, resultLine: last?.text.trim().split("\n")[0] ?? "" }];
+    }).sort((p, q) => String(q.startedAt).localeCompare(String(p.startedAt)));
+  };
+
+  async function send(id, text, { from = null } = {}) {
+    if (typeof text !== "string" || !text.trim()) throw fail(400, "text is required");
+    const { x } = canopy(id);
+    const prompt = from ? `Task from ${from}: ${text.trim()}` : text.trim();
+    // The same start path as the remote-agents routes: login check, trust, write guard.
+    const run = await remote.start(id, { prompt });
+    const f = chatFile(x.monoSession);
+    if (f && fs.existsSync(f)) {
+      const prior = lines(f);
+      const ev = { seq: (prior.at(-1)?.seq ?? 0) + 1, ts: new Date(now()).toISOString(), type: "user", text: text.trim(), ...(from ? { from } : {}) };
+      fs.appendFileSync(f, JSON.stringify(ev) + "\n");
+    }
+    return { run, chatId: x.monoSession ?? null };
+  }
+
+  const api = {
+    list() {
+      const state = remote.list().agents;
+      const autos = automations?.list() ?? [];
+      const extra = extras();
+      return agents().map((a) => {
+        const x = extra.get(a.id) ?? {};
+        const due = autos.filter((u) => u.agent === a.id && u.enabled !== false && u.nextDue).map((u) => u.nextDue).sort()[0] ?? null;
+        return {
+          id: a.id, name: a.name, job: x.job ?? null, color: x.color ?? null,
+          busy: state.find((s) => s.id === a.id)?.lastRun?.state === "running", nextRun: due, chatId: x.monoSession ?? null,
+        };
+      });
+    },
+    chat(id) {
+      const { x } = canopy(id);
+      const f = chatFile(x.monoSession);
+      return { chatId: x.monoSession ?? null, events: f ? lines(f) : [], runs: runCards(id) };
+    },
+    send,
+    async dispatch(from, { to, task } = {}) {
+      const { a } = canopy(from);
+      if (typeof to !== "string" || to === from) throw fail(400, "to must name another Canopy");
+      canopy(to);
+      return send(to, task, { from: a.name });
+    },
+    soul(id) {
+      const { a } = canopy(id);
+      try { return { text: fs.readFileSync(a.soul, "utf8") }; } catch { throw fail(404, "SOUL.md could not be read."); }
+    },
+    writeSoul(id, text) {
+      const { a } = canopy(id);
+      if (typeof text !== "string") throw fail(400, "text is required");
+      if (fs.existsSync(a.soul)) fs.copyFileSync(a.soul, `${a.soul}.bak-${new Date(now()).toISOString().replace(/[:.]/g, "-")}`);
+      fs.writeFileSync(a.soul, text);
+      return { ok: true };
+    },
+    memory(id) {
+      const { x } = canopy(id);
+      return { files: (x.memory ?? []).map((p) => { try { return { path: p, text: fs.readFileSync(p, "utf8") }; } catch { return { path: p, text: null }; } }) };
+    },
+    handle(req, res, url, { json, readBody }) {
+      const m = /^\/api\/canopies(?:\/([^/]+)\/(chat|message|soul|memory|dispatch))?$/.exec(url.pathname);
+      if (!m) return false;
+      const reply = (fn) => Promise.resolve().then(fn).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message }));
+      const [, id, what] = m;
+      if (!id && req.method === "GET") reply(() => ({ canopies: api.list() }));
+      else if (what === "chat" && req.method === "GET") reply(() => api.chat(id));
+      else if (what === "soul" && req.method === "GET") reply(() => api.soul(id));
+      else if (what === "soul" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeSoul(id, b?.text)));
+      else if (what === "memory" && req.method === "GET") reply(() => api.memory(id));
+      else if (what === "message" && req.method === "POST") readBody(req, res, (b) => reply(() => send(id, b?.text)));
+      else if (what === "dispatch" && req.method === "POST") readBody(req, res, (b) => reply(() => api.dispatch(id, b ?? {})));
+      else return false;
+      return true;
+    },
+  };
+  return api;
+}
