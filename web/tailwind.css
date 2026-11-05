@@ -71,7 +71,6 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 
 @media (pointer: coarse) {
   .aw-nav-head .nk-icon-btn,
-  .aw-list-head-actions .nk-icon-btn,
   .aw-reopen-rail .nk-icon-btn,
   .aw-chat-actions .nk-icon-btn,
   .aw-tabbar-list-btn {
@@ -88,9 +87,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 
 /* Fixed-position drawers leave the grid; pin each column so the center never slides into the empty list track. */
 .aw-app > .aw-nav { grid-column: 1; }
-.aw-app > .aw-list { grid-column: 2; }
-.aw-app > .aw-center { grid-column: 3; }
-.aw-app > .aw-panel { grid-column: 4; }
+.aw-app > .aw-center { grid-column: 2; }
+.aw-app > .aw-panel { grid-column: 3; }
 
 /* slice 5: setup and health */
 .su-page { height: 100%; overflow-y: auto; background: var(--bg); }

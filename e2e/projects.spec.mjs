@@ -132,23 +132,34 @@ test('delete asks first and leaves the folder alone', async ({ page }) => {
   expect(fs.existsSync(folder)).toBe(true);
 });
 
-test('selecting a machine project shows only chats inside its folder', async ({ page }) => {
+test('a machine project nests only the chats inside its folder', async ({ page }) => {
   await page.goto(base);
   await page.getByRole('button', { name: /^Home base/ }).click();
-  await expect(page.getByText('Inside folder chat').first()).toBeVisible();
-  await expect(page.getByText('Plan the release')).toHaveCount(0);
+  const group = page.locator('.aw-proj', { hasText: 'Home base' }).locator('xpath=..');
+  await expect(group.getByText('Inside folder chat')).toBeVisible();
+  await expect(group.getByText('Plan the release')).toHaveCount(0);
+  await expect(page.getByText('Plan the release').first()).toBeVisible();
 });
 
-test('no All chats row under Projects; it lives in the chat list header once a project is picked', async ({ page }) => {
+test('the chevron folds a project and the fold is remembered', async ({ page }) => {
+  await page.goto(base);
+  const group = page.locator('.aw-proj', { hasText: 'Home base' }).locator('xpath=..');
+  await expect(group.getByText('Inside folder chat')).toBeVisible();
+  await group.getByRole('button', { name: /^Collapse Home base/ }).click();
+  await expect(group.getByText('Inside folder chat')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('.aw-proj', { hasText: 'Home base' }).locator('xpath=..').getByText('Inside folder chat')).toHaveCount(0);
+  await page.locator('.aw-proj', { hasText: 'Home base' }).getByRole('button', { name: /^Expand Home base/ }).click();
+  await expect(page.getByText('Inside folder chat').first()).toBeVisible();
+});
+
+test('All chats sits in the Projects heading once a project is picked', async ({ page }) => {
   await page.goto(base);
   const nav = page.getByRole('navigation', { name: 'Canopy' });
-  await expect(nav.getByRole('button', { name: /All chats/ })).toHaveCount(0);
-  const chats = page.getByRole('region', { name: 'Chats' });
-  await expect(chats.getByRole('button', { name: 'All chats' })).toHaveCount(0);
+  await expect(nav.getByRole('button', { name: 'All chats' })).toHaveCount(0);
   await page.getByRole('button', { name: /^Home base/ }).click();
-  await expect(page.getByText('Plan the release')).toHaveCount(0);
-  await chats.getByRole('button', { name: 'All chats' }).click();
-  await expect(page.getByText('Plan the release').first()).toBeVisible();
+  await nav.getByRole('button', { name: 'All chats' }).click();
+  await expect(nav.getByRole('button', { name: 'All chats' })).toHaveCount(0);
 });
 
 test('the + on the Projects heading creates a project; bad folders show the server message', async ({ page }) => {

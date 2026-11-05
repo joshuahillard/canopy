@@ -1,4 +1,4 @@
-// The chat list is windowed (300 chats mount a few dozen rows) and is one Tab stop with arrow-key movement.
+// The chats live in the one nav column (nested under their projects); the list is one Tab stop with arrow-key movement.
 //   cd web && npm run build, then from the repo root: web/node_modules/.bin/playwright test e2e/chatlist.spec.mjs --reporter=line
 import { test, expect } from '../web/node_modules/@playwright/test/index.mjs';
 import fs from 'node:fs';
@@ -33,11 +33,11 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const list = (page) => page.locator('section[aria-label="Chats"]');
+const list = (page) => page.locator('nav[aria-label="Canopy"]');
 const batchOf = (key) => Math.floor(Number(key.split(':').pop().slice(1)) / 20);
-const rowCount = (page) => page.locator('section[aria-label="Chats"] [data-chat]').count();
+const rowCount = (page) => page.locator('nav[aria-label="Canopy"] [data-chat]').count();
 
-test('300 chats mount only the rows in view, and the oldest is reachable by scrolling', async ({ page }) => {
+test('300 chats render in the one column, and the oldest is reachable by scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
   await expect(page.locator('[data-chat]').first()).toBeVisible();
@@ -45,30 +45,24 @@ test('300 chats mount only the rows in view, and the oldest is reachable by scro
   const nodes = await list(page).evaluate((el) => el.querySelectorAll('*').length);
   console.log(`chat rows mounted ${rows}, DOM nodes under the list ${nodes}`);
   expect(rows).toBeGreaterThan(5);
-  expect(rows).toBeLessThan(80);
-  expect(nodes).toBeLessThan(2500);
+  expect(rows).toBe(N);
   const first = await page.locator('[data-chat]').first().getAttribute('data-chat');
   expect(batchOf(first)).toBe(N / 20 - 1);
-  const scroller = page.locator('section[aria-label="Chats"] .overflow-y-auto').last();
+  const scroller = page.locator('nav[aria-label="Canopy"] .aw-nav-scroll');
   await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
   await expect.poll(async () => batchOf(await page.locator('[data-chat]').last().getAttribute('data-chat'))).toBe(0);
-  expect(await rowCount(page)).toBeLessThan(80);
 });
 
 test('the list is one Tab stop; arrows, Home and End move between rows', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
   await expect(page.locator('[data-chat]').first()).toBeVisible();
-  const tabbable = page.locator('section[aria-label="Chats"] [data-chat][tabindex="0"]');
+  const tabbable = page.locator('nav[aria-label="Canopy"] [data-chat][tabindex="0"]');
   await expect(tabbable).toHaveCount(1);
-  await expect(page.locator('section[aria-label="Chats"] [data-more][tabindex="0"]')).toHaveCount(0);
+  await expect(page.locator('nav[aria-label="Canopy"] [data-more][tabindex="0"]')).toHaveCount(0);
   const stops = await list(page).evaluate((el) => [...el.querySelectorAll('[data-chat],[data-more]')].filter((e) => e.tabIndex >= 0).length);
   expect(stops).toBe(1);
-  const search = page.getByRole('searchbox', { name: 'Search conversations' });
-  await search.focus();
-  // search -> Filter chats -> the one list stop -> out of the list.
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
+  await tabbable.focus();
   await expect(page.locator('[data-chat]:focus')).toHaveCount(1);
   const start = await page.locator('[data-chat]:focus').getAttribute('data-chat');
   await page.keyboard.press('Tab');
@@ -83,7 +77,6 @@ test('the list is one Tab stop; arrows, Home and End move between rows', async (
   await page.keyboard.press('End');
   await expect(page.locator('[data-chat]:focus')).toHaveCount(1);
   expect(batchOf(await page.locator('[data-chat]:focus').getAttribute('data-chat'))).toBe(0);
-  expect(await rowCount(page)).toBeLessThan(80);
   await page.keyboard.press('Home');
   await expect(page.locator('[data-chat]:focus')).toHaveAttribute('data-chat', start);
   await page.keyboard.press('ArrowRight');
@@ -105,7 +98,7 @@ test('the list is newest first', async ({ page }) => {
 test('the search box shows a focus ring for keyboard focus', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
-  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'Search conversations' }).click();
   await page.getByRole('searchbox', { name: 'Search conversations' }).focus();
   await page.keyboard.press('Shift+Tab');
   await page.keyboard.press('Tab');
@@ -119,9 +112,9 @@ test('nav has no Archived or Starred button, and Inbox then Chats returns to the
   await expect(page.locator('[data-chat]').first()).toBeVisible();
   await expect(page.locator('[data-nav][title="Archived"], [data-nav][title="Starred"]')).toHaveCount(0);
   await page.locator('[data-nav][title="Inbox"]').click();
-  await expect(page.locator('[data-nav][title="Inbox"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-nav][title="Inbox"]')).toHaveAttribute('aria-current', 'page');
   await page.locator('[data-nav][title="Chats"]').click();
   await expect(page.locator('[data-nav][title="Chats"]')).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('[data-chat]').first()).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'All chats' })).toBeVisible();
+  await expect(page.getByText('Projects', { exact: true })).toBeVisible();
 });

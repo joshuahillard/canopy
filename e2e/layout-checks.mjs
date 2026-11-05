@@ -54,7 +54,18 @@ export const noClipping = (page, scope) => page.evaluate((sel) => {
 
 /** Visible boxes matching `a` must not intersect visible boxes matching `b`. */
 export const noOverlap = (page, a, b) => page.evaluate(([sa, sb]) => {
-  const vis = (s) => [...document.querySelectorAll(s)].map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width > 0 && r.height > 0);
+  // What shows: a rect is cut to every scrolling or hidden ancestor, so a row scrolled out of its list overlaps nothing.
+  const shown = (e) => {
+    let { left, right, top, bottom } = e.getBoundingClientRect();
+    for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+      const o = getComputedStyle(p);
+      if (o.overflowY === 'visible' && o.overflowX === 'visible') continue;
+      const r = p.getBoundingClientRect();
+      left = Math.max(left, r.left); right = Math.min(right, r.right); top = Math.max(top, r.top); bottom = Math.min(bottom, r.bottom);
+    }
+    return { left, right, top, bottom, width: right - left, height: bottom - top };
+  };
+  const vis = (s) => [...document.querySelectorAll(s)].map((e) => [e, shown(e)]).filter(([, r]) => r.width > 0 && r.height > 0);
   const name = (e) => (e.getAttribute('aria-label') || e.getAttribute('data-chat') || e.className || e.tagName).toString().slice(0, 40);
   const bad = [];
   for (const [ea, ra] of vis(sa)) for (const [eb, rb] of vis(sb)) {

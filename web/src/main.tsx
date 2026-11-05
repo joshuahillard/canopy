@@ -517,7 +517,7 @@ function App() {
   ];
 
   const geom = shellGeometry(layout, vw, showPanel, listDrawerOpen, following);
-  const { navW, listW, panelOverlay } = geom;
+  const { navW, panelOverlay } = geom;
   const panelGrid = panelOverlay || !showPanel ? '0px' : `${geom.panelW}px`;
 
   useEffect(() => {
@@ -585,10 +585,8 @@ function App() {
       ref={shellRef}
       className={shellCls}
       style={{
-        gridTemplateColumns: `${navW}px ${listW}px minmax(${centerMin}px, 1fr) ${panelGrid}`,
+        gridTemplateColumns: `${navW}px minmax(${centerMin}px, 1fr) ${panelGrid}`,
         '--panel-w': `${geom.panelW}px`,
-        '--list-drawer-w': `${layout.list}px`,
-        '--aw-list-drawer-left': `${navW}px`,
       } as React.CSSProperties}
     >
       <div className="aw-shell-field" aria-hidden><div className="dg-field" /></div>
@@ -608,7 +606,6 @@ function App() {
         footer={<StatusStrip connected={connected} clock={clock} />} />
       <div role="region" aria-label="Resize handles" className="contents">
       {geom.showNavSplitter && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
-      {geom.showListSplitter && <Splitter left={navW + listW} label="Resize chat list" value={layout.list} min={LIMITS.list[0]} max={LIMITS.list[1]} onChange={(v) => setLayout({ list: v })} onDragging={setDragging} />}
       {geom.showPanelSplitter && <Splitter left={`calc(100% - ${geom.panelW}px)`} label="Resize Canopy panel" value={geom.panelW} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
       </div>
       {listDrawerOpen && (
@@ -622,7 +619,7 @@ function App() {
         {chatRoute && <Tabs active={active} tabKeys={tabKeys} state={state} lives={lives}
           onActivate={openChat}
           onClose={closeTab} onReorder={setTabKeys} onNewChat={openNewChat}
-          showNewChat={geom.listDrawer ? !listDrawerOpen : !layout.listOpen}
+          showNewChat={false}
           listDrawer={geom.listDrawer}
           onOpenListDrawer={() => setListDrawerOpen(true)} />}
         <TerminalHost open={termOpen} onClose={() => setTermOpen(false)} cwd={session?.cwd ?? undefined}>

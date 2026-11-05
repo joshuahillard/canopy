@@ -77,7 +77,7 @@ test('Home', async ({ page }) => {
   await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 20_000 }); // first page load of the run warms the server's state; later tests load in about a second
   await settle(page);
   await commonChecks(page);
-  expect.soft(await noClipping(page, 'section[aria-label="Chats"]'), 'sidebar clipping').toEqual([]);
+  expect.soft(await noClipping(page, 'nav[aria-label="Canopy"]'), 'sidebar clipping').toEqual([]);
   expect.soft(await noClipping(page, WORKING_CARD), 'Working card clipping').toEqual([]);
   expect.soft(await tabWidths(page), 'tab widths').toEqual([]);
 });
@@ -87,7 +87,7 @@ test('chat with workers, Working card showing', async ({ page }) => {
   await expect(page.locator(WORKING_CARD).first()).toBeVisible({ timeout: 20_000 });
   await settle(page);
   await commonChecks(page);
-  expect.soft(await noClipping(page, 'section[aria-label="Chats"]'), 'sidebar clipping').toEqual([]);
+  expect.soft(await noClipping(page, 'nav[aria-label="Canopy"]'), 'sidebar clipping').toEqual([]);
   expect.soft(await noClipping(page, WORKING_CARD), 'Working card clipping').toEqual([]);
   expect.soft(await noOverlap(page, WORKING_CARD, '[data-chat]'), 'Working card over chat rows').toEqual([]);
   expect.soft(await tabWidths(page), 'tab widths').toEqual([]);
@@ -99,7 +99,7 @@ test('chat list with 60+ rows', async ({ page }) => {
   expect(N).toBeGreaterThan(60);
   await settle(page);
   await commonChecks(page);
-  expect.soft(await noClipping(page, 'section[aria-label="Chats"]'), 'chat list clipping').toEqual([]);
+  expect.soft(await noClipping(page, 'nav[aria-label="Canopy"]'), 'chat list clipping').toEqual([]);
   expect.soft(await noOverlap(page, WORKING_CARD, '[data-chat]'), 'Working card over chat rows').toEqual([]);
   expect.soft(await tabWidths(page), 'tab widths').toEqual([]);
 });
@@ -150,11 +150,10 @@ test('Follow workers panel', async ({ page }) => {
   expect.soft(await noClipping(page, 'section[aria-label="Canopy"]'), 'Follow panel clipping').toEqual([]);
 });
 
-test('the chat list cannot be hidden', async ({ page }) => {
+test('there is no separate chat list column: chats sit in the one nav column', async ({ page }) => {
   await page.setViewportSize({ width: 1712, height: 1000 });
-  await page.addInitScript(() => localStorage.setItem('canopy.layout.v3', JSON.stringify({ listOpen: false })));
   await page.goto(`${base}/?view=home`);
   await expect(page.locator('[data-chat]').first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole('button', { name: /^(Hide|Show) chat list$/ })).toHaveCount(0);
-  await expect(page.locator('section[aria-label="Chats"]')).toBeVisible();
+  await expect(page.locator('section[aria-label="Chats"], .aw-list')).toHaveCount(0);
+  await expect(page.locator('nav[aria-label="Canopy"] [data-chat]').first()).toBeVisible();
 });

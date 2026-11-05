@@ -33,7 +33,7 @@ for (const bar of [false, true]) {
     const tour = page.getByRole('region', { name: 'Canopy tour' });
     await expect(tour).toBeVisible();
     await page.waitForTimeout(1000);
-    const targets = ['.aw-list:not(.aw-list-drawer), .aw-tabbar-list-btn', '.aw-nav button[title="Search"]', '#main'];
+    const targets = ['.aw-nav-scroll', '.aw-nav button[title="Search"]', '#main'];
     for (let i = 0; i < targets.length; i++) {
       const ring = await page.locator('.aw-tour-ring').boundingBox();
       const all = await page.locator(targets[i]).evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0 && b.height > 0).map((b) => ({ x: b.x, y: b.y, width: b.width, height: b.height })));

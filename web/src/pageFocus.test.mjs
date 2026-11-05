@@ -13,29 +13,31 @@ const { shellGeometry, pageLayout, LIMITS, NAV_RAIL } = await import(`data:text/
 
 const saved = { nav: 260, list: 420, panel: 300, navOpen: true, listOpen: true, navPinned: true, navCollapsed: false };
 
-test('a page open gives the minimum list width and the collapsed menu, and the chat list stays open', () => {
+const saved2 = { ...saved, navPinned: false };
+
+test('a page open keeps the one column as saved: it does not fold to the rail', () => {
   const l = pageLayout(saved, true);
   const g = shellGeometry(l, 2560, false, false);
-  assert.equal(g.listW, LIMITS.list[0]);
-  assert.equal(g.showListSplitter, true);
-  assert.equal(g.navRail, true);
-  assert.equal(g.navW, NAV_RAIL);
+  assert.equal(g.listW, 0);
+  assert.equal(g.showListSplitter, false);
+  assert.equal(g.navRail, false);
+  assert.equal(g.navW, 260);
 });
 
-test('back on a chat the saved widths and menu come back and the saved layout is untouched', () => {
+test('back on a chat the saved layout is untouched', () => {
   const before = JSON.stringify(saved);
   pageLayout(saved, true);
   assert.equal(JSON.stringify(saved), before);
   assert.equal(pageLayout(saved, false), saved);
   const g = shellGeometry(pageLayout(saved, false), 2560, false, false);
-  assert.equal(g.listW, 420);
   assert.equal(g.navW, 260);
   assert.equal(g.navRail, false);
 });
 
 test('a hand change during the visit wins for that visit', () => {
-  const l = pageLayout(saved, true, { navCollapsed: false, list: 400 });
+  const l = pageLayout(saved, true, { navCollapsed: true });
   const g = shellGeometry(l, 2560, false, false);
-  assert.equal(g.navRail, false);
-  assert.equal(g.listW, 400);
+  assert.equal(g.navRail, true);
+  assert.equal(g.navW, NAV_RAIL);
+  assert.equal(shellGeometry(pageLayout(saved2, true), 1100, false, false).navRail, false);
 });

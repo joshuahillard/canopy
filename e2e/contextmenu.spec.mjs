@@ -55,6 +55,7 @@ test('right click on empty space offers New chat and Settings', async ({ page })
 
 test('right click in a text field keeps the browser menu', async ({ page }) => {
   await page.goto(`${base}/?chat=${encodeURIComponent(A)}`);
+  await page.getByRole('button', { name: 'Search conversations' }).click();
   const box = page.getByPlaceholder('Search conversations');
   await box.click({ button: 'right' });
   await expect(page.getByRole('menu', { name: 'Context menu' })).toBeHidden();

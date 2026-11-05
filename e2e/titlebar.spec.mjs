@@ -56,7 +56,7 @@ test('desktop controls sit in the shared top row with no strip of their own', as
 test('blank space in the top row drags and double-click maximizes; tabs do not', async ({ page }) => {
   await desktop(page);
   await page.goto(base);
-  const head = page.locator('.aw-list-head').first();
+  const head = page.locator('.aw-nav-head').first();
   await expect(head).toBeVisible();
   const b = await head.boundingBox();
   await page.mouse.move(b.x + b.width - 3, b.y + 22);
@@ -81,22 +81,21 @@ test('macOS keeps the traffic lights clear and draws no controls', async ({ page
   expect(await page.locator('.aw-nav-home').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
 });
 
-test('top row heads share one height and baseline', async ({ page }) => {
+test('the nav head sits at the top and is one shell head tall', async ({ page }) => {
   await desktop(page);
   await page.goto(base);
-  const h = async (sel) => page.locator(sel).first().boundingBox();
-  const nav = await h('.aw-nav-head'), list = await h('.aw-list-head');
-  expect(nav.y).toBe(0); expect(list.y).toBe(0); expect(nav.height).toBe(list.height);
+  const nav = await page.locator('.aw-nav-head').first().boundingBox();
+  expect(nav.y).toBe(0); expect(nav.height).toBe(44);
 });
 
-test('chat list keeps its minimum width at 1024 px, even with a small saved width', async ({ page }) => {
+test('the one nav column keeps its width at 1024 px, even with a small saved width', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 700 });
-  await page.addInitScript(() => localStorage.setItem('canopy.layout.v3', JSON.stringify({ list: 200, listOpen: true })));
+  await page.addInitScript(() => localStorage.setItem('canopy.layout.v4', JSON.stringify({ nav: 100 })));
   await page.goto(base);
-  const list = page.locator('.aw-list').first();
-  await expect(list).toBeVisible();
-  expect((await list.boundingBox()).width).toBeGreaterThanOrEqual(279);
-  const head = page.locator('.aw-list-head').first();
+  const nav = page.locator('.aw-nav').first();
+  await expect(nav).toBeVisible();
+  expect((await nav.boundingBox()).width).toBeGreaterThanOrEqual(259);
+  const head = page.locator('.aw-nav-head').first();
   const overflow = await head.evaluate((el) => [...el.querySelectorAll('*')].some((c) => c.getBoundingClientRect().right > el.getBoundingClientRect().right + 0.5));
   expect(overflow).toBe(false);
 });
@@ -127,11 +126,9 @@ test('Windows controls: no button outside the title bar overlaps it with the Can
 // Lights occupy x 0..80 of the top 44 px. With the nav shown, no nav button sits there (the logo has its own row below);
 // otherwise the first row content starts at x >= 80.
 const MAC_LAYOUTS = [
-  ['full nav', { navOpen: true, listOpen: true, navCollapsed: false, navPinned: true }],
-  ['compact nav, list open', { navOpen: true, listOpen: true, navCollapsed: true }],
-  ['nav hidden, list open', { navOpen: false, listOpen: true }],
-  ['nav hidden, list closed', { navOpen: false, listOpen: false }],
-  ['compact nav, list closed', { navOpen: true, listOpen: false, navCollapsed: true }],
+  ['full nav', { navOpen: true, navCollapsed: false, navPinned: true }],
+  ['compact nav', { navOpen: true, navCollapsed: true }],
+  ['nav hidden', { navOpen: false }],
 ];
 for (const [name, layout] of MAC_LAYOUTS) {
   test(`macOS traffic-light area: ${name}`, async ({ page }) => {
@@ -140,17 +137,17 @@ for (const [name, layout] of MAC_LAYOUTS) {
     }
     await server.flush();
     await desktop(page, true);
-    await page.addInitScript((l) => localStorage.setItem('canopy.layout.v3', JSON.stringify(l)), layout);
+    await page.addInitScript((l) => localStorage.setItem('canopy.layout.v4', JSON.stringify(l)), layout);
     await page.setViewportSize({ width: 1712, height: 1000 });
     await page.goto(`${base}/?chat=${encodeURIComponent('MAC-PC:mac-a')}`);
     await expect(page.locator('.aw-tabbar')).toBeVisible();
     await page.waitForTimeout(700);
     const m = await page.evaluate(() => {
       const shown = (sel) => { const el = document.querySelector(sel); return !!el && !el.hasAttribute('inert') && el.getBoundingClientRect().width > 0; };
-      const nav = shown('.aw-nav'), list = shown('.aw-list');
+      const nav = shown('.aw-nav'), list = false;
       const x = (sel) => { const el = document.querySelector(sel); return el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft); };
       const compact = nav && document.querySelector('.aw-nav').classList.contains('is-compact');
-      const row = nav && !compact ? x('.aw-nav-head') : list ? x('.aw-list-head') : null;
+      const row = nav && !compact ? x('.aw-nav-head') : null;
       const rail = document.querySelector('.aw-reopen-btn')?.getBoundingClientRect().left;
       const tab = document.querySelector('.aw-tab')?.getBoundingClientRect().left;
       return { nav, compact, list, row, rail, tab };

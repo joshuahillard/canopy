@@ -1,6 +1,6 @@
 /* app shell: nav | chat tiles | center (home or chat) | canopy panel */
 :root { --aw-shell-head: 44px; }
-.aw-app { overflow-x: clip; position: relative; display: grid; grid-template-columns: 216px 300px minmax(480px, 1fr) auto; transition: grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1); grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
+.aw-app { overflow-x: clip; position: relative; display: grid; grid-template-columns: 336px minmax(480px, 1fr) auto; transition: grid-template-columns 420ms cubic-bezier(0.22, 1, 0.36, 1); grid-template-rows: minmax(0, 1fr); height: 100%; background: var(--bg); }
 /* The center fills its column edge to edge; a soft shadow on its left edge sets it above the lists. */
 .aw-center { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); box-shadow: -1px 0 0 var(--border), -10px 0 24px -14px rgba(0,0,0,0.45); z-index: 1; }
 .aw-reopen-rail { position: absolute; left: 8px; top: calc(var(--aw-shell-head) + 4px); z-index: 10; display: flex; flex-direction: column; gap: 4px; }
@@ -11,10 +11,6 @@
 .aw-nav.is-compact .aw-nav-head { justify-content: center; padding: 0 4px; }
 .aw-nav.is-compact .aw-nav-icon { justify-content: center; padding: 0; width: 100%; }
 .aw-nav.is-compact .aw-nav-icon span { display: none; }
-.aw-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; height: var(--aw-shell-head); padding: 0 12px 0 16px; box-sizing: border-box; }
-.aw-list-head h2 { min-width: 0; flex: 1; margin: 0; line-height: 1.2; }
-.aw-list-head-actions { display: flex; flex-shrink: 0; align-items: center; gap: 2px; }
-.aw-list-head-actions .nk-icon-btn { width: 28px; height: 28px; }
 .aw-tabbar {
   flex: 0 0 var(--aw-shell-head); height: var(--aw-shell-head); display: flex; align-items: stretch;
   border-bottom: 1px solid var(--border); background: var(--surface); box-sizing: border-box;
@@ -60,12 +56,10 @@
 .aw-panel-inner { width: var(--panel-w, 300px); height: 100%; }
 .aw-app.is-panel-overlay .aw-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 50; box-shadow: var(--overlay-shadow); }
 .aw-app.is-panel-overlay:not(.is-panel-overlay-open) .aw-panel { pointer-events: none; }
-.aw-list-drawer { position: fixed; top: 0; bottom: 0; left: var(--aw-list-drawer-left, 0); z-index: 46; width: var(--list-drawer-w, 300px); max-width: min(92vw, 520px); transform: translateX(calc(-100% - var(--aw-list-drawer-left, 0px))); transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1); box-shadow: var(--overlay-shadow); }
-.aw-list-drawer.is-open { transform: translateX(0); }
 .aw-drawer-scrim { position: fixed; inset: 0; z-index: 40; margin: 0; padding: 0; border: none; background: var(--scrim); cursor: default; }
 .aw-panel-scrim { z-index: 45; }
 .aw-app.is-dragging { transition: none; cursor: col-resize; user-select: none; }
-.aw-nav, .aw-list { min-width: 0; overflow: hidden; }
+.aw-nav { min-width: 0; overflow: hidden; }
 .aw-splitter { position: absolute; top: 0; bottom: 0; width: 7px; margin-left: -3px; z-index: 20; cursor: col-resize; }
 .aw-splitter::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: transparent; transition: background 160ms; }
 .aw-splitter:hover::after, .aw-splitter:focus-visible::after, .aw-app.is-dragging .aw-splitter::after { background: var(--accent-text); }
@@ -89,7 +83,7 @@ details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1)
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .spin-slow, .animate-spin, .animate-pulse, details[open] > :not(summary) { animation: none; }
-  .aw-app, .aw-list-drawer { transition: none; }
+  .aw-app { transition: none; }
 }
 
 .aw-sheet-title { display: none; }
@@ -129,15 +123,10 @@ html.tb-mac .aw-nav:not(.is-compact) .aw-nav-head > :not(.aw-nav-home) { grid-ro
 html.tb-mac .aw-app { --aw-mac-gap: 80px; --aw-mac-tab-gap: var(--aw-mac-gap); }
 html.tb-mac .aw-app:has(.aw-nav.is-compact:not([inert])) { --aw-mac-gap: 24px; }
 html.tb-mac .aw-app:has(.aw-nav:not(.is-compact):not([inert])) { --aw-mac-gap: 0px; }
-html.tb-mac .aw-app:has(.aw-list:not([inert]):not(.aw-list-drawer)) { --aw-mac-tab-gap: 0px; }
 /* Compact rail on macOS is narrower than the lights: its head buttons stack under the empty top row. */
 html.tb-mac .aw-nav.is-compact .aw-nav-head { height: auto; flex-direction: column; justify-content: flex-start; padding: var(--aw-shell-head) 4px 4px; }
-html.tb-mac .aw-list-head { padding-left: calc(16px + var(--aw-mac-gap)); }
 html.tb-mac .aw-tabbar { padding-left: var(--aw-mac-tab-gap); }
 html.tb-mac .aw-center > .aw-reopen-rail { left: calc(8px + var(--aw-mac-tab-gap)); }
 html.tb-mac .aw-center:has(> .aw-reopen-rail) .aw-tabbar { padding-left: calc(48px + var(--aw-mac-tab-gap)); }
 html.tb-mac .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { padding-left: calc(84px + var(--aw-mac-tab-gap)); }
-.aw-list-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.is-follow .aw-list { border-right-width: 0; visibility: hidden; }
-.is-follow .aw-list > * { display: none; }
 .is-follow .aw-nav-head > .nk-icon-btn:not(:only-child) { display: none; }
