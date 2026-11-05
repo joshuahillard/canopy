@@ -5,17 +5,14 @@ import { LeafDrift } from '../LeafDrift';
 import { LeafBreeze } from '../LeafBreeze';
 import { DuckArt, DUCK_YELLOW } from '../mascot/Duck';
 import { useReducedMotionLive } from '../ui/motion';
-import { useSession } from '../useSession';
 import { saveVault } from '../vault/store';
 import { postScaffold, type Choice, type ScaffoldResult } from '../setup/api';
-import { outcomeFrom, stepsFrom } from './steps';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not reach the Canopy server.');
 
 export function Build({ choice, onDone, onBack }: { choice: Choice; onDone: (made: string[]) => void; onBack: () => void }) {
   const reduced = useReducedMotionLive();
   const [run, setRun] = useState(0);
-  const [fallback, setFallback] = useState(false);
   const [scaffold, setScaffold] = useState<ScaffoldResult | null>(null);
   const [error, setError] = useState('');
   const [linking, setLinking] = useState(false);
@@ -28,12 +25,11 @@ export function Build({ choice, onDone, onBack }: { choice: Choice; onDone: (mad
     started.current = run;
     finished.current = false;
     setScaffold(null); setError('');
-    postScaffold(choice, fallback).then(setScaffold, (e) => setError(message(e)));
-  }, [run, choice, fallback]);
+    postScaffold(choice).then(setScaffold, (e) => setError(message(e)));
+  }, [run, choice]);
 
-  const session = useSession(scaffold?.sessionId ?? null);
-  const steps = useMemo(() => stepsFrom(session.items), [session.items]);
-  const outcome = scaffold?.sessionId ? outcomeFrom(session.items, session.ended) : scaffold ? 'done' : error ? 'failed' : 'running';
+  const steps = useMemo(() => (scaffold?.wrote ?? []).map((w) => ({ key: w, text: `Created ${w}`, done: true, failed: false })), [scaffold]);
+  const outcome = scaffold ? 'done' : error ? 'failed' : 'running';
 
   const link = useCallback(async (s: ScaffoldResult, made: string[]) => {
     setLinking(true);
@@ -46,15 +42,15 @@ export function Build({ choice, onDone, onBack }: { choice: Choice; onDone: (mad
   useEffect(() => {
     if (outcome !== 'done' || !scaffold || finished.current) return;
     finished.current = true;
-    void link(scaffold, scaffold.wrote?.length ? scaffold.wrote : steps.filter((s) => s.text.startsWith('Created')).map((s) => s.text.replace('Created ', '')));
-  }, [outcome, scaffold, steps, link]);
+    void link(scaffold, scaffold.wrote ?? []);
+  }, [outcome, scaffold, link]);
 
   const container = useRef<HTMLUListElement>(null);
   const layout = useVineLayout(container, '[data-step]', [steps.length]);
   const seed = useMemo(() => seedOf(steps[0]?.key ?? 'onboarding'), [steps]);
   const busy = outcome === 'running' || linking;
   const failed = outcome === 'failed' || (!!error && !busy);
-  const retry = (fb: boolean) => { setFallback(fb); setRun((n) => n + 1); };
+  const retry = () => setRun((n) => n + 1);
 
   return (
     <>
@@ -76,13 +72,10 @@ export function Build({ choice, onDone, onBack }: { choice: Choice; onDone: (mad
       </ul>
       {failed && (
         <div className="flex flex-col gap-3" role="alert">
-          <p className="text-[length:var(--fs-body)] text-text">{error || session.error || 'The agent stopped before it finished.'}</p>
+          <p className="text-[length:var(--fs-body)] text-text">{error || 'Setup did not finish.'}</p>
           <div className="su-actions">
             <Button variant="ghost" onClick={onBack}>Back</Button>
-            <span className="flex gap-2">
-              <Button onClick={() => retry(true)}>Create it without the agent</Button>
-              <Button variant="primary" onClick={() => retry(false)}>Try again</Button>
-            </span>
+            <Button variant="primary" onClick={retry}>Try again</Button>
           </div>
         </div>
       )}

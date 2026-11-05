@@ -137,19 +137,6 @@ export function scaffoldPlan({ id, path: root } = {}) {
   };
 }
 
-export function scaffoldPrompt(plan) {
-  const lines = [
-    "Set up my Canopy folder. Your working folder is the vault root. Do exactly these steps and nothing else.",
-    "Use only the Write tool; the folders already exist. Never overwrite or delete anything that exists: skip any file that is already there.",
-    ...plan.files.map((f) => `Create the file ${f.rel} with exactly this content:
-\`\`\`
-${f.text}
-\`\`\``),
-    "Write one short line per step as you go. When every step is done, reply Done.",
-  ];
-  return lines.join("\n");
-}
-
 /** Writes the plan without an agent. Skips files that exist; returns the rels it wrote. */
 export function writeScaffold(plan) {
   const root = path.resolve(plan.vault.path);
@@ -185,7 +172,18 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     writeAtomic(configFile, JSON.stringify(config, null, 2));
   };
 
-  const auto = () => { try { return normalizeAuto(config.autoBoards ?? {}); } catch { return normalizeAuto({}); } };
+  const memFile = path.join(path.dirname(configFile), "auto-boards.json");
+  // Auto boards stay off for new links, but a vault that already has auto-board memory keeps getting them until the user turns them off.
+  const wasWriting = () => {
+    try { const m = JSON.parse(fs.readFileSync(memFile, "utf8")); return !!m?.__set && (!m.__root || m.__root === path.resolve(config.path ?? "")); } catch { return false; }
+  };
+  const auto = () => {
+    const saved = config.autoBoards ?? {};
+    let cfg;
+    try { cfg = normalizeAuto(saved); } catch { cfg = normalizeAuto({}); }
+    if (saved.enabled === undefined && wasWriting()) cfg.enabled = true;
+    return cfg;
+  };
 
   const vaultOk = () => !!config.path && fs.existsSync(config.path) && fs.statSync(config.path).isDirectory();
 
@@ -367,7 +365,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     const cfg = auto();
     if (!source || !vaultOk() || (!cfg.enabled && !force)) return { boards: [] };
     const { state, titles, visible, origin } = source();
-    return syncAutoBoards(state, cfg, { resolve, writeAtomic, invalidate, memFile: path.join(path.dirname(configFile), "auto-boards.json") }, { origin, titles, visible, rebuild });
+    return syncAutoBoards(state, cfg, { resolve, writeAtomic, invalidate, memFile, root: path.resolve(config.path) }, { origin, titles, visible, rebuild });
   }
 
   return {

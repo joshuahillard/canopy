@@ -19,7 +19,7 @@ const hook = (event, body) => fetch(`${base}/hooks/${event}`, {
 });
 
 test.beforeAll(async () => {
-  dir = path.join(os.tmpdir(), 'confirms-scratch', `e2e-${process.pid}`);
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'confirms-scratch-'));
   const events = path.join(dir, 'events');
   const proj = path.join(dir, 'claude', 'C--scratch-oldwork');
   fs.mkdirSync(events, { recursive: true });

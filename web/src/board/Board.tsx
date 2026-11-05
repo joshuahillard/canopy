@@ -669,7 +669,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Could not delete the board.');
       const rest = (boards ?? []).filter((b) => b.path !== path);
       await refreshBoards();
-      if (rest[0]) openBoard(rest[0].path);
+      openBoard(rest[0]?.path ?? null);
     } catch (e) { setNotice((e as Error).message); }
   };
 

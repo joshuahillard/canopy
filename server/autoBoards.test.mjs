@@ -609,3 +609,53 @@ test("project names that differ only in case or separator share one board", () =
     assert.equal(mdIn(dir2, "Canopy/Boards/Auto").length, 1);
   } finally { fs.rmSync(dir2, { recursive: true, force: true }); }
 }));
+
+test("a chat recorded with no card (board had no lists) is placed once a list exists", () => {
+  const cfg = normalizeAuto({});
+  const s = ses("A:1", "working");
+  const first = planBoard(newAutoBoard("canopy", cfg), [s], cfg, {}, opts);
+  const key = Object.keys(first.mem)[0];
+  const mem = { [key]: { ...first.mem[key], list: null } };
+  const second = planBoard(newAutoBoard("canopy", cfg), [s], cfg, mem, opts);
+  assert.equal(where(second.board, "A:1"), "Doing");
+});
+
+test("regrouping moves the old auto set to Archive instead of deleting it", () => withVault((dir, ctx) => {
+  const st = stateOf(ses("A:1", "working"), ses("A:2", "working", { content_project: "other" }));
+  syncAutoBoards(st, normalizeAuto({ groupBy: "project" }), ctx, { ...opts, now: NOW });
+  const r = syncAutoBoards(st, normalizeAuto({ groupBy: "single" }), ctx, { ...opts, now: NOW });
+  assert.deepEqual(mdIn(dir, A), ["Canopy Work.md"]);
+  assert.deepEqual(mdIn(dir, `${A}/Archive`), ["canopy.md", "other.md"]);
+  assert.equal(r.archived.length, 2);
+}));
+
+test("deleted-board memory does not follow a different linked vault", () => {
+  const a = tmp(), b = tmp(), memDir = tmp();
+  try {
+    const memFile = path.join(memDir, "mem.json");
+    const mk = (dir) => ({ ...mkCtx(dir), memFile, root: dir });
+    const st = stateOf(ses("A:1", "working"));
+    const cfg = normalizeAuto({});
+    syncAutoBoards(st, cfg, mk(a), { ...opts, now: NOW });
+    syncAutoBoards(st, cfg, mk(b), { ...opts, now: NOW });
+    assert.deepEqual(mdIn(b, A), ["canopy.md"]);
+  } finally { for (const d of [a, b, memDir]) fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("auto boards stay off for a new link but on for a vault that already has auto-board memory", () => {
+  const run = (withMem) => {
+    const d = tmp();
+    try {
+      const vdir = path.join(d, "vault"), cfgFile = path.join(d, "cfg", "vault.json");
+      fs.mkdirSync(vdir); fs.mkdirSync(path.dirname(cfgFile));
+      fs.writeFileSync(cfgFile, JSON.stringify({ path: vdir }));
+      if (withMem) fs.writeFileSync(path.join(d, "cfg", "auto-boards.json"), JSON.stringify({ __set: { key: "project:Canopy/Boards/Auto", files: [] } }));
+      const v = createVault({ configFile: cfgFile });
+      v.setAutoSource(() => ({ state: stateOf(ses("A:1", "working")), titles: {}, visible: () => true, origin: opts.origin }));
+      v.autoSync();
+      return mdIn(vdir, A);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  };
+  assert.deepEqual(run(false), []);
+  assert.deepEqual(run(true), ["canopy.md"]);
+});

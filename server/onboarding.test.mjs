@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "./server.mjs";
 import { makePlatform } from "./platform.mjs";
 import { detect, detectStorage, localName } from "./setup.mjs";
-import { scaffoldPlan, scaffoldPrompt, writeScaffold } from "./vault.mjs";
+import { scaffoldPlan, writeScaffold } from "./vault.mjs";
 import { parseBoard } from "./board.mjs";
 
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "fake-claude.mjs");
@@ -71,7 +71,6 @@ test("scaffoldPlan shapes", () => {
     assert.equal(b.vault.defaultBoard, "Boards/Getting Started.md");
     assert.deepEqual(b.files.map((f) => f.rel), ["Boards/Getting Started.md", "README.md"]);
     for (const f of b.files) assert.match(f.text, /^---\ntitle: .+\naliases: \[.+\]\n/);
-    assert.match(scaffoldPrompt(b), /Getting Started\.md[\s\S]*Done/);
     for (const bad of [{ id: "icloud", path: "rel/path" }, { id: "nope", path: root }, {}]) {
       assert.throws(() => scaffoldPlan(bad), (e) => e.status === 400);
     }
@@ -128,7 +127,7 @@ test("scaffold route writes the two files itself and starts no agent even when C
   });
 });
 
-test("scaffold route writes files itself on fallback or without Claude", async () => {
+test("scaffold route writes the files itself", async () => {
   const none = { get: () => ({ hosts: {} }), refresh: async () => {}, busy: () => false };
   await withServer(none, async ({ post, root }) => {
     const r = await post({ choice: { id: "folder", path: path.join(root, "v") } });
@@ -138,10 +137,10 @@ test("scaffold route writes files itself on fallback or without Claude", async (
   });
   await withServer(undefined, async ({ post, root }) => {
     const target = path.join(root, "docs");
-    const r = await post({ choice: { id: "local", path: target }, fallback: true });
+    const r = await post({ choice: { id: "local", path: target } });
     assert.equal(r.body.sessionId, null);
     assert.equal(r.body.wrote.length, 2);
-    const again = await post({ choice: { id: "local", path: target }, fallback: true });
+    const again = await post({ choice: { id: "local", path: target } });
     assert.deepEqual(again.body.wrote, []);
   });
 });

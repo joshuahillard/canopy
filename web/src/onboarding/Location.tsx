@@ -5,6 +5,7 @@ import { getDetect, pickFolder, type Choice, type ChoiceId, type Detect } from '
 
 interface Row { key: string; choice: Choice; name: string; note: string; disabled: boolean }
 
+const joinPath = (base: string, leaf: string) => `${base.replace(/[\\/]+$/, '')}${base.includes('\\') ? '\\' : '/'}${leaf}`;
 const keyOf = (c: Choice) => `${c.id}:${c.path}`;
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Could not reach the Canopy server.');
 
@@ -86,7 +87,7 @@ export function Location({ onNext, onBack }: { onNext: (choice: Choice) => void;
       {current && (
         <p role="status" className="text-[length:var(--fs-meta)] text-text-2" style={{ overflowWrap: 'anywhere' }}>
           {current.choice.id === 'obsidian' && 'This is an existing Obsidian vault. Nothing in it is changed except the new Canopy folder. '}
-          Canopy will create {current.choice.path.replace(/[\/]+$/, '')}/Canopy with Boards/Getting Started.md and README.md, plus empty Boards and Chats folders. Existing files are never overwritten.
+          Canopy will create {joinPath(current.choice.path, 'Canopy')} with Boards/Getting Started.md and README.md, plus empty Boards and Chats folders. Existing files are never overwritten.
         </p>
       )}
       {error && <p role="alert" className="text-[length:var(--fs-body)] text-stale">{error}</p>}
