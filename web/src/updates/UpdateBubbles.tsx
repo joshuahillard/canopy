@@ -58,7 +58,7 @@ function HarnessCard() {
     <section className="up-card" aria-label="Harness updates">
       <div className="up-head">
         <span className="up-title">{updates.length === 1 ? 'Harness update available' : 'Harness updates available'}</span>
-        {pending.length > 1 && <Button className="up-sm" onClick={() => start(pending)}>Update all</Button>}
+        {pending.length > 1 && <Button className="up-sm" onClick={() => { if (window.confirm(`Update ${pending.length} harnesses now?`)) start(pending); }}>Update all</Button>}
         <button type="button" className="up-x" aria-label="Dismiss harness updates" disabled={busy} onClick={() => setUpdates([])}><X size={14} /></button>
       </div>
       {updates.map(u => {

@@ -54,7 +54,7 @@ export function PluginsSection() {
                 <span className="flex items-center gap-2">
                   <Switch on={p.enabled} label={`${p.enabled ? 'Disable' : 'Enable'} ${p.name}`} busy={busy === p.id} onChange={(v) => act(p.id, v ? 'enable' : 'disable')} />
                   <Button variant="ghost" disabled={busy === p.id} onClick={() => act(p.id, 'update')}>{busy === p.id ? 'Working...' : 'Update'}</Button>
-                  <Button variant="ghost" disabled={busy === p.id} onClick={() => act(p.id, 'uninstall')}>Uninstall</Button>
+                  <Button variant="ghost" disabled={busy === p.id} onClick={() => { if (window.confirm(`Uninstall ${p.name}?`)) void act(p.id, 'uninstall'); }}>Uninstall</Button>
                 </span>
               </div>
             ))}
