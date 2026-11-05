@@ -21,6 +21,7 @@
 @import "./src/projects/projects.css";
 @import "./src/mascot/duck.css";
 @import "./src/canopy/timeline.css";
+@import "./src/canopies/canopies.css";
 @import "@xterm/xterm/css/xterm.css";
 @import "./src/terminal/terminal.css";
 @import "./src/statusbar/statusbar.css";

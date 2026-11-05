@@ -39,6 +39,9 @@ import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route
 import { closeInbox, keepInboxUrl, openInbox, useInboxPage } from './inbox/route';
 import { openSettingsSection } from './connectors/route';
 import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRoute } from './automationsRoute';
+import { closeCanopy, keepCanopyUrl, useCanopyRoute } from './canopies/route';
+import { useCanopies } from './canopies/api';
+import { CanopyView } from './canopies/CanopyView';
 import { hostNames } from './machines';
 import { useMachines } from './useMachines';
 import { Onboarding } from './onboarding/Onboarding';
@@ -267,10 +270,14 @@ function App() {
   const inbox = useInboxPage();
   useEffect(() => { if (board.open) closeInbox(); }, [board.open]);
   const autoOpen = useAutomationsRoute();
+  const canopyId = useCanopyRoute();
+  const [canopyList] = useCanopies();
+  const openCanopyRow = canopyId ? canopyList?.canopies.find((c) => c.id === canopyId) ?? null : null;
+  useEffect(() => { if (board.open || inbox.open || autoOpen) closeCanopy(); }, [board.open, inbox.open, autoOpen]);
   const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen); // Settings is an overlay, not a page
   useEffect(() => { if (board.open || inbox.open) closeAutomations(); }, [board.open, inbox.open]);
   // A page opened from the nav replaces the new-chat screen; it is the default on a bare load and otherwise wins over pages.
-  useEffect(() => { if (board.open || inbox.open || autoOpen) setNewChatPage(null); }, [board.open, inbox.open, autoOpen]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || canopyId) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, canopyId]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -317,11 +324,11 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeCanopy(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
-    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); } // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepCanopyUrl(); } // board lane
   }, []);
 
   const home = active === 'home';
@@ -406,7 +413,7 @@ function App() {
   // While Follow workers holds the screen, the Canopy toggle leaves it instead.
   const leaveFollowRef = useRef<(() => void) | null>(null);
   const togglePanel = useCallback(() => leaveFollowRef.current ? leaveFollowRef.current() : (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
-  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); setNewChatPage({}); }, []);
+  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeCanopy(); setNewChatPage({}); }, []);
   const openSettings = useCallback(() => {
     setPalette(false);
     setSettingsOpen(true);
@@ -476,7 +483,7 @@ function App() {
     ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
     : undefined;
   const session = home ? null : state.sessions[hookKey ?? active] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !canopyId && !settingsOpen;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
   const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkerIds(session, clock), active);
@@ -633,6 +640,8 @@ function App() {
             <Suspense fallback={pageFallback}>
               <InboxPage tab={inbox.tab} onTab={openInbox} />
             </Suspense>
+          ) : canopyId ? (
+            openCanopyRow && canopyList ? <CanopyView canopy={openCanopyRow} all={canopyList.canopies} /> : pageFallback
           ) : autoOpen ? (
             <Suspense fallback={pageFallback}>
               <AutomationsPage onOpenChat={openChat} />

@@ -22,6 +22,7 @@ import { markDeleted, setRowArchived, useArchivedKeys, useDeletedKeys } from './
 import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openInbox, useInboxRoute } from './inbox/route';
 import { openAutomations, useAutomationsRoute } from './automationsRoute';
+import { CanopiesSection } from './canopies/CanopiesSection';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
@@ -651,6 +652,8 @@ ${projectTip(r)}` : r.title}
             </button>
           ))}
         </div>
+
+        <CanopiesSection compact={navCompact} settingsOpen={p.settingsOpen} />
 
         {ready && (
           <>
