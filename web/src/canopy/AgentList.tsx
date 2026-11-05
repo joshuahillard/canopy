@@ -52,13 +52,15 @@ function Section({ title, lanes, now, start, carl, onOpen }: { title: string; la
 
 /** Every agent in the chat on one vine: the chat first, then running, anything that needs a look, and the finished ones. */
 export function AgentList({ tree, now, carl, onOpen }: { tree: CanopyTree; now: number; carl: Carl; onOpen: (id: string) => void }) {
-  const { main, now: running, rest } = laneSections(tree);
+  const { main, now: pinned, rest } = laneSections(tree);
+  const running = pinned.filter(l => l.branch.status !== 'waiting');
+  const waiting = pinned.filter(l => l.branch.status === 'waiting');
   const problems = rest.filter(l => l.branch.status === 'failed' || l.branch.status === 'quiet');
   const done = rest.filter(l => l.branch.status === 'done').reverse().map(l => ({ ...l, indent: 0 }));
-  const groups: [string, Lane[]][] = [['This chat', [main]], ['Running now', running], ['Needs a look', problems], ['Done', done]];
+  const groups: [string, Lane[]][] = [['This chat', [main]], ['Needs you', waiting], ['Running now', running], ['Needs a look', problems], ['Done', done]];
   const container = useRef<HTMLDivElement>(null);
   const layout = useVineLayout(container, '[data-agent-anchor]', [groups.map(([, lanes]) => lanes.map(l => l.branch.id).join()).join('|')]);
-  const busy = main.branch.status === 'running' || running.length > 0;
+  const busy = main.branch.status === 'running' || pinned.length > 0;
   let start = 0;
   return <div aria-label="Agents" className="h-full overflow-y-auto pb-4 pl-6 pr-1">
     <div ref={container} className="relative">

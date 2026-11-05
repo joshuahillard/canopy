@@ -87,7 +87,7 @@ export function shortResult(text: string | null, max = 90): string | null {
 export function laneLine(b: Branch, now: number): string {
   switch (b.status) {
     case 'running': return b.step ? b.step[0].toUpperCase() + b.step.slice(1) : 'Working';
-    case 'waiting': return 'Waiting for your answer';
+    case 'waiting': return b.request ?? 'Waiting for your answer';
     case 'quiet': return `No update for ${shortAge(Math.max(0, now - (b.end ?? b.start)))}`;
     case 'failed': return shortResult(b.result) ?? 'Returned an error';
     case 'done': return shortResult(b.result) ?? (b.parentId ? 'Returned' : 'Idle');

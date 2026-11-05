@@ -37,6 +37,8 @@ export interface Branch {
   step: string | null;
   /** Final message when the branch returned. */
   result: string | null;
+  /** What a waiting branch asks for: the tool and its command or summary, else the permission message. */
+  request: string | null;
   children: string[];
 }
 
@@ -136,7 +138,7 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
     tools: mainTools, leaves: groupLeaves(mainTools),
     step: live && session.status === 'working' && session.current_tool ? toolPhraseNow(session.current_tool.name, session.current_tool.summary)
       : !live && mainTools.length ? toolPhraseNow(mainTools.at(-1)!.name, mainTools.at(-1)!.text) : null,
-    result: null, children: [],
+    result: null, request: live && session.status === 'waiting' ? session.waiting_reason ?? null : null, children: [],
   };
   byId.set(trunk.id, trunk);
 
@@ -150,8 +152,11 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
     const finished = worker.status === 'done' && !Number.isNaN(ended) && ended <= at;
     const tools = toolCalls(worker.trail, at, worker.agent_id);
     // Quiet means this worker has done nothing for two minutes; an idle chat alone does not make it quiet.
-    const quiet = !finished && live && now - lastActivity(worker) >= QUIET_AFTER_MS;
-    const status: BranchStatus = finished ? (failed(worker) ? 'failed' : 'done') : quiet ? 'quiet' : worker.status === 'waiting' && live ? 'waiting' : 'running';
+    const quiet = !finished && live && worker.status !== 'waiting' && now - lastActivity(worker) >= QUIET_AFTER_MS;
+    const waiting = !finished && live && worker.status === 'waiting';
+    const status: BranchStatus = finished ? (failed(worker) ? 'failed' : 'done') : waiting ? 'waiting' : quiet ? 'quiet' : 'running';
+    const ask = [...worker.trail].reverse().find(t => t.kind === 'message')?.text;
+    const request = !waiting ? null : worker.current_tool ? [worker.current_tool.name, worker.current_tool.summary].filter(Boolean).join(' ') : ask ?? null;
     const end = finished ? ended : quiet ? lastActivity(worker) : null;
     latest = Math.max(latest, end ?? begun, ...tools.map(t => t.ts));
     byId.set(worker.agent_id, {
@@ -160,7 +165,7 @@ export function buildTree(session: Session, { at = Date.now(), now = at }: { at?
       tokens: finished || live ? countTokens(worker) : Math.round(countTokens(worker) * tools.length / Math.max(1, worker.tool_count || tools.length)),
       status, tools, leaves: groupLeaves(tools),
       step: !finished && live && worker.current_tool ? toolPhraseNow(worker.current_tool.name, worker.current_tool.summary) : !finished && tools.length ? toolPhraseNow(tools.at(-1)!.name, tools.at(-1)!.text) : null,
-      result: finished ? worker.last_message : null, children: [],
+      result: finished ? worker.last_message : null, request, children: [],
     });
   }
   // Parent links, guarding against orphans and cycles in hook history.

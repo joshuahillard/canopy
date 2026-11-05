@@ -92,3 +92,18 @@ test('quiet workers are not pinned as running; a running child keeps its indent 
   assert.deepEqual(pinned.map(l => [l.branch.id, l.indent]), [['p', 0], ['c', 1]]);
   assert.deepEqual(rest.map(l => l.branch.id), ['q']);
 });
+
+test('a waiting worker is filed as waiting, never goes quiet, and carries its request', () => {
+  const later = Date.parse(T(60)) + 10 * 60_000;
+  const s = session([worker('w', { status: 'waiting', current_tool: { name: 'Bash', summary: 'npm test' }, trail: [{ ts: T(20), kind: 'message', text: 'needs permission' }] }),
+    worker('m', { status: 'waiting', trail: [{ ts: T(20), kind: 'message', text: 'Claude needs your permission to use Edit' }] })]);
+  for (const at of [now, later]) {
+    const tree = buildTree(s, { now: at });
+    assert.equal(tree.byId.get('w').status, 'waiting');
+    assert.equal(tree.byId.get('w').request, 'Bash npm test');
+    assert.equal(tree.byId.get('m').request, 'Claude needs your permission to use Edit');
+    assert.deepEqual(laneSections(tree).now.map(l => l.branch.id).sort(), ['m', 'w']);
+    assert.equal(tree.branches.filter(b => b.status === 'quiet').length, 0);
+    assert.equal(laneLine(tree.byId.get('w'), at), 'Bash npm test');
+  }
+});
