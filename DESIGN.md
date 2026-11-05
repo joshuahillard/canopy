@@ -25,6 +25,7 @@ Canopy is a page of Library Nook, visually. Same black, same frosted glass, same
 ## Sizes and color
 
 - Sizes come from web/src/tokens.css. `npm --prefix web run check:tokens` fails new raw px values. Add a token first when a value is missing.
+- Font: IBM Plex Sans (bundled from @fontsource-variable/ibm-plex-sans) for all UI text, JetBrains Mono for code. Josh picked it on 2026-11-04 to replace Inter.
 - Text: page titles `--fs-page` 24, titles `--fs-title` 14, body `--fs-body` 13, meta `--fs-meta` 12.5, floor `--fs-floor` 11.5. Nothing smaller.
 - Primary text is never dimmer than #e0e0e0 in dark.
 - Logos keep their size, use the official mark (docs/LOGOS.md), and never sit in a boxed or filled background.

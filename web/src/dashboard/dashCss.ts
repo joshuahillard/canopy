@@ -70,10 +70,9 @@ export const dashCss = `
 @media (prefers-reduced-motion: reduce) { .dg-live-dot::before { animation: none; opacity: 0.25; transform: scale(1.8); } }
 .dg-live-labels { display: flex; justify-content: space-between; font-size: var(--fs-meta); line-height: 16px; color: var(--text-3); margin: 6px 0 0 calc(var(--space-3) + 34px); }
 
-/* night-dash: data type. Inter Tight for figures, JetBrains Mono for tabular data, scoped to the dashboard. */
-@font-face { font-family: "Inter Tight"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/inter-tight.woff2) format("woff2-variations"); }
+/* night-dash: data type. IBM Plex Sans for figures, JetBrains Mono for tabular data, scoped to the dashboard. */
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 100 800; font-display: swap; src: url(fonts/jetbrains-mono.woff2) format("woff2-variations"); }
-.hm-page h1, .hm-page .hm-num, .hm-page .dm-fc-big, .hm-page .dt-cache-big { font-family: "Inter Tight", var(--font-sans); letter-spacing: -0.015em; }
+.hm-page h1, .hm-page .hm-num, .hm-page .dm-fc-big, .hm-page .dt-cache-big { font-family: var(--font-sans); letter-spacing: -0.015em; }
 .hm-page .dg-table td:not(:first-child), .hm-page .dm-chat-n, .hm-page .dt-tool-n, .hm-page .dt-tool-err,
 .hm-page .dg-day-row b, .hm-page .recharts-cartesian-axis-tick text { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: var(--fs-meta); letter-spacing: -0.01em; }
 

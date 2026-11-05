@@ -1,7 +1,7 @@
 /* Study-only layout. Colors, type sizes, glass and radii come from web/src/tokens.css and web/src/ui/tokens.css. */
 html{font-size:14px}
 *{box-sizing:border-box}
-body{margin:0;height:100vh;overflow:hidden;font:var(--fs-body)/1.4 "Inter","Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:var(--text-primary);background:var(--bg)}
+body{margin:0;height:100vh;overflow:hidden;font:var(--fs-body)/1.4 "IBM Plex Sans","Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:var(--text-primary);background:var(--bg)}
 .field{position:fixed;inset:0;z-index:-1;background:
  radial-gradient(55% 45% at 10% 6%,color-mix(in srgb,var(--accent-fill) 70%,transparent),transparent 72%),
  radial-gradient(48% 42% at 92% 20%,color-mix(in srgb,var(--waiting) 38%,transparent),transparent 72%),

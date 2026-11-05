@@ -22,7 +22,7 @@ const options = {
 const copyStatic = async () => {
   await fs.copyFile('src/index.html', 'dist/index.html');
   await fs.mkdir('dist/fonts', { recursive: true });
-  for (const f of ['inter-tight', 'inter', 'jetbrains-mono']) {
+  for (const f of ['ibm-plex-sans', 'jetbrains-mono']) {
     await fs.copyFile(`node_modules/@fontsource-variable/${f}/files/${f}-latin-wght-normal.woff2`, `dist/fonts/${f}.woff2`);
   }
 };
