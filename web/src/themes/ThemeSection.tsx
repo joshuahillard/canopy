@@ -13,7 +13,7 @@ type Gen = { theme?: Theme; error?: string; errors?: string[] };
 
 const currentMode = (): ThemeMode => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 
-export function ThemeSection() {
+export function ThemeSection({ onApply }: { onApply?: () => void }) {
   const [saved, setSaved] = useState<Saved[]>([]);
   const [active, setActive] = useState(activeTheme);
   const [prompt, setPrompt] = useState('');
@@ -37,6 +37,7 @@ export function ThemeSection() {
     setActiveTheme(t);
     setActive(t && { id: t.id, name: t.theme.name });
     applyAppearance(readSettings());
+    onApply?.();
     setMsg(t ? `Applied ${t.theme.name}` : 'Back to the default theme');
   };
   const run = async (what: string, fn: () => Promise<void>) => {
