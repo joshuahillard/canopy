@@ -14,8 +14,9 @@ const push = (arr, item, max = MAX_TRAIL) => {
 
 /** A run is a session a script started, known by the prompt the script sends. Every chat app here (MonoCode, Canopy,
  *  Claude Code) writes the same transcript entrypoint, so the prompts are the only reliable mark. A Mono habit carries
- *  <habit_run>; a script that pipes a note in starts with its frontmatter. */
-export const RUN_PROMPTS = [/^You are fresh night session \d+/, /^\/loop\b/, /^Scheduled (unattended|daily|weekly|monthly|logon)\b/i, /<habit_run>/, /^---\r?\n/];
+ *  <habit_run>; a Canopy habit (and any wakeup it schedules) ends with the NOTHING_TO_REPORT line from automations.mjs;
+ *  a script that pipes a note in starts with its frontmatter. */
+export const RUN_PROMPTS = [/^You are fresh night session \d+/, /^\/loop\b/, /^Scheduled (unattended|daily|weekly|monthly|logon)\b/i, /<habit_run>/, /NOTHING_TO_REPORT\.?$/, /^---\r?\n/];
 // Scripts and evals work in temp folders; nobody chats there.
 const TEMP_DIR = /^(\/private)?\/tmp(\/|$)|^(\/private)?\/var\/folders\/|[\\/]AppData[\\/]Local[\\/]Temp([\\/]|$)/i;
 export const isRunPrompt = (text) => typeof text === "string" && RUN_PROMPTS.some((r) => r.test(text.trim()));

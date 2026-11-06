@@ -222,7 +222,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const setOverride = (body) => { ovStore.set(body ?? {}); stateMemo = null; };
   const stateBody = () => {
     settle();
-    const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
+    const runs = automations.runSessions();
+    const own = sessions.list().filter((s) => !runs.has(s.id)).map((s) => s.claudeSessionId).filter(Boolean);
     const hidden = automations.hiddenSessions();
     // Sessions a Canopy started (its chat messages and season runs) belong on that Canopy, not in the chat lists.
     const runIds = remoteAgents.runs().map((r) => r.sessionId).filter(Boolean);

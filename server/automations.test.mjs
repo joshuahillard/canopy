@@ -107,6 +107,7 @@ test("tick fires a due run, posts only when the reply is not the sentinel", asyn
   assert.equal(run.posted, true);
   assert.deepEqual(r.stopped, ["c1"]);
   assert.deepEqual(r.a.hiddenSessions(), { ids: [], claudeIds: [] });
+  assert.deepEqual([...r.a.runSessions()], ["c1"], "a posted habit is still a run, not a chat Canopy started");
   assert.equal(r.a.list()[0].nextDue, new Date(at("2026-11-05T09:30:00-05:00")).toISOString());
   assert.equal(r.a.list()[0].lastRun.id, run.id);
 
