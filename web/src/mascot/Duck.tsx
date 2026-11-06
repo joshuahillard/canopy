@@ -1,10 +1,17 @@
-import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { DUCK_H, DUCK_W, INSET, SINK, flyIn, nextLeg, sample, takeoff, type Leg, type Pose } from './duckPlan';
 import { colorOf, useProjects } from '../projects/projects';
 import { inFolder } from '../projects/folder';
 
-/** Rubber-duck yellow, for chats outside any colored project. */
-export const DUCK_YELLOW = '#ffd23f';
+/** Rubber-duck yellow, for chats outside any colored project. A theme pack can change it with --mascot-default. */
+export const DUCK_YELLOW = 'var(--mascot-default, #ffd23f)';
+
+/** A theme pack's mascot.svg, drawn on the same 32 x 28 grid with the duck's part classes. `{id}` in it is made unique per copy. */
+let themeMascot: string | null = null;
+const mascotLoaded = fetch('/mascot.svg')
+  .then((r) => (r.status === 200 ? r.text() : ''))
+  .then((t) => { themeMascot = t.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, '') || null; })
+  .catch(() => {});
 
 /** Orange and coral ducks get a yellow bill so it still shows. */
 const billFor = (swatch: string | null | undefined) => (swatch === 'orange' || swatch === 'coral' ? '#ffd86b' : '#ff9a2e');
@@ -13,9 +20,13 @@ const billFor = (swatch: string | null | undefined) => (swatch === 'orange' || s
  *  Drawn soft and shaded: real duck shape and feathers, cute face. */
 export function DuckArt({ color, swatch, className, waddle = false }: { color: string; swatch?: string | null; className?: string; waddle?: boolean }) {
   const id = useId().replace(/:/g, '');
+  const [mascot, setMascot] = useState(themeMascot);
+  useEffect(() => { if (!mascot) mascotLoaded.then(() => setMascot(themeMascot)); }, [mascot]);
+  const svgProps = { viewBox: '0 0 32 28', className: `duck-svg ${className ?? ''}${waddle ? ' duck-waddling' : ''}`, style: { '--duck': color, '--bill': billFor(swatch) } as CSSProperties, 'aria-hidden': true };
+  if (mascot) return <svg {...svgProps} dangerouslySetInnerHTML={{ __html: mascot.replaceAll('{id}', id) }} />;
   const body = `url(#${id}b)`;
   return (
-    <svg viewBox="0 0 32 28" className={`duck-svg ${className ?? ''}${waddle ? ' duck-waddling' : ''}`} style={{ '--duck': color, '--bill': billFor(swatch) } as CSSProperties} aria-hidden>
+    <svg {...svgProps}>
       <defs>
         <linearGradient id={`${id}b`} gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="26">
           <stop offset="0" style={{ stopColor: 'color-mix(in oklab, var(--duck) 72%, #fff)' }} />

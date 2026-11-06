@@ -73,6 +73,7 @@ export function applySetup(config, patch) {
     if (!n || typeof n !== "object" || Array.isArray(n) || !Object.entries(n).every(([k, v]) => optStr(k) && optStr(v))) throw bad("contentNames must map project names to non-empty display names.");
     next.contentNames = Object.fromEntries(Object.entries(n).map(([k, v]) => [k.trim(), v.trim()]));
   }
+  if ("themeDir" in patch) next.themeDir = optStr(patch.themeDir);
   if ("historySince" in patch) {
     const v = patch.historySince;
     if (v === null) delete next.historySince;

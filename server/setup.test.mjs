@@ -222,3 +222,8 @@ test("addMachine keeps ip, ssh and home on other machines and ignores a duplicat
     assert.equal(createSetup({ file }).view().machines[1].ssh, "me@b");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("applySetup keeps a theme folder and drops a blank one", () => {
+  assert.equal(applySetup(defaultConfig(), { themeDir: " /packs/maven " }).themeDir, "/packs/maven");
+  assert.equal(applySetup(defaultConfig(), { themeDir: "" }).themeDir, undefined);
+});

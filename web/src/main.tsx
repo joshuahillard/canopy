@@ -702,4 +702,6 @@ function Desktop() {
 }
 
 (window as { __canopyStarted?: boolean }).__canopyStarted = true;
+// Loaded last so a theme pack's token overrides win over the app's own CSS.
+document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/theme.css' }));
 createRoot(document.getElementById('root')!).render(<Desktop />);
