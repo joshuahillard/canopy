@@ -3,6 +3,7 @@ import { Check, Loader, X } from 'lucide-react';
 import { BrandLogo } from '../logos';
 import type { LogoKind } from '../logos';
 import { Button, GlassOverlay } from '../ui';
+import { CanopyMark } from '../CanopyMark';
 import { ConnectorIcon } from '../connectors/ConnectorIcon';
 import { SignInPanel, useSignIn } from '../connectors/useSignIn';
 import { Markdown, markdownStyles } from '../markdown';
@@ -199,7 +200,7 @@ function WhatsNewCard({ version, since, onDismiss }: { version: string; since: s
   return (
     <section className="up-card" aria-label="Update installed">
       <button type="button" className="up-link" onClick={() => setOpen(true)}>
-        <BrandLogo kind="claude" size={16} />
+        <CanopyMark size={16} />
         <span className="up-body">
           <span className="up-title">Updated to {version}</span>
           <span className="up-sub">What's new</span>
