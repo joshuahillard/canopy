@@ -7,5 +7,5 @@ const skip = /\.test\.mjs$|[\\/]fixtures([\\/]|$)/;
 for (const dir of ['server', 'shared', 'web/src']) {
   const out = path.join(root, 'build', dir);
   fs.rmSync(out, { recursive: true, force: true });
-  fs.cpSync(path.join(root, dir), out, { recursive: true, filter: (src) => !skip.test(src) });
+  fs.cpSync(path.join(root, dir), out, { recursive: true, filter: (src) => !skip.test(path.relative(root, src)) });
 }
