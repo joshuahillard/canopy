@@ -12,7 +12,7 @@ export async function resolve(s, c, next) {
     throw e;
   }
 }`));
-const { rowKeyOf, chatLabel, unconfirmedPicks } = await import('./shell.ts');
+const { rowKeyOf, chatLabel, unconfirmedPicks, addTab, pruneTabs, tabsToClose } = await import('./shell.ts');
 // A Windows checkout has CRLF line ends; the patterns below use \n.
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
@@ -118,4 +118,25 @@ test('Home lists and counts chats with the archive and delete flags the sidebar 
 
 test('a data set widget uses the data set range when it is a preset', () => {
   assert.match(src('./Home.tsx'), /const rng: UsageRange = set \? \(set\.range === 'custom' \? 'all' : set\.range\) : rangeOf\(id\);/);
+});
+
+test('addTab skips headless chats and reuses the tab a chat already has under another key', () => {
+  const s = { ...sessions, 'MAIN-PC:bot': { key: 'MAIN-PC:bot', host: 'MAIN-PC', session_id: 'b', headless: true } };
+  assert.deepEqual(addTab(['x'], 'MAIN-PC:bot', lives, s), ['x']);
+  assert.deepEqual(addTab(['live:a1'], 'MAIN-PC:s-9', lives, s), ['live:a1']);
+  assert.deepEqual(addTab(['x'], 'MAIN-PC:s-9', lives, s), ['x', 'MAIN-PC:s-9']);
+});
+test('pruneTabs drops headless chats and later alias duplicates, else returns the same array', () => {
+  const s = { ...sessions, 'MAIN-PC:bot': { key: 'MAIN-PC:bot', host: 'MAIN-PC', session_id: 'b', headless: true } };
+  assert.deepEqual(pruneTabs(['live:a1', 'MAIN-PC:bot', 'MAIN-PC:s-9', 'y'], lives, s), ['live:a1', 'y']);
+  const same = ['live:a1', 'y'];
+  assert.equal(pruneTabs(same, lives, s), same);
+});
+test('tabsToClose picks the tabs each menu mode removes', () => {
+  const t = ['a', 'b', 'c', 'd'];
+  assert.deepEqual(tabsToClose(t, 'b', 'this'), ['b']);
+  assert.deepEqual(tabsToClose(t, 'b', 'others'), ['a', 'c', 'd']);
+  assert.deepEqual(tabsToClose(t, 'b', 'right'), ['c', 'd']);
+  assert.deepEqual(tabsToClose(t, 'b', 'left'), ['a']);
+  assert.deepEqual(tabsToClose(t, 'b', 'all'), t);
 });

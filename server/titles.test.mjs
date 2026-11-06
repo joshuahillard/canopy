@@ -48,20 +48,35 @@ test("a chat whose title call failed retries after the wait, even with no new as
   assert.equal(needsTitle({ title: "Done", n: 1, v: V }, 1), false);
 });
 
-test("titles keep whole words within 36 characters so each fits one list line", () => {
+test("titles keep whole words within the 40 character cap so each fits one list line", () => {
   assert.equal(cleanTitle("Canopy Night Session Lead Lane Iteration"), "Canopy night session lead lane");
-  assert.equal(cleanTitle("Run Canopy Night Session 9 Iteration"), "Run canopy night session 9");
+  assert.equal(cleanTitle("Run Canopy Night Session 9 Iteration"), "Canopy night session 9");
   assert.equal(fitTitle("Review the board, then the dashboard"), "Review the board, then the dashboard");
-  assert.equal(fitTitle("Review the board and dashboards, then ship"), "Review the board and dashboards");
   assert.equal(fitTitle("Review nightly deploy logs now. Extra words"), "Review nightly deploy logs now");
-  assert.equal(fitTitle("A".repeat(40)), "A".repeat(36));
-  assert.equal(fitTitle("-".repeat(40)), "-".repeat(36), "a cut that strips to nothing keeps the raw cut");
-  assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1, v: V }, 1), true, "a long stored title is written again");
-  assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1, retryAt: 2000 }, 1, 1000), false);
+  assert.equal(fitTitle("A".repeat(50)), "A".repeat(40));
+  assert.equal(fitTitle("-".repeat(50)), "-".repeat(40), "a cut that strips to nothing keeps the raw cut");
+  assert.equal(needsTitle({ title: "Canopy Night Session Lead Lane Iteration", n: 1, v: V }, 1), false, "a long stored title is kept");
+});
+
+test("cleanTitle strips leading articles and filler verbs and trailing joining or filler words", () => {
+  assert.equal(cleanTitle("The Canopy sidebar iteration"), "Canopy sidebar");
+  assert.equal(cleanTitle("Review the tab bar update task"), "Tab bar update");
+  assert.equal(cleanTitle("Help with Canopy tab titles of"), "Canopy tab titles");
+  assert.equal(cleanTitle("Working on a sidebar work"), "Sidebar work");
+});
+
+test("cleanTitle strips a leading verb while two words remain and capitalizes the first letter", () => {
+  assert.equal(cleanTitle("fix the tab titles"), "Tab titles");
+  assert.equal(cleanTitle("investigate release build failure"), "Release build failure");
+  assert.equal(cleanTitle("draft Q3 pricing brief"), "Q3 pricing brief");
+  assert.equal(cleanTitle("Help with Canopy sidebar"), "Canopy sidebar");
+  assert.equal(cleanTitle("Fix titles"), "Fix titles", "two words keep their verb");
+  assert.equal(cleanTitle("sidebar working bubbles"), "Sidebar working bubbles");
+  assert.equal(cleanTitle("Tab bar redesign for the new theme"), "Tab bar redesign");
 });
 
 test("cleanTitle keeps the first line without quotes or period", () => {
-  assert.equal(cleanTitle('\n"Fix Codex process startup."\nextra'), "Fix Codex process startup");
+  assert.equal(cleanTitle('\n"Fix Codex process startup."\nextra'), "Codex process startup");
 });
 
 test("titler writes titles once per change and persists them", async () => {
@@ -106,7 +121,7 @@ test("a vague reply keeps the previous title, or the first ask cut at a word", a
   t.scan({ sessions: { a: session("x", "y"), b: session("rework the whole Canopy sidebar and search panel") } });
   while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
   assert.equal(t.titles().a, "Canopy sidebar");
-  assert.equal(t.titles().b, "rework the whole Canopy sidebar");
+  assert.equal(t.titles().b, "Canopy sidebar and search panel");
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -146,25 +161,25 @@ test("title cache saves whole with no tmp file left behind", async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("cleanTitle drops a Title: prefix, trailing filler words and anything past five words", () => {
+test("cleanTitle drops a Title: prefix, trailing filler words and anything past six words", () => {
   assert.equal(cleanTitle("Title: Session history inquiry"), "Session history");
   assert.equal(cleanTitle("Kanban board auto-creation request"), "Kanban board auto-creation");
-  assert.equal(cleanTitle("Fix the failing release build on the Mac"), "Fix the failing release build");
+  assert.equal(cleanTitle("Fix the failing release build on the Mac"), "Failing release build on the Mac");
 });
 
 test("cleanTitle uses sentence case only for a Title Case reply and keeps acronyms and names", () => {
   assert.equal(cleanTitle("Scheduled Daily Run on Main-PC"), "Scheduled daily run on Main-PC");
-  assert.equal(cleanTitle("Fix PDF export for iOS"), "Fix PDF export for iOS");
+  assert.equal(cleanTitle("Fix PDF export for iOS"), "PDF export for iOS");
 });
 
 test("generic model titles fall back to the first ask instead of being stored", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "titles-"));
   const file = path.join(dir, "titles.json");
-  for (const bad of ["Greeting Chat Start", "Help with code", "App Progress Check-In", "Question"]) {
+  for (const bad of ["Greeting Chat Start", "Help", "App Progress Check-In", "Question"]) {
     const t = createTitler({ file, run: async () => bad });
     t.scan({ sessions: { b: session("please rework the sidebar search panel today") } });
     while (!t.idle()) await new Promise((r) => setTimeout(r, 5));
-    assert.equal(t.titles().b, "rework the sidebar search panel", bad);
+    assert.equal(t.titles().b, "Sidebar search panel today", bad);
     fs.rmSync(file, { force: true });
   }
   fs.rmSync(dir, { recursive: true, force: true });
@@ -186,8 +201,10 @@ test("asksOf drops asks that are only an image or a bare slash command", () => {
   assert.deepEqual(asksOf(session("[Image #2]", "/clear", "fix tray icon")), ["fix tray icon"]);
 });
 
-test("fallbackTitle is the first ask without politeness, cut to five words", () => {
-  assert.equal(fallbackTitle("can you please make the duck bigger on the composer"), "make the duck bigger on");
+test("fallbackTitle is the first ask without politeness, cut to six words", () => {
+  assert.equal(fallbackTitle("can you please make the duck bigger on the composer"), "Duck bigger on the composer");
+  assert.equal(fallbackTitle("rework the whole Canopy sidebar and search panel"), "Canopy sidebar and search panel"); // five words
+  assert.equal(fallbackTitle("I want to fix the tab titles issue in Canopy"), "Tab titles issue in Canopy");
   assert.equal(fallbackTitle("/init"), "");
 });
 

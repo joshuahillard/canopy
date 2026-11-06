@@ -8,20 +8,21 @@ import { mergeLive, workingChats } from './Sidebar';
 import { dashboardActivity } from './numbers';
 import type { State } from './shared';
 import type { LiveSessionInfo } from './api';
-import { BrandLogo, logoFor } from './logos';
-import { engineOf } from './models';
 import { chatLabel, rowKeyOf } from './shell';
 import { useTitles } from './useSession';
 
-/** Only the open chat is a bubble; a long title ends in an ellipsis; tabs shrink between 80 and 200 px. Inline so it lands after shell.css and wins. */
+/** Flat tabs of equal width that shrink to fit the bar; a long title fades out at the right edge. All neutral, no accent. Inline so it lands after shell.css and wins. */
 const TAB_CSS = `
-.aw-tab::before { background: transparent; border-color: transparent; box-shadow: none; }
+.aw-tab { margin: 0; max-width: none; min-width: 0; flex: 1 1 auto; width: 100%; padding-right: var(--space-r-2); }
+.aw-tab::before { inset: 0; border-radius: 0; border: none; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .aw-tab:not(.is-active):hover::before { background: var(--hover); }
-.aw-tab.is-active::before { background: var(--pill); border-color: color-mix(in srgb, var(--accent-text) 35%, var(--glass-edge)); box-shadow: var(--glass-highlight), var(--shadow-1); }
-.aw-tab-reorder { min-width: 0; }
-.aw-tab-item { max-width: var(--tab-max); min-width: var(--tab-min); flex: 0 1 var(--tab-max); }
-.aw-tab { min-width: 0; flex: 1 1 auto; }
-.aw-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-mask-image: none; mask-image: none; }
+.aw-tab.is-active::before { background: var(--hover); box-shadow: inset 0 -2px 0 var(--text); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.aw-tab-reorder { min-width: 0; flex: 1 1 auto; }
+.aw-tab-item { flex: 1 1 0; max-width: var(--tab-max); min-width: calc(var(--tab-min) / 2); }
+.aw-tab-title { overflow: hidden; text-overflow: clip; white-space: nowrap; -webkit-mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); mask-image: linear-gradient(to right, black calc(100% - var(--space-r-5)), transparent); }
+.aw-tab .shimmer-text { animation: none; color: inherit; }
+.aw-tab-mark path, .aw-tab-mark rect { fill: var(--text-2); }
+.aw-tab.is-active .aw-tab-mark path, .aw-tab.is-active .aw-tab-mark rect { fill: var(--text); }
 .aw-tab-close, .aw-tab > svg { flex-shrink: 0; }
 .aw-tab-arrow { flex: 0 0 auto; display: grid; place-items: center; width: 28px; height: 28px; margin: auto 4px; padding: 0; border: none; border-radius: var(--radius-s); background: transparent; color: var(--text-3); cursor: pointer; }
 .aw-tab-arrow:hover { background: var(--hover); color: var(--text); }
@@ -200,7 +201,6 @@ export function Tabs(p: {
     const session = p.state.sessions[rowKey] ?? null;
     const selected = chatActive && p.active === key;
     const working = workingKeys.has(rowKey) || row?.status === 'working';
-    const model = row?.model ?? session?.model ?? null;
     const title = tabTitle(key);
     const project = session?.project || row?.live?.cwd?.split(/[\\/]/).filter(Boolean).pop() || '';
     const clash = !!project && p.tabKeys.some(other => other !== key && tabTitle(other) === title);
@@ -230,7 +230,7 @@ export function Tabs(p: {
           onKeyDown={(e) => onTabKey(key, e)}
           onAuxClick={(e) => onAuxClick(key, e)}
         >
-          {working ? <TabMark /> : <BrandLogo kind={logoFor(model, engineOf(model))} size={12} className="text-text-3 shrink-0" />}
+          {working ? <TabMark /> : <CanopyMark size={12} className="aw-tab-mark shrink-0" />}
           <TabTitle title={title} working={working} suffix={clash ? project : undefined} />
         </button>
         <button
