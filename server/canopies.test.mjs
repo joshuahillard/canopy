@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -88,7 +88,7 @@ test("a message starts through remote-agents with the write guard and login chec
   const t = setup();
   await t.canopies.send("desk", "do it");
   const args = t.calls.find((c) => c[0] === "--bg");
-  assert.equal(args.at(-1), "do it");
+  assert.equal(args.at(-1), "Earlier messages in this chat, oldest first:\n\nUser: hi\n\nNew message:\ndo it");
   const settings = JSON.parse(fs.readFileSync(args[args.indexOf("--settings") + 1], "utf8"));
   assert.ok(settings.hooks.PreToolUse.some((h) => h.hooks?.some((x) => /cloud_write_guard\.py/.test(x.command))));
   const w = setup({ expectEmail: "someone@else.com" });
@@ -255,4 +255,89 @@ test("run cards come from an index that rebuilds when the sessions folder change
   fs.writeFileSync(path.join(t.sessions, "h4.json"), JSON.stringify({ id: "h4", canopy: "build", title: "moved", created: "2026-01-05T00:00:00Z" }));
   fs.utimesSync(t.sessions, future, future);
   assert.equal(t.canopies.chat("desk").runs.length, 3, "served from the index");
+});
+
+test("B083: a run started before a reset lands in the old chat, not the fresh one", async () => {
+  const t = setup();
+  const { run } = await t.canopies.send("desk", "go");
+  const { chatId } = t.canopies.reset("desk");
+  finishRun(t, run.id, "sess-r", answer);
+  await t.canopies.sync({ force: true });
+  assert.deepEqual(t.canopies.chat("desk").events, []);
+  assert.equal(chatLines(t).filter((e) => e.runId === run.id).length, 4);
+  assert.ok(chatId);
+});
+
+test("B084: a follow-up carries the chat so far, newest kept", async () => {
+  const t = setup();
+  const { run } = await t.canopies.send("desk", "first question");
+  finishRun(t, run.id, "sess-h", answer);
+  await t.canopies.sync({ force: true });
+  await t.canopies.send("desk", "and then?");
+  const prompt = t.calls.filter((c) => c[0] === "--bg").at(-1).at(-1);
+  assert.equal(prompt, "Earlier messages in this chat, oldest first:\n\nUser: hi\n\nUser: first question\n\nYou: Looking.\n\nYou: All done\nwith detail\n\nNew message:\nand then?");
+});
+
+test("B126: a habit run is not copied into the Canopy chat", async () => {
+  const t = setup();
+  const r = await t.remote.start("desk", { prompt: "habit", automationId: "a1" });
+  finishRun(t, r.id, "sess-a", answer);
+  await t.canopies.sync({ force: true });
+  assert.deepEqual(chatLines(t).map((e) => e.text), ["hi"]);
+});
+
+test("B127: a sync after the runs are settled does not read the chat file", async () => {
+  const t = setup();
+  const { run } = await t.canopies.send("desk", "go");
+  finishRun(t, run.id, "sess-s", answer);
+  await t.canopies.sync({ force: true });
+  const reads = mock.method(fs, "readFileSync");
+  try {
+    await t.canopies.sync({ force: true });
+    assert.equal(reads.mock.calls.filter((c) => String(c.arguments[0]).endsWith("chat-desk.jsonl")).length, 0);
+  } finally { reads.mock.restore(); }
+});
+
+test("B128: a Canopy without a chat gets one on its first message", async () => {
+  const t = setup();
+  const { chatId } = await t.canopies.send("build", "hello");
+  assert.ok(chatId);
+  assert.equal(t.canopies.list().find((c) => c.id === "build").chatId, chatId);
+  assert.deepEqual(t.canopies.chat("build").events.map((e) => [e.type, e.text]), [["user", "hello"]]);
+});
+
+test("B251: a Canopy stays busy while an older run is still working", async () => {
+  const t = setup();
+  const a = await t.canopies.send("desk", "one");
+  const b = await t.canopies.send("desk", "two");
+  t.fake.agents = JSON.stringify([{ id: a.run.id, state: "running" }, { id: b.run.id, sessionId: "sess-b", state: "done" }]);
+  await t.canopies.sync({ force: true });
+  assert.equal(t.canopies.list()[0].busy, true);
+});
+
+test("R4: messages sent at the same time get distinct sequence numbers", async () => {
+  const t = setup();
+  await Promise.all([t.canopies.send("desk", "one"), t.canopies.send("desk", "two"), t.canopies.send("desk", "three")]);
+  assert.deepEqual(chatLines(t).map((e) => e.seq), [1, 2, 3, 4]);
+});
+
+test("R5: a follow-up after an answer longer than the history budget still carries the end of that answer", async () => {
+  const t = setup();
+  const { run } = await t.canopies.send("desk", "write it all");
+  const long = `${"x".repeat(9000)}\nthe last line`;
+  finishRun(t, run.id, "sess-long", [{ type: "user", message: { content: "go" } }, { type: "assistant", message: { content: [{ type: "text", text: long }] } }]);
+  await t.canopies.sync({ force: true });
+  await t.canopies.send("desk", "and then?");
+  const prompt = t.calls.filter((c) => c[0] === "--bg").at(-1).at(-1);
+  assert.match(prompt, /^Earlier messages in this chat, oldest first:\n\nYou: \.\.\.x+\nthe last line\n\nNew message:\nand then\?$/);
+  assert.ok(prompt.length < 8200);
+});
+
+test("R6: a run started before startsRun existed still lands in the chat its message went to", async () => {
+  const t = setup();
+  const run = await t.remote.start("desk", { prompt: "old go" });
+  fs.appendFileSync(path.join(t.sessions, "chat-desk.jsonl"), JSON.stringify({ seq: 2, ts: run.startedAt, type: "user", text: "old go" }) + "\n");
+  finishRun(t, run.id, "sess-old", answer);
+  await t.canopies.sync({ force: true });
+  assert.equal(chatLines(t).filter((e) => e.runId === run.id).length, 4);
 });

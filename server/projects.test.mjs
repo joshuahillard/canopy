@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { cleanFolder, createProjects, importMonocode, sniffImage } from "./projects.mjs";
+import { cleanFolder, createProjects, editorExe, importMonocode, sniffImage } from "./projects.mjs";
+import { makePlatform } from "./platform.mjs";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
 const machines = [{ name: "MAIN-PC", label: "main", local: true }, { name: "STREAM-PC", label: "stream", local: false, ssh: "josh@stream-pc" }];
@@ -298,4 +299,71 @@ test("rail import re-reads only when the storage files change", () => {
   fs.utimesSync(r.log, later, later);
   assert.equal(r.importer({ machines: machs }).cached, false);
   fs.rmSync(r.dir, { recursive: true, force: true });
+});
+
+test("B050: the editor is found in /Applications on macOS and in Program Files on Windows", async () => {
+  const mac = makePlatform({ platform: "darwin", home: "/Users/j", env: {} });
+  assert.deepEqual(editorExe({ plat: mac, env: {}, exists: (f) => f === "/Applications/Visual Studio Code.app" }), ["code", "open", ["-a", "/Applications/Visual Studio Code.app"]]);
+  assert.deepEqual(editorExe({ plat: mac, env: {}, exists: (f) => f === "/Users/j/Applications/Cursor.app" }), ["cursor", "open", ["-a", "/Users/j/Applications/Cursor.app"]]);
+  const win = makePlatform({ platform: "win32", home: "C:\\Users\\j", env: {} });
+  const exe = "C:\\Program Files\\Microsoft VS Code\\Code.exe";
+  assert.deepEqual(editorExe({ plat: win, env: { ProgramFiles: "C:\\Program Files" }, exists: (f) => f === exe }), ["code", exe, []]);
+  assert.equal(editorExe({ plat: win, env: {}, exists: () => false }), null);
+});
+
+test("B051: a remote machine with a home folder gets its default folder under that home", async () => {
+  const mac = [machines[0], { name: "MAC", label: "mac", local: false, ssh: "josh@mac", home: "/Users/josh" }];
+  const r = await rig({ setup: { get: () => ({ machines: mac }) } });
+  try {
+    const v = await (await r.call("/api/projects")).json();
+    assert.equal(v.projects.find((p) => p.host === "MAC").folder, "/Users/josh/Documents");
+  } finally { r.close(); }
+});
+
+test("B133: a MonoCode project whose folder was changed is not imported again", async () => {
+  const importer = () => ({ entries: [{ host: "MAIN-PC", folder: "C:/x/canopy" }], source: "monocode" });
+  const r = await rig({ importer });
+  try {
+    const id = (await (await r.call("/api/projects")).json()).projects[0].id;
+    assert.match(id, /^mc-/);
+    assert.equal((await put(r, { id, folder: r.dir })).status, 200);
+    const v = await (await r.call("/api/projects")).json();
+    assert.deepEqual(v.projects.filter((p) => p.id === id).map((p) => p.folder), [r.dir]);
+    assert.equal(new Set(v.projects.map((p) => p.id)).size, v.projects.length);
+  } finally { r.close(); }
+});
+
+test("B210: deleted projects do not count toward the limit", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "projects-test-"));
+  const one = (i, deleted) => ({ id: `p-${i}`, host: i === 0 ? "MAIN-PC" : "STREAM-PC", name: `n${i}`, folder: null, color: null, logo: null, logoRev: 0, pinned: false, archived: false, deleted });
+  fs.writeFileSync(path.join(dir, "projects.json"), JSON.stringify({ version: 1, imported: null, projects: Array.from({ length: 100 }, (_, i) => one(i, i > 0 && i < 6)) }));
+  const r = await rig({ file: path.join(dir, "projects.json") });
+  try {
+    const res = await post(r, { name: "One more", host: "STREAM-PC", folder: "C:/Users/josh/code" });
+    assert.equal(res.status, 200);
+  } finally { r.close(); }
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("B265: reveal gets the folder in the OS's own form", async () => {
+  const r = await rig();
+  try {
+    assert.equal((await put(r, { id: "MAIN-PC", folder: r.dir.replace(/\\/g, "/") })).status, 200);
+    assert.equal((await r.call("/api/projects/MAIN-PC/reveal", { method: "POST" })).status, 200);
+    assert.deepEqual(r.launched, [["reveal", r.dir]]);
+  } finally { r.close(); }
+});
+
+test("B266: a save that fails leaves the project unchanged", async () => {
+  const r = await rig();
+  try {
+    await r.call("/api/projects");
+    const real = fs.renameSync;
+    fs.renameSync = () => { throw Object.assign(new Error("disk full"), { code: "ENOSPC" }); };
+    let code;
+    try { code = (await put(r, { id: "STREAM-PC", name: "Renamed" })).status; } finally { fs.renameSync = real; }
+    assert.equal(code, 500);
+    const v = await (await r.call("/api/projects")).json();
+    assert.equal(v.projects.find((p) => p.id === "STREAM-PC").name, "Stream-PC");
+  } finally { r.close(); }
 });

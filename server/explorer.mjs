@@ -26,7 +26,13 @@ export function createExplorer({ fs = nodeFs } = {}) {
       let items;
       try { items = fs.readdirSync(dir, { withFileTypes: true }); }
       catch (err) { throw fail(err.code === "ENOENT" || err.code === "ENOTDIR" ? 404 : 500, err.message); }
-      const entries = items.filter((e) => !SKIP.has(e.name)).map((e) => ({ name: e.name, dir: e.isDirectory() }))
+      const real = fs.realpathSync(path.resolve(root));
+      // A linked folder (symlink or junction) counts as a folder when it resolves to one inside the root.
+      const linkedDir = (e) => {
+        if (!e.isSymbolicLink()) return false;
+        try { const t = path.join(dir, e.name); return fs.statSync(t).isDirectory() && inside(real, fs.realpathSync(t)); } catch { return false; }
+      };
+      const entries = items.filter((e) => !SKIP.has(e.name)).map((e) => ({ name: e.name, dir: e.isDirectory() || linkedDir(e) }))
         .sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
       return { entries };
     },

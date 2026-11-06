@@ -9,6 +9,9 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
 const lines = (file) => { try { return fs.readFileSync(file, "utf8").split("\n").flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { return []; } };
 const REFRESH_MS = 3000;
+// How much of the chat so far goes with a follow-up message, newest kept. A start passes the prompt on the command line.
+const HISTORY_CHARS = 8000;
+const LEGACY_MS = 60_000;
 const SAFE_ID = /^[A-Za-z0-9._-]+$/;
 
 export function createCanopies({ file, remote, automations, sessionsDir, now = Date.now } = {}) {
@@ -72,47 +75,97 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
     return [...habits, ...cloud].sort((p, q) => String(q.startedAt).localeCompare(String(p.startedAt)));
   };
 
-  // Reads the cloud runs once (throttled), then copies each finished run's answer and tool steps into its Canopy's chat.
-  // Each run lands once: its events carry runId and a run already in the chat is skipped.
+  // Reads the cloud runs once (throttled), then copies each finished run's answer and tool steps into the chat whose
+  // message started it (its user event carries startsRun). Habit runs and runs from before a reset never land in the
+  // current chat. Each run lands once: its events carry runId. A run decided once is not looked at again.
   let lastRefresh = -Infinity;
+  const settled = new Set();
+  // A run started before startsRun existed is found by its user message, written right after the start.
+  const startedBy = (r) => (e) => e.startsRun === r.id
+    || (e.type === "user" && !e.startsRun && e.ts >= r.startedAt && Date.parse(e.ts) - Date.parse(r.startedAt) < LEGACY_MS);
   async function sync({ force = false } = {}) {
     if (force || now() - lastRefresh >= REFRESH_MS) {
       lastRefresh = now();
       await remote.refresh().catch(() => {});
     }
     const ex = extras();
+    const read = new Map();
+    const chat = (sid) => {
+      const f = chatFile(sid);
+      if (!f) return null;
+      if (!read.has(f)) read.set(f, fs.existsSync(f) ? { f, events: lines(f) } : null);
+      return read.get(f);
+    };
     for (const r of remote.runs()) {
-      if (r.state === "running" || !r.sessionId || !ex.has(r.agentId)) continue;
-      const f = chatFile(ex.get(r.agentId).monoSession);
-      if (!f || !fs.existsSync(f)) continue;
-      const prior = lines(f);
-      if (prior.some((e) => e.runId === r.id)) continue;
+      if (settled.has(r.id) || r.state === "running") continue;
+      const x = ex.get(r.agentId);
+      if (r.automationId || !x) { settled.add(r.id); continue; }
+      if (!r.sessionId) continue;
+      const home = [x.monoSession, ...(x.archive ?? [])].map(chat).find((c) => c?.events.some(startedBy(r)));
+      if (!home || home.events.some((e) => e.runId === r.id)) { settled.add(r.id); continue; }
       const events = remote.events(r.id);
       if (!events.length) continue;
-      let seq = prior.at(-1)?.seq ?? 0;
+      let seq = home.events.at(-1)?.seq ?? 0;
       const ts = new Date(now()).toISOString();
-      fs.appendFileSync(f, events.map((e) => JSON.stringify({ seq: ++seq, ts, ...e, runId: r.id }) + "\n").join(""));
+      const added = events.map((e) => ({ seq: ++seq, ts, ...e, runId: r.id }));
+      fs.appendFileSync(home.f, added.map((e) => JSON.stringify(e) + "\n").join(""));
+      home.events.push(...added);
+      settled.add(r.id);
     }
+  }
+
+  // Creates an empty chat for a Canopy and makes it the current one; the previous chat id goes to archive.
+  function newChat(id, x) {
+    const stamp = new Date(now()).toISOString();
+    const chat = `chat-${id}-${stamp.replace(/[^0-9]/g, "")}`;
+    fs.mkdirSync(sessionsDir, { recursive: true });
+    fs.writeFileSync(path.join(sessionsDir, `${chat}.json`), JSON.stringify({ id: chat, title: `${api.detail(id).name} chat`, created: stamp }));
+    fs.writeFileSync(path.join(sessionsDir, `${chat}.jsonl`), "");
+    index.stamp = null;
+    saveExtra(id, { monoSession: chat, archive: [...(x.archive ?? []), ...(x.monoSession ? [x.monoSession] : [])] });
+    return chat;
+  }
+
+  // The chat so far as plain lines, newest kept within HISTORY_CHARS, so a follow-up carries the conversation.
+  function history(events) {
+    const out = [];
+    let size = 0;
+    for (const e of [...events].reverse()) {
+      if (!(e.type === "user" || e.type === "assistant_text") || !e.text?.trim()) continue;
+      const who = `${e.type === "user" ? "User" : "You"}: `;
+      const body = e.text.trim();
+      // A message longer than the room left keeps its end, the part nearest the new message.
+      const room = HISTORY_CHARS - size - who.length - 3;
+      if (room <= 0) break;
+      const line = who + (body.length > room ? `...${body.slice(-room)}` : body);
+      out.unshift(line);
+      size += line.length;
+      if (body.length > room) break;
+    }
+    return out.join("\n\n");
   }
 
   async function send(id, text, { from = null } = {}) {
     if (typeof text !== "string" || !text.trim()) throw fail(400, "text is required");
     const { x } = canopy(id);
-    const prompt = from ? `Task from ${from}: ${text.trim()}` : text.trim();
+    const f0 = chatFile(x.monoSession);
+    const chatId = f0 && fs.existsSync(f0) ? x.monoSession : newChat(id, x);
+    const f = chatFile(chatId);
+    const prior = lines(f);
+    const message = from ? `Task from ${from}: ${text.trim()}` : text.trim();
+    const earlier = history(prior);
+    const prompt = earlier ? `Earlier messages in this chat, oldest first:\n\n${earlier}\n\nNew message:\n${message}` : message;
     // The same start path as the remote-agents routes: login check, trust, write guard.
     const run = await remote.start(id, { prompt });
-    const f = chatFile(x.monoSession);
-    if (f && fs.existsSync(f)) {
-      const prior = lines(f);
-      const ev = { seq: (prior.at(-1)?.seq ?? 0) + 1, ts: new Date(now()).toISOString(), type: "user", text: text.trim(), ...(from ? { from } : {}) };
-      fs.appendFileSync(f, JSON.stringify(ev) + "\n");
-    }
-    return { run, chatId: x.monoSession ?? null };
+    // Read again after the start: another send or a sync may have added lines while it ran.
+    const ev = { seq: (lines(f).at(-1)?.seq ?? 0) + 1, ts: new Date(now()).toISOString(), type: "user", text: text.trim(), startsRun: run.id, ...(from ? { from } : {}) };
+    fs.appendFileSync(f, JSON.stringify(ev) + "\n");
+    return { run, chatId };
   }
 
   const api = {
     list() {
-      const state = remote.list().agents;
+      const running = new Set(remote.runs().filter((r) => r.state === "running").map((r) => r.agentId));
       const autos = automations?.list() ?? [];
       const extra = extras();
       return agents().map((a) => {
@@ -120,7 +173,7 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
         const due = autos.filter((u) => u.agent === a.id && u.enabled !== false && u.nextDue).map((u) => u.nextDue).sort()[0] ?? null;
         return {
           id: a.id, name: x.name ?? a.name, job: x.job ?? null, color: x.color ?? null,
-          busy: state.find((s) => s.id === a.id)?.lastRun?.state === "running", nextRun: due, chatId: x.monoSession ?? null,
+          busy: running.has(a.id), nextRun: due, chatId: x.monoSession ?? null,
         };
       });
     },
@@ -165,13 +218,7 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
     // A fresh ongoing chat. The old one stays on disk and is listed under archived.
     reset(id) {
       const { x } = canopy(id);
-      const stamp = new Date(now()).toISOString();
-      const chat = `chat-${id}-${stamp.replace(/[^0-9]/g, "")}`;
-      fs.mkdirSync(sessionsDir, { recursive: true });
-      fs.writeFileSync(path.join(sessionsDir, `${chat}.json`), JSON.stringify({ id: chat, title: `${api.detail(id).name} chat`, created: stamp }));
-      fs.writeFileSync(path.join(sessionsDir, `${chat}.jsonl`), "");
-      index.stamp = null;
-      saveExtra(id, { monoSession: chat, archive: [...(x.archive ?? []), ...(x.monoSession ? [x.monoSession] : [])] });
+      const chat = newChat(id, x);
       return { chatId: chat, archived: api.detail(id).archived };
     },
     async dispatch(from, { to, task } = {}) {

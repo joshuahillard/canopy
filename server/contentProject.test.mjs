@@ -1,4 +1,4 @@
-import test, { after, beforeEach } from "node:test";
+import test, { after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -116,4 +116,22 @@ test("warmRoots fills the cache so repoRoot does no fs calls", async (t) => {
   assert.equal(repoRoot(bare), null);
   assert.equal(stat.mock.callCount(), 0);
   assert.equal(read.mock.callCount(), 0);
+});
+
+test("B258: an unquoted path in a shell command ends at the first space", () => {
+  const mac = { platform: "darwin", home: "/Users/fake" };
+  assert.deepEqual(pathsFromTool("Bash", { command: "git -C /Users/fake/repo status" }, mac), ["/Users/fake/repo"]);
+  assert.deepEqual(pathsFromTool("Bash", { command: "git -C C:/repo status && ls 'C:/a b/c.txt'" }, { platform: "win32" }), ["C:/repo", "C:/a b"]);
+});
+
+test("B085: a folder that becomes a repo is found after the cache expires", () => {
+  mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  try {
+    const late = mk(path.join(tmp, "late", "sub"));
+    assert.equal(repoRoot(late), null);
+    mk(path.join(tmp, "late", ".git"));
+    assert.equal(repoRoot(late), null);
+    mock.timers.tick(61_000);
+    assert.equal(repoRoot(late), fwd(path.join(tmp, "late")));
+  } finally { mock.timers.reset(); }
 });

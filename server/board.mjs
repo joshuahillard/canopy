@@ -18,24 +18,43 @@ function splitFrontmatter(lines) {
   return { fm: lines.slice(i + 1, end), rest: lines.slice(end + 1) };
 }
 
+/** The front matter lines of a note, or [] when it has none. */
+export const frontLines = (text) => splitFrontmatter(text.replace(/^﻿/, "").split(/\r?\n/))?.fm ?? [];
+
 export function isKanban(text) {
-  const parts = splitFrontmatter(text.replace(/^﻿/, "").split(/\r?\n/));
-  return !!parts && parts.fm.some((l) => /^kanban-plugin\s*:/.test(l));
+  return frontLines(text).some((l) => /^kanban-plugin\s*:/.test(l));
 }
+
+const closes = (line, fence) => {
+  const c = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+  return !!c && c[1][0] === fence[0] && c[1].length >= fence.length;
+};
 
 /** Marks the lines of each fenced code block, fences included. */
 function fencedLines(lines) {
   const fenced = [];
+  let inCard = false;
   for (let i = 0, fence = null; i < lines.length; i++) {
+    const line = lines[i];
     if (fence) {
       fenced[i] = true;
-      const c = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
-      if (c && c[1][0] === fence[0] && c[1].length >= fence.length) fence = null;
-    } else {
-      const f = /^(`{3,})[^`]*$|^(~{3,})/.exec(lines[i]);
-      fence = f ? f[1] ?? f[2] : null;
-      fenced[i] = !!f;
+      if (closes(line, fence)) fence = null;
+      continue;
     }
+    if (CARD.test(line)) inCard = true;
+    else if (line.trim() && !/^\s/.test(line)) inCard = false;
+    const f = /^ {0,3}(?:(`{3,})[^`]*$|(~{3,}))/.exec(line);
+    if (!f) continue;
+    const mark = f[1] ?? f[2];
+    // An indented fence under a card whose block stays indented to its closing line is the card's own code block.
+    if (inCard && /^\s/.test(line)) {
+      let j = i + 1;
+      while (j < lines.length && (lines[j].trim() === "" || /^\s/.test(lines[j])) && !closes(lines[j], mark)) j++;
+      if (j === lines.length || (/^\s/.test(lines[j]) && closes(lines[j], mark))) { i = j; continue; }
+    }
+    fence = mark;
+    fenced[i] = true;
+    inCard = false;
   }
   return fenced;
 }
@@ -52,17 +71,28 @@ export function parseBoard(text) {
   const fenced = fencedLines(body);
 
   let settings = null;
+  let footer = [];
   let end = body.length;
-  const s = body.findIndex((l, i) => !fenced[i] && l.trim() === "%% kanban:settings");
+  // Markers count only at the start of a line; an indented one belongs to a card.
+  const s = body.findIndex((l, i) => !fenced[i] && l.trimEnd() === "%% kanban:settings");
   if (s >= 0) {
     const open = body.findIndex((l, i) => i > s && l.trim().startsWith("```"));
     const close = open < 0 ? -1 : body.findIndex((l, i) => i > open && l.trim().startsWith("```"));
     // A settings block without both fences stays in the body as prose, so a save never drops it.
-    if (close > open) { end = s; settings = body.slice(open + 1, close).join("\n"); }
+    if (close > open) {
+      end = s;
+      settings = body.slice(open + 1, close).join("\n");
+      // Text after the block's closing %% is kept, so a save writes it back below the settings.
+      footer = body.slice(close + 1);
+      const mark = footer.findIndex((l) => l.trim() !== "");
+      if (mark >= 0 && footer[mark].trim() === "%%") footer = footer.slice(mark + 1);
+      while (footer.length && footer[0].trim() === "") footer.shift();
+      while (footer.length && footer[footer.length - 1].trim() === "") footer.pop();
+    }
   }
 
   let archive = null;
-  const a = body.findIndex((l, i) => i < end && !fenced[i] && l.trim() === "***" && body.slice(i + 1, end).find((x) => x.trim() !== "")?.trim() === "## Archive");
+  const a = body.findIndex((l, i) => i < end && !fenced[i] && l.trimEnd() === "***" && body.slice(i + 1, end).find((x) => x.trim() !== "")?.trim() === "## Archive");
   if (a >= 0) {
     const arch = body.slice(a, end);
     while (arch.length && arch[arch.length - 1].trim() === "") arch.pop();
@@ -81,17 +111,21 @@ export function parseBoard(text) {
     list.extraAt.push(list.cards.length);
   };
   const lines = body.slice(0, end);
+  const structural = (line) => line.startsWith("## ") || (list && CARD.test(line));
+  let prose = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (fenced[i]) {
       keep(line);
       card = null;
+      prose = true;
       continue;
     }
     if (line.startsWith("## ")) {
       list = { id: nextId("l"), title: line.slice(3).trim(), complete: false, cards: [], extra: [], extraAt: [] };
       lists.push(list);
       card = null;
+      prose = false;
       continue;
     }
     const m = list && CARD.exec(line);
@@ -101,7 +135,12 @@ export function parseBoard(text) {
     } else if (line.trim() === "") {
       const next = lines.slice(i + 1).find((x) => x.trim() !== "");
       if (card && next && /^\s/.test(next)) card.text += "\n";
-      else card = null;
+      else {
+        card = null;
+        // A blank line between two prose lines separates paragraphs, so it is kept with them.
+        if (prose && next !== undefined && !structural(next)) keep(line);
+      }
+      continue;
     } else if (card && /^\s/.test(line)) {
       card.text += "\n" + line.replace(/^( {1,4}|\t)/, "");
     } else if (list && line === "**Complete**" && !list.cards.length && !list.extra.length) {
@@ -109,11 +148,14 @@ export function parseBoard(text) {
     } else {
       keep(line);
       card = null;
+      prose = true;
+      continue;
     }
+    prose = false;
   }
   // Prose after the last card has no slot, so it stays at the end of the list when cards are added.
   for (const l of lists) l.extraAt = l.extraAt.map((n) => (n < l.cards.length ? n : null));
-  return { frontmatter, preamble, lists, archive, settings, eol, bom };
+  return { frontmatter, preamble, lists, archive, settings, footer, eol, bom };
 }
 
 function resizeCollapse(settings, count) {
@@ -160,6 +202,7 @@ export function serializeBoard(board) {
   if (board.archive != null) out.push(...board.archive.split("\n"), "");
   if (board.settings != null) {
     out.push("%% kanban:settings", "```", ...resizeCollapse(board.settings, board.lists.length).split("\n"), "```", "%%", "");
+    if (board.footer?.length) out.push(...board.footer, "");
   }
   const eol = board.eol === "\r\n" ? "\r\n" : "\n";
   return (board.bom ? "﻿" : "") + out.join(eol);
@@ -245,7 +288,7 @@ export async function boardRoute(req, res, url, ctx) {
     const abs = ctx.resolve(rel);
     if (fs.existsSync(abs)) return json(res, 409, { error: "A board with that name already exists." });
     const board = {
-      frontmatter: `title: ${title}\naliases: [${title}]\nkanban-plugin: basic`,
+      frontmatter: `title: ${JSON.stringify(title)}\naliases: [${JSON.stringify(title)}]\nkanban-plugin: basic`,
       lists: names.map((t) => ({ id: nextId("l"), title: t, complete: t === "Done", cards: [] })),
       archive: null,
       settings: JSON.stringify({ "kanban-plugin": "basic", "list-collapse": names.map(() => false), "new-card-insertion-method": "append" }),

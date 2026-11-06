@@ -282,3 +282,60 @@ test("DELETE /api/boards/file removes a board file and refuses a plain note", as
     assert.equal((await del("a.md")).status, 404);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+const SETTINGS = ["%% kanban:settings", "```", "{\"kanban-plugin\":\"basic\"}", "```", "%%"];
+
+test("B002: text after the settings block survives a save", () => {
+  const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", "", ...SETTINGS, "", "Some footer note", ""].join("\n");
+  const out = serializeBoard(parseBoard(src));
+  assert.ok(out.includes("Some footer note"));
+  assert.equal(out, src);
+  assert.equal(serializeBoard(parseBoard(out)), out);
+});
+
+test("B017: an indented settings or archive marker inside a card is card text", () => {
+  const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "    %% kanban:settings", "    ```", "    {\"x\":1}", "    ```", "    %%", "", "", "## B", "", "- [ ] two", "", "", ...SETTINGS, ""].join("\n");
+  const b = parseBoard(src);
+  assert.deepEqual(b.lists.map((l) => [l.title, l.cards.length]), [["A", 1], ["B", 1]]);
+  assert.equal(b.settings, "{\"kanban-plugin\":\"basic\"}");
+  assert.deepEqual(parseBoard(serializeBoard(b)).lists.map((l) => l.title), ["A", "B"]);
+});
+
+test("B081: blank lines between prose paragraphs survive a save", () => {
+  const src = ["---", "kanban-plugin: basic", "---", "", "Intro one.", "", "Intro two.", "", "## A", "", "- [ ] one", "", "Para one.", "", "Para two.", "", "", ...SETTINGS, ""].join("\n");
+  const out = serializeBoard(parseBoard(src));
+  assert.ok(out.includes("Intro one.\n\nIntro two."));
+  assert.ok(out.includes("Para one.\n\nPara two."));
+  assert.equal(serializeBoard(parseBoard(out)), out);
+});
+
+test("B220: a fence indented by up to three spaces hides headings and tasks", () => {
+  const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", "  ~~~text", "## code sample, not a lane", "- [ ] not a card", "  ~~~", "", ""].join("\n");
+  const b = parseBoard(src);
+  assert.deepEqual(b.lists.map((l) => [l.title, l.cards.length]), [["A", 1]]);
+});
+
+test("B082: a new board's title is quoted in the front matter", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "board-title-"));
+  try {
+    const ctx = {
+      json: (res, status, body) => ({ status, body }), boardsFolder: "Boards", resolve: (rel) => path.join(dir, rel), invalidate: () => {},
+      readBody: async () => ({ title: "@home" }), writeAtomic: (abs, text) => fs.writeFileSync(abs, text),
+    };
+    const r = await boardRoute({ method: "POST" }, null, new URL("http://x/api/boards"), ctx);
+    assert.equal(r.status, 201);
+    const text = fs.readFileSync(path.join(dir, "Boards", "@home.md"), "utf8");
+    assert.match(text, /^---\ntitle: "@home"\naliases: \["@home"\]\nkanban-plugin: basic\n---/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("R2: a fence indented under a card stays in the card with the text after it", () => {
+  const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "  ```js", "  ## not a lane", "  ```", "  after", "", "- [ ] two", "", "", ...SETTINGS, ""].join("\n");
+  const b = parseBoard(src);
+  assert.deepEqual(b.lists.map((l) => [l.title, l.cards.length, l.extra.length]), [["A", 2, 0]]);
+  assert.equal(b.lists[0].cards[0].text, "one\n```js\n## not a lane\n```\nafter");
+  b.lists[0].cards.reverse();
+  const moved = parseBoard(serializeBoard(b));
+  assert.deepEqual(moved.lists[0].cards.map((c) => c.text), ["two", "one\n```js\n## not a lane\n```\nafter"]);
+  assert.deepEqual(moved.lists[0].extra, []);
+});

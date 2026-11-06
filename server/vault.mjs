@@ -166,6 +166,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
   let config = { path: null, boardsFolder: "Canopy/Boards", notesFolder: "Canopy/Chats", defaultBoard: null };
   try { config = { ...config, ...JSON.parse(fs.readFileSync(configFile, "utf8")) }; } catch {}
   let index = null;
+  let files = null;
 
   const saveConfig = () => {
     fs.mkdirSync(path.dirname(configFile), { recursive: true });
@@ -207,7 +208,9 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     return abs;
   };
 
+  // The file list is walked at most once per INDEX_TTL; a write through Canopy calls invalidate() to see it at once.
   const allMarkdown = () => {
+    if (files && files.root === config.path && Date.now() - files.at < INDEX_TTL) return files.list;
     const root = path.resolve(config.path);
     const out = [];
     const walk = (dir) => {
@@ -225,23 +228,29 @@ export function createVault({ configFile, obsidianConfig } = {}) {
       }
     };
     walk(root);
+    files = { root: config.path, at: Date.now(), list: out };
     return out;
   };
 
+  // Notes whose mtime and size did not change are reused, so a rebuild reads only changed files.
   const getIndex = () => {
-    if (index && index.root === config.path && Date.now() - index.at < INDEX_TTL) return index.notes;
+    const list = allMarkdown();
+    if (index && index.list === list) return index.notes;
+    const prev = new Map(index?.root === config.path ? index.notes.map((n) => [n.path, n]) : []);
     const notes = [];
-    for (const f of allMarkdown()) {
+    for (const f of list) {
       if (f.size >= MAX_FILE) continue;
+      const old = prev.get(f.path);
+      if (old && old.mtime === f.mtime && old.size === f.size) { notes.push(old); continue; }
       let text;
       try { text = fs.readFileSync(f.abs, "utf8"); } catch { continue; }
       const { fm, body } = frontmatterOf(text);
-      notes.push({ path: f.path, mtime: f.mtime, text, body, kanban: kanbanLists(text), ...titleAndAliases(fm, f.path) });
+      notes.push({ path: f.path, mtime: f.mtime, size: f.size, text, body, kanban: kanbanLists(text), ...titleAndAliases(fm, f.path) });
     }
-    index = { root: config.path, at: Date.now(), notes };
+    index = { root: config.path, list, notes };
     return notes;
   };
-  const invalidate = () => { index = null; };
+  const invalidate = () => { files = null; };
 
   function search(q, limit) {
     const notes = getIndex();

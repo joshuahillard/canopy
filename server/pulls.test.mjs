@@ -1,17 +1,15 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { getPulls, _resetCache } from './pulls.mjs';
+import { getPulls, originRepo, _resetCache } from './pulls.mjs';
 
 const pr = (repo, number, extra = {}) => ({ repository: { nameWithOwner: repo }, number, title: `t${number}`, state: 'open', isDraft: false, url: `u${number}`, updatedAt: 'x', ...extra });
 
-function fake({ open = [], merged = [], views = {}, repos = [], lists = {}, failViews = [], login = 'joshuahillard' } = {}) {
+function fake({ open = [], merged = [], views = {}, heads = {}, failViews = [], login = 'joshuahillard' } = {}) {
   const calls = [];
   const runner = async (args) => {
     calls.push(args);
     if (args[0] === 'api') { if (!login) throw new Error('not logged in'); return `${login}\n`; }
-    if (args[0] === 'search') return JSON.stringify(args.includes('--merged') ? merged : open);
-    if (args[0] === 'repo') return JSON.stringify(repos.map((nameWithOwner) => ({ nameWithOwner })));
-    if (args[0] === 'pr' && args[1] === 'list') return JSON.stringify(lists[args[3]] ?? []);
+    if (args[0] === 'search') return JSON.stringify(args.includes('--head') ? heads[args[args.indexOf('--head') + 1]] ?? [] : args.includes('--merged') ? merged : open);
     if (args[0] === 'pr') { if (failViews.includes(args[2])) throw new Error('view failed'); return JSON.stringify(views[args[2]] ?? {}); }
     throw new Error('bad');
   };
@@ -64,34 +62,62 @@ test('no branch keeps listing all open rows', async () => {
   assert.equal((await getPulls({}, runner)).pulls.length, 2);
 });
 
-test('failed detail drops the row', async () => {
+test('B267: a failed detail keeps the search row', async () => {
   const { runner } = fake({ open: [pr('joshuahillard/a', 1), pr('joshuahillard/a', 2)], views: { 2: { headRefName: 'y' } }, failViews: ['1'] });
-  assert.deepEqual((await getPulls({}, runner)).pulls.map((p) => p.number), [2]);
+  const { pulls } = await getPulls({}, runner);
+  assert.deepEqual(pulls.map((p) => [p.number, p.title, p.branch]), [[1, 't1', null], [2, 't2', 'y']]);
 });
 
-test('branch lookup uses --head as its own argv element and owner guard', async () => {
+test('B134: branch lookup is one search with --head as its own argv element, then a view per hit', async () => {
   const br = 'feat/x y;rm';
-  const lists = { 'joshuahillard/a': [{ number: 7, title: 't', state: 'OPEN', isDraft: false, url: 'u', headRefName: br, additions: 3, deletions: 1, statusCheckRollup: [{ conclusion: 'SUCCESS' }], reviewRequests: [], updatedAt: 'x' }] };
-  const { runner, calls } = fake({ repos: ['joshuahillard/a', 'evil/b', 'joshuahillard/c'], lists });
+  const heads = { [br]: [pr('joshuahillard/a', 7, { state: 'open' }), pr('evil/b', 8), pr('joshuahillard/c', 9)] };
+  const views = { 7: { state: 'OPEN', headRefName: br, additions: 3, deletions: 1, statusCheckRollup: [{ conclusion: 'SUCCESS' }], reviewRequests: [] }, 9: { headRefName: 'feat/x' } };
+  const { runner, calls } = fake({ heads, views });
   const { pulls } = await getPulls({ branch: br }, runner);
-  assert.deepEqual(pulls.map((p) => [p.repo, p.number, p.state, p.branch]), [['joshuahillard/a', 7, 'open', br]]);
+  assert.deepEqual(pulls.map((p) => [p.repo, p.number, p.state, p.branch, p.additions]), [['joshuahillard/a', 7, 'open', br, 3]]);
   assert.deepEqual(pulls[0].checks, { passed: 1, total: 1 });
-  const lc = calls.filter((c) => c[0] === 'pr' && c[1] === 'list');
-  assert.equal(lc.length, 2);
-  assert.ok(lc.every((c) => c[c.indexOf('--head') + 1] === br && c[2] === '--repo'));
+  const search = calls.filter((c) => c[0] === 'search');
+  assert.equal(search.length, 1);
+  assert.equal(search[0][search[0].indexOf('--head') + 1], br);
+  assert.equal(search[0][search[0].indexOf('--owner') + 1], 'joshuahillard');
   assert.ok(calls.every((c) => !c.includes('evil/b')));
-  assert.ok(calls.some((c) => c[0] === 'repo' && c[2] === 'joshuahillard'));
+  assert.ok(!calls.some((c) => c[0] === 'repo'));
+});
+
+test('B134: a chat repo scopes the branch search with --repo and drops other repos', async () => {
+  const heads = { b: [pr('org/app', 3), pr('org/other', 4)] };
+  const views = { 3: { state: 'OPEN', headRefName: 'b' }, 4: { state: 'OPEN', headRefName: 'b' } };
+  const { runner, calls } = fake({ heads, views });
+  const { pulls, owner } = await getPulls({ branch: 'b', repo: 'org/app' }, runner);
+  assert.deepEqual([owner, pulls.map((p) => p.repo)], ['org', ['org/app']]);
+  const search = calls.find((c) => c[0] === 'search');
+  assert.equal(search[search.indexOf('--repo') + 1], 'org/app');
+  assert.ok(!search.includes('--owner') && !calls.some((c) => c[0] === 'api'));
+});
+
+test('B134: originRepo reads owner/name from the GitHub origin', async () => {
+  assert.equal(await originRepo('/w', async () => 'git@github.com:org/app.git\n'), 'org/app');
+  assert.equal(await originRepo('/w', async () => 'https://gitlab.com/org/app.git\n'), null);
+  assert.equal(await originRepo('/w', async () => { throw new Error('no origin'); }), null);
 });
 
 test('branch results cache per branch', async () => {
-  const { runner, calls } = fake({ repos: ['joshuahillard/a'] });
+  const { runner, calls } = fake();
   await getPulls({ branch: 'one' }, runner);
   const n = calls.length;
   await getPulls({ branch: 'one' }, runner);
   assert.equal(calls.length, n);
   await getPulls({ branch: 'two' }, runner);
-  assert.equal(calls.filter((c) => c[0] === 'repo').length, 1);
-  assert.equal(calls.filter((c) => c[0] === 'pr' && c[1] === 'list').length, 2);
+  assert.equal(calls.filter((c) => c[0] === 'search').length, 2);
+});
+
+test('B090: a failed refresh is tried again on the next request', async () => {
+  let fail = true;
+  const { runner: ok } = fake({ open: [pr('joshuahillard/a', 1)] });
+  const runner = async (args) => { if (fail && args[0] === 'search') throw new Error('gh down'); return ok(args); };
+  assert.deepEqual((await getPulls({}, runner)).pulls, []);
+  fail = false;
+  assert.deepEqual((await getPulls({}, runner)).pulls.map((p) => p.number), [1]);
 });
 
 test('cache within 60 s', async () => {

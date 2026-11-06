@@ -50,3 +50,14 @@ test("create file and folder, and 409 when they exist", () => {
     assert.throws(() => ex.create(d, "sub", true), { status: 409 });
   } finally { rm(d); }
 });
+
+test("B260: a linked folder inside the root lists as a folder; one pointing outside does not", (t) => {
+  const d = mk(), outside = mk();
+  try {
+    fs.mkdirSync(path.join(d, "real"));
+    try { fs.symlinkSync(path.join(d, "real"), path.join(d, "link"), "junction"); fs.symlinkSync(outside, path.join(d, "away"), "junction"); } catch { return t.skip("symlinks not allowed"); }
+    const by = Object.fromEntries(ex.list(d, "").entries.map((e) => [e.name, e.dir]));
+    assert.deepEqual(by, { link: true, real: true, away: false });
+    assert.deepEqual(ex.list(d, "link").entries, []);
+  } finally { rm(d); rm(outside); }
+});

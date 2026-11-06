@@ -65,4 +65,6 @@ test("caps the list", () => {
   const many = Array.from({ length: 700 }, (_, i) => ({ name: `d${String(i).padStart(3, "0")}`, isDirectory: () => true, isSymbolicLink: () => false }));
   const r = createFsBrowse({ stat: () => ({ isDirectory: () => true }), readdir: () => many }).dirs(tmp);
   assert.equal(r.body.entries.length, 500);
+  assert.equal(r.body.truncated, true);
+  assert.equal(createFsBrowse().dirs(tmp).body.truncated, false);
 });
