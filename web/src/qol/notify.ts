@@ -100,12 +100,14 @@ export function snapshot(state: State): Snap {
   return out;
 }
 
-/** Status moves that deserve a heads-up: a chat starts waiting, a turn ends, a subagent returns. */
-export function changes(before: Snap, state: State): Change[] {
+/** Status moves that deserve a heads-up: a chat starts waiting, a turn ends, a subagent returns.
+ *  Headless and empty runs are not chats, and skip names the chats archived or deleted in this browser. */
+export function changes(before: Snap, state: State, skip: (key: string) => boolean = () => false): Change[] {
   const out: Change[] = [];
   for (const s of Object.values(state.sessions)) {
     const was = before.get(s.key);
-    if (!was) continue;
+    const flags = s as { headless?: boolean; empty?: boolean };
+    if (!was || flags.headless || flags.empty || skip(s.key)) continue;
     if (s.status === 'waiting' && was.status !== 'waiting') out.push({ key: s.key, kind: 'waiting', detail: s.waiting_reason ?? '' });
     else if (s.status === 'idle' && was.status === 'working') out.push({ key: s.key, kind: 'finished', detail: '' });
     for (const a of Object.values(s.subagents ?? {})) {

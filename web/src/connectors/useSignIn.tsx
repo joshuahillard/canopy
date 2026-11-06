@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader } from 'lucide-react';
 import { getConnectors, signInConnector } from './api';
 import type { ConnectorStatus } from './api';
+import { signInOutcome } from './accounts';
 
 export type SignInPhase = 'idle' | 'waiting' | 'done' | 'error';
 type Prompt = ConnectorStatus['prompt'];
@@ -40,9 +41,10 @@ export function useSignIn(id: string, onDone?: () => void, account?: string) {
     const poll = async () => {
       if (!live.current) { running.current = false; return; }
       try {
-        const c = (await getConnectors(true)).find((x) => x.id === id);
+        // No refresh: the server drops this account's cached status when its sign-in ends, and the other connectors need no new check.
+        const c = (await getConnectors()).find((x) => x.id === id);
         const s = acct ? c?.accounts.find((a) => a.id === acct)?.status : c?.status;
-        if (s && !s.pending) return finish(s.signedIn ? 'done' : 'error', s.signedIn ? '' : s.error || 'Sign-in did not finish. Try again.');
+        if (s && !s.pending) { const r = signInOutcome(s); return finish(r.ok ? 'done' : 'error', r.error); }
         if (live.current) setPrompt(s?.prompt ?? null);
       } catch { /* keep polling until the cap */ }
       if (Date.now() >= deadline) return finish('error', 'Sign-in timed out. Try again.');
@@ -51,7 +53,9 @@ export function useSignIn(id: string, onDone?: () => void, account?: string) {
     timer.current = setTimeout(() => void poll(), POLL_MS);
   }, [id, account]);
 
-  return { phase, error, prompt, start };
+  const reset = useCallback(() => { setPhase('idle'); setError(''); }, []);
+
+  return { phase, error, prompt, start, reset };
 }
 
 interface PanelProps {

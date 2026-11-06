@@ -10,9 +10,13 @@ export function DataSection() {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [loadErr, setLoadErr] = useState('');
 
   useEffect(() => {
-    void call<SetupView>('api/setup').then((r) => setSince(r.ok ? (r.data?.historySince ?? null) : null));
+    void call<SetupView>('api/setup').then((r) => {
+      if (r.ok) setSince(r.data?.historySince ?? null);
+      else setLoadErr(r.error ?? 'request failed');
+    });
   }, []);
 
   const start = async () => {
@@ -34,7 +38,7 @@ export function DataSection() {
   return (
     <>
       <Field label="Chat history">
-        <Hint>{since ? `Showing chats since ${new Date(since).toLocaleString()}.` : 'Showing every chat.'}</Hint>
+        <Hint>{loadErr ? `Could not read the history setting: ${loadErr}.` : since === undefined ? 'Loading' : since ? `Showing chats since ${new Date(since).toLocaleString()}.` : 'Showing every chat.'}</Hint>
         {!asking && <div><Button className="st-danger" variant="ghost" title="Hides chats that began before now, on every device. Nothing is deleted." onClick={() => setAsking(true)}>Start fresh</Button></div>}
         {since && !asking && <div><Button variant="ghost" disabled={busy} title="Undoes Start fresh and lists every chat again." onClick={showAll}>Show hidden chats</Button></div>}
         {asking && (

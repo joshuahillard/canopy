@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MODELS } from '../models';
 import { useProjects } from '../projects/projects';
 import { AutomationEditor } from './AutomationEditor';
@@ -13,7 +13,10 @@ type Pane = { kind: 'gallery' } | { kind: 'runs' } | { kind: 'agents' } | { kind
 
 export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => void }) {
   const [list, setList] = useState<Automation[] | null>(null);
+  const [zone, setZone] = useState<string | undefined>(undefined);
   const [error, setError] = useState('');
+  const [toggleError, setToggleError] = useState('');
+  const dirty = useRef(false);
   const [query, setQuery] = useState('');
   const [pane, setPane] = useState<Pane | null>(null);
   const projects = useProjects();
@@ -27,7 +30,7 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
 
   const load = useCallback(async () => {
     const r = await listAutomations();
-    if (r.ok && r.data) { setList(r.data.automations); setError(''); }
+    if (r.ok && r.data) { setList(r.data.automations); setZone(r.data.timeZone); setError(''); }
     else { setError(r.error ?? 'Could not load automations'); setList((p) => p ?? []); }
   }, []);
   useEffect(() => { void load(); const t = setInterval(load, 15_000); return () => clearInterval(t); }, [load]);
@@ -41,21 +44,26 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
   const visible = (list ?? []).filter((a) => !q || `${a.name} ${a.cwd} ${projectName(a.cwd)} ${a.triggers.map(triggerLabel).join(' ')} ${MODELS.find((m) => m.id === a.model)?.label ?? ''}`.toLowerCase().includes(q));
   const toggle = async (a: Automation, on: boolean) => {
     const r = await setEnabled(a.id, on);
-    if (!r.ok) setError(r.error ?? 'Request failed');
+    setToggleError(r.ok ? '' : r.error ?? 'Request failed');
     await load();
   };
+  const go = (next: Pane) => {
+    if (dirty.current && !window.confirm('Discard your unsaved changes to this automation?')) return;
+    setPane(next);
+  };
   const begin = (draft: Draft) => setPane({ kind: 'new', draft, n: Date.now() });
+  const shownError = toggleError || error;
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 text-text">
       <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
       <AutomationList automations={visible} loading={list === null} query={query} onQuery={setQuery}
         activeId={effective.kind === 'edit' ? effective.id : null} projectName={projectName}
-        onSelect={(id) => setPane({ kind: 'edit', id })} onToggle={toggle}
-        onNew={() => setPane({ kind: 'gallery' })} onAllRuns={() => setPane({ kind: 'runs' })} allRunsActive={effective.kind === 'runs'}
-        onAgents={() => setPane({ kind: 'agents' })} agentsActive={effective.kind === 'agents'} agentName={agentName} />
+        onSelect={(id) => { if (effective.kind !== 'edit' || effective.id !== id) go({ kind: 'edit', id }); }} onToggle={toggle}
+        onNew={() => go({ kind: 'gallery' })} onAllRuns={() => go({ kind: 'runs' })} allRunsActive={effective.kind === 'runs'}
+        onAgents={() => go({ kind: 'agents' })} agentsActive={effective.kind === 'agents'} agentName={agentName} />
       <main className="glass relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--r-card)]">
-        {error && <p role="alert" className="m-4 shrink-0 rounded-[var(--r-control)] border border-[var(--stale)] px-3 py-2 text-[length:var(--fs-meta)] text-text">{error}</p>}
+        {shownError && <p role="alert" className="m-4 shrink-0 rounded-[var(--r-control)] border border-[var(--stale)] px-3 py-2 text-[length:var(--fs-meta)] text-text">{shownError}</p>}
         {effective.kind === 'gallery' && (
           <TemplateGallery onBlank={() => begin(newDraft(cwd))} onPick={(t) => begin(draftFromTemplate(t, cwd))} />
         )}
@@ -66,11 +74,11 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
           <div className="min-h-0 flex-1 overflow-y-auto p-6"><CloudAgents projectName={projectName} /></div>
         )}
         {effective.kind === 'new' && (
-          <AutomationEditor key={effective.n} initial={effective.draft} automation={null} onOpenChat={onOpenChat}
+          <AutomationEditor key={effective.n} initial={effective.draft} automation={null} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { dirty.current = d; }}
             onSaved={(a) => { setPane({ kind: 'edit', id: a.id }); void load(); }} onDeleted={() => setPane({ kind: 'gallery' })} />
         )}
         {effective.kind === 'edit' && selected && (
-          <AutomationEditor key={selected.id} initial={draftFromAutomation(selected)} automation={selected} onOpenChat={onOpenChat}
+          <AutomationEditor key={selected.id} initial={draftFromAutomation(selected)} automation={selected} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { dirty.current = d; }}
             onSaved={() => void load()} onDeleted={() => { setPane(null); void load(); }} />
         )}
       </main>

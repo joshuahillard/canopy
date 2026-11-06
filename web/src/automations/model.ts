@@ -105,6 +105,10 @@ export function draftFromAutomation(a: Automation): Draft {
   };
 }
 
+/** The server's enabled value becomes the saved one; the draft takes it too unless it holds an unsaved enabled change. */
+export const withServerEnabled = (draft: Draft, base: Draft, enabled: boolean): [Draft, Draft] =>
+  [draft.enabled === base.enabled ? { ...draft, enabled } : draft, { ...base, enabled }];
+
 function validateTrigger(t: AutomationTrigger): string | null {
   const spec = TRIGGER_KINDS.find((k) => k.id === t.kind);
   if (!spec?.supported) return `${spec?.label ?? t.kind}: ${UNSUPPORTED}.`;
@@ -160,6 +164,9 @@ export function runStatus(run: Pick<Run, 'status' | 'skipped'>): RunStatusView {
   if (run.status === 'done') return run.skipped ? 'skipped' : 'succeeded';
   return run.status;
 }
+
+/** The server lists a run's chat only once it posted or asked for input; quiet, running and failed runs keep theirs hidden. */
+export const runChatShown = (run: Pick<Run, 'sessionId' | 'posted' | 'needsInput'>) => !!run.sessionId && (run.posted || run.needsInput);
 
 export function runTriggerLabel(run: Pick<Run, 'trigger' | 'source'>): string {
   if (run.trigger === 'manual') return 'Manual';

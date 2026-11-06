@@ -1,33 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { IconButton } from '../ui';
+import { findTextRanges } from './textMatch';
 
 type Registry = Map<string, unknown>;
 type HighlightCtor = new (...ranges: Range[]) => unknown;
 const registry = () => (CSS as unknown as { highlights?: Registry }).highlights;
 const Highlight = () => (window as unknown as { Highlight?: HighlightCtor }).Highlight;
-
-/** Every case-insensitive occurrence of q in the text under root, in document order. */
-/** Lowercase one character at a time and keep any that change length (İ becomes two), so indexes stay valid. */
-const fold = (t: string) => [...t].map((c) => { const l = c.toLowerCase(); return l.length === c.length ? l : c; }).join('');
-
-function findRanges(root: HTMLElement, q: string): Range[] {
-  const needle = fold(q);
-  const out: Range[] = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement?.closest('.sr-only,[aria-hidden="true"],button svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-  });
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = fold(node.textContent ?? '');
-    for (let i = text.indexOf(needle); i >= 0; i = text.indexOf(needle, i + needle.length)) {
-      const r = new Range();
-      r.setStart(node, i);
-      r.setEnd(node, i + needle.length);
-      out.push(r);
-    }
-  }
-  return out;
-}
 
 /**
  * Find in this chat. It searches the whole rendered conversation (the chat shows every turn while
@@ -44,7 +23,7 @@ export function FindBar({ scroller, onClose, version, reduced }: { scroller: Ref
   useEffect(() => () => { registry()?.delete('canopy-find'); registry()?.delete('canopy-find-current'); }, []);
   useLayoutEffect(() => {
     const root = scroller.current;
-    const found = root && q.trim().length > 0 ? findRanges(root, q.trim()) : [];
+    const found = root && q.trim().length > 0 ? findTextRanges(root, q.trim()) : [];
     setRanges(found);
     setCurrent((c) => Math.min(c, Math.max(0, found.length - 1)));
   }, [q, version, scroller]);

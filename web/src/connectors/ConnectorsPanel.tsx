@@ -4,7 +4,7 @@ import { addAccount, removeAccount, renameAccount, signInConnector, signOutConne
 import type { Connector, ConnectorAccount } from './api';
 import { ConnectorIcon } from './ConnectorIcon';
 import { useEngines } from '../ModelPicker';
-import { visibleAccounts } from './accounts';
+import { showsSignedIn, visibleAccounts } from './accounts';
 import { SignInPanel, useSignIn } from './useSignIn';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
@@ -12,8 +12,8 @@ const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wr
 /** Sign in / Sign out for one account, shared by the single-account connector row and AccountRow. */
 export function SignControls({ c, a, si, busy, onSignOut }: { c: Connector; a: ConnectorAccount; si: ReturnType<typeof useSignIn>; busy: boolean; onSignOut: () => void }) {
   const s = a.status;
-  return s.signedIn && si.phase !== 'done' ? (
-    <button type="button" className="pv-ghost" disabled={busy} onClick={() => { if (window.confirm(`Sign out of ${a.name}? This signs the ${c.name} CLI out for the whole computer, terminal included.`)) onSignOut(); }}>Sign out</button>
+  return showsSignedIn(s, si.phase) ? (
+    <button type="button" className="pv-ghost" disabled={busy} onClick={() => { if (window.confirm(`Sign out of ${a.name}? This signs the ${c.name} CLI out for the whole computer, terminal included.`)) { si.reset(); onSignOut(); } }}>Sign out</button>
   ) : (
     <SignInPanel label="Sign in" className="pv-ghost" phase={si.phase} error={si.error} prompt={si.prompt} onClick={() => void si.start()}
       disabled={!s.installed || !!s.pending} title={s.installed ? `Sign in to ${a.name}` : `Install ${c.name} first`} />
@@ -159,8 +159,8 @@ export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promi
             ))}
           </form>
         )}
-        {s.signedIn && si.phase !== 'done' ? (
-          <button type="button" className="pv-ghost" disabled={busy || !s.installed} title={s.installed ? `Sign out of ${c.name}` : `${c.name} is not installed`} onClick={() => void act(() => signOutConnector(c.id))}>Sign out</button>
+        {showsSignedIn(s, si.phase) ? (
+          <button type="button" className="pv-ghost" disabled={busy || !s.installed} title={s.installed ? `Sign out of ${c.name}` : `${c.name} is not installed`} onClick={() => { si.reset(); void act(() => signOutConnector(c.id)); }}>Sign out</button>
         ) : cli ? (
           <SignInPanel label="Sign in" className="pv-ghost" phase={si.phase} error={si.error} prompt={si.prompt} onClick={() => void si.start()}
             disabled={!s.installed || !!s.pending} title={s.installed ? `Sign in to ${c.name}` : `Install ${c.name} first`} />

@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { deleteRow, setRowArchived, useChatRows } from '../../archive';
-import { ago, ModelLogo } from '../../sidebarRows';
+import { ago, ModelLogo, type Row } from '../../sidebarRows';
 import { patchProject, useProjects } from '../../projects/projects';
 import { setMark, useChatMarks } from '../../qol/chatMarks';
 import type { AppSettings } from '../../Settings';
@@ -25,6 +25,13 @@ export function ArchivePage({ state, settings, onChange }: { state: State; setti
   const now = Date.now();
   const rows = all.filter((r) => r.archived);
   const starred = all.filter((r) => marks[r.key]?.starred);
+  const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const remove = (r: Row) => {
+    setConfirmKey(null);
+    setErrors((m) => ({ ...m, [r.key]: '' }));
+    deleteRow(r).catch((e) => setErrors((m) => ({ ...m, [r.key]: e instanceof Error ? e.message : String(e) })));
+  };
   return (
     <>
       <Hint>Projects and conversations you have archived.</Hint>
@@ -51,12 +58,25 @@ export function ArchivePage({ state, settings, onChange }: { state: State; setti
           <div key={r.key} className="pv-row">
             <div className="flex min-w-0 items-center gap-3">
               <ModelLogo model={r.model} />
-              <span className="min-w-0 truncate text-[length:var(--fs-body)] text-text">{r.title}</span>
+              <div className="min-w-0">
+                <div className="truncate text-[length:var(--fs-body)] text-text">{r.title}</div>
+                {errors[r.key] && <p role="alert" className="text-[length:var(--fs-meta)]" style={danger}>Could not delete: {errors[r.key]}</p>}
+              </div>
             </div>
             <div className="pv-controls">
               <span className="text-[length:var(--fs-meta)] tabular-nums text-text-2">{ago(r.last, now)}</span>
-              <button type="button" className="pv-ghost" onClick={() => setRowArchived(r, false, refresh)}>Unarchive</button>
-              <button type="button" className="pv-ghost" style={danger} onClick={() => void deleteRow(r)}>Delete</button>
+              {confirmKey === r.key ? (
+                <>
+                  <span role="alert" className="text-[length:var(--fs-meta)] text-text">Delete forever? This cannot be undone.</span>
+                  <button type="button" className="pv-ghost" autoFocus onClick={() => setConfirmKey(null)}>Cancel</button>
+                  <button type="button" className="pv-ghost" style={danger} onClick={() => remove(r)}>Delete forever</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="pv-ghost" onClick={() => setRowArchived(r, false, refresh)}>Unarchive</button>
+                  <button type="button" className="pv-ghost" style={danger} onClick={() => setConfirmKey(r.key)}>Delete</button>
+                </>
+              )}
             </div>
           </div>
         ))}

@@ -2,13 +2,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ClipboardCopy, Download, FileText, Share } from 'lucide-react';
 import { Button, IconButton } from '../ui';
 import { COMMAND_EVENT } from '../useShortcuts';
+import { copyText } from './copyText';
 import { chatMarkdown, chatSummary, fileName, type ExportMeta, type ExportRow } from './exportChat';
 
 const itemCls = 'flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-[4px] px-2 text-left text-[length:var(--fs-body)] text-text-2 hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text';
-
-async function copy(text: string) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
-}
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
@@ -41,7 +38,7 @@ export function ExportMenu({ data, hidden = false, waiting = false }: { data: ()
     const { meta, rows } = data();
     close();
     if (what === 'download') { download(fileName(meta.title), chatMarkdown(meta, rows)); setNote('Downloaded'); return; }
-    const ok = await copy(what === 'summary' ? chatSummary(meta, rows) : chatMarkdown(meta, rows));
+    const ok = await copyText(what === 'summary' ? chatSummary(meta, rows) : chatMarkdown(meta, rows));
     setNote(ok ? (what === 'summary' ? 'Summary copied' : 'Markdown copied') : 'Could not copy. The browser blocked the clipboard.');
   };
   // The palette runs the same three actions through commands; only the open chat's header is mounted.

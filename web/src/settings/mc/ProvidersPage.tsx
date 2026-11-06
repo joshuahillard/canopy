@@ -157,12 +157,15 @@ function UsageGroup({ settings, setProviders }: { settings: AppSettings; setProv
 }
 
 /** Sign in or out of a CLI's default account, on its row. */
-function CliSignIn({ c, onChange }: { c: Connector; onChange: () => Promise<void> }) {
+function CliSignIn({ c, onChange, onError }: { c: Connector; onChange: () => Promise<void>; onError: (e: string) => void }) {
   const a = c.accounts.find((x) => x.default) ?? c.accounts[0];
   const [busy, setBusy] = useState(false);
   const si = useSignIn(c.id, () => void onChange());
   if (!a || !c.status.installed) return null;
-  const out = () => { setBusy(true); void signOutConnector(c.id, a.id).then(onChange).catch(() => undefined).finally(() => setBusy(false)); };
+  const out = () => {
+    setBusy(true); onError('');
+    void signOutConnector(c.id, a.id).then(onChange).catch((e) => onError(msg(e))).finally(() => setBusy(false));
+  };
   return <SignControls c={c} a={a} si={si} busy={busy} onSignOut={out} />;
 }
 
@@ -179,6 +182,8 @@ function CliRow({ cli, settings, onChange, folder, installed, connector, models,
   const pick = (m: string) => (isDefault && !folder ? onChange({ sessions: { ...settings.sessions, model: m } }) : setPrefs({ model: { ...prefs.model, [cli.id]: m } }));
   const shown = inPicker(settings.providers, folder, cli.id);
   const lockedHidden = !!folder && (settings.providers?.hidden ?? []).includes(cli.id);
+  const [signErr, setSignErr] = useState('');
+  const shownErr = signErr || connector?.status.error;
   return (
     <div className="pv-prov" data-testid={`provider-${cli.id}`}>
       <div className="pv-row !items-start">
@@ -189,7 +194,7 @@ function CliRow({ cli, settings, onChange, folder, installed, connector, models,
             <p className="pv-sub" style={{ marginTop: 0 }}>
               {installed === null ? 'Loading' : installed ? `${models.length} ${models.length === 1 ? 'model' : 'models'} available.` : unavailableHint(cli)}
             </p>
-            {connector?.status.error && <Alert>{connector.status.error}</Alert>}
+            {shownErr && <Alert>{shownErr}</Alert>}
           </div>
         </div>
         <div className="pv-controls">
@@ -199,7 +204,7 @@ function CliRow({ cli, settings, onChange, folder, installed, connector, models,
           )}
           {!folder && <Button disabled={isDefault || !installed || !runnable || !model} title={!installed ? 'Not installed' : !runnable ? 'Sign in to use it' : undefined}
             onClick={() => onChange({ sessions: { ...settings.sessions, model } })}>{isDefault ? 'Default' : 'Use by default'}</Button>}
-          {installed && connector && <CliSignIn c={connector} onChange={reload} />}
+          {installed && connector && <CliSignIn c={connector} onChange={reload} onError={setSignErr} />}
           {installed && (
             <span className="flex items-center gap-[var(--space-r-2)] text-[length:var(--fs-meta)] text-text-2">
               {lockedHidden ? 'Hidden globally' : 'Show in picker'}

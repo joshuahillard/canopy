@@ -2,19 +2,20 @@ import { useEffect, useRef } from 'react';
 import { reduce, type HookEvent, type State } from '../shared';
 import { cleanTitle } from '../sessions';
 import { useTitles } from '../useSession';
+import { useArchivedKeys, useDeletedKeys } from '../archive';
 import { changes, getNotify, inQuietHours, permission, showNotification, snapshot, useNotify, type Change, type Kind, type NotifyPrefs } from './notify';
 
 const HEADLINE: Record<Kind, string> = { waiting: 'Waiting on you', finished: 'Finished', agent: 'Agent returned' };
 const WANTS: Record<Kind, keyof NotifyPrefs> = { waiting: 'onWaiting', finished: 'onFinished', agent: 'onAgent' };
 const RANK: Record<Kind, number> = { waiting: 3, finished: 2, agent: 1 };
 
-function announce(before: ReturnType<typeof snapshot>, state: State, titles: Record<string, string>) {
+function announce(before: ReturnType<typeof snapshot>, state: State, titles: Record<string, string>, skip: (key: string) => boolean) {
   const p = getNotify();
   if (!p.desktop || permission() !== 'granted' || inQuietHours(p)) return;
   if (p.onlyHidden && !document.hidden && document.hasFocus()) return;
   // One notification per chat: waiting outranks finished, which outranks an agent return.
   const byChat = new Map<string, Change>();
-  for (const c of changes(before, state)) {
+  for (const c of changes(before, state, skip)) {
     if (!p[WANTS[c.kind]]) continue;
     const have = byChat.get(c.key);
     if (!have || RANK[c.kind] > RANK[have.kind]) byChat.set(c.key, c);
@@ -37,13 +38,17 @@ export function useNotifications(state: State, live: boolean) {
   const prev = useRef<ReturnType<typeof snapshot> | null>(null);
   const titlesRef = useRef(titles);
   titlesRef.current = titles;
+  const archived = useArchivedKeys();
+  const deleted = useDeletedKeys();
+  const skip = useRef<(key: string) => boolean>(() => false);
+  skip.current = (key) => !!archived[key] || !!deleted[key];
 
   useEffect(() => {
     if (!live) { prev.current = null; return; }
     if (document.hidden) return;
     const before = prev.current;
     prev.current = snapshot(state);
-    if (before) announce(before, state, titlesRef.current);
+    if (before) announce(before, state, titlesRef.current, skip.current);
   }, [state, live]);
 
   useEffect(() => {
@@ -54,7 +59,7 @@ export function useNotifications(state: State, live: boolean) {
       own = next;
       const before = prev.current;
       prev.current = snapshot(next);
-      if (before) announce(before, next, titlesRef.current);
+      if (before) announce(before, next, titlesRef.current, skip.current);
     };
     const sync = () => {
       if (!document.hidden) { es?.close(); es = null; own = null; return; }

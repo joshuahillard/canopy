@@ -11,6 +11,8 @@ export type ExportRow =
 export interface ExportMeta {
   title: string; host: string; cwd?: string | null; branch?: string | null; model?: string | null;
   started?: string | null; updated?: string | null; tokens?: number; cost?: number | null; estimated?: boolean; status?: string;
+  /** Earlier messages were not loaded when this was exported. */
+  partial?: boolean;
 }
 
 const field = (input: unknown, ...names: string[]) => {
@@ -49,7 +51,17 @@ export function filesChanged(rows: ExportRow[]): string[] {
   return out;
 }
 
-const closeFences = (t: string) => ((t.match(/^\s*(```|~~~)/gm)?.length ?? 0) % 2 ? `${t}\n\`\`\`` : t);
+/** Close a code fence left open with the same character and at least the same length, as CommonMark requires. */
+function closeFences(t: string): string {
+  let open = '';
+  for (const line of t.split(/\r?\n/)) {
+    const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!m) continue;
+    if (!open) open = m[1];
+    else if (m[1][0] === open[0] && m[1].length >= open.length && !m[2].trim()) open = '';
+  }
+  return open ? `${t}\n${open}` : t;
+}
 
 export function chatMarkdown(meta: ExportMeta, rows: ExportRow[]): string {
   // Saved history can reach back before the session the live state knows about.
@@ -64,6 +76,7 @@ export function chatMarkdown(meta: ExportMeta, rows: ExportRow[]): string {
     (meta.tokens !== undefined || meta.cost != null) && `Usage: ${[tokens(meta.tokens), money(meta)].filter(Boolean).join(', ')}`,
   ].filter(Boolean);
   const out = [`# ${meta.title}`, '', ...facts.map((f) => `- ${f}`), ''];
+  if (meta.partial) out.push('Earlier messages were not loaded; this export starts partway through.', '');
   let tools: string[] = [];
   const flush = () => { if (tools.length) { out.push(...tools.map((t) => `- ${t}`), ''); tools = []; } };
   for (const r of rows) {
@@ -106,5 +119,6 @@ export function chatSummary(meta: ExportMeta, rows: ExportRow[]): string {
 
 export function fileName(title: string, at = new Date()): string {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'chat';
-  return `${at.toISOString().slice(0, 10)}-${slug}.md`;
+  const day = `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+  return `${day}-${slug}.md`;
 }

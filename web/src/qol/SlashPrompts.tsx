@@ -38,6 +38,8 @@ export function useSlashPrompts(text: string, setText: (t: string) => void, text
       setIdx((i) => (i + (e.key === 'ArrowDown' ? 1 : count - 1)) % count);
       return true;
     }
+    // With no saved prompt matching, Enter sends the text as typed, so Claude Code commands like /compact still work.
+    if (e.key === 'Enter' && !matches.length) return false;
     if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); choose(Math.min(idx, count - 1)); return true; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissed(text); return true; }
     return false;

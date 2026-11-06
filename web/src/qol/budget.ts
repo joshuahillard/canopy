@@ -30,15 +30,15 @@ export function nextWarning(cost: number, limit: number, fired: number[]): numbe
 
 export const today = () => new Date().toLocaleDateString('en-CA');
 
-/** Thresholds already announced today; a new day starts empty. */
-export function firedToday(): number[] {
+/** Thresholds already announced today for this budget; a new day or a changed budget starts empty. */
+export function firedToday(budget: number): number[] {
   try {
     const p = JSON.parse(localStorage.getItem(FIRED_KEY) ?? 'null');
-    return p?.day === today() && Array.isArray(p.fired) ? p.fired : [];
+    return p?.day === today() && p.budget === budget && Array.isArray(p.fired) ? p.fired : [];
   } catch { return []; }
 }
 
 /** Record a threshold and every lower one, so 100% never re-announces 80%. */
-export function markFired(t: number) {
-  localStorage.setItem(FIRED_KEY, JSON.stringify({ day: today(), fired: THRESHOLDS.filter((x) => x <= t) }));
+export function markFired(t: number, budget: number) {
+  localStorage.setItem(FIRED_KEY, JSON.stringify({ day: today(), budget, fired: THRESHOLDS.filter((x) => x <= t) }));
 }

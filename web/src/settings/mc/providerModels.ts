@@ -14,12 +14,14 @@ export interface CliInfo {
 }
 
 const win = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+/** A curl | sh installer does not run in PowerShell, so Windows gets no command rather than a broken one. */
+const unix = (cmd: string) => (win ? undefined : cmd);
 
 export const CLIS: CliInfo[] = [
   { id: 'claude', name: 'Claude Code', logo: 'claude', models: [{ id: 'claude-opus-5-5', name: 'Opus 5.5' }] },
   { id: 'codex', name: 'Codex', logo: 'codex', models: [{ id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol' }] },
   { id: 'cursor', name: 'Cursor', logo: 'cursor', models: [{ id: 'composer-2.5', name: 'Composer 2.5' }] },
-  { id: 'grok', name: 'Grok Build', logo: 'grok', install: 'curl -fsSL https://x.ai/cli/install.sh | bash', models: [{ id: 'grok-4.6', name: 'Grok 4.6' }] },
+  { id: 'grok', name: 'Grok Build', logo: 'grok', install: unix('curl -fsSL https://x.ai/cli/install.sh | bash'), models: [{ id: 'grok-4.6', name: 'Grok 4.6' }] },
   {
     id: 'opencode', name: 'OpenCode',
     models: [
@@ -28,8 +30,8 @@ export const CLIS: CliInfo[] = [
     ],
   },
   { id: 'pi', name: 'Pi', install: 'npm i -g @earendil-works/pi-coding-agent', models: [{ id: 'default', name: 'Default' }] },
-  { id: 'omp', name: 'omp', install: 'curl -fsSL https://omp.sh/install | sh', models: [{ id: 'default', name: 'Default' }] },
-  { id: 'fx', name: 'fx', install: 'curl -fsSL https://fx.sh/setup.sh | bash', models: [{ id: 'zai/glm-5.2-fast', name: 'GLM 5.2 Fast' }] },
+  { id: 'omp', name: 'omp', install: unix('curl -fsSL https://omp.sh/install | sh'), models: [{ id: 'default', name: 'Default' }] },
+  { id: 'fx', name: 'fx', install: unix('curl -fsSL https://fx.sh/setup.sh | bash'), models: [{ id: 'zai/glm-5.2-fast', name: 'GLM 5.2 Fast' }] },
   { id: 'hermes', name: 'Hermes Agent', install: 'Install from hermes-agent.nousresearch.com, then run hermes model', models: [{ id: 'default', name: 'Configured model' }] },
   { id: 'antigravity', name: 'Antigravity', models: [{ id: 'gemini-3.8-flash-high', name: 'Gemini 3.8 Flash (High)' }] },
   {

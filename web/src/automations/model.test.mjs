@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   newDraft, newTrigger, triggerLabel, automationScheduleLabel, validate, toPayload, normalize, draftFromAutomation, draftFromTemplate,
-  runStatus, runTriggerLabel, formatRunAt, formatRunDuration, nextRunPreview, TRIGGER_KINDS,
+  runStatus, runTriggerLabel, runChatShown, formatRunAt, formatRunDuration, nextRunPreview, TRIGGER_KINDS, withServerEnabled,
 } from './model.ts';
 
 const ok = { ...newDraft('/x'), name: 'n', prompt: 'p' };
@@ -100,4 +100,21 @@ test('formatRunAt and nextRunPreview use day month, 24h time', () => {
 });
 test('new drafts start paused', () => {
   assert.equal(newDraft('/x').enabled, false);
+});
+
+test('runChatShown matches the chats the server lists: posted or waiting for input only', () => {
+  const run = { sessionId: 's1', posted: false, needsInput: false };
+  assert.equal(runChatShown(run), false);
+  assert.equal(runChatShown({ ...run, posted: true }), true);
+  assert.equal(runChatShown({ ...run, needsInput: true }), true);
+  assert.equal(runChatShown({ ...run, sessionId: null, posted: true }), false);
+});
+
+test('withServerEnabled takes the list switch value but keeps an enabled change made while saving', () => {
+  const off = { ...ok, enabled: false };
+  const on = { ...ok, enabled: true };
+  // Paused from the list with no editor change: both follow the server.
+  assert.deepEqual(withServerEnabled(on, on, false), [off, off]);
+  // Enabled and saved, then switched off again before the save returned: the newer edit stays and the editor is dirty.
+  assert.deepEqual(withServerEnabled(off, on, true), [off, on]);
 });
