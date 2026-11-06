@@ -837,7 +837,7 @@ test("delete stops the Claude process and everything it started", async () => {
   } finally {
     if (grand && !pidDead(grand)) process.kill(grand);
     await m.shutdown();
-    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
 
