@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { byLast } from './chatOrder.ts';
+import { byLast, byStarted } from './chatOrder.ts';
 
 const row = (key, started, last) => ({ key, started, last });
 
@@ -14,4 +14,7 @@ test('equal times fall back to key, and the input is not mutated', () => {
   const input = [row('z', 1, 5), row('m', 2, 5)];
   assert.deepEqual(byLast(input).map((r) => r.key), ['m', 'z']);
   assert.deepEqual(input.map((r) => r.key), ['z', 'm']);
+});
+test('byStarted puts the first started chat on top, ties by key', () => {
+  assert.deepEqual(byStarted([row('c', 3, 1), row('b', 1, 9), row('a', 1, 5)]).map((r) => r.key), ['a', 'b', 'c']);
 });

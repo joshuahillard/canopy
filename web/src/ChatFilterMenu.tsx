@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ListFilter } from 'lucide-react';
 import type { SessionStatus } from '../../shared/types';
-import { AGE_OPTIONS, DEFAULT_AGE, type AgeId } from './listFilter';
 
 export type Show = 'active' | 'archived' | 'both';
 export interface ChatFilter { stages: SessionStatus[]; show: Show }
@@ -31,7 +30,7 @@ const Item = ({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 );
 
 /** The chat list's filter: which stages show, and archived or not. A badge counts the filters in use. */
-export function ChatFilterMenu({ value, onChange, age, onAge }: { value: ChatFilter; onChange: (f: ChatFilter) => void; age: AgeId; onAge: (a: AgeId) => void }) {
+export function ChatFilterMenu({ value, onChange }: { value: ChatFilter; onChange: (f: ChatFilter) => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -42,7 +41,7 @@ export function ChatFilterMenu({ value, onChange, age, onAge }: { value: ChatFil
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
   }, [open]);
-  const n = filterCount(value) + (age === DEFAULT_AGE ? 0 : 1);
+  const n = filterCount(value);
   const toggle = (id: SessionStatus) => onChange({ ...value, stages: value.stages.includes(id) ? value.stages.filter((s) => s !== id) : [...value.stages, id] });
   return <div ref={root} className="relative shrink-0">
     <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={n ? `Filter chats, ${n} on` : 'Filter chats'} title="Filter chats"
@@ -51,10 +50,7 @@ export function ChatFilterMenu({ value, onChange, age, onAge }: { value: ChatFil
       {n > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{n}</span>}
     </button>
     {open && <div role="menu" aria-label="Filter chats" className="cg-glass-sm absolute right-0 top-full z-50 mt-1.5 max-h-[min(70vh,28rem)] w-56 overflow-y-auto rounded-[var(--radius-m)] p-1.5">
-      <p className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-text-2">From</p>
-      {AGE_OPTIONS.map((o) => <Item key={o.id} on={age === o.id} onClick={() => onAge(o.id)}>{o.label}</Item>)}
-      <div className="my-1.5 border-t border-border" />
-      <p className="px-2 pb-1 text-[12px] font-medium text-text-2">Stage</p>
+      <p className="px-2 pb-1 pt-1.5 text-[12px] font-medium text-text-2">Stage</p>
       {STAGES.map((s) => <Item key={s.id} on={value.stages.includes(s.id)} onClick={() => toggle(s.id)}>
         <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.label}
       </Item>)}
@@ -62,7 +58,7 @@ export function ChatFilterMenu({ value, onChange, age, onAge }: { value: ChatFil
       <p className="px-2 pb-1 text-[12px] font-medium text-text-2">Show</p>
       {SHOWS.map((s) => <Item key={s.id} on={value.show === s.id} onClick={() => onChange({ ...value, show: s.id })}>{s.label}</Item>)}
       {n > 0 && <><div className="my-1.5 border-t border-border" />
-        <button type="button" onClick={() => { onChange(NO_FILTER); onAge(DEFAULT_AGE); }} className="h-8 w-full rounded-[var(--radius-s)] px-2 text-left text-[13px] text-text-2 hover:bg-[var(--glass-fill-hover)] hover:text-text">Clear filters</button></>}
+        <button type="button" onClick={() => onChange(NO_FILTER)} className="h-8 w-full rounded-[var(--radius-s)] px-2 text-left text-[13px] text-text-2 hover:bg-[var(--glass-fill-hover)] hover:text-text">Clear filters</button></>}
     </div>}
   </div>;
 }
