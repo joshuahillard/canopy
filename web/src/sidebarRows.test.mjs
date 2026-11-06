@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { build } from '../node_modules/esbuild/lib/main.js';
 
 const bundle = await build({
-  stdin: { contents: "export { ago } from './sidebarRows.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: "export { ago, mergeLive } from './sidebarRows.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'location.search': '""', 'process.env.NODE_ENV': '"production"' },
   loader: { '.css': 'empty' },
 });
-const { ago } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { ago, mergeLive } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 test('Yesterday is right on the day after the clocks change', () => {
   const tz = process.env.TZ;
@@ -23,4 +23,13 @@ test('Yesterday is right on the day after the clocks change', () => {
   } finally {
     if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
   }
+});
+
+test('a hook row titled by the live fallback keeps the first ask, not the latest', () => {
+  const t = (ms) => new Date(ms).toISOString();
+  const session = { key: 'h:1', host: 'h', session_id: 's1', cwd: '/p', project: 'p', started: t(1000), last_seen: t(3000), ask_at: t(3000), ask: 'second ask',
+    trail: [{ kind: 'ask', text: 'first ask', ts: t(1000) }, { kind: 'ask', text: 'Continuing', ts: t(2000) }, { kind: 'ask', text: 'second ask', ts: t(3000) }], current_tool: null };
+  const live = { id: 'L1', host: 'h', claudeSessionId: 's1', cwd: '/p', created: t(1000), updated: t(3000) };
+  const [row] = mergeLive({ sessions: { 'h:1': session } }, [live]);
+  assert.equal(row.title, 'first ask');
 });

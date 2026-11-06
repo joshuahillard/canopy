@@ -27,25 +27,27 @@ import { CanopiesSection, FoldTitle, useFold } from './canopies/CanopiesSection'
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
 import { useProjects } from './projects/projects';
-import { ArchivedProjects, ProjectIcon, ProjectRow } from './projects/ProjectRow';
+import { ProjectIcon, ProjectRow } from './projects/ProjectRow';
 import { NewProject } from './projects/NewProject';
 import { MarkBadges, TagEditor } from './qol/MarkUI';
 import { markFilter, moveMark, setMark, STARRED_FILTER, TAG_FILTER, useChatMarks } from './qol/chatMarks';
 import { BulkBar, useChatSelection } from './qol/BulkBar';
-import { asAge, filterByAge, filterByQuery } from './listFilter';
+import { filterByQuery } from './listFilter';
 import { Toast, type ToastMessage } from './Toast';
 import { AttentionBubble } from './AttentionBubble';
 import { WindowedRows } from './WindowedRows';
-import { byLast } from './chatOrder';
+import { byLast, byStarted } from './chatOrder';
 import { ChatFilterMenu, NO_FILTER, type ChatFilter } from './ChatFilterMenu';
 import { isUnread, MARK_ALL_EVENT, markAllSeen, moveSeen, useSeen } from './qol/unread';
-import { AGE_KEY, ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inClosestProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, statusLabel, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
+import { ago, baseName, breakable, CHAT_FILTER_KEY, FILTER_KEY, FOLDER_OF_KEY, FOLDERS_KEY, inClosestProject, loadProjects, machineReachLabel, ModelLogo, type Project, PROJECTS_KEY, readJson, type Row, statusColor, statusLabel, wordCut, isListed, workingChats, mergeLive, modelLabel, projectChoices, projectTip } from './sidebarRows';
 import { navCls, type ChatFolder, DeleteConfirm, HandoffConfirm, Menu, ProjectMenu, arrowNav, Count } from './sidebarMenus';
 export { isListed, workingChats, mergeLive, modelLabel } from './sidebarRows';
 export { NewSession as NewSessionDialog } from './NewSession';
 
 
 const COLLAPSED_KEY = 'canopy.projectsCollapsed';
+/** Rows run least recent first, so the newest chat with a folder is the last one. */
+const newestCwd = (rows: Row[]) => [...rows].reverse().find((r) => r.cwd)?.cwd;
 
 export function Sidebar(p: {
   state: State;
@@ -84,9 +86,7 @@ export function Sidebar(p: {
   const reduce = useReducedMotion();
   const [query, setQuery] = useState('');
   const inboxUnread = useInboxUnread();
-  const [age, setAge] = useState(() => asAge(localStorage.getItem(AGE_KEY)));
   const [chatFilter, setChatFilter] = useState<ChatFilter>(() => { try { return { ...NO_FILTER, ...JSON.parse(localStorage.getItem(CHAT_FILTER_KEY) ?? '{}') }; } catch { return NO_FILTER; } });
-  useEffect(() => { localStorage.setItem(AGE_KEY, age); }, [age]);
   useEffect(() => { localStorage.setItem(CHAT_FILTER_KEY, JSON.stringify(chatFilter)); }, [chatFilter]);
   const [filter, setFilterState] = useState(() => p.listFilter ?? localStorage.getItem(FILTER_KEY) ?? 'all');
   useEffect(() => { setFilterState(p.listFilter); }, [p.listFilter]);
@@ -189,7 +189,7 @@ export function Sidebar(p: {
   // A chat stays in the working tray until its turn ends (its own status), not only while recent activity counts it.
   const traySeen = useRef(new Map<string, number>()).current;
   const heldKeys = holdWorking(rows, new Set(rows.filter((r) => workingKeys.has(r.key) || statusWorking(r, p.now)).map((r) => r.key)), traySeen, p.now);
-  const working = rows.filter((r) => heldKeys.has(r.key));
+  const working = byStarted(rows.filter((r) => heldKeys.has(r.key)));
   const sessionsByKey = useMemo(() => new Map(Object.values(p.state.sessions).map((s) => [s.key, s])), [p.state]);
   const waiting = rows.filter((r) => r.status === 'waiting');
   // One project per machine, kept in projects.json on the server. Without that API, each machine still gets a plain entry.
@@ -198,7 +198,6 @@ export function Sidebar(p: {
       : [{ id: h, host: h, name: hostLabel(h), folder: null, color: null, logo: null, logoRev: 0, pinned: false, archived: false, isLocal: h === localHost() }];
     return sps.filter((sp) => !sp.archived).map((sp) => ({ id: sp.id, name: sp.name, host: h, sp }));
   }).sort((a, b) => Number(!!b.sp?.pinned) - Number(!!a.sp?.pinned)) : [];
-  const archivedProjects = ready ? serverProjects.projects.filter((x) => x.archived) : [];
   const customProjects = ready ? projects.filter((x) => !x.host) : [];
   const project = [...machineProjects, ...customProjects].find((x) => x.id === filter);
   // The filter button picks archived or not and which stages show; Inbox and the Archived page keep their own meaning.
@@ -207,16 +206,13 @@ export function Sidebar(p: {
   const picked = filter === 'archived' ? archived : markFilter(filter, base, marks) ?? base;
   // A chat whose worker runs on after its own turn ended is working here too, as in the Working tray.
   const scoped = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(heldKeys.has(r.key) ? 'working' : r.status)) : picked;
-  const matched = useMemo(() => {
+  const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hit = filterByQuery(scoped, q, (r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`);
     // Pinned chats lead the list; the sort is stable, so start order holds inside each group.
     // The list shows the most recent chat first; the Working card keeps the rows' own order (least recent first).
     return [...hit].reverse().sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
   }, [scoped, query, marks]);
-  const ageActive = !query.trim() && filter !== 'archived';
-  const aged = ageActive ? filterByAge(matched, age, p.now, (r) => !!marks[r.key]?.pinned || r.key === activeKey) : { shown: matched, hidden: 0 };
-  const shown = aged.shown;
   const bulk = useChatSelection(useMemo(() => shown.map((r) => r.key), [shown]));
   const heading = filter === 'archived' ? 'Archived' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : '';
 
@@ -413,7 +409,7 @@ export function Sidebar(p: {
     <div role="group" aria-label="Chats working" className="aw-working-tray aw-attention relative p-1.5">
                   <div className="flex items-center gap-2 px-2 py-1 pr-9 text-[12px] text-text-2">
                     <span>Working</span>
-                    <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
+                    <span role="img" aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working`} className="absolute right-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full border border-[var(--border)] bg-[var(--hover)] px-[3px] text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--text)]">{working.length}</span>
                   </div>
                   {working.map((r) => {
                     const step = trayStep(r.tool, sessionsByKey.get(r.key));
@@ -657,7 +653,7 @@ ${projectTip(r)}` : r.title}
               {!navCompact && (
                 <span className="aw-nav-section-actions">
                   {unreadShown && <IconButton icon={CheckCheck} label="Mark all as read" onClick={() => markAllSeen(Object.fromEntries(shown.map((r) => [r.key, r.last])))} />}
-                  <ChatFilterMenu value={chatFilter} onChange={setChatFilter} age={age} onAge={setAge} />
+                  <ChatFilterMenu value={chatFilter} onChange={setChatFilter} />
                   <IconButton icon={FolderPlus} label="New folder" onClick={() => { setDraft(''); setFolderEdit('new'); }} />
                   {filter !== 'all' && <IconButton icon={MessagesSquare} label="All chats" onClick={() => setFilter('all')} />}
                   <IconButton icon={Plus} label="New project" aria-expanded={newProject} aria-haspopup="dialog" onClick={() => (serverProjects.available ? setNewProject((o) => !o) : (setDraft(''), setAdding(true)))} />
@@ -788,6 +784,7 @@ ${projectTip(r)}` : r.title}
                                 {!busy && <Count n={mine.length} />}
                               </button>
                             )}
+                            {renamingProject !== x.id && newestCwd(mine) && <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new" onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: newestCwd(mine) } }))} />}
                             {renamingProject !== x.id && <button type="button" className="aw-proj-chev" aria-expanded={open} aria-label={open ? `Collapse ${x.name}` : `Expand ${x.name}`} onClick={() => toggleProject(x.id)}><ChevronRight size={14} aria-hidden /></button>}
                             {projectMenu === x.id && (
                               <ProjectMenu
@@ -810,12 +807,6 @@ ${projectTip(r)}` : r.title}
                   {adding && <div className={navCls}>{projectInput}</div>}
                   {orphanRows.length > 0 && (groups.length > 0 || pinnedRows.length > 0) && <div className="aw-tree-label">Chats</div>}
                   <div className="aw-flat">{flat(orphanRows)}</div>
-                  {aged.hidden > 0 && (
-                    <button type="button" onClick={() => setAge('all')} className="px-3 py-2 text-left text-[12px] text-text-3 underline-offset-2 hover:text-text-2 hover:underline">
-                      {aged.hidden} older chat{aged.hidden === 1 ? '' : 's'} hidden
-                    </button>
-                  )}
-                  <ArchivedProjects projects={archivedProjects} compact={false} />
                 </>
               )}
             </div>}
@@ -836,7 +827,7 @@ ${projectTip(r)}` : r.title}
           <button type="button" title={`${working.length} chat${working.length === 1 ? '' : 's'} working`} aria-label={`${working.length} chat${working.length === 1 ? '' : 's'} working. Open the first`} onClick={() => p.onOpen(working[0].key)}
             className="aw-attention relative mx-1 mb-2 flex h-9 shrink-0 items-center justify-center rounded-[var(--radius-s)] hover:bg-hover">
             <CanopyMark size={16} blooming className="cm-steady" />
-            <span aria-hidden className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--accent-fill)] px-1 text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--on-accent)]">{working.length}</span>
+            <span aria-hidden className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full border border-[var(--border)] bg-[var(--hover)] px-1 text-[length:var(--fs-floor)] font-semibold leading-none tabular-nums text-[var(--text)]">{working.length}</span>
           </button>
         )}
         <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>

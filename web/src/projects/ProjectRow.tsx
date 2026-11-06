@@ -1,14 +1,16 @@
 import { Shimmer } from '../ui/Shimmer';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { ChevronRight, Globe, MoreHorizontal, Pin } from 'lucide-react';
+import { Archive, ChevronDown, ChevronRight, Code2, FolderOpen, Globe, MessageSquarePlus, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react';
+import { IconButton } from '../ui';
 import { colorOf, logoUrl, openInEditor, patchProject, reveal, SWATCHES, uploadLogo } from './projects';
 import type { ServerProject } from './projects';
 import { hostLabel, hostNames, localHost } from '../machines';
 import { FolderPickButton } from '../FolderBrowser';
 import { DUCK_YELLOW, DuckArt } from '../mascot/Duck';
 
-const itemCls = 'aw-proj-item flex h-7 w-full items-center rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
+const itemCls = 'aw-proj-item flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text-2 hover:bg-hover hover:text-text';
+const cwdOf = (p: ServerProject) => p.folders?.[p.host] ?? p.folder;
 const baseName = (p: string | null) => (p ? p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p : 'No folder');
 
 export function ProjectIcon({ project, busy = false }: { project: ServerProject; busy?: boolean }) {
@@ -44,11 +46,13 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
   usePlaced(ref);
   const [name, setName] = useState(project.name);
   const [confirming, setConfirming] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const cwd = cwdOf(project);
   const [error, setError] = useState('');
   const run = (job: Promise<void>, close = false) => job.then(() => { if (close) onClose(); }, (e: Error) => setError(e.message));
 
   useEffect(() => {
-    ref.current?.querySelector<HTMLElement>('input[type=text]')?.focus();
+    ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
     const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
@@ -87,7 +91,14 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
 
   return (
     <div ref={ref} role="dialog" aria-label="Project settings" onKeyDown={keys} className="glass aw-proj-menu">
-      <input type="text" aria-label="Project name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === 'Enter') { commitName(); onClose(); } }} />
+      <div role="menu" aria-label="Project actions" className="flex flex-col">
+        <button type="button" role="menuitem" aria-disabled={!cwd} title={cwd ? undefined : 'No folder set'} className={itemCls} onClick={disabled(!!cwd, () => { window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } })); onClose(); })}><MessageSquarePlus size={14} aria-hidden />New chat here</button>
+        <button type="button" role="menuitem" aria-disabled={!local || !editor} title={!local ? remoteTip : editor ? undefined : 'VS Code or Cursor is not installed'} className={itemCls} onClick={disabled(local && !!editor, () => void run(openInEditor(project.id), true))}><Code2 size={14} aria-hidden />Open in editor</button>
+        <button type="button" role="menuitem" aria-disabled={!local} title={local ? undefined : remoteTip} className={itemCls} onClick={disabled(local, () => void run(reveal(project.id), true))}><FolderOpen size={14} aria-hidden />Reveal in folder</button>
+        <button type="button" role="menuitem" className={itemCls} onClick={() => void run(patchProject(project.id, { pinned: !project.pinned }), true)}>{project.pinned ? <PinOff size={14} aria-hidden /> : <Pin size={14} aria-hidden />}{project.pinned ? 'Unpin project' : 'Pin project'}</button>
+        <button type="button" role="menuitem" aria-expanded={editing} className={itemCls} onClick={() => setEditing((o) => !o)}><Pencil size={14} aria-hidden />Edit project<ChevronDown size={14} aria-hidden className={`ml-auto transition-transform ${editing ? 'rotate-180' : ''}`} /></button>
+        {editing && <div className="flex flex-col gap-2 px-2 py-2">
+          <input type="text" aria-label="Project name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === 'Enter') { commitName(); onClose(); } }} />
       <div className="aw-proj-sec">
         Project logo
         <small>Optional, replaces folder icon</small>
@@ -125,13 +136,11 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
           </label>
         ))}
       </div>
-      <div role="menu" aria-label="Project actions" className="border-t border-border pt-1">
-        <button type="button" role="menuitem" className={itemCls} onClick={() => void run(patchProject(project.id, { pinned: !project.pinned }), true)}>{project.pinned ? 'Unpin project' : 'Pin project'}</button>
-        <button type="button" role="menuitem" aria-disabled={!local} title={local ? undefined : remoteTip} className={itemCls} onClick={disabled(local, () => void run(reveal(project.id), true))}>Reveal in File Explorer</button>
-        <button type="button" role="menuitem" aria-disabled={!local || !editor} title={!local ? remoteTip : editor ? undefined : 'VS Code or Cursor is not installed'} className={itemCls} onClick={disabled(local && !!editor, () => void run(openInEditor(project.id), true))}>Open in editor</button>
-        <button type="button" role="menuitem" className={itemCls} onClick={() => void run(patchProject(project.id, { archived: true }), true)}>Archive</button>
+        </div>}
+        <div className="my-1 h-px bg-border" role="separator" />
+        <button type="button" role="menuitem" className={itemCls} onClick={() => void run(patchProject(project.id, { archived: true }), true)}><Archive size={14} aria-hidden />Archive</button>
         {confirming ? (
-          <div className="px-2 py-1 text-[12px] text-text-2">
+          <div className="px-2 py-1 text-[length:var(--fs-meta)] text-text-2">
             Remove this project from the list? Files are not touched.
             <div className="aw-proj-actions mt-1">
               <button type="button" className="aw-proj-small" style={{ color: 'var(--stale)' }} onClick={() => void run(patchProject(project.id, { deleted: true }), true)}>Remove project</button>
@@ -139,7 +148,7 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
             </div>
           </div>
         ) : (
-          <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => setConfirming(true)}>Delete</button>
+          <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => setConfirming(true)}><Trash2 size={14} aria-hidden />Delete</button>
         )}
       </div>
       {error && <div role="alert" className="text-[12px]" style={{ color: 'var(--stale)' }}>{error}</div>}
@@ -186,31 +195,15 @@ export function ProjectRow(p: {
       {p.onToggle && !p.compact && (
         <button type="button" className="aw-proj-chev" aria-expanded={p.expanded} aria-label={`${p.expanded ? 'Collapse' : 'Expand'} ${x.name}`} onClick={p.onToggle}><ChevronRight size={14} aria-hidden /></button>
       )}
+      {!p.compact && cwdOf(x) && (
+        <IconButton icon={Plus} label={`New chat in ${x.name}`} className="aw-proj-new aw-proj-add" onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd: cwdOf(x) } }))} />
+      )}
       {!p.compact && (
         <button ref={moreRef} type="button" className="aw-proj-more" aria-label={`Project settings for ${x.name}`} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <MoreHorizontal size={14} />
         </button>
       )}
       {open && <ProjectMenu project={x} editor={p.editor} onClose={close} />}
-    </div>
-  );
-}
-
-/** Archived projects, collapsed by default, each with a Restore button. */
-export function ArchivedProjects({ projects, compact }: { projects: ServerProject[]; compact: boolean }) {
-  const [open, setOpen] = useState(false);
-  if (!projects.length || compact) return null;
-  return (
-    <div className="px-3 pb-1">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[12px] text-text-3 hover:bg-hover hover:text-text">
-        Archived projects <span className="ml-auto tabular-nums">{projects.length}</span>
-      </button>
-      {open && projects.map((x) => (
-        <div key={x.id} className="flex h-7 items-center gap-2 px-2 text-[13px] text-text-3">
-          <span className="min-w-0 flex-1 truncate">{x.name}</span>
-          <button type="button" className="aw-proj-small" aria-label={`Restore ${x.name}`} onClick={() => void patchProject(x.id, { archived: false })}>Restore</button>
-        </div>
-      ))}
     </div>
   );
 }
