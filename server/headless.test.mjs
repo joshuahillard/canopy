@@ -23,6 +23,9 @@ test("reducer: automations stay hidden until someone types in them", () => {
   const habit = { hook_event_name: "UserPromptSubmit", prompt: "<mono>You are Desk</mono>\n<habit_run>You are running one of your habits</habit_run>" };
   assert.equal(run(habit), true);
   assert.equal(run(habit, { hook_event_name: "UserPromptSubmit", prompt: "what did you find?" }), false);
+  const canopyHabit = { hook_event_name: "UserPromptSubmit", prompt: "Read Shared Rules.md first. Read-only habit.\n\nIf there is nothing worth reporting, reply with exactly NOTHING_TO_REPORT." };
+  assert.equal(run(canopyHabit), true);
+  assert.equal(run(canopyHabit, { hook_event_name: "UserPromptSubmit", prompt: "why is that one late?" }), false);
   assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "---\nnode_id: jhv-1\ntitle: Work memory sweep prompt\n---\nSweep." }), true);
   assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "Scheduled unattended lake refresh for 2026-11-03." }), true);
   assert.equal(run({ hook_event_name: "UserPromptSubmit", prompt: "You review a staged git diff", cwd: "/private/tmp/agent-scratch/gate" }), true);

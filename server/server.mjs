@@ -222,7 +222,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const setOverride = (body) => { ovStore.set(body ?? {}); stateMemo = null; };
   const stateBody = () => {
     settle();
-    const own = sessions.list().map((s) => s.claudeSessionId).filter(Boolean);
+    const runs = automations.runSessions();
+    const own = sessions.list().filter((s) => !runs.has(s.id)).map((s) => s.claudeSessionId).filter(Boolean);
     const hidden = automations.hiddenSessions();
     const ownKey = `${own.join(",")}|${hidden.claudeIds.join(",")}`;
     const projVersion = usageMod?.usageVersion?.() ?? 0;
