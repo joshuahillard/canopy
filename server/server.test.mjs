@@ -667,11 +667,11 @@ test("a chat whose host differs from this machine's name only in case can list i
   fs.mkdirSync(proj);
   fs.writeFileSync(path.join(proj, "readme.md"), "hi");
   const setup = createSetup({ file: path.join(dir, "canopy.json") });
-  setup.put({ machines: [{ name: "MAIN-PC", local: true }] });
+  setup.put({ machines: [{ name: localName().toUpperCase(), local: true }] });
   const server = createServer({ dataDir: path.join(dir, "data"), setup });
   const port = await listen(server);
   try {
-    assert.equal((await post(port, "SessionStart", { session_id: "lc", cwd: proj, source: "startup", model: "m" }, "main-pc")).status, 200);
+    assert.equal((await post(port, "SessionStart", { session_id: "lc", cwd: proj, source: "startup", model: "m" }, localName().toLowerCase())).status, 200);
     await server.flush();
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/files?cwd=${encodeURIComponent(proj)}&q=readme`)).status, 200);
   } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
