@@ -97,9 +97,8 @@ test("5. leading dash in plugin id and mcp name is rejected", async () => {
 });
 
 test("6. option-like text stays out of option position in engine argv", () => {
-  const a = buildCursorArgs({ model: "m", cwd: "/w", prompt: "--force" });
-  assert.deepEqual(a.slice(-2), ["--", "--force"]);
-  // Claude and Codex take the prompt on stdin, so no user text is in argv; a resume id is validated.
+  // Every engine takes the prompt on stdin, so no user text is in argv; a resume id is validated.
+  assert.ok(!buildCursorArgs({ model: "m", cwd: "/w", prompt: "--force" }).includes("--force"));
   assert.ok(!buildSpawnArgs({ model: "m", resume: "r1" }).includes("--force"));
   assert.throws(() => buildCodexArgs({ model: "m", cwd: "/w", resume: "--dangerously-bypass-approvals-and-sandbox" }), /bad resume id/);
   assert.ok(buildCodexArgs({ model: "m", cwd: "/w", resume: "019a-b.c" }).includes("019a-b.c"));

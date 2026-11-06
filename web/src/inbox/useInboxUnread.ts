@@ -15,8 +15,13 @@ export function useInboxUnread(): number {
   useEffect(() => {
     if (!sources) { setItems([]); return; }
     let live = true;
-    const load = () => Promise.all(sources.split(',').map((p) => fetchInboxItems(p as InboxProvider, { state: 'open' }).catch(() => [] as InboxItem[])))
-      .then((all) => { if (live) { const flat = all.flat(); setItems(flat); void seedInboxSeen(flat); } });
+    const load = () => Promise.all(sources.split(',').map((p) => fetchInboxItems(p as InboxProvider, { state: 'open' }).then((r) => ({ p, r }), () => ({ p, r: null }))))
+      .then((all) => {
+        if (!live) return;
+        const flat = all.flatMap((a) => a.r ?? []);
+        setItems(flat);
+        void seedInboxSeen(flat, all.filter((a) => a.r).map((a) => a.p));
+      });
     void load();
     const t = setInterval(() => void load(), EVERY);
     return () => { live = false; clearInterval(t); };

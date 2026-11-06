@@ -17,8 +17,12 @@ const eventLabel = (kind: string, event: string) => TRIGGER_EVENTS[kind as Autom
 
 const TIMES = Array.from({ length: 24 }, (_, h) => [`${String(h).padStart(2, '0')}:00`, `${String(h).padStart(2, '0')}:30`]).flat();
 const MINUTES = [0, 15, 30, 45];
-const timeZone = () => {
-  const o = -new Date().getTimezoneOffset();
+/** The server's GMT offset now, as GMT-5; schedules run on the server's clock. Without its zone, this browser's offset. */
+export const zoneLabel = (zone?: string, at = new Date()) => {
+  if (zone) {
+    try { return new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' }).formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? zone; } catch { /* unknown zone */ }
+  }
+  const o = -at.getTimezoneOffset();
   const a = Math.abs(o);
   return `GMT${o < 0 ? '-' : '+'}${Math.floor(a / 60)}${a % 60 ? `:${String(a % 60).padStart(2, '0')}` : ''}`;
 };
@@ -30,7 +34,7 @@ function Pill({ label, value, options, onChange }: { label: string; value: strin
 
 const field = 'st-input !w-36';
 
-function TimeSentence({ trigger, onChange }: { trigger: AutomationTrigger; onChange: (t: AutomationTrigger) => void }) {
+function TimeSentence({ trigger, timeZone, onChange }: { trigger: AutomationTrigger; timeZone?: string; onChange: (t: AutomationTrigger) => void }) {
   const k = trigger.scheduleKind;
   const prefix = k === 'hourly' ? 'Every hour at' : k === 'daily' ? 'Every day at' : k === 'weekdays' ? 'Every weekday at' : 'Every week on';
   const times = TIMES.includes(trigger.time) ? TIMES : [trigger.time, ...TIMES];
@@ -43,7 +47,7 @@ function TimeSentence({ trigger, onChange }: { trigger: AutomationTrigger; onCha
     {k === 'hourly'
       ? <Pill label="Minute" value={String(trigger.minute)} options={MINUTES.map((m) => ({ value: String(m), label: `:${String(m).padStart(2, '0')}` }))} onChange={(v) => onChange({ ...trigger, minute: Number(v) })} />
       : <Pill label="Time" value={trigger.time} options={times.map((t) => ({ value: t, label: t }))} onChange={(v) => onChange({ ...trigger, time: v })} />}
-    <span className="text-text-2">{timeZone()}</span>
+    <span className="text-text-2">{zoneLabel(timeZone)}</span>
   </>;
 }
 
@@ -62,12 +66,12 @@ function EventSentence({ trigger, onChange }: { trigger: AutomationTrigger; onCh
   </>;
 }
 
-function TriggerRow({ trigger, onChange, onRemove }: { trigger: AutomationTrigger; onChange: (t: AutomationTrigger) => void; onRemove: () => void }) {
+function TriggerRow({ trigger, timeZone, onChange, onRemove }: { trigger: AutomationTrigger; timeZone?: string; onChange: (t: AutomationTrigger) => void; onRemove: () => void }) {
   return (
     <div className="group flex min-h-10 items-center gap-2.5 py-1">
       <TriggerMark kind={trigger.kind} />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-[length:var(--fs-body)] text-text">
-        {trigger.kind === 'time' ? <TimeSentence trigger={trigger} onChange={onChange} /> : <EventSentence trigger={trigger} onChange={onChange} />}
+        {trigger.kind === 'time' ? <TimeSentence trigger={trigger} timeZone={timeZone} onChange={onChange} /> : <EventSentence trigger={trigger} onChange={onChange} />}
       </div>
       <IconButton icon={X} label="Remove trigger" onClick={onRemove} />
     </div>
@@ -138,14 +142,14 @@ function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: Automat
   );
 }
 
-export function TriggerEditor({ triggers, onChange }: { triggers: AutomationTrigger[]; onChange: (triggers: AutomationTrigger[]) => void }) {
+export function TriggerEditor({ triggers, timeZone, onChange }: { triggers: AutomationTrigger[]; timeZone?: string; onChange: (triggers: AutomationTrigger[]) => void }) {
   return (
     <div className="glass rounded-[var(--r-card)] p-2">
       {triggers.length > 0 && (
         <ul className="border-b border-border px-2 py-1">
           {triggers.map((t) => (
             <li key={t.id}>
-              <TriggerRow trigger={t} onChange={(next) => onChange(triggers.map((x) => (x.id === next.id ? next : x)))} onRemove={() => onChange(triggers.filter((x) => x.id !== t.id))} />
+              <TriggerRow trigger={t} timeZone={timeZone} onChange={(next) => onChange(triggers.map((x) => (x.id === next.id ? next : x)))} onRemove={() => onChange(triggers.filter((x) => x.id !== t.id))} />
             </li>
           ))}
         </ul>

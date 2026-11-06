@@ -5,7 +5,7 @@ import { leafSpring } from '../ui/motion';
 import { RANGE_LABEL } from './usageMath';
 import { RangeSlot } from './rangeSlot';
 import type { DataSet } from './facts';
-import { DATA_SET_WIDGETS, TALL_WIDGETS, WIDGET_IDS, isChartItem, rangesOf, type DashboardItem, type IndicatorTileId, type ItemId, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
+import { COST_WIDGETS, DATA_SET_WIDGETS, TALL_WIDGETS, WIDGET_IDS, isChartItem, rangesOf, type DashboardItem, type IndicatorTileId, type ItemId, type TileTimeRange, type WidgetId, type WidgetSize } from './types';
 
 const SIZE_LABEL: Record<WidgetSize, string> = { 1: 'Small', 2: 'Medium', 3: 'Large' };
 const MIN_HEIGHT: Record<WidgetId, number> = {
@@ -33,6 +33,9 @@ type Props = {
   onSize: (size: WidgetSize) => void;
   onHide: () => void;
   onTall?: (tall: boolean) => void;
+  /** Whether Models or Folders shows cost now, and the toggle that keeps the choice on this widget. */
+  costOn?: boolean;
+  onCost?: (on: boolean) => void;
   onRange: (range: TileTimeRange) => void;
   onDrop: (dragId: ItemId, targetId: ItemId) => void;
   onMoveKey: (id: IndicatorTileId | DashboardItem['id'], delta: number) => void;
@@ -41,7 +44,7 @@ type Props = {
 };
 
 export function DashboardWidget({
-  item, label, dataSets = [], onSource, onEditChart, onRemoveChart, index, total, editing, canRange, onSize, onHide, onTall, onRange, onDrop, onMoveKey, children, className = '',
+  item, label, dataSets = [], onSource, onEditChart, onRemoveChart, index, total, editing, canRange, onSize, onHide, onTall, costOn = false, onCost, onRange, onDrop, onMoveKey, children, className = '',
 }: Props) {
   const reduce = useReducedMotion();
   const chart = isChartItem(item.id);
@@ -102,6 +105,10 @@ export function DashboardWidget({
             {onTall && TALL_WIDGETS.has(item.id) && (
               <button type="button" className={item.tall ? 'hm-dash-pill is-on' : 'hm-dash-pill'} aria-pressed={Boolean(item.tall)}
                 aria-label={`Tall ${label}`} title="Show twice as many rows" onClick={() => onTall(!item.tall)}>Tall</button>
+            )}
+            {onCost && COST_WIDGETS.has(item.id) && (
+              <button type="button" className={costOn ? 'hm-dash-pill is-on' : 'hm-dash-pill'} aria-pressed={costOn}
+                aria-label={`Cost ${label}`} title="Show estimated cost" onClick={() => onCost(!costOn)}>Cost</button>
             )}
           </div>
           {chart && onEditChart && (

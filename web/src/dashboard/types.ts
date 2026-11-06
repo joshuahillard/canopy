@@ -47,10 +47,13 @@ export type DashboardItem = {
   tall?: boolean;
   /** Id of the data set this widget reads instead of the dashboard range. */
   dataSet?: string;
+  /** Models and Folders show cost; unset follows the layout (on in Cost). */
+  showCost?: boolean;
 };
 
 /** Widgets that offer the Tall option. */
 export const TALL_WIDGETS: ReadonlySet<ItemId> = new Set<ItemId>(['topChats', 'folders', 'tools', 'repoGraphs', 'recent']);
+export const COST_WIDGETS: ReadonlySet<ItemId> = new Set<ItemId>(['models', 'folders']);
 
 export const WIDGET_LABELS: Record<WidgetId, string> = {
   productivity: 'Productivity',

@@ -5,7 +5,7 @@ type Result<T> = { ok: boolean; error?: string; data: T | null };
 const out = <T,>(r: { ok: boolean; error?: string }, data: T | null): Result<T> => ({ ok: r.ok, error: r.error, data });
 
 export async function listAutomations() {
-  const r = await call<{ automations: unknown[]; max: number; events?: { github: string[]; linear: string[] } }>('api/automations');
+  const r = await call<{ automations: unknown[]; max: number; events?: { github: string[]; linear: string[] }; timeZone?: string }>('api/automations');
   return out(r, r.ok && r.data ? { ...r.data, automations: r.data.automations.map(normalize) } : null);
 }
 export async function saveAutomation(d: Draft) {
