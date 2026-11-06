@@ -1,6 +1,6 @@
-// Canopies: the standing agents carried over from MonoCode monos. Each Canopy is a cloud agent (cloud-agents.json) plus
+// Canopies: Canopy's standing agents. Each Canopy is a cloud agent (cloud-agents.json) plus
 // optional extras in canopies.json beside it: { <id>: { color, job, monoSession, memory: [paths] } } or { canopies: [{ id, ... }] }.
-// One ongoing chat per Canopy (the imported mono session); habit runs show as cards. Starts go through remote-agents,
+// One ongoing chat per Canopy (stored as monoSession); habit runs show as cards. Starts go through remote-agents,
 // so the login check and the cloud write guard apply to every message.
 import fs from "node:fs";
 import path from "node:path";
@@ -170,10 +170,10 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       const extra = extras();
       return agents().map((a) => {
         const x = extra.get(a.id) ?? {};
-        const due = autos.filter((u) => u.agent === a.id && u.enabled !== false && u.nextDue).map((u) => u.nextDue).sort()[0] ?? null;
+        const due = autos.filter((u) => (u.canopy ?? u.agent) === a.id && u.enabled !== false && u.nextDue).map((u) => u.nextDue).sort()[0] ?? null;
         return {
           id: a.id, name: x.name ?? a.name, job: x.job ?? null, color: x.color ?? null,
-          busy: running.has(a.id), nextRun: due, chatId: x.monoSession ?? null,
+          busy: running.has(a.id), nextRun: due, chatId: x.monoSession ?? null, cwd: a.cwd ?? "", projects: x.projects ?? [],
         };
       });
     },
@@ -227,11 +227,11 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       canopy(to);
       return send(to, task, { from: a.name });
     },
-    soul(id) {
+    roots(id) {
       const { a } = canopy(id);
-      try { return { text: fs.readFileSync(a.soul, "utf8") }; } catch { throw fail(404, "SOUL.md could not be read."); }
+      try { return { text: fs.readFileSync(a.soul, "utf8") }; } catch { throw fail(404, "Roots could not be read."); }
     },
-    writeSoul(id, text) {
+    writeRoots(id, text) {
       const { a } = canopy(id);
       if (typeof text !== "string") throw fail(400, "text is required");
       if (fs.existsSync(a.soul)) fs.copyFileSync(a.soul, `${a.soul}.bak-${new Date(now()).toISOString().replace(/[:.]/g, "-")}`);
@@ -251,7 +251,7 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       return { ok: true };
     },
     handle(req, res, url, { json, readBody }) {
-      const m = /^\/api\/canopies(?:\/([^/]+)(?:\/(chat|message|soul|memory|dispatch|reset))?)?$/.exec(url.pathname);
+      const m = /^\/api\/canopies(?:\/([^/]+)(?:\/(chat|message|roots|memory|dispatch|reset))?)?$/.exec(url.pathname);
       if (!m) return false;
       const reply = (fn) => Promise.resolve().then(fn).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message }));
       const [, id, what] = m;
@@ -260,8 +260,8 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
       else if (id && !what && req.method === "PUT") readBody(req, res, (b) => reply(() => api.update(id, b)));
       else if (what === "reset" && req.method === "POST") reply(() => api.reset(id));
       else if (what === "chat" && req.method === "GET") reply(async () => { await sync(); return api.chat(id); });
-      else if (what === "soul" && req.method === "GET") reply(() => api.soul(id));
-      else if (what === "soul" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeSoul(id, b?.text)));
+      else if (what === "roots" && req.method === "GET") reply(() => api.roots(id));
+      else if (what === "roots" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeRoots(id, b?.text)));
       else if (what === "memory" && req.method === "PUT") readBody(req, res, (b) => reply(() => api.writeMemory(id, b?.path, b?.text)));
       else if (what === "memory" && req.method === "GET") reply(() => api.memory(id));
       else if (what === "message" && req.method === "POST") readBody(req, res, (b) => reply(() => send(id, b?.text)));

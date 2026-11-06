@@ -111,6 +111,7 @@ function clean(b, prev, uid) {
     cwd,
     model: str(b.model, "model", 100, false),
     agent: str(b.agent, "agent", 100, false),
+    canopy: str(b.canopy, "canopy", 100, false),
     mode: permission,
     triggers,
     missedRunGraceMinutes: grace,

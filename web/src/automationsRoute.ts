@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { closeBoard } from './board/route';
 import { closeWorkItems } from './connectors/route';
+import { openCanopy, currentCanopyId } from './canopies/route';
+import { call } from './settings/ui';
 
 /** Automations page open state. The URL is ?view=automations; Settings opens over it like it does over Health. */
 const PAGE_URL = '?view=automations';
@@ -14,7 +16,9 @@ const set = (next: boolean) => { open = next; subs.forEach((f) => f()); };
 
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => set(read(open)));
 
-export function openAutomations() {
+export async function openAutomations() {
+  const id = currentCanopyId() ?? (await call<{ canopies: { id: string }[] }>('api/canopies')).data?.canopies[0]?.id;
+  if (id) return openCanopy(id, 'automations');
   closeBoard();
   closeWorkItems();
   if (location.search !== PAGE_URL) history.pushState(null, '', PAGE_URL);

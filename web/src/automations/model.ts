@@ -18,12 +18,12 @@ export const PERMISSION_MODES = [
 ] as const;
 export type PermissionMode = (typeof PERMISSION_MODES)[number]['id'];
 export interface Automation {
-  id: string; name: string; description?: string; prompt: string; cwd: string; model: string | null; agent?: string | null; mode?: PermissionMode;
+  id: string; name: string; description?: string; prompt: string; cwd: string; model: string | null; agent?: string | null; canopy?: string | null; mode?: PermissionMode;
   enabled: boolean; triggers: AutomationTrigger[]; missedRunGraceMinutes: number; workspace: Workspace;
   created: string; lastError: string | null; nextDue: string | null; lastRun: Run | null;
 }
 export interface Draft {
-  id?: string; name: string; description: string; prompt: string; cwd: string; model: string; permissionMode: PermissionMode;
+  id?: string; name: string; description: string; prompt: string; cwd: string; canopy?: string | null; model: string; permissionMode: PermissionMode;
   workspaceMode: Workspace['mode']; workspacePath: string; triggers: AutomationTrigger[]; missedRunGraceMinutes: number; enabled: boolean;
 }
 export interface TemplateLike {
@@ -99,7 +99,7 @@ export function draftFromTemplate(tpl: TemplateLike, cwd = ''): Draft {
 
 export function draftFromAutomation(a: Automation): Draft {
   return {
-    id: a.id, name: a.name, description: a.description ?? '', prompt: a.prompt, cwd: a.cwd, model: a.model ?? '',
+    id: a.id, name: a.name, description: a.description ?? '', prompt: a.prompt, cwd: a.cwd, canopy: a.canopy, model: a.model ?? '',
     permissionMode: a.mode ?? 'acceptEdits', workspaceMode: a.workspace.mode, workspacePath: a.workspace.path ?? '',
     triggers: a.triggers.map((t) => ({ ...t })), missedRunGraceMinutes: a.missedRunGraceMinutes, enabled: a.enabled,
   };
@@ -135,7 +135,7 @@ export function validate(d: Draft): string | null {
 export function toPayload(d: Draft) {
   const workspace: Workspace = d.workspaceMode === 'existing' ? { mode: 'existing', path: d.workspacePath.trim() } : { mode: d.workspaceMode };
   return {
-    name: d.name.trim(), description: d.description.trim(), prompt: d.prompt.trim(), cwd: d.cwd.trim(), model: d.model || null,
+    name: d.name.trim(), description: d.description.trim(), prompt: d.prompt.trim(), cwd: d.cwd.trim(), canopy: d.canopy ?? null, model: d.model || null,
     mode: d.permissionMode, workspace, triggers: d.triggers, missedRunGraceMinutes: d.missedRunGraceMinutes, enabled: d.enabled,
   };
 }
@@ -198,4 +198,15 @@ export function nextRunPreview(at: string | number): string {
   const day = d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
   const zone = new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(d).find((p) => p.type === 'timeZoneName')?.value ?? '';
   return `Next run ${day}, ${pad(d.getHours())}:${pad(d.getMinutes())} ${zone}`.trim();
+}
+
+export function ownerOf(
+  a: { canopy?: string | null; agent?: string | null; cwd?: string },
+  canopies: { id: string; cwd?: string; projects?: string[] }[],
+  folderOf: (projectId: string) => string | undefined = () => undefined,
+): string | null {
+  const known = (id?: string | null) => (id && canopies.some((c) => c.id === id) ? id : null);
+  return known(a.canopy) ?? known(a.agent)
+    ?? canopies.find((c) => a.cwd && (c.cwd === a.cwd || c.projects?.some((p) => folderOf(p) === a.cwd)))?.id
+    ?? canopies[0]?.id ?? null;
 }

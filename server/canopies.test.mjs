@@ -46,6 +46,7 @@ function setup({ expectEmail = MAVEN } = {}) {
   const automations = { list: () => [
     { id: "a1", agent: "desk", enabled: true, nextDue: "2026-02-02T09:00:00.000Z" },
     { id: "a2", agent: "desk", enabled: true, nextDue: "2026-02-01T09:00:00.000Z" },
+    { id: "a4", canopy: "build", enabled: true, nextDue: "2026-01-15T09:00:00.000Z" },
     { id: "a3", agent: "build", enabled: false, nextDue: "2026-02-01T00:00:00.000Z" },
   ] };
   canopies = createCanopies({ file, remote, automations, sessionsDir: sessions, now: () => 1_700_000_000_000 });
@@ -55,8 +56,8 @@ function setup({ expectEmail = MAVEN } = {}) {
 test("list joins cloud agents, canopies.json and automation schedules", async () => {
   const t = setup();
   const l = t.canopies.list();
-  assert.deepEqual(l.find((c) => c.id === "desk"), { id: "desk", name: "Desk", job: "Runs the day", color: "#8ab4f8", busy: false, nextRun: "2026-02-01T09:00:00.000Z", chatId: "chat-desk" });
-  assert.deepEqual(l.find((c) => c.id === "build"), { id: "build", name: "Build", job: null, color: null, busy: false, nextRun: null, chatId: null });
+  assert.deepEqual(l.find((c) => c.id === "desk"), { id: "desk", name: "Desk", job: "Runs the day", color: "#8ab4f8", busy: false, nextRun: "2026-02-01T09:00:00.000Z", chatId: "chat-desk", cwd: t.project, projects: [] });
+  assert.deepEqual(l.find((c) => c.id === "build"), { id: "build", name: "Build", job: null, color: null, busy: false, nextRun: "2026-01-15T09:00:00.000Z", chatId: null, cwd: t.project, projects: [] });
   await t.canopies.send("desk", "go");
   assert.equal(t.canopies.list()[0].busy, true);
 });
@@ -112,11 +113,11 @@ test("dispatch is a message to the target with the sender recorded", async () =>
   await assert.rejects(t.canopies.dispatch("desk", { to: "ghost", task: "x" }), { status: 404 });
 });
 
-test("soul read and write back up the old file; memory returns listed files", () => {
+test("roots read and write back up the old file; memory returns listed files", () => {
   const t = setup();
-  assert.equal(t.canopies.soul("desk").text, "# desk soul");
-  t.canopies.writeSoul("desk", "# new soul");
-  assert.equal(t.canopies.soul("desk").text, "# new soul");
+  assert.equal(t.canopies.roots("desk").text, "# desk soul");
+  t.canopies.writeRoots("desk", "# new soul");
+  assert.equal(t.canopies.roots("desk").text, "# new soul");
   const baks = fs.readdirSync(t.d).filter((f) => /^desk\.SOUL\.md\.bak-/.test(f));
   assert.equal(baks.length, 1);
   assert.equal(fs.readFileSync(path.join(t.d, baks[0]), "utf8"), "# desk soul");

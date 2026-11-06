@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, MoreHorizontal, PanelRight, Send } from 'lucide-react';
-import { Button, IconButton } from '../ui';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, MoreHorizontal, PanelRight, RotateCcw, Send, Settings } from 'lucide-react';
+import { Button, GlassOverlay, IconButton, Segmented } from '../ui';
 import { Menu } from '../ui/Menu';
 import { Markdown } from '../markdown';
 import { composing } from '../shortcuts';
 import { CanopyLogo } from './CanopyLogo';
 import { CanopyDetails, type DetailTab } from './CanopyDetails';
 import { CanopySettings, ConfirmReset } from './CanopySettings';
+import { setCanopyMode, useCanopyMode } from './route';
 import { dispatchCanopy, sendCanopyMessage, useCanopyChat, useCanopyDetail, useHabits, whenLabel, type CanopyDetail, type CanopySummary, type RunCard } from './api';
+
+const AutomationsPage = lazy(() => import('../automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })));
 
 type Item = { at: number; kind: 'user' | 'say'; key: string; text: string; from?: string } | { at: number; kind: 'run'; key: string; run: RunCard };
 type Status = 'idle' | 'running' | 'needs-you';
@@ -28,6 +31,7 @@ export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: Canopy
   useEffect(() => { try { localStorage.setItem(PANEL_KEY, JSON.stringify(panel)); } catch { /* storage off */ } }, [panel]);
   const [chat, reloadChat] = useCanopyChat(canopy.id);
   const [habits, reloadHabits] = useHabits(canopy.id);
+  const mode = useCanopyMode();
   const [fetched] = useCanopyDetail(canopy.id);
   const detail: CanopyDetail = fetched ?? { id: canopy.id, name: canopy.name, color: canopy.color, job: canopy.job, model: '', effort: '', chatId: canopy.chatId, archived: [] };
   const list = habits;
@@ -53,20 +57,23 @@ export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: Canopy
       <div className="cn-main">
         <div className="cn-bar">
           <span className="cn-chip" data-testid="canopy-state"><span className={`cn-dot${status === 'running' ? ' is-busy' : status === 'needs-you' ? ' is-needs' : ''}`} />{STATUS_LABEL[status]}</span>
+          <Segmented label="View" value={mode} onChange={setCanopyMode} options={[{ value: 'chat', label: 'Chat' }, { value: 'automations', label: 'Automations' }]} />
           <span className="grow" />
           {others.length > 0 && (
-            <Menu label="Hand to another Canopy" title="Hand to" width={220}
-              trigger={<span className="cn-hand"><ArrowRight size={16} />Hand to</span>}
+            <Menu label="Hand to another Canopy" title="Hand to" width={220} className="nk-btn nk-btn-default cn-trigger"
+              trigger={<><ArrowRight size={16} />Hand to</>}
               entries={[{ heading: 'Hand to' }, ...others.map((c) => ({ value: c.id, label: c.name, icon: <CanopyLogo color={c.color} size={16} /> }))]}
               onSelect={setHandTo} />
           )}
-          <Menu label={`${canopy.name} menu`} title="Canopy menu" width={200} trigger={<MoreHorizontal size={16} />}
-            entries={[{ value: 'settings', label: 'Settings' }, { value: 'reset', label: 'Reset chat' }]} onSelect={(v) => setDialog(v as 'settings' | 'reset')} />
-          <IconButton icon={PanelRight} label={panel.open ? 'Hide details' : 'Show details'} active={panel.open} onClick={() => setPanel((p) => ({ ...p, open: !p.open }))} />
+          <Menu label={`${canopy.name} menu`} title="Canopy menu" width={200} className="nk-btn nk-btn-default cn-trigger" trigger={<MoreHorizontal size={16} />}
+            entries={[{ heading: 'Canopy' }, { value: 'settings', label: 'Settings', icon: <Settings size={16} /> }, { value: 'reset', label: 'Reset chat', icon: <RotateCcw size={16} /> }]} onSelect={(v) => setDialog(v as 'settings' | 'reset')} />
+          {mode === 'chat' && <IconButton icon={PanelRight} label={panel.open ? 'Hide details' : 'Show details'} active={panel.open} onClick={() => setPanel((p) => ({ ...p, open: !p.open }))} />}
         </div>
-        <ChatPane key={canopy.id} canopy={canopy} detail={detail} status={status} chat={chat} reload={reloadChat} />
+        {mode === 'automations'
+          ? <div className="cn-auto"><Suspense fallback={null}><AutomationsPage canopy={canopy.id} onOpenChat={(key) => window.dispatchEvent(new CustomEvent('canopy:open-chat', { detail: key }))} /></Suspense></div>
+          : <ChatPane key={canopy.id} canopy={canopy} detail={detail} status={status} chat={chat} reload={reloadChat} />}
       </div>
-      {panel.open && (
+      {mode === 'chat' && panel.open && (
         <>
           <div className="cn-resize" role="separator" aria-orientation="vertical" aria-label="Resize details" aria-valuenow={panel.width} aria-valuemin={MIN_W} aria-valuemax={MAX_W} tabIndex={0} onPointerDown={drag} onKeyDown={nudge} />
           <aside className="cn-aside" style={{ width: panel.width }} aria-label={`${canopy.name} details`}>
@@ -164,13 +171,13 @@ function HandTo({ from, to, onClose }: { from: CanopySummary; to: CanopySummary;
     if (r.ok) onClose(); else setErr(r.error ?? 'Could not hand off');
   };
   return (
-    <div className="cn-scrim" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <form role="dialog" aria-label={`Hand to ${to.name}`} className="cg-glass cn-hand-sheet" onSubmit={(e) => { e.preventDefault(); void go(); }} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+    <GlassOverlay open onClose={onClose} label={`Hand to ${to.name}`} className="cn-dialog">
+      <form className="cn-form" onSubmit={(e) => { e.preventDefault(); void go(); }}>
         <div className="cn-pane-head"><CanopyLogo color={to.color} size={20} /><span className="cn-title">Hand to {to.name}</span></div>
         <textarea autoFocus className="st-input cn-task" rows={4} placeholder={`What should ${to.name} do?`} aria-label="Task" value={task} onChange={(e) => setTask(e.target.value)} />
         {err && <p role="alert" className="cn-error cn-error-in">{err}</p>}
         <div className="cn-actions"><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" disabled={busy || !task.trim()}>Hand over</Button></div>
       </form>
-    </div>
+    </GlassOverlay>
   );
 }

@@ -33,3 +33,15 @@ test('the Canopy model setting offers only Claude models, since its runner is th
   assert.match(s, /const CLAUDE_MODELS = MODELS\.filter\(\(m\) => m\.engine === 'claude'\);/);
   assert.match(s, /CLAUDE_MODELS\.map\(\(m\) => <option key=\{m\.id\} value=\{m\.id\}>/);
 });
+
+test('automations in a Canopy: the mode switch swaps the chat for the lazy page scoped to this Canopy', () => {
+  const v = src('./CanopyView.tsx');
+  assert.match(v, /lazy\(\(\) => import\('\.\.\/automations\/AutomationsPage'\)/);
+  assert.match(v, /<AutomationsPage canopy=\{canopy\.id\} /);
+  assert.match(src('./api.ts'), /ownerOf\(h, owner\.current\.canopies \?\? \[\], folderOf\) === id/);
+});
+
+test('the Roots file is called Roots on screen and on the /roots route', () => {
+  assert.match(src('./api.ts'), /\/roots`/);
+  assert.doesNotMatch(src('./CanopyFiles.tsx') + src('./CanopySettings.tsx') + src('./CanopyDetails.tsx'), /SOUL|Soul|soul/);
+});
