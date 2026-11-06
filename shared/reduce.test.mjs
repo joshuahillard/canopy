@@ -139,6 +139,8 @@ test("replayed and equal-time events cannot change the latest session status", (
   ]);
   for (const event of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Notification', 'SessionEnd']) {
     for (const ts of ['2026-11-01T10:01:00.000Z', '2026-11-01T10:02:00.000Z']) {
+      // Nothing follows a SessionEnd, so one stamped with the Stop is the real end of the chat.
+      if (event === 'SessionEnd' && ts === '2026-11-01T10:02:00.000Z') continue;
       const next = reduce(stopped, { ...base, ts, event, prompt: 'Replayed ask', message: 'Replayed wait' });
       assert.equal(next.sessions['H:replay'].status, 'idle', `${event} at ${ts}`);
       assert.equal(next.sessions['H:replay'].last_seen, '2026-11-01T10:02:00.000Z');
@@ -438,4 +440,180 @@ test("reduceAll folds events into one copy and matches reduce event by event", (
   assert.deepEqual(reduceAll(start, events.slice(3)), run(events.slice(3), start));
   assert.equal(JSON.stringify(start), before, "the input state is not changed");
   assert.deepEqual(reduceAll(emptyState(), []), emptyState());
+});
+
+const at = (s) => `2026-11-01T10:00:${String(s).padStart(2, "0")}.000Z`;
+
+test("finishing one of two parallel tools keeps the other on show", () => {
+  const ses = run([
+    ev("PreToolUse", { ts: at(1), tool_name: "Read", tool_use_id: "A", tool_input: { file_path: "a" } }),
+    ev("PreToolUse", { ts: at(2), tool_name: "Read", tool_use_id: "B", tool_input: { file_path: "b" } }),
+    ev("PostToolUse", { ts: at(3), tool_name: "Read", tool_use_id: "A" }),
+  ]).sessions["H:w"];
+  assert.equal(ses.current_tool?.tool_use_id, "B");
+  assert.equal(run([ev("PreToolUse", { tool_name: "Read", tool_use_id: "A" }), ev("PostToolUse", { tool_name: "Read", tool_use_id: "A" })]).sessions["H:w"].current_tool, null);
+});
+
+test("a prompt that starts with < is still the person's ask", () => {
+  const ses = run([ev("UserPromptSubmit", { prompt: "<div> is not centered, fix it" })]).sessions["H:w"];
+  assert.equal(ses.ask, "<div> is not centered, fix it");
+  assert.equal(ses.typed, true);
+  for (const p of ["<command-name>/clear</command-name>", "<local-command-stdout>ok</local-command-stdout>", "<system-reminder>x</system-reminder>"]) {
+    const app = run([ev("UserPromptSubmit", { prompt: p })]).sessions["H:w"];
+    assert.equal(app.ask, null, p);
+    assert.equal(app.typed, false, p);
+  }
+});
+
+test("a compact or resume SessionStart keeps the chat's start time, and a compact keeps it working", () => {
+  const st = run([
+    ev("SessionStart", { ts: at(0), source: "startup" }),
+    ev("UserPromptSubmit", { ts: at(1), prompt: "long job" }),
+    ev("SessionStart", { ts: at(2), source: "compact" }),
+  ]);
+  assert.equal(st.sessions["H:w"].started, at(0));
+  assert.equal(st.sessions["H:w"].status, "working");
+  const resumed = reduce(st, ev("SessionStart", { ts: at(3), source: "resume" }));
+  assert.equal(resumed.sessions["H:w"].started, at(0));
+  assert.equal(resumed.sessions["H:w"].status, "idle");
+  assert.equal(run([ev("AssistantText", { ts: at(5), text: "x" }), ev("SessionStart", { ts: at(4) })]).sessions["H:w"].started, at(4));
+});
+
+test("an approved permission prompt clears when the tool finishes or the turn ends", () => {
+  const asked = run([
+    ev("UserPromptSubmit", { ts: at(0), prompt: "go" }),
+    ev("PreToolUse", { ts: at(1), tool_name: "Bash", tool_use_id: "t", tool_input: { command: "ls" } }),
+    ev("Notification", { ts: at(2), message: "Claude needs your permission to use Bash" }),
+  ]);
+  assert.equal(asked.sessions["H:w"].status, "waiting");
+  const ran = reduce(asked, ev("PostToolUse", { ts: at(3), tool_name: "Bash", tool_use_id: "t" })).sessions["H:w"];
+  assert.equal(ran.status, "working");
+  assert.equal(ran.waiting_reason, null);
+  const typed = run([ev("Notification", { ts: at(2), notification_type: "permission_prompt", message: "Allow?" }), ev("Stop", { ts: at(3) })], asked);
+  assert.equal(typed.sessions["H:w"].status, "idle");
+  const idle = run([ev("Notification", { ts: at(4), notification_type: "idle_prompt", message: "waiting" }), ev("PostToolUse", { ts: at(5) })], typed);
+  assert.equal(idle.sessions["H:w"].status, "waiting");
+});
+
+test("a dispatch with no subagent type goes to the general-purpose worker; Task and PowerShell get summaries", () => {
+  const ses = run([
+    ev("PreToolUse", { ts: at(0), tool_name: "Agent", tool_input: { description: "look", prompt: "Reason: cheap\nfind it" } }),
+    ev("SubagentStart", { ts: at(1), agent_id: "g", agent_type: "general-purpose" }),
+    ev("PreToolUse", { ts: at(2), tool_name: "Task", tool_input: { description: "old name", subagent_type: "x", prompt: "p" } }),
+    ev("PreToolUse", { ts: at(3), tool_name: "PowerShell", tool_input: { command: "Get-ChildItem C:/x", description: "List files" } }),
+  ]).sessions["H:w"];
+  assert.equal(ses.subagents.g.reason, "cheap");
+  assert.equal(ses.subagents.g.description, "look");
+  assert.equal(ses.pending_dispatches.length, 1);
+  assert.equal(ses.pending_dispatches[0].description, "old name");
+  assert.ok(ses.trail.some((t) => t.kind === "tool" && t.text === "old name"));
+  assert.equal(ses.current_tool.summary, "List files");
+  assert.equal(ses.current_tool.command, "Get-ChildItem C:/x");
+});
+
+test("reduce copies only the session an event touches", () => {
+  const state = run([ev("UserPromptSubmit", { session_id: "a", prompt: "one" }), ev("UserPromptSubmit", { session_id: "b", prompt: "two" })]);
+  const before = JSON.stringify(state);
+  const next = reduce(state, ev("Stop", { session_id: "a", ts: at(1) }));
+  assert.equal(JSON.stringify(state), before);
+  assert.equal(next.sessions["H:b"], state.sessions["H:b"]);
+  assert.notEqual(next.sessions["H:a"], state.sessions["H:a"]);
+  const stale = markStale(state, "2026-01-01T01:00:00.000Z");
+  assert.equal(JSON.stringify(state), before);
+  assert.equal(stale.sessions["H:a"].status, "stale");
+});
+
+test("a worker's folder does not move the chat, and a temp-folder worker does not hide it", () => {
+  const ses = run([
+    ev("UserPromptSubmit", { ts: at(0), cwd: "C:/Users/j/Documents/Personal/canopy", prompt: "go" }),
+    ev("AssistantText", { ts: at(1), agent_id: "kid", cwd: "C:/Users/j/AppData/Local/Temp/scratch", text: "hi" }),
+  ]).sessions["H:w"];
+  assert.equal(ses.project, "canopy");
+  assert.equal(ses.headless, false);
+  assert.equal(run([ev("PreToolUse", { agent_id: "kid", cwd: "C:/x/proj", tool_name: "Read" })]).sessions["H:w"].project, "proj");
+});
+
+test("workers stop for good: same-millisecond SubagentStop, the chat's SessionEnd, and thirty quiet minutes", () => {
+  const tie = run([ev("PreToolUse", { ts: at(1), agent_id: "k", tool_name: "Read" }), ev("SubagentStop", { ts: at(1), agent_id: "k" })]);
+  assert.equal(tie.sessions["H:w"].subagents.k.status, "done");
+  const ended = run([ev("PreToolUse", { ts: at(1), agent_id: "k", tool_name: "Read" }), ev("SessionEnd", { ts: at(2) })]).sessions["H:w"].subagents.k;
+  assert.equal(ended.status, "done");
+  assert.equal(ended.current_tool, null);
+  const quiet = run([ev("PreToolUse", { ts: at(1), agent_id: "k", tool_name: "Read" }), ev("Stop", { ts: at(2) })]);
+  assert.equal(markStale(quiet, "2026-11-01T10:20:00.000Z"), quiet);
+  const marked = markStale(quiet, "2026-11-01T10:40:00.000Z");
+  assert.equal(marked.sessions["H:w"].subagents.k.status, "done");
+  assert.equal(quiet.sessions["H:w"].subagents.k.status, "working");
+  const back = reduce(marked, ev("PreToolUse", { ts: "2026-11-01T10:41:00.000Z", agent_id: "k", tool_name: "Read" }));
+  assert.equal(back.sessions["H:w"].subagents.k.status, "working");
+});
+
+test("live events keep a headless value the server corrected", () => {
+  const served = run([ev("UserPromptSubmit", { ts: at(0), prompt: "---\ntitle: note\n---" })]);
+  assert.equal(served.sessions["H:w"].headless, true);
+  served.sessions["H:w"].headless = false;
+  assert.equal(reduce(served, ev("PreToolUse", { ts: at(1), tool_name: "Read" })).sessions["H:w"].headless, false);
+  const typed = run([ev("UserPromptSubmit", { ts: at(0), prompt: "hello" })]);
+  typed.sessions["H:w"].headless = true;
+  assert.equal(reduce(typed, ev("Stop", { ts: at(1) })).sessions["H:w"].headless, true);
+  assert.equal(run([ev("UserPromptSubmit", { ts: at(2), prompt: "/loop again" })], served).sessions["H:w"].headless, false);
+});
+
+test("macOS and bare Windows temp folders count as background runs", () => {
+  for (const cwd of ["/private/var/folders/ab/T/x", "/var/folders/ab/T", "C:\\Users\\j\\AppData\\Local\\Temp", "/tmp", "/private/tmp/x"]) {
+    assert.equal(run([ev("UserPromptSubmit", { cwd, prompt: "hi" })]).sessions["H:w"].headless, true, cwd);
+  }
+  assert.equal(run([ev("UserPromptSubmit", { cwd: "/Users/j/Temporary", prompt: "hi" })]).sessions["H:w"].headless, false);
+});
+
+test("a prompt in the same millisecond as SessionStart starts the turn; SessionEnd and waits at the latest time count", () => {
+  const st = run([ev("SessionStart", { ts: at(0), source: "startup" }), ev("UserPromptSubmit", { ts: at(0), prompt: "go" })]);
+  assert.equal(st.sessions["H:w"].status, "working");
+  assert.equal(reduce(st, ev("Notification", { ts: at(0), message: "Claude needs your permission to use Bash" })).sessions["H:w"].status, "waiting");
+  const done = run([ev("Stop", { ts: at(1) }), ev("SessionEnd", { ts: at(1) })], st);
+  assert.equal(done.sessions["H:w"].status, "ended");
+});
+
+test("usage message ids keep a recent window", () => {
+  const ses = run(Array.from({ length: 700 }, (_, i) => ev("AssistantText", { message_id: `m${i}`, usage: { output_tokens: 1 } }))).sessions["H:w"];
+  assert.equal(ses.usageMessageIds.length, 500);
+  assert.equal(ses.usageMessageIds.at(-1), "m699");
+  assert.equal(ses.tokens.output, 700);
+});
+
+test("a parallel tool that finishes does not clear another tool's permission wait", () => {
+  const asked = run([
+    ev("UserPromptSubmit", { ts: at(0), prompt: "go" }),
+    ev("PreToolUse", { ts: at(1), tool_name: "Read", tool_use_id: "a" }),
+    ev("PreToolUse", { ts: at(2), tool_name: "Bash", tool_use_id: "b", tool_input: { command: "rm x" } }),
+    ev("Notification", { ts: at(3), notification_type: "permission_prompt", message: "Claude needs your permission to use Bash" }),
+    ev("PostToolUse", { ts: at(4), tool_name: "Read", tool_use_id: "a" }),
+  ]).sessions["H:w"];
+  assert.equal(asked.status, "waiting");
+  assert.match(asked.waiting_reason, /permission/);
+  const approved = run([ev("PostToolUse", { ts: at(5), tool_name: "Bash", tool_use_id: "b" })], { sessions: { "H:w": asked }, updated: at(4) });
+  assert.equal(approved.sessions["H:w"].status, "working");
+});
+
+test("a SubagentStop older than the worker's latest event does not end it", () => {
+  const busy = run([
+    ev("SubagentStart", { ts: at(0), agent_id: "k" }),
+    ev("PreToolUse", { ts: at(3), agent_id: "k", tool_name: "Read", tool_use_id: "r" }),
+    ev("SubagentStop", { ts: at(2), agent_id: "k", last_assistant_message: "first pass" }),
+  ]);
+  const k = busy.sessions["H:w"].subagents.k;
+  assert.equal(k.status, "working");
+  assert.equal(k.ended, null);
+  const later = reduce(busy, ev("PreToolUse", { ts: at(4), agent_id: "k", tool_name: "Grep" }));
+  assert.equal(later.sessions["H:w"].subagents.k.status, "working");
+  assert.equal(reduce(later, ev("SubagentStop", { ts: at(5), agent_id: "k" })).sessions["H:w"].subagents.k.status, "done");
+});
+
+test("SessionEnd also ends workers the quiet timeout marked done", () => {
+  const quiet = run([ev("PreToolUse", { ts: at(1), agent_id: "k", tool_name: "Read" }), ev("Stop", { ts: at(2) })]);
+  const marked = markStale(quiet, "2026-11-01T10:40:00.000Z");
+  const ended = reduce(marked, ev("SessionEnd", { ts: "2026-11-01T10:41:00.000Z" }));
+  assert.equal(ended.sessions["H:w"].subagents.k.ended, "2026-11-01T10:41:00.000Z");
+  const late = reduce(ended, ev("PreToolUse", { ts: "2026-11-01T10:42:00.000Z", agent_id: "k", tool_name: "Read" }));
+  assert.equal(late.sessions["H:w"].subagents.k.status, "done");
 });

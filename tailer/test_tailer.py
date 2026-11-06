@@ -200,6 +200,44 @@ class TailerTest(unittest.TestCase):
         self.append("proj/s1.jsonl", line([text("a")]))
         self.run_once(url="http://127.0.0.1:1")
 
+    def test_lines_a_down_server_missed_are_sent_when_it_is_back(self):
+        self.run_once()
+        self.append("proj/s1.jsonl", line([text("a")]) + line([text("b")]))
+        self.run_once(url="http://127.0.0.1:1")
+        self.assertEqual(self.posts, [])
+        self.run_once()
+        self.assertEqual([p[1]["text"] for p in self.posts], ["a", "b"])
+        self.run_once()
+        self.assertEqual(len(self.posts), 2)
+
+    def test_offsets_of_deleted_transcripts_are_dropped(self):
+        self.append("proj/s1.jsonl", line([text("a")]))
+        gone = self.append("proj/s2.jsonl", line([text("b")]))
+        self.run_once()
+        os.remove(gone)
+        self.run_once()
+        with open(self.state, encoding="utf-8") as f:
+            self.assertEqual(list(json.load(f)), [os.path.join(self.root, "proj", "s1.jsonl")])
+
+    def test_offsets_survive_a_folder_that_cannot_be_read_for_a_moment(self):
+        path = self.append("proj/s1.jsonl", line([text("old")]))
+        self.run_once()
+        self.append("proj/s1.jsonl", line([text("a")]))
+        real = os.scandir
+
+        def denied(d):
+            if os.path.abspath(d) == os.path.dirname(path):
+                raise PermissionError(d)
+            return real(d)
+
+        tailer.os.scandir = denied
+        try:
+            self.run_once()
+        finally:
+            tailer.os.scandir = real
+        self.run_once()
+        self.assertEqual([p[1]["text"] for p in self.posts], ["a"])
+
 
 class EntrypointTest(unittest.TestCase):
     def events(self, extra):
@@ -232,6 +270,13 @@ class PlatformTest(unittest.TestCase):
         self.assertEqual(tailer.default_state(**ctx), "/Users/j/Library/Application Support/CanopyData/tailer-state.json")
         w = dict(platform="win32", env={"LOCALAPPDATA": "C:\\L"}, home="C:\\h", exists=lambda p: True)
         self.assertEqual(tailer.default_hook_header(**w), "C:\\L\\AgentWatch\\hook-header")
+        moved = dict(ctx, env={"CANOPY_SECRETS_DIR": "/s"})
+        self.assertEqual(tailer.default_hook_header(**moved), "/s/hook-header")
+
+    def test_transcript_root_follows_claude_config_dir(self):
+        self.assertEqual(tailer.claude_projects({}, "/h"), os.path.join("/h", ".claude", "projects"))
+        self.assertEqual(tailer.claude_projects({"CLAUDE_CONFIG_DIR": "/c"}, "/h"), os.path.join("/c", "projects"))
+        self.assertEqual(tailer.claude_projects({"CLAUDE_CONFIG_DIR": "/c", "CLAUDE_PROJECTS": "/p"}, "/h"), "/p")
 
     def test_machine_name(self):
         self.assertEqual(tailer.machine_name("win32", {"COMPUTERNAME": "Main-PC"}, "x"), "MAIN-PC")

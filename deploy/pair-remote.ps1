@@ -7,7 +7,7 @@ $header = (& node (Join-Path $PSScriptRoot '..\server\auth.mjs') hook-header | S
 if (-not $header -or -not (Test-Path $header)) { throw "Missing hook header file ($header)" }
 # Windows PowerShell 5.1 strips inner quotes from native arguments, so this remote command uses none.
 # Old installs: a remote that already has AppData\Local\AgentWatch keeps using that folder.
-$remoteName = (ssh $Target 'if exist %LOCALAPPDATA%\AgentWatch (echo AgentWatch) else (mkdir %LOCALAPPDATA%\Canopy 2>nul & echo Canopy)') | Select-Object -Last 1
+$remoteName = (ssh $Target 'if exist %LOCALAPPDATA%\AgentWatch (echo AgentWatch) else (mkdir %LOCALAPPDATA%\CanopyData 2>nul & echo CanopyData)') | Select-Object -Last 1
 if ($LASTEXITCODE) { throw "Could not create the folder on $Target" }
 $remoteName = "$remoteName".Trim()
 if ($remoteName -ne 'AgentWatch') { $remoteName = 'CanopyData' }

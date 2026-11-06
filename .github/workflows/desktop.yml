@@ -130,10 +130,3 @@ jobs:
         run: |
           [ -n "$GH_TOKEN" ] || { echo "::error::RELEASES_TOKEN secret is not set. Mirror by hand: node deploy/publish-releases.mjs ${GITHUB_REF_NAME#v}"; exit 1; }
           node deploy/publish-releases.mjs "${GITHUB_REF_NAME#v}"
-      # Installs and updates read the public releases repo, so a release is not done until it is mirrored there.
-      - name: Mirror to canopy-releases
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-        run: |
-          [ -n "$GH_TOKEN" ] || { echo "::error::RELEASES_TOKEN secret is not set. Mirror by hand: node deploy/publish-releases.mjs ${GITHUB_REF_NAME#v}"; exit 1; }
-          node deploy/publish-releases.mjs "${GITHUB_REF_NAME#v}"

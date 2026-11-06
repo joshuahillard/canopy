@@ -55,7 +55,7 @@ Hook POST to `/hooks/*` -> appended to the UTC day file in `events/` -> `shared/
 
 ## Where state lives on disk
 
-The data root comes from `server/platform.mjs`. Windows: `%LOCALAPPDATA%\Canopy` (legacy AgentWatch folder kept). Mac: `~/Library/Application Support/Canopy`. Linux: `~/.local/share/Canopy`. `CANOPY_DATA_ROOT` overrides it.
+The data root comes from `server/platform.mjs`. Windows: `%LOCALAPPDATA%\CanopyData` (legacy AgentWatch folder kept). Mac: `~/Library/Application Support/CanopyData`. Linux: `~/.local/share/CanopyData`. `CANOPY_DATA_ROOT` overrides it.
 
 - `events/YYYY-MM-DD.jsonl`: one file per UTC day (`dayFile` in eventLog.mjs). Replayed on start.
 - `sessions/`: chat session logs.
@@ -65,10 +65,10 @@ The data root comes from `server/platform.mjs`. Windows: `%LOCALAPPDATA%\Canopy`
 
 ## How to test
 
-- `npm test` (root): `node --test` over `shared/*.test.mjs`, `server/*.test.mjs` and `server/connectors/*.test.mjs`.
+- `npm test` (root): `node --test` over `shared/*.test.mjs`, `server/*.test.mjs`, `server/connectors/*.test.mjs` and `deploy/*.test.mjs`.
 - `cd web && npm run build` (typecheck, then `build.mjs`); `node --test web/src/*.test.mjs` for web unit tests, which root `npm test` does not run.
 - `python -I -m unittest discover -s tools -p "test_*.py"` and the same for `tailer/`.
-- `e2e/`: 22 Playwright specs. No Playwright config file was found in the repo. Run them from WSL.
+- `e2e/`: Playwright specs, configured by `playwright.config.mjs` at the repo root. Run them from WSL with the command in `CLAUDE.md`.
 
 ## Conventions
 

@@ -109,6 +109,9 @@ export interface Session {
   iterations: number;
   /** Notification message while status is waiting, else null. */
   waiting_reason: string | null;
+  /** Notification type of the wait ("permission_prompt", "idle_prompt"); a permission wait ends when the tool finishes. */
+  waiting_type?: string | null;
+  waiting_tool?: string | null;
 }
 
 export interface State {
@@ -152,5 +155,5 @@ export interface HookEvent {
 
 export function emptyState(): State;
 export function reduce(state: State, event: HookEvent): State;
-export function reduceAll(state: State, events: Iterable<HookEvent>): State;
+export function reduceAll(state: State, events: Iterable<HookEvent>, options?: { maxTrail?: number }): State;
 export function markStale(state: State, nowIso: string): State;

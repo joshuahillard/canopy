@@ -96,7 +96,7 @@ class InstallTest(unittest.TestCase):
             self.assertTrue(items[0]["hooks"][0]["command"].endswith(f"http://example:9999/hooks/{event}"))
 
     def test_command_form(self):
-        c = ih.child("http://localhost:8790", "Stop")
+        c = ih.child("http://localhost:8790", "Stop", platform="win32", env={"LOCALAPPDATA": "C:\L"}, exists=lambda p: True)
         self.assertEqual(c, {"type": "command", "async": True, "timeout": 5, "command":
             'curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
             '-H "X-Agent-Host: $COMPUTERNAME" -H @"$LOCALAPPDATA/AgentWatch/hook-header" --data-binary @- http://localhost:8790/hooks/Stop'})
@@ -139,6 +139,27 @@ class InstallTest(unittest.TestCase):
         self.write(old)
         self.run_cli()
         self.assertEqual(self.load()["hooks"]["Stop"], [ih.entry("http://localhost:8790", "Stop")])
+
+    def test_new_url_replaces_hooks_for_the_old_server_and_remove_finds_any(self):
+        self.write(EXISTING)
+        self.run_cli()
+        self.run_cli("--url", "http://other-pc:9000")
+        for event, items in self.load()["hooks"].items():
+            ours = [k for item in items for k in item["hooks"] if "/hooks/" in k["command"]]
+            self.assertEqual(len(ours), 1, event)
+            self.assertTrue(ours[0]["command"].endswith(f"http://other-pc:9000/hooks/{event}"))
+        self.run_cli("--remove")
+        self.assertEqual(self.load(), EXISTING)
+
+    def test_server_path_prefix_is_ours(self):
+        self.write(EXISTING)
+        self.run_cli("--url", "https://host/canopy")
+        self.run_cli("--url", "https://host/canopy")
+        for event, items in self.load()["hooks"].items():
+            ours = [k for item in items for k in item["hooks"] if "/hooks/" in k["command"]]
+            self.assertEqual(len(ours), 1, event)
+        self.run_cli("--remove")
+        self.assertEqual(self.load(), EXISTING)
 
     def test_backup_unique_same_second(self):
         self.write(EXISTING)
@@ -184,6 +205,12 @@ class PlatformTest(unittest.TestCase):
         b = ih.child(self.URL, "Stop", env={}, home="/home/j", **kw)["command"]
         self.assertIn('@"/home/j/.local/share/CanopyData/hook-header"', b)
 
+    def test_secrets_dir_holds_the_header(self):
+        c = ih.child(self.URL, "Stop", platform="linux", env={"CANOPY_SECRETS_DIR": "/s"}, home="/h", hostname="b")["command"]
+        self.assertIn('@"/s/hook-header"', c)
+        w = dict(self.WIN, env={**self.WIN["env"], "CANOPY_SECRETS_DIR": "D:\keys"})
+        self.assertIn('@"D:/keys/hook-header"', ih.child(self.URL, "Stop", exists=lambda p: False, **w)["command"])
+
     def test_data_root_override(self):
         c = ih.child(self.URL, "Stop", platform="linux", env={"CANOPY_DATA_ROOT": "/r/d"}, home="/h", hostname="b")["command"]
         self.assertIn('@"/r/d/hook-header"', c)
@@ -221,6 +248,12 @@ class CheckRepairTest(unittest.TestCase):
         self.assertEqual(self.run_cli("--check")[0], 0)
         self.assertEqual(json.loads(self.run_cli("--repair")[1]), {"ok": True, "changed": []})
         self.assertIn("guard.sh", self.settings.read_text(encoding="utf-8"))
+
+    def test_settings_default_follows_claude_config_dir(self):
+        ctx = dict(self.CTX, env={"CLAUDE_CONFIG_DIR": str(self.dir / "claude")})
+        with contextlib.redirect_stdout(io.StringIO()):
+            ih.main(["--repair", "--backup-dir", str(self.dir / "bk")], **ctx)
+        self.assertIn("SessionStart", json.loads((self.dir / "claude" / "settings.json").read_text(encoding="utf-8"))["hooks"])
 
     def test_stale_detected_and_repaired(self):
         self.run_cli("--repair")

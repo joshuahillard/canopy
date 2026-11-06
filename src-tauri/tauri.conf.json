@@ -21,7 +21,9 @@
       "../server/": "server/",
       "../shared/": "shared/",
       "../web/dist/": "web/dist/",
-      "../web/src/": "web/src/"
+      "../web/src/": "web/src/",
+      "../tools/install_hooks.py": "tools/install_hooks.py",
+      "../node_modules/@lydell/": "node_modules/@lydell/"
     },
     "windows": { "nsis": { "installMode": "currentUser" } }
   },

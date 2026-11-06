@@ -20,6 +20,12 @@ foreach ($tool in 'node', 'npm', 'python') {
 }
 Write-Host "node $(node --version), $(python --version)"
 
+Push-Location $repo
+try {
+    # The server's terminal panel needs the root packages (node-pty).
+    Step 'Install server packages' { npm ci }
+} finally { Pop-Location }
+
 Push-Location (Join-Path $repo 'web')
 try {
     Step 'Install web packages' { if (Test-Path 'package-lock.json') { npm ci } else { npm install } }
