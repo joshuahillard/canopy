@@ -339,8 +339,8 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     if (p === "/api/vault/note" && m === "POST") return writeNote(req, res);
     if (p === "/api/vault/auto-projects" && m === "GET") {
       if (!source) return json(res, 200, { projects: [] });
-      const { state, titles, visible, origin } = source();
-      return json(res, 200, { projects: syncAutoBoards(state, auto(), {}, { origin, titles, visible, dry: true }).projects });
+      const { state, titles, visible, origin, now } = source();
+      return json(res, 200, { projects: syncAutoBoards(state, auto(), {}, { origin, titles, visible, now, dry: true }).projects });
     }
     if (p === "/api/vault/auto-archive" && m === "GET") {
       const dir = `${auto().folder}/Archive/`;
@@ -364,8 +364,8 @@ export function createVault({ configFile, obsidianConfig } = {}) {
   function autoSync({ rebuild = false, force = false } = {}) {
     const cfg = auto();
     if (!source || !vaultOk() || (!cfg.enabled && !force)) return { boards: [] };
-    const { state, titles, visible, origin } = source();
-    return syncAutoBoards(state, cfg, { resolve, writeAtomic, invalidate, memFile, root: path.resolve(config.path) }, { origin, titles, visible, rebuild });
+    const { state, titles, visible, origin, now } = source();
+    return syncAutoBoards(state, cfg, { resolve, writeAtomic, invalidate, memFile, root: path.resolve(config.path) }, { origin, titles, visible, rebuild, now });
   }
 
   return {
