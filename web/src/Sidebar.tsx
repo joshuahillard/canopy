@@ -11,6 +11,7 @@ import type { State } from './shared';
 import { fmtElapsed } from './sessions';
 import { deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff } from './api';
 import { useListSettled, useLiveSessions, useTitles } from './useSession';
+import { rowKeyOf, unconfirmedPicks, type ProjectPick } from './shell';
 import { dashboardActivity, holdWorking, statusWorking } from './numbers';
 import { DUCK_YELLOW, DuckArt, WorkingDuck } from './mascot/Duck';
 import { useEngines } from './ModelPicker';
@@ -56,7 +57,8 @@ export function Sidebar(p: {
   settingsOpen?: boolean;
   searchKeys?: string;
   onHome: () => void;
-  onOpen: (key: string) => void;
+  /** justCreated: the chat may not be in the session list yet, so the app waits for it. */
+  onOpen: (key: string, justCreated?: boolean) => void;
   onNewChat: () => void;
   onSearch: () => void;
   navOpen?: boolean;
@@ -149,10 +151,16 @@ export function Sidebar(p: {
   const serverProjects = useProjects();
   // Rows, counts, the machine list and the working tray wait for every input that decides them, so the first list drawn is the final one.
   const ready = p.ready && listSettled && machinesLoaded && serverProjects.loaded;
+  // The open chat's row: a chat started here is open as live:<id> while its row has the hook key.
+  const activeKey = p.activeKey && rowKeyOf(p.activeKey, lives, p.state.sessions);
+  // A project picked from the chat menu, shown until the server's next full state carries it.
+  const [projectOf, setProjectOf] = useState<Record<string, ProjectPick>>({});
   // Chats keep their place: mergeLive sorts by recent activity (Home needs that), the list sorts by start time.
-  const all = useMemo(() => !ready ? [] : byLast(mergeLive(p.state, lives, titles))
+  const merged = useMemo(() => !ready ? [] : byLast(mergeLive(p.state, lives, titles)), [ready, p.state, lives, titles]);
+  useEffect(() => { setProjectOf((m) => unconfirmedPicks(m, merged)); }, [merged, projectOf]);
+  const all = useMemo(() => merged
     .filter((r) => !deletedKeys[r.key] && (isListed(r, p.activeKey) || !!marks[r.key]?.pinned))
-    .map((r) => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [ready, p.state, lives, titles, archivedKeys, deletedKeys, p.activeKey, marks]);
+    .map((r) => ({ ...r, ...projectOf[r.key], archived: !!(r.archived || archivedKeys[r.key]) })), [merged, archivedKeys, deletedKeys, p.activeKey, marks, projectOf]);
   // Headless runs are not chats: they never reach the list, the working tray or the counts.
   const rows = useMemo(() => all.filter((r) => !r.archived && !r.headless), [all]);
   useEffect(() => {
@@ -166,7 +174,15 @@ export function Sidebar(p: {
   const notify = (text: string, undo?: () => void) => setToast({ id: ++toastId.current, text, undo });
   const setArchived = (r: Row, on: boolean, quiet = false) => {
     if (on && !quiet) notify('Chat archived', () => setArchived(r, false));
-    setRowArchived(r, on, refresh);
+    setRowArchived(r, on, refresh, (e) => notify(`Could not ${on ? 'archive' : 'unarchive'} chat: ${e instanceof Error ? e.message : String(e)}`));
+  };
+  const setProject = (r: Row, name: string | null, root: string | null) => {
+    fetch('api/chats/project', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: r.key, name, root }) })
+      .then(async (res) => { if (!res.ok) throw new Error((await res.text()) || `${res.status}`); })
+      .then(() => setProjectOf((m) => {
+        const { [r.key]: _, ...rest } = m;
+        return name && root ? { ...rest, [r.key]: { project: name, root } } : rest;
+      }), (e) => notify(`Could not move chat to project: ${e instanceof Error ? e.message : String(e)}`));
   };
   // Chats with any working agent, parent or subagent, in the last 30 minutes: the same rule Home uses for "N agents in M chats".
   const workingKeys = useMemo(() => new Set(workingChats(rows, dashboardActivity(p.state, lives, p.now).chats, p.now).map((c) => c.key)), [rows, p.state, lives, p.now]);
@@ -189,7 +205,8 @@ export function Sidebar(p: {
   const show = chatFilter.show === 'active' && p.showArchived ? 'both' : chatFilter.show;
   const base = show === 'archived' ? archived : show === 'both' ? [...rows, ...archived] : rows;
   const picked = filter === 'archived' ? archived : markFilter(filter, base, marks) ?? base;
-  const scoped = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(r.status)) : picked;
+  // A chat whose worker runs on after its own turn ended is working here too, as in the Working tray.
+  const scoped = chatFilter.stages.length ? picked.filter((r) => chatFilter.stages.includes(heldKeys.has(r.key) ? 'working' : r.status)) : picked;
   const matched = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hit = filterByQuery(scoped, q, (r) => `${r.title} ${r.host} ${r.project} ${r.branch ?? ''} ${(marks[r.key]?.tags ?? []).map((t) => `#${t}`).join(' ')}`);
@@ -198,7 +215,7 @@ export function Sidebar(p: {
     return [...hit].reverse().sort((a, b) => Number(!!marks[b.key]?.pinned) - Number(!!marks[a.key]?.pinned));
   }, [scoped, query, marks]);
   const ageActive = !query.trim() && filter !== 'archived';
-  const aged = ageActive ? filterByAge(matched, age, p.now, (r) => !!marks[r.key]?.pinned || r.key === p.activeKey) : { shown: matched, hidden: 0 };
+  const aged = ageActive ? filterByAge(matched, age, p.now, (r) => !!marks[r.key]?.pinned || r.key === activeKey) : { shown: matched, hidden: 0 };
   const shown = aged.shown;
   const bulk = useChatSelection(useMemo(() => shown.map((r) => r.key), [shown]));
   const heading = filter === 'archived' ? 'Archived' : filter === STARRED_FILTER ? 'Starred' : filter.startsWith(TAG_FILTER) ? `#${filter.slice(TAG_FILTER.length)}` : '';
@@ -235,16 +252,20 @@ export function Sidebar(p: {
   const runHandoff = (r: Row, to: string, skipGit?: boolean) => {
     setHandoffBusy(true);
     setHandoffErr(null);
-    void sessionHandoff(handoffBody(r, to, skipGit))
+    // handoffBody throws for a chat that cannot move; inside the chain that reaches catch and finally.
+    void Promise.resolve().then(() => sessionHandoff(handoffBody(r, to, skipGit)))
       .then((info) => {
         setHandoffConfirm(null);
         closeMenu(false);
         void refresh();
-        p.onOpen(liveKey(info.id));
+        // The moved chat can be new to the server; open it as just created so the app waits for it.
+        p.onOpen(liveKey(info.id), true);
       })
       .catch((e: unknown) => {
         if (e instanceof HandoffError && e.code === 'no-remote' && !skipGit) {
+          // The menu's outside-press handler would close this card on the first click, so the menu goes.
           setHandoffConfirm({ key: r.key, to, folder: baseName(r.cwd) || r.cwd });
+          setMenuKey(null);
           return;
         }
         setHandoffErr(e instanceof Error ? e.message : 'Handoff failed');
@@ -289,7 +310,12 @@ export function Sidebar(p: {
     const t = draft.trim();
     if (!save || !t || t === r.title) return;
     // A live chat keeps its title on the server; drop any older local title so the two never disagree.
-    if (r.live) renameSession(r.live.id, t).then(() => setMark(r.key, { title: undefined }), (e) => console.error(e)).finally(refresh);
+    if (r.live) renameSession(r.live.id, t).then(() => setMark(r.key, { title: undefined }), (e) => {
+      // Open the editor again with the new title so it can be saved again.
+      notify(`Could not rename chat: ${e instanceof Error ? e.message : String(e)}`);
+      setDraft(t);
+      setRenaming(r.key);
+    }).finally(refresh);
     else setMark(r.key, { title: t });
   };
   const finishProject = (save: boolean) => {
@@ -347,7 +373,7 @@ export function Sidebar(p: {
     ...orphanRows.map((r) => r.key),
   ];
   navKeysRef.current = navKeys;
-  const tabKey = rovingKey && navKeys.includes(rovingKey) ? rovingKey : p.activeKey && navKeys.includes(p.activeKey) ? p.activeKey : navKeys[0];
+  const tabKey = rovingKey && navKeys.includes(rovingKey) ? rovingKey : activeKey && navKeys.includes(activeKey) ? activeKey : navKeys[0];
   const moveChat = (key: string, id: string | null) => {
     if (!key) return;
     setFolderOf((m) => {
@@ -396,9 +422,9 @@ export function Sidebar(p: {
                       type="button"
                       title={step ? `${r.title}
     ${step}` : r.title}
-                      aria-current={r.key === p.activeKey && !p.home ? 'true' : undefined}
+                      aria-current={r.key === activeKey && !p.home ? 'true' : undefined}
                       onClick={() => p.onOpen(r.key)}
-                      className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === p.activeKey && !p.home ? 'bg-hover' : ''}`}
+                      className={`flex w-full flex-col gap-0.5 rounded-[var(--radius-s)] px-2 py-1.5 text-left hover:bg-hover ${r.key === activeKey && !p.home ? 'bg-hover' : ''}`}
                     >
                       {/* Both lines end at a word or path boundary (wordCut); the two-line clamp only catches text wider than the tray. */}
                       {/* The step and model lines start where the title text starts (duck column w-3 + gap-3.5 = 1.625rem). */}
@@ -419,7 +445,7 @@ export function Sidebar(p: {
   );
 
   const tile = (r: Row) => {
-    const active = r.key === p.activeKey && !p.home;
+    const active = r.key === activeKey && !p.home;
     const isWorkingRow = heldKeys.has(r.key);
     const unread = !active && isUnread(seen, r.key, r.last, r.status);
     return (
@@ -524,6 +550,7 @@ ${projectTip(r)}` : r.title}
             handoffErr={handoffErr}
             handoffBusy={handoffBusy}
             onHandoff={(to) => runHandoff(r, to)}
+            onProject={(name, root) => setProject(r, name, root)}
           />
         )}
         {handoffConfirm?.key === r.key && (
@@ -549,7 +576,7 @@ ${projectTip(r)}` : r.title}
 
   useLayoutEffect(() => { runPendingFocus(); });
 
-  const unreadShown = shown.some((r) => r.key !== p.activeKey && isUnread(seen, r.key, r.last, r.status));
+  const unreadShown = shown.some((r) => r.key !== activeKey && isUnread(seen, r.key, r.last, r.status));
   const openSearch = () => { setSearchOpen(true); requestAnimationFrame(() => searchRef.current?.focus()); };
   const heights = useRef(new Map<string, number>()).current;
   const forced = new Set([tabKey, rovingKey, menuKey, renaming, deleteKey, tagging].filter((k): k is string => !!k));

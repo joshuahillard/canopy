@@ -101,11 +101,16 @@ function Header({ title, loading, liveId, chatKey, canopyOpen, onToggleCanopy, o
   </header>;
 }
 
-/** While Find is open, page in earlier history of a live chat so every turn is searchable. */
+/** While Find is open, page in earlier history of a live chat once, so every turn is searchable. A failed load waits for Load earlier or the next Find. */
 function LoadAll({ load }: { load: () => Promise<void> }) {
-  useEffect(() => { void load(); }, [load]);
+  const once = useRef(load);
+  useEffect(() => { void once.current(); }, []);
   return null;
 }
+
+/** Canopy saw this hook chat only after it began: no startup SessionStart among its saved events. */
+export const earlierMissing = (events: { event: string; source?: string }[]) =>
+  events.length > 0 && !events.some((e) => e.event === 'SessionStart' && (!e.source || e.source === 'startup'));
 
 function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggleCanopy, active, refresh, mascot }: {
   session: Session | null; info: LiveSessionInfo | null; liveId: string | null; live: boolean; onOpenTree?: () => void; canopyOpen?: boolean; onToggleCanopy?: () => void; active: boolean; refresh: () => void; mascot: boolean;
@@ -186,11 +191,11 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     if (!dispatchTarget) return;
     const row = [...(scroller.current?.querySelectorAll<HTMLElement>('[data-dispatch-agent]') ?? [])]
       .find(element => element.dataset.dispatchAgent === dispatchTarget);
+    if (!row) { if (!loading && !handle.loadingEarlier) setDispatchTarget(null); return; }
     setDispatchTarget(null);
-    if (!row) return;
     row.scrollIntoView({ block: 'center', behavior: reduced ? 'instant' : 'smooth' });
     row.focus({ preventScroll: true });
-  }, [dispatchTarget, visibleCount, rows, reduced]);
+  }, [dispatchTarget, visibleCount, rows, reduced, loading, handle.loadingEarlier]);
   useMessageJump({ sessionKeys: [session?.key, liveId ? liveKey(liveId) : undefined], rows, loading: loading || handle.loadingEarlier, scroller, reduced, hasEarlier: !!liveId && handle.hasEarlier, loadEarlier: handle.loadEarlier, onReveal: () => { pinned.current = false; setVisibleCount(Number.MAX_SAFE_INTEGER); } });
   const visible = usePageVisible();
   const chatKey = session?.key ?? (liveId ? liveKey(liveId) : undefined);
@@ -255,13 +260,13 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
     <Header title={title} loading={loading} liveId={liveId} chatKey={chatKey} canopyOpen={canopyOpen} onToggleCanopy={onToggleCanopy} onUpdated={refresh}
       onFiles={session?.session_id ? () => setFilesOpen(true) : undefined}
       exportData={() => ({ rows, meta: { title, host: info?.host ?? session?.host ?? localHost(), cwd: info?.cwd ?? session?.cwd, branch: session?.git_branch, model: info?.model ?? session?.model,
-        started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status } })}
-      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={chatKey ?? ''} title={title} /><ChatBoardButton sessionKey={chatKey ?? ''} title={title} /><ChatLinearButton sessionKey={chatKey ?? ''} branch={session?.git_branch ?? undefined} title={title} texts={rows.filter((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.streaming).map((row) => row.text).reverse()} lastReply={[...rows].reverse().find((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.mine && !row.streaming)?.text} /></>} />
+        started: session?.started ?? info?.created, updated: session?.last_seen ?? info?.updated, tokens, cost, estimated, status: busy ? 'working' : session?.status ?? info?.status, partial: !!liveId && handle.hasEarlier } })}
+      extra={<>{/* board lane */}<ChatVaultButtons session={session} sessionKey={chatKey ?? ''} title={title} messages={rows.filter((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.streaming).map((row) => ({ mine: row.mine, text: row.text }))} /><ChatBoardButton sessionKey={chatKey ?? ''} title={title} /><ChatLinearButton sessionKey={chatKey ?? ''} branch={session?.git_branch ?? undefined} title={title} texts={rows.filter((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.streaming).map((row) => row.text).reverse()} lastReply={[...rows].reverse().find((row): row is Extract<Row, { kind: 'message' }> => row.kind === 'message' && !row.mine && !row.streaming)?.text} /></>} />
     <div className="sr-only" aria-live="polite" aria-relevant="additions" aria-label="Assistant messages">
       {rows.filter(row => row.kind === 'message' && !row.mine && !row.streaming).slice(-1).map(row => row.kind === 'message' ? <p key={row.key}>Assistant: {row.text}</p> : null)}
     </div>
     <div className="relative isolate min-h-0 flex-1">
-      {findOpen && liveId && handle.hasEarlier && !handle.loadingEarlier && <LoadAll load={handle.loadEarlier} />}
+      {findOpen && liveId && handle.hasEarlier && <LoadAll load={handle.loadEarlier} />}
       {findOpen && <FindBar scroller={scroller} version={findVersion} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
       <LeafDrift busy={!!busy} active={active} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
@@ -277,7 +282,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
           setVisibleCount(count => count + 60);
           if (firstVisible === 0) void handle.loadEarlier();
         }}>{handle.loadingEarlier ? 'Loading earlier history…' : 'Load earlier'}</Button>}
-        {!loading && firstVisible === 0 && !handle.hasEarlier && rows.length > 0 && <p className="py-4 text-[length:var(--fs-meta)] text-text-3">Earlier history not saved</p>}
+        {!loading && firstVisible === 0 && !liveId && earlierMissing(history.events) && <p className="py-4 text-[length:var(--fs-meta)] text-text-3">Earlier history not saved</p>}
         {!loading && visibleBlocks.map((row, index) => {
           if (row.kind === 'run') return <ToolRun key={row.key} onAnswer={handle.answer} rows={row.rows} busy={!!busy && row.rows.some(r => r.kind === 'tools' && r.steps.some(step => step.output === null))} enter={index >= visibleBlocks.length - 6} />;
           if (row.kind === 'error') return <p key={row.key} role="alert" className="my-3 text-[13px] text-stale">{row.text}</p>;

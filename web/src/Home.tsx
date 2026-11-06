@@ -12,15 +12,17 @@ import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './num
 import { homeCss } from './components/homeStyles';
 import { mergeLive, workingChats as busyChats } from './Sidebar';
 import { useLiveSessions, useTitles } from './useSession';
+import { useArchivedKeys, useDeletedKeys } from './archive';
 import { AddWidgetTray } from './dashboard/AddWidgetTray';
 import { DashboardWidget } from './dashboard/DashboardWidget';
 import { useDashboardLayout } from './dashboard/useDashboardLayout';
+import { MAX_SETS } from './dashboard/storage';
 import { isChartItem, rangesOf, type HomeRangeMetrics, type ItemId } from './dashboard/types';
 import { dashCss } from './dashboard/dashCss';
 import { useBudget, useRepos, useUsage, useUsageSettled } from './dashboard/useUsage';
 import { dailySeries, inRange, modelRows, periodChange, RANGE_LABEL, totals, type UsageRange } from './dashboard/usageMath';
 import type { UsageResponse } from './dashboard/usageTypes';
-import { filterFacts, useFacts, usageFromFacts, type CustomChart, type Facts } from './dashboard/facts';
+import { dataSetWindow, filterFacts, useFacts, usageFromFacts, type CustomChart, type Facts } from './dashboard/facts';
 import { DataSetManager } from './dashboard/DataSetManager';
 import { dataSetCss } from './dashboard/dataSetCss';
 import { RecentTimeline } from './dashboard/RecentTimeline';
@@ -117,13 +119,6 @@ const labelRanges = (text: string) => text.replace(/\b(today|days7|days30|days90
 /** "MAIN-PC", "MAIN-PC and LAPTOP", "A, B and C". */
 const hostList = (hosts: string[]) => hosts.length < 2 ? hosts[0] ?? '' : `${hosts.slice(0, -1).join(', ')} and ${hosts[hosts.length - 1]}`;
 
-/** Reads a key list the sidebar keeps in localStorage (canopy.archived is a map, canopy.deleted an array). */
-const storedKeys = (key: string): Set<string> => {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    return new Set(Array.isArray(v) ? v.map(String) : record(v) ? Object.keys(v) : []);
-  } catch { return new Set(); }
-};
 
 /** The Home title: a greeting that changes once a day, so it stays put while you look at it. */
 export function greeting(user: string, now: Date): string {
@@ -217,7 +212,6 @@ export function Home(props: HomeProps) {
   const pulls = useMemo(() => (pr?.pulls ?? []).map((p) => ({ ...p })), [pr]);
 
   const activity = useMemo(() => dashboardActivity(state, lives, now), [state, lives, now]);
-  const waiting = m?.waitingOnYou ?? null;
   const cost = m?.costToday ?? null;
   const done = m?.chatsFinished ?? null;
   const reply = m && m.medianFirstReplyMs > 0 ? m.medianFirstReplyMs : null;
@@ -235,8 +229,11 @@ export function Home(props: HomeProps) {
   const agentTrend = !act || act.length === 0 ? 'No data yet' : last > prev * 1.2 ? 'Busier than last hour' : last < prev * 0.8 ? 'Quieter than last hour' : 'Steady this hour';
 
   const workingHosts = activity.workingHosts;
-  // Runs a script started are not chats; Home lists and counts chats only, like the sidebar.
-  const merged = useMemo(() => mergeLive(state, lives, titles).filter(r => !r.headless), [state, lives, titles]);
+  // Runs a script started are not chats; Home lists and counts chats only, with the sidebar's archive and delete flags.
+  const archivedKeys = useArchivedKeys();
+  const deletedKeys = useDeletedKeys();
+  const merged = useMemo(() => mergeLive(state, lives, titles).filter(r => !r.headless && !deletedKeys[r.key])
+    .map(r => ({ ...r, archived: !!(r.archived || archivedKeys[r.key]) })), [state, lives, titles, archivedKeys, deletedKeys]);
   const chats = useMemo(() => {
     const statuses = new Map(activity.chats.map(chat => [chat.key, chat.status]));
     return merged.map(chat => ({ ...chat, status: (statuses.get(chat.key) ?? chat.status) as typeof chat.status }));
@@ -244,8 +241,7 @@ export function Home(props: HomeProps) {
   // Working agents (parent or subagent, active in the last 30 minutes) and the distinct chats they belong to, counted from the same
   // chat set the sidebar lists. Archived and deleted chats do not count.
   const workingNow = useMemo(() => {
-    const hidden = new Set([...storedKeys('canopy.archived'), ...storedKeys('canopy.deleted'), ...merged.filter(r => r.archived).map(r => r.key)]);
-    const busy = busyChats(merged.filter(r => !hidden.has(r.key)), activity.chats, now);
+    const busy = busyChats(merged.filter(r => !r.archived), activity.chats, now);
     return { agents: busy.reduce((n, c) => n + c.agents, 0), chats: busy.length };
   }, [activity, merged, now]);
   const workingChats = workingNow.chats;
@@ -258,12 +254,14 @@ export function Home(props: HomeProps) {
     const chat = chatById.get(id);
     return chat ? { key: chat.key, title: chat.title } : null;
   }, [chatById]);
-  const attention = chats.filter(chat => chat.status === 'waiting' || chat.status === 'stale')
+  const attention = chats.filter(chat => !chat.archived && (chat.status === 'waiting' || chat.status === 'stale'))
     .sort((a, b) => Number(b.status === 'waiting') - Number(a.status === 'waiting') || b.last - a.last);
   const waitingChats = attention.filter(chat => chat.status === 'waiting');
 
   const int = (v: number | null) => (v == null ? DASH : String(Math.round(v)));
-  const wait = m?.waitingOnYou ?? 0;
+  // Counted from the listed chats, not the server's metric, so an archived or deleted chat does not count as waiting.
+  const wait = waitingChats.length;
+  const waiting = m ? wait : null;
   const failed = m?.chatsFailed ?? 0;
   const date = new Date(now).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
 
@@ -304,8 +302,11 @@ export function Home(props: HomeProps) {
     const source = set ? setSources.get(set.id) ?? null : null;
     const u = set ? source?.usage ?? null : usage;
     const fx = set ? source?.facts ?? null : facts;
-    const rng: UsageRange = set ? 'all' : rangeOf(id);
+    const rng: UsageRange = set ? (set.range === 'custom' ? 'all' : set.range) : rangeOf(id);
+    // A custom set's bars start and end on its own dates.
+    const win = set?.range === 'custom' && (set.from || set.to) ? dataSetWindow(set, rng, minute) : undefined;
     const chart = isChartItem(id) ? dash.charts.find((c) => `chart:${c.id}` === id) : undefined;
+    const showCost = item.showCost ?? dash.activeLayout === 'Cost';
     const wrap = (body: ReactNode) => (
       <DashboardWidget
         key={id}
@@ -322,6 +323,8 @@ export function Home(props: HomeProps) {
         onSize={(s) => dash.setSize(id, s)}
         onHide={() => dash.hide(id)}
         onTall={(tall) => dash.setTall(id, tall)}
+        costOn={showCost}
+        onCost={(on) => dash.setShowCost(id, on)}
         onRange={(r) => dash.setRange(id, r)}
         onDrop={dash.dropOn}
         onMoveKey={(wid, d) => dash.moveByKey(wid, d)}
@@ -426,13 +429,13 @@ export function Home(props: HomeProps) {
       case 'repoGraphs':
         return wrap(<RepoGraphsWidget repos={repos} now={minute} tall={tall} />);
       case 'costByDay':
-        return wrap(<CostByDayWidget usage={u} now={minute} range={rng} budget={budget} onBudget={setBudget} />);
+        return wrap(<CostByDayWidget usage={u} now={minute} range={rng} win={win} budget={budget} onBudget={setBudget} />);
       case 'models':
-        return wrap(<ModelsWidget usage={u} now={minute} range={rng} showCost={dash.activeLayout === 'Cost'} />);
+        return wrap(<ModelsWidget usage={u} now={minute} range={rng} showCost={showCost} />);
       case 'agentOutcomes':
         return wrap(<AgentsWidget usage={u} now={minute} range={rng} />);
       case 'folders':
-        return wrap(<FoldersWidget usage={u} now={minute} range={rng} tall={tall} showCost={dash.activeLayout === 'Cost'} />);
+        return wrap(<FoldersWidget usage={u} now={minute} range={rng} tall={tall} showCost={showCost} />);
       case 'month':
         return wrap(<MonthWidget usage={u} now={minute} budget={budget} />);
       case 'topChats':
@@ -442,9 +445,9 @@ export function Home(props: HomeProps) {
       case 'tools':
         return wrap(<ToolsWidget usage={u} now={minute} range={rng} tall={tall} />);
       case 'cache':
-        return wrap(<CacheWidget usage={u} now={minute} range={rng} />);
+        return wrap(<CacheWidget usage={u} now={minute} range={rng} win={win} />);
       case 'agentTime':
-        return wrap(<AgentTimeWidget usage={u} facts={fx} now={minute} range={rng} />);
+        return wrap(<AgentTimeWidget usage={u} facts={fx} now={minute} range={rng} win={win} />);
       default:
         return null;
     }
@@ -495,10 +498,10 @@ export function Home(props: HomeProps) {
             {dash.visible.map((row, index) => renderWidget(row.id, index))}
           </div>
         </div>
-        {dash.editing && <AddWidgetTray hidden={dash.hidden} onAdd={dash.show} />}
+        {dash.editing && <AddWidgetTray hidden={dash.hidden} onAdd={dash.show} labelOf={dash.labelOf} />}
         {managing && <DataSetManager dataSets={dash.dataSets} facts={facts} onSave={dash.saveDataSet} onDelete={dash.deleteDataSet} onClose={() => setManaging(false)} />}
         {builder && (
-          <CustomChartBuilder dataSets={dash.dataSets} facts={facts} initial={builder.initial}
+          <CustomChartBuilder dataSets={dash.dataSets} facts={facts} initial={builder.initial} full={dash.charts.length >= MAX_SETS}
             onSave={(c) => { if (dash.charts.some((x) => x.id === c.id)) dash.updateChart(c); else dash.addChart(c); setBuilder(null); }}
             onClose={() => setBuilder(null)} />
         )}
