@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildCodexArgs, createCodexParser } from "./codexAdapter.mjs";
+import { buildCodexArgs, createCodexParser, cliCommand } from "./codexAdapter.mjs";
 import { buildCursorArgs, createCursorParser } from "./cursorAdapter.mjs";
 import { engineOf, validModel, buildSpawnArgs, SESSION_MODES } from "./claudeAdapter.mjs";
 import { createSessionManager } from "./sessions.mjs";
@@ -60,12 +60,13 @@ test("codex failed command and turn failure", () => {
 
 test("cursor args per mode and resume", () => {
   const a = { model: "composer-2.5", cwd: "C:/w", prompt: "hi" };
-  assert.deepEqual(buildCursorArgs({ ...a, mode: "default" }), ["-p", "--trust", "--workspace", "C:/w", "--model", "composer-2.5", "--output-format", "stream-json", "--", "hi"]);
+  assert.deepEqual(buildCursorArgs({ ...a, mode: "default" }), ["-p", "--trust", "--workspace", "C:/w", "--model", "composer-2.5", "--output-format", "stream-json"]);
   assert.ok(buildCursorArgs({ ...a, mode: "bypassPermissions" }).includes("--force"));
-  assert.ok(buildCursorArgs({ ...a, mode: "acceptEdits" }).includes("--force"));
+  for (const mode of ["default", "acceptEdits", "auto"]) assert.ok(!buildCursorArgs({ ...a, mode }).includes("--force"), `${mode} never runs commands unasked`);
   const plan = buildCursorArgs({ ...a, mode: "plan", resume: "C1" });
   assert.ok(plan.includes("--mode=ask") && !plan.includes("--force"));
-  assert.deepEqual(plan.slice(-4), ["--resume", "C1", "--", "hi"]);
+  assert.deepEqual(plan.slice(-2), ["--resume", "C1"]);
+  assert.ok(!plan.includes("hi"), "the prompt goes on stdin");
 });
 
 test("cursor events map to normalized events", () => {
@@ -107,5 +108,34 @@ test("buildSpawnArgs passes every session mode", () => {
   for (const mode of SESSION_MODES) {
     const a = buildSpawnArgs({ mode });
     assert.equal(a[a.indexOf("--permission-mode") + 1], mode);
+  }
+});
+
+test("an npm .cmd shim on Windows resolves to the script it runs, for PATH installs and CANOPY_ overrides", { skip: process.platform !== "win32" }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-shim-"));
+  try {
+    const js = path.join(root, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
+    fs.mkdirSync(path.dirname(js), { recursive: true });
+    fs.writeFileSync(js, "");
+    const shim = (name) => {
+      const file = path.join(root, `${name}.cmd`);
+      fs.writeFileSync(file, String.raw`@ECHO off
+IF EXIST "%dp0%\node.exe" (
+  SET "_prog=%dp0%\node.exe"
+)
+"%_prog%"  "%dp0%\node_modules\@anthropic-ai\claude-code\cli.js" %*
+`);
+      return file;
+    };
+    shim("claude");
+    assert.deepEqual(cliCommand("claude", { win: true, env: { PATH: `C:/nowhere;${root}` } }), [process.execPath, path.win32.join(root, "node_modules/@anthropic-ai/claude-code/cli.js")]);
+    const odd = path.join(root, "odd.cmd");
+    fs.writeFileSync(odd, "@echo off\r\nsomething.bat %*\r\n");
+    assert.deepEqual(cliCommand("codex", { win: true, env: { CANOPY_CODEX: odd } }), [odd], "an unreadable shim stays a .cmd for runCommand");
+    assert.deepEqual(cliCommand("codex", { win: true, env: { CANOPY_CODEX: shim("mine") } })[0], process.execPath);
+    assert.deepEqual(cliCommand("claude", { win: true, env: { PATH: "C:/nowhere" } }), ["claude"]);
+    assert.deepEqual(cliCommand("claude", { win: false, env: { PATH: root } }), ["claude"]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });

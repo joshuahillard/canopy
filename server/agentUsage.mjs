@@ -15,14 +15,16 @@ const CODEX_MODEL = /^workdir: [^\n]*\nmodel: ([\w.\-]+)\nprovider: /m;
 // codex exec ends with "tokens used" and the total on the next line. cursor-agent --output-format json prints one
 // result object with a usage block; its text format reports no tokens, so those cards stay without a count.
 const CODEX_TOKENS = /^tokens used\n([\d,]+)$/gm;
+const CODEX_SESSION = /^session id: ([\w-]+)$/m;
 const CURSOR_RESULT = /^\{"type":"result".*$/gm;
-const ENGINE_HINTS = [CODEX_HEADER, Buffer.from("tokens used"), Buffer.from("inputTokens")];
+const ENGINE_HINTS = [CODEX_HEADER, Buffer.from("session id: "), Buffer.from("tokens used"), Buffer.from("inputTokens")];
 // The cursor wrapper runs cursor-agent's agent.ps1 with --model "<id>" in a Bash call. Only a line that starts the call
 // or a statement after ; or && (after optional VAR= assignments, quoted values allowed) counts. Single-quoted text is
 // dropped first, so an echo or a comment that quotes a call is ignored.
 const CURSOR_CALL = Buffer.from("cursor-agent");
 const SINGLE_QUOTED = /'[^'\n]*'/g;
-const CURSOR_MODEL = /(?:^|[;&]\s*)(?:[A-Za-z_]\w*=(?:"[^"\n]*"|\S*)\s+)*(?:powershell|pwsh)(?:\.exe)?\s[^\n]*?-File\s+(?:"[^"\n]*cursor-agent[\\/]agent\.ps1"|\S*cursor-agent[\\/]agent\.ps1)\s[^\n]*?--model[ =]"?([\w.\-]+)/m;
+// On macOS and Linux the call is the cursor-agent binary itself.
+const CURSOR_MODEL = /(?:^|[;&]\s*)(?:[A-Za-z_]\w*=(?:"[^"\n]*"|\S*)\s+)*(?:(?:powershell|pwsh)(?:\.exe)?\s[^\n]*?-File\s+(?:"[^"\n]*cursor-agent[\\/]agent\.ps1"|\S*cursor-agent[\\/]agent\.ps1)|"?(?:[^\s"]*\/)?cursor-agent"?)\s[^\n]*?--model[ =]"?([\w.\-]+)/m;
 const AGENT_ID = /^[A-Za-z0-9_-]+$/;
 // Engine wrappers dispatch to Codex or Cursor; their transcript holds the wrapper's Claude usage, not the engine's.
 const WRAPPERS = new Set(["codex", "cursor", "grok"]);
@@ -30,7 +32,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const emptyTokens = () => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
 
-export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, engineModel: null, cursorModel: null, codexTokens: 0, codexTotals: new Set(), cursorTokens: 0, results: new Set(), tokens: emptyTokens(), byModel: {} });
+export const newTranscript = () => ({ size: 0, mtimeMs: 0, offset: 0, seen: new Set(), model: null, engineModel: null, cursorModel: null, codexTokens: 0, codexTotals: new Map(), codexRun: null, cursorTokens: 0, results: new Set(), tokens: emptyTokens(), byModel: {} });
 
 /** Reads engine output from tool results; prompts and assistant text never count. The first codex exec header names
  *  the model. Each distinct codex "tokens used" total after it, and each cursor-agent JSON usage, adds up. */
@@ -47,9 +49,13 @@ function addEngineResults(t, buf) {
     const texts = typeof block.content === "string" ? [block.content] : Array.isArray(block.content) ? block.content.map((c) => c?.text ?? "") : [];
     for (const text of texts) {
       t.engineModel ??= CODEX_MODEL.exec(text)?.[1] ?? null;
-      // The wrapper often reads codex output in pieces after the header, and sometimes reads the end twice.
-      if (t.engineModel) for (const [, n] of text.matchAll(CODEX_TOKENS)) t.codexTotals.add(Number(n.replace(/,/g, "")));
-      t.codexTokens = [...t.codexTotals].reduce((a, b) => a + b, 0);
+      // Totals are kept per codex run, named by the session id line under its header. The wrapper often reads codex
+      // output in pieces, so the header, the id and the total can sit in separate results, and some are read twice.
+      if (t.engineModel) {
+        t.codexRun = CODEX_SESSION.exec(text)?.[1] ?? t.codexRun;
+        for (const [, n] of text.matchAll(CODEX_TOKENS)) t.codexTotals.set(`${t.codexRun}|${n}`, Number(n.replace(/,/g, "")));
+      }
+      t.codexTokens = [...t.codexTotals.values()].reduce((a, b) => a + b, 0);
       for (const [json] of text.matchAll(CURSOR_RESULT)) {
         let u;
         try { u = JSON.parse(json)?.usage; } catch { continue; }

@@ -539,3 +539,39 @@ test("live history catches up after reconnect from its last fetched cursor", asy
     cleanup.forEach(fn => fn());
   }
 });
+
+test("a chat with several finished turns counts once, and a CLI chat that ended today counts", () => {
+  const logs = ["r1", "r2", "r3"].map((r, i) => ({ type: "result", session_id: "multi", ts: at(30 - i), subtype: "success" }));
+  const ended = {
+    sessions: {
+      "MAIN-PC:cli": { host: "MAIN-PC", session_id: "cli", status: "ended", last_seen: at(10), trail: [], subagents: {} },
+      "MAIN-PC:own": { host: "MAIN-PC", session_id: "own-claude", status: "ended", last_seen: at(10), trail: [], subagents: {} },
+      "MAIN-PC:old": { host: "MAIN-PC", session_id: "old", status: "ended", last_seen: at(60 * 24), trail: [], subagents: {} },
+    },
+  };
+  const m = computeMetrics(ended, [{ id: "multi", claudeSessionId: "own-claude", host: "MAIN-PC" }], now, { ...opts, sessionLogs: logs });
+  assert.equal(m.chatsFinished, 2);
+});
+
+test("the metrics file cache keeps only the files the last call read", async () => {
+  const { _cachedFiles } = await import("./metrics.mjs");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-metrics-"));
+  const events = path.join(root, "events");
+  const sessionsDir = path.join(root, "sessions");
+  fs.mkdirSync(events); fs.mkdirSync(sessionsDir);
+  const before = { data: process.env.CANOPY_DATA, sessions: process.env.CANOPY_SESSIONS };
+  process.env.CANOPY_DATA = events;
+  process.env.CANOPY_SESSIONS = sessionsDir;
+  try {
+    const day = (ms) => path.join(events, `${new Date(ms).toISOString().slice(0, 10)}.jsonl`);
+    const t0 = Date.UTC(2026, 9, 1, 12);
+    for (const d of [0, 1, 2, 3, 4, 5]) fs.writeFileSync(day(t0 + d * 86400000), "{}\n");
+    computeMetrics({ sessions: {} }, [], t0 + 86400000, { lessonsText: "", correctionsText: "" });
+    computeMetrics({ sessions: {} }, [], t0 + 4 * 86400000, { lessonsText: "", correctionsText: "" });
+    assert.ok(!_cachedFiles().includes(day(t0)), "a day file outside the window is dropped");
+    assert.ok(_cachedFiles().includes(day(t0 + 4 * 86400000)));
+  } finally {
+    for (const [k, v] of [["CANOPY_DATA", before.data], ["CANOPY_SESSIONS", before.sessions]]) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

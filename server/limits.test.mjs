@@ -88,3 +88,27 @@ test("429 is rate-limited; a transient failure keeps the last good reading", asy
   tick(20_000);
   assert.equal((await l.get({ refresh: true })).status, "expired");
 });
+
+test("a Mac with no credentials file reads its sign-in from the Keychain", async () => {
+  const keychain = () => ({ claudeAiOauth: { accessToken: TOKEN, subscriptionType: "pro", expiresAt: 9e15 } });
+  const l = createLimits({ fetch: async () => reply(200, usage), credsPath: path.join(dir, "missing.json"), claudeJsonPath, keychain, now: () => 1000 });
+  const r = await l.get();
+  assert.equal(r.status, "ok");
+  assert.equal(r.plan, "pro");
+  const none = createLimits({ fetch: async () => reply(200, usage), credsPath: path.join(dir, "missing.json"), claudeJsonPath, keychain: () => null, now: () => 1000 });
+  assert.equal((await none.get()).status, "signed-out");
+});
+
+test("the account name comes from .claude.json in a custom Claude config folder", async () => {
+  const custom = fs.mkdtempSync(path.join(os.tmpdir(), "aw-limits-cfg-"));
+  fs.writeFileSync(path.join(custom, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "work@x.y" } }));
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = custom;
+  try {
+    const l = createLimits({ fetch: async () => reply(200, usage), credsPath: creds(), keychain: () => null, now: () => 1000 });
+    assert.equal((await l.get()).account, "work@x.y");
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before;
+    fs.rmSync(custom, { recursive: true, force: true });
+  }
+});

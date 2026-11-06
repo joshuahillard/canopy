@@ -166,6 +166,29 @@ test("follow-up send and queue", async () => {
   }
 });
 
+test("the socket replay frame says busy while a turn runs", async () => {
+  const t = await setup();
+  const call = t.api(t.port);
+  try {
+    const id = (await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "hello" })).body.id;
+    await waitStatus(call, id, "idle");
+    await call("POST", `/api/sessions/${id}/send`, { text: "slow one" });
+    await waitStatus(call, id, "running");
+    const ws = new WebSocket(`ws://127.0.0.1:${t.port}/ws/sessions/${id}`);
+    const replay = await new Promise((resolve, reject) => {
+      ws.addEventListener("message", (m) => resolve(JSON.parse(m.data)), { once: true });
+      ws.addEventListener("error", reject);
+    });
+    assert.equal(replay.type, "replay");
+    assert.equal(replay.busy, true);
+    assert.ok(replay.events.some((e) => e.type === "user" && e.text === "slow one"));
+    ws.close();
+    await waitStatus(call, id, "idle");
+  } finally {
+    await cleanup(t, t.server);
+  }
+});
+
 test("deny path returns an error tool_result", async () => {
   const t = await setup();
   const call = t.api(t.port);
@@ -759,3 +782,128 @@ for (const mode of SESSION_MODES) {
     });
   }
 }
+
+// ---- bug hunt 2026-11-06 ----
+
+test("a chat stopped by a restart gets a stopped status in its transcript and keeps its queue", async () => {
+  const t = direct();
+  const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore" });
+  try {
+    fs.mkdirSync(t.dir, { recursive: true });
+    const meta = { cwd: t.cwd, model: null, mode: "default", archived: false, status: "running", claudeSessionId: "sess-r", last: "2026-11-01T00:00:00.000Z" };
+    fs.writeFileSync(path.join(t.dir, "busy.json"), JSON.stringify({ id: "busy", title: "busy", ...meta }));
+    fs.writeFileSync(path.join(t.dir, "busy.jsonl"), JSON.stringify({ seq: 1, ts: meta.last, type: "status", status: "running", busy: true }) + "\n");
+    fs.writeFileSync(path.join(t.dir, "orph.json"), JSON.stringify({ id: "orph", title: "orph", ...meta, pid: helper.pid, queue: ["still wanted"] }));
+    const m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], autoResume: false });
+    const last = m.get("busy").transcript.at(-1);
+    assert.deepEqual([last.type, last.status, last.busy], ["status", "stopped", false]);
+    assert.equal(m.get("busy").session.last, meta.last, "the restart does not move the chat to the top");
+    assert.equal(m.get("orph").session.queued, 1);
+    await m.shutdown();
+  } finally {
+    helper.kill();
+    fs.rmSync(t.root, { recursive: true, force: true });
+  }
+});
+
+test("a message sent right after Stop is delivered once the old process exits", async () => {
+  const t = direct();
+  try {
+    const { id } = t.m.create({ cwd: t.cwd, prompt: "first" });
+    await until(() => t.m.get(id).session.status === "idle");
+    t.m.stop(id);
+    assert.deepEqual(t.m.send(id, "after stop"), { queued: true });
+    await until(() => t.m.get(id).transcript.some((e) => e.type === "user" && e.text === "after stop"));
+    await until(() => t.m.get(id).session.status === "idle");
+    assert.ok(!t.m.get(id).transcript.some((e) => e.type === "error"));
+  } finally {
+    await t.m.shutdown();
+    fs.rmSync(t.root, { recursive: true, force: true });
+  }
+});
+
+test("delete stops the Claude process and everything it started", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-tree-"));
+  const pidFile = path.join(root, "grandchild.pid");
+  const script = `const { spawn } = require("node:child_process"); const g = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" }); require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(g.pid)); process.stdin.resume();`;
+  fs.writeFileSync(path.join(root, "tree.cjs"), script);
+  const m = createSessionManager({ dir: path.join(root, "s"), command: [process.execPath, path.join(root, "tree.cjs")] });
+  let grand;
+  try {
+    const { id } = m.create({ cwd: root, prompt: "hi" });
+    grand = Number(await until(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, "utf8")));
+    m.remove(id);
+    await until(() => pidDead(grand), 8000);
+  } finally {
+    if (grand && !pidDead(grand)) process.kill(grand);
+    await m.shutdown();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a Cursor turn gets its prompt on stdin, never on the command line", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-cursor-"));
+  const argvFile = path.join(root, "argv.json");
+  const script = `let t = ""; process.stdin.on("data", (d) => { t += d; }); process.stdin.on("end", () => { require("node:fs").writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(1))); const out = (o) => process.stdout.write(JSON.stringify(o) + String.fromCharCode(10)); out({ type: "system", subtype: "init", session_id: "c1" }); out({ type: "result", result: t, session_id: "c1" }); });`;
+  fs.writeFileSync(path.join(root, "cursor.cjs"), script);
+  const m = createSessionManager({ dir: path.join(root, "s"), engineCommands: { cursor: [process.execPath, path.join(root, "cursor.cjs")] } });
+  try {
+    const long = "x".repeat(40_000);
+    const { id } = m.create({ cwd: root, model: "composer-2.5", prompt: long });
+    await until(() => m.get(id).session.status === "idle", 8000);
+    assert.equal(m.get(id).transcript.find((e) => e.type === "result").text, long);
+    assert.ok(!JSON.parse(fs.readFileSync(argvFile, "utf8")).includes(long));
+  } finally {
+    await m.shutdown();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a Claude command that is a Windows .cmd shim starts", { skip: process.platform !== "win32" }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-shim-"));
+  const shim = path.join(root, "claude.cmd");
+  fs.writeFileSync(shim, `@"${process.execPath}" "${FAKE}" %*\r\n`);
+  const m = createSessionManager({ dir: path.join(root, "s"), command: [shim] });
+  try {
+    const { id } = m.create({ cwd: root, prompt: "hello" });
+    await until(() => m.get(id).session.status === "idle", 8000);
+    assert.ok(m.get(id).transcript.some((e) => e.type === "result"));
+  } finally {
+    await m.shutdown();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a torn last transcript line does not swallow the next event", () => {
+  const t = direct();
+  try {
+    fs.mkdirSync(t.dir, { recursive: true });
+    fs.writeFileSync(path.join(t.dir, "torn.json"), JSON.stringify({ id: "torn", cwd: t.cwd, model: null, mode: "default", title: "torn", archived: false, status: "stopped", claudeSessionId: "s" }));
+    fs.writeFileSync(path.join(t.dir, "torn.jsonl"), JSON.stringify({ seq: 1, ts: "2026-11-01T00:00:00.000Z", type: "user", text: "hi" }) + "\n{\"seq\":2,\"ts\":\"2026-11-0");
+    const m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE] });
+    m.update("torn", { title: "renamed" });
+    const fresh = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE] });
+    assert.ok(fresh.get("torn").transcript.some((e) => e.type === "title" && e.title === "renamed"));
+  } finally {
+    fs.rmSync(t.root, { recursive: true, force: true });
+  }
+});
+
+test("messages sent after the Claude process closed its input are delivered in order on a fresh one", async () => {
+  const children = [];
+  const t = direct({ spawnFn: (...a) => { const c = spawn(...a); children.push(c); return c; } });
+  try {
+    const { id } = t.m.create({ cwd: t.cwd, prompt: "first" });
+    await until(() => t.m.get(id).session.status === "idle");
+    children[0].stdin.destroy();
+    assert.deepEqual(t.m.send(id, "late one"), { queued: true });
+    assert.deepEqual(t.m.send(id, "late two"), { queued: true });
+    await until(() => t.m.get(id).transcript.filter((e) => e.type === "result").length === 3);
+    const asks = t.m.get(id).transcript.filter((e) => e.type === "user").map((e) => e.text);
+    assert.deepEqual(asks, ["first", "late one", "late two"]);
+    assert.equal(children.length, 2);
+  } finally {
+    await t.m.shutdown();
+    fs.rmSync(t.root, { recursive: true, force: true });
+  }
+});

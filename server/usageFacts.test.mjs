@@ -104,3 +104,30 @@ test("project comes from touched paths, not cwd; codex counts tools", async () =
   assert.equal(projects.aaa, "Widget Pro");
   assert.equal(typeof usageVersion(), "number");
 });
+
+test("a chat starts at its first prompt, not its first reply, and facts say while the first scan runs", async () => {
+  const { dir, opts } = setup("start");
+  const prompt = { type: "user", timestamp: at(30, 12, 0), cwd: "C:/x/a", message: { role: "user", content: "hi" } };
+  write(path.join(dir, "claude/p/aaa.jsonl"), [prompt, asst(at(30, 12, 2), "C:/x/a", "m1")]);
+  const pending = getFacts({ ...opts, historySince: at(30, 12, 1) });
+  assert.equal((await pending).scanning, true);
+  const f = await facts(opts, { historySince: at(30, 12, 1) });
+  assert.equal(f.scanning, false);
+  assert.equal(f.sessions.aaa.started, at(30, 12, 0));
+  assert.equal(f.sessions.aaa.old, true);
+});
+
+test("a cache written before chats started at their first prompt is read again", async () => {
+  const { dir, opts } = setup("start-migrate");
+  const prompt = { type: "user", timestamp: at(30, 12, 0), cwd: "C:/x/a", message: { role: "user", content: "hi" } };
+  write(path.join(dir, "claude/p/aaa.jsonl"), [prompt, asst(at(30, 12, 2), "C:/x/a", "m1")]);
+  await scanUsage(opts);
+  const cache = JSON.parse(fs.readFileSync(opts.cachePath, "utf8"));
+  cache.version = 7;
+  for (const f of Object.values(cache.files)) f.meta.first = Date.parse(at(30, 12, 2));
+  fs.writeFileSync(opts.cachePath, JSON.stringify(cache));
+  _resetUsage();
+  const f = await facts(opts, { historySince: at(30, 12, 1) });
+  assert.equal(f.sessions.aaa.started, at(30, 12, 0));
+  assert.equal(f.sessions.aaa.old, true);
+});

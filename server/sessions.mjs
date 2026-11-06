@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { platform, killTree, envVar } from "./platform.mjs";
+import { platform, killTree } from "./platform.mjs";
 import { writeAtomic } from "./vault.mjs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -7,7 +7,7 @@ import path from "node:path";
 import {
   buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, engineOf,
 } from "./claudeAdapter.mjs";
-import { buildCodexArgs, codexCommand, createCodexParser } from "./codexAdapter.mjs";
+import { buildCodexArgs, codexCommand, createCodexParser, cliCommand } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
 import { sshCommand, SSH_OPTS } from "./handoff.mjs";
 import { accounts as sharedAccounts } from "./accounts.mjs";
@@ -19,6 +19,12 @@ function fail(status, message) {
   return Object.assign(new Error(message), { status });
 }
 
+// [file, args, options] for spawn; a Windows .cmd command goes through cmd.exe.
+const launch = (command, args, options) => {
+  const [file, argv, extra] = platform.runCommand(command[0], [...command.slice(1), ...args]);
+  return [file, argv, { ...options, ...extra }];
+};
+
 function defaultTitle(prompt) {
   const stripped = prompt.replace(/^(\s*<[^>]*>)+/, "");
   const line = stripped.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "Untitled";
@@ -26,7 +32,7 @@ function defaultTitle(prompt) {
 }
 
 export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}) } = {}) {
-  const cmd = command?.length ? command : [envVar("CLAUDE") || "claude"];
+  const cmd = command?.length ? command : cliCommand("claude");
   const sessions = new Map();
   let ctl = 0;
   const localHost = () => machines().find((m) => m.local)?.name ?? platform.machineName;
@@ -49,10 +55,13 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     if (s.log) return s.log;
     s.log = [];
     try {
-      for (const line of fs.readFileSync(logPath(s.meta.id), "utf8").split("\n")) {
+      const text = fs.readFileSync(logPath(s.meta.id), "utf8");
+      for (const line of text.split("\n")) {
         if (!line) continue;
         try { s.log.push(JSON.parse(line)); } catch { /* skip torn line */ }
       }
+      // A crash mid-write leaves a line with no newline; end it so the next event starts its own line.
+      if (text && !text.endsWith("\n")) fs.appendFileSync(logPath(s.meta.id), "\n");
     } catch { /* no transcript yet */ }
     s.seq = s.log.length ? s.log[s.log.length - 1].seq : 0;
     return s.log;
@@ -167,7 +176,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       if (hostOf(s) !== localHost() && !ssh) throw new Error(`${hostOf(s)} has no ssh target in Canopy's setup.`);
       child = ssh
         ? spawnFn("ssh", ["-T", ...SSH_OPTS, ssh, sshCommand(s.meta.cwd, ["claude", ...args])], { env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win })
-        : spawnFn(cmd[0], [...cmd.slice(1), ...args], { cwd: s.meta.cwd, env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win });
+        : spawnFn(...launch(cmd, args, { cwd: s.meta.cwd, env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win }));
     } catch (err) {
       s.queue = [];
       emit(s, { type: "error", message: String(err.message || err) });
@@ -204,9 +213,18 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         return;
       }
       emit(s, { type: "end", code, signal });
+      // Messages sent while a stopped or input-closed process was still exiting run on a fresh one.
+      const carried = (child.stopped || child.inputClosed) && !s.removed ? s.queue : [];
+      const after = s.meta.claudeSessionId ? carried : [];
+      if (carried.length > after.length) emit(s, { type: "error", message: "The chat ended before your queued message could be sent." });
       s.queue = [];
       setStatus(s, child.stopped || code === 0 ? "stopped" : "error", false);
       done();
+      if (after.length) {
+        spawnChild(s, s.meta.claudeSessionId);
+        s.queue = after.slice(1);
+        if (alive(s)) sendTurn(s, after[0]);
+      }
     };
     child.stdin.on("error", () => {});
     child.stdout.setEncoding("utf8");
@@ -239,8 +257,11 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       return;
     }
     if (!write(s, userMessage(text))) {
-      emit(s, { type: "error", message: "session process is not accepting input" });
-      return;
+      s.child.inputClosed = true;
+      s.queue.unshift(text);
+      emit(s, { type: "queued", text });
+      save(s);
+      return true;
     }
     emit(s, { type: "user", text });
     setStatus(s, s.meta.status === "starting" ? "starting" : "running", true);
@@ -268,7 +289,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     const t0 = Date.now();
     let child;
     try {
-      child = spawn(base[0], [...base.slice(1), ...args], { cwd, env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win });
+      child = spawn(...launch(base, args, { cwd, env: childEnv, stdio: "pipe", windowsHide: true, detached: !platform.win }));
     } catch (err) {
       s.queue = [];
       emit(s, { type: "error", message: String(err.message || err) });
@@ -316,7 +337,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       done();
     };
     child.stdin.on("error", () => {});
-    if (engine === "codex") child.stdin.end(text); else child.stdin.end();
+    child.stdin.end(text);
     child.stdout.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       buf += chunk;
@@ -342,8 +363,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   function endInput(s, force = false) {
     const child = s.child;
     try { child.stdin.end(); } catch { /* already closed */ }
-    if (force) { child.kill(); return; }
-    const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill(); }, 1500);
+    if (force) { killTree(child); return; }
+    const timer = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) killTree(child); }, 1500);
     s.exited.then(() => clearTimeout(timer));
   }
 
@@ -374,8 +395,12 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     if (LIVE.has(meta.status)) {
       const midTurn = ["starting", "running", "waiting"].includes(meta.status) || queued.length > 0;
       meta.status = "stopped";
+      // The transcript still ends with the old busy status; a client replaying it would wait forever.
+      const last = meta.last;
+      emit(s, { type: "status", status: "stopped", busy: false });
+      meta.last = last;
       if (!meta.claudeSessionId) meta.note = "Canopy closed before this chat started; it cannot be resumed.";
-      else if (orphan && midTurn) meta.note = "Still running from before Canopy restarted; resumes on your next message.";
+      else if (orphan && midTurn) { meta.note = "Still running from before Canopy restarted; resumes on your next message."; s.queue = queued; }
       else if (!midTurn) meta.note = "Resumes on your next message.";
       else if (!autoResume) { meta.note = "Canopy was closed during this turn."; s.queue = queued; }
       else {
@@ -451,7 +476,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     send(id, text) {
       const s = need(id);
       if (typeof text !== "string" || !text.trim()) throw fail(400, "text is required");
-      if (s.busy || s.restarting) {
+      if (s.busy || s.restarting || (!turnEngine(s) && alive(s) && (s.child.stopped || s.child.inputClosed))) {
         s.queue.push(text);
         emit(s, { type: "queued", text });
         save(s);
@@ -474,11 +499,15 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         setStatus(s, "starting", false);
         spawnChild(s, s.meta.claudeSessionId);
         if (!alive(s)) throw fail(409, "session could not be restarted");
-        sendTurn(s, text);
-        return { queued: false };
+        if (s.queue.length) {
+          s.queue.push(text);
+          emit(s, { type: "queued", text });
+          sendTurn(s, s.queue.shift());
+          return { queued: true };
+        }
+        return { queued: !!sendTurn(s, text) };
       }
-      sendTurn(s, text);
-      return { queued: false };
+      return { queued: !!sendTurn(s, text) };
     },
 
     permission(id, requestId, allow, message) {

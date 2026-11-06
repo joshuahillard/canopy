@@ -41,6 +41,21 @@ test("scratch cwd, empty ask and greeting drop", () => {
   assert.equal(detectProject(chat({ title: "Reply test" }), ctx()).drop, true);
 });
 
+test("a real ask that starts with a greeting word, or a chat that edited files, is not trivial", () => {
+  for (const ask of ["Test the login flow on the canopy board", "Hey, the canopy board is broken", "hi can you fix canopy"]) {
+    assert.equal(detectProject(chat({ ask }), ctx()).drop, false, ask);
+  }
+  assert.equal(detectProject(chat({ ask: "Hello!" }), ctx()).drop, true);
+  assert.equal(detectProject(chat({ ask: "ping", touch: { [`${canopy}/server`]: 2 } }), ctx()).drop, false);
+});
+
+test("a chat that edits a repo and tests in a scratch folder belongs to the repo", () => {
+  const r = detectProject(chat({ cwd: other, touch: { [`${canopy}/server`]: 2, [`${root}/scratchy/t1`]: 5 } }), ctx());
+  assert.equal(r.drop, false);
+  assert.equal(r.name, "canopy");
+  assert.equal(detectProject(chat({ cwd: other, touch: { [`${root}/scratchy/t1`]: 5 } }), ctx()).name, "Scratch");
+});
+
 test("vault subfolder cwd gives the vault name, not the subfolder", () => {
   const r = detectProject(chat({ cwd: sub }), ctx());
   assert.equal(r.name, "Library Nook");

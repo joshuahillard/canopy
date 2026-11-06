@@ -1,8 +1,11 @@
-import { envVar } from "./platform.mjs";
+import { cliCommand } from "./codexAdapter.mjs";
+import { platform, killTree } from "./platform.mjs";
 import { writeAtomic } from "./vault.mjs";
 // Short chat titles ("synopsis") written by Haiku from the chat's asks and latest reply, like a desktop chat sidebar.
 // Runs headless with hooks off and no session file, so title calls never show up as chats.
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { spawn } from "node:child_process";
 
 // Bump to retitle every chat once: cached entries without this version count as stale.
@@ -66,14 +69,22 @@ export function needsTitle(cached, n, now = Date.now()) {
   return false;
 }
 
-export function runClaude(prompt, { command = envVar("CLAUDE") || "claude", timeoutMs = 45_000, model = "haiku" } = {}) {
+// Hooks stay off. The setting is passed as a file because a Windows .cmd launcher runs through cmd.exe, which takes no quotes.
+const NO_HOOKS = path.join(os.tmpdir(), "canopy-title-settings.json");
+
+export function runClaude(prompt, { command = cliCommand("claude"), timeoutMs = 45_000, model = "haiku" } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, [
-      "-p", "--model", model, "--no-session-persistence", "--setting-sources", "",
-      "--settings", '{"disableAllHooks":true}', "--tools", "",
-    ], { stdio: "pipe", windowsHide: true, cwd: process.env.TEMP || undefined });
+    let child;
+    try {
+      fs.writeFileSync(NO_HOOKS, JSON.stringify({ disableAllHooks: true }));
+      const [file, args, extra] = platform.runCommand(command[0], [
+        ...command.slice(1), "-p", "--model", model, "--no-session-persistence", "--setting-sources", "",
+        "--settings", NO_HOOKS, "--tools", "",
+      ]);
+      child = spawn(file, args, { stdio: "pipe", windowsHide: true, cwd: os.tmpdir(), ...extra });
+    } catch (e) { reject(e); return; }
     let out = "";
-    const timer = setTimeout(() => { child.kill(); reject(new Error("title timeout")); }, timeoutMs);
+    const timer = setTimeout(() => { killTree(child); reject(new Error("title timeout")); }, timeoutMs);
     child.stdout.on("data", (d) => { out += d; });
     child.on("error", (e) => { clearTimeout(timer); reject(e); });
     child.on("close", (code) => {
@@ -161,7 +172,8 @@ export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {})
       last = state;
       for (const [key, s] of Object.entries(state.sessions ?? {})) {
         const asks = asksOf(s);
-        if (!asks.length) { delete cache[key]; continue; }
+        // A long turn can push every ask out of the trail; the saved title stays.
+        if (!asks.length) continue;
         if (needsTitle(cache[key], asks.length)) queue.set(key, { n: asks.length, prompt: promptFor(s), first: asks[0] });
       }
       drain();

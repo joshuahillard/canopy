@@ -92,3 +92,45 @@ test("engines cache saves whole with no tmp file left behind", async () => {
   assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).hosts.A.ok, true);
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("a remote Mac is probed with POSIX commands over ssh, a remote Windows PC with PowerShell", async () => {
+  const { probeHost } = await import("./engines.mjs");
+  const calls = [];
+  const exec = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    const remote = args.at(-1);
+    if (remote === "uname -s") return "Darwin\n";
+    if (remote.includes("command -v claude")) return "/opt/homebrew/bin/claude\n";
+    if (remote === "'/opt/homebrew/bin/claude' '--version'") return "2.1.400 (Claude Code)\n";
+    return null;
+  };
+  const out = JSON.parse(await probeHost({ name: "MAC", ssh: "josh@mac" }, { exec, local: "MAIN-PC", runProbe: () => { throw new Error("no PowerShell on a Mac"); } }));
+  assert.equal(out.claude.path, "/opt/homebrew/bin/claude");
+  assert.equal(out.claude.version, "2.1.400 (Claude Code)");
+  assert.ok(calls.every((c) => c[0] === "ssh" && c.includes("josh@mac")));
+  let ps = null;
+  const win = await probeHost({ name: "STREAM-PC", ssh: "josh@stream-pc" }, { exec: async () => null, local: "MAIN-PC", runProbe: async (a) => { ps = a; return "{}"; } });
+  assert.equal(win, "{}");
+  assert.ok(ps.includes("powershell"));
+});
+
+test("the Windows probe resolves CLIs as applications, so an npm install gives its .cmd, not its .ps1", () => {
+  const ps = probeArgs({ name: "A", local: true }, "A");
+  const script = Buffer.from(ps.at(-1), "base64").toString("utf16le");
+  for (const cli of ["claude", "codex", "grok"]) assert.match(script, new RegExp(`Get-Command ${cli} -CommandType Application`));
+});
+
+test("a refresh asked for during a probe runs its own probe after it", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "engines-"));
+  let version = "1";
+  let probes = 0;
+  const e = createEngines({ file: path.join(dir, "engines.json"), hosts: [{ name: "A" }], probe: async () => { probes++; const v = version; await new Promise((r) => setTimeout(r, 30)); return JSON.stringify({ claude: { version: v } }); } });
+  try {
+    const first = e.refresh();
+    version = "2";
+    const second = await e.refresh();
+    await first;
+    assert.equal(second.hosts.A.engines.claude.version, "2");
+    assert.equal(probes, 2);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

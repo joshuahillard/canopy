@@ -16,17 +16,33 @@ export function buildCodexArgs({ model, mode = "default", cwd, resume }) {
   ];
 }
 
-// The Windows npm shim is a .cmd that Node refuses to spawn directly; run its JS entry with node instead.
-export function codexCommand() {
-  if (envVar("CODEX")) return [envVar("CODEX")];
-  if (process.platform !== "win32") return ["codex"];
-  for (const d of (process.env.PATH || "").split(path.delimiter)) {
-    const js = path.join(d, "node_modules", "@openai", "codex", "bin", "codex.js");
-    if (fs.existsSync(path.join(d, "codex.cmd")) && fs.existsSync(js)) return [process.execPath, js];
+// npm installs a CLI on Windows as a .cmd shim that Node cannot spawn; run the file the shim points at instead.
+// `name` is also the CANOPY_<NAME> override. A shim this cannot read stays a .cmd, for platform.runCommand.
+export function cliCommand(name, { env = process.env, win = process.platform === "win32" } = {}) {
+  const set = envVar(name.toUpperCase(), env);
+  if (!win) return [set || name];
+  if (set) return /\.(cmd|bat)$/i.test(set) ? shimTarget(set) : [set];
+  for (const d of (env.PATH || env.Path || "").split(";").filter(Boolean)) {
+    if (fs.existsSync(path.win32.join(d, `${name}.exe`))) return [path.win32.join(d, `${name}.exe`)];
+    if (fs.existsSync(path.win32.join(d, `${name}.cmd`))) return shimTarget(path.win32.join(d, `${name}.cmd`));
   }
-  return ["codex"];
+  return [name];
 }
 
+function shimTarget(cmd) {
+  let text = "";
+  try { text = fs.readFileSync(cmd, "utf8"); } catch {}
+  for (const [, rel] of text.matchAll(/"%dp0%\\([^"]+)"/g)) {
+    if (/^node\.exe$/i.test(rel)) continue;
+    const file = path.win32.join(path.win32.dirname(cmd), rel);
+    if (!fs.existsSync(file)) break;
+    if (/\.(c|m)?js$/i.test(file)) return [process.execPath, file];
+    if (/\.exe$/i.test(file)) return [file];
+    break;
+  }
+  return [cmd];
+}
+export const codexCommand = () => cliCommand("codex");
 
 export function createCodexParser({ model } = {}) {
   let lastText = null;

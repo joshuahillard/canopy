@@ -32,7 +32,7 @@ export function searchEvents(events, q, { limit = 40, perChat = 5, titles = {} }
   const turnReplies = new Map();
   for (const e of events) {
     if (!e || typeof e.ts !== "string") continue;
-    const key = `${e.host}:${e.session_id}`;
+    const key = e.key ?? `${e.host}:${e.session_id}`;
     let chat = chats.get(key);
     if (!chat) {
       chat = { key, host: e.host, session_id: e.session_id, cwd: typeof e.cwd === "string" ? e.cwd : null, title: null, first: null, last: "", count: 0, strong: 0, all: [], seen: new Set() };

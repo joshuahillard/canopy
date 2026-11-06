@@ -1,5 +1,6 @@
-import { envVar } from "./platform.mjs";
+import { cliCommand } from "./codexAdapter.mjs";
 import { claudeJsonPath } from "./homes.mjs";
+import { platform, killTree } from "./platform.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -7,12 +8,19 @@ import path from "node:path";
 
 const ACTIONS = ["enable", "disable", "install", "uninstall", "update"];
 const fail = (status, message) => Object.assign(new Error(message), { status });
+// A server URL can carry a key in its query or a user and password before the host; neither is shown.
+const shownUrl = (url) => url.split("?")[0].replace(/^([a-z][\w+.-]*:\/\/)[^/#]*@/i, "$1");
 
 function defaultRun(args) {
   return new Promise((resolve) => {
-    const child = spawn(envVar("CLAUDE") || "claude", args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const [cmd, ...pre] = cliCommand("claude");
+    let child;
+    try {
+      const [file, argv, extra] = platform.runCommand(cmd, [...pre, ...args]);
+      child = spawn(file, argv, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], ...extra });
+    } catch (e) { resolve({ code: 1, stdout: "", stderr: e.message }); return; }
     let stdout = "", stderr = "";
-    const timer = setTimeout(() => child.kill(), 60_000);
+    const timer = setTimeout(() => killTree(child), 60_000);
     child.stdout.on("data", (d) => { stdout += d; });
     child.stderr.on("data", (d) => { stderr += d; });
     child.on("error", (e) => { clearTimeout(timer); resolve({ code: 1, stdout, stderr: e.message }); });
@@ -66,7 +74,7 @@ export function createClaudeConfig({
       const type = c.type === "http" || c.type === "sse" ? c.type : c.url ? "http" : "stdio";
       return type === "stdio"
         ? { name, type, command: c.command ?? "", args: Array.isArray(c.args) ? c.args : [] }
-        : { name, type, url: (c.url ?? "").split("?")[0], args: [] };
+        : { name, type, url: shownUrl(c.url ?? ""), args: [] };
     });
   }
 
@@ -86,8 +94,9 @@ export function createClaudeConfig({
     return mcp();
   }
 
+  // Any name the list shows can be removed; it goes to the CLI as one argument, never through a shell.
   async function mcpRemove(name) {
-    if (typeof name !== "string" || !/^\w[\w-]*$/.test(name)) throw fail(400, "bad server name");
+    if (typeof name !== "string" || !name || name.startsWith("-") || /[\x00-\x1f]/.test(name)) throw fail(400, "bad server name");
     backup();
     const r = await run(["mcp", "remove", "-s", "user", name]);
     if (r.code !== 0) throw fail(400, r.stderr.trim() || r.stdout.trim() || "mcp remove failed");

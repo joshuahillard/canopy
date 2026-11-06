@@ -28,8 +28,12 @@ const sessionsLogDir = () => envVar("SESSIONS") ?? platform.dataPath("sessions")
 const midnight = (ms) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
 const addDays = (ms, n) => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
 
+// Parsed rows per file. Each computeMetrics call drops the files it did not read, so old day files leave memory.
 const fileCache = new Map();
-function readJsonl(file) {
+let read = new Set();
+export const _cachedFiles = () => [...fileCache.keys()];
+function readJsonl(file, keep = () => true) {
+  read.add(file);
   try {
     const st = fs.statSync(file);
     const hit = fileCache.get(file);
@@ -37,7 +41,7 @@ function readJsonl(file) {
     const rows = [];
     for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
       if (!line.trim()) continue;
-      try { rows.push(JSON.parse(line)); } catch { /* skip bad line */ }
+      try { const row = JSON.parse(line); if (keep(row)) rows.push(row); } catch { /* skip bad line */ }
     }
     fileCache.set(file, { size: st.size, mtime: st.mtimeMs, rows });
     return rows;
@@ -120,7 +124,7 @@ function readSessionLogs() {
     for (const f of fs.readdirSync(dir)) {
       if (!f.endsWith(".jsonl")) continue;
       const id = f.slice(0, -6);
-      for (const ev of readJsonl(path.join(dir, f))) out.push({ session_id: id, ...ev });
+      for (const ev of readJsonl(path.join(dir, f), (e) => e.type === "result")) out.push({ session_id: id, ...ev });
     }
   } catch { /* no sessions dir */ }
   return out;
@@ -156,6 +160,7 @@ const sameTimeYesterday = (ms) => { const d = new Date(ms); return new Date(d.ge
 // opts.correctionsQueue is the corrections file; with neither it nor opts.correctionsText the "rules changed" line is left out.
 export function computeMetrics(state, sessions, nowIn, opts = {}) {
   const now = toMs(nowIn);
+  read = new Set();
   const today = dayKey(now);
   const dayStart = midnight(now);
   const yStart = addDays(dayStart, -1);
@@ -165,6 +170,13 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
   const hostOf = new Map((sessions ?? []).map((s) => [s.id, s.host ?? s.meta?.host]));
   const results = (opts.sessionLogs ?? readSessionLogs()).filter((e) => e.type === "result" && dayKey(toMs(e.ts)) === today);
   const failed = results.filter(isErrorResult);
+  for (const f of fileCache.keys()) if (!read.has(f)) fileCache.delete(f);
+  // A chat counts once however many turns it finished; CLI chats count when they end today.
+  const hosted = new Set((sessions ?? []).map((s) => s.claudeSessionId).filter(Boolean));
+  const finished = new Set(results.filter((e) => !isErrorResult(e)).map((e) => `live:${e.session_id}`));
+  for (const s of Object.values(state?.sessions ?? {})) {
+    if (s.status === "ended" && dayKey(toMs(s.last_seen)) === today && !hosted.has(s.session_id)) finished.add(`${s.host}:${s.session_id}`);
+  }
   if (opts.machines) setMachines({ user: "", setupDone: true, machines: opts.machines });
   const live = dashboardActivity(state ?? { sessions: {} }, sessions ?? [], now);
 
@@ -211,7 +223,7 @@ export function computeMetrics(state, sessions, nowIn, opts = {}) {
     waitingOnYou: live.waitingOnYou,
     tokensToday: { byModel: tok.byModel, total: tok.total, tokensByModel: tok.tokensByModel, excludesCacheReads: true },
     costToday: tok.cost,
-    chatsFinished: results.length - failed.length,
+    chatsFinished: finished.size,
     chatsFailed: failed.length,
     medianFirstReplyMs: median,
     activity,

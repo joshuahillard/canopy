@@ -7,7 +7,7 @@ import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
 import { pathsFromTool, contentProject, warmRoots } from "./contentProject.mjs";
 import { RENAME_RETRY } from "./vault.mjs";
 
-export const CACHE_VERSION = 7;
+export const CACHE_VERSION = 8;
 const DAY_MS = 86_400_000;
 const RESCAN_MS = 60_000;
 const FIRST_SCAN_WRITE_MS = 30_000;
@@ -221,6 +221,15 @@ function codexLine(fs_, buf) {
   addCache(fs_, ms, c.model ?? "unknown", num(u.cached_input_tokens), 0);
 }
 
+// A chat starts at its first timestamped line (a prompt, or Codex session meta), not at its first billed reply.
+function noteStart(fs_, buf) {
+  const meta = (fs_.meta ??= { first: null, last: null, cwd: null });
+  if (meta.first != null) return;
+  let ms;
+  try { ms = Date.parse(JSON.parse(buf.toString("utf8")).timestamp); } catch { return; }
+  if (Number.isFinite(ms)) meta.first = ms;
+}
+
 // Reads complete lines from `start`, returns the byte offset after the last newline.
 async function readLines(file, start, onLine) {
   let offset = start;
@@ -323,7 +332,7 @@ async function runScan(st) {
       const work = resume ? structuredClone(fs_) : newFileState(engine, sessionOf(file, engine));
       const handler = engine === "claude" ? claudeLine : codexLine;
       try {
-        work.offset = await readLines(file, work.offset, (buf) => handler(work, buf));
+        work.offset = await readLines(file, work.offset, (buf) => { noteStart(work, buf); handler(work, buf); });
         work.size = stat.size;
         work.head = head;
         work.mtimeMs = stat.mtimeMs;
@@ -533,7 +542,7 @@ export async function getFacts(opts = {}) {
   const sorted = (map) => [...map.values()].sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
   const activeMinutes = Object.fromEntries([...active].sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, set]) => [d, set.size]));
   return {
-    generatedAt: opts.now ?? Date.now(), historySince, rows: sorted(rows), sessions, activeMinutes,
+    generatedAt: opts.now ?? Date.now(), historySince, scanning: !st.firstDone, rows: sorted(rows), sessions, activeMinutes,
     tools: sorted(tools).filter((t) => sessions[t.session]), agents: sorted(agents).filter((a) => sessions[a.session]),
   };
 }
