@@ -222,7 +222,7 @@ export function Card(p: CardProps) {
           {body && <div className="bd-card-body" title={body}>{body}</div>}
         </div>
         <ActionMenu label={`Card actions for ${label}`} className="bd-card-more" trigger={<MoreHorizontal size={13} aria-hidden />}
-          entries={[...p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove })), { label: 'Archive', icon: Archive, onSelect: p.onArchive }, { label: 'Delete', hint: 'Del', icon: Trash2, danger: true, onSelect: p.onDelete }]} />
+          entries={[...p.moves.map((m) => ({ label: `Move to ${m.title}`, icon: ArrowRightLeft, onSelect: m.onMove })), { label: 'Archive', icon: Archive, divider: true, onSelect: p.onArchive }, { label: 'Delete', hint: 'Del', icon: Trash2, danger: true, onSelect: p.onDelete }]} />
       </div>
     </div>
   );
