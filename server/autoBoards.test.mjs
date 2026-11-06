@@ -651,7 +651,7 @@ test("auto boards stay off for a new link but on for a vault that already has au
       fs.writeFileSync(cfgFile, JSON.stringify({ path: vdir }));
       if (withMem) fs.writeFileSync(path.join(d, "cfg", "auto-boards.json"), JSON.stringify({ __set: { key: "project:Canopy/Boards/Auto", files: [] } }));
       const v = createVault({ configFile: cfgFile });
-      v.setAutoSource(() => ({ state: stateOf(ses("A:1", "working")), titles: {}, visible: () => true, origin: opts.origin }));
+      v.setAutoSource(() => ({ state: stateOf(ses("A:1", "working")), titles: {}, visible: () => true, origin: opts.origin, now: NOW }));
       v.autoSync();
       return mdIn(vdir, A);
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
