@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   newDraft, newTrigger, triggerLabel, automationScheduleLabel, validate, toPayload, normalize, draftFromAutomation, draftFromTemplate,
-  runStatus, runTriggerLabel, runChatShown, formatRunAt, formatRunDuration, nextRunPreview, TRIGGER_KINDS, withServerEnabled,
+  runStatus, runTriggerLabel, runChatShown, formatRunAt, formatRunDuration, nextRunPreview, TRIGGER_KINDS, withServerEnabled, ownerOf,
 } from './model.ts';
 
 const ok = { ...newDraft('/x'), name: 'n', prompt: 'p' };
@@ -62,7 +62,7 @@ test('toPayload and draftFromAutomation round trip', () => {
   assert.equal(p.description, 'd');
   assert.equal(toPayload({ ...ok }).model, null);
   const back = draftFromAutomation(normalize({ id: 'z', created: 'c', ...p }));
-  assert.deepEqual({ ...back, id: undefined }, { ...d, workspacePath: '/w', description: 'd', id: undefined });
+  assert.deepEqual({ ...back, id: undefined }, { ...d, canopy: null, workspacePath: '/w', description: 'd', id: undefined });
   assert.equal(back.id, 'z');
 });
 test('draftFromTemplate fills the draft and the first trigger', () => {
@@ -117,4 +117,15 @@ test('withServerEnabled takes the list switch value but keeps an enabled change 
   assert.deepEqual(withServerEnabled(on, on, false), [off, off]);
   // Enabled and saved, then switched off again before the save returned: the newer edit stays and the editor is dirty.
   assert.deepEqual(withServerEnabled(off, on, true), [off, on]);
+});
+
+test('ownerOf picks canopy, then agent, then cwd or project folder, then the first canopy', () => {
+  const cs = [{ id: 'a', cwd: '/a' }, { id: 'b', projects: ['p1'] }];
+  const folderOf = (p) => (p === 'p1' ? '/b' : undefined);
+  assert.equal(ownerOf({ canopy: 'b', agent: 'a', cwd: '/a' }, cs, folderOf), 'b');
+  assert.equal(ownerOf({ canopy: 'zz', agent: 'b', cwd: '/a' }, cs, folderOf), 'b');
+  assert.equal(ownerOf({ agent: 'zz', cwd: '/a' }, cs, folderOf), 'a');
+  assert.equal(ownerOf({ cwd: '/b' }, cs, folderOf), 'b');
+  assert.equal(ownerOf({ cwd: '/nowhere' }, cs, folderOf), 'a');
+  assert.equal(ownerOf({ cwd: '/a' }, []), null);
 });

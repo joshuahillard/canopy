@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { call } from '../settings/ui';
-import type { Automation, Run } from '../automations/model';
+import { ownerOf, type Automation, type Run } from '../automations/model';
+import { useProjects } from '../projects/projects';
 import { createPollStore, latestToken } from './polled';
 
-export interface CanopySummary { id: string; name: string; job: string | null; color: string | null; busy: boolean; nextRun: string | null; chatId: string | null }
+export interface CanopySummary { id: string; name: string; job: string | null; color: string | null; busy: boolean; nextRun: string | null; chatId: string | null; cwd?: string; projects?: string[] }
 export interface CanopyEvent { seq?: number; ts?: string; type: string; text?: string; from?: string }
 export interface RunCard { kind?: "season" | "run"; sessionId: string; title: string; startedAt: string; resultLine: string; url?: string }
 export interface CanopyChat { chatId: string | null; events: CanopyEvent[]; runs: RunCard[] }
 
 export const sendCanopyMessage = (id: string, text: string) => call(`api/canopies/${encodeURIComponent(id)}/message`, 'POST', { text });
-export const getSoul = (id: string) => call<{ text: string }>(`api/canopies/${encodeURIComponent(id)}/soul`);
-export const putSoul = (id: string, text: string) => call(`api/canopies/${encodeURIComponent(id)}/soul`, 'PUT', { text });
+export const getRoots = (id: string) => call<{ text: string }>(`api/canopies/${encodeURIComponent(id)}/roots`);
+export const putRoots = (id: string, text: string) => call(`api/canopies/${encodeURIComponent(id)}/roots`, 'PUT', { text });
 export const getMemory = (id: string) => call<{ files: { path: string; text: string | null }[] }>(`api/canopies/${encodeURIComponent(id)}/memory`);
 export const putMemory = (id: string, path: string, text: string) => call(`api/canopies/${encodeURIComponent(id)}/memory`, 'PUT', { path, text });
 export interface CanopyDetail { id: string; name: string; color: string | null; job: string | null; model: string; effort: string; chatId: string | null; archived: string[]; projects?: string[]; cwd?: string }
@@ -53,7 +54,19 @@ const listStore = createPollStore(() => call<{ canopies: CanopySummary[] }>('api
 });
 export const useCanopies = () => [useSyncExternalStore(listStore.subscribe, listStore.get, () => null), listStore.reload] as const;
 export const useCanopyDetail = (id: string) => usePolled(() => call<CanopyDetail>(`api/canopies/${encodeURIComponent(id)}`), id, 30_000);
-export const useHabits = (agent: string) => usePolled(async () => { const r = await call<{ automations: Habit[] }>('api/automations'); return { ...r, data: r.data ? r.data.automations.filter((h) => h.agent === agent) : null }; }, `habits-${agent}`, 10_000);
+/** The automations this Canopy owns: by their `canopy` field, else by the folder they run in. */
+export function useHabits(id: string) {
+  const [list] = useCanopies();
+  const canopies = list?.canopies;
+  const { projects } = useProjects();
+  const owner = useRef({ canopies, projects });
+  owner.current = { canopies, projects };
+  const folderOf = (pid: string) => owner.current.projects.find((p) => p.id === pid)?.folder ?? undefined;
+  return usePolled(async () => {
+    const r = await call<{ automations: Habit[] }>('api/automations');
+    return { ...r, data: r.data ? r.data.automations.filter((h) => ownerOf(h, owner.current.canopies ?? [], folderOf) === id) : null };
+  }, `habits-${id}-${canopies ? 'ready' : 'wait'}`, 10_000);
+}
 export const useCanopyChat = (id: string) => usePolled(() => call<CanopyChat>(`api/canopies/${encodeURIComponent(id)}/chat`), id, 5_000);
 
 /** "7:00 tomorrow", "Fri 9:00", "7:00" for today. */

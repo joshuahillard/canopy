@@ -1,25 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Pencil, Save } from 'lucide-react';
 import { Button } from '../ui';
-import { getMemory, getSoul, putMemory, putSoul } from './api';
+import { getMemory, getRoots, putMemory, putRoots } from './api';
 
-/** SOUL.md for one Canopy. Saving keeps the previous version next to it as a .bak file. */
-export function SoulEditor({ id }: { id: string }) {
+/** The Roots file for one Canopy. Saving keeps the previous version next to it as a .bak file. */
+export function RootsEditor({ id }: { id: string }) {
   const [saved, setSaved] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [msg, setMsg] = useState('');
   useEffect(() => {
     setSaved(null); setMsg('');
-    void getSoul(id).then((r) => { if (r.ok && r.data) { setSaved(r.data.text); setText(r.data.text); } else setMsg(r.error ?? 'SOUL.md could not be read.'); });
+    void getRoots(id).then((r) => { if (r.ok && r.data) { setSaved(r.data.text); setText(r.data.text); } else setMsg(r.error ?? 'Roots could not be read.'); });
   }, [id]);
   const save = async () => {
-    const r = await putSoul(id, text);
+    const r = await putRoots(id, text);
     if (r.ok) { setSaved(text); setMsg('Saved. The previous version is kept next to it as a .bak file.'); } else setMsg(r.error ?? 'Could not save');
   };
   return (
     <div className="cn-file">
-      <div className="cn-pane-head"><span className="cn-title">SOUL.md</span><span className="grow" /><Button variant="primary" icon={Save} disabled={saved === null || text === saved} onClick={save}>Save</Button></div>
-      <textarea className="st-input cn-soul" value={text} aria-label="SOUL.md" spellCheck={false} disabled={saved === null} onChange={(e) => setText(e.target.value)} />
+      <div className="cn-pane-head"><span className="cn-title">Roots</span><span className="grow" /><Button variant="primary" icon={Save} disabled={saved === null || text === saved} onClick={save}>Save</Button></div>
+      <textarea className="st-input cn-roots" value={text} aria-label="Roots" spellCheck={false} disabled={saved === null} onChange={(e) => setText(e.target.value)} />
       {msg && <p className="cn-meta" role="status">{msg}</p>}
     </div>
   );
@@ -64,7 +64,7 @@ export function MemoryList({ id }: { id: string }) {
             {f.text === null && <p className="cn-meta">This file could not be read.</p>}
             {editing === f.path
               ? <>
-                  <textarea className="st-input cn-soul" value={draft} aria-label={`Edit ${f.path}`} spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
+                  <textarea className="st-input cn-roots" value={draft} aria-label={`Edit ${f.path}`} spellCheck={false} onChange={(e) => setDraft(e.target.value)} />
                   <div className="cn-actions"><Button onClick={() => setEditing(null)}>Cancel</Button><Button variant="primary" icon={Save} disabled={draft === f.text} onClick={() => save(f.path)}>Save</Button></div>
                 </>
               : <ul className="cn-facts">

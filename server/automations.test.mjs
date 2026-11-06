@@ -84,6 +84,14 @@ test("max 20 automations", () => {
   assert.throws(() => r.a.create(body()), (e) => e.status === 409);
 });
 
+test("canopy owner round-trips through list and reload; omitted is null", () => {
+  const r = rig();
+  r.a.create(body({ canopy: "c1" }));
+  r.a.create(body());
+  assert.deepEqual(r.a.list().map((x) => x.canopy), ["c1", null]);
+  assert.deepEqual(r.make().list().map((x) => x.canopy), ["c1", null]);
+});
+
 test("store round trip and corrupt file", () => {
   const r = rig();
   r.a.create(body());
