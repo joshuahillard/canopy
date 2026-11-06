@@ -4,7 +4,7 @@ import { claudeProjects, codexSessions } from "./homes.mjs";
 
 const fail = (status, error) => Object.assign(new Error(error), { status });
 const fold = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
-const sameHost = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+export const sameHost = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 /** True when `target` is strictly inside `root` (both already real paths). */
 function isInside(root, target) {

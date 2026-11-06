@@ -51,18 +51,23 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     }
   }
 
+  function readLog(id) {
+    const log = [];
+    let text = "";
+    try { text = fs.readFileSync(logPath(id), "utf8"); } catch { /* no transcript yet */ }
+    for (const line of text.split("\n")) {
+      if (!line) continue;
+      try { log.push(JSON.parse(line)); } catch { /* skip torn line */ }
+    }
+    return { log, text };
+  }
+
   function loadLog(s) {
     if (s.log) return s.log;
-    s.log = [];
-    try {
-      const text = fs.readFileSync(logPath(s.meta.id), "utf8");
-      for (const line of text.split("\n")) {
-        if (!line) continue;
-        try { s.log.push(JSON.parse(line)); } catch { /* skip torn line */ }
-      }
-      // A crash mid-write leaves a line with no newline; end it so the next event starts its own line.
-      if (text && !text.endsWith("\n")) fs.appendFileSync(logPath(s.meta.id), "\n");
-    } catch { /* no transcript yet */ }
+    const { log, text } = readLog(s.meta.id);
+    s.log = log;
+    // A crash mid-write leaves a line with no newline; end it so the next event starts its own line.
+    try { if (text && !text.endsWith("\n")) fs.appendFileSync(logPath(s.meta.id), "\n"); } catch { /* read-only disk */ }
     s.seq = s.log.length ? s.log[s.log.length - 1].seq : 0;
     return s.log;
   }
@@ -602,8 +607,13 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       return { session: view(s), transcript: loadLog(s).slice(-tail) };
     },
 
+    /** The session record without its transcript. */
+    info: (id) => view(need(id)),
+
+    /** A copy of the transcript; one not open yet is read from disk and not kept in memory. */
     transcript(id) {
-      return [...loadLog(need(id))];
+      const s = need(id);
+      return s.log ? [...s.log] : readLog(id).log;
     },
 
     has: (id) => sessions.has(id),

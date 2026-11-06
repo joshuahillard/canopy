@@ -4,6 +4,8 @@ const FIELDS = 'repository,number,title,state,isDraft,url,updatedAt';
 let ownerCache = null;
 const branchCache = new Map();
 const TTL = 5 * 60_000;
+// After a failed refresh, requests serve the cached list until this passes instead of each waiting on gh again.
+const RETRY = 30_000;
 
 export function _resetCache() { ownerCache = null; branchCache.clear(); }
 
@@ -94,11 +96,11 @@ export async function getPulls({ branch, repo } = {}, runner = defaultRunner) {
   const key = `${repo ?? ''}|${branch ?? ''}`;
   let entry = branchCache.get(key);
   if (!entry) {
-    entry = { pulls: [], owner: null, at: 0, pending: null };
+    entry = { pulls: [], owner: null, at: 0, failedAt: 0, pending: null };
     branchCache.set(key, entry);
   }
   const reply = () => ({ pulls: entry.pulls, owner: entry.owner });
-  if (Date.now() - entry.at <= TTL) return reply();
+  if (Date.now() - entry.at <= TTL || Date.now() - entry.failedAt < RETRY) return reply();
   if (!entry.pending) {
     const controller = new AbortController();
     const boundedRunner = (args) => {
@@ -114,10 +116,10 @@ export async function getPulls({ branch, repo } = {}, runner = defaultRunner) {
       const owner = repo ? repo.split('/')[0] : await getOwner(boundedRunner);
       return { owner, pulls: await (branch ? loadBranch(boundedRunner, branch, owner, repo) : load(boundedRunner, owner)) };
     };
-    // Only a successful refresh counts as fresh; after a failure or timeout the next request tries again.
+    // Only a successful refresh counts as fresh; after a failure or timeout a request after RETRY tries again.
     entry.pending = Promise.race([refresh(), timeout])
-      .then(r => { entry.pulls = r.pulls; entry.owner = r.owner; entry.at = Date.now(); })
-      .catch(() => { /* Preserve stale pulls when GitHub is unavailable. */ })
+      .then(r => { entry.pulls = r.pulls; entry.owner = r.owner; entry.at = Date.now(); entry.failedAt = 0; })
+      .catch(() => { entry.failedAt = Date.now(); /* Preserve stale pulls when GitHub is unavailable. */ })
       .finally(() => { clearTimeout(timer); entry.pending = null; });
   }
   if (entry.at) return reply();

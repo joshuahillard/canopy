@@ -9,7 +9,7 @@ const stubs = {
   './api': stub('export const archiveSession = (id) => globalThis.__api("archive", id); export const unarchiveSession = (id) => globalThis.__api("unarchive", id); export const deleteChatForever = async () => {};'),
   './sidebarRows': stub(`export const ARCHIVED_KEY = 'canopy.archived'; export const DELETED_KEY = 'canopy.deleted'; export const mergeLive = () => [];
     export const readJson = (k, f) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') ?? f; } catch { return f; } };`),
-  './useSession': stub('export const useLiveSessions = () => ({ sessions: [], refresh() {} }); export const useTitles = () => ({});'),
+  './useSession': stub('export const useLiveSessions = () => ({ sessions: [], refresh() {} }); export const useTitles = () => ({}); export const dropQueue = () => {};'),
   './chatOrder': stub('export const byLast = (r) => r;'),
 };
 register(stub(`

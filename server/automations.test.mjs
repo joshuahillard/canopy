@@ -317,7 +317,8 @@ test("linear trigger; a busy automation leaves the item for the next poll", asyn
   const r = rig({ connectors });
   const v = r.a.create(body({ trigger: { kind: "linear" }, schedule: undefined }));
   await r.a.poll();
-  issues = [...issues, { id: "i2", identifier: "ENG-2", title: "two", url: "l2" }, { id: "i3", title: "three", url: "l3" }];
+  const created = new Date(r.clock.t).toISOString();
+  issues = [...issues, { id: "i2", identifier: "ENG-2", title: "two", url: "l2", createdAt: created }, { id: "i3", title: "three", url: "l3", createdAt: created }];
   await r.a.poll();
   assert.equal(r.made.length, 1);
   assert.match(r.made[0].prompt, /ENG-2 two/);
@@ -705,10 +706,52 @@ test("B047: a linear actor filter matches the issue's creator", async () => {
   const r = rig({ connectors: { action: async () => ({ issues }) } });
   r.a.create(body({ schedule: undefined, triggers: [{ kind: "linear", event: "issue_created", actor: "Alice" }] }));
   await r.a.poll();
-  issues = [{ id: "a", identifier: "E-1", title: "theirs", url: "l1", author: "bob" }, { id: "b", identifier: "E-2", title: "hers", url: "l2", author: "alice" }];
+  const createdAt = new Date(r.clock.t).toISOString();
+  issues = [{ id: "a", identifier: "E-1", title: "theirs", url: "l1", author: "bob", createdAt }, { id: "b", identifier: "E-2", title: "hers", url: "l2", author: "alice", createdAt }];
   await r.a.poll();
   assert.equal(r.made.length, 1);
   assert.match(r.made[0].prompt, /E-2 hers/);
+});
+
+test("linear actor filter matches the creator's display name or user name", async () => {
+  let issues = [];
+  const r = rig({ connectors: { action: async () => ({ issues }) } });
+  const v = r.a.create(body({ schedule: undefined, triggers: [{ kind: "linear", event: "issue_created", actor: "alice" }, { kind: "linear", event: "issue_created", actor: "Alice Smith" }] }));
+  await r.a.poll();
+  const createdAt = new Date(r.clock.t).toISOString();
+  issues = [{ id: "b", identifier: "E-2", title: "hers", url: "l2", author: "Alice Smith", authorName: "alice", createdAt }];
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  finish(r, "c1");
+  await r.a.poll();
+  assert.equal(r.made.length, 2);
+  assert.equal(r.a.runs(v.id).length, 2);
+});
+
+test("issue and draft triggers ignore a branch filter; repo and actor still apply", async () => {
+  let items = [];
+  const r = rig({ connectors: { action: async () => ({ items }) } });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "github", event: "issue_opened", repo: "o/r", branch: "main", actor: "alice" }] }));
+  await r.a.poll();
+  items = [{ kind: "issue", number: 1, title: "bob's", url: "https://github.com/o/r/issues/1", repo: "o/r", author: "bob" },
+    { kind: "issue", number: 2, title: "no author", url: "https://github.com/o/r/issues/2", repo: "o/r" },
+    { kind: "issue", number: 3, title: "hit", url: "https://github.com/o/r/issues/3", repo: "o/r", author: "Alice" }];
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  assert.match(r.made[0].prompt, /#3 hit/);
+});
+
+test("linear: an old issue that was edited since the last poll is not new", async () => {
+  let issues = [];
+  const r = rig({ connectors: { action: async () => ({ issues }) } });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "linear", event: "issue_created" }] }));
+  await r.a.poll();
+  r.clock.t += 60_000;
+  issues = [{ id: "old", identifier: "E-1", title: "old edited", url: "l1", createdAt: "2025-01-01T00:00:00Z", updatedAt: new Date(r.clock.t).toISOString() },
+    { id: "new", identifier: "E-2", title: "brand new", url: "l2", createdAt: new Date(r.clock.t - 1000).toISOString() }];
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  assert.match(r.made[0].prompt, /E-2 brand new/);
 });
 
 test("B123: a quiet run's chat is deleted when the run is trimmed or the automation removed", async () => {

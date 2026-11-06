@@ -158,7 +158,7 @@ async function http(method: string, url: string, body?: unknown): Promise<any> {
     signal: AbortSignal.timeout(15_000),
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(text || `${res.status} ${res.statusText}`);
+  if (!res.ok) throw Object.assign(new Error(text || `${res.status} ${res.statusText}`), { status: res.status });
   if (!text) return undefined;
   try { return JSON.parse(text); } catch { return undefined; }
 }

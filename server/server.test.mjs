@@ -658,3 +658,86 @@ test("search finds a Codex chat hosted in Canopy under its live key", async () =
     assert.equal(r.chats[0].title, "Codex work");
   } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---- pre-push review 2026-11-06 ----
+
+test("a chat whose host differs from this machine's name only in case can list its folder", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const proj = path.join(dir, "proj");
+  fs.mkdirSync(proj);
+  fs.writeFileSync(path.join(proj, "readme.md"), "hi");
+  const setup = createSetup({ file: path.join(dir, "canopy.json") });
+  setup.put({ machines: [{ name: "MAIN-PC", local: true }] });
+  const server = createServer({ dataDir: path.join(dir, "data"), setup });
+  const port = await listen(server);
+  try {
+    assert.equal((await post(port, "SessionStart", { session_id: "lc", cwd: proj, source: "startup", model: "m" }, "main-pc")).status, 200);
+    await server.flush();
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/files?cwd=${encodeURIComponent(proj)}&q=readme`)).status, 200);
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("/api/trail reuses a worker's folded trail until that chat has a new event", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const server = createServer({ dataDir: dir });
+  const port = await listen(server);
+  try {
+    const base = { session_id: "s1", cwd: "C:/x/proj" };
+    const tool = (i) => ["PreToolUse", { agent_id: "w1", tool_name: "Read", tool_input: { file_path: `C:/x/f${i}.txt` }, tool_use_id: `t${i}` }];
+    const steps = [["SessionStart", { source: "startup", model: "m" }], ["SubagentStart", { agent_id: "w1", agent_type: "general" }], ...Array.from({ length: 250 }, (_, i) => tool(i))];
+    for (const [ev, extra] of steps) assert.equal((await post(port, ev, { ...base, ...extra })).status, 200);
+    await server.flush();
+    const trail = async () => (await (await fetch(`http://127.0.0.1:${port}/api/trail?key=MAIN-PC%3As1&agent_id=w1`)).json()).trails.w1;
+    const first = await trail();
+    // Folding 250 events parses each one's time; a reused fold parses almost none.
+    const parse = t.mock.method(Date, "parse");
+    const again = await trail();
+    assert.ok(parse.mock.callCount() < 50, `parsed ${parse.mock.callCount()} times`);
+    assert.deepEqual(again, first);
+    parse.mock.restore();
+    const [ev, extra] = tool(250);
+    assert.equal((await post(port, ev, { ...base, ...extra })).status, 200);
+    await server.flush();
+    assert.equal((await trail()).filter((x) => x.kind === "tool").at(-1).text, "C:/x/f250.txt");
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("sending to a chat reads its device without loading the transcript", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const sessionsDir = path.join(dir, "sessions");
+  fs.mkdirSync(sessionsDir);
+  const now = new Date().toISOString();
+  fs.writeFileSync(path.join(sessionsDir, "c1.json"), JSON.stringify({ id: "c1", cwd: dir, model: "claude-haiku-5-5", mode: "default", title: "t", status: "stopped", created: now, last: now, archived: false, device: "local" }));
+  const server = createServer({ dataDir: path.join(dir, "data"), sessionsDir });
+  const port = await listen(server);
+  const gets = [];
+  const { get } = server.sessions;
+  server.sessions.get = (...a) => { gets.push(a); return get(...a); };
+  server.sessions.send = () => ({ ok: true });
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/sessions/c1/send`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hi" }) });
+    assert.equal(r.status, 202);
+    assert.deepEqual(gets, []);
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("search reads a hosted chat's transcript once while the chat has no new messages", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const sessionsDir = path.join(dir, "sessions");
+  fs.mkdirSync(sessionsDir);
+  const now = new Date().toISOString();
+  fs.writeFileSync(path.join(sessionsDir, "cx.json"), JSON.stringify({ id: "cx", cwd: dir, model: "gpt-6-luna", mode: "default", title: "Codex work", status: "idle", claudeSessionId: "th", created: now, last: now, archived: false }));
+  fs.writeFileSync(path.join(sessionsDir, "cx.jsonl"), JSON.stringify({ seq: 1, ts: now, type: "user", text: "find the zebrafish bug" }) + "\n");
+  const server = createServer({ dataDir: path.join(dir, "data"), sessionsDir });
+  const port = await listen(server);
+  let reads = 0;
+  const { transcript } = server.sessions;
+  server.sessions.transcript = (id) => { reads++; return transcript(id); };
+  try {
+    const search = async () => (await (await fetch(`http://127.0.0.1:${port}/api/search?q=zebrafish`)).json()).chats.length;
+    assert.equal(await search(), 1);
+    assert.equal(await search(), 1);
+    assert.equal(await search(), 1);
+    assert.equal(reads, 1);
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});

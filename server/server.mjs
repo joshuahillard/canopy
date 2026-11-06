@@ -38,7 +38,7 @@ import { createProjects, importMonocode } from "./projects.mjs";
 import { createThemes } from "./themes.mjs";
 import { configPathFor, createSetup, detect, detectHooks, fillRemoteHomes, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
-import { deleteChat } from "./chatDelete.mjs";
+import { deleteChat, sameHost } from "./chatDelete.mjs";
 import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
 import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
@@ -141,6 +141,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   let late = null;
   let indexTimer = null;
   const INDEX_IDLE_MS = 5 * 60_000;
+  // /api/trail's uncut worker trails, per reduced session object.
+  const fullTrails = new WeakMap();
   const deletedFile = path.join(dataDir, "deleted.json");
   let deletedKeys = [];
   try { deletedKeys = JSON.parse(fs.readFileSync(deletedFile, "utf8")); } catch {}
@@ -316,18 +318,32 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     for (const c of clients) send(c, "state", state);
   };
   // Codex and Cursor chats hosted here have no hook events; their transcripts are searched under the chat's live key.
+  // Each chat's searchable lines are read once and again only when the chat moves on; the cache drops after a quiet spell.
+  let hostedIndex = new Map();
+  let hostedTimer = null;
   const hostedSearch = () => {
     const events = [];
     const titles = {};
+    const next = new Map();
     for (const s of shownSessions()) {
       if (engineOf(s.model) === "claude") continue;
       const key = `live:${s.id}`;
       titles[key] = s.title;
-      for (const e of sessions.transcript(s.id)) {
-        if (e.type === "user") events.push({ key, host: s.host, session_id: s.id, cwd: s.cwd, ts: e.ts, event: "UserPromptSubmit", prompt: e.text });
-        else if (e.type === "assistant_text") events.push({ key, host: s.host, session_id: s.id, cwd: s.cwd, ts: e.ts, event: "AssistantText", text: e.text });
+      let entry = hostedIndex.get(s.id);
+      if (entry?.last !== s.last) {
+        const rows = [];
+        for (const e of sessions.transcript(s.id)) {
+          if (e.type === "user") rows.push({ key, host: s.host, session_id: s.id, cwd: s.cwd, ts: e.ts, event: "UserPromptSubmit", prompt: e.text });
+          else if (e.type === "assistant_text") rows.push({ key, host: s.host, session_id: s.id, cwd: s.cwd, ts: e.ts, event: "AssistantText", text: e.text });
+        }
+        entry = { last: s.last, rows };
       }
+      next.set(s.id, entry);
+      for (const r of entry.rows) events.push(r);
     }
+    hostedIndex = next;
+    hostedTimer ??= setTimeout(() => { hostedIndex = new Map(); }, INDEX_IDLE_MS).unref();
+    hostedTimer.refresh();
     return { events, titles };
   };
   // A folder a chat or project on this machine uses, spelled as it was recorded. Chats on other machines name their own disks.
@@ -335,7 +351,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (typeof c !== "string" || !c || c.includes("\0") || !path.isAbsolute(c)) return null;
     const here = setup.view().localMachine;
     const norm = (p) => path.resolve(p).toLowerCase();
-    const mine = (h) => !h || h === here;
+    const mine = (h) => !h || sameHost(h, here);
     return [
       ...Object.values(settle().sessions).filter((s) => mine(s.host)).map((s) => s.cwd),
       ...sessions.list().filter((s) => mine(s.host)).map((s) => s.cwd),
@@ -522,7 +538,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     };
     // Another device's connector keys load on demand; a chat it starts waits for them so the child gets them.
     const warm = (device) => (device && device !== "local" ? sharedConnectors({ extraDir: setup.get().connectorsDir }).ready(device).catch(() => {}) : Promise.resolve());
-    const deviceOfChat = () => { try { return sessions.get(id, 0).session.device; } catch { return null; } };
+    const deviceOfChat = () => { try { return sessions.info(id).device; } catch { return null; } };
     const { method } = req;
     if (id === "handoff" && !action && method === "POST") {
       readBody(req, res, (b) => handoff(b).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message, code: err.code })));
@@ -840,10 +856,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (id !== null && !Object.hasOwn(ses.subagents, id)) return json(res, 404, { error: "unknown agent" });
       const ids = id === null ? Object.keys(ses.subagents) : [id];
       // The reducer keeps 200 entries per worker; a worker at that cap gets its trail folded again from the log, uncut.
+      // The reducer copies a session when an event touches it, so one with no new events keeps its folded trail.
       let full = null;
       if (ids.some((i) => ses.subagents[i].trail.length >= MAX_TRAIL)) {
-        const mine = (await allEvents()).filter((e) => e.session_id === ses.session_id && (e.host || "unknown") === ses.host && history.visibleEvent(e));
-        full = reduceAll(emptyState(), mine, { maxTrail: Infinity }).sessions[ses.key];
+        full = fullTrails.get(ses);
+        if (!full) {
+          const mine = (await allEvents()).filter((e) => e.session_id === ses.session_id && (e.host || "unknown") === ses.host && history.visibleEvent(e));
+          full = reduceAll(emptyState(), mine, { maxTrail: Infinity }).sessions[ses.key];
+          fullTrails.set(ses, full);
+        }
       }
       return json(res, 200, { trails: Object.fromEntries(ids.map((i) => [i, full?.subagents[i]?.trail ?? ses.subagents[i].trail])) });
     }
@@ -948,6 +969,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     clearInterval(usageTimer);
     clearInterval(autoTimer);
     clearTimeout(indexTimer);
+    clearTimeout(hostedTimer);
     Promise.resolve(automations.stop()).catch(() => {}).finally(() => sessions.shutdown());
   });
   server.sessions = sessions;

@@ -10,7 +10,7 @@ import { Shimmer } from './ui/Shimmer';
 import type { State } from './shared';
 import { fmtElapsed } from './sessions';
 import { deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff } from './api';
-import { useListSettled, useLiveSessions, useTitles } from './useSession';
+import { dropQueue, useListSettled, useLiveSessions, useTitles } from './useSession';
 import { rowKeyOf, unconfirmedPicks, type ProjectPick } from './shell';
 import { dashboardActivity, holdWorking, statusWorking } from './numbers';
 import { DUCK_YELLOW, DuckArt, WorkingDuck } from './mascot/Duck';
@@ -297,6 +297,7 @@ export function Sidebar(p: {
       const i = order.indexOf(r.key);
       const next = order[i + 1] ?? order[i - 1];
       if (next) focusKey(next); else listRef.current?.querySelector<HTMLElement>('input[type=search]')?.focus();
+      if (r.live) dropQueue(r.live.id);
       markDeleted(r.key);
       window.dispatchEvent(new CustomEvent('canopy:deleted', { detail: r.key }));
       refresh();

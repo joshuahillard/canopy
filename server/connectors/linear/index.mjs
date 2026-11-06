@@ -2,7 +2,7 @@
 // so every key has its own quota. Each device keeps its own key, and chats a device starts get that key as LINEAR_API_KEY.
 const API = "https://api.linear.app/graphql";
 const PERSON = "name displayName avatarUrl";
-const ISSUE = `id identifier number title url updatedAt state { name type } team { id key name } project { id name } labels { nodes { name color } } assignee { ${PERSON} } creator { ${PERSON} }`;
+const ISSUE = `id identifier number title url createdAt updatedAt state { name type } team { id key name } project { id name } labels { nodes { name color } } assignee { ${PERSON} } creator { ${PERSON} }`;
 const LIMIT = 40;
 const validId = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,127}$/.test(v.trim());
 const nameOf = (p) => p?.displayName || p?.name || "";
@@ -11,11 +11,11 @@ function toItem(n) {
   const team = n.team ?? {};
   return {
     provider: "linear", kind: "linear", id: n.id, identifier: n.identifier ?? "", number: n.number ?? 0, title: n.title ?? "", url: n.url ?? "",
-    state: n.state?.name ?? "Open", stateType: n.state?.type ?? "", updatedAt: n.updatedAt ?? "",
+    state: n.state?.name ?? "Open", stateType: n.state?.type ?? "", createdAt: n.createdAt ?? "", updatedAt: n.updatedAt ?? "",
     labels: (n.labels?.nodes ?? []).map((l) => ({ name: l.name, color: (l.color ?? "").replace(/^#/, "") })),
     assignees: nameOf(n.assignee) ? [{ login: nameOf(n.assignee), avatarUrl: n.assignee.avatarUrl ?? "" }] : [],
     draft: false, repo: team.name ?? team.key ?? "", teamId: team.id ?? "", teamName: team.name ?? team.key ?? "",
-    projectId: n.project?.id ?? "", projectName: n.project?.name ?? "", author: nameOf(n.creator),
+    projectId: n.project?.id ?? "", projectName: n.project?.name ?? "", author: nameOf(n.creator), authorName: n.creator?.name ?? "",
   };
 }
 

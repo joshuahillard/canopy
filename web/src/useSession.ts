@@ -193,6 +193,14 @@ function saveQueue(id: string, queue: string[]) {
   if (queue.length) all[id] = queue; else delete all[id];
   localStorage.setItem(QUEUES_KEY, JSON.stringify(all));
 }
+/** A deleted chat's queued messages can never be sent. */
+export const dropQueue = (id: string) => saveQueue(id, []);
+// The server refused the message itself (bad request, no such chat, conflict); sending it again cannot work.
+// Timeouts and rate limits are worth another try.
+const refused = (e: unknown) => {
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
 function writeQueue(st: Store, id: string, queue: string[]) {
   st.queue = queue;
   saveQueue(id, queue);
@@ -246,11 +254,14 @@ export function useSession(id: string | null): SessionHandle {
     st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text }];
     st.busy = true;
     inFlight.current++;
+    let dropped = false;
     const posted = sendMessage(sid, text).then(() => true, (e) => {
       // The echo already showed the server took it; only the reply was lost.
       if (sent.echoed) return true;
-      // Not sent: back to the head of the saved queue, even after leaving the chat, for the next try.
-      const queue = [text, ...(readQueues()[sid] ?? [])];
+      // Refused: dropped so it does not hold the messages after it. Otherwise back to the head of the saved queue,
+      // even after leaving the chat, for the next try.
+      dropped = refused(e);
+      const queue = dropped ? readQueues()[sid] ?? [] : [text, ...(readQueues()[sid] ?? [])];
       saveQueue(sid, queue);
       if (generation.current === epoch) {
         const cur = store.current;
@@ -260,14 +271,14 @@ export function useSession(id: string | null): SessionHandle {
         cur.error = `Not sent: ${errMsg(e)}`;
         cur.busy = false;
       }
-      return false;
+      return dropped;
     });
     posting.set(sid, posted);
     void posted.then((ok) => {
       if (posting.get(sid) === posted) posting.delete(sid);
       if (generation.current !== epoch) return;
       inFlight.current--;
-      if (ok) { store.current.error = null; flush(sid); }
+      if (ok) { if (!dropped) store.current.error = null; flush(sid); }
       publish();
     });
   }, [publish]);
@@ -349,7 +360,8 @@ export function useSession(id: string | null): SessionHandle {
           st.pending = pendingOf(items);
           break;
         case 'status':
-          if (inFlight.current && !ev.busy) break;
+          // Only a plain idle can be the finished turn's stale status; an ended or failed chat applies even mid-send.
+          if (inFlight.current && !ev.busy && ev.status !== 'ended' && ev.status !== 'error') break;
           st.busy = ev.busy;
           if (ev.status === 'idle' || ev.status === 'ended' || ev.status === 'error') st.busy = false;
           if (ev.status === 'ended') st.ended = true;

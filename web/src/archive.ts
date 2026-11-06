@@ -3,7 +3,7 @@ import { archiveSession, deleteChatForever, unarchiveSession } from './api';
 import { byLast } from './chatOrder';
 import type { State } from './shared';
 import { ARCHIVED_KEY, DELETED_KEY, mergeLive, readJson, type Row } from './sidebarRows';
-import { useLiveSessions, useTitles } from './useSession';
+import { dropQueue, useLiveSessions, useTitles } from './useSession';
 
 /** Archived and deleted chats, shared by the sidebar and Settings > Archive so both agree. They live in this browser, like marks. */
 let archived: Record<string, true> = readJson(ARCHIVED_KEY, {});
@@ -48,6 +48,7 @@ export function setRowArchived(r: Row, on: boolean, refresh: () => void, fail: (
 
 export async function deleteRow(r: Row) {
   await deleteChatForever(r.key);
+  if (r.live) dropQueue(r.live.id);
   markDeleted(r.key);
   window.dispatchEvent(new CustomEvent('canopy:deleted', { detail: r.key }));
 }

@@ -33,7 +33,7 @@ let posts = [];
 globalThis.fetch = (url, init) => new Promise((resolve, reject) => {
   posts.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : undefined,
     ok: () => resolve({ ok: true, status: 200, statusText: 'OK', text: async () => '{}' }),
-    fail: (msg = 'boom') => resolve({ ok: false, status: 500, statusText: 'Server Error', text: async () => msg }),
+    fail: (msg = 'boom', status = 500) => resolve({ ok: false, status, statusText: 'Error', text: async () => msg }),
     reject });
 });
 let sockets = [];
@@ -65,7 +65,7 @@ function mount(hook) {
   return render;
 }
 
-const { useSession } = await import('./useSession.ts');
+const { useSession, dropQueue } = await import('./useSession.ts');
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 function open(id = 's1') {
@@ -288,4 +288,56 @@ test('an echo in the reconnect replay confirms the send, and an older message wi
   sends()[0].fail('reply lost');
   await tick();
   assert.deepEqual(s.render().queue, []);
+});
+
+test('a send the server refuses with a 4xx is dropped with an error and the next queued message goes out', async () => {
+  for (const status of [400, 404, 409]) {
+    for (const p of posts) p.fail();
+    await tick();
+    posts = []; sockets = []; storage.clear();
+    const s = open(`r${status}`);
+    s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+    s.render().send('bad');
+    s.render().send('good');
+    s.event(ev({ type: 'status', status: 'idle', busy: false }));
+    assert.deepEqual(sends().map((p) => p.body.text), ['bad']);
+    sends()[0].fail('no such chat', status);
+    await tick();
+    const h = s.render();
+    assert.match(h.error, /no such chat/);
+    assert.deepEqual(sends().map((p) => p.body.text), ['bad', 'good']);
+    assert.ok(!h.queue.includes('bad'));
+    assert.equal(h.items.filter((i) => i.kind === 'user' && i.text === 'bad').length, 0);
+  }
+});
+
+test('a send that fails with a 5xx stays at the head of the queue', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [] });
+  s.render().send('later');
+  sends()[0].fail('busy', 503);
+  await tick();
+  assert.deepEqual(s.render().queue, ['later']);
+});
+
+test('a deleted chat loses its saved queue', async () => {
+  const s = open('gone');
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().send('never');
+  assert.match(storage.get('canopy.queues'), /never/);
+  dropQueue('gone');
+  assert.doesNotMatch(storage.get('canopy.queues'), /never/);
+});
+
+test('an ended or failed status during a send still applies; a plain idle does not', async () => {
+  for (const status of ['ended', 'error']) {
+    const s = open(`st-${status}`);
+    s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+    s.render().send('next');
+    s.event(ev({ type: 'status', status: 'idle', busy: false }));
+    assert.equal(s.render().busy, true);
+    const h = s.event(ev({ type: 'status', status, busy: false }));
+    assert.equal(h.busy, false);
+    assert.equal(h.ended, status === 'ended');
+  }
 });

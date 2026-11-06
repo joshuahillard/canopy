@@ -121,7 +121,10 @@ function clean(b, prev, uid) {
   };
 }
 
-const matches = (t, item) => ["repo", "branch", "actor"].every((k) => !t[k] || (!!item[k] && item[k].toLowerCase() === t[k].toLowerCase()));
+// Fields each event carries. A filter on a field the event never has (an issue's branch) is ignored;
+// a filter on a field it does carry fails when the item lacks it. An item's actor may list several names.
+const FILTERS = { pull_request_opened: ["repo", "branch", "actor"], issue_opened: ["repo", "actor"], draft_opened: ["repo", "actor"], issue_created: ["actor"] };
+const matches = (t, item) => (FILTERS[t.event] ?? []).every((k) => !t[k] || [item[k] ?? []].flat().some((v) => v.toLowerCase() === t[k].toLowerCase()));
 const repoOfUrl = (url) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(url ?? "")?.[1];
 const runView = (r) => (r.status === "done" && !r.posted ? { ...r, skipped: true } : r);
 
@@ -183,7 +186,7 @@ export function createAutomations({
   const nextOf = (a) => (a.enabled ? dueAfter(a, a.lastDue) : null);
   const view = (a) => {
     const due = nextOf(a);
-    const { lastDue, seen, seeded, ...rest } = a;
+    const { lastDue, seen, seeded, polledAt, ...rest } = a;
     const last = runsOf(a).at(-1);
     return { ...rest, nextDue: due === null ? null : new Date(due).toISOString(), lastRun: last ? runView(last) : null };
   };
@@ -400,14 +403,19 @@ export function createAutomations({
       return (r.items ?? []).filter((i) => (kind === "issue" ? i.kind === "issue" : i.kind === "pr" && i.draft))
         .map((i) => ({ key: i.url ?? i.id, title: `#${i.number} ${i.title}`, url: i.url, repo: i.repo ?? repoOfUrl(i.url), actor: i.author }));
     }
+    // Linear lists the most recently updated issues, so an old issue that was edited shows up too; only one created
+    // since the last poll is new. The first poll after an upgrade has no last poll and fires nothing.
+    const since = a.polledAt ?? Infinity;
     const r = await connectors.action("linear", "issues", { mine: false }, dev);
-    return (r.issues ?? []).map((i) => ({ key: i.url ?? i.id, title: `${i.identifier ? `${i.identifier} ` : ""}${i.title}`, url: i.url, actor: i.author || undefined }));
+    return (r.issues ?? []).filter((i) => Date.parse(i.createdAt) >= since)
+      .map((i) => ({ key: i.url ?? i.id, title: `${i.identifier ? `${i.identifier} ` : ""}${i.title}`, url: i.url, actor: [i.author, i.authorName].filter(Boolean) }));
   };
 
   async function poll() {
     next: for (const a of db.automations) {
       if (!a.enabled) continue;
       const gen = a.gen;
+      const polledAt = now();
       let failure = null;
       for (const t of a.triggers.filter((x) => x.kind !== "time")) {
         let items;
@@ -423,6 +431,7 @@ export function createAutomations({
         }
       }
       a.lastError = failure ? failure.message : null;
+      if (!failure) a.polledAt = polledAt;
     }
     save();
     await Promise.all(starts);

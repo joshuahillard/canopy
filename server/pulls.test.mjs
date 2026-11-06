@@ -111,13 +111,32 @@ test('branch results cache per branch', async () => {
   assert.equal(calls.filter((c) => c[0] === 'search').length, 2);
 });
 
-test('B090: a failed refresh is tried again on the next request', async () => {
+test('B090: a failed refresh backs off, then is tried again after the retry interval', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   let fail = true;
+  let searches = 0;
   const { runner: ok } = fake({ open: [pr('joshuahillard/a', 1)] });
-  const runner = async (args) => { if (fail && args[0] === 'search') throw new Error('gh down'); return ok(args); };
+  const runner = async (args) => { if (args[0] === 'search') { searches++; if (fail) throw new Error('gh down'); } return ok(args); };
   assert.deepEqual((await getPulls({}, runner)).pulls, []);
+  const n = searches;
+  // While gh keeps failing, requests inside the retry window serve the cached list and spawn nothing.
+  for (let i = 0; i < 5; i++) assert.deepEqual((await getPulls({}, runner)).pulls, []);
+  assert.equal(searches, n);
   fail = false;
+  t.mock.timers.tick(31_000);
   assert.deepEqual((await getPulls({}, runner)).pulls.map((p) => p.number), [1]);
+});
+
+test('concurrent requests share one in-flight refresh', async () => {
+  let searches = 0;
+  const { runner: ok } = fake({ open: [pr('joshuahillard/a', 1)] });
+  const runner = async (args) => { if (args[0] === 'search') searches++; return ok(args); };
+  await getPulls({}, runner);
+  const one = searches;
+  _resetCache();
+  searches = 0;
+  await Promise.all([getPulls({}, runner), getPulls({}, runner), getPulls({}, runner)]);
+  assert.equal(searches, one);
 });
 
 test('cache within 60 s', async () => {

@@ -35,8 +35,8 @@ test("sign-in checks the key with Linear before saving it", async () => {
   assert.equal((await ok.status(x)).signedIn, false);
 });
 
-const node = (o = {}) => ({ id: "u1", identifier: "ENG-12", number: 12, title: "T", url: "https://linear.app/i", updatedAt: "2026-11-04T10:00:00Z", state: { name: "In Progress", type: "started" }, team: { id: "t1", key: "ENG", name: "Engineering" }, project: { id: "p1", name: "Launch" }, labels: { nodes: [{ name: "bug", color: "#ff0000" }] }, assignee: { name: "ana", displayName: "Ana B", avatarUrl: "https://a/x.png" }, ...o });
-const mapped = { provider: "linear", kind: "linear", id: "u1", identifier: "ENG-12", number: 12, title: "T", url: "https://linear.app/i", state: "In Progress", stateType: "started", updatedAt: "2026-11-04T10:00:00Z", labels: [{ name: "bug", color: "ff0000" }], assignees: [{ login: "Ana B", avatarUrl: "https://a/x.png" }], draft: false, repo: "Engineering", teamId: "t1", teamName: "Engineering", projectId: "p1", projectName: "Launch", author: "" };
+const node = (o = {}) => ({ id: "u1", identifier: "ENG-12", number: 12, title: "T", url: "https://linear.app/i", createdAt: "2026-11-01T10:00:00Z", updatedAt: "2026-11-04T10:00:00Z", state: { name: "In Progress", type: "started" }, team: { id: "t1", key: "ENG", name: "Engineering" }, project: { id: "p1", name: "Launch" }, labels: { nodes: [{ name: "bug", color: "#ff0000" }] }, assignee: { name: "ana", displayName: "Ana B", avatarUrl: "https://a/x.png" }, ...o });
+const mapped = { provider: "linear", kind: "linear", id: "u1", identifier: "ENG-12", number: 12, title: "T", url: "https://linear.app/i", state: "In Progress", stateType: "started", createdAt: "2026-11-01T10:00:00Z", updatedAt: "2026-11-04T10:00:00Z", labels: [{ name: "bug", color: "ff0000" }], assignees: [{ login: "Ana B", avatarUrl: "https://a/x.png" }], draft: false, repo: "Engineering", teamId: "t1", teamName: "Engineering", projectId: "p1", projectName: "Launch", author: "", authorName: "" };
 const open = new Map([["key", "lin_k"]]);
 
 test("teams lists id, key and name", async () => {
@@ -77,7 +77,7 @@ test("issues finds ENG-12 by identifier and searches other text", async () => {
     return [200, { data: { searchIssues: { nodes: [node()] } } }];
   });
   const c = linearConnector({ fetch }), x = ctx(open);
-  assert.deepEqual(await c.actions.issues.run(x, { query: "eng-12" }), { issues: [{ ...mapped, author: "Bo" }] });
+  assert.deepEqual(await c.actions.issues.run(x, { query: "eng-12" }), { issues: [{ ...mapped, author: "Bo", authorName: "bo" }] });
   assert.deepEqual(await c.actions.issues.run(x, { query: "ZZ-1" }), { issues: [] });
   assert.deepEqual(await c.actions.issues.run(x, { query: "dashboard" }), { issues: [mapped] });
   assert.deepEqual(calls[2].variables, { q: "dashboard" });
