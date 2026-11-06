@@ -46,8 +46,8 @@
   --color-panel: #222823; --color-line: #2c342e; --color-ink: #eaefeb; --color-dim: #b7c2bb; --color-faint: #9eaba3;
   /* accent is the #3d7a5a fill; use accent-text for text */
   --color-accent: #3d7a5a; --color-accent-text: #8cc4a4; --color-amber: #d9ad5f;
-  --color-working-glow: rgba(140,196,164,0.28);
-  --color-model-opus: #b49be8; --color-model-sonnet: #8cc4a4; --color-model-haiku: #b3d39f; --color-model-codex: #e0a46a;
+  --color-working-glow: color-mix(in srgb, var(--working) 28%, transparent);
+  --color-model-opus: #b49be8; --color-model-sonnet: var(--working); --color-model-haiku: var(--done); --color-model-codex: #e0a46a;
   --color-model-fable: #d98fb0; --color-model-grok: #8b8bf5;
   --color-border-strong: #75827a; --color-on-accent: #ffffff;
   --shadow-leaf: 0 2px 10px rgba(0,0,0,0.28);
@@ -72,13 +72,14 @@
   --btn-lift: -1px; --shadow-btn: 0 4px 12px rgba(0,0,0,0.36), 0 1px 3px rgba(0,0,0,0.28);
   /* Hovers and lifts mix toward this: white on black, black on paper. */
   --lift: #ffffff;
+  --shadow-ink: #10281c;
   --text: #eaefeb; --text-2: #b7c2bb; --text-3: #9eaba3;
   /* Reading type: softer than the shell. IBM Plex Sans here ships the wght axis only, so optical sizing is a no-op until an opsz build lands. */
   --text-body: 14.5px; --leading-body: 1.65; --text-bubble: 14px; --text-tool: 13px; --text-meta: 12.5px; --weight-heading: 450;
   --working: #8cc4a4; --waiting: #d9ad5f; --done: #b3d39f; --idle: #8d9890; --stale: #de8a84; --ended: #5e6862;
   --main: #8cc4a4; --stream: #a3b8c8;
-  --working-glow: rgba(140,196,164,0.28);
-  --model-opus: #b49be8; --model-sonnet: #8cc4a4; --model-haiku: #b3d39f; --model-codex: #e0a46a; --model-fable: #d98fb0; --model-grok: #8b8bf5;
+  --working-glow: color-mix(in srgb, var(--working) 28%, transparent);
+  --model-opus: #b49be8; --model-sonnet: var(--working); --model-haiku: var(--done); --model-codex: #e0a46a; --model-fable: #d98fb0; --model-grok: #8b8bf5;
   --shadow-leaf: 0 2px 10px rgba(0,0,0,0.28);
   --accent-fill: #3d7a5a; --accent-text: #8cc4a4; --on-accent: #ffffff;
   /* Ink on a status fill: the done check and the current find hit. */
@@ -104,26 +105,28 @@
   color-scheme: light;
   --bg: #e7ebe4; --surface: #f2f5ef; --surface-2: #fbfcf9; --raised: #fbfcf9; --hover: #dfe5db; --border: #d0d9cc;
   --border-strong: #68756c; --lift: #000000;
+  /* Light shadows and the scrim take the theme's ink, so a theme's text color tints them. */
+  --shadow-ink: var(--text);
   --pill: #ffffff;
   --glass-fill: rgba(255,255,255,0.6); --glass-fill-hover: rgba(255,255,255,0.85);
   --glass-highlight: inset 0 1px 0 rgba(255,255,255,0.9);
-  --shadow-1: 0 1px 2px rgba(20,40,28,0.07), 0 1px 3px rgba(20,40,28,0.06);
-  --shadow-2: 0 10px 28px rgba(20,40,28,0.12), 0 2px 6px rgba(20,40,28,0.07);
-  --btn-lift: -1px; --shadow-btn: 0 4px 12px rgba(20,40,28,0.16), 0 1px 3px rgba(20,40,28,0.10);
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 7%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-ink) 6%, transparent);
+  --shadow-2: 0 10px 28px color-mix(in srgb, var(--shadow-ink) 12%, transparent), 0 2px 6px color-mix(in srgb, var(--shadow-ink) 7%, transparent);
+  --btn-lift: -1px; --shadow-btn: 0 4px 12px color-mix(in srgb, var(--shadow-ink) 16%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
   --text: #18201b; --text-2: #425047; --text-3: #56645b;
   --working: #2f6b4d; --waiting: #7f5207; --done: #4a6b22; --idle: #56645b; --stale: #b5302d; --ended: #5e6a62;
   --main: #2f6b4d; --stream: #3d5f73;
-  --working-glow: rgba(47,107,77,0.22);
-  --model-opus: #6246b6; --model-sonnet: #2f6b4d; --model-haiku: #4a6b22; --model-codex: #8c4c0c; --model-fable: #a8366f; --model-grok: #4f49bd;
-  --shadow-leaf: 0 2px 10px rgba(20,40,28,0.10);
+  --working-glow: color-mix(in srgb, var(--working) 22%, transparent);
+  --model-opus: #6246b6; --model-sonnet: var(--working); --model-haiku: var(--done); --model-codex: #8c4c0c; --model-fable: #a8366f; --model-grok: #4f49bd;
+  --shadow-leaf: 0 2px 10px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
   --accent-fill: #3d7a5a; --accent-text: #2f6b4d; --on-accent: #ffffff;
   --on-done: #ffffff; --on-waiting: #ffffff;
   --danger-fill: var(--stale); --danger-fill-hover: color-mix(in srgb, var(--stale) 88%, #000); --on-danger: #ffffff;
   --tag-l: 26%;
-  --overlay: rgba(251,252,249,0.72); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px rgba(20,40,28,0.16);
-  --glass-edge: rgba(0,0,0,0.08); --shadow-arrow: -2px -2px 6px rgba(20,40,28,0.08);
-  --scrim: rgba(16,30,22,0.42); --scrollbar: rgba(0,0,0,0.18);
-  --shadow: 0 8px 24px rgba(20,40,28,0.16);
+  --overlay: color-mix(in srgb, var(--surface-2) 72%, transparent); --overlay-filter: blur(12px) saturate(140%); --overlay-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-ink) 16%, transparent);
+  --glass-edge: rgba(0,0,0,0.08); --shadow-arrow: -2px -2px 6px color-mix(in srgb, var(--shadow-ink) 8%, transparent);
+  --scrim: color-mix(in srgb, var(--shadow-ink) 42%, transparent); --scrollbar: rgba(0,0,0,0.18);
+  --shadow: 0 8px 24px color-mix(in srgb, var(--shadow-ink) 16%, transparent);
   --focus-ring: #2f6b4d;
   /* Tailwind utilities read these. */
   --color-bg: #e7ebe4; --color-surface: #f2f5ef; --color-surface-2: #fbfcf9; --color-raised: #fbfcf9; --color-hover: #dfe5db;
@@ -134,10 +137,10 @@
   --color-main: #2f6b4d; --color-stream: #3d5f73;
   --color-panel: #fbfcf9; --color-line: #d0d9cc; --color-ink: #18201b; --color-dim: #425047; --color-faint: #56645b;
   --color-accent: #3d7a5a; --color-accent-text: #2f6b4d; --color-amber: #7f5207; --color-on-accent: #ffffff;
-  --color-working-glow: rgba(47,107,77,0.22);
-  --color-model-opus: #6246b6; --color-model-sonnet: #2f6b4d; --color-model-haiku: #4a6b22; --color-model-codex: #8c4c0c;
+  --color-working-glow: color-mix(in srgb, var(--working) 22%, transparent);
+  --color-model-opus: #6246b6; --color-model-sonnet: var(--working); --color-model-haiku: var(--done); --color-model-codex: #8c4c0c;
   --color-model-fable: #a8366f; --color-model-grok: #4f49bd;
-  --shadow-raised: 0 8px 24px rgba(20,40,28,0.16);
+  --shadow-raised: 0 8px 24px color-mix(in srgb, var(--shadow-ink) 16%, transparent);
 }
 /* Canopy glass: the one material for every floating surface. Frosted translucent base, four hues pooling at different corners
    (sage, moss, amber, teal), a top-edge sheen, a soft offset shadow. Tiers set the hue strength (--cg-kt), blur px (--cg-bt) and
@@ -162,7 +165,7 @@
     color-mix(in srgb, var(--raised) calc(100% - (100 - var(--cg-pt)) * var(--cg-strength) * 1%), transparent);
   -webkit-backdrop-filter: blur(calc(var(--cg-bt) * var(--cg-strength) * 1px)) saturate(160%); backdrop-filter: blur(calc(var(--cg-bt) * var(--cg-strength) * 1px)) saturate(160%);
   box-shadow: var(--glass-highlight), inset 0 -1px 0 color-mix(in srgb, var(--accent-fill) calc(18% * var(--cg-k)), transparent),
-    0 10px 28px -12px rgba(16, 40, 28, 0.35), 0 2px 6px -2px rgba(16, 40, 28, 0.18);
+    0 10px 28px -12px color-mix(in srgb, var(--shadow-ink) 35%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
 }
 .nk-panel, .hm-section, .hm-tile, .bd-col, .pv-card { --cg-kt: 0.3; --cg-bt: 10; --cg-pt: 80; }
 /* The nav and chat list columns: the same frosted glass over the shell's colored field, edge on the inner side only. */
@@ -230,7 +233,7 @@ html.cg-solid :is(.glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .
 
 :root[data-theme="light"] .dg-field { opacity: 0.6; }
 :root[data-theme="light"] .dg-page :is(.hm-tile, .hm-section) {
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 14px 30px -16px rgba(16, 40, 28, 0.35), 0 3px 8px -3px rgba(16, 40, 28, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 14px 30px -16px color-mix(in srgb, var(--shadow-ink) 35%, transparent), 0 3px 8px -3px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
 }
 html.cg-solid .dg-field { display: none; }
 html.cg-solid .dg-page :is(.hm-tile, .hm-section, .dg-slab) { -webkit-backdrop-filter: none; backdrop-filter: none; }

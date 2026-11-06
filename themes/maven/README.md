@@ -1,7 +1,5 @@
 # Maven
 
-The Maven palette on Canopy's dark glass: a tan dark ground, purple accent and focus ring, and teal, amber, green and coral for working, waiting, done and stale. The dark colors are copied from `maven/theme.css` in the Canopy Maven edition, which takes them from the MavenOS brand style guide and the maven-codex color palette. Fonts, radius and layout stay Canopy's.
+The Maven palette on Canopy's glass, from the MavenOS brand and visual guide. Dark mode uses an ink purple-black ground, purple for the accent and for done, teal for working, amber for waiting and coral for stale. Light mode uses the guide's cream, white, ink, hairline and purple deep, with text and status colors darkened to hold 4.5 to 1. Fonts, radius and layout stay Canopy's.
 
-Light mode is a placeholder copy of Canopy Default until the Maven light palette is added.
-
-Mascot colors: the vine uses the done green, the leaf uses the accent fill, and Carl uses the Maven mascot purple.
+The theme has no green. Carl stays a duck in his usual colors.

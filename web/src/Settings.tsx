@@ -22,7 +22,7 @@ import { DataSection } from './settings/Data';
 import { HealthPage } from './setup/Setup';
 import { NotifySettings } from './qol/NotifySettings';
 import { ThemeSection } from './themes/ThemeSection';
-import { applyCustomTheme, clearCustomTheme } from './themes/applyTheme';
+import { activeTheme, applyCustomTheme, clearCustomTheme } from './themes/applyTheme';
 
 export type TextSize = 'small' | 'default' | 'large';
 /** 'system' follows prefers-color-scheme. index.html reads the same key before first paint and sets html[data-theme]. */
@@ -212,15 +212,16 @@ const ALIASES: Record<string, Section> = { models: 'providers', connections: 'pr
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
   const accent = ACCENT_ALIASES[settings.accent ?? ''] ?? settings.accent ?? ACCENTS[0].fill;
   const set = (p: Partial<AppSettings>) => { onChange(p); applyAppearance({ ...settings, ...p }); };
+  const [themed, setThemed] = useState(activeTheme);
   return (
     <>
       <Row label="Theme" hint={THEME_HINTS[settings.theme ?? 'system']}><Segmented label="Theme" value={settings.theme ?? 'system'} options={THEMES} onChange={(theme) => set({ theme })} /></Row>
       <Field label="Accent color">
-        <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
+        {themed ? <Hint>{themed.name} sets the accent. Pick Default under Custom theme to choose one here.</Hint> : <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
           {ACCENTS.map((a) => (
             <button key={a.fill} type="button" role="radio" aria-checked={accent === a.fill} aria-label={a.name} title={a.name} className="st-swatch" style={{ background: a.fill }} onClick={() => set({ accent: a.fill })} />
           ))}
-        </div>
+        </div>}
       </Field>
       <Row label="Glass or solid" hint="Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
       <Row label="Text size"><Segmented label="Text size" value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
@@ -228,7 +229,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
       <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
       <Row label="Follow workers" hint="The agent tree takes the screen while workers run."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
       <Row label="Composer duck" hint="A duck rides the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
-      <ThemeSection />
+      <ThemeSection onApply={() => setThemed(activeTheme())} />
       <Row label="Chat tile titles"><Segmented label="Chat tile titles" value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
     </>
   );

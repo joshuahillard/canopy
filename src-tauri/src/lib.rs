@@ -208,6 +208,28 @@ fn find_node() -> PathBuf {
     "node".into()
 }
 
+/// The links the page may hand to the system browser or app: the set web/src/safeHref.ts lets through.
+fn opens_outside(u: &tauri::Url) -> bool {
+    matches!(u.scheme(), "http" | "https" | "mailto") || (u.scheme() == "obsidian" && u.host_str() == Some("open"))
+}
+
+/// The webview drops target="_blank" links and window.open on its own, so links go to the system instead.
+fn open_outside(url: tauri::Url) {
+    if !opens_outside(&url) {
+        return;
+    }
+    #[cfg(target_os = "macos")]
+    let mut cmd = Command::new("open");
+    #[cfg(windows)]
+    let mut cmd = Command::new("rundll32");
+    #[cfg(windows)]
+    cmd.arg("url.dll,FileProtocolHandler");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = Command::new("xdg-open");
+    cmd.arg(url.as_str());
+    std::thread::spawn(move || quiet(&mut cmd).status());
+}
+
 fn quiet(cmd: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
@@ -331,21 +353,21 @@ fn start(app: AppHandle) {
     }
     let _guard = StartGuard;
     let url = server_url(&app);
-    let token = server_token(&app, &url);
+    let lan_key = server_token(&app, &url);
     match ensure_server(&app, &url) {
         Ok(()) => {
             if !is_loopback(&url) {
                 // A retry adds it again; the second add fails and changes nothing.
                 let _ = app.add_capability(titlebar_capability(&url));
             }
-            let target = match &token {
+            let target = match &lan_key {
                 Some(t) => format!("{url}/?token={}", url_encode(t)),
                 None => url.clone(),
             };
             if let (Some(w), Ok(u)) = (app.get_webview_window("main"), target.parse()) {
                 let _ = w.navigate(u);
             }
-            *app.state::<Shell>().0.lock().unwrap() = Some((url, token));
+            *app.state::<Shell>().0.lock().unwrap() = Some((url, lan_key));
         }
         Err(msg) => {
             if let Some(w) = app.get_webview_window("main") {
@@ -423,6 +445,11 @@ pub fn run() {
                 .on_navigation({
                     let app = app.handle().clone();
                     move |u| {
+                        // obsidian: and mailto: links open in the same frame, which the webview cannot load.
+                        if matches!(u.scheme(), "obsidian" | "mailto") {
+                            open_outside(u.clone());
+                            return false;
+                        }
                         if u.path() != "/__canopy/update" {
                             return true;
                         }
@@ -430,6 +457,10 @@ pub fn run() {
                         std::thread::spawn(move || install_update(&app));
                         false
                     }
+                })
+                .on_new_window(|u, _| {
+                    open_outside(u);
+                    tauri::webview::NewWindowResponse::Deny
                 });
             // The page draws its own title bar and window controls; macOS keeps its traffic lights over the page.
             #[cfg(target_os = "macos")]
@@ -528,6 +559,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&home);
         assert_eq!(found, Some(home.join(".nvm/versions/node/v24.1.0/bin")));
         assert_eq!(nvm_bin("/no/such/home"), None);
+    }
+
+    #[test]
+    fn only_safe_links_leave_the_app() {
+        for u in ["https://github.com/x", "http://127.0.0.1:8790/?chat=a", "mailto:a@b.c", "obsidian://open?vault=V&file=F"] {
+            assert!(opens_outside(&u.parse().unwrap()), "{u}");
+        }
+        for u in ["file:///Applications/Calculator.app", "javascript:alert(1)", "obsidian://advanced-uri?x=1", "smb://host/share"] {
+            assert!(!opens_outside(&u.parse().unwrap()), "{u}");
+        }
     }
 
     #[test]
