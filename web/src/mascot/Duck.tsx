@@ -28,7 +28,7 @@ export function DuckArt({ color, swatch, className, waddle = false }: { color: s
   const art = mascot ?? (bird === 'magpie' ? MAGPIE : null);
   // A magpie outside any colored project takes the theme's Carl color for its wing.
   const fill = art === MAGPIE && color === DUCK_YELLOW ? `var(--carl, ${color})` : color;
-  const svgProps = { viewBox: '0 0 32 28', className: `duck-svg ${className ?? ''}${waddle ? ' duck-waddling' : ''}`, style: { '--duck': fill, '--bill': billFor(swatch) } as CSSProperties, 'aria-hidden': true };
+  const svgProps = { viewBox: '0 0 32 28', className: `duck-svg ${className ?? ''}${art === MAGPIE ? ' duck-magpie' : ''}${waddle ? ' duck-waddling' : ''}`, style: { '--duck': fill, '--bill': billFor(swatch) } as CSSProperties, 'aria-hidden': true };
   if (art) return <svg {...svgProps} dangerouslySetInnerHTML={{ __html: art.replaceAll('{id}', id) }} />;
   const body = `url(#${id}b)`;
   return (
@@ -110,6 +110,7 @@ function splash(stage: HTMLElement, x: number) {
 
 /** The duck playing along the composer's top edge while a turn runs. When the turn ends it flies off, then calls onGone. */
 export function ComposerDuck({ busy, color, swatch, reduced, onGone }: { busy: boolean; color: string; swatch: string | null; reduced: boolean; onGone: () => void }) {
+  const land = useBird() === 'magpie'; // A magpie never floats or splashes: it stays on the bar.
   const stageRef = useRef<HTMLDivElement>(null);
   const duckRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(busy);
@@ -123,13 +124,13 @@ export function ComposerDuck({ busy, color, swatch, reduced, onGone }: { busy: b
     if (!stage || !duck) return;
     if (reduced) {
       // Still duck floating at the left end, no travel.
-      duck.style.transform = `translate3d(${INSET - DUCK_W / 2}px, ${SINK}px, 0)`;
+      duck.style.transform = `translate3d(${INSET - DUCK_W / 2}px, ${land ? 0 : SINK}px, 0)`;
       duck.style.opacity = '1';
       duck.dataset.pose = 'swim';
       return;
     }
     let width = stage.clientWidth;
-    let leg: Leg = flyIn(width, Math.random, 'water');
+    let leg: Leg = flyIn(width, Math.random, land ? 'ledge' : 'water');
     let start = performance.now();
     let leaving = false;
     let turn = leg.facing as number;
@@ -155,7 +156,7 @@ export function ComposerDuck({ busy, color, swatch, reduced, onGone }: { busy: b
       let elapsed = now - start;
       while (elapsed >= leg.ms) {
         if (leaving && leg.pose === 'takeoff') { goneRef.current(); return; }
-        if (leg.ends === 'water' && (leg.pose === 'flyin' || leg.pose === 'plop')) splash(stage, leg.x1);
+        if (!land && leg.ends === 'water' && (leg.pose === 'flyin' || leg.pose === 'plop')) splash(stage, leg.x1);
         start += leg.ms;
         elapsed = now - start;
         leg = nextLeg(leg, width);
@@ -164,7 +165,7 @@ export function ComposerDuck({ busy, color, swatch, reduced, onGone }: { busy: b
       // Turning around squashes through zero instead of flipping in one frame.
       turn += Math.sign(f.facing - turn) * Math.min(Math.abs(f.facing - turn), dt / 110);
       const x = f.pose === 'away' || leg.pose === 'flyin' || leg.pose === 'takeoff' ? f.x : Math.min(Math.max(f.x, INSET), Math.max(INSET, width - INSET));
-      duck.style.transform = `translate3d(${(x - DUCK_W / 2).toFixed(1)}px, ${(-f.y).toFixed(1)}px, 0)`;
+      duck.style.transform = `translate3d(${(x - DUCK_W / 2).toFixed(1)}px, ${(-(land ? Math.max(f.y, 0) : f.y)).toFixed(1)}px, 0)`;
       duck.style.opacity = String(f.opacity);
       duck.style.setProperty('--face', turn.toFixed(3));
       if (f.pose !== pose) { pose = f.pose; duck.dataset.pose = pose; }
@@ -172,7 +173,7 @@ export function ComposerDuck({ busy, color, swatch, reduced, onGone }: { busy: b
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [reduced]);
+  }, [reduced, land]);
 
   // A reduced-motion duck has no flight to finish, so it leaves with the turn.
   useEffect(() => { if (reduced && !busy) goneRef.current(); }, [reduced, busy]);
