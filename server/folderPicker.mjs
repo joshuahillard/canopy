@@ -2,6 +2,7 @@
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 
 // The start folder goes in as an argument or env var, never into the script text.
 const MAC = [
@@ -35,7 +36,9 @@ let open = false;
 export async function pickFolder(start, { platform = process.platform, exec = execFile } = {}) {
   if (platform !== "darwin" && platform !== "win32") throw bad(501, "No system folder window on this PC.");
   if (open) throw bad(409, "A folder window is already open.");
-  const from = typeof start === "string" && start && fs.statSync(start, { throwIfNoEntry: false })?.isDirectory() ? start : os.homedir();
+  const dir = (d) => fs.statSync(d, { throwIfNoEntry: false })?.isDirectory();
+  const dev = path.join(os.homedir(), "Developer");
+  const from = typeof start === "string" && start && dir(start) ? start : dir(dev) ? dev : os.homedir();
   open = true;
   try {
     let out;

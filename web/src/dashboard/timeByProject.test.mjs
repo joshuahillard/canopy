@@ -166,39 +166,39 @@ const facts = () => ({
   tools: [], agents: [{ day: key(1), session: 'a', agent: 'foreman', ok: 2, failed: 1 }],
 });
 
-test('facts: projects use the content project, active time is wall clock, agent time is the sum', () => {
-  const p = factsProductivity(facts(), 'days7', now, new Set(['a']));
+test('facts: projects are the Canopy projects, active time is wall clock, agent time is the sum', () => {
+  const p = factsProductivity(facts(), 'days7', now, projects, new Set(['a']));
   assert.equal(p.cur.activeMin, 90);
   assert.equal(p.cur.agentMin, 110);
   assert.equal(p.cur.chats, 3);
   assert.equal(p.cur.finished, 2);
   assert.equal(p.cur.agents, 3);
-  assert.deepEqual(p.byProject.map((s) => [s.name, s.ms / 60_000, s.chats]), [['Canopy', 90, 2], ['Vault', 20, 1]]);
+  assert.deepEqual(p.byProject.map((s) => [s.name, s.ms / 60_000, s.chats]), [['Vault', 80, 2], ['Canopy', 30, 1], ['Whole PC', 0, 0], ['Stream', 0, 0]]);
   assert.equal(p.byProject[0].tokens, 300);
-  assert.equal(p.byProject[1].subscription, true);
-  assert.equal(p.byProject[0].subscription, false);
+  assert.equal(p.byProject[0].color, 'green');
+  assert.equal(p.byProject[1].subscription, false);
   assert.deepEqual(p.byFolder.map((s) => s.name), ['Library Nook', 'canopy']);
   assert.equal(p.prev.activeMin, 40);
   assert.equal(p.prev.agentMin, 40);
 });
 
 test('facts: series run per day, 7 to 30 days, ending at the range end', () => {
-  const week = factsProductivity(facts(), 'days7', now);
+  const week = factsProductivity(facts(), 'days7', now, projects);
   assert.equal(week.series.active.length, 7);
   assert.equal(week.series.active.at(-1).day, key(0));
   assert.equal(week.series.active.at(-2).value, 70);
   assert.equal(week.series.agent.reduce((n, x) => n + x.value, 0), 110);
-  const today = factsProductivity(facts(), 'today', now);
+  const today = factsProductivity(facts(), 'today', now, projects);
   assert.equal(today.series.active.length, 7);
   assert.equal(today.cur.activeMin, 0);
-  const all = factsProductivity(facts(), 'all', now);
+  const all = factsProductivity(facts(), 'all', now, projects);
   assert.equal(all.series.active.length, 30);
   assert.equal(all.prev, null);
 });
 
 test('facts: nothing in range gives empty slices', () => {
-  const p = factsProductivity({ ...facts(), rows: [], sessions: {}, activeMinutes: {}, agents: [] }, 'days7', now);
-  assert.equal(p.byProject.length, 0);
+  const p = factsProductivity({ ...facts(), rows: [], sessions: {}, activeMinutes: {}, agents: [] }, 'days7', now, projects);
+  assert.deepEqual(p.byProject.map((s) => [s.name, s.ms]), projects.map((q) => [q.name, 0]));
   assert.equal(p.cur.activeMin, 0);
 });
 
@@ -210,4 +210,13 @@ test('projectOf uses per-host folders and falls back to host + folder', () => {
   assert.equal(projectOf('STREAM', 'C:/Users/Josh/app/x', projects).id, 'P');
   assert.equal(projectOf('MAIN', 'C:/Users/j/other/y', projects).id, 'Q');
   assert.equal(projectOf('STREAM', 'C:/Users/j/other/y', projects), null);
+});
+
+test('facts: a chat in a project folder lands under that project; projects without chats list as zero', () => {
+  const only = projects.slice(0, 2).concat({ id: 'IDLE', name: 'Idle', host: 'MAIN', folder: 'C:/idle', color: null });
+  const f = { ...facts(), rows: [frow(1, 'b', 'Wrong label', 'C:/Users/j/canopy'), frow(1, 'x', 'Other', 'C:/elsewhere')], sessions: {}, activeMinutes: {}, agents: [] };
+  f.sessions = { b: fsess('Wrong label', 'C:/Users/j/canopy', 30), x: fsess('Other', 'C:/elsewhere', 10) };
+  const p = factsProductivity(f, 'days7', now, only);
+  assert.deepEqual(p.byProject.map((s) => [s.id, s.name, s.ms / 60_000, s.chats]),
+    [['MAIN2', 'Canopy', 30, 1], [null, 'No project', 10, 1], ['MAIN', 'Vault', 0, 0], ['IDLE', 'Idle', 0, 0]]);
 });

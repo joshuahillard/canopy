@@ -4,6 +4,7 @@ import { createProject, SWATCHES } from './projects';
 import type { ServerProject } from './projects';
 import { usePlaced } from './ProjectRow';
 import { FolderPickButton } from '../FolderBrowser';
+import { isMac } from '../TitleBar';
 import { hostLabel, hostNames, localHost } from '../machines';
 
 /** The form behind the + on the Projects heading: name, machine, folder and color. */
@@ -50,7 +51,7 @@ export function NewProject({ onClose, onCreated }: { onClose: () => void; onCrea
       </label>
       <label>Folder
         <span className="flex items-center gap-1">
-          <input type="text" value={folder} required spellCheck={false} placeholder={local ? 'C:/Users/you/project' : 'Absolute path on that machine'} onChange={(e) => setFolder(e.target.value)} />
+          <input type="text" value={folder} required spellCheck={false} placeholder={local ? (isMac() ? '/Users/you/Developer/project' : 'C:/Users/you/project') : 'Absolute path on that machine'} onChange={(e) => setFolder(e.target.value)} />
           {local && <FolderPickButton start={folder} onChoose={setFolder} />}
         </span>
         <small>{local ? 'Must be an existing folder on this PC.' : 'Typed as an absolute path; it is not checked until a chat runs there.'}</small>
