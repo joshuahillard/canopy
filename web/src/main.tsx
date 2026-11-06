@@ -12,6 +12,9 @@ import { Sidebar } from './Sidebar';
 import { listenForNewChat } from './NewSession';
 import { StatusStrip } from './StatusStrip';
 import { applyAppearance, useSettings } from './Settings';
+import { call } from './settings/ui';
+import { activeTheme, setActiveTheme } from './themes/applyTheme';
+import type { Theme } from '../../shared/theme';
 import { formatKeys, resolveBindings } from './shortcuts';
 import { useShortcuts } from './useShortcuts';
 import type { Handlers } from './useShortcuts';
@@ -313,6 +316,15 @@ function App() {
   }, [state, lives, linkSettled, ready]);
   useEffect(() => { void fetchEvents(); }, [fetchEvents]);
   useEffect(() => applyAppearance(settings), [settings]);
+  // The active theme's colors are cached at apply time; reload them so an edited theme file takes effect on launch.
+  useEffect(() => {
+    const id = activeTheme()?.id;
+    if (!id) return;
+    void call<{ themes: { id: string; theme: Theme }[] }>('/api/themes').then((r) => {
+      const t = r.data?.themes.find((x) => x.id === id);
+      if (t) { setActiveTheme(t); applyAppearance(settings); }
+    });
+  }, []);
   useEffect(() => {
     localStorage.setItem(PANEL_KEY, panelOpen ? '1' : '0');
   }, [panelOpen]);

@@ -74,7 +74,7 @@
 .pv-bar { height: 3px; border-radius: 999px; background: var(--hover); overflow: hidden; }
 .pv-bar > span { display: block; height: 100%; background: var(--text-2); border-radius: inherit; }
 .pv-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--text-3); }
-.pv-dot.is-ok { background: #3fb950; }
+.pv-dot.is-ok { background: var(--done); }
 .pv-blur { filter: blur(5px); }
 @media (max-width: 900px) { .pv-row { flex-wrap: wrap; } .pv-controls { flex-wrap: wrap; } .pv-account { padding-left: 16px; } }
 .cn-form { gap: 8px; }
