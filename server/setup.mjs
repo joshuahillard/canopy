@@ -78,6 +78,7 @@ export function applySetup(config, patch) {
     const v = optStr(patch.connectorsDir);
     if (v) next.connectorsDir = v; else delete next.connectorsDir;
   }
+  if ("themeDir" in patch) next.themeDir = optStr(patch.themeDir);
   if ("historySince" in patch) {
     const v = patch.historySince;
     if (v === null) delete next.historySince;

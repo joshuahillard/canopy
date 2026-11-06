@@ -682,6 +682,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
 
+    // A theme pack (canopy.json themeDir) restyles the app: theme.css overrides tokens, mascot.svg replaces the duck.
+    if ((pathname === "/theme.css" || pathname === "/mascot.svg") && req.method === "GET") {
+      const dir = setup.get().themeDir;
+      return fs.readFile(dir ? path.join(dir, pathname.slice(1)) : "", (err, buf) => {
+        res.writeHead(err ? 204 : 200, { "content-type": MIME[path.extname(pathname)], "cache-control": "no-cache" });
+        res.end(err ? undefined : buf);
+      });
+    }
+
     if (pathname.startsWith("/api/connectors")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
       if (handleConnectors(req, res, url, { json, readBody, device: deviceOf(req, res) }, { extraDir: setup.get().connectorsDir })) return;
