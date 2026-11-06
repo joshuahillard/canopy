@@ -4,6 +4,7 @@ import { AnimatePresence, animate, motion, useMotionValue, useTransform, type Mo
 import { ChevronLeft, ChevronRight, MoreHorizontal, X } from 'lucide-react';
 import type { Session } from './shared';
 import { FIT_EDGE, centerOffset, clampCamera, cameraFor, fitLandscape, fitScale, flowEvents, followBox, layoutSession, type LayoutNode, type Worker } from './flowLayout';
+import { pageZoom } from './layout';
 import { leafSpring, leafFade, leafEase, edgeDraw, useReducedMotionLive } from './ui/motion';
 import { modelInfo } from './models';
 import { BrandLogo, logoFor, type LogoKind } from './logos';
@@ -400,8 +401,9 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
-    const dx = event.clientX - d.sx;
-    const dy = event.clientY - d.sy;
+    const z = pageZoom();
+    const dx = (event.clientX - d.sx) / z;
+    const dy = (event.clientY - d.sy) / z;
     if (!d.active) {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
       d.active = true;

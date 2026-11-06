@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 import { build } from '../node_modules/esbuild/lib/main.js';
 
 const bundle = await build({
-  stdin: { contents: "export { shellGeometry, followReenters, FOLLOW_CHAT, NAV_RAIL } from './layout.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: "export { viewportWidth, shellGeometry, followReenters, FOLLOW_CHAT, NAV_RAIL } from './layout.tsx';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'process.env.NODE_ENV': '"production"' },
   loader: { '.css': 'empty' },
 });
-const { shellGeometry, followReenters, FOLLOW_CHAT, NAV_RAIL } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { viewportWidth, shellGeometry, followReenters, FOLLOW_CHAT, NAV_RAIL } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 const layout = { nav: 216, list: 300, panel: 300, navOpen: true, listOpen: true, navPinned: true, navCollapsed: false };
 
@@ -38,4 +38,12 @@ test('after leaving by hand, Follow workers returns only for a new worker', () =
   assert.equal(followReenters(['a', 'b'], ['b']), false);
   assert.equal(followReenters(['a'], ['a', 'c']), true);
   assert.equal(followReenters([], ['a']), true);
+});
+
+test('viewportWidth converts window px to CSS px under page zoom', () => {
+  assert.equal(viewportWidth(1712, 1.125), 1522);
+  assert.equal(viewportWidth(2560, 1.125), 2276);
+  assert.equal(viewportWidth(1712, 1), 1712);
+  const g = shellGeometry(layout, 1522, true, false, true);
+  assert.equal(g.navW + g.panelW + FOLLOW_CHAT, 1522);
 });
