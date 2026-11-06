@@ -1,5 +1,6 @@
 import { ChevronRight, FilePlus, FolderPlus } from 'lucide-react';
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { basename } from './chatRows';
 
 type Entry = { name: string; dir: boolean };
 const join = (a: string, b: string) => (a ? `${a}/${b}` : b);
@@ -54,7 +55,7 @@ function Folder({ cwd, path, name, depth, startOpen }: { cwd: string; path: stri
 }
 
 export function Explorer({ cwd }: { cwd: string }) {
-  const name = cwd.split(/[\/]/).filter(Boolean).pop() ?? cwd;
+  const name = basename(cwd);
   return <nav aria-label="Files" className="shrink-0 border-t border-border px-2 py-2">
     <ul role="tree" aria-label={`Files in ${name}`} className="max-h-64 overflow-y-auto"><Folder key={cwd} cwd={cwd} path="" name={name} depth={0} /></ul>
   </nav>;

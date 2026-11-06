@@ -10,7 +10,8 @@ import { MODELS, engineColor, engineOf, modelInfo } from './models';
 import type { Engine } from './models';
 import { BrandLogo, logoFor } from './logos';
 import { hostLabel } from './machines';
-import { readSettingsRaw } from './Settings';
+import { readSettingsRaw, type AppSettings } from './Settings';
+import { inFolder } from './projects/folder.ts';
 
 type PickerEngine = Engine | 'grok';
 export interface FoundModel { id: string; label: string; blurb?: string; hosts: string[]; recommended: boolean }
@@ -57,9 +58,22 @@ export function mergeEngines(data: EnginesResponse | null): FoundEngine[] {
   return ORDER.filter((k) => byEngine.has(k)).map((k) => byEngine.get(k)!);
 }
 
-const hiddenEngines = (): string[] => {
-  try { return JSON.parse(readSettingsRaw() ?? '{}').providers?.hidden ?? []; } catch { return []; }
+type Providers = AppSettings['providers'];
+const readProviders = (): Providers => {
+  try { return JSON.parse(readSettingsRaw() ?? '{}').providers; } catch { return undefined; }
 };
+
+/** Settings > Providers choices for the project whose folder holds cwd, the closest one when folders nest. */
+export function projectPrefs(p: Providers, cwd?: string): { hidden?: string[]; model?: Record<string, string> } | undefined {
+  const folder = cwd ? Object.keys(p?.projects ?? {}).filter((f) => inFolder(cwd, f)).sort((a, b) => b.length - a.length)[0] : undefined;
+  return folder ? p?.projects?.[folder] : undefined;
+}
+
+/** Engines hidden from the picker: globally, or in the chat folder's project. */
+export const hiddenEngines = (p: Providers, cwd?: string): string[] => [...(p?.hidden ?? []), ...(projectPrefs(p, cwd)?.hidden ?? [])];
+
+/** A model the chat's PC has. Before the first probe no PC lists are known, so every model counts. */
+export const onHost = (m: FoundModel, host?: string) => !host || !m.hosts.length || m.hosts.includes(host);
 
 let cache: EnginesResponse | null = null;
 export function useEngines(): { engines: FoundEngine[]; data: EnginesResponse | null; refresh: () => Promise<void> } {
@@ -71,15 +85,19 @@ export function useEngines(): { engines: FoundEngine[]; data: EnginesResponse | 
   return { engines, data, refresh: () => load({ method: 'POST' }) };
 }
 
-export function ModelPicker({ value, onSelect, disabled }: {
+export function ModelPicker({ value, onSelect, disabled, host, cwd }: {
   value: string; onSelect: (id: string) => void; disabled?: boolean;
+  /** The PC the chat runs on: models only another PC has are shown but cannot be picked. */
+  host?: string;
+  /** The chat folder, for that project's Settings > Providers choices. */
+  cwd?: string;
 }) {
   const { engines } = useEngines();
   const reduce = useReducedMotionLive();
   const [open, setOpen] = useState(false);
   const current = engineOf(value);
   // Settings > Providers can hide an engine from the picker; the engine of the current value always stays.
-  const hidden = open ? hiddenEngines() : [];
+  const hidden = open ? hiddenEngines(readProviders(), cwd) : [];
   const shown = engines.filter((e) => e.id === current || !hidden.includes(e.id));
   const [tab, setTab] = useState<PickerEngine>(current);
   const [query, setQuery] = useState('');
@@ -122,7 +140,7 @@ export function ModelPicker({ value, onSelect, disabled }: {
 
   const close = () => { setOpen(false); setQuery(''); btn.current?.focus(); };
   const pick = (m: FoundModel) => {
-    if (!engine?.runnable) return;
+    if (!engine?.runnable || !onHost(m, host)) return;
     onSelect(m.id);
     close();
   };
@@ -142,17 +160,18 @@ export function ModelPicker({ value, onSelect, disabled }: {
   const row = (m: FoundModel) => {
     const i = flat.indexOf(m);
     const selected = m.id === value;
+    const usable = !!engine?.runnable && onHost(m, host);
     return (
       <button
         key={m.id}
         type="button"
         role="option"
         aria-selected={selected}
-        aria-disabled={!engine?.runnable}
-        title={m.label}
+        aria-disabled={!usable}
+        title={usable || !host ? m.label : `${m.label} is not on ${hostLabel(host)}`}
         onMouseEnter={() => setActive(i)}
         onClick={() => pick(m)}
-        className={`flex w-full items-start gap-3 rounded-[var(--radius-s)] px-3 py-2 text-left ${i === active ? 'bg-hover' : ''} ${engine?.runnable ? '' : 'cursor-default opacity-60'}`}
+        className={`flex w-full items-start gap-3 rounded-[var(--radius-s)] px-3 py-2 text-left ${i === active ? 'bg-hover' : ''} ${usable ? '' : 'cursor-default opacity-60'}`}
       >
         <BrandLogo kind={logoFor(m.id, engine?.id)} size={14} className="mt-0.5" />
         <span className="min-w-0 flex-1">

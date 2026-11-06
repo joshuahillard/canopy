@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { DEFAULT_BINDINGS, eventToKeys, resolveBindings } from './shortcuts';
+import { DEFAULT_BINDINGS, composing, eventToKeys, resolveBindings, worksInTextBox } from './shortcuts';
 import type { ActionId, Overrides } from './shortcuts';
 
 export type Handlers = Partial<Record<ActionId, () => void>>;
@@ -20,7 +20,7 @@ export function useShortcuts(handlers: Handlers, overrides: Overrides): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.body.dataset.awCapturing === '1') return;
-      if (e.isComposing) return;
+      if (composing(e)) return;
       const keys = eventToKeys(e);
       if (!keys) return;
       if (e.repeat && !keys.startsWith('Arrow', keys.lastIndexOf('+') + 1)) return;
@@ -41,7 +41,7 @@ export function useShortcuts(handlers: Handlers, overrides: Overrides): void {
       if (dialog && (id !== 'app.palette' || dialog.getAttribute('aria-label') !== 'Command palette')) return;
       // An open menu or list owns Enter, Escape and single keys; Send and j/k wait until it closes.
       if (document.querySelector('[role="menu"],[role="listbox"]') && (/Enter$/.test(keys) || !keys.includes('+'))) return;
-      if (isEditable(document.activeElement) && keys !== 'Escape' && !/^(Mod|Alt)[+]/.test(keys)) return;
+      if (isEditable(document.activeElement) && !worksInTextBox(keys)) return;
       // In a text box, Escape belongs to that box (clear, close find); only the composer's Escape stops a turn.
       if (keys === 'Escape' && document.querySelector('[data-escape-owner]')) return;
       if (keys === 'Escape' && isEditable(document.activeElement) && !(document.activeElement as HTMLElement).matches('[data-composer]')) return;

@@ -5,7 +5,7 @@ import { Button, GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
 import type { State } from './shared';
-import { MODELS, PERMISSION_MODES } from './models';
+import { PERMISSION_MODES, choosableModel } from './models';
 import { Field, Hint, Row, Slider, Switch } from './settings/ui';
 import { ProvidersSection } from './settings/Providers';
 import { McpSection } from './settings/Mcp';
@@ -98,7 +98,7 @@ export function readSettings(): AppSettings {
       sessions: {
         ...d.sessions,
         ...p.sessions,
-        model: known(MODELS.map((m) => m.id), p.sessions?.model, d.sessions.model),
+        model: choosableModel(p.sessions?.model) ? p.sessions.model : d.sessions.model,
         permissionMode: known(PERMISSION_MODES.map((m) => m.id), p.sessions?.permissionMode, d.sessions.permissionMode),
       },
     };
@@ -107,11 +107,44 @@ export function readSettings(): AppSettings {
   }
 }
 
+/** The last new chat's folder, model and permissions, used until Settings changes that default. */
+export const REMEMBERED = { cwd: 'aw.newSession.cwd', model: 'aw.newSession.model', permissionMode: 'aw.newSession.mode' } as const;
+
+/** Changing a new chat default forgets the last chat's choice for it, so the next new chat uses the new default. */
+export function forgetChangedDefaults(prev: AppSettings['sessions'], next: AppSettings['sessions'], remove = (key: string) => localStorage.removeItem(key)) {
+  for (const k of Object.keys(REMEMBERED) as (keyof typeof REMEMBERED)[]) if (prev[k] !== next[k]) remove(REMEMBERED[k]);
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** What `change` changed from `seen`, applied onto `stored` at every depth, including keys `change` removed. */
+function mergeChange(stored: unknown, seen: unknown, change: unknown): unknown {
+  if (!isRecord(stored) || !isRecord(seen) || !isRecord(change)) return change;
+  const out = { ...stored };
+  for (const k of Object.keys(seen)) if (!(k in change)) delete out[k];
+  for (const [k, v] of Object.entries(change)) if (JSON.stringify(v) !== JSON.stringify(seen[k])) out[k] = mergeChange(stored[k], seen[k], v);
+  return out;
+}
+
+/** A save from a view that saw `seen` changes only what it changed, so it never undoes another tab's or hook's save. */
+export function mergeSettings(stored: AppSettings, seen: AppSettings, patch: Partial<AppSettings>): AppSettings {
+  const changed = Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, mergeChange(stored[k as keyof AppSettings], seen[k as keyof AppSettings], v)]));
+  return { ...stored, ...changed };
+}
+
+/** Saves merge into what is stored now, and another Canopy tab's saves arrive here, so two tabs never undo each other. */
 export function useSettings(): [AppSettings, (patch: Partial<AppSettings>) => void] {
   const [s, setS] = useState<AppSettings>(readSettings);
+  useEffect(() => {
+    const sync = (e: StorageEvent) => { if (e.key === SETTINGS_KEY) setS(readSettings()); };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
   const update = useCallback((patch: Partial<AppSettings>) => {
-    setS((prev) => {
-      const next = { ...prev, ...patch };
+    setS((seen) => {
+      const stored = readSettings();
+      const next = mergeSettings(stored, seen, patch);
+      forgetChangedDefaults(stored.sessions, next.sessions);
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
       return next;
     });
@@ -173,8 +206,8 @@ const SECTIONS: Record<Section, { label: string; icon: LucideIcon }> = {
   vault: { label: 'Obsidian vault', icon: BookOpen }, // board lane
   board: { label: 'Board', icon: KanbanSquare },
 };
-/** Section names older links and events still use. GitHub sign-in lives in the Inbox now. */
-const ALIASES: Record<string, Section> = { models: 'providers', connections: 'providers', github: 'inbox' };
+/** Section names older links and events still use. GitHub and Linear sign-in live in the Inbox now. */
+const ALIASES: Record<string, Section> = { models: 'providers', connections: 'inbox', github: 'inbox' };
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
   const accent = ACCENT_ALIASES[settings.accent ?? ''] ?? settings.accent ?? ACCENTS[0].fill;

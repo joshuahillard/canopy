@@ -13,27 +13,37 @@ function ownedPull(pull: Pull, owner: string) {
     return url.protocol === 'https:' && url.hostname === 'github.com' && url.pathname.startsWith(`/${owner}/`) && (!pull.repo.includes('/') || pull.repo.startsWith(`${owner}/`));
   } catch { return false; }
 }
-export function PrStrip({ branch }: { branch?: string | null }) {
+/** The chat's pull: owned, on its branch, and from the repo named by the nearest folder of the chat's path that names one (repo folders carry the repo name). */
+export function pullFor(pulls: Pull[], owner: string, branch: string, cwd: string): Pull | null {
+  const candidates = pulls.filter(p => ownedPull(p, owner) && p.branch === branch);
+  for (const folder of cwd.toLowerCase().split(/[\\/]+/).reverse()) {
+    const pull = candidates.find(p => p.repo.split('/').pop()!.toLowerCase() === folder);
+    if (pull) return pull;
+  }
+  return null;
+}
+
+export function PrStrip({ branch, cwd }: { branch?: string | null; cwd?: string | null }) {
   const [pull, setPull] = useState<Pull | null>(null);
   const [owner, setOwner] = useState('');
   useEffect(() => {
     setPull(null);
-    if (!branch) return;
+    if (!branch || !cwd) return;
     const controller = new AbortController();
     const refresh = async () => {
       try {
-        const response = await fetch(`/api/pulls?branch=${encodeURIComponent(branch)}`, { signal: controller.signal });
+        const response = await fetch(`/api/pulls?branch=${encodeURIComponent(branch)}&cwd=${encodeURIComponent(cwd)}`, { signal: controller.signal });
         if (!response.ok) throw new Error('Pull requests unavailable');
         const data = await response.json() as { pulls: Pull[]; owner?: string };
         if (controller.signal.aborted) return;
         setOwner(data.owner ?? '');
-        setPull(data.pulls.find(p => ownedPull(p, data.owner ?? '') && p.branch === branch) ?? null);
+        setPull(pullFor(data.pulls, data.owner ?? '', branch, cwd));
       } catch { if (!controller.signal.aborted) setPull(null); }
     };
     void refresh();
     const timer = setInterval(() => void refresh(), 60_000);
     return () => { controller.abort(); clearInterval(timer); };
-  }, [branch]);
+  }, [branch, cwd]);
   if (!branch || !pull || pull.branch !== branch) return null;
   return <section aria-label="Pull request" className="m-3 shrink-0 rounded-md border border-border bg-raised p-3 text-xs">
     <div className="flex items-start gap-3">

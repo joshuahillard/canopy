@@ -1,8 +1,11 @@
 import { useEffect } from 'react';
 
-const typing = () => {
-  const el = document.activeElement as HTMLElement | null;
-  return !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable) && !!((el as HTMLInputElement).value ?? el.textContent);
+/** Text that a reload would lose: any filled message box, a filled box you are typing in, or an open dialog. */
+export const unsentText = (doc: Pick<Document, 'activeElement' | 'querySelector' | 'querySelectorAll'>) => {
+  const el = doc.activeElement as HTMLElement | null;
+  if (el?.tagName === 'INPUT' ? (el as HTMLInputElement).value : el?.isContentEditable && el.textContent) return true;
+  if (doc.querySelector('[role="dialog"],[aria-modal="true"]')) return true;
+  return [...doc.querySelectorAll('textarea')].some((t) => t.value.trim() !== '');
 };
 
 /** Every open Canopy window (Edge app, Chrome tab) runs the build the server serves: when the build changes, the page
@@ -18,7 +21,7 @@ export function useBuildReload(everyMs = 15_000) {
           if (first === null) first = v.version;
           else if (v.version && v.version !== first) pending = true;
         }
-        if (pending && !typing()) location.reload();
+        if (pending && !unsentText(document)) location.reload();
       } catch { /* server restarting */ }
     };
     void tick();

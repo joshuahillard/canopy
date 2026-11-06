@@ -31,7 +31,7 @@ export const DEFAULT_BINDINGS: Binding[] = [
   { id: 'session.send', label: 'Send', group: 'Session', keys: 'Mod+Enter' },
   { id: 'session.stop', label: 'Stop', group: 'Session', keys: 'Escape' },
   { id: 'session.focusComposer', label: 'Focus composer', group: 'Session', keys: '/' },
-  { id: 'session.jumpLatest', label: 'Jump to latest', group: 'Session', keys: 'Mod+End' },
+  { id: 'session.jumpLatest', label: 'Jump to latest', group: 'Session', keys: 'Mod+End', notInText: true },
   { id: 'session.find', label: 'Find in this chat', group: 'Session', keys: 'Mod+F', scope: 'section[aria-label="Chat"]' },
   { id: 'session.prevTurn', label: 'Previous message of yours', group: 'Session', keys: 'Alt+ArrowUp', scope: 'section[aria-label="Chat"]', notInText: true },
   { id: 'session.nextTurn', label: 'Next message of yours', group: 'Session', keys: 'Alt+ArrowDown', scope: 'section[aria-label="Chat"]', notInText: true },
@@ -52,24 +52,32 @@ const CODE_KEYS: Record<string, string> = {
   NumpadAdd: '=', NumpadSubtract: '-',
 };
 
-export function eventToKeys(e: KeyboardEvent): string | null {
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** True while an input method is still composing: WebKit on macOS sends the confirming Enter with keyCode 229 after composition ends. */
+export const composing = (e: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>) => e.isComposing || e.keyCode === 229;
+
+/** On macOS only Cmd is Mod; Ctrl stays its own key, so Ctrl+K and Ctrl+N keep editing text. */
+export function eventToKeys(e: KeyboardEvent, mac = IS_MAC): string | null {
   if (['Control', 'Meta', 'Alt', 'Shift', 'AltGraph'].includes(e.key)) return null;
   let key: string;
   if (/^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
   else if (/^Digit\d$/.test(e.code)) key = e.code.slice(5);
   else key = CODE_KEYS[e.code] ?? (e.key.length === 1 ? e.key.toUpperCase() : e.key);
   const parts: string[] = [];
-  if (e.ctrlKey || e.metaKey) parts.push('Mod');
+  if (mac ? e.metaKey : e.ctrlKey || e.metaKey) parts.push('Mod');
+  if (mac && e.ctrlKey) parts.push('Ctrl');
   if (e.altKey) parts.push('Alt');
   if (e.shiftKey) parts.push('Shift');
   parts.push(key);
   return parts.join('+');
 }
 
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+/** Chords with a modifier (Cmd, macOS Ctrl, Alt) and Escape still run while a text box has focus; plain keys type. */
+export const worksInTextBox = (keys: string) => keys === 'Escape' || /^(Mod|Ctrl|Alt)[+]/.test(keys);
 
 const MAC_GLYPHS: Record<string, string> = {
-  Mod: '⌘', Alt: '⌥', Shift: '⇧',
+  Mod: '⌘', Ctrl: '⌃', Alt: '⌥', Shift: '⇧',
   ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓',
   Escape: 'Esc', Enter: '↩',
 };

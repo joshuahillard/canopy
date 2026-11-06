@@ -10,7 +10,7 @@ export function savedTrail(events: HookEvent[]): (Trail & { captureLimited?: boo
     switch (event.event) {
       case 'UserPromptSubmit':
         iteration++;
-        return [{ ...base, iteration, kind: 'ask', text: event.prompt?.trimStart().startsWith('<') ? 'Continuing' : event.prompt ?? '' }];
+        return [{ ...base, iteration, kind: 'ask', text: /^\s*<(command-|local-command|system-reminder|bash-)/.test(event.prompt ?? '') ? 'Continuing' : event.prompt ?? '' }];
       case 'AssistantText': return [{ ...base, kind: 'say', text: event.text ?? '', captureLimited: event.text?.length === 2000 }];
       case 'Stop': return [{ ...base, kind: 'message', text: event.last_assistant_message ?? '' }];
       case 'Notification': return [{ ...base, kind: 'message', text: event.message ?? '' }];

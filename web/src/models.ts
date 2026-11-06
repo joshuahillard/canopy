@@ -41,4 +41,8 @@ export const modelInfo = (id: string | null | undefined): ModelInfo | undefined 
 export const engineOf = (id: string | null | undefined): Engine =>
   modelInfo(id)?.engine ?? (/^(gpt|o\d|codex)/i.test(id ?? '') ? 'codex' : /^(composer|grok|cursor)/i.test(id ?? '') ? 'cursor' : 'claude');
 
-export const engineColor = (engine: Engine) => ENGINES.find((e) => e.id === engine)!.color;
+/** A model a chat can start on: a built-in one, or a Codex or Cursor model that only the live CLI list names. */
+export const choosableModel = (id: unknown): id is string =>
+  typeof id === 'string' && !!id && (MODELS.some((m) => m.id === id) || engineOf(id) !== 'claude');
+
+export const engineColor =(engine: Engine) => ENGINES.find((e) => e.id === engine)!.color;

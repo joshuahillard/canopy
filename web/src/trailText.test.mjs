@@ -112,3 +112,11 @@ test('a tailer copy that lands turns after its Stop entry shows once, at the Sto
   ];
   assert.deepEqual(fullTrailText(trail, new Map()).map(t => t.ts), ['t1', 't2', 't3', 't5', 't7']);
 });
+
+test('a prompt that starts with < is kept; only injected command and reminder tags read as Continuing', () => {
+  const ask = (prompt) => savedTrail([{ ts: 't', event: 'UserPromptSubmit', prompt }])[0].text;
+  assert.equal(ask('<div> is not centered, fix the CSS'), '<div> is not centered, fix the CSS');
+  assert.equal(ask('<command-name>/clear</command-name>'), 'Continuing');
+  assert.equal(ask('  <local-command-stdout>ok</local-command-stdout>'), 'Continuing');
+  assert.equal(ask('<system-reminder>x</system-reminder>'), 'Continuing');
+});

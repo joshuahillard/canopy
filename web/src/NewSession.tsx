@@ -6,24 +6,25 @@ import { CanopyMark } from './CanopyMark';
 import { WorkingDuck } from './mascot/Duck';
 import { LeafBreeze } from './LeafBreeze';
 import type { MenuEntry } from './ui';
-import { MODELS, PERMISSION_MODES, engineOf } from './models';
-import { ModelPicker } from './ModelPicker';
+import { MODELS, PERMISSION_MODES, choosableModel, engineOf } from './models';
+import { ModelPicker, projectPrefs } from './ModelPicker';
 import type { State } from './shared';
 import { createSession, liveKey } from './api';
 import type { PermissionMode } from './api';
-import { readSettings } from './Settings';
+import { REMEMBERED, readSettings, type AppSettings } from './Settings';
 import { useLiveSessions } from './useSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
 import { hostLabel, localHost } from './machines';
 import { useMachines } from './useMachines';
+import { composing } from './shortcuts';
 import { useProjects } from './projects/projects';
 import { useAccounts } from './connectors/api';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
-export function SessionPickers({ model, mode, account, disabled, onModel, onMode, onAccount }: {
-  model: string; mode: PermissionMode | ''; account?: string | null; disabled?: boolean;
+export function SessionPickers({ model, mode, account, disabled, host, cwd, onModel, onMode, onAccount }: {
+  model: string; mode: PermissionMode | ''; account?: string | null; disabled?: boolean; host?: string; cwd?: string;
   onModel: (model: string) => void; onMode: (mode: PermissionMode) => void;
   /** Shown only when the model's CLI has more than one account. */
   onAccount?: (account: string) => void;
@@ -32,7 +33,7 @@ export function SessionPickers({ model, mode, account, disabled, onModel, onMode
   const accounts = useAccounts(engineOf(model));
   const acct = accounts.find((a) => a.id === account) ?? accounts[0];
   return <div className="flex flex-wrap items-center gap-2">
-    <ModelPicker value={model} disabled={disabled} onSelect={onModel} />
+    <ModelPicker value={model} disabled={disabled} host={host} cwd={cwd} onSelect={onModel} />
     {onAccount && accounts.length > 1 && acct && <Menu label={`${acct.name}, account`} title="Account this chat runs on" disabled={disabled} value={acct.id}
       entries={accounts.map((a) => ({ value: a.id, label: a.name, secondary: a.status.signedIn ? a.status.detail : 'Not signed in', disabled: !a.status.signedIn }))}
       onSelect={onAccount} trigger={<><UserRound size={13} className="text-text-3" aria-hidden /><span>{acct.name}</span></>} />}
@@ -53,6 +54,21 @@ const save = (key: string, value: string) => {
   try { localStorage.setItem(key, value); } catch { /* Optional remembered choices. */ }
 };
 const base = (path: string) => path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
+const isMode = (m: string): m is PermissionMode => PERMISSION_MODES.some(({ id }) => id === m);
+
+/** First choices for a new chat: the last chat's until Settings changes that default (Settings then forgets them).
+ *  Full access is never carried over from the last chat, but a Full access default in Settings applies. */
+export function newChatChoices(load: (key: string) => string, d: AppSettings['sessions']): { cwd: string; model: string; mode: PermissionMode } {
+  const last = load(REMEMBERED.permissionMode);
+  return {
+    cwd: load(REMEMBERED.cwd) || d.cwd,
+    model: [load(REMEMBERED.model), d.model].find(choosableModel) ?? MODELS[0].id,
+    mode: last !== 'bypassPermissions' && isMode(last) ? last : isMode(d.permissionMode) ? d.permissionMode : 'acceptEdits',
+  };
+}
+
+/** The model a new chat in `cwd` starts on: its project's model for the chosen model's engine, else the chosen model. */
+export const folderModel = (providers: AppSettings['providers'], cwd: string, chosen: string) => projectPrefs(providers, cwd)?.model?.[engineOf(chosen)] ?? chosen;
 
 export interface NewChatPageProps {
   initialCwd?: string;
@@ -82,10 +98,10 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   useMachines();
   // Chats only start on the local machine; other machines are listed but disabled.
   const host = localHost();
-  const [defaults] = useState(() => readSettings().sessions);
-  const [cwd, setCwd] = useState(() => initialCwd ?? (load('aw.newSession.cwd') || defaults.cwd));
-  const [model, setModel] = useState(() => [load('aw.newSession.model'), defaults.model].find(m => MODELS.some(x => x.id === m)) ?? MODELS[0].id);
-  const [mode, setMode] = useState<PermissionMode>(() => ([load('aw.newSession.mode'), defaults.permissionMode].find(m => m !== 'bypassPermissions' && PERMISSION_MODES.some(({ id }) => id === m)) as PermissionMode) || 'acceptEdits');
+  const [first] = useState(() => newChatChoices(load, readSettings().sessions));
+  const [cwd, setCwd] = useState(initialCwd ?? first.cwd);
+  const [model, setModel] = useState(first.model);
+  const [mode, setMode] = useState<PermissionMode>(first.mode);
   const [account, setAccount] = useState<string | null>(null);
   const [prompt, setPrompt] = useState(initialPrompt ?? '');
   const promptBox = useRef<HTMLTextAreaElement>(null);
@@ -102,6 +118,9 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   // With no remembered folder (first run or after Start fresh), use this PC's project folder, skipping archived ones.
   const projectFolder = useProjects().projects.find(p => p.isLocal && p.folder && !p.archived)?.folder ?? '';
   useEffect(() => { if (projectFolder) setCwd(c => c || projectFolder); }, [projectFolder]);
+  // The chosen folder's project can set its own model for this engine in Settings > Providers; other folders get the model chosen here.
+  const chosen = useRef(first.model);
+  useEffect(() => { setModel(folderModel(readSettings().providers, cwd.trim(), chosen.current)); }, [cwd]);
   const observed = useMemo(() => Object.values(state?.sessions ?? {}).sort((a, b) => b.last_seen.localeCompare(a.last_seen)), [state]);
   const [recent] = useState(readRecent);
   const cwds = useMemo(() => [...new Set([...recent, ...[...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!)])], [recent, observed, sessions, host]);
@@ -114,16 +133,17 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
     setError('');
     try {
       const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim(), ...(account ? { account } : {}) });
-      save('aw.newSession.cwd', cwd.trim());
+      save(REMEMBERED.cwd, cwd.trim());
       save(RECENT_KEY, JSON.stringify([cwd.trim(), ...readRecent().filter(p => p !== cwd.trim())].slice(0, 8)));
-      save('aw.newSession.model', model);
-      save('aw.newSession.mode', mode);
+      save(REMEMBERED.model, model);
+      save(REMEMBERED.permissionMode, mode);
       onStarted(liveKey(id));
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     finally { starting.current = false; setBusy(false); }
   };
 
-  return <section aria-labelledby="new-chat-heading" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } }}
+  // A portaled dialog (the folder browser) bubbles its keys here through React; its Escape closes only the dialog.
+  return <section aria-labelledby="new-chat-heading" onKeyDown={e => { if (e.key === 'Escape' && !busy && e.currentTarget.contains(e.target as Node)) { e.preventDefault(); onCancel(); } }}
     className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-surface px-4 sm:px-8">
     <LeafBreeze />
     <div className="mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">
@@ -146,10 +166,10 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
           </span>
         </div>
         <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
-          onKeyDown={e => { if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
+          onKeyDown={e => { if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
-          <SessionPickers model={model} mode={mode} account={account} disabled={busy} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); setModel(m); }} onMode={setMode} onAccount={setAccount} />
+          <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); chosen.current = m; setModel(m); }} onMode={setMode} onAccount={setAccount} />
           <span className="ml-auto">{slash.saveButton}</span>
           <button type="submit" disabled={!canStart} aria-label={busy ? 'Starting' : 'Send'} title="Send (Enter)"
             className="grid size-8 place-items-center rounded-[var(--radius-s)] bg-[var(--accent-fill)] text-white disabled:opacity-40">
