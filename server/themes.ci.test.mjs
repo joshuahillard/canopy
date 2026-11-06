@@ -29,5 +29,5 @@ test('theme.schema.json matches the validator', () => {
   assert.deepEqual(s.required, ['name', 'dark', 'light']);
   assert.deepEqual(keys(s.properties.fonts), ['sans', 'mono']);
   assert.deepEqual(keys(s.properties.radius), ['s', 'm']);
-  assert.deepEqual(keys(s.properties.mascot), ['vine', 'leaf', 'carl']);
+  assert.deepEqual(keys(s.properties.mascot), ['vine', 'leaf', 'carl', 'bird']);
 });

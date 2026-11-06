@@ -95,7 +95,7 @@ function buildPrompt(description, base, errors) {
   try { example = fs.readFileSync(EXAMPLE, "utf8"); } catch { /* optional */ }
   return [
     "You design color themes for the Canopy app. Reply with one JSON object only, in a ```json fence. No other text.",
-    "Shape: { \"schema\": 1, \"name\", \"author\"?, \"description\"?, \"dark\": {...}, \"light\": {...}, \"fonts\"?: {\"sans\"?, \"mono\"?}, \"radius\"?: {\"s\"?, \"m\"?}, \"mascot\"?: {\"vine\"?, \"leaf\"?, \"carl\"?} }. Unknown keys are rejected.",
+    "Shape: { \"schema\": 1, \"name\", \"author\"?, \"description\"?, \"dark\": {...}, \"light\": {...}, \"fonts\"?: {\"sans\"?, \"mono\"?}, \"radius\"?: {\"s\"?, \"m\"?}, \"mascot\"?: {\"vine\"?, \"leaf\"?, \"carl\"?, \"bird\"?: \"duck\" or \"magpie\"} }. Unknown keys are rejected.",
     `Keys allowed in dark and light: ${MODE_KEYS.join(", ")}.`,
     `Required in each of dark and light: ${REQUIRED_MODE_KEYS.join(", ")}.`,
     "Rules: colors are #rgb, #rrggbb, #rrggbbaa or rgb()/rgba()/hsl()/hsla() only. Fonts are plain family names (letters, digits, spaces, commas, quotes, hyphens), at most 120 characters. Radius values look like 8px. name is at most 80 characters, description at most 300. Never use url(), expression(, braces, semicolons, angle brackets, backslashes, @import, comments or javascript:. Keep text readable against bg in both modes.",

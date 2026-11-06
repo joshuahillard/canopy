@@ -7,7 +7,8 @@ export const MAX_THEME_BYTES = 16384;
 const TOP_KEYS = ['schema', 'name', 'author', 'description', 'dark', 'light', 'fonts', 'radius', 'mascot'];
 const FONT_KEYS = ['sans', 'mono'];
 const RADIUS_KEYS = ['s', 'm'];
-const MASCOT_KEYS = ['vine', 'leaf', 'carl'];
+const MASCOT_KEYS = ['vine', 'leaf', 'carl', 'bird'];
+const BIRDS = ['duck', 'magpie'];
 const MAX_LEN = { name: 80, author: 80, description: 300 };
 
 const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -26,7 +27,7 @@ function checkMap(obj, path, allowed, required, test, errors, out) {
   for (const k of Object.keys(obj)) {
     if (BAD_KEYS.includes(k) || !allowed.includes(k)) { errors.push(`${path}.${k} is not a known key`); continue; }
     const v = obj[k];
-    if (typeof v !== 'string' || hasBanned(v) || !test(v)) errors.push(`${path}.${k} has an invalid value`);
+    if (typeof v !== 'string' || hasBanned(v) || !test(v, k)) errors.push(`${path}.${k} has an invalid value`);
     else out[k] = v;
   }
   for (const k of required) if (!(k in out)) errors.push(`${path}.${k} is required`);
@@ -51,7 +52,7 @@ export function validateTheme(obj) {
     theme[m] = {};
     checkMap(obj[m], m, MODE_KEYS, REQUIRED_MODE_KEYS, isColor, errors, theme[m]);
   }
-  const optional = [['fonts', FONT_KEYS, (v) => FONT.test(v)], ['radius', RADIUS_KEYS, (v) => RADIUS.test(v)], ['mascot', MASCOT_KEYS, isColor]];
+  const optional = [['fonts', FONT_KEYS, (v) => FONT.test(v)], ['radius', RADIUS_KEYS, (v) => RADIUS.test(v)], ['mascot', MASCOT_KEYS, (v, k) => (k === 'bird' ? BIRDS.includes(v) : isColor(v))]];
   for (const [k, keys, test] of optional) {
     if (!(k in obj)) continue;
     theme[k] = {};
@@ -76,7 +77,7 @@ export function themeVars(theme, mode) {
   if (fonts.mono) out['--font-mono'] = fonts.mono;
   if (radius.s) { out['--radius-s'] = radius.s; out['--radius-inner'] = radius.s; out['--radius-sm'] = radius.s; }
   if (radius.m) { out['--radius-m'] = radius.m; out['--radius-panel'] = radius.m; }
-  for (const k of MASCOT_KEYS) if (mascot[k]) out[`--${k}`] = mascot[k];
+  for (const k of MASCOT_KEYS) if (mascot[k] && k !== 'bird') out[`--${k}`] = mascot[k];
   return out;
 }
 

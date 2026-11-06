@@ -25,7 +25,7 @@
     "mascot": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "vine": { "$ref": "#/$defs/color" }, "leaf": { "$ref": "#/$defs/color" }, "carl": { "$ref": "#/$defs/color" } }
+      "properties": { "vine": { "$ref": "#/$defs/color" }, "leaf": { "$ref": "#/$defs/color" }, "carl": { "$ref": "#/$defs/color" }, "bird": { "enum": ["duck", "magpie"] } }
     }
   },
   "$defs": {

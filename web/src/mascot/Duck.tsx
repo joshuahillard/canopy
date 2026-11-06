@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { DUCK_H, DUCK_W, INSET, SINK, flyIn, nextLeg, sample, takeoff, type Leg, type Pose } from './duckPlan';
 import { colorOf, useProjects } from '../projects/projects';
 import { inFolder } from '../projects/folder';
+import { useBird } from '../themes/applyTheme';
+import { MAGPIE } from './magpie';
 
 /** Rubber-duck yellow, for chats outside any colored project. A theme pack can change it with --mascot-default. */
 export const DUCK_YELLOW = 'var(--mascot-default, #ffd23f)';
@@ -22,8 +24,12 @@ export function DuckArt({ color, swatch, className, waddle = false }: { color: s
   const id = useId().replace(/:/g, '');
   const [mascot, setMascot] = useState(themeMascot);
   useEffect(() => { if (!mascot) mascotLoaded.then(() => setMascot(themeMascot)); }, [mascot]);
-  const svgProps = { viewBox: '0 0 32 28', className: `duck-svg ${className ?? ''}${waddle ? ' duck-waddling' : ''}`, style: { '--duck': color, '--bill': billFor(swatch) } as CSSProperties, 'aria-hidden': true };
-  if (mascot) return <svg {...svgProps} dangerouslySetInnerHTML={{ __html: mascot.replaceAll('{id}', id) }} />;
+  const bird = useBird();
+  const art = mascot ?? (bird === 'magpie' ? MAGPIE : null);
+  // A magpie outside any colored project takes the theme's Carl color for its wing.
+  const fill = art === MAGPIE && color === DUCK_YELLOW ? `var(--carl, ${color})` : color;
+  const svgProps = { viewBox: '0 0 32 28', className: `duck-svg ${className ?? ''}${waddle ? ' duck-waddling' : ''}`, style: { '--duck': fill, '--bill': billFor(swatch) } as CSSProperties, 'aria-hidden': true };
+  if (art) return <svg {...svgProps} dangerouslySetInnerHTML={{ __html: art.replaceAll('{id}', id) }} />;
   const body = `url(#${id}b)`;
   return (
     <svg {...svgProps}>

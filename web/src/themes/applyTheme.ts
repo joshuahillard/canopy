@@ -1,8 +1,9 @@
 // @ts-expect-error the .mjs contract has no web declaration; its types live in shared/theme.d.ts
 import * as impl from '../../../shared/theme.mjs';
+import { useSyncExternalStore } from 'react';
 import type { Theme, ThemeMode } from '../../../shared/theme';
 
-export type StoredTheme = { id: string; name: string; vars: Record<ThemeMode, Record<string, string>> };
+export type StoredTheme = { id: string; name: string; bird?: string; vars: Record<ThemeMode, Record<string, string>> };
 
 const KEY = 'canopy.theme';
 const SAFE = /^[#\w(),.%" /-]+$/;
@@ -44,11 +45,16 @@ export function setActiveTheme(theme: { id: string; theme: Theme } | null): void
   try {
     if (!theme) localStorage.removeItem(KEY);
     else {
-      const stored: StoredTheme = { id: theme.id, name: theme.theme.name, vars: { dark: previewVars(theme.theme, 'dark'), light: previewVars(theme.theme, 'light') } };
+      const stored: StoredTheme = { id: theme.id, name: theme.theme.name, bird: theme.theme.mascot?.bird, vars: { dark: previewVars(theme.theme, 'dark'), light: previewVars(theme.theme, 'light') } };
       localStorage.setItem(KEY, JSON.stringify(stored));
     }
   } catch { /* storage blocked */ }
+  dispatchEvent(new Event(KEY));
 }
+
+const onThemeChange = (fn: () => void) => { addEventListener(KEY, fn); return () => removeEventListener(KEY, fn); };
+/** The bird the active theme draws Carl as. */
+export const useBird = (): string => useSyncExternalStore(onThemeChange, () => readStored()?.bird ?? 'duck');
 
 export const activeTheme = (): { id: string; name: string } | null => {
   const t = readStored();
