@@ -188,3 +188,27 @@ test('long spans bucket by week then month and keep every total', () => {
   assert.equal(sum(months), sum(daily));
   assert.equal(bucketSeries(daily, 'day'), daily);
 });
+
+test('errors with no calls in the period still show', () => {
+  assert.equal(errorRateWords(0, 1), '1 error');
+  assert.equal(errorRateWords(0, 3), '3 errors');
+  assert.equal(errorRateWords(0, 0), 'no errors');
+});
+
+test('minutes and token counts roll over to the next unit instead of reading 60 min or 1000K', async () => {
+  const { fmtMinutes, fmtTokenCount } = await import('./usageMath.ts');
+  assert.equal(fmtMinutes(119.86), '2 h 00 min');
+  assert.equal(fmtMinutes(59.6), '1 h 00 min');
+  assert.equal(fmtMinutes(42.2), '42 min');
+  assert.equal(fmtTokenCount(999.6), '1.0K');
+  assert.equal(fmtTokenCount(999600), '1.0M');
+  assert.equal(fmtTokenCount(999950000), '1.00B');
+  assert.equal(fmtTokenCount(12345), '12.3K');
+  assert.equal(fmtTokenCount(512), '512');
+});
+
+test('B156: a data set window sets the first and last bar', () => {
+  const s = dailySeries(days, 'all', now, 'cost', { from: '2026-10-30', to: '2026-11-01' });
+  assert.deepEqual(s.map((x) => x.day), ['2026-10-30', '2026-10-31', '2026-11-01']);
+  assert.equal(dailySeries(days, 'all', now, 'cost', { from: '2026-02-27', to: '2026-03-02' }).length, 4);
+});

@@ -102,6 +102,8 @@ span.cc-leg-btn { cursor: default; }
 .cb-preview { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-m); background: var(--raised); padding: 12px 14px; }
 .cb-preview .hm-section { margin: 0; }
 .cb-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cb-full { margin: 0; font-size: var(--fs-body); color: var(--text); }
+.cb-primary:disabled { opacity: .5; cursor: not-allowed; }
 .cb-btn { height: 34px; padding: 0 16px; border: 1px solid var(--border-strong, var(--border)); border-radius: var(--radius-s); background: var(--raised); color: var(--text); font-size: var(--fs-body); cursor: pointer; }
 .cb-btn:hover { background: var(--hover); }
 .cb-btn:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: 2px; }

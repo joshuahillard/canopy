@@ -84,7 +84,7 @@ export function normalize(raw: unknown, chartIds: ReadonlySet<string> = new Set(
   const byId = new Map<ItemId, DashboardItem>();
   for (const row of items) {
     if (!row || typeof row !== 'object') continue;
-    const { id, size, hidden, range, tall, dataSet } = row as Record<string, unknown>;
+    const { id, size, hidden, range, tall, dataSet, showCost } = row as Record<string, unknown>;
     const known = isWidgetId(id) || (isChartRef(id) && chartIds.has(id.slice(6)));
     if (!known || byId.has(id as ItemId)) continue;
     const key = id as ItemId;
@@ -94,6 +94,7 @@ export function normalize(raw: unknown, chartIds: ReadonlySet<string> = new Set(
       size: isSize(size) ? size : isWidgetId(key) ? DEFAULT_SIZE[key] : 2,
       hidden: hidden === true,
       ...(tall === true ? { tall: true } : {}),
+      ...(typeof showCost === 'boolean' ? { showCost } : {}),
       ...(typeof dataSet === 'string' && dataSet && dataSet.length <= 80 ? { dataSet } : {}),
       range: ranges?.includes(range as TileTimeRange) ? range as TileTimeRange : isWidgetId(key) ? DEFAULT_RANGE[key] ?? 'today' : 'days30',
     });
@@ -174,7 +175,8 @@ export function storeSets(sets: DashboardSets) {
 
 const storedChartIds = () => new Set(loadSets().charts.map(c => c.id));
 
-export type SavedLayouts = { active: string; saved: Record<string, DashboardItem[]> };
+/** `work` holds each preset's edited copy from when the user last switched away from it. */
+export type SavedLayouts = { active: string; saved: Record<string, DashboardItem[]>; work?: Record<string, DashboardItem[]> };
 
 export function loadSaved(chartIds: ReadonlySet<string> = storedChartIds()): SavedLayouts {
   try {
@@ -190,10 +192,18 @@ export function loadSaved(chartIds: ReadonlySet<string> = storedChartIds()): Sav
     }
     const wanted = typeof raw?.active === 'string' ? renamed[raw.active] ?? raw.active : '';
     const active = PRESETS[wanted] || saved[wanted] ? wanted : DEFAULT_PRESET;
-    return { active, saved };
+    const work: Record<string, DashboardItem[]> = {};
+    for (const [name, items] of Object.entries(raw?.work ?? {})) if (PRESETS[name]) work[name] = normalize(items, chartIds);
+    return { active, saved, work };
   } catch {
     return { active: DEFAULT_PRESET, saved: {} };
   }
+}
+
+/** Edits to a custom layout save into it; preset edits stay in the working layout until saved as a new one. Same content is no edit. */
+export function saveIntoActive(l: SavedLayouts, items: DashboardItem[]): SavedLayouts {
+  const cur = l.saved[l.active];
+  return cur && JSON.stringify(cur) !== JSON.stringify(items) ? { ...l, saved: { ...l.saved, [l.active]: items } } : l;
 }
 
 export function loadLayout(): DashboardItem[] {
@@ -209,7 +219,11 @@ export function loadLayout(): DashboardItem[] {
     const old = OLD_ORDERS[items.filter(d => !d.hidden && stored.has(d.id)).map(d => d.id).join()];
     if (!old) return items;
     const { active, saved } = loadSaved(chartIds);
-    return saved[active] ? items : PRESETS[old]();
+    if (saved[active]) return items;
+    // Only the order and what shows come from the new preset; each widget keeps its size, range, tall and data set.
+    const mine = new Map(items.map(i => [i.id, i]));
+    const fresh = PRESETS[old]();
+    return [...fresh.map(f => ({ ...(mine.get(f.id) ?? f), hidden: f.hidden })), ...items.filter(i => !fresh.some(f => f.id === i.id))];
   } catch {
     return defaultLayout();
   }

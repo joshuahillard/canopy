@@ -1,13 +1,14 @@
 import type { LucideIcon } from 'lucide-react';
 import {
-  Activity, Calendar, CalendarDays, ChartColumn, CircleCheck, Cpu, Database, DollarSign, Folder, GitCommit, Grid3x3,
+  Activity, Calendar, CalendarDays, ChartColumn, ChartPie, CircleCheck, Cpu, Database, DollarSign, Folder, GitCommit, Grid3x3,
   Hash, Hourglass, ListChecks, MessageSquare, Radio, Star, Sun, Timer, TrendingUp, Wrench,
 } from 'lucide-react';
 import type { DashboardItem } from './types';
 import { WIDGET_LABELS } from './types';
 
-// Keyed by string so this compiles while 'tools' and 'cache' land in types.ts.
-const GROUPS: { title: string; ids: string[] }[] = [
+// Keyed by string so this compiles while 'tools' and 'cache' land in types.ts. Every widget id belongs to one group.
+export const GROUPS: { title: string; ids: string[] }[] = [
+  { title: 'Time', ids: ['productivity', 'timeByProject'] },
   { title: 'Live', ids: ['agentsWorking', 'waitingOnYou', 'liveStrip', 'activity', 'recent', 'today', 'stats'] },
   { title: 'Usage and cost', ids: ['costToday', 'tokensToday', 'usageGraph', 'costByDay', 'costByProject', 'models', 'month', 'cache'] },
   { title: 'Agents', ids: ['agentOutcomes', 'cloudAgents', 'agentTime', 'hours', 'topChats', 'tools', 'folders'] },
@@ -15,6 +16,8 @@ const GROUPS: { title: string; ids: string[] }[] = [
 ];
 
 const DESCRIPTIONS: Record<string, string> = {
+  productivity: 'Chats finished and time spent working with agents',
+  timeByProject: 'Chat time split by project and topic',
   agentsWorking: 'How many agents are running right now',
   waitingOnYou: 'Chats stopped on a question or permission prompt',
   liveStrip: 'Activity pulse for the past few minutes',
@@ -41,6 +44,8 @@ const DESCRIPTIONS: Record<string, string> = {
 };
 
 const ICONS: Record<string, LucideIcon> = {
+  productivity: TrendingUp,
+  timeByProject: ChartPie,
   agentsWorking: Activity,
   waitingOnYou: Hourglass,
   liveStrip: Radio,
@@ -67,9 +72,10 @@ const ICONS: Record<string, LucideIcon> = {
 
 const labels = WIDGET_LABELS as Record<string, string>;
 
-export function AddWidgetTray({ hidden, onAdd }: { hidden: DashboardItem[]; onAdd: (id: DashboardItem['id']) => void }) {
+export function AddWidgetTray({ hidden, onAdd, labelOf }: { hidden: DashboardItem[]; onAdd: (id: DashboardItem['id']) => void; labelOf?: (id: DashboardItem['id']) => string }) {
   const byId = new Map(hidden.map((i) => [i.id as string, i]));
-  const groups = GROUPS
+  const charts = hidden.filter((i) => i.id.startsWith('chart:'));
+  const groups = [...GROUPS, { title: 'Your charts', ids: charts.map((i) => i.id) }]
     .map((g) => ({ title: g.title, items: g.ids.map((id) => byId.get(id)).filter((i): i is DashboardItem => !!i) }))
     .filter((g) => g.items.length > 0);
   return (
@@ -84,7 +90,7 @@ export function AddWidgetTray({ hidden, onAdd }: { hidden: DashboardItem[]; onAd
                 <h3 className="dt-group-title">{g.title}</h3>
                 <div className="dt-cards">
                   {g.items.map((i) => {
-                    const label = labels[i.id] ?? i.id;
+                    const label = labels[i.id] ?? labelOf?.(i.id) ?? 'Chart';
                     const Icon = ICONS[i.id] ?? Activity;
                     return (
                       <div key={i.id} className="dt-card">

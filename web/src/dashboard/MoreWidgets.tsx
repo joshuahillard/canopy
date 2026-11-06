@@ -3,7 +3,7 @@ import { HourHeatmap, MonthForecast, TopChats, type TokenKinds } from './MoreCha
 import { Panel, Pending } from './UsageWidgets';
 import { fmtCost } from '../components/homeParts';
 import { factsChatRows } from './factsChats';
-import { hourCells, inRange, monthToDate, sessionRows, type UsageRange } from './usageMath';
+import { fmtMinutes, hourCells, inRange, monthToDate, sessionRows, type UsageRange } from './usageMath';
 import { useRangeLabel } from './rangeSlot';
 import type { Facts } from './facts';
 import type { UsageResponse } from './usageTypes';
@@ -12,7 +12,6 @@ export type ChatRef = { key: string; title: string };
 /** Finds the Canopy chat for a transcript id, or null when Canopy has no such chat. */
 export type ChatResolver = (id: string) => ChatRef | null;
 
-const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const lastTwo = (p: string) => p.split(/[\\/]+/).filter(Boolean).slice(-2).join('/');
 
 

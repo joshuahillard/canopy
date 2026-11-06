@@ -52,17 +52,21 @@ export function mergeBoards(base: BoardJson, local: BoardJson, server: BoardJson
   const listById = new Map<string, BoardList>();
   for (const [id, j] of listMatch) listById.set(id, lists[j]);
 
-  const baseKeys = cardKeys(base.lists);
-  const serverCardByKey = new Map<string, BoardCard>();
-  const serverKeys = cardKeys(server.lists);
-  server.lists.forEach((l, i) => l.cards.forEach((c, k) => serverCardByKey.set(serverKeys.get(c)!, lists[i].cards[k])));
+  // Base cards pair with server cards of the same text in the paired list first, then anywhere (a card Obsidian moved), by occurrence.
+  const copyOf = new Map(server.lists.flatMap((l, i) => l.cards.map((c, k) => [c, lists[i].cards[k]] as const)));
+  const free = new Set(copyOf.keys());
+  const serverOf = new Map<BoardCard, BoardCard>();
+  const take = (c: BoardCard, pool: BoardCard[]) => { const s = pool.find((x) => free.has(x) && x.text === c.text); if (s) { free.delete(s); serverOf.set(c, copyOf.get(s)!); } };
+  for (const b of base.lists) { const j = listMatch.get(b.id); if (j !== undefined) for (const c of b.cards) take(c, server.lists[j].cards); }
+  const everywhere = server.lists.flatMap((l) => l.cards);
+  for (const b of base.lists) for (const c of b.cards) if (!serverOf.has(c)) take(c, everywhere);
   const cardById = new Map<string, BoardCard>();
   const baseCard = new Map<string, { card: BoardCard; list: BoardList; prev: string | null }>();
   const localCardIds = new Set(local.lists.flatMap((l) => l.cards.map((c) => c.id)));
   for (const l of base.lists) l.cards.forEach((c, i) => {
     const prev = l.cards.slice(0, i).filter((p) => localCardIds.has(p.id)).pop();
     baseCard.set(c.id, { card: c, list: l, prev: prev?.id ?? null });
-    const s = serverCardByKey.get(baseKeys.get(c)!);
+    const s = serverOf.get(c);
     if (s) { s.id = c.id; cardById.set(c.id, s); }
   });
   const remove = (c: BoardCard) => { for (const l of lists) { const i = l.cards.indexOf(c); if (i >= 0) l.cards.splice(i, 1); } };

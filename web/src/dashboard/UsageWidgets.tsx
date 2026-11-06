@@ -5,7 +5,7 @@ const CostByDayChart = lazy(() => import('./CostChart').then((m) => ({ default: 
 import { BlockGraph } from './BlockGraph';
 import { AgentOutcomes, costText, FolderList, LiveStrip, ModelBars, ModelTable, modelLabel, Sparkline } from './UsageCharts';
 import { fmtCost, fmtTokens } from '../components/homeParts';
-import { agentRows, bucketSeries, dailySeries, dayKey, grainFor, dayValues, folderRows, homeRelative, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
+import { agentRows, bucketSeries, dailySeries, dayKey, fmtMinutes, grainFor, dayValues, folderRows, homeRelative, inRange, modelRows, periodChange, RANGE_LABEL, streaks, totals, type UsageRange } from './usageMath';
 import type { RepoGraph, ReposResponse, UsageDay, UsageResponse } from './usageTypes';
 import { useRangeLabel, useRangeSlot } from './rangeSlot';
 import { BarsSkeleton, BlockGraphSkeleton, HeatmapSkeleton, RowsSkeleton, TileSkeleton } from './Skeletons';
@@ -13,9 +13,8 @@ import type { ChatResolver } from './MoreWidgets';
 import { ExportCsv } from './ToolWidgets';
 import { ChartBoundary } from './ChartBoundary';
 import { Info } from './Info';
-import { breakdown, filterFacts, isSubscription, metricTotal, type Facts } from './facts';
+import { agentMinutesByDay, filterFacts, isSubscription, metricTotal, type Facts } from './facts';
 
-const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 const prettyDay = (day: string) => {
   const [y, m, d] = day.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
@@ -42,7 +41,8 @@ const SKELETONS = { graph: () => <BlockGraphSkeleton />, bars: () => <BarsSkelet
 /** A skeleton while history loads or the first scan runs, then a plain message when the widget has nothing to show. */
 export function Pending({ usage, empty = 'No usage in this range', kind = 'rows', rows = 6 }: { usage: UsageResponse | null; empty?: string; kind?: keyof typeof SKELETONS; rows?: number }) {
   if (!usage || usage.scanning) return SKELETONS[kind](rows);
-  const none = usage.sources.every(x => x.files === 0);
+  // A data set's converted usage carries no sources; only a scan that found no files means no history.
+  const none = usage.sources.length > 0 && usage.sources.every(x => x.files === 0);
   return <p className="hm-empty dg-pending">{none ? 'No agent history on this computer yet' : empty}</p>;
 }
 
@@ -141,7 +141,7 @@ export function UsageGraphWidget({ usage, now, resolve, onOpen }: { usage: Usage
         <Seg label="Shade by" value={metric} onChange={setMetric} options={[['tokens', 'Tokens'], ['cost', 'Cost']]} />
       </span>
     }>
-      {days.length === 0 ? (usage && !usage.scanning && usage.sources.every(x => x.files === 0) ? <NoSources /> : <Pending usage={usage} kind="graph" />) : (
+      {days.length === 0 ? (usage && !usage.scanning && usage.sources.length > 0 && usage.sources.every(x => x.files === 0) ? <NoSources /> : <Pending usage={usage} kind="graph" />) : (
         <BlockGraph values={values} end={dayKey(now)} format={fmt} label={`${metric === 'cost' ? 'Estimated cost' : 'Tokens, excl. cache reads,'} per day, past year. Press Enter or click a day for detail.`} detail={detail}
           onSelect={(day) => setPicked(day === picked ? null : day)}
           summary={
@@ -304,17 +304,17 @@ export function RepoGraphsWidget({ repos, now, tall = false }: { repos: ReposRes
   );
 }
 
-export function CostByDayWidget({ usage, now, range, budget, onBudget }: {
-  usage: UsageResponse | null; now: number; range: UsageRange; budget: number | null; onBudget: (v: number | null) => void;
+export function CostByDayWidget({ usage, now, range, win, budget, onBudget }: {
+  usage: UsageResponse | null; now: number; range: UsageRange; win?: { from: string; to: string }; budget: number | null; onBudget: (v: number | null) => void;
 }) {
   const [metric, setMetric] = useState<'cost' | 'tokens'>('cost');
   const rangeLabel = useRangeLabel(range);
   const [fit, setFit] = useState<'all' | 'typical'>('typical');
   const [draft, setDraft] = useState<string | null>(null);
-  const daily = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric), [usage, range, now, metric]);
+  const daily = useMemo(() => dailySeries(usage?.days ?? [], range, now, metric, win), [usage, range, now, metric, win?.from, win?.to]);
   const grain = grainFor(daily.length);
   const series = useMemo(() => bucketSeries(daily, grain), [daily, grain]);
-  const costs = useMemo(() => dailySeries(usage?.days ?? [], range, now, 'cost'), [usage, range, now]);
+  const costs = useMemo(() => dailySeries(usage?.days ?? [], range, now, 'cost', win), [usage, range, now, win?.from, win?.to]);
   const over = budget ? costs.filter(d => d.value > budget).length : 0;
   const any = series.some(d => d.value > 0);
   const commit = () => {
@@ -387,18 +387,18 @@ export function FoldersWidget({ usage, now, range, tall = false, showCost = true
   );
 }
 
-export function AgentTimeWidget({ usage, facts = null, now, range }: { usage: UsageResponse | null; facts?: Facts | null; now: number; range: UsageRange }) {
+export function AgentTimeWidget({ usage, facts = null, now, range, win }: { usage: UsageResponse | null; facts?: Facts | null; now: number; range: UsageRange; win?: { from: string; to: string } }) {
   const days: UsageDay[] = useMemo(() => inRange(usage?.days ?? [], range, now), [usage, range, now]);
   const fromFacts = useMemo(() => {
     if (!facts) return null;
     const f = filterFacts(facts, null, range, now);
-    const perDay = Object.fromEntries(breakdown(f, 'agentTime', 'day').map((r) => [r.key, r.value]));
+    const perDay = agentMinutesByDay(f);
     return { total: metricTotal(f, 'agentTime'), perDay };
   }, [facts, range, now]);
   const t = totals(days);
   const total = fromFacts ? fromFacts.total : t.activeMinutes;
   const values: Record<string, number> = useMemo(() => fromFacts ? fromFacts.perDay : Object.fromEntries(days.map(d => [d.day, d.activeMinutes])), [days, fromFacts]);
-  const series = useMemo(() => dailySeries(days, range, now, 'tokens').map(d => values[d.day] ?? 0), [days, range, now, values]);
+  const series = useMemo(() => dailySeries(days, range, now, 'tokens', win).map(d => values[d.day] ?? 0), [days, range, now, values, win?.from, win?.to]);
   const activeDays = fromFacts ? Object.values(fromFacts.perDay).filter((v) => v > 0).length : days.length;
   const perDay = activeDays ? total / activeDays : 0;
   const slot = useRangeSlot();

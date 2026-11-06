@@ -3,7 +3,8 @@ import { useId, useState } from 'react';
 /** Stable palette color for a named entity, so color follows the entity and never its rank. */
 export const nameColor = (name: string) => `var(--cc-${([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 7) + 1})`;
 
-export type DonutRow = { key: string; label: string; value: number; color: string };
+/** `note` keeps a zero row in the legend with that word in place of its value (a subscription group costs $0 but is not empty). */
+export type DonutRow = { key: string; label: string; value: number; color: string; note?: string };
 
 /** Pie of parts of a whole: a ring with 2px gaps, the hovered or focused part in the center, a legend with percents. Rows past `max` fold into Other.
  * `detail` adds hover lines for a part; `onPick` makes its slice and legend row open it (Other is never picked). */
@@ -18,6 +19,7 @@ export function Donut({ rows, format, total, totalLabel = 'total', size = 120, m
     ? [...sorted.slice(0, max - 1), { key: 'Other', label: 'Other', value: sorted.slice(max - 1).reduce((n, r) => n + r.value, 0), color: 'var(--cc-other)' }]
     : sorted;
   const sum = shown.reduce((n, r) => n + r.value, 0);
+  const listed = [...shown, ...rows.filter(r => !(r.value > 0) && r.note)];
   const pct = (v: number) => `${Math.round((v / (sum || 1)) * 100)}%`;
   const R = 38, C = 2 * Math.PI * R, gap = shown.length > 1 ? 1.6 : 0;
   const hot = at === null ? null : shown[at];
@@ -42,12 +44,12 @@ export function Donut({ rows, format, total, totalLabel = 'total', size = 120, m
         </svg>
         <div className="cc-center">
           <b className="dg-num" style={{ fontSize: Math.max(12, Math.min(20, size / 8, size / center.length)) }}>{center}</b>
-          <span className="dg-trunc">{hot ? hot.label : sum ? totalLabel : 'Empty'}</span>
+          <span className="dg-trunc">{hot ? hot.label : listed.length ? totalLabel : 'Empty'}</span>
         </div>
       </div>
-      {sum > 0 && (
-        <ul className="cc-legend" aria-label={label} onMouseLeave={() => setAt(null)}>{shown.map((r, i) => {
-          const body = <><i style={{ background: r.color }} /><span className="dg-trunc">{r.label}</span><b className="dg-num">{format(r.value)} · {pct(r.value)}</b></>;
+      {listed.length > 0 && (
+        <ul className="cc-legend" aria-label={label} onMouseLeave={() => setAt(null)}>{listed.map((r, i) => {
+          const body = <><i style={{ background: r.color }} /><span className="dg-trunc">{r.label}</span><b className="dg-num">{r.value > 0 ? `${format(r.value)} · ${pct(r.value)}` : r.note}</b></>;
           return <li key={r.key} data-row={r.key} data-hot={at === i || undefined}>
             {pickable(r) ? <button type="button" className="cc-leg-btn" {...hover(i)} onClick={() => onPick!(r)}>{body}</button>
               : detail ? <span className="cc-leg-btn" tabIndex={0} {...hover(i)}>{body}</span> : body}

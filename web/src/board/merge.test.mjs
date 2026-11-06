@@ -435,3 +435,12 @@ test('server moves a card while another card is selected and local is unchanged'
   assert.equal(find(merged, 'A').id, local.lists[0].cards[0].id);
   assert.equal(dropped, 0);
 });
+
+test('a same-text card Obsidian added to an earlier list does not take the local edit', () => {
+  const base = board([list('A', []), list('B', ['t'])]);
+  const local = clone(base); local.lists[1].cards[0].text = 't2';
+  const server = reparse(base); server.lists[0].cards.push(card('t'));
+  const { board: r, dropped } = mergeBoards(base, local, server);
+  assert.deepEqual(shape(r), [['A', false, 't'], ['B', false, 't2']]);
+  assert.equal(dropped, 0);
+});

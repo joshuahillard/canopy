@@ -52,9 +52,17 @@ function Pick({ id, label, value, opts, onPick }: { id: string; label: string; v
   );
 }
 
-/** Commits on blur or Enter. Remounts when the stored value changes from outside. */
+/** Commits on blur or Enter, only after the user changed the field. Remounts when the stored value changes from outside.
+ * A stored date a date input cannot show (not YYYY-MM-DD) shows as text, so leaving the field never erases it. */
 function Typed({ id, label, value, type = 'text', multiline, onCommit, className }: { id: string; label: string; value: string | null; type?: string; multiline?: boolean; onCommit: (v: string | null) => void; className?: string }) {
-  const commit = (el: HTMLInputElement | HTMLTextAreaElement) => { const v = el.value.trim(); if (v !== (value ?? '')) onCommit(v || null); };
+  const touched = useRef(false);
+  const commit = (el: HTMLInputElement | HTMLTextAreaElement) => {
+    if (!touched.current) return;
+    touched.current = false;
+    const v = el.value.trim();
+    if (v !== (value ?? '')) onCommit(v || null);
+  };
+  const shownType = type === 'date' && value && !/^\d{4}-\d{2}-\d{2}$/.test(value) ? 'text' : type;
   const onKey = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (e.key === 'Escape') e.currentTarget.value = value ?? '';
     else if (e.key === 'Enter' && !multiline) { e.preventDefault(); commit(e.currentTarget); }
@@ -63,8 +71,8 @@ function Typed({ id, label, value, type = 'text', multiline, onCommit, className
     <label className={`bd-detail-fld ${className ?? ''}`} htmlFor={id}>
       <span className="bd-detail-label">{label}</span>
       {multiline
-        ? <textarea key={value ?? ''} id={id} className="st-input bd-detail-area" rows={3} defaultValue={value ?? ''} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />
-        : <input key={value ?? ''} id={id} type={type} className="st-input bd-detail-select" defaultValue={value ?? ''} {...(type === 'number' ? { min: 0, step: 'any' } : {})} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />}
+        ? <textarea key={value ?? ''} id={id} className="st-input bd-detail-area" rows={3} defaultValue={value ?? ''} onChange={() => { touched.current = true; }} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />
+        : <input key={value ?? ''} id={id} type={shownType} className="st-input bd-detail-select" defaultValue={value ?? ''} {...(type === 'number' ? { min: 0, step: 'any' } : {})} onChange={() => { touched.current = true; }} onBlur={(e) => commit(e.currentTarget)} onKeyDown={onKey} />}
     </label>
   );
 }
@@ -84,6 +92,8 @@ export function CardDetail(p: CardDetailProps) {
   const [bodyDraft, setBodyDraft] = useState(body);
   const [rawDraft, setRawDraft] = useState(card.text);
   const [tagDraft, setTagDraft] = useState('');
+  // A date input reports '' while one part is being retyped; only a whole date is saved, and only Clear removes the due date and time.
+  const [dueDraft, setDueDraft] = useState(meta.due ?? '');
   const [raw, setRaw] = useState(false);
   const skip = useRef(false);
 
@@ -93,7 +103,8 @@ export function CardDetail(p: CardDetailProps) {
     if (a?.id !== `${id}-title`) setTitleDraft(title);
     if (a?.id !== `${id}-body`) setBodyDraft(body);
     if (a?.id !== `${id}-raw`) setRawDraft(card.text);
-  }, [card.text, title, body, id]);
+    if (a?.id !== `${id}-due`) setDueDraft(meta.due ?? '');
+  }, [card.text, title, body, id, meta.due]);
 
   // Caret at the end, not the whole title selected, so a stray keystroke cannot replace the title.
   useEffect(() => { const t = titleEl.current; t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }, []);
@@ -177,9 +188,10 @@ export function CardDetail(p: CardDetailProps) {
             <div className="bd-detail-fld">
               <label htmlFor={`${id}-due`} className="bd-detail-label">Due</label>
               <div className="bd-detail-row">
-                <input ref={dueEl} id={`${id}-due`} type="date" className="st-input bd-detail-select" value={meta.due ?? ''} aria-label="Due date" aria-describedby={badDue ? `${id}-bad-due` : undefined}
-                  onChange={(e) => p.onText(setCardDue(card.text, e.target.value || null))} />
-                {meta.due && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, null)); dueEl.current?.focus(); }}>Clear</Button>}
+                <input ref={dueEl} id={`${id}-due`} type="date" className="st-input bd-detail-select" value={dueDraft} aria-label="Due date" aria-describedby={badDue ? `${id}-bad-due` : undefined}
+                  onChange={(e) => { setDueDraft(e.target.value); if (e.target.value) p.onText(setCardDue(card.text, e.target.value)); }}
+                  onBlur={() => setDueDraft(meta.due ?? '')} />
+                {meta.due && <Button variant="ghost" onClick={() => { setDueDraft(''); p.onText(setCardDue(card.text, null)); dueEl.current?.focus(); }}>Clear</Button>}
                 {badDue && <Button variant="ghost" onClick={() => { p.onText(setCardDue(card.text, meta.due)); dueEl.current?.focus(); }}>Remove bad date</Button>}
               </div>
             </div>

@@ -1,4 +1,5 @@
 // Board API client, per the night-lane contract (server/board.mjs).
+import { mergeBoards } from './merge.ts';
 
 export interface BoardCard { id: string; text: string; checked: boolean }
 export interface BoardList { id: string; title: string; complete: boolean; cards: BoardCard[]; extra?: string[]; extraAt?: (number | null)[] }
@@ -21,9 +22,13 @@ export class BoardConflict extends Error {
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
+/** A request the server refused (4xx): sending it again cannot succeed. */
+export class BoardRefused extends Error {}
+
 async function fail(r: Response): Promise<never> {
   const body = await r.json().catch(() => ({}));
-  throw new Error(body.error ?? `Request failed (${r.status})`);
+  const msg = body.error ?? `Request failed (${r.status})`;
+  throw r.status >= 400 && r.status < 500 ? new BoardRefused(msg) : new Error(msg);
 }
 
 export async function listBoards(): Promise<BoardSummary[]> {
@@ -52,6 +57,29 @@ export async function putBoardFile(path: string, version: string, board: BoardJs
   }
   if (!r.ok) return fail(r);
   return r.json();
+}
+
+/** Saves edits left on a board the page moved away from, rebased onto the file's current copy.
+ * A conflict retries at once; other failures retry after a pause, up to three tries. */
+export async function saveBoardEdits(path: string, base: BoardJson, board: BoardJson): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const cur = await getBoardFile(path);
+      await putBoardFile(path, cur.version, mergeBoards(base, board, cur.board).board);
+      return;
+    } catch (e) {
+      if (attempt >= 3 || e instanceof BoardRefused) throw e;
+      if (!(e instanceof BoardConflict)) await new Promise((r) => setTimeout(r, 2000 * attempt));
+    }
+  }
+}
+
+/** What a page that left a board still has to save once the save it had running there settles. `sent` is that save,
+ * `later` the edits made after it started. Once the server holds `sent`, only the later edits remain, measured from it. */
+export function leftoverSave(outcome: 'saved' | 'failed' | 'refused', sent: { base: BoardJson; board: BoardJson }, later: BoardJson | null): { base: BoardJson; board: BoardJson } | null {
+  if (outcome === 'refused') return null;
+  if (outcome === 'saved') return later && { base: sent.board, board: later };
+  return { base: sent.base, board: later ?? sent.board };
 }
 
 export const newId = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);

@@ -54,6 +54,25 @@ export function setCollapsed(settings: string | null, listCount: number, index: 
   return JSON.stringify({ ...o, 'list-collapse': a });
 }
 
+/** The positional list-collapse flags after lists move or go: each list keeps the flag it had in `prev`. */
+export function moveCollapsed(settings: string | null, prev: { id: string }[], next: { id: string }[]): string | null {
+  const o = parse(settings);
+  const a = o['list-collapse'];
+  if (!Array.isArray(a)) return settings;
+  return JSON.stringify({ ...o, 'list-collapse': next.map((l) => a[prev.findIndex((p) => p.id === l.id)] === true) });
+}
+
+/** Settings keyed by list title (WIP limit, color, Next up and Active roles) follow a renamed list. */
+export function renameListCfg(cfg: BoardCfg, from: string, to: string): BoardCfg {
+  const move = <T>(r: Record<string, T>) => {
+    if (!(from in r)) return r;
+    const { [from]: v, ...rest } = r;
+    return { ...rest, [to]: v };
+  };
+  const swap = (titles: string[]) => titles.map((t) => (t === from ? to : t));
+  return { ...cfg, wip: move(cfg.wip), listColors: move(cfg.listColors), nextUp: swap(cfg.nextUp), active: swap(cfg.active) };
+}
+
 export function optColor(cfg: BoardCfg, field: OptField | 'owner', value: string | null): Color | null {
   if (!value) return null;
   return (field === 'owner' ? cfg.people : cfg.options[field]).find((o) => o.name === value)?.color ?? null;

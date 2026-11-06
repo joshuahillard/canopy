@@ -16,12 +16,20 @@ export const toolDisplayName = (name: string) => {
 
 const fmtPct = (n: number) => `${n < 10 ? n.toFixed(1) : Math.round(n)}%`;
 
-export function ToolTable({ rows }: { rows: ToolRow[] }) {
+/** `total` is every call in the range, including tools past the listed rows. */
+export function ToolTable({ rows, total }: { rows: ToolRow[]; total: number }) {
   if (!rows.length) return <div className="dg-empty">No tool calls yet</div>;
-  const total = rows.reduce((a, r) => a + r.calls, 0) || 1;
+  // The ring shows five tools and folds the rest, listed or not, into Other, so every slice is a share of all calls.
+  const listed = rows.reduce((a, r) => a + r.calls, 0);
+  const top = listed >= total && rows.length <= 6 ? rows : rows.slice(0, 5);
+  const rest = total - top.reduce((a, r) => a + r.calls, 0);
+  const slices = [
+    ...top.map((r) => ({ key: r.name, label: toolDisplayName(r.name), value: r.calls, color: nameColor(r.name) })),
+    ...(rest > 0 ? [{ key: 'Other', label: 'Other', value: rest, color: 'var(--cc-other)' }] : []),
+  ];
   return (
     <div className="dt-tools-wrap">
-      <Donut rows={rows.map((r) => ({ key: r.name, label: toolDisplayName(r.name), value: r.calls, color: nameColor(r.name) }))} format={(v) => v.toLocaleString()} totalLabel="calls" />
+      <Donut rows={slices} format={(v) => v.toLocaleString()} total={total} totalLabel="calls" />
       <div className="dt-tool dt-tool-head" aria-hidden>
         <span>Tool</span><span className="dt-tool-n">Calls</span><span className="dt-tool-err">Error rate</span>
       </div>
@@ -30,7 +38,7 @@ export function ToolTable({ rows }: { rows: ToolRow[] }) {
           const label = toolDisplayName(r.name);
           const sep = label.indexOf(': ');
           const words = errorRateWords(r.calls, r.errors);
-          const aria = `${label}: ${r.calls.toLocaleString()} calls, ${fmtPct((r.calls / total) * 100)} of all calls, ${words}`;
+          const aria = `${label}: ${r.calls.toLocaleString()} calls, ${fmtPct((r.calls / (total || 1)) * 100)} of all calls, ${words}`;
           return (
             <li key={r.name} className="dt-tool" aria-label={aria} title={`${aria}${r.errors > 0 ? ` (${r.errors.toLocaleString()} failed)` : ''}`} tabIndex={0}>
               <span className="dt-tool-name" aria-hidden>

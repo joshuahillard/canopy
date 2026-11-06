@@ -2,7 +2,8 @@
 // Until the server ships the route, the facts are derived from /api/usage so the dashboard never breaks.
 import { useEffect, useSyncExternalStore } from 'react';
 import { sharedPollStore } from '../api';
-import { bucketStart, dayKey, grainFor, rangeStart, type UsageRange } from './usageMath';
+import { estimatedCost } from '../numbers';
+import { bucketStart, dayKey, fmtTokenCount, grainFor, rangeStart, type UsageRange } from './usageMath';
 import type { UsageDay, UsageResponse } from './usageTypes';
 
 export type FactRow = {
@@ -12,6 +13,8 @@ export type FactRow = {
 export type FactSession = {
   title: string | null; project: string; folder: string; engine: string; host: string;
   started: string; last: string; agentMinutes: number; old: boolean;
+  /** Agent minutes per local day, when known. Without it a chat's minutes are spread over its rows. */
+  minutesByDay?: Record<string, number>;
 };
 export type FactTool = { day: string; session: string; tool: string; calls: number; errors: number };
 export type FactAgent = { day: string; session: string; agent: string; ok: number; failed: number };
@@ -164,6 +167,7 @@ export function factsFromUsage(u: UsageResponse): Facts {
         title: null, project, folder: v.folder, engine: v.engine, host: '', started: stamp, last: stamp, agentMinutes: 0, old: false,
       });
       s.agentMinutes += v.minutes ?? 0;
+      (s.minutesByDay ??= {})[d.day] = v.minutes ?? 0;
       if (v.old) s.old = true;
       if (stamp < s.started) s.started = stamp;
       if (stamp > s.last) s.last = stamp;
@@ -208,6 +212,30 @@ export function dataSetWindow(set: DataSet | null, range: UsageRange, now: numbe
 }
 
 const has = (list: string[] | undefined, v: string) => !list || list.length === 0 || list.includes(v);
+
+/** Weight of rows when a chat's minutes are spread over them: messages, else tokens, else one each. */
+const weigh = (rs: FactRow[]) => {
+  const msgs = rs.reduce((n, r) => n + r.msgs, 0);
+  const tokens = rs.reduce((n, r) => n + r.input + r.output + r.cacheWrite + r.cacheRead, 0);
+  return (r: FactRow) => (msgs > 0 ? r.msgs / msgs : tokens > 0 ? (r.input + r.output + r.cacheWrite + r.cacheRead) / tokens : 1 / rs.length);
+};
+
+/** Each chat row's share of its chat's agent minutes: the day's minutes when known, else the chat's total, spread by weight
+ * over the rows `keep` passes. */
+function rowMinutes(f: Facts, keep: (r: FactRow) => boolean = () => true): Map<FactRow, number> {
+  const out = new Map<FactRow, number>();
+  const bySession = new Map<string, FactRow[]>();
+  for (const r of f.rows) if (r.session !== '_' && keep(r)) (bySession.get(r.session) ?? bySession.set(r.session, []).get(r.session)!).push(r);
+  for (const [id, rs] of bySession) {
+    const s = f.sessions[id];
+    if (!s) continue;
+    const days = new Map<string, FactRow[]>();
+    if (s.minutesByDay) for (const r of rs) (days.get(r.day) ?? days.set(r.day, []).get(r.day)!).push(r);
+    const groups = s.minutesByDay ? [...days].map(([d, g]) => [s.minutesByDay![d] ?? 0, g] as const) : [[s.agentMinutes, rs] as const];
+    for (const [minutes, g] of groups) { const w = weigh(g); for (const r of g) out.set(r, minutes * w(r)); }
+  }
+  return out;
+}
 const some = (list: string[] | undefined) => !!list && list.length > 0;
 
 /** Facts cut to the window and filters. With set null, cuts to `range`. */
@@ -239,14 +267,39 @@ export function filterFacts(f: Facts, set: DataSet | null, range: UsageRange, no
   agentsOut = agentsOut.filter(a => survives(a.session));
   const toolsOut = f.tools.filter(t => inWin(t.day) && survives(t.session));
   const rowsOut = rows.filter(r => (r.session === '_' ? !some(s.agent) : keep.has(r.session)));
+  // Agent minutes count only the days (and models) the window and filters keep, never a chat's whole history.
+  const rm = rowMinutes(f);
+  const byDay = new Map<string, Record<string, number>>();
+  for (const r of rowsOut) {
+    const m = rm.get(r);
+    if (m === undefined) continue;
+    const days = byDay.get(r.session) ?? byDay.set(r.session, {}).get(r.session)!;
+    days[r.day] = (days[r.day] ?? 0) + m;
+  }
   const sessions: Record<string, FactSession> = {};
-  for (const id of keep) if (f.sessions[id]) sessions[id] = f.sessions[id];
+  for (const id of keep) {
+    const x = f.sessions[id];
+    if (!x) continue;
+    const minutesByDay = byDay.get(id) ?? {};
+    sessions[id] = { ...x, agentMinutes: sum(Object.values(minutesByDay), m => m), minutesByDay };
+  }
+  // Wall-clock active time is one union over every chat. With chat filters on, a day counts at most the kept chats' agent minutes.
   const activeMinutes: Record<string, number> = {};
-  for (const [d, m] of Object.entries(f.activeMinutes)) if (inWin(d)) activeMinutes[d] = m;
+  for (const [d, m] of Object.entries(f.activeMinutes)) {
+    if (!inWin(d)) continue;
+    activeMinutes[d] = sessionLevel ? Math.min(m, sum(Object.values(sessions), x => x.minutesByDay?.[d] ?? 0)) : m;
+  }
   return { ...f, rows: rowsOut, sessions, activeMinutes, tools: toolsOut, agents: agentsOut };
 }
 
 // ---- Totals ----
+
+/** Agent minutes per local day, summed over the chats a filtered facts object keeps. Never bucketed into weeks. */
+export function agentMinutesByDay(f: Facts): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const s of Object.values(f.sessions)) for (const [d, m] of Object.entries(s.minutesByDay ?? {})) out[d] = (out[d] ?? 0) + m;
+  return out;
+}
 
 const sum = <T,>(xs: T[], fn: (x: T) => number) => xs.reduce((n, x) => n + fn(x), 0);
 const agentMinutesOf = (f: Facts, id: string) => f.sessions[id]?.agentMinutes ?? 0;
@@ -321,20 +374,9 @@ function sessionKey(f: Facts, id: string, day: string, by: Breakdown): [string, 
 function contributions(f: Facts, m: Metric, by: Breakdown): Contribution[] {
   const out: Contribution[] = [];
   if (m === 'agentTime') {
-    // A chat's agent minutes are spread over its rows by message count (equally when it has none).
-    const bySession = new Map<string, FactRow[]>();
-    for (const r of f.rows) if (r.session !== '_' && !(by === 'hour' && r.hour < 0)) {
-      const list = bySession.get(r.session) ?? [];
-      list.push(r);
-      bySession.set(r.session, list);
-    }
-    for (const [id, rs] of bySession) {
-      const total = agentMinutesOf(f, id);
-      const wsum = sum(rs, r => r.msgs);
-      for (const r of rs) {
-        const [key, label] = rowKey(r, by);
-        out.push({ key, label, value: total * (wsum > 0 ? r.msgs / wsum : 1 / rs.length), part: r.model });
-      }
+    for (const [r, value] of rowMinutes(f, (r) => !(by === 'hour' && r.hour < 0))) {
+      const [key, label] = rowKey(r, by);
+      out.push({ key, label, value, part: r.model });
     }
     return out;
   }
@@ -424,35 +466,38 @@ export function breakdown(f: Facts, m: Metric, by: Breakdown, opts: { from?: str
 
 // ---- Back to the /api/usage shape ----
 
-/** The facts shaped like /api/usage, so existing widgets can show a filtered data set. Day tokens count input and output only, as /api/usage does. */
+/** The facts shaped like /api/usage, so existing widgets can show a filtered data set. Day tokens count input, output and cache writes
+ * (everything but cache reads), as /api/usage does; cache reads go to `cache` per model with what they saved. */
 export function usageFromFacts(f: Facts): UsageResponse {
   const dayKeys = new Set<string>([...f.rows.map(r => r.day), ...Object.keys(f.activeMinutes), ...f.tools.map(t => t.day), ...f.agents.map(a => a.day)]);
-  const weight = (rs: FactRow[]) => {
-    const msgs = sum(rs, r => r.msgs);
-    return msgs > 0 ? msgs : sum(rs, r => r.input + r.output + r.cacheWrite + r.cacheRead) || rs.length;
-  };
+  const rm = rowMinutes(f);
   const days: UsageDay[] = [...dayKeys].sort().map(day => {
     const rows = f.rows.filter(r => r.day === day);
     const d: UsageDay = { day, byModel: {}, byFolder: {}, agents: {}, activeMinutes: f.activeMinutes[day] ?? 0, bySession: {}, tools: {}, cache: {} };
     for (const r of rows) {
-      const tokens = r.input + r.output;
+      const tokens = r.input + r.output + r.cacheWrite;
       const bm = d.byModel[r.model] ?? (d.byModel[r.model] = { tokens: 0, cost: 0, msgs: 0 });
       bm.tokens += tokens; bm.cost += r.cost; bm.msgs += r.msgs;
       if (r.folder) {
         const bf = d.byFolder[r.folder] ?? (d.byFolder[r.folder] = { tokens: 0, cost: 0 });
         bf.tokens += tokens; bf.cost += r.cost;
       }
+      if (r.cacheRead) {
+        const c = d.cache![r.model] ?? (d.cache![r.model] = { reads: 0, saved: 0 });
+        c.reads += r.cacheRead;
+        if (r.model.startsWith('claude')) c.saved += estimatedCost(r.model, { input: r.cacheRead }) - estimatedCost(r.model, { cacheRead: r.cacheRead });
+      }
     }
-    // A chat's agent minutes are spread over its days, then over that day's hours, by message count.
+    // A chat's agent minutes for the day are spread over that day's hours by message count.
     const hours = Array<number>(24).fill(0);
     let anyHour = false;
     for (const id of new Set(rows.map(r => r.session))) {
       if (id === '_') continue;
       const dayRows = rows.filter(r => r.session === id);
-      const minutes = agentMinutesOf(f, id) * (weight(dayRows) / weight(f.rows.filter(r => r.session === id)));
+      const minutes = sum(dayRows, r => rm.get(r) ?? 0);
       const s = f.sessions[id];
       d.bySession![id] = {
-        tokens: sum(dayRows, r => r.input + r.output), cost: sum(dayRows, r => r.cost), minutes,
+        tokens: sum(dayRows, r => r.input + r.output + r.cacheWrite), cost: sum(dayRows, r => r.cost), minutes,
         engine: (s?.engine || dayRows[0].engine) === 'codex' ? 'codex' : 'claude', folder: s?.folder ?? dayRows[0].folder,
         ...(s?.old ? { old: true } : {}),
       };
@@ -497,12 +542,6 @@ export function formatMetric(m: Metric, v: number): string {
     const n = Math.round(v);
     return n < 60 ? `${n} min` : `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')} min`;
   }
-  if (unit === 'tokens') {
-    const a = Math.abs(v);
-    if (a >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
-    if (a >= 1e6) return `${(v / 1e6).toFixed(1)}M`;
-    if (a >= 1e3) return `${(v / 1e3).toFixed(a >= 1e5 ? 0 : 1)}K`;
-    return String(Math.round(v));
-  }
+  if (unit === 'tokens') return fmtTokenCount(v);
   return Math.round(v).toLocaleString('en-US');
 }

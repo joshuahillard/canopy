@@ -87,7 +87,12 @@ export function Column(p: ColumnProps) {
   const busy = renaming || confirming || adding || picking;
   useEffect(() => { p.onBusy(busy); }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => p.onBusy(false), []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (p.addSignal && !confirming && !renaming) { setPicking(false); setAdding(true); addEl.current?.focus(); } }, [p.addSignal]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only a new press opens the field; a column that remounts (view change, collapse) ignores the press it was born with.
+  const seenSignal = useRef(p.addSignal);
+  useEffect(() => {
+    if (p.addSignal !== seenSignal.current && p.addSignal && !confirming && !renaming) { setPicking(false); setAdding(true); addEl.current?.focus(); }
+    seenSignal.current = p.addSignal;
+  }, [p.addSignal]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Where focus was when the add field opened, so Escape can hand it back. */
   const returnTo = useRef<HTMLElement | null>(null);
   useEffect(() => { if (adding) { returnTo.current = document.activeElement as HTMLElement | null; cancelled.current = false; addEl.current?.focus(); } }, [adding]);

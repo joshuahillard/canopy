@@ -51,7 +51,7 @@ export const modelLabel = (id: string | null | undefined) => (id ? modelInfo(id)
 
 function ChatRowButton({ row, onOpen }: { row: ChatRow; onOpen: () => void }) {
   const title = row.label || cleanTitle(row.ask) || 'Chat';
-  const tip = `${title}${row.modelName ? ` · ${row.modelName}` : ''} · ${row.status}`;
+  const tip = `${title}${row.modelName ? ` Â· ${row.modelName}` : ''} Â· ${row.status}`;
   return (
     <button type="button" className="bd-chatrow" title={tip} aria-label={`Open chat ${title}, ${row.status}`} onClick={(e) => { e.stopPropagation(); onOpen(); }} onKeyDown={(e) => e.stopPropagation()} draggable={false}>
       <span className="bd-chatrow-dot" style={{ background: statusColor(row.status) }} aria-hidden />
@@ -181,7 +181,7 @@ export function Card(p: CardProps) {
         if (e.shiftKey || e.ctrlKey || e.metaKey) { e.preventDefault(); p.onSelectToggle(); return; }
         pendingOpen = window.setTimeout(p.onOpen, 220);
       }}
-      onDoubleClick={() => { cancelPendingOpen(); p.onEditStart(); }}
+      onDoubleClick={(e) => { if ((e.target as HTMLElement).closest('button, a, textarea')) return; cancelPendingOpen(); p.onEditStart(); }}
     >
       <div className="bd-card-row">
         <button type="button" className={`bd-check ${card.checked ? 'is-on' : ''}`} aria-label={`Mark ${label} done`} aria-pressed={card.checked}

@@ -5,10 +5,10 @@ import { build } from '../../node_modules/esbuild/lib/main.js';
 
 // storage.ts uses extensionless imports, so bundle it the way the app build does.
 const bundle = await build({
-  stdin: { contents: "export { PRESETS, normalize, normalizeSets, loadSets, loadSaved, loadLayout, STORAGE_KEY, SETS_KEY } from './storage.ts'; export { WIDGET_IDS } from './types.ts';", resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts' },
+  stdin: { contents: "export { PRESETS, normalize, normalizeSets, loadSets, loadSaved, loadLayout, saveIntoActive, STORAGE_KEY, SETS_KEY, LAYOUTS_KEY } from './storage.ts'; export { WIDGET_IDS } from './types.ts';", resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'neutral',
 });
-const { PRESETS, normalize, normalizeSets, loadSets, loadSaved, loadLayout, STORAGE_KEY, SETS_KEY, WIDGET_IDS } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { PRESETS, normalize, normalizeSets, loadSets, loadSaved, loadLayout, saveIntoActive, STORAGE_KEY, SETS_KEY, LAYOUTS_KEY, WIDGET_IDS } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 test('every preset lists each widget once', () => {
   for (const [name, make] of Object.entries(PRESETS)) {
@@ -35,6 +35,11 @@ test('normalize keeps saved order, drops unknown ids and bad ranges, appends new
 test('normalize falls back to the default layout on junk', () => {
   assert.equal(normalize('nope').length, WIDGET_IDS.length);
   assert.equal(normalize(null)[0].id, 'repoGraphs');
+});
+
+test('B157: normalize keeps a widget cost choice only when it is a boolean', () => {
+  const items = normalize({ items: [{ id: 'models', showCost: false }, { id: 'folders', showCost: true }, { id: 'tools', showCost: 'yes' }] });
+  assert.deepEqual(items.slice(0, 3).map((i) => i.showCost), [false, true, undefined]);
 });
 
 test('normalize keeps tall only when true', () => {
@@ -120,6 +125,33 @@ test('a working copy in an old preset order moves to the new order; a hand-made 
   delete globalThis.localStorage;
 });
 
+test('moving a working copy to the new preset order keeps each widget size, range, tall and data set', () => {
+  const old = 'agentsWorking,waitingOnYou,costToday,tokensToday,stats,liveStrip,activity,recent,today'.split(',');
+  const mark = { costToday: { range: 'days30' }, tokensToday: { size: 3, tall: true, dataSet: 'ds1' } };
+  const items = [...old.map(id => ({ id, ...mark[id] })), ...WIDGET_IDS.filter(id => !old.includes(id)).map(id => ({ id, hidden: true }))];
+  fakeStorage(new Map([[STORAGE_KEY, JSON.stringify({ version: 1, items })]]));
+  const got = loadLayout();
+  assert.deepEqual(got.filter(d => !d.hidden).map(d => d.id), shown('Live'));
+  const by = new Map(got.map(d => [d.id, d]));
+  assert.equal(by.get('costToday').range, 'days30');
+  assert.equal(by.get('tokensToday').size, 3);
+  assert.equal(by.get('tokensToday').tall, true);
+  assert.equal(by.get('tokensToday').dataSet, 'ds1');
+  delete globalThis.localStorage;
+});
+
+test('each preset keeps its edited copy, with its charts, across a reload', () => {
+  const store = fakeStorage();
+  store.set(SETS_KEY, JSON.stringify({ dataSets: [], charts: [{ id: 'c9', title: 'Mine', dataSet: null, metric: 'cost', by: 'model', type: 'bars' }] }));
+  const edited = [{ id: 'chart:c9', size: 3 }, { id: 'models', size: 1, range: 'days90' }];
+  store.set(LAYOUTS_KEY, JSON.stringify({ active: 'Cost', saved: {}, work: { Overview: edited, Bogus: edited } }));
+  const { work } = loadSaved();
+  assert.deepEqual(Object.keys(work), ['Overview'], 'only presets have a working copy');
+  assert.equal(work.Overview[0].id, 'chart:c9');
+  assert.equal(work.Overview[1].size, 1);
+  delete globalThis.localStorage;
+});
+
 const good = { id: 'ds1', name: 'Canopy week', range: 'custom', from: '2026-10-01', to: '2026-10-07', project: ['Canopy'], sinceFresh: true };
 const chart = { id: 'c1', title: 'Cost by model', dataSet: 'ds1', metric: 'cost', by: 'model', type: 'bars' };
 
@@ -162,4 +194,26 @@ test('a chart item is dropped without its chart and kept with it; dataSet ids su
   assert.equal(withChart[0].size, 3);
   assert.equal(withChart.some(i => i.id === 'chart:gone'), false);
   assert.equal(withChart[1].dataSet, 'ds1');
+});
+
+test('another tab switching custom layouts leaves both layouts intact here', () => {
+  fakeStorage();
+  const a = PRESETS.Cost(), b = PRESETS.Overview();
+  const mine = { active: 'X', saved: { X: a, Y: b } };
+  // The other tab switched from X to Y: it stored Y's items and Y as active.
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, items: b }));
+  localStorage.setItem(LAYOUTS_KEY, JSON.stringify({ ...mine, active: 'Y' }));
+  const next = saveIntoActive(loadSaved(), loadLayout());
+  assert.equal(next.active, 'Y');
+  assert.deepEqual(next.saved.X.filter((d) => !d.hidden).map((d) => d.id), a.filter((d) => !d.hidden).map((d) => d.id), 'X keeps its own widgets');
+  assert.deepEqual(saveIntoActive(mine, loadLayout()).saved.X, loadLayout(), 'pairing the new items with the old active layout is what overwrote X');
+  delete globalThis.localStorage;
+});
+
+test('saving into the active layout writes only a real change', () => {
+  const l = { active: 'X', saved: { X: PRESETS.Cost() } };
+  assert.equal(saveIntoActive(l, structuredClone(l.saved.X)), l);
+  assert.equal(saveIntoActive({ active: 'Overview', saved: {} }, PRESETS.Cost()).saved.Overview, undefined, 'preset edits stay in the working layout');
+  const edited = saveIntoActive(l, PRESETS.Overview());
+  assert.deepEqual(edited.saved.X, PRESETS.Overview());
 });

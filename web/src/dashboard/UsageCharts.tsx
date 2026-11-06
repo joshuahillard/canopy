@@ -143,7 +143,7 @@ export function LiveStrip({ buckets, title }: { buckets: LiveBucket[]; title?: s
         <div className="dg-live-y" aria-hidden><span>{max}</span><span>0</span></div>
         <div className="dg-live-area">
           <svg className="dg-live-svg" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img"
-            aria-label={`Messages in the last ${n} minutes: ${total}${live ? ', active now' : ''}`}>
+            aria-label={`Events in the last ${n} minutes: ${total}${live ? ', active now' : ''}`}>
             <line x1={0} x2={W} y1={H / 2} y2={H / 2} className="dg-live-grid" vectorEffect="non-scaling-stroke" />
             {buckets.map((b, i) => {
               const h = b.count > 0 ? Math.max(4, (b.count / max) * (H - 6)) : 2;

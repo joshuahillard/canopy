@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CustomChartWidget } from './CustomChart';
+import { newId } from '../board/api';
+import { MAX_SETS } from './storage';
 import { BREAKDOWNS, METRICS, isAllowed, type Breakdown, type ChartType, type CustomChart, type DataSet, type Facts, type Metric } from './facts';
 
 const TYPES: [ChartType, string][] = [['bars', 'Bars'], ['line', 'Line'], ['stacked', 'Stacked bars'], ['donut', 'Donut'], ['number', 'Single number']];
@@ -16,7 +18,8 @@ function typeOk(t: ChartType, b: Breakdown) {
   return true;
 }
 
-export function CustomChartBuilder({ dataSets, facts, initial, onSave, onClose }: { dataSets: DataSet[]; facts: Facts | null; initial?: CustomChart; onSave: (c: CustomChart) => void; onClose: () => void }) {
+/** `full`: the dashboard already keeps MAX_SETS charts, so a new one cannot be saved. */
+export function CustomChartBuilder({ dataSets, facts, initial, full, onSave, onClose }: { dataSets: DataSet[]; facts: Facts | null; initial?: CustomChart; full?: boolean; onSave: (c: CustomChart) => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const uid = useId();
   const [dataSet, setDataSet] = useState<string | null>(initial?.dataSet ?? null);
@@ -25,7 +28,7 @@ export function CustomChartBuilder({ dataSets, facts, initial, onSave, onClose }
   const [type, setType] = useState<ChartType>(initial?.type ?? 'bars');
   const [title, setTitle] = useState(initial?.title ?? autoTitle('tokens', 'day'));
   const [edited, setEdited] = useState(Boolean(initial));
-  const [id] = useState(() => initial?.id ?? crypto.randomUUID().slice(0, 8));
+  const [id] = useState(() => initial?.id ?? newId().slice(-8));
   const [now] = useState(() => Date.now());
 
   useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
@@ -39,10 +42,11 @@ export function CustomChartBuilder({ dataSets, facts, initial, onSave, onClose }
 
   const chart: CustomChart = { id, title: title.trim() || autoTitle(metric, by), dataSet, metric, by, type };
   const set = dataSets.find(s => s.id === dataSet) ?? null;
+  const blocked = Boolean(full && !initial);
 
   return (
     <dialog ref={ref} className="cb-dialog" aria-labelledby={`${uid}-h`} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === ref.current) onClose(); }}>
-      <form className="cb-form" onSubmit={(e) => { e.preventDefault(); onSave(chart); }}>
+      <form className="cb-form" onSubmit={(e) => { e.preventDefault(); if (!blocked) onSave(chart); }}>
         <h2 id={`${uid}-h`} className="cb-h">{initial ? 'Edit chart' : 'Add chart'}</h2>
         <div className="cb-grid">
           <div className="cb-fields">
@@ -78,9 +82,10 @@ export function CustomChartBuilder({ dataSets, facts, initial, onSave, onClose }
             <CustomChartWidget chart={chart} facts={facts} set={set} range="days30" now={now} />
           </div>
         </div>
+        {blocked && <p className="cb-full" role="alert">This dashboard holds {MAX_SETS} charts, the most it keeps. Remove a chart to add another.</p>}
         <div className="cb-actions">
           <button type="button" className="cb-btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="cb-btn cb-primary">Save</button>
+          <button type="submit" className="cb-btn cb-primary" disabled={blocked}>Save</button>
         </div>
       </form>
     </dialog>
