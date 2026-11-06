@@ -21,7 +21,7 @@ Value rules:
 - Colors are `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, or `rgb()`, `rgba()`, `hsl()`, `hsla()` with digits, dots, percent signs, commas, spaces and slashes only.
 - `fonts.sans` and `fonts.mono` use letters, digits, spaces, commas, quotes and hyphens, up to 120 characters.
 - `radius.s` and `radius.m` are whole pixels such as `6px` and `12px`.
-- `mascot.vine`, `mascot.leaf` and `mascot.carl` are colors.
+- `mascot.vine`, `mascot.leaf` and `mascot.carl` are colors. `mascot.bird` is `duck` or `magpie` and sets the bird Carl is drawn as.
 - `name` and `author` are up to 80 characters, `description` up to 300. A file is at most 16384 bytes.
 - Anything that looks like code is rejected: `url(`, `expression(`, semicolons, braces, angle brackets, backslashes, `@import`, comments and `javascript:`.
 

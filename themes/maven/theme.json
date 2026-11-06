@@ -2,7 +2,7 @@
   "schema": 1,
   "name": "Maven",
   "author": "Josh Hillard",
-  "description": "The Maven palette on Canopy's glass. Dark: ink purple-black ground, purple accent and done, teal working. Light: cream and white with ink text and purple deep. No green.",
+  "description": "The Maven palette on Canopy's glass. Dark: ink purple-black ground, purple accent and done, teal working. Light: cream and white with ink text and purple deep. Carl is the Maven magpie. No green.",
   "dark": {
     "bg": "#0f0a17",
     "surface": "#15101e",
@@ -50,5 +50,9 @@
     "accent-text": "#732eb8",
     "on-accent": "#ffffff",
     "focus-ring": "#732eb8"
+  },
+  "mascot": {
+    "carl": "#b36ff7",
+    "bird": "magpie"
   }
 }

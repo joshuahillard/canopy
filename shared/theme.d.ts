@@ -8,7 +8,7 @@ export interface Theme {
   light: Record<string, string>;
   fonts?: { sans?: string; mono?: string };
   radius?: { s?: string; m?: string };
-  mascot?: { vine?: string; leaf?: string; carl?: string };
+  mascot?: { vine?: string; leaf?: string; carl?: string; bird?: 'duck' | 'magpie' };
 }
 export const MODE_KEYS: readonly string[];
 export const REQUIRED_MODE_KEYS: readonly string[];

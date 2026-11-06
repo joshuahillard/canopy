@@ -86,3 +86,12 @@ test('slugOf', () => {
   assert.match(slugOf('x'.repeat(100) + ' y'), /^[a-z0-9-]{1,40}$/);
   assert.equal(slugOf('Canopy Default'), 'canopy-default');
 });
+
+test('mascot.bird is duck or magpie and sets no CSS var', () => {
+  const t = clone(); t.mascot.bird = 'magpie';
+  assert.equal(validateTheme(t).ok, true);
+  assert.equal('--bird' in themeVars(t, 'dark'), false);
+  for (const v of ['#fff', 'crow', 'Magpie']) { t.mascot.bird = v; assert.equal(validateTheme(t).ok, false, v); }
+  const maven = JSON.parse(readFileSync(new URL('../themes/maven/theme.json', import.meta.url), 'utf8'));
+  assert.equal(validateTheme(maven).theme.mascot.bird, 'magpie');
+});
