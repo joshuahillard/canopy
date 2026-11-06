@@ -741,3 +741,23 @@ test("search reads a hosted chat's transcript once while the chat has no new mes
     assert.equal(reads, 1);
   } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("sessions a Canopy started stay off the chat lists; typed chats stay on", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const season = "Read the season rules first. " + "x".repeat(400);
+  fs.writeFileSync(path.join(root, "cloud-agents.json"), JSON.stringify({ agents: [{ id: "desk", name: "Desk" }], runs: [{ id: "r1", agentId: "desk", sessionId: "run", state: "done" }] }));
+  fs.writeFileSync(path.join(root, "automations.json"), JSON.stringify({ automations: [{ id: "a1", name: "Season", prompt: season, agent: "desk", enabled: false, triggers: [] }, { id: "a2", name: "Short", prompt: "Review", agent: "desk", enabled: false, triggers: [] }], runs: [] }));
+  const server = createServer({ dataDir: path.join(root, "data") });
+  const port = await listen(server);
+  try {
+    for (const [id, prompt] of [["run", "check the board"], ["byhand", `${season}\n\nIf there is nothing worth reporting, reply with exactly NOTHING_TO_REPORT.`], ["mine", "can we fix the sidebar?"], ["review", "Review the sidebar changes"]]) {
+      await post(port, "UserPromptSubmit", { session_id: id, cwd: "C:/x/proj", prompt });
+    }
+    await server.flush();
+    const { sessions } = await (await fetch(`http://127.0.0.1:${port}/api/state`)).json();
+    assert.equal(sessions["MAIN-PC:run"].headless, true, "a Canopy cloud run");
+    assert.equal(sessions["MAIN-PC:byhand"].headless, true, "a season prompt with no run record");
+    assert.equal(sessions["MAIN-PC:mine"].headless, false, "a typed chat");
+    assert.equal(sessions["MAIN-PC:review"].headless, false, "a typed chat that starts with a short season prompt");
+  } finally { await close(server); fs.rmSync(root, { recursive: true, force: true }); }
+});
