@@ -4,6 +4,7 @@ import { claudeProjects, codexSessions } from "./homes.mjs";
 
 const fail = (status, error) => Object.assign(new Error(error), { status });
 const fold = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+const sameHost = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 /** True when `target` is strictly inside `root` (both already real paths). */
 function isInside(root, target) {
@@ -32,21 +33,22 @@ export function deleteChat({ key, state, sessions, localName, roots }) {
   let ses = live ? null : state.sessions[key];
   if (live) {
     let meta;
-    try { meta = sessions.get(live, 0); } catch { throw fail(404, "unknown chat"); }
-    ses = Object.values(state.sessions).find((s) => s.session_id && s.session_id === meta.claudeSessionId) ?? null;
+    try { meta = sessions.get(live, 0).session; } catch { throw fail(404, "unknown chat"); }
+    ses = Object.values(state.sessions).find((s) => s.session_id && s.session_id === meta.claudeSessionId && sameHost(s.host, meta.host)) ?? null;
   } else {
     if (!ses) throw fail(404, "unknown chat");
-    hosted = sessions.list().find((s) => s.claudeSessionId && s.claudeSessionId === ses.session_id)?.id ?? null;
+    // A moved chat keeps its Claude session id on the new machine, so the host must match too.
+    hosted = sessions.list().find((s) => s.claudeSessionId && s.claudeSessionId === ses.session_id && sameHost(s.host, ses.host))?.id ?? null;
   }
   const removed = [];
-  const local = ses && String(ses.host).toLowerCase() === String(localName).toLowerCase();
+  const local = !!ses && sameHost(ses.host, localName);
   if (local && ses.transcript_path) {
     const g = guardTranscript(ses.transcript_path, roots);
     if (g) {
       fs.rmSync(g.real, { force: true });
       removed.push(g.real);
       const dir = path.join(path.dirname(g.real), String(ses.session_id));
-      if (ses.session_id && path.basename(String(ses.session_id)) === String(ses.session_id)) {
+      if (/^[\w-]+$/.test(String(ses.session_id))) {
         let rd;
         try { rd = fs.realpathSync(dir); } catch { rd = null; }
         if (rd && isInside(g.root, rd) && fs.statSync(rd).isDirectory()) { fs.rmSync(rd, { recursive: true, force: true }); removed.push(rd); }
@@ -54,6 +56,8 @@ export function deleteChat({ key, state, sessions, localName, roots }) {
     }
   }
   if (hosted) { try { sessions.remove(hosted); removed.push(`session:${hosted}`); } catch { /* already gone */ } }
-  if (!removed.length) throw fail(409, "transcript is not on this machine");
-  return { ok: true, removed };
+  // A local transcript that is already gone counts as deleted.
+  if (!removed.length && !local) throw fail(409, "transcript is not on this machine");
+  // key: the hook key now gone, so the server can stop listing it.
+  return { ok: true, removed, key: live ? (ses ? `${ses.host}:${ses.session_id}` : null) : key };
 }

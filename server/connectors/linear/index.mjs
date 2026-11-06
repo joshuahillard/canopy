@@ -2,7 +2,7 @@
 // so every key has its own quota. Each device keeps its own key, and chats a device starts get that key as LINEAR_API_KEY.
 const API = "https://api.linear.app/graphql";
 const PERSON = "name displayName avatarUrl";
-const ISSUE = `id identifier number title url updatedAt state { name type } team { id key name } project { id name } labels { nodes { name color } } assignee { ${PERSON} }`;
+const ISSUE = `id identifier number title url updatedAt state { name type } team { id key name } project { id name } labels { nodes { name color } } assignee { ${PERSON} } creator { ${PERSON} }`;
 const LIMIT = 40;
 const validId = (v) => typeof v === "string" && /^[A-Za-z0-9_-]{1,127}$/.test(v.trim());
 const nameOf = (p) => p?.displayName || p?.name || "";
@@ -41,7 +41,7 @@ export function linearConnector({ fetch = globalThis.fetch } = {}) {
     }).catch(() => Promise.reject(bad(502, "Could not reach Linear.")));
     const body = await r.json().catch(() => ({}));
     if (r.status === 401 || body.errors?.some((e) => e.extensions?.type === "authentication error")) throw bad(401, "Linear did not accept this API key.");
-    if (!r.ok || body.errors) throw bad(502, body.errors?.[0]?.message ?? `Linear answered ${r.status}`);
+    if (!r.ok || body.errors) throw Object.assign(bad(502, body.errors?.[0]?.message ?? `Linear answered ${r.status}`), { graphql: !!body.errors?.length });
     return body.data;
   }
   const keyOf = async (ctx) => (await ctx.secrets.get("key")) || null;
@@ -55,7 +55,7 @@ export function linearConnector({ fetch = globalThis.fetch } = {}) {
 
     async status(ctx) {
       const key = await keyOf(ctx);
-      if (!key) return { installed: true, signedIn: false, detail: "Paste a personal API key from Linear > Settings > Security & access" };
+      if (!key) return { installed: true, signedIn: false, configured: false, detail: "Paste a personal API key from Linear > Settings > Security & access" };
       try { const v = await whoami(key); return { installed: true, signedIn: true, detail: `Signed in as ${v.name}` }; }
       catch (err) { return { installed: true, signedIn: false, detail: err.message, ...(err.status !== 401 && { failed: true }) }; }
     },
@@ -65,7 +65,10 @@ export function linearConnector({ fetch = globalThis.fetch } = {}) {
       await whoami(key);
       await ctx.secrets.set("key", key);
     },
-    async signOut(ctx) { await ctx.secrets.remove("key"); },
+    async signOut(ctx) {
+      // remove() is also false when there was no key, so only a key that is still there is a failure.
+      if (!(await ctx.secrets.remove("key")) && (await keyOf(ctx))) throw bad(500, "Could not remove the Linear key from the OS keychain.");
+    },
 
     actions: {
       teams: {
@@ -82,7 +85,7 @@ export function linearConnector({ fetch = globalThis.fetch } = {}) {
           const key = await needKey(ctx);
           const q = typeof query === "string" ? query.trim() : "";
           if (/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(q)) {
-            const d = await gql(key, `query($id: String!) { issue(id: $id) { ${ISSUE} creator { ${PERSON} } } }`, { id: q.toUpperCase() }).catch((err) => (err.status === 502 ? { issue: null } : Promise.reject(err)));
+            const d = await gql(key, `query($id: String!) { issue(id: $id) { ${ISSUE} } }`, { id: q.toUpperCase() }).catch((err) => (err.graphql ? { issue: null } : Promise.reject(err)));
             return { issues: d.issue ? [toItem(d.issue)] : [] };
           }
           if (q) return { issues: (await gql(key, `query($q: String!) { searchIssues(term: $q, first: ${LIMIT}) { nodes { ${ISSUE} } } }`, { q })).searchIssues.nodes.map(toItem) };

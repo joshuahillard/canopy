@@ -6,7 +6,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { envVar } from "./platform.mjs";
+import { envVar, platform } from "./platform.mjs";
+import { cliCommand } from "./codexAdapter.mjs";
 
 const MAX_RUNS = 200;
 const GUARD = fileURLToPath(new URL("./cloud_write_guard.py", import.meta.url));
@@ -24,8 +25,15 @@ const writePrivate = (file, value) => {
 
 export const accountEmail = (configDir) => readJson(path.join(configDir, ".claude.json"), {}).oauthAccount?.emailAddress ?? null;
 
+// On Windows an npm shim resolves to node and its script, since cmd.exe cannot carry a prompt's newlines or quotes.
+const claudeCommand = () => platform.win
+  ? cliCommand("claude", { win: true, env: { ...process.env, PATH: [process.env.PATH, ...platform.cliDirs("claude").map(path.dirname)].join(";") } })
+  : [envVar("CLAUDE") || platform.cliDirs("claude").find((f) => fs.existsSync(f)) || "claude"];
+
 const defaultRun = (args, { env, cwd }) => new Promise((resolve, reject) => {
-  execFile(envVar("CLAUDE") || "claude", args, { env, cwd, timeout: 60_000, windowsHide: true, maxBuffer: 8 << 20 }, (err, stdout, stderr) => {
+  const [cmd, ...pre] = claudeCommand();
+  const [file, argv, opts] = platform.runCommand(cmd, [...pre, ...args]);
+  execFile(file, argv, { ...opts, env, cwd, timeout: 60_000, windowsHide: true, maxBuffer: 8 << 20 }, (err, stdout, stderr) => {
     if (err) reject(new Error(String(stderr || err.message).trim().split("\n")[0] || "claude failed"));
     else resolve(String(stdout));
   });
@@ -77,7 +85,7 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
     const ok = !!cfg.expectEmail && email === cfg.expectEmail;
     return {
       email, expected: cfg.expectEmail, configDir: cfg.configDir, ok,
-      error: ok ? null : `Cloud agents start only on ${cfg.expectEmail ?? "the configured account"}. ${cfg.configDir ?? "No login folder is set"} is signed in as ${email ?? "nobody"}.`,
+      error: ok ? null : `Cloud agents start only on ${cfg.expectEmail ?? "the configured account"}. ${cfg.configDir ? `${cfg.configDir} is signed in as ${email ?? "nobody"}.` : "No login folder is set."}`,
     };
   }
 
@@ -100,7 +108,8 @@ export function createRemoteAgents({ file, overrides = () => ({}), dir = path.jo
     const parts = [a.soul, ...cfg.rules].map((f) => { try { return fs.readFileSync(f, "utf8").trim(); } catch { throw fail(409, `${a.name}: ${f} could not be read.`); } });
     fs.writeFileSync(prompt, parts.join("\n\n---\n\n") + "\n", { mode: 0o600 });
     const settings = readJson(path.join(home, ".claude", "settings.json"), {});
-    const guard = { hooks: [{ type: "command", command: `python3 ${JSON.stringify(GUARD)}`, timeout: 10 }] };
+    // Exit 2 blocks the tool, so a guard whose interpreter cannot start still denies.
+    const guard = { hooks: [{ type: "command", command: `${platform.python} ${JSON.stringify(GUARD)} || exit 2`, timeout: 10 }] };
     settings.hooks = { ...settings.hooks, PreToolUse: [...(settings.hooks?.PreToolUse ?? []), guard] };
     delete settings.apiKeyHelper;
     for (const k of AUTH_ENV) delete settings.env?.[k];

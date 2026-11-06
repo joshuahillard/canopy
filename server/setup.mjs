@@ -73,10 +73,17 @@ export function applySetup(config, patch) {
     if (!n || typeof n !== "object" || Array.isArray(n) || !Object.entries(n).every(([k, v]) => optStr(k) && optStr(v))) throw bad("contentNames must map project names to non-empty display names.");
     next.contentNames = Object.fromEntries(Object.entries(n).map(([k, v]) => [k.trim(), v.trim()]));
   }
+  if ("connectorsDir" in patch) {
+    if (patch.connectorsDir !== null && typeof patch.connectorsDir !== "string") throw bad("connectorsDir must be a path or null.");
+    const v = optStr(patch.connectorsDir);
+    if (v) next.connectorsDir = v; else delete next.connectorsDir;
+  }
   if ("historySince" in patch) {
     const v = patch.historySince;
     if (v === null) delete next.historySince;
     else if (v === "now") next.historySince = new Date().toISOString();
+    // A bare date means midnight on this computer, not midnight UTC.
+    else if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(`${v}T00:00`))) next.historySince = new Date(`${v}T00:00`).toISOString();
     else if (typeof v === "string" && Number.isFinite(Date.parse(v))) next.historySince = new Date(v).toISOString();
     else throw bad("historySince must be \"now\", a date, or null.");
   }
@@ -115,6 +122,26 @@ export function createSetup({ file }) {
   }
 
   return { get: () => config, view, put, addMachine, file };
+}
+
+const sshText = (args) => new Promise((resolve) => {
+  execFile("ssh", args, { timeout: 15_000, windowsHide: true }, (err, out) => resolve(err ? "" : String(out)));
+});
+
+/**
+ * Saves the home folder of each ssh machine that has none, read from the remote $HOME, so its projects default to
+ * <home>/Documents. Only a Mac or Linux shell prints an absolute POSIX path; a Windows one keeps the C:/Users/<user> guess.
+ */
+export async function fillRemoteHomes(setup, exec = sshText) {
+  const missing = setup.get().machines.filter((m) => !m.local && m.ssh && !m.home);
+  const found = {};
+  await Promise.all(missing.map(async (m) => {
+    const out = String(await exec(["-o", "ConnectTimeout=6", "-o", "BatchMode=yes", "--", m.ssh, "echo $HOME"])).trim();
+    if (/^\/[^\r\n]*$/.test(out)) found[m.name] = out;
+  }));
+  if (!Object.keys(found).length) return false;
+  setup.put({ machines: setup.get().machines.map((m) => (found[m.name] && !m.home ? { ...m, home: found[m.name] } : m)) });
+  return true;
 }
 
 const HOOK_URL = /(https?:\/\/[^\s"']+?)\/hooks\//;
@@ -197,10 +224,11 @@ export function detect({ engines, local = localName(), claudeSettings, obsidian 
 }
 
 /** Runs tools/install_hooks.py --repair against this server. Exit 0 prints JSON {ok, changed}. */
-export function hooksRepair({ port = 8790, py = platform.python, run = execFile } = {}) {
-  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "tools", "install_hooks.py");
+export function hooksRepair({ port = 8790, py = platform.python, run = execFile, settings = path.join(claudeHome(), "settings.json"),
+  script = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "tools", "install_hooks.py") } = {}) {
+  if (!fs.existsSync(script)) return Promise.resolve({ ok: false, error: `The hook installer is missing from this install (${script}).` });
   return new Promise((resolve) => {
-    run(py, ["-I", script, "--repair", "--url", `http://localhost:${port}`], { windowsHide: true, timeout: 30_000 }, (err, out, errOut) => {
+    run(py, ["-I", script, "--repair", "--url", `http://localhost:${port}`, "--settings", settings], { windowsHide: true, timeout: 30_000 }, (err, out, errOut) => {
       let body = null;
       try { body = JSON.parse(String(out)); } catch {}
       if (!err && body) return resolve(body);

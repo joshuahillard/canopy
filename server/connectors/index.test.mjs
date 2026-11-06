@@ -185,6 +185,19 @@ test("a perDevice connector keeps a separate key and env for each device", async
   t.cleanup();
 });
 
+test("B255: ready(device) loads a device's saved key before its first chat", async () => {
+  const t = setup();
+  t.mk("d", "devr", good("devr").replace('auth: "token",', 'auth: "token", perDevice: true, env: { DEVR_KEY: "t" },'));
+  store.set("canopy/devr@dev9/t", "saved");
+  const c = createConnectors({ dirs: [path.join(t.tmp, "d")], platform: linux, secrets });
+  await c.loaded;
+  assert.deepEqual(c.env("dev9"), { DEVR_KEY: undefined });
+  await c.ready("dev9");
+  assert.deepEqual(c.env("dev9"), { DEVR_KEY: "saved" });
+  store.delete("canopy/devr@dev9/t");
+  t.cleanup();
+});
+
 test("list does not wait for slow secret reads", async () => {
   const t = setup();
   t.mk("a", "slow", good("slow", "async () => ({ installed: true, signedIn: true, detail: \"d\" })").replace("auth: \"token\",", "auth: \"token\", env: { SLOW_T: \"t\" },"));
@@ -192,5 +205,28 @@ test("list does not wait for slow secret reads", async () => {
   const r = await Promise.race([h.list(), new Promise((res) => setTimeout(() => res("slow"), 1500))]);
   assert.notEqual(r, "slow");
   assert.equal(r.length, 1);
+  t.cleanup();
+});
+
+test("removing the default account is refused before it signs out", async () => {
+  const t = setup();
+  t.mk("d", "defc", good("defc"));
+  const accounts = { list: (id) => [{ id, name: "Default", default: true }], multi: () => false, connectorOf: (id) => id, env: () => ({}), remove: () => { throw Object.assign(new Error("The default account cannot be removed."), { status: 400 }); } };
+  const c = createConnectors({ dirs: [path.join(t.tmp, "d")], platform: linux, secrets, accounts });
+  await c.loaded;
+  c.signIn("defc", { t: "keep" });
+  await c.pending("defc");
+  const r = await call(c, "DELETE", "/api/connectors/defc/accounts/defc");
+  assert.equal(r.code, 400);
+  assert.equal(store.get("canopy/defc/t"), "keep");
+  t.cleanup();
+});
+
+test("status passes configured: false through so Health can skip a connector nobody set up", async () => {
+  const t = setup();
+  t.mk("d", "unset", good("unset", 'async () => ({ installed: true, signedIn: false, configured: false, detail: "d" })'));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "d")], platform: linux, secrets });
+  const [v] = await c.list(true);
+  assert.equal(v.status.configured, false);
   t.cleanup();
 });

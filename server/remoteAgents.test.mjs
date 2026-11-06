@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { platform } from "./platform.mjs";
 import { createRemoteAgents, lastText } from "./remoteAgents.mjs";
 import { createAutomations, SENTINEL } from "./automations.mjs";
 
@@ -152,4 +154,62 @@ test("after a restart a cloud run nobody watches is failed and its session stopp
     assert.deepEqual(stopped, ["abc123"]);
     assert.equal(again.runs(a.id)[0].error, "server restarted");
   } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+test("the write guard hook runs this OS's python and denies when the interpreter cannot start", async () => {
+  const t = setup();
+  try {
+    await t.ra.start("desk", { prompt: "go" });
+    const { args } = t.calls[0];
+    const settings = JSON.parse(fs.readFileSync(args[args.indexOf("--settings") + 1], "utf8"));
+    const command = settings.hooks.PreToolUse[1].hooks[0].command;
+    assert.ok(command.startsWith(`${platform.python} `), command);
+    const missing = spawnSync(command.replace(platform.python, "canopy-no-such-python"), { shell: true, stdio: "ignore" });
+    assert.equal(missing.status, 2);
+  } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+test("the account error reads as a sentence when no login folder is set", () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "remote-agents-"));
+  try {
+    const ra = createRemoteAgents({ file: path.join(d, "cloud-agents.json"), run: async () => "" });
+    assert.equal(ra.account().error, "Cloud agents start only on the configured account. No login folder is set.");
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test("the default runner starts claude through a Windows .cmd shim", async () => {
+  const t = setup();
+  const shim = path.join(t.d, platform.win ? "claude.cmd" : "claude");
+  fs.writeFileSync(shim, platform.win ? "@echo backgrounded abc123\r\n" : "#!/bin/sh\necho backgrounded abc123\n", { mode: 0o755 });
+  const before = process.env.CANOPY_CLAUDE;
+  process.env.CANOPY_CLAUDE = shim;
+  try {
+    const ra = createRemoteAgents({ file: t.file, home: t.home });
+    assert.equal((await ra.start("desk", { prompt: "go" })).id, "abc123");
+  } finally {
+    if (before === undefined) delete process.env.CANOPY_CLAUDE; else process.env.CANOPY_CLAUDE = before;
+    fs.rmSync(t.d, { recursive: true, force: true });
+  }
+});
+
+test("the default runner passes a prompt with newlines and quotes intact through an npm shim", async () => {
+  const t = setup();
+  const pkg = path.join(t.d, "bin", "node_modules", "fake-claude");
+  fs.mkdirSync(pkg, { recursive: true });
+  const cli = path.join(pkg, "cli.js");
+  const seen = path.join(t.d, "argv.json");
+  fs.writeFileSync(cli, `#!/usr/bin/env node\nrequire("fs").writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));\nconsole.log("backgrounded abc123");\n`, { mode: 0o755 });
+  const shim = path.join(t.d, "bin", "claude.cmd");
+  fs.writeFileSync(shim, `@ECHO off\r\nIF EXIST "%dp0%\\node.exe" (SET "_prog=%dp0%\\node.exe") ELSE (SET "_prog=node")\r\n"%_prog%" "%dp0%\\node_modules\\fake-claude\\cli.js" %*\r\n`);
+  const before = process.env.CANOPY_CLAUDE;
+  process.env.CANOPY_CLAUDE = platform.win ? shim : cli;
+  const prompt = 'Check the board.\nThen say "done" & stop.';
+  try {
+    const ra = createRemoteAgents({ file: t.file, home: t.home });
+    assert.equal((await ra.start("desk", { prompt })).id, "abc123");
+    assert.equal(JSON.parse(fs.readFileSync(seen, "utf8")).at(-1), prompt);
+  } finally {
+    if (before === undefined) delete process.env.CANOPY_CLAUDE; else process.env.CANOPY_CLAUDE = before;
+    fs.rmSync(t.d, { recursive: true, force: true });
+  }
 });

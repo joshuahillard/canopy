@@ -186,3 +186,32 @@ test("install does not overwrite an existing theme unless replace or keep is set
     assert.equal(rep.body.id, first.body.id);
   } finally { t.close(); }
 });
+
+test("install with keep gives a long-named theme a new id instead of looping forever", async () => {
+  const body = { ...GOOD, name: "Midnight Forest Deluxe Edition With Extra Contrast" };
+  const t = await start({ fetch: async () => respond(JSON.stringify(body)) });
+  try {
+    const url = "https://github.com/o/r";
+    const first = await t.call("POST", "/api/themes/install", { url });
+    const second = await t.call("POST", "/api/themes/install", { url, keep: true });
+    const third = await t.call("POST", "/api/themes/install", { url, keep: true });
+    assert.equal(second.status, 200);
+    assert.equal(third.status, 200);
+    assert.equal(new Set([first.body.id, second.body.id, third.body.id]).size, 3);
+    for (const id of [second.body.id, third.body.id]) assert.match(id, /^[a-z0-9-]{1,40}$/);
+    assert.equal(third.body.theme.name, `${body.name} 3`);
+  } finally { t.close(); }
+});
+
+test("install with keep shortens an 80-character name so the copy still lists", async () => {
+  const body = { ...GOOD, name: "A".repeat(80) };
+  const t = await start({ fetch: async () => respond(JSON.stringify(body)) });
+  try {
+    const url = "https://github.com/o/r";
+    await t.call("POST", "/api/themes/install", { url });
+    const kept = await t.call("POST", "/api/themes/install", { url, keep: true });
+    assert.equal(kept.status, 200);
+    assert.equal(kept.body.theme.name, `${"A".repeat(78)} 2`);
+    assert.equal((await t.call("GET", "/api/themes")).body.themes.length, 2);
+  } finally { t.close(); }
+});

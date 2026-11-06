@@ -4,10 +4,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHandoff, sshCommand, sshGitHubUrl } from "./handoff.mjs";
+import { createHandoff, createRunner, sshCommand, sshGitHubUrl } from "./handoff.mjs";
 import { createSessionManager } from "./sessions.mjs";
 
-const machines = [{ name: "A", label: "a", local: true }, { name: "B", label: "b", local: false }];
+const machines = [{ name: "A", label: "a", local: true }, { name: "B", label: "b", local: false, ssh: "b" }];
+// Both machines are folders on this computer, so every step runs here.
+const localRunner = () => createRunner(() => machines.map((m) => ({ ...m, local: true })));
 const CLAUDE_ID = "0123abcd-1111-2222-3333-444455556666";
 const slug = (p) => p.replace(/[^A-Za-z0-9]/g, "-");
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
@@ -37,7 +39,7 @@ function rig(t) {
   git(dst, "config", "core.autocrlf", "false");
 
   const sessions = createSessionManager({ dir: path.join(root, "sessions"), machines: () => machines });
-  const handoff = createHandoff({ sessions, machines: () => machines, projects: { view: () => ({ projects: [] }) }, homes: (h) => home[h] });
+  const handoff = createHandoff({ sessions, machines: () => machines, projects: { view: () => ({ projects: [] }) }, homes: (h) => home[h], runner: localRunner() });
   const transcript = `${home.A}/.claude/projects/${slug(src)}`;
   fs.mkdirSync(`${transcript}/${CLAUDE_ID}`, { recursive: true });
   fs.writeFileSync(`${transcript}/${CLAUDE_ID}.jsonl`, '{"type":"user"}\n');
@@ -146,12 +148,61 @@ test("busy chats, same-host moves, non-Claude chats and unknown machines are ref
   await assert.rejects(h({ to: "B", id: chat.id }), { status: 409, code: "busy" });
   const gpt = { ...r.sessions, list: () => r.sessions.list().map((s) => ({ ...s, model: "gpt-5" })) };
   await assert.rejects(createHandoff({ sessions: gpt, machines: () => machines, homes: (x) => r.home[x] })({ to: "B", id: chat.id }), { status: 409, code: "engine" });
+  // B140: a chat on a second account is refused before anything is staged.
+  const other = { ...r.sessions, list: () => r.sessions.list().map((s) => ({ ...s, account: "claude-work" })) };
+  await assert.rejects(createHandoff({ sessions: other, machines: () => machines, homes: (x) => r.home[x] })({ to: "B", id: chat.id }), { status: 409, code: "account" });
+  assert.equal(git(r.src, "stash", "list"), "");
 });
 
 test("the remote command line cds, sets env and quotes", () => {
   assert.equal(sshCommand("C:/Users/josh/My Repo", ["git", "commit-tree", "abc", "-m", "a b"], { GIT_INDEX_FILE: "C:/x/idx" }),
-    'cd /d "C:\\Users\\josh\\My Repo" && set GIT_INDEX_FILE=C:/x/idx&& git commit-tree abc -m "a b"');
-  assert.equal(sshCommand("/home/j", ["claude", "--x"]), 'cd "/home/j" && claude --x');
+    'cd /d "C:\\Users\\josh\\My Repo" && set "GIT_INDEX_FILE=C:/x/idx"&& git commit-tree abc -m "a b"');
+  assert.equal(sshCommand("/home/j", ["claude", "--x"]), "cd /home/j && claude --x");
+});
+
+test("a POSIX remote gets single quotes, so $, backticks and quotes stay literal", () => {
+  assert.equal(sshCommand("/home/j/$HOME `id`", ["git", "-m", "it's"], { K: "a $b" }),
+    "cd '/home/j/$HOME `id`' && K='a $b' git -m 'it'\\''s'");
+});
+
+test("a Windows remote quotes set values with spaces and &", () => {
+  assert.equal(sshCommand("C:/r", ["git", "status"], { GIT_INDEX_FILE: "C:/My Repo/.git/i & j" }),
+    'cd /d "C:\\r" && set "GIT_INDEX_FILE=C:/My Repo/.git/i & j"&& git status');
+});
+
+test("a move to a machine with no ssh target is refused before any git step", async (t) => {
+  const r = rig(t);
+  const list = [...machines, { name: "C", label: "c", local: false, ip: "10.0.0.9" }];
+  fs.writeFileSync(`${r.src}/a.txt`, "two\n");
+  const h = createHandoff({ sessions: r.sessions, machines: () => list, projects: { view: () => ({ projects: [] }) }, homes: (x) => r.home[x] ?? r.home.B, runner: localRunner() });
+  await assert.rejects(h({ to: "C", id: r.chat().id }), { status: 409, code: "no-ssh" });
+  assert.equal(git(r.origin, "branch", "--list", "canopy-handoff/*"), "");
+  assert.equal(git(r.src, "status", "--porcelain"), " M a.txt");
+});
+
+test("a move that fails on the target leaves the uncommitted work in the source tree", async (t) => {
+  const r = rig(t);
+  fs.writeFileSync(`${r.dst}/c.txt`, "target only\n");
+  git(r.dst, "add", "-A");
+  git(r.dst, "commit", "-q", "-m", "diverge");
+  fs.writeFileSync(`${r.src}/b.txt`, "source only\n");
+  git(r.src, "add", "-A");
+  git(r.src, "commit", "-q", "-m", "second");
+  fs.writeFileSync(`${r.src}/a.txt`, "two\n");
+  await assert.rejects(r.handoff({ to: "B", id: r.chat().id }), { status: 409, code: "diverged" });
+  assert.equal(git(r.src, "status", "--porcelain"), " M a.txt");
+  assert.equal(git(r.src, "stash", "list"), "");
+});
+
+test("a chat in a nested project moves to that project's own folder on the target", async (t) => {
+  const r = rig(t);
+  const projects = [
+    { folders: { A: r.home.A, B: `${r.home.B}/elsewhere` } },
+    { folders: { A: r.src, B: r.dst } },
+  ];
+  const h = createHandoff({ sessions: r.sessions, machines: () => machines, projects: { view: () => ({ projects }) }, homes: (x) => r.home[x], runner: localRunner() });
+  const moved = await h({ to: "B", id: r.chat().id, skipGit: true });
+  assert.equal(moved.cwd, r.dst);
 });
 
 test("sshGitHubUrl maps GitHub HTTPS URLs to SSH and ignores others", () => {

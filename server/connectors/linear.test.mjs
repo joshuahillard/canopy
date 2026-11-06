@@ -121,3 +121,22 @@ test("sign-in refuses text that is not a key, and network errors never quote it"
   await assert.rejects(c.signIn(x, { key: "lin_api_a\nb" }), /starts with lin_api_/);
   await assert.rejects(c.signIn(x, { key: "lin_api_SECRET" }), (e) => !e.message.includes("SECRET") && /reach Linear/.test(e.message));
 });
+
+test("with no key Linear reports it is not set up, so Health skips it", async () => {
+  assert.equal((await linearConnector().status(ctx())).configured, false);
+});
+
+test("sign-out fails when the keychain keeps the key", async () => {
+  const store = new Map([["key", "lin_k"]]);
+  const stuck = { store, secrets: { get: async (k) => store.get(k) ?? null, set: async () => {}, remove: async () => false } };
+  await assert.rejects(linearConnector().signOut(stuck), (err) => err.status === 500);
+  const gone = { secrets: { get: async () => null, remove: async () => false } };
+  await linearConnector().signOut(gone);
+});
+
+test("a network failure during an identifier lookup is an error, not an empty list", async () => {
+  const fetch = async () => { throw new Error("offline"); };
+  await assert.rejects(linearConnector({ fetch }).actions.issues.run(ctx(open), { query: "ENG-12" }), /Could not reach Linear/);
+  const notFound = fake(() => [200, { errors: [{ message: "Entity not found: Issue" }] }]);
+  assert.deepEqual(await linearConnector({ fetch: notFound.fetch }).actions.issues.run(ctx(open), { query: "ENG-99" }), { issues: [] });
+});

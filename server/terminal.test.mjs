@@ -128,3 +128,15 @@ test("server: terminal upgrade refused when the peer address is not allowed", as
     server.closeClients(); server.closeAllConnections(); await new Promise((r) => server.close(r));
   }
 });
+
+test("typing and a resize sent before the shell is up are applied once it starts", async () => {
+  const pty = fakePty(), ws = fakeWs();
+  let start;
+  attachTerminal(ws, { cwd: os.tmpdir(), spawnPty: () => new Promise((r) => { start = () => r(pty); }) });
+  ws.emit("message", JSON.stringify({ t: "r", cols: 120, rows: 40 }));
+  ws.emit("message", JSON.stringify({ t: "i", d: "ls" }));
+  start();
+  await flush();
+  assert.deepEqual(pty.sizes, [[120, 40]]);
+  assert.deepEqual(pty.writes, ["ls"]);
+});

@@ -183,3 +183,24 @@ test("release notes since a version: every newer release up to the target, newes
   assert.equal(JSON.parse((await run(su, "/api/shell-update/notes/0.2.7/since/0.2.6")).body).markdown, "seven");
   assert.equal((await run(su, "/api/shell-update/notes/0.2.7/since/x")).code, 400);
 });
+
+test("a rejected token is read again once, so a new gh sign-in works without a restart", async () => {
+  const tokens = ["old", "new"];
+  const seen = [];
+  const fetchImpl = async (url, opts) => {
+    seen.push(opts.headers.Authorization);
+    return opts.headers.Authorization === "Bearer old" ? new Response("", { status: 401 }) : stub([])(url, opts);
+  };
+  const su = createShellUpdate({ fetchImpl, getToken: async () => tokens.shift() ?? "new" });
+  assert.equal((await statusOf(su)).state, "ok");
+  assert.deepEqual(seen.slice(0, 2), ["Bearer old", "Bearer new"]);
+});
+
+test("repeated update checks reuse the release answer instead of asking GitHub each time", async () => {
+  const calls = [];
+  const su = createShellUpdate({ fetchImpl: stub(calls), getToken: async () => "t" });
+  for (let i = 0; i < 3; i++) await run(su, "/api/shell-update/latest.json");
+  await statusOf(su);
+  assert.equal(calls.filter(([u]) => u.endsWith("/releases/latest")).length, 1);
+  assert.equal(calls.filter(([u]) => u.endsWith("/a/1")).length, 1);
+});

@@ -89,6 +89,42 @@ class CloudWriteGuardTest(unittest.TestCase):
         self.assertDenied("Bash", command="git push origin main")
         self.assertDenied("Bash", command="slack api reactions.add name=x")
 
+    def test_git_push_with_global_options_denied(self) -> None:
+        self.assertDenied("Bash", command="git -C /repo push origin main")
+        self.assertDenied("Bash", command="git --no-pager push")
+        self.assertDenied("Bash", command="git -c http.extraheader=x push origin main")
+        self.assertAllowed("Bash", command="git -C /repo status")
+
+    def test_git_push_with_quoted_option_values_denied(self) -> None:
+        self.assertDenied("Bash", command='git -C "C:/My Repo" push origin main')
+        self.assertDenied("Bash", command="git -C 'C:/My Repo' push")
+        self.assertDenied("Bash", command='git -c "user.name=Josh H" --git-dir="C:/a b/.git" push')
+        self.assertAllowed("Bash", command='git -C "C:/My Repo" log --grep push')
+
+    def test_gh_api_release_and_repo_writes_denied(self) -> None:
+        self.assertDenied("Bash", command="gh api repos/o/r/pulls -f title=x -f head=b")
+        self.assertDenied("Bash", command="gh api -X DELETE repos/o/r")
+        self.assertDenied("Bash", command="gh api --method=PATCH repos/o/r -F private=true")
+        self.assertDenied("Bash", command="gh api graphql -f query='mutation { addStar }'")
+        self.assertDenied("Bash", command="gh release create v1.0.0")
+        self.assertDenied("Bash", command="gh repo create o/new --private")
+        self.assertAllowed("Bash", command="gh api repos/o/r/pulls")
+        self.assertAllowed("Bash", command="gh api graphql -f query='{ viewer { login } }'")
+        self.assertAllowed("Bash", command="gh release list")
+
+    def test_gh_api_explicit_get_with_fields_allowed(self) -> None:
+        self.assertAllowed("Bash", command="gh api repos/o/r/issues --method GET -f state=closed")
+        self.assertAllowed("Bash", command="gh api -X GET search/issues -f q=repo:o/r")
+        self.assertDenied("Bash", command="gh api -X GET repos/o/r; gh api repos/o/r/issues -f title=x")
+        self.assertDenied("Bash", command="gh api repos/o/r/issues -X GET -X POST -f title=x")
+
+    def test_curl_glued_body_flags_denied(self) -> None:
+        self.assertDenied("Bash", command="curl https://api.clickup.com/api/v2/list/1/task -d'{\"name\":\"x\"}'")
+        self.assertDenied("Bash", command="curl https://api.clickup.com/api/v2/list/1/task -d@body.json")
+        self.assertDenied("Bash", command="curl -sd @body.json https://api.clickup.com/api/v2/list/1/task")
+        self.assertAllowed("Bash", command="curl -f -D headers.txt https://api.clickup.com/api/v2/task/1")
+        self.assertAllowed("Bash", command="curl -XGET https://api.clickup.com/api/v2/task/1")
+
     def test_bad_stdin_silent(self) -> None:
         env = dict(os.environ, CANOPY_WRITE_WINDOW=str(self.window), CANOPY_WRITE_GUARD_LOG=str(self.log))
         for text in ("", "not json"):
