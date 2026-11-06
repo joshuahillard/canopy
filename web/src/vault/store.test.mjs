@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadKnown, samePath, vaultState } from './store.ts';
+import { loadKnown, samePath, subscribeVault, vaultState } from './store.ts';
 
 const nook = { path: String.raw`C:\Users\joshb\Documents\Library Nook`, name: 'Library Nook', open: true };
 const other = { path: 'C:/Vaults/Other', name: 'Other', open: false };
@@ -51,4 +51,24 @@ test('detected-vault lookups share one request, revalidate on the next call, and
     assert.deepEqual(await loadKnown(), [nook, other]);
     assert.equal(calls.length, 4);
   } finally { globalThis.fetch = realFetch; }
+});
+
+test('a failed vault load is asked again while something shows the vault', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const realFetch = globalThis.fetch;
+  const replies = [() => Promise.resolve(new Response('', { status: 503 })), () => Promise.resolve(new Response(JSON.stringify({ path: 'C:/V', name: 'V', ok: true, boardsFolder: 'b', notesFolder: 'n', defaultBoard: null })))];
+  let calls = 0;
+  globalThis.fetch = () => { calls++; return replies.shift()(); };
+  const flush = () => new Promise((r) => setImmediate(r));
+  let heard = 0;
+  const stop = subscribeVault(() => { heard++; });
+  try {
+    await flush();
+    assert.equal(calls, 1);
+    assert.equal(heard, 0);
+    t.mock.timers.tick(5_000);
+    await flush();
+    assert.equal(calls, 2);
+    assert.equal(heard, 1);
+  } finally { stop(); globalThis.fetch = realFetch; }
 });

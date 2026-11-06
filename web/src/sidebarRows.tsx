@@ -107,7 +107,9 @@ export function ago(last: number, now: number): string {
   if (s < 60) return 'now';
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (dayStart(last) === dayStart(now) || s < DAY / 1000) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
-  if (dayStart(last) === dayStart(now) - DAY) return 'Yesterday';
+  const yesterday = new Date(dayStart(now));
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (dayStart(last) === yesterday.getTime()) return 'Yesterday';
   return new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 

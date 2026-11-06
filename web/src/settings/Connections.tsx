@@ -5,6 +5,9 @@ import { getHealth, getSetup, putSetup } from '../setup/api';
 import { repairHooks } from '../connectors/api';
 import type { Health, Machine } from '../setup/api';
 import { useEngines } from '../ModelPicker';
+import { setMachines as publishMachines } from '../machines';
+import { load as loadProjects } from '../projects/projects';
+import { hooksMessage, machineUp } from './connectionsModel';
 
 const ago = (iso: string | null) => {
   if (!iso) return 'No events yet';
@@ -16,7 +19,7 @@ const ago = (iso: string | null) => {
 };
 /** The machines block, the last group on the Providers page. */
 export function MachinesSection() {
-  const { data: enginesData } = useEngines();
+  const { data: enginesData, refresh: probeMachines } = useEngines();
   const [machines, setMachines] = useState<Machine[] | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState('');
@@ -24,6 +27,7 @@ export function MachinesSection() {
   const [confirm, setConfirm] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [host, setHost] = useState('');
+  const [ip, setIp] = useState('');
   const [busy, setBusy] = useState(false);
   const [hooks, setHooks] = useState('');
 
@@ -37,14 +41,19 @@ export function MachinesSection() {
 
   const save = async (next: Machine[]) => {
     setBusy(true); setError('');
-    try { const s = await putSetup({ machines: next }); setMachines(s.machines); setHealth(await getHealth()); return true; }
+    try {
+      const s = await putSetup({ machines: next });
+      setMachines(s.machines); publishMachines(s); void loadProjects(); void probeMachines();
+      setHealth(await getHealth());
+      return true;
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Could not save.'); return false; }
     finally { setBusy(false); }
   };
   const add = async () => {
     if (!machines || !name.trim()) return;
-    const h = host.trim();
-    if (await save([...machines, { name: name.trim(), label: name.trim(), local: false, ...(h ? { ssh: h } : {}) }])) { setAdding(false); setName(''); setHost(''); }
+    const h = host.trim(), a = ip.trim();
+    if (await save([...machines, { name: name.trim(), label: name.trim(), local: false, ...(h ? { ssh: h } : {}), ...(a ? { ip: a } : {}) }])) { setAdding(false); setName(''); setHost(''); setIp(''); }
   };
   const remove = async (n: string) => { if (machines && await save(machines.filter((m) => m.name !== n))) setConfirm(null); };
 
@@ -61,14 +70,14 @@ export function MachinesSection() {
             <form className="pv-row cn-form" onSubmit={(e) => { e.preventDefault(); void add(); }}>
               <input className="st-input" aria-label="Machine name" placeholder="Name, e.g. LAPTOP" title="The name the machine reports as its host" value={name} onChange={(e) => setName(e.target.value)} />
               <input className="st-input" aria-label="Host" placeholder="Host, e.g. josh@laptop" title="SSH target, user@host or host. Optional." value={host} onChange={(e) => setHost(e.target.value)} />
+              <input className="st-input" aria-label="IP address" placeholder="IP, e.g. 192.168.1.20" title="The address its events come from, so Canopy accepts them. Optional." value={ip} onChange={(e) => setIp(e.target.value)} />
               <button type="submit" className="pv-ghost" disabled={busy || !machines || !name.trim()}>Save</button>
               <button type="button" className="pv-ghost" onClick={() => setAdding(false)}>Cancel</button>
             </form>
           )}
           {machines?.map((m) => {
             const h = health?.machines.find((x) => x.name === m.name);
-            // Same source as the sidebar globe: the engines probe. The sidebar's label is Offline or No data exactly when this is not ok.
-            const up = m.local || !!enginesData?.hosts?.[m.name]?.ok;
+            const up = machineUp(m, !!enginesData?.hosts?.[m.name]?.ok, h?.lastEvent ?? null);
             return (
               <div key={m.name} className="pv-row" data-testid={`machine-${m.name}`}>
                 <div className="flex min-w-0 items-center gap-3">
@@ -103,7 +112,7 @@ export function MachinesSection() {
             <div className="pv-controls">
               <button type="button" className="pv-ghost" disabled={busy} title="Check the hooks and fix any that are missing" onClick={async () => {
                 setBusy(true);
-                try { const r = await repairHooks(); setHooks(r.ok ? (r.changed ? 'Hooks repaired.' : 'Hooks are already in place.') : 'Hook repair failed.'); }
+                try { const r = await repairHooks(); setHooks(hooksMessage(r)); }
                 catch (e) { setHooks(e instanceof Error ? e.message : 'Hook repair failed.'); }
                 finally { setBusy(false); }
               }}>Repair hooks</button>

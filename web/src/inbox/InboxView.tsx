@@ -114,31 +114,43 @@ export function InboxPage({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [error, setError] = useState('');
   const [teams, setTeams] = useState<LinearTeam[]>([]);
+  const [teamsError, setTeamsError] = useState('');
   const [f, setF] = useState<InboxFilters>(() => loadInboxFilters(id));
   const [selected, setSelected] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const hiddenTeams = seen?.hiddenLinearTeams ?? [];
   const fetchState = inboxFetchState(f);
   const teamKey = id === 'linear' ? teams.filter((t) => !hiddenTeams.includes(t.id)).map((t) => t.id).join(',') : '';
+  // A hidden team means the fetch needs the team list first; without it the list would wait forever.
+  const waitingTeams = id === 'linear' && hiddenTeams.length > 0 && !teams.length;
+  const shownError = error || (waitingTeams ? teamsError : '');
 
   useEffect(() => { setF(loadInboxFilters(id)); setItems(null); setSelected(null); setError(''); }, [id]);
   useEffect(() => { saveInboxFilters(id, f); }, [id, f]);
-  useEffect(() => { if (signedIn && id === 'linear') void linearTeams().then(setTeams, () => {}); }, [id, signedIn]);
+  useEffect(() => {
+    if (!signedIn || id !== 'linear') return;
+    setTeamsError('');
+    void linearTeams().then(setTeams, (e) => setTeamsError(msg(e, 'Could not load Linear teams.')));
+  }, [id, signedIn, reload]);
   const [cloned, setCloned] = useState<string[]>([]);
   useEffect(() => { if (signedIn && id === 'github') void githubRepos().then(setCloned, () => {}); }, [id, signedIn]);
   useEffect(() => {
-    if (!signedIn || (id === 'linear' && hiddenTeams.length > 0 && !teams.length)) return;
-    let live = true;
+    if (!signedIn || waitingTeams) return;
     setError('');
     const teamIds = id === 'linear' && hiddenTeams.length > 0 ? teamKey.split(',').filter(Boolean) : undefined;
+    if (teamIds && !teamIds.length) { setItems([]); return; }
+    let live = true;
     fetchInboxItems(id, { state: fetchState, mine: f.assignedToMe, teamIds }).then((r) => { if (live) { setItems(r); void seedInboxSeen(r); } },
       (e) => { if (live) setError(msg(e, 'Could not load.')); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, signedIn, fetchState, f.assignedToMe, teamKey, reload]);
+  }, [id, signedIn, waitingTeams, fetchState, f.assignedToMe, teamKey, reload]);
 
   const set = useCallback((p: Partial<InboxFilters>) => setF((x) => ({ ...x, ...p })), []);
-  const shown = useMemo(() => applyInboxFilters(items ?? [], f, Date.now()), [items, f]);
+  // Hidden Linear projects are saved on the server so every browser agrees; the local copy only fills in until it loads.
+  const serverProjects = seen?.hiddenLinearProjects;
+  const fx = useMemo(() => (serverProjects ? { ...f, hiddenLinearProjects: serverProjects } : f), [f, serverProjects]);
+  const shown = useMemo(() => applyInboxFilters(items ?? [], fx, Date.now()), [items, fx]);
   const sel = shown.find((i) => inboxKey(i) === selected) ?? shown[0] ?? null;
   useEffect(() => { if (sel && isInboxItemUnseen(seen, sel)) void markInboxSeen([sel]); }, [sel, seen]);
 
@@ -156,14 +168,14 @@ export function InboxPage({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void })
               <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[color:var(--text-2)]" />
               <input type="search" aria-label="Filter inbox" placeholder="Filter inbox" value={f.search} onChange={(e) => set({ search: e.target.value })} className="st-input !pl-8" />
             </label>
-            <InboxFiltersMenu provider={id} f={f} set={set} items={items ?? []} teams={teams} hiddenTeams={hiddenTeams} active={hasActiveInboxFilters(f, id, hiddenTeams)} cloned={id === 'github' ? cloned : []} />
+            <InboxFiltersMenu provider={id} f={fx} set={set} items={items ?? []} teams={teams} hiddenTeams={hiddenTeams} active={hasActiveInboxFilters(fx, id, hiddenTeams)} cloned={id === 'github' ? cloned : []} />
             <IconButton icon={CheckCheck} label="Mark all read" onClick={() => void markInboxSeen(shown)} />
             <IconButton icon={RefreshCw} label="Refresh" onClick={() => setReload((n) => n + 1)} />
           </div>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2" aria-label={`${name} items`}>
           {list && !signedIn ? <p className="px-2 py-3 text-[length:var(--fs-body)] text-[color:var(--text-2)]">{name} is not connected. Use Add connector.</p>
-            : error ? <p role="alert" className="px-2 py-3 text-[length:var(--fs-body)] text-[color:var(--text-primary)]">{error}</p>
+            : shownError ? <p role="alert" className="px-2 py-3 text-[length:var(--fs-body)] text-[color:var(--text-primary)]">{shownError}</p>
             : !items ? <p role="status" className="px-2 py-3 text-[length:var(--fs-body)] text-[color:var(--text-2)]">Loading</p>
             : !shown.length ? <p className="px-2 py-3 text-[length:var(--fs-body)] text-[color:var(--text-2)]">No matching items.</p>
             : <ul className="flex flex-col gap-0.5">{shown.map((i) => <li key={inboxKey(i)}>

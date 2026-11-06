@@ -1,0 +1,343 @@
+import { register } from 'node:module';
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+// The sources import each other without extensions; react is swapped for a one-component hook runner so useSession runs in node.
+const reactStub = `const h = () => globalThis.__hooks;
+export const useRef = (v) => h().useRef(v);
+export const useState = (v) => h().useState(v);
+export const useMemo = (f, d) => h().useMemo(f, d);
+export const useCallback = (f, d) => h().useMemo(() => f, d);
+export const useEffect = (f, d) => h().useEffect(f, d);
+export const useSyncExternalStore = (s, get) => get();`;
+register('data:text/javascript,' + encodeURIComponent(`
+export async function resolve(s, c, next) {
+  if (s === 'react') return { url: 'data:text/javascript,' + encodeURIComponent(${JSON.stringify(reactStub)}), shortCircuit: true };
+  try { return await next(s, c); } catch (e) {
+    if (!s.startsWith('.')) throw e;
+    for (const x of ['.ts', '.tsx']) { try { return await next(s + x, c); } catch {} }
+    throw e;
+  }
+}`));
+
+globalThis.location = { search: '', hostname: 'localhost', protocol: 'http:', host: 'localhost', pathname: '/' };
+const storage = new Map();
+Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+  getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+  setItem: (k, v) => { storage.set(k, String(v)); },
+  removeItem: (k) => { storage.delete(k); },
+} });
+
+// Network fakes: each POST waits until the test settles it; sockets are driven by hand.
+let posts = [];
+globalThis.fetch = (url, init) => new Promise((resolve, reject) => {
+  posts.push({ url: String(url), body: init?.body ? JSON.parse(init.body) : undefined,
+    ok: () => resolve({ ok: true, status: 200, statusText: 'OK', text: async () => '{}' }),
+    fail: (msg = 'boom', status = 500) => resolve({ ok: false, status, statusText: 'Error', text: async () => msg }),
+    reject });
+});
+let sockets = [];
+globalThis.WebSocket = class { constructor(url) { this.url = url; sockets.push(this); } close() {} };
+
+// A single mounted component: hooks keep their slots across renders, effects run after a render when their deps change.
+function mount(hook) {
+  const slots = [];
+  let i = 0;
+  let pending = [];
+  const changed = (a, b) => !a || !b || a.length !== b.length || a.some((x, k) => !Object.is(x, b[k]));
+  globalThis.__hooks = {
+    useRef: (v) => { const k = i++; if (!(k in slots)) slots[k] = { current: v }; return slots[k]; },
+    useState: (v) => {
+      const k = i++;
+      if (!(k in slots)) { const s = [typeof v === 'function' ? v() : v, (n) => { s[0] = typeof n === 'function' ? n(s[0]) : n; }]; slots[k] = s; }
+      return [slots[k][0], slots[k][1]];
+    },
+    useMemo: (f, d) => { const k = i++; if (!(k in slots) || changed(slots[k].d, d)) slots[k] = { v: f(), d }; return slots[k].v; },
+    useEffect: (f, d) => { const k = i++; const prev = slots[k]; if (!prev || changed(prev.d, d)) { slots[k] = { d, cleanup: prev?.cleanup }; pending.push(k); slots[k].run = f; } },
+  };
+  const render = () => {
+    i = 0;
+    pending = [];
+    const out = hook();
+    for (const k of pending) { slots[k].cleanup?.(); slots[k].cleanup = slots[k].run() ?? undefined; }
+    return out;
+  };
+  return render;
+}
+
+const { useSession, dropQueue } = await import('./useSession.ts');
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+function open(id = 's1') {
+  const render = mount(() => useSession(id));
+  render();
+  const ws = sockets[sockets.length - 1];
+  const frame = (f) => { ws.onmessage({ data: JSON.stringify(f) }); return render(); };
+  ws.onopen();
+  return { render, ws, frame, event: (event) => frame({ type: 'event', event }) };
+}
+const sends = () => posts.filter((p) => p.url.endsWith('/send'));
+let seq = 0;
+const ev = (e) => ({ seq: ++seq, ts: new Date(seq * 1000).toISOString(), ...e });
+
+// A send left waiting by an earlier test would hold the next test's chat, so each test starts with every send answered.
+beforeEach(async () => {
+  for (const p of posts) p.fail();
+  await tick();
+  posts = []; sockets = []; storage.clear(); seq = 0;
+});
+
+test('a failed send leaves no sent bubble, keeps the text queued and a retry shows it once', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [] });
+  s.render().send('hello');
+  assert.equal(s.render().items.filter((i) => i.kind === 'user').length, 1);
+  sends()[0].fail('offline');
+  await tick();
+  let h = s.render();
+  assert.equal(h.items.filter((i) => i.kind === 'user').length, 0);
+  assert.deepEqual(h.queue, ['hello']);
+  assert.match(h.error, /offline/);
+  assert.equal(h.busy, false);
+  h.send('again');
+  assert.deepEqual(sends().slice(1).map((p) => p.body.text), ['hello']);
+  sends()[1].ok();
+  await tick();
+  h = s.event(ev({ type: 'user', text: 'hello' }));
+  assert.deepEqual(h.items.filter((i) => i.kind === 'user').map((i) => i.text), ['hello']);
+  assert.deepEqual(h.queue, ['again']);
+});
+
+test('Stop keeps the queued messages when the stop request fails', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().send('later');
+  assert.deepEqual(s.render().queue, ['later']);
+  const stopping = s.render().stop();
+  posts.find((p) => p.url.endsWith('/stop')).fail('no');
+  await stopping;
+  assert.deepEqual(s.render().queue, ['later']);
+});
+
+test('Stop clears the queue when it succeeds, even if the end event arrives first', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().send('later');
+  const stopping = s.render().stop();
+  s.event(ev({ type: 'end', code: 0 }));
+  posts.find((p) => p.url.endsWith('/stop')).ok();
+  await stopping;
+  assert.deepEqual(s.render().queue, []);
+  assert.equal(sends().length, 0);
+});
+
+test('queued messages go out after a turn ends in an error or the agent exits, oldest first', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().send('one');
+  s.render().send('two');
+  s.event(ev({ type: 'error', message: 'bad' }));
+  assert.deepEqual(sends().map((p) => p.body.text), ['one']);
+  sends()[0].ok();
+  await tick();
+  s.event(ev({ type: 'status', status: 'running', busy: true }));
+  s.event(ev({ type: 'end', code: 1 }));
+  assert.deepEqual(sends().map((p) => p.body.text), ['one', 'two']);
+});
+
+test('a new message typed while older ones wait in the queue goes after them', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().send('first');
+  s.event(ev({ type: 'status', status: 'error', busy: false }));
+  s.render().send('second');
+  assert.deepEqual(sends().map((p) => p.body.text), ['first']);
+});
+
+test('an idle status from the finished turn does not clear busy while the next send is in flight', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().send('next');
+  s.event(ev({ type: 'result', isError: false }));
+  assert.equal(sends().length, 1);
+  const h = s.event(ev({ type: 'status', status: 'idle', busy: false }));
+  assert.equal(h.busy, true);
+  h.send('third');
+  assert.equal(sends().length, 1);
+  assert.deepEqual(s.render().queue, ['third']);
+});
+
+test('server echoes match the oldest optimistic message, so close sends never show twice', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [] });
+  s.render().send('B');
+  sends()[0].ok();
+  await tick();
+  s.event(ev({ type: 'status', status: 'idle', busy: false }));
+  s.render().send('C');
+  s.event(ev({ type: 'user', text: 'B' }));
+  const h = s.event(ev({ type: 'user', text: 'C' }));
+  assert.deepEqual(h.items.filter((i) => i.kind === 'user').map((i) => i.text), ['B', 'C']);
+});
+
+test('queued messages survive leaving the chat and are sent when it is free again', async () => {
+  const a = open('s1');
+  a.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  a.render().send('keep me');
+  const b = open('s1');
+  assert.deepEqual(b.render().queue, ['keep me']);
+  b.frame({ type: 'replay', events: [ev({ type: 'result', isError: false })] });
+  assert.deepEqual(sends().map((p) => p.body.text), ['keep me']);
+  assert.deepEqual(b.render().queue, []);
+});
+
+test("a worker's text and tool calls stay out of the main conversation", () => {
+  const s = open();
+  const h = s.frame({ type: 'replay', events: [
+    ev({ type: 'assistant_text', text: 'main says', parentToolUseId: null }),
+    ev({ type: 'tool_use', id: 'w1', name: 'Bash', input: {}, parentToolUseId: 'task-1' }),
+    ev({ type: 'assistant_text', text: 'worker says', parentToolUseId: 'task-1' }),
+  ] });
+  assert.deepEqual(h.items.map((i) => i.kind === 'assistant' ? i.text : i.kind), ['main says']);
+});
+
+test('a replay frame that carries busy keeps Stop showing after a long turn', () => {
+  const s = open();
+  const h = s.frame({ type: 'replay', busy: true, events: [ev({ type: 'assistant_text', text: 'partway' })] });
+  assert.equal(h.busy, true);
+});
+
+test('a reconnect that skips a range of events offers Load earlier', () => {
+  const s = open();
+  let h = s.frame({ type: 'replay', events: [ev({ type: 'user', text: 'a' }), ev({ type: 'assistant_text', text: 'b' })] });
+  assert.equal(h.hasEarlier, false);
+  seq = 50;
+  h = s.frame({ type: 'replay', events: [ev({ type: 'assistant_text', text: 'later' })] });
+  assert.equal(h.hasEarlier, true);
+});
+
+test('a send the server echoed is not sent again when its reply is lost', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [] });
+  s.render().send('deploy');
+  s.event(ev({ type: 'user', text: 'deploy' }));
+  sends()[0].fail('reply lost');
+  await tick();
+  let h = s.render();
+  assert.deepEqual(h.queue, []);
+  assert.equal(h.error, null);
+  h = s.event(ev({ type: 'result', isError: false }));
+  assert.equal(sends().length, 1);
+  assert.deepEqual(h.items.filter((i) => i.kind === 'user').map((i) => i.text), ['deploy']);
+});
+
+// One mounted chat view whose chat can change, so leaving the chat runs the effect cleanup.
+function openSwitchable(id) {
+  let current = id;
+  const render = mount(() => useSession(current));
+  render();
+  return { render, go: (next) => { current = next; return render(); } };
+}
+
+test('a send that fails after leaving the chat is back in the queue when the chat opens again', async () => {
+  const a = openSwitchable('s1');
+  sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'replay', events: [] }) });
+  a.render().send('keep me');
+  a.go(null);
+  sends()[0].fail('offline');
+  await tick();
+  const b = open('s1');
+  assert.deepEqual(b.render().queue, ['keep me']);
+});
+
+test('a chat opened again while its earlier send is waiting sends nothing until that send is answered', async () => {
+  const a = openSwitchable('s1');
+  sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'replay', events: [] }) });
+  a.render().send('first');
+  a.go(null);
+  const b = open('s1');
+  b.frame({ type: 'replay', events: [] });
+  b.render().send('second');
+  assert.deepEqual(sends().map((p) => p.body.text), ['first']);
+  sends()[0].fail('offline');
+  await tick();
+  assert.deepEqual(b.render().queue, ['first', 'second']);
+  assert.equal(sends().length, 1);
+});
+
+test('a reconnect before the server answers keeps the sent bubble and does not post the next message alongside it', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [] });
+  s.render().send('one');
+  s.render().send('two');
+  const h = s.frame({ type: 'replay', busy: false, events: [] });
+  assert.deepEqual(sends().map((p) => p.body.text), ['one']);
+  assert.deepEqual(h.items.filter((i) => i.kind === 'user').map((i) => i.text), ['one']);
+  assert.equal(h.busy, true);
+  assert.deepEqual(h.queue, ['two']);
+});
+
+test('an echo in the reconnect replay confirms the send, and an older message with the same text does not', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [ev({ type: 'user', text: 'yes' }), ev({ type: 'result', isError: false })] });
+  s.render().send('yes');
+  let h = s.frame({ type: 'replay', events: [] });
+  assert.deepEqual(h.items.filter((i) => i.kind === 'user').map((i) => i.text), ['yes', 'yes']);
+  h = s.frame({ type: 'replay', events: [ev({ type: 'user', text: 'yes' })] });
+  assert.deepEqual(h.items.filter((i) => i.kind === 'user').map((i) => i.text), ['yes', 'yes']);
+  sends()[0].fail('reply lost');
+  await tick();
+  assert.deepEqual(s.render().queue, []);
+});
+
+test('a send the server refuses with a 4xx is dropped with an error and the next queued message goes out', async () => {
+  for (const status of [400, 404, 409]) {
+    for (const p of posts) p.fail();
+    await tick();
+    posts = []; sockets = []; storage.clear();
+    const s = open(`r${status}`);
+    s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+    s.render().send('bad');
+    s.render().send('good');
+    s.event(ev({ type: 'status', status: 'idle', busy: false }));
+    assert.deepEqual(sends().map((p) => p.body.text), ['bad']);
+    sends()[0].fail('no such chat', status);
+    await tick();
+    const h = s.render();
+    assert.match(h.error, /no such chat/);
+    assert.deepEqual(sends().map((p) => p.body.text), ['bad', 'good']);
+    assert.ok(!h.queue.includes('bad'));
+    assert.equal(h.items.filter((i) => i.kind === 'user' && i.text === 'bad').length, 0);
+  }
+});
+
+test('a send that fails with a 5xx stays at the head of the queue', async () => {
+  const s = open();
+  s.frame({ type: 'replay', events: [] });
+  s.render().send('later');
+  sends()[0].fail('busy', 503);
+  await tick();
+  assert.deepEqual(s.render().queue, ['later']);
+});
+
+test('a deleted chat loses its saved queue', async () => {
+  const s = open('gone');
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().send('never');
+  assert.match(storage.get('canopy.queues'), /never/);
+  dropQueue('gone');
+  assert.doesNotMatch(storage.get('canopy.queues'), /never/);
+});
+
+test('an ended or failed status during a send still applies; a plain idle does not', async () => {
+  for (const status of ['ended', 'error']) {
+    const s = open(`st-${status}`);
+    s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+    s.render().send('next');
+    s.event(ev({ type: 'status', status: 'idle', busy: false }));
+    assert.equal(s.render().busy, true);
+    const h = s.event(ev({ type: 'status', status, busy: false }));
+    assert.equal(h.busy, false);
+    assert.equal(h.ended, status === 'ended');
+  }
+});

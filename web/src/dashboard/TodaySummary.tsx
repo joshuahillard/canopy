@@ -11,9 +11,11 @@ const OTHER = 'color-mix(in srgb, var(--text-3) 55%, transparent)';
 const hourName = (h: number) => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
 
 /** Today at a glance: three big numbers, messages per hour, share of work by project, and the change list as a count. */
-export function TodaySummary({ facts, changes, pulls, now }: {
+export function TodaySummary({ facts, changes: lines, pulls, now }: {
   facts: Facts | null; changes: { text: string; [k: string]: unknown }[]; pulls: { title?: string; [k: string]: unknown }[]; now: number;
 }) {
+  // /api/metrics always sends status lines ('0 rules added today', 'No failed runs today'); only a non-zero count is a change.
+  const changes = lines.filter((c) => typeof c.value === 'number' && c.value !== 0);
   const [tip, setTip] = useState<string | null>(null);
   const today = dayKey(now);
   const s = useMemo(() => {

@@ -10,7 +10,8 @@ const within = (p, d) => { const a = norm(p), b = norm(d); return a === b || a.s
 const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
 
 const MODES = new Set(["default", "plan", "acceptedits", "auto", "bypasspermissions"]);
-const TRIVIAL_ASK = /^\s*(ping|hi|hello|hey|test)\b/i;
+// The whole message is a greeting or probe, not a real ask that starts with one.
+const TRIVIAL_ASK = /^\s*(ping|hi|hello|hey|test)[\s!.?,]*$/i;
 const TRIVIAL_TITLE = /\b(ping|greeting|test chat|reply test)\b/i;
 
 function scratchPath(p, scratchDirs) {
@@ -60,11 +61,12 @@ export function detectProject(s, ctx = {}) {
   const touches = Object.entries(s.touch ?? {});
   const total = touches.reduce((a, [, n]) => a + n, 0);
   const scratchTouches = touches.reduce((a, [d, n]) => a + (scratchPath(d, scratchDirs) ? n : 0), 0);
-  const inScratch = (cwd && scratchPath(cwd, scratchDirs)) || (total > 0 && scratchTouches * 2 > total);
+  // A chat that tests in a temp folder but edits a real repo belongs to that repo.
+  const inScratch = (cwd && scratchPath(cwd, scratchDirs)) || (total > 0 && scratchTouches === total);
   const mode = MODES.has(path.posix.basename(trim(cwd)).toLowerCase());
   const ask = (s.ask ?? "").trim();
   const title = (s.title ?? "").trim();
-  if (inScratch || mode || TRIVIAL_ASK.test(ask) || TRIVIAL_TITLE.test(title) || (!ask && !title && total === 0 && (s.iterations ?? 0) <= 1)) {
+  if (inScratch || mode || (total === 0 && (TRIVIAL_ASK.test(ask) || TRIVIAL_TITLE.test(title))) || (!ask && !title && total === 0 && (s.iterations ?? 0) <= 1)) {
     return out(inScratch ? "Scratch" : "Unsorted", null, "test or trivial chat", true);
   }
 

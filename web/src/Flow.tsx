@@ -187,7 +187,7 @@ function NodeDetails({ branch, worker, now, onClose }: { branch: Branch; worker:
     ['Elapsed', elapsed(worker, now)],
     ['Step', isDone(worker) ? 'Finished' : currentStep(worker)],
   ];
-  return <section aria-label={`Details for ${plainText(branch.name)}`} className="max-h-[45%] shrink-0 overflow-y-auto border-t border-border px-4 py-2">
+  return <section data-escape-owner aria-label={`Details for ${plainText(branch.name)}`} className="max-h-[45%] shrink-0 overflow-y-auto border-t border-border px-4 py-2">
     <div className="flex items-baseline gap-2">
       <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-5 text-text">{plainText(branch.name)}</span>
       <span className="shrink-0 text-[13px]" style={{ color: COLOR[branch.status] }}>{WORD[branch.status]}</span>
@@ -196,7 +196,7 @@ function NodeDetails({ branch, worker, now, onClose }: { branch: Branch; worker:
     <dl className="m-0 mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-[13px] leading-[1.45]">
       {rows.filter(([, value]) => value).map(([label, value]) => <div key={label} className="contents"><dt className="text-text-3">{label}</dt><dd className="m-0 min-w-0 break-words text-text-2">{value}</dd></div>)}
       <dt className="text-text-3">Files</dt>
-      <dd className="m-0 min-w-0 break-words text-text-2">{files.length ? files.map(f => <span key={f} className="block" title={f}>{f.split(/[\/]/).slice(-2).join('/')}</span>) : 'None changed'}</dd>
+      <dd className="m-0 min-w-0 break-words text-text-2">{files.length ? files.map(f => <span key={f} className="block" title={f}>{f.split(/[\\/]/).slice(-2).join('/')}</span>) : 'None changed'}</dd>
     </dl>
     {!isMain && worker.status === 'done' && <AgentSynopsis agentId={branch.id} report={worker.last_message ?? null} />}
   </section>;

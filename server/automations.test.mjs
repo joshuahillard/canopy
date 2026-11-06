@@ -19,11 +19,15 @@ function rig({ start = at("2026-11-04T09:00:00-05:00"), git, connectors, file } 
   const subs = new Map();
   const made = [];
   const stopped = [];
+  const removed = [];
+  let gets = 0;
   const sessions = {
     create(o) { const id = `c${made.length + 1}`; made.push({ id, ...o }); return { id }; },
     subscribe(id, fn) { subs.set(id, fn); return () => subs.delete(id); },
     stop(id) { stopped.push(id); subs.get(id)?.({ type: "status", status: "stopped", busy: false }); },
-    get: (id) => ({ session: { claudeSessionId: `claude-${id}` } }),
+    get: (id) => { gets++; return { session: { claudeSessionId: `claude-${id}` } }; },
+    list: () => made.filter((m) => !removed.includes(m.id)).map((m) => ({ id: m.id, claudeSessionId: `claude-${m.id}` })),
+    remove(id) { removed.push(id); },
   };
   const f = file ?? path.join(dir, "automations.json");
   const make = () => createAutomations({
@@ -34,7 +38,7 @@ function rig({ start = at("2026-11-04T09:00:00-05:00"), git, connectors, file } 
     cfg: { worktreesDir: path.join(dir, "wt") },
   });
   const say = (id, ev) => subs.get(id)?.(ev);
-  return { dir, clock, timers, sessions, made, stopped, make, a: make(), say, subs, file: f };
+  return { dir, clock, timers, sessions, made, stopped, removed, gets: () => gets, make, a: make(), say, subs, file: f };
 }
 const body = (o = {}) => ({ name: "Daily", prompt: "Summarize", cwd: "/repo", schedule: { kind: "daily", time: "09:30" }, ...o });
 const finish = (r, id, text = "all good") => { r.say(id, { type: "assistant_text", text }); r.say(id, { type: "status", status: "idle", busy: false }); };
@@ -313,7 +317,8 @@ test("linear trigger; a busy automation leaves the item for the next poll", asyn
   const r = rig({ connectors });
   const v = r.a.create(body({ trigger: { kind: "linear" }, schedule: undefined }));
   await r.a.poll();
-  issues = [...issues, { id: "i2", identifier: "ENG-2", title: "two", url: "l2" }, { id: "i3", title: "three", url: "l3" }];
+  const created = new Date(r.clock.t).toISOString();
+  issues = [...issues, { id: "i2", identifier: "ENG-2", title: "two", url: "l2", createdAt: created }, { id: "i3", title: "three", url: "l3", createdAt: created }];
   await r.a.poll();
   assert.equal(r.made.length, 1);
   assert.match(r.made[0].prompt, /ENG-2 two/);
@@ -461,7 +466,7 @@ test("worktree cleanup: removed after the run, branch deleted only when it has n
     finish(r, "c1");
     await r.a.stop();
     const rest = calls.map((c) => c.args);
-    assert.deepEqual(rest.find((a) => a[1] === "remove"), ["worktree", "remove", "--force", run.cwd]);
+    assert.deepEqual(rest.find((a) => a[1] === "remove"), ["worktree", "remove", run.cwd]);
     assert.deepEqual(rest.find((a) => a[0] === "rev-list"), ["rev-list", "--count", `abc..${run.branch}`]);
     assert.equal(rest.some((a) => a[0] === "branch" && a[1] === "-D" && a[2] === run.branch), deleted);
     assert.ok(calls.filter((c) => c.args[1] === "remove" || c.args[0] === "rev-list").every((c) => c.cwd === "/repo"));
@@ -553,7 +558,7 @@ test("trigger validation: jira and friends, unknown events, counts, grace", () =
     assert.throws(() => r.a.create(body({ schedule: undefined, triggers: [{ kind }] })), (e) => e.status === 400 && /no connector in Canopy/.test(e.message));
   }
   for (const bad of [{ triggers: [] }, { triggers: Array.from({ length: 9 }, () => timeT()) }, { triggers: [{ kind: "github", event: "push" }] },
-    { triggers: [{ kind: "github" }] }, { triggers: [{ kind: "linear", event: "x" }] }, { triggers: [timeT({ time: "9" })] }, { triggers: [timeT({ id: "a" }), timeT({ id: "a" })] }, { missedRunGraceMinutes: 0 }]) {
+    { triggers: [{ kind: "github" }] }, { triggers: [{ kind: "linear", event: "x" }] }, { triggers: [timeT({ time: "9" })] }, { triggers: [timeT({ id: "a" }), timeT({ id: "a" })] }, { missedRunGraceMinutes: -1 }]) {
     assert.throws(() => r.a.create(body({ schedule: undefined, triggers: [timeT()], ...bad })), (e) => e.status === 400, JSON.stringify(bad));
   }
 });
@@ -603,7 +608,7 @@ test("event triggers keep seen keys per trigger and apply filters", async () => 
   const r = rig({ connectors: { action: async (_c, name, b) => { calls.push([name, b]); return { items }; } } });
   const v = r.a.create(body({ schedule: undefined, triggers: [{ kind: "github", event: "issue_opened", repo: "O/R" }, { kind: "github", event: "draft_opened", actor: "me" }] }));
   await r.a.poll();
-  assert.deepEqual(calls[0], ["items", { state: "open" }]);
+  assert.deepEqual(calls.slice(0, 2), [["repoItems", { kind: "issue", repo: "O/R" }], ["repoItems", { kind: "draft", path: "/repo" }]]);
   items = [...items, { kind: "issue", id: "i2", url: "i2", number: 2, title: "b", repo: "o/r", author: "me" }, { kind: "issue", id: "i3", url: "i3", number: 3, title: "c", repo: "other/x", author: "me" },
     { kind: "pr", draft: true, id: "p1", url: "p1", number: 4, title: "d", repo: "o/r", author: "you" }, { kind: "pr", draft: false, id: "p2", url: "p2", number: 6, title: "e", repo: "o/r", author: "me" }];
   await r.a.poll();
@@ -630,7 +635,178 @@ test("GET /api/automation-runs returns runs across automations, newest first, wi
   assert.deepEqual((await call(r, "GET", "/api/automation-runs?limit=2")).v.runs.map((x) => x.sessionId), ["c3", "c2"]);
   const list = await call(r, "GET", "/api/automations");
   assert.deepEqual(list.v.events, { github: ["pull_request_opened", "draft_opened", "issue_opened"], linear: ["issue_created"] });
+  assert.equal(list.v.timeZone, Intl.DateTimeFormat().resolvedOptions().timeZone, "B074: the editor labels times with the server's zone");
   assert.equal(list.v.automations.length, 2);
   const bad = reqRes("PUT", "/api/automation-runs");
   assert.equal(r.a.handle(bad.req, bad.res, bad.url, bad.ctx), false);
+});
+
+test("B001: a worktree with uncommitted edits is kept with its branch", async () => {
+  const calls = [];
+  const r = rig({ git: async (args) => { calls.push(args); return args[1] === "remove" ? { code: 1, stdout: "", stderr: "contains modified or untracked files" } : { code: 0, stdout: args[0] === "rev-parse" ? "abc" : "0", stderr: "" }; } });
+  const v = r.a.create(body({ workspace: { mode: "worktree" } }));
+  const run = await r.a.runNow(v.id);
+  finish(r, "c1");
+  await r.a.stop();
+  assert.ok(!calls.some((a) => a.includes("--force")));
+  assert.ok(!calls.some((a) => a[0] === "branch"));
+  assert.equal(r.a.runs(v.id)[0].kept, true);
+  assert.equal(r.a.runs(v.id)[0].cwd, run.cwd);
+});
+
+test("B016: hourly due times keep moving forward through the fall-back hour", async () => {
+  const s = { kind: "hourly", minute: 30 };
+  assert.equal(nextDue(s, Date.parse("2026-11-01T06:34:00Z")), Date.parse("2026-11-01T07:30:00Z"));
+  assert.equal(nextDue(s, Date.parse("2026-11-01T05:34:00Z")), Date.parse("2026-11-01T06:30:00Z"));
+  assert.equal(nextDue(s, Date.parse("2026-11-01T06:30:00Z")), Date.parse("2026-11-01T07:30:00Z"));
+  const r = rig({ start: Date.parse("2026-11-01T05:00:00Z") });
+  r.a.create(body({ schedule: s }));
+  r.clock.t = Date.parse("2026-11-01T06:35:00Z");
+  await r.a.tick();
+  assert.equal(r.made.length, 1);
+});
+
+test("B047: a set filter does not match an item that lacks the field", async () => {
+  let prs = [];
+  const r = rig({ connectors: { action: async () => ({ prs }) } });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "github", event: "pull_request_opened", repo: "wanted/repo", branch: "main", actor: "alice" }] }));
+  await r.a.poll();
+  prs = [{ number: 2, title: "other", url: "https://github.com/other/x/pull/2", state: "OPEN" },
+    { number: 3, title: "no branch", url: "https://github.com/wanted/repo/pull/3", state: "OPEN", author: { login: "alice" } },
+    { number: 4, title: "hit", url: "https://github.com/wanted/repo/pull/4", state: "OPEN", baseRefName: "main", author: { login: "Alice" } }];
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  assert.match(r.made[0].prompt, /#4 hit/);
+});
+
+test("B080: grace 0 is accepted and skips a run missed by more than one tick", async () => {
+  const r = rig();
+  const v = r.a.create(body({ missedRunGraceMinutes: 0 }));
+  assert.equal(v.missedRunGraceMinutes, 0);
+  r.clock.t = at("2026-11-04T09:30:20-05:00");
+  await r.a.tick();
+  assert.equal(r.made.length, 1);
+  finish(r, "c1");
+  r.clock.t = at("2026-11-05T09:45:00-05:00");
+  await r.a.tick();
+  assert.equal(r.made.length, 1);
+  assert.equal(r.a.runs(v.id)[0].error, "missed");
+});
+
+test("B122: linear triggers see issues not assigned to me", async () => {
+  const calls = [];
+  const r = rig({ connectors: { action: async (_c, _n, b) => { calls.push(b); return { issues: [] }; } } });
+  r.a.create(body({ trigger: { kind: "linear" }, schedule: undefined }));
+  await r.a.poll();
+  assert.deepEqual(calls[0], { mine: false });
+});
+
+test("B047: a linear actor filter matches the issue's creator", async () => {
+  let issues = [];
+  const r = rig({ connectors: { action: async () => ({ issues }) } });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "linear", event: "issue_created", actor: "Alice" }] }));
+  await r.a.poll();
+  const createdAt = new Date(r.clock.t).toISOString();
+  issues = [{ id: "a", identifier: "E-1", title: "theirs", url: "l1", author: "bob", createdAt }, { id: "b", identifier: "E-2", title: "hers", url: "l2", author: "alice", createdAt }];
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  assert.match(r.made[0].prompt, /E-2 hers/);
+});
+
+test("linear actor filter matches the creator's display name or user name", async () => {
+  let issues = [];
+  const r = rig({ connectors: { action: async () => ({ issues }) } });
+  const v = r.a.create(body({ schedule: undefined, triggers: [{ kind: "linear", event: "issue_created", actor: "alice" }, { kind: "linear", event: "issue_created", actor: "Alice Smith" }] }));
+  await r.a.poll();
+  const createdAt = new Date(r.clock.t).toISOString();
+  issues = [{ id: "b", identifier: "E-2", title: "hers", url: "l2", author: "Alice Smith", authorName: "alice", createdAt }];
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  finish(r, "c1");
+  await r.a.poll();
+  assert.equal(r.made.length, 2);
+  assert.equal(r.a.runs(v.id).length, 2);
+});
+
+test("issue and draft triggers ignore a branch filter; repo and actor still apply", async () => {
+  let items = [];
+  const r = rig({ connectors: { action: async () => ({ items }) } });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "github", event: "issue_opened", repo: "o/r", branch: "main", actor: "alice" }] }));
+  await r.a.poll();
+  items = [{ kind: "issue", number: 1, title: "bob's", url: "https://github.com/o/r/issues/1", repo: "o/r", author: "bob" },
+    { kind: "issue", number: 2, title: "no author", url: "https://github.com/o/r/issues/2", repo: "o/r" },
+    { kind: "issue", number: 3, title: "hit", url: "https://github.com/o/r/issues/3", repo: "o/r", author: "Alice" }];
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  assert.match(r.made[0].prompt, /#3 hit/);
+});
+
+test("linear: an old issue that was edited since the last poll is not new", async () => {
+  let issues = [];
+  const r = rig({ connectors: { action: async () => ({ issues }) } });
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "linear", event: "issue_created" }] }));
+  await r.a.poll();
+  r.clock.t += 60_000;
+  issues = [{ id: "old", identifier: "E-1", title: "old edited", url: "l1", createdAt: "2025-01-01T00:00:00Z", updatedAt: new Date(r.clock.t).toISOString() },
+    { id: "new", identifier: "E-2", title: "brand new", url: "l2", createdAt: new Date(r.clock.t - 1000).toISOString() }];
+  await r.a.poll();
+  assert.equal(r.made.length, 1);
+  assert.match(r.made[0].prompt, /E-2 brand new/);
+});
+
+test("B123: a quiet run's chat is deleted when the run is trimmed or the automation removed", async () => {
+  const r = rig();
+  const v = r.a.create(body());
+  for (let i = 0; i < 202; i++) { await r.a.runNow(v.id); finish(r, `c${i + 1}`, SENTINEL); }
+  assert.deepEqual(r.removed, ["c1", "c2"]);
+  // Claude's transcript and hook state outlive the Canopy chat, so the trimmed runs' Claude ids stay hidden.
+  assert.ok(["claude-c1", "claude-c2"].every((c) => r.a.hiddenSessions().claudeIds.includes(c)));
+  r.a.remove(v.id);
+  assert.equal(r.removed.length, 202);
+  const after = r.make().hiddenSessions();
+  assert.deepEqual(after.ids, []);
+  assert.equal(after.claudeIds.length, 202);
+  assert.ok(after.claudeIds.includes("claude-c202"));
+});
+
+test("B124: hidden sessions do not load transcripts", async () => {
+  const r = rig();
+  const v = r.a.create(body());
+  await r.a.runNow(v.id);
+  finish(r, "c1", SENTINEL);
+  assert.deepEqual(r.a.hiddenSessions(), { ids: ["c1"], claudeIds: ["claude-c1"] });
+  assert.equal(r.gets(), 0);
+});
+
+test("B248: the report keeps every text block; a sentinel block marks the run quiet", async () => {
+  const r = rig();
+  const v = r.a.create(body());
+  await r.a.runNow(v.id);
+  r.say("c1", { type: "assistant_text", text: "Found 3 issues." });
+  r.say("c1", { type: "assistant_text", text: "Done." });
+  r.say("c1", { type: "status", status: "idle", busy: false });
+  assert.equal(r.a.runs(v.id)[0].summary, "Found 3 issues.\n\nDone.");
+  await r.a.runNow(v.id);
+  r.say("c2", { type: "assistant_text", text: "Let me check the log." });
+  r.say("c2", { type: "assistant_text", text: SENTINEL });
+  r.say("c2", { type: "status", status: "idle", busy: false });
+  assert.equal(r.a.runs(v.id)[0].posted, false);
+});
+
+test("B249: a chat that errors while starting fails the run at once", async () => {
+  const r = rig();
+  r.sessions.create = (o) => { r.made.push({ id: "c1", ...o }); return { id: "c1", status: "error" }; };
+  const v = r.a.create(body());
+  const run = await r.a.runNow(v.id);
+  assert.equal(run.status, "failed");
+});
+
+test("B250: a due time skipped because the previous run is still going is recorded", async () => {
+  const r = rig();
+  const v = r.a.create(body());
+  await r.a.runNow(v.id);
+  r.clock.t = at("2026-11-04T09:30:30-05:00");
+  await r.a.tick();
+  const [skipped] = r.a.runs(v.id);
+  assert.deepEqual([skipped.status, skipped.error, skipped.trigger], ["cancelled", "previous run still going", "scheduled"]);
 });

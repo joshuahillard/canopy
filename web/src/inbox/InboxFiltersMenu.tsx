@@ -52,12 +52,12 @@ export function InboxFiltersMenu({ provider, f, set, items, teams, hiddenTeams, 
         <Heading>Teams</Heading>
         {teams.map((t) => <Check key={t.id} on={!hiddenTeams.includes(t.id)} label={t.name} onChange={() => void setHiddenLinear({ teams: toggle(hiddenTeams, t.id) })} />)}
         <Heading>Projects</Heading>
-        {projects.map((p) => <Check key={p.id} on={!f.hiddenLinearProjects.includes(p.id)} label={p.name} onChange={() => { const next = toggle(f.hiddenLinearProjects, p.id); set({ hiddenLinearProjects: next }); void setHiddenLinear({ projects: next }); }} />)}
+        {projects.map((p) => <Check key={p.id} on={!f.hiddenLinearProjects.includes(p.id)} label={p.name} onChange={() => void setHiddenLinear({ projects: toggle(f.hiddenLinearProjects, p.id) })} />)}
       </> : <>
         <Heading>Repositories</Heading>
         {repos.map((r) => <Check key={r} on={!f.hiddenProjects.includes(r)} label={r} onChange={() => set({ hiddenProjects: toggle(f.hiddenProjects, r) })} />)}
       </>}
-      <button type="button" className="mx-2 my-2 text-[length:var(--fs-meta)] text-[color:var(--text-2)] underline" onClick={() => set({ ...DEFAULT_INBOX_FILTERS })}>Reset filters</button>
+      <button type="button" className="mx-2 my-2 text-[length:var(--fs-meta)] text-[color:var(--text-2)] underline" onClick={() => { set({ ...DEFAULT_INBOX_FILTERS }); if (linear) void setHiddenLinear({ teams: [], projects: [] }); }}>Reset filters</button>
     </div>}
   </div>;
 }

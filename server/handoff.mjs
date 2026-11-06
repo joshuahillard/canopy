@@ -10,12 +10,17 @@ const bad = (message) => Object.assign(new Error(message), { status: 400 });
 
 const isWin = (p) => /^[A-Za-z]:/.test(p);
 const native = (p) => (isWin(p) ? p.replace(/\//g, "\\") : p);
-const q = (s) => (/^[\w@+=:,./\\-]+$/.test(s) ? s : `"${s}"`);
+const SAFE = /^[\w@+=:,./\\-]+$/;
+// cmd.exe takes double quotes; a POSIX shell expands $ and backticks inside them, so it gets single quotes.
+const qWin = (s) => (SAFE.test(s) ? s : `"${s}"`);
+const qSh = (s) => (/^[\w@+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`);
 
 /** One command line for the remote shell (cmd.exe on Windows): cd into cwd, set env, run argv. */
 export function sshCommand(cwd, argv, env = {}) {
-  const sets = Object.entries(env).map(([k, v]) => (isWin(cwd) ? `set ${k}=${v}&& ` : `${k}=${q(v)} `)).join("");
-  const cd = cwd ? `cd ${isWin(cwd) ? "/d " : ""}"${native(cwd)}" && ` : "";
+  const win = cwd ? isWin(cwd) : argv.some((a) => isWin(String(a)));
+  const q = win ? qWin : qSh;
+  const sets = Object.entries(env).map(([k, v]) => (win ? `set "${k}=${v}"&& ` : `${k}=${q(v)} `)).join("");
+  const cd = cwd ? (win ? `cd /d "${native(cwd)}" && ` : `cd ${qSh(cwd)} && `) : "";
   return `${cd}${sets}${argv.map(q).join(" ")}`;
 }
 
@@ -30,7 +35,7 @@ const exec = (file, args, opts) => new Promise((resolve) => {
 });
 
 /** Runs argv on a host: locally, or through ssh when the machine has an ssh target. */
-function createRunner(machines) {
+export function createRunner(machines) {
   const ssh = (host) => { const m = machines().find((x) => x.name === host); return m && !m.local ? m.ssh ?? null : null; };
   return {
     remote: ssh,
@@ -47,6 +52,8 @@ const lastLine = (r) => (r.stderr || r.stdout).trim().split(/\r?\n/).filter((l) 
 // Seconds keep two moves of one chat in the same minute from pushing to the same ref (seen live: rejected push).
 const stamp = (d) => d.toISOString().replace(/\D/g, "").slice(0, 14);
 const slugOf = (p) => p.replace(/[^A-Za-z0-9]/g, "-");
+// Each move gets its own temp index, so two moves from one repo never share or delete each other's.
+let moves = 0;
 const under = (p, folder) => {
   const a = p.replace(/\\/g, "/").replace(/\/+$/, ""), b = folder.replace(/\\/g, "/").replace(/\/+$/, "");
   return a.toLowerCase() === b.toLowerCase() || a.toLowerCase().startsWith(b.toLowerCase() + "/") ? a.slice(b.length) : null;
@@ -90,10 +97,10 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
 
   /** The folder on `to` that matches `cwd` on `from`: through a project that lists both, else by home folder. */
   function targetCwd(from, to, cwd) {
-    for (const p of (projects?.view().projects ?? []).filter((x) => x.folders?.[from] && x.folders[to])) {
-      const rel = under(cwd, p.folders[from]);
-      if (rel !== null) return (p.folders[to].replace(/\\/g, "/").replace(/\/+$/, "") + rel);
-    }
+    // The most specific project wins, so a nested project's own folder beats its parent's.
+    const best = (projects?.view().projects ?? []).filter((x) => x.folders?.[from] && x.folders[to] && under(cwd, x.folders[from]) !== null)
+      .sort((a, b) => b.folders[from].length - a.folders[from].length)[0];
+    if (best) return best.folders[to].replace(/\\/g, "/").replace(/\/+$/, "") + under(cwd, best.folders[from]);
     const mapped = mapHome(cwd, home(from), home(to));
     if (!mapped) throw conflict("no-folder", `${cwd} has no matching folder on ${to}. Set this project's ${to} folder first.`);
     return mapped;
@@ -104,7 +111,7 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
     const g = (argv, env) => git(from, cwd, argv, env);
     const [gitDir, branch, status] = await Promise.all([g(["rev-parse", "--absolute-git-dir"]), g(["rev-parse", "--abbrev-ref", "HEAD"]), g(["status", "--porcelain"])]);
     const dirty = status.stdout.trim().length > 0;
-    const index = `${gitDir.stdout.trim()}/canopy-handoff-index-${process.pid}`;
+    const index = `${gitDir.stdout.trim()}/canopy-handoff-index-${process.pid}-${++moves}`;
     const env = { GIT_INDEX_FILE: index };
     let commit;
     try {
@@ -122,7 +129,6 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
     const ref = `canopy-handoff/${claudeId.slice(0, 8)}-${stamp(now())}`;
     const push = await g(["push", await remoteFor(from, cwd), `${commit.stdout.trim()}:refs/heads/${ref}`]);
     if (push.code) throw conflict("push-failed", `Could not push the work to GitHub: ${lastLine(push)}`);
-    if (dirty) await g(["stash", "push", "-u", "-m", `canopy handoff ${ref}`]);
     return { ref, dirty, branch: branch.stdout.trim() };
   }
 
@@ -171,6 +177,7 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
       if (!session) throw Object.assign(new Error("unknown session"), { status: 404 });
       if (session.busy || ["starting", "running", "waiting"].includes(session.status)) throw conflict("busy", "This chat is working. Wait for it to finish, then move it.");
       if (engineOf(session.model) !== "claude") throw conflict("engine", "Only Claude chats can run on another machine yet.");
+      if (session.account != null && session.account !== engineOf(session.model)) throw conflict("account", "Other accounts only run on this machine yet.");
       if (!session.claudeSessionId) throw conflict("not-started", "This chat has not started yet, so there is nothing to move.");
       ({ host: from, cwd, claudeSessionId: claudeId, title } = session);
     } else if (source && typeof source === "object") {
@@ -180,6 +187,9 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
       if (typeof cwd !== "string" || !cwd || typeof claudeId !== "string" || !/^[\w-]+$/.test(claudeId)) throw bad("source needs a cwd and a session_id.");
     } else throw bad("Give the id of a Canopy chat or a source chat.");
     if (from === to) throw conflict("same-host", `This chat is already on ${to}.`);
+    for (const m of machines().filter((x) => (x.name === from || x.name === to) && !x.local && !x.ssh)) {
+      throw conflict("no-ssh", `${m.name} has no ssh target in Canopy's setup. Add one in Settings, then move the chat.`);
+    }
 
     const toCwd = targetCwd(from, to, cwd);
     const jsonl = `${home(from)}/.claude/projects/${slugOf(cwd)}/${claudeId}.jsonl`;
@@ -199,6 +209,8 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
       if (staged && !err.message.includes(staged.ref)) err.message += ` The work is on GitHub as ${staged.ref}.`;
       throw err;
     }
+    // The source keeps its uncommitted work until the target has it.
+    if (staged?.dirty) await git(from, cwd, ["stash", "push", "-u", "-m", `canopy handoff ${staged.ref}`]);
     const note = `Moved from ${from} to ${to}${staged ? `; work staged on ${staged.ref}` : ""}.`;
     return id !== undefined
       ? sessions.move(id, { host: to, cwd: toCwd, note })

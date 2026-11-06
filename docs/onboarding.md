@@ -13,11 +13,11 @@ First-run onboarding gets a new user to a working Canopy: they know what the scr
 1. **Welcome.** Five short cards, each one sentence: Chats (your conversations with agents), the agent tree and vine (each worker an agent starts, live), Working (what is running right now), Board (your Kanban boards from the vault), Inbox (things that need you). "Skip the tour" jumps to step 2.
 2. **You and this machine.** The existing setup form (name, machine label, agent CLIs and sign-in, other machines). Its old vault picker moves to step 3.
 3. **Where do you keep your files?** One radio list:
-   - Obsidian (default), one row per vault found in obsidian.json.
+   - Obsidian, one row per vault found in obsidian.json. No vault is picked for you.
    - iCloud Drive, Google Drive, Dropbox, OneDrive: shown as "Found" with the path when the folder exists, otherwise "Not found on this computer" and disabled.
    - A local folder: Documents, which gets a `Canopy` folder (created if missing).
    - "Choose a folder..." opens the system folder window (`POST /api/fs/pick`).
-   - Preselected: the linked vault, else the first Obsidian vault, else the first found storage app, else the local folder.
+   - Preselected: the linked folder when it is not an Obsidian vault, else the first found storage app, else the local folder. An Obsidian vault is never preselected.
 4. **Setting up your folder.** A real agent session builds the scaffold. The vine grows a leaf per finished step, leaves drift while it runs, and Carl the duck waddles beside it. Each tool call the agent makes shows as a line under the animation (for example "Created Canopy/Boards/Getting Started.md"). When it ends, Canopy links the folder as the vault and sets the starter board.
 5. **Done.** What was made, with "Open Canopy".
 

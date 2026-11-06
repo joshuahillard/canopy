@@ -1,12 +1,13 @@
 import { execFile } from 'node:child_process';
 
 const FIELDS = 'repository,number,title,state,isDraft,url,updatedAt';
-let repoCache = null;
 let ownerCache = null;
 const branchCache = new Map();
 const TTL = 5 * 60_000;
+// After a failed refresh, requests serve the cached list until this passes instead of each waiting on gh again.
+const RETRY = 30_000;
 
-export function _resetCache() { repoCache = null; ownerCache = null; branchCache.clear(); }
+export function _resetCache() { ownerCache = null; branchCache.clear(); }
 
 function defaultRunner(args, { signal } = {}) {
   return new Promise((resolve, reject) => {
@@ -16,6 +17,14 @@ function defaultRunner(args, { signal } = {}) {
 }
 
 const json = async (runner, args) => JSON.parse(await runner(args));
+
+const ORIGIN = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/;
+/** owner/name of a folder's GitHub origin, or null. */
+export function originRepo(folder, git = (args) => new Promise((resolve, reject) => {
+  execFile('git', args, { timeout: 5000, windowsHide: true }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+})) {
+  return git(['-C', folder, 'remote', 'get-url', 'origin']).then((out) => ORIGIN.exec(String(out).trim())?.[1] ?? null, () => null);
+}
 
 // The signed-in gh account owns the pull requests Canopy lists.
 async function getOwner(runner) {
@@ -52,55 +61,46 @@ async function load(runner, owner) {
       out.deletions = v.deletions || 0;
       out.reviewRequested = (v.reviewRequests || []).length > 0;
       out.checks = { passed: roll.filter((c) => (c.conclusion || c.state) === 'SUCCESS').length, total: roll.length };
-    } catch { return null; }
+    } catch { /* keep the search row without its details */ }
     return out;
-  })).then((list) => list.filter(Boolean));
+  }));
 }
 
 const rollup = (roll = []) => ({ passed: roll.filter((c) => (c.conclusion || c.state) === 'SUCCESS').length, total: roll.length });
 
-async function listRepos(runner, owner) {
-  if (!repoCache || repoCache.owner !== owner || Date.now() - repoCache.at > TTL) {
-    const repos = await json(runner, ['repo', 'list', owner, '--limit', '100', '--json', 'nameWithOwner']);
-    repoCache = { at: Date.now(), owner, names: repos.map((r) => r.nameWithOwner).filter((n) => typeof n === 'string' && n.startsWith(`${owner}/`)) };
-  }
-  return repoCache.names;
+// One search finds the branch's pull requests, in the chat's repo when known, else across the owner's repos; each hit is then viewed.
+async function loadBranch(runner, branch, owner, repo) {
+  const rows = (await json(runner, ['search', 'prs', ...(repo ? ['--repo', repo] : ['--owner', owner]), '--head', branch, '--limit', '20', '--json', FIELDS]))
+    .filter((p) => typeof p.repository?.nameWithOwner === 'string' && (repo ? p.repository.nameWithOwner === repo : p.repository.nameWithOwner.startsWith(`${owner}/`)));
+  const pulls = await Promise.all(rows.map(async (p) => {
+    const repo = p.repository.nameWithOwner;
+    const out = {
+      repo, number: p.number, title: p.title, state: String(p.state).toLowerCase(), isDraft: !!p.isDraft, url: p.url,
+      branch, checks: rollup(), additions: 0, deletions: 0, reviewRequested: false, updatedAt: p.updatedAt,
+    };
+    try {
+      const v = await json(runner, ['pr', 'view', String(p.number), '--repo', repo, '--json', 'state,headRefName,additions,deletions,statusCheckRollup,reviewRequests']);
+      if (v.headRefName !== branch) return null;
+      Object.assign(out, {
+        state: String(v.state).toLowerCase(), checks: rollup(v.statusCheckRollup), additions: v.additions || 0, deletions: v.deletions || 0,
+        reviewRequested: (v.reviewRequests || []).length > 0,
+      });
+    } catch { /* keep the search row without its details */ }
+    return out;
+  }));
+  return pulls.filter(Boolean);
 }
 
-async function loadBranch(runner, branch, owner) {
-  const names = await listRepos(runner, owner);
-  const pulls = [];
-  let next = 0;
-  const worker = async () => {
-    while (next < names.length) {
-      const repo = names[next++];
-      let list;
-      try {
-        list = await json(runner, ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--json', 'number,title,state,isDraft,url,headRefName,additions,deletions,statusCheckRollup,reviewRequests,updatedAt']);
-      } catch { continue; }
-      for (const p of list) {
-        if (p.headRefName !== branch) continue;
-        pulls.push({
-          repo, number: p.number, title: p.title, state: String(p.state).toLowerCase(), isDraft: !!p.isDraft, url: p.url,
-          branch, checks: rollup(p.statusCheckRollup), additions: p.additions || 0, deletions: p.deletions || 0,
-          reviewRequested: (p.reviewRequests || []).length > 0, updatedAt: p.updatedAt,
-        });
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(6, names.length) }, worker));
-  return pulls;
-}
-
-export async function getPulls({ branch } = {}, runner = defaultRunner) {
-  const key = branch ?? '';
+export async function getPulls({ branch, repo } = {}, runner = defaultRunner) {
+  if (!branch || !/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) repo = undefined;
+  const key = `${repo ?? ''}|${branch ?? ''}`;
   let entry = branchCache.get(key);
   if (!entry) {
-    entry = { pulls: [], owner: null, at: 0, pending: null };
+    entry = { pulls: [], owner: null, at: 0, failedAt: 0, pending: null };
     branchCache.set(key, entry);
   }
   const reply = () => ({ pulls: entry.pulls, owner: entry.owner });
-  if (Date.now() - entry.at <= TTL) return reply();
+  if (Date.now() - entry.at <= TTL || Date.now() - entry.failedAt < RETRY) return reply();
   if (!entry.pending) {
     const controller = new AbortController();
     const boundedRunner = (args) => {
@@ -112,13 +112,15 @@ export async function getPulls({ branch } = {}, runner = defaultRunner) {
       timer = setTimeout(() => { controller.abort(); reject(new Error('Pull request refresh timed out')); }, 5000);
     });
     const refresh = async () => {
-      const owner = await getOwner(boundedRunner);
-      return { owner, pulls: await (branch ? loadBranch(boundedRunner, branch, owner) : load(boundedRunner, owner)) };
+      // A repo-scoped lookup lists that repo's pulls, so its owner is the one the web checks them against.
+      const owner = repo ? repo.split('/')[0] : await getOwner(boundedRunner);
+      return { owner, pulls: await (branch ? loadBranch(boundedRunner, branch, owner, repo) : load(boundedRunner, owner)) };
     };
+    // Only a successful refresh counts as fresh; after a failure or timeout a request after RETRY tries again.
     entry.pending = Promise.race([refresh(), timeout])
-      .then(r => { entry.pulls = r.pulls; entry.owner = r.owner; })
-      .catch(() => { /* Preserve stale pulls when GitHub is unavailable. */ })
-      .finally(() => { clearTimeout(timer); entry.at = Date.now(); entry.pending = null; });
+      .then(r => { entry.pulls = r.pulls; entry.owner = r.owner; entry.at = Date.now(); entry.failedAt = 0; })
+      .catch(() => { entry.failedAt = Date.now(); /* Preserve stale pulls when GitHub is unavailable. */ })
+      .finally(() => { clearTimeout(timer); entry.pending = null; });
   }
   if (entry.at) return reply();
   await entry.pending;

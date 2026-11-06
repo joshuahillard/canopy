@@ -1,4 +1,5 @@
 import { openTabFor } from './chatKeys';
+import { chatLabel, rowKeyOf } from './shell';
 import { STARRED_FILTER } from './qol/chatMarks';
 import { useBuildReload } from './useBuildReload';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -34,7 +35,6 @@ import { workingWorkerIds } from './FlowPanel';
 import { Tabs } from './Tabs';
 import { ContextMenuHost } from './ui/ContextMenu';
 import { mergeLive } from './Sidebar';
-import { cleanTitle } from './sessions';
 import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route'; // board lane
 import { closeInbox, keepInboxUrl, openInbox, useInboxPage } from './inbox/route';
 import { openSettingsSection } from './connectors/route';
@@ -150,7 +150,7 @@ const buildSearch = (route: Route): string => {
 const syncUrl = (route: Route, push: boolean) => {
   const q = buildSearch(route);
   const url = q ? `?${q}` : location.pathname;
-  if (push && url === location.search) return;
+  if (url === location.search) return;
   if (push) history.pushState(null, '', url);
   else history.replaceState(null, '', url);
 };
@@ -194,6 +194,8 @@ function App() {
   useEffect(() => { const t = setTimeout(() => setLinkSettled(true), 3000); return () => clearTimeout(t); }, []);
   const activeRef = useRef(active);
   activeRef.current = active;
+  // A chat is the page on screen (not Home, New chat, Board, Inbox, Automations or a Canopy), so Ctrl+W may close its tab.
+  const chatShownRef = useRef(false);
   const tabKeysRef = useRef(tabKeys);
   tabKeysRef.current = tabKeys;
   const routeRef = useRef<Route>({ ...initialRoute, active: initialRoute.active });
@@ -235,6 +237,7 @@ function App() {
       setLinkChat(null);
       navGen.current++;
       applyingHistory.current = true;
+      setNewChatPage(null);
       const route = parseRoute();
       routeRef.current = route;
       setListFilter(route.listFilter);
@@ -404,11 +407,13 @@ function App() {
     const onDeleted = (e: Event) => {
       const key = (e as CustomEvent<string>).detail;
       setDeleted((d) => new Set(d).add(key));
-      closeTab(key);
+      // The sidebar sends the row key; a chat started here has its tab under live:<id>.
+      const tab = openTabFor(tabKeysRef.current, key, lives, state.sessions);
+      if (tab) closeTab(tab);
     };
     window.addEventListener('canopy:deleted', onDeleted);
     return () => window.removeEventListener('canopy:deleted', onDeleted);
-  }, [closeTab]);
+  }, [closeTab, lives, state.sessions]);
   const paletteSessions = useMemo(() => Object.fromEntries(Object.entries(state.sessions).filter(([k]) => !deleted.has(k))), [state.sessions, deleted]);
   // While Follow workers holds the screen, the Canopy toggle leaves it instead.
   const leaveFollowRef = useRef<(() => void) | null>(null);
@@ -445,10 +450,12 @@ function App() {
       if (e.isComposing) return;
       if (!e.ctrlKey && !e.metaKey) return;
       if (document.querySelector('[role="dialog"],[aria-modal="true"]')) return;
+      // The shell in the terminal needs Ctrl+W (delete word) and Ctrl+Tab.
+      if ((e.target as Element | null)?.closest?.('.term-panel')) return;
       const tabs = tabKeysRef.current;
       const cur = activeRef.current;
       if (e.key === 'Tab' && tabs.length === 0) return;
-      if ((e.key === 'w' || e.key === 'W') && cur !== 'home') {
+      if ((e.key === 'w' || e.key === 'W') && chatShownRef.current) {
         e.preventDefault();
         e.stopPropagation();
         closeTab(cur);
@@ -461,6 +468,7 @@ function App() {
         e.preventDefault();
         e.stopPropagation();
         const next = e.shiftKey ? cycle[(i - 1 + cycle.length) % cycle.length] : cycle[(i + 1) % cycle.length];
+        setNewChatPage(null);
         setActive(next);
         pushRoute({ active: next, settingsOpen: false, settingsSection: null });
       }
@@ -469,7 +477,7 @@ function App() {
     // The Mac app menu sends Close Tab and Settings here, so Cmd+W never closes the window.
     const onMenu = (e: Event) => {
       const id = (e as CustomEvent<string>).detail;
-      if (id === 'close-tab' && activeRef.current !== 'home') closeTab(activeRef.current);
+      if (id === 'close-tab' && chatShownRef.current) closeTab(activeRef.current);
       if (id === 'settings') openSettings();
     };
     window.addEventListener('canopy:menu', onMenu);
@@ -477,13 +485,9 @@ function App() {
   }, [closeTab, pushRoute, openSettings]);
 
   const clock = MOCK || !live ? t : Math.max(wall, dataAt);
-  const liveId = liveIdFromKey(active);
-  const managed = liveId ? lives.find((s) => s.id === liveId) : undefined;
-  const hookKey = managed?.claudeSessionId
-    ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
-    : undefined;
-  const session = home ? null : state.sessions[hookKey ?? active] ?? null;
+  const session = home ? null : state.sessions[rowKeyOf(active, lives, state.sessions)] ?? null;
   const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !canopyId && !settingsOpen;
+  chatShownRef.current = chatRoute && !home;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
   const [following, leaveFollow] = useFollowWorkers(chatRoute && !!settings.followWorkers && vw >= BP_LIST, workingWorkerIds(session, clock), active);
@@ -549,10 +553,9 @@ function App() {
     if (settingsOpen) title = `Settings - ${base}`;
     else if (board.open) title = `Board - ${base}`;
     else if (!home) {
-      const row = mergeLive(state, lives, titles).find((r) => r.key === active);
-      const session = state.sessions[active];
-      const label = titles[active] ?? (session?.ask ? cleanTitle(session.ask) : row?.title) ?? 'New chat';
-      title = `${label} - ${base}`;
+      const key = rowKeyOf(active, lives, state.sessions);
+      const row = mergeLive(state, lives, titles).find((r) => r.key === key);
+      title = `${chatLabel(row, state.sessions[key]?.ask)} - ${base}`;
     } else if (inbox.open) title = `Inbox - ${base}`;
     else if (listFilter === 'archived') title = `Archived - ${base}`;
     else if (active === 'home') title = `Home - ${base}`;
@@ -591,7 +594,7 @@ function App() {
     >
       <div className="aw-shell-field" aria-hidden><div className="dg-field" /></div>
       <Sidebar state={state} ready={ready} now={clock} activeKey={home ? null : active} home={home} settingsOpen={settingsOpen} onHome={goHome}
-        onOpen={(key) => { openChat(key); if (geom.listDrawer) setListDrawerOpen(false); }}
+        onOpen={(key, justCreated) => { openChat(key, justCreated); if (geom.listDrawer) setListDrawerOpen(false); }}
         onNewChat={openNewChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
         listFilter={listFilter} onListFilter={changeListFilter} showArchived={!!settings.showArchivedInSidebar}
@@ -681,8 +684,13 @@ function App() {
       {!MOCK && <Tour />}
       {!MOCK && <BudgetWatch state={state} />}
       {!MOCK && <AwayDigest state={state} live={live} />}
-      <Palette open={palette} sessions={paletteSessions} deleted={deleted} onClose={closePalette} commands={commands}
-        onPick={(key) => { setPalette(false); openChat(key); }} />
+      <Palette open={palette} sessions={paletteSessions} titles={titles} deleted={deleted} onClose={closePalette} commands={commands}
+        onPick={(key, agentId) => {
+          setPalette(false);
+          openChat(key);
+          // Same as the board: the chat mounts first, then it scrolls to the worker's dispatch row.
+          if (agentId) window.setTimeout(() => window.dispatchEvent(new CustomEvent('canopy:show-agent', { detail: { agentId, sessionKey: key } })), 300);
+        }} />
       <Suspense fallback={null}>
         <Settings open={settingsOpen} onClose={closeSettings} settings={settings} onChange={updateSettings} state={state}
           section={settingsSection} onSection={(id) => { setSettingsSection(id); pushRoute({ settingsSection: id }); }} />
@@ -702,4 +710,6 @@ function Desktop() {
 }
 
 (window as { __canopyStarted?: boolean }).__canopyStarted = true;
+// Loaded last so a theme pack's token overrides win over the app's own CSS.
+document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/theme.css' }));
 createRoot(document.getElementById('root')!).render(<Desktop />);

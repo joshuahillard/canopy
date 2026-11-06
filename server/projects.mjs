@@ -74,10 +74,22 @@ export function cleanFolder(value, local, plat = platform) {
 const titleCase = (host) => host.toLowerCase().split("-").map((w) => (w === "pc" ? "PC" : w.charAt(0).toUpperCase() + w.slice(1))).join("-");
 const slug = (id) => id.replace(/[^A-Za-z0-9_-]/g, "_");
 
-const editorExe = () => {
-  const base = process.env.LOCALAPPDATA ?? "";
-  return [["code", path.join(base, "Programs", "Microsoft VS Code", "Code.exe")], ["cursor", path.join(base, "Programs", "cursor", "Cursor.exe")]]
-    .find(([, exe]) => base && fs.existsSync(exe)) ?? null;
+/** [name, file, leading args] for VS Code or Cursor on this OS, or null. On macOS the app is opened through open -a. */
+export const editorExe = ({ plat = platform, env = process.env, exists = fs.existsSync } = {}) => {
+  const p = plat.path;
+  if (plat.mac) {
+    const apps = [["code", "Visual Studio Code.app"], ["cursor", "Cursor.app"]];
+    for (const [name, app] of apps) for (const dir of ["/Applications", p.join(plat.home, "Applications")]) {
+      if (exists(p.join(dir, app))) return [name, "open", ["-a", p.join(dir, app)]];
+    }
+    return null;
+  }
+  const dirs = [env.LOCALAPPDATA && p.join(env.LOCALAPPDATA, "Programs"), env.ProgramFiles || "C:\\Program Files"].filter(Boolean);
+  const found = plat.win
+    ? [["code", "Microsoft VS Code", "Code.exe"], ["cursor", "cursor", "Cursor.exe"]].flatMap(([name, sub, exe]) => dirs.map((d) => [name, p.join(d, sub, exe)]))
+    : [["code", "/usr/bin/code"], ["code", "/snap/bin/code"], ["cursor", "/usr/bin/cursor"]];
+  const hit = found.find(([, file]) => exists(file));
+  return hit ? [hit[0], hit[1], []] : null;
 };
 
 const launchDefault = (kind, folder) => {
@@ -87,7 +99,7 @@ const launchDefault = (kind, folder) => {
   }
   const found = editorExe();
   if (!found) throw fail(404, "No editor found.");
-  execFile(found[1], [folder], { windowsHide: true }, () => {}).unref();
+  execFile(found[1], [...found[2], folder], { windowsHide: true }, () => {}).unref();
 };
 
 const keyOf = (p) => {
@@ -175,6 +187,7 @@ export function importMonocode({
 
 function defaultFolder(machine) {
   if (machine.local) return path.join(os.homedir(), "Documents");
+  if (machine.home) return `${slashed(machine.home).replace(/\/+$/, "")}/Documents`;
   const user = machine.ssh?.includes("@") ? machine.ssh.split("@")[0] : null;
   return user ? `C:\\Users\\${user}\\Documents` : null;
 }
@@ -224,6 +237,8 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
    * Adds a project for each folder on MonoCode's rail that has none, then a plain entry for each
    * machine that has no project at all. MonoCode's order is kept in `rails` for the list.
    */
+  const live = () => state.projects.filter((p) => !p.deleted).length;
+
   function ensure() {
     let changed = false;
     const imported = importer ? importer({ machines: machines() }) : null;
@@ -231,10 +246,12 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
     rails = new Map();
     (imported?.entries ?? []).forEach(({ host, folder }, i) => {
       const k = keyOf(folder);
-      let p = state.projects.find((x) => x.host === host && x.folder && keyOf(x.folder) === k);
+      // The id comes from the rail entry, so a project whose folder was changed by hand is still found by it.
+      const id = `mc-${createHash("sha1").update(`${host}|${k}`).digest("hex").slice(0, 8)}`;
+      let p = state.projects.find((x) => x.id === id || (x.host === host && x.folder && keyOf(x.folder) === k));
       if (!p) {
-        if (state.projects.length >= MAX_PROJECTS) return;
-        p = { id: `mc-${createHash("sha1").update(`${host}|${k}`).digest("hex").slice(0, 8)}`, host, name: monoName(host, folder), folder, color: null, logo: null, logoRev: 0, pinned: false, archived: false, deleted: false, monocode: true };
+        if (live() >= MAX_PROJECTS) return;
+        p = { id, host, name: monoName(host, folder), folder, color: null, logo: null, logoRev: 0, pinned: false, archived: false, deleted: false, monocode: true };
         state.projects.push(p);
         changed = true;
       } else if (!p.monocode) {
@@ -316,8 +333,9 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
       next.logo = null;
       next.logoRev = (p.logoRev ?? 0) + 1;
     }
-    Object.assign(p, next);
-    save();
+    const i = state.projects.indexOf(p);
+    state.projects[i] = next;
+    try { save(); } catch (err) { state.projects[i] = p; throw err; }
     return view();
   }
 
@@ -326,7 +344,7 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
     ensure();
     for (const k of Object.keys(body)) if (!CREATE_FIELDS.has(k)) throw fail(400, `Unknown field ${k}.`);
     if (typeof body.host !== "string" || !machines().some((m) => m.name === body.host)) throw fail(400, "host must be a configured machine.");
-    if (state.projects.length >= MAX_PROJECTS) throw fail(409, `At most ${MAX_PROJECTS} projects.`);
+    if (live() >= MAX_PROJECTS) throw fail(409, `At most ${MAX_PROJECTS} projects.`);
     if (typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 60 || /[\u0000-\u001f]/.test(body.name)) throw fail(400, "name must be 1 to 60 characters.");
     if (typeof body.folder !== "string") throw fail(400, "folder must be a path.");
     const color = body.color ?? null;
@@ -334,7 +352,7 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
     const folder = cleanFolder(body.folder, body.host === localHost());
     const id = `p-${randomBytes(4).toString("hex")}`;
     state.projects.push({ id, host: body.host, name: body.name.trim(), folder, color, logo: null, logoRev: 0, pinned: false, archived: false, deleted: false });
-    save();
+    try { save(); } catch (err) { state.projects.pop(); throw err; }
     return view();
   }
 
@@ -407,7 +425,8 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
         if (!p) throw fail(404, "No such project.");
         if (p.host !== localHost()) throw fail(409, "Only available for projects on this PC.");
         if (!p.folder || !fs.existsSync(p.folder)) throw fail(409, "The project folder is missing.");
-        launch(sub === "reveal" ? "reveal" : "editor", p.folder);
+        // MonoCode imports store forward slashes, which explorer.exe does not read; normalize gives the OS form.
+        launch(sub === "reveal" ? "reveal" : "editor", platform.path.normalize(p.folder));
         json(res, 200, { ok: true });
         return true;
       }

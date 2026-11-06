@@ -21,7 +21,7 @@ function load(): Saved {
 export function TerminalHost(p: { open: boolean; onClose: () => void; cwd?: string; children: React.ReactNode }) {
   const [saved, setLayout] = useState(load);
   const { dock } = saved;
-  const [tabs, setTabs] = useState<number[]>([]);
+  const [tabs, setTabs] = useState<{ id: number; cwd?: string }[]>([]);
   const [active, setActive] = useState(0);
   const [drag, setDrag] = useState(false);
   const next = useRef(1);
@@ -33,17 +33,17 @@ export function TerminalHost(p: { open: boolean; onClose: () => void; cwd?: stri
 
   const add = useCallback(() => {
     const id = next.current++;
-    setTabs((t) => [...t, id]);
+    setTabs((t) => [...t, { id, cwd: p.cwd }]);
     setActive(id);
-  }, []);
+  }, [p.cwd]);
 
   useEffect(() => { if (p.open && tabs.length === 0) add(); }, [p.open, tabs.length, add]);
 
   const close = (id: number) => {
-    const rest = tabs.filter((t) => t !== id);
+    const rest = tabs.filter((t) => t.id !== id);
     setTabs(rest);
     if (rest.length === 0) p.onClose();
-    else if (active === id) setActive(rest[Math.max(0, tabs.indexOf(id) - 1)]);
+    else if (active === id) setActive(rest[Math.max(0, tabs.findIndex((t) => t.id === id) - 1)].id);
   };
 
   const max = () => {
@@ -70,8 +70,8 @@ export function TerminalHost(p: { open: boolean; onClose: () => void; cwd?: stri
   return (
     <div ref={grid} className="term-grid" data-dock={dock} style={style}>
       <div className="term-main">{p.children}</div>
-      {p.open && (
-        <section className="term-panel" data-testid="terminal-panel" data-dock={dock} aria-label="Terminal">
+      {(p.open || tabs.length > 0) && (
+        <section className="term-panel" data-testid="terminal-panel" data-dock={dock} aria-label="Terminal" hidden={!p.open}>
           <div
             className="term-split" role="separator" tabIndex={0}
             aria-orientation={vertical ? "vertical" : "horizontal"} aria-label="Resize terminal"
@@ -84,12 +84,12 @@ export function TerminalHost(p: { open: boolean; onClose: () => void; cwd?: stri
           />
           <div className="term-head">
             <div className="term-tabs" role="tablist" aria-label="Terminals">
-              {tabs.map((id, i) => (
+              {tabs.map(({ id, cwd }, i) => (
                 <div key={id} className="term-tab">
                   <button
                     role="tab" className="term-tab-label" data-testid="terminal-tab"
-                    aria-selected={id === active} title={`PowerShell ${i + 1}`} onClick={() => setActive(id)}
-                  >PowerShell {i + 1}</button>
+                    aria-selected={id === active} title={cwd ?? `Terminal ${i + 1}`} onClick={() => setActive(id)}
+                  >Terminal {i + 1}</button>
                   <button
                     className="term-btn" data-testid="terminal-close"
                     aria-label={`Close terminal ${i + 1}`} onClick={() => close(id)}
@@ -111,7 +111,7 @@ export function TerminalHost(p: { open: boolean; onClose: () => void; cwd?: stri
           </div>
           <div className="term-body">
             <Suspense fallback={<div className="term-loading">Loading terminal</div>}>
-              {tabs.map((id) => <XtermView key={id} active={id === active} cwd={p.cwd} />)}
+              {tabs.map(({ id, cwd }) => <XtermView key={id} active={p.open && id === active} cwd={cwd} />)}
             </Suspense>
           </div>
         </section>

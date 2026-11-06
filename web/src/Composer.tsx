@@ -3,6 +3,7 @@ import { Send, Square, X } from 'lucide-react';
 import { Button, IconButton } from './ui';
 import { useReducedMotionLive } from './ui/motion';
 import { COMMAND_EVENT } from './useShortcuts';
+import { composing } from './shortcuts';
 import { SessionPickers } from './NewSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
@@ -95,7 +96,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
         {duckEl}
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. / prompts, @ files" {...slash.aria}
           onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
+            if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
             // Up in an empty box brings back your last message to edit and send again, like a terminal.
             if (e.key === 'ArrowUp' && !text && !e.altKey && !e.ctrlKey && !e.metaKey) {
               // A queued message is the newest one you wrote; take it back out of the queue to edit it.
@@ -105,7 +106,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
             } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <SessionPickers model={model} mode={mode} account={info?.account} disabled={saving || !info} onModel={(value) => { if (value !== model) void handOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })}
+          <SessionPickers model={model} mode={mode} account={info?.account} disabled={saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value !== model) void handOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })}
             onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) void handOff({ model, account }); }} />
           <div className="ml-auto flex items-center gap-2">
             {slash.saveButton}

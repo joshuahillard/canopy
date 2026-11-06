@@ -10,11 +10,11 @@ import { readSettings } from '../Settings';
 import { formatKeys, resolveBindings } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { obsidianUrl, useVault } from '../vault/store';
-import { BoardConflict, boardTitle, createBoard, getBoardFile, listBoards, newId, putBoardFile, type BoardCard, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
+import { BoardConflict, BoardRefused, boardTitle, createBoard, getBoardFile, leftoverSave, listBoards, newId, putBoardFile, saveBoardEdits, type BoardCard, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
 import { cardLabel, parseCardLinks, parseCardMeta, rowStatus, setCardDue, setCardTags } from './cardText';
 import { parseFields, setField, stampBoard, type FieldKey } from './fields';
-import { defaultView, isCollapsed, readCfg, setCollapsed, writeCfg, type BoardCfg, type View } from './boardCfg';
-import { applyView, colKey, dropPatch, type VCol, type VLane } from './view';
+import { defaultView, isCollapsed, moveCollapsed, readCfg, renameListCfg, setCollapsed, writeCfg, type BoardCfg, type View } from './boardCfg';
+import { addPlacement, applyView, colKey, dropPatch, type VCol, type VLane } from './view';
 import { checkBoard } from './health';
 import { AttentionPanel, HealthBar } from './AttentionPanel';
 import { FieldSettings } from './FieldSettings';
@@ -65,7 +65,7 @@ function moveList(board: BoardJson, listId: string, drop: ColDrop): BoardJson {
   const lists = [...board.lists];
   const [l] = lists.splice(from, 1);
   lists.splice(at, 0, l);
-  return { ...board, lists };
+  return { ...board, lists, settings: moveCollapsed(board.settings, board.lists, lists) };
 }
 
 export function Board({ state, now, onOpenChat }: { state: State; now: number; onOpenChat: (key: string) => void }) {
@@ -119,7 +119,10 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   const dirty = useRef<BoardJson | null>(null);
   /** Last board content the server is known to hold, the base for merging an Obsidian change. */
   const base = useRef<BoardJson | null>(null);
-  const inflight = useRef(false);
+  /** Path of the board whose save is running. */
+  const inflight = useRef<string | null>(null);
+  /** Edits made on a board while its save ran, when the page left it before the save settled. */
+  const away = useRef<{ path: string; edits: BoardJson | null } | null>(null);
   const retries = useRef(0);
   const retryTimer = useRef<number | undefined>(undefined);
   const fileRef = useRef<BoardFile | null>(null);
@@ -144,16 +147,37 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     try { setBoards(await listBoards()); setListError(null); } catch (e) { setListError((e as Error).message); setBoards([]); }
   }, []);
 
-  useEffect(() => { if (vaultReady) void refreshBoards(); else setBoards(null); }, [vaultReady, refreshBoards]);
+  // Another linked vault starts from its own board list, so no board of the old vault stays open.
+  useEffect(() => { setBoards(null); if (vaultReady) void refreshBoards(); }, [vaultReady, vault.path, refreshBoards]);
+
+  /** Saves edits that were still waiting when the page left their board; failures show as a notice. */
+  const saveAway = useCallback((p: string, from: BoardJson, edits: BoardJson) => {
+    saveBoardEdits(p, from, edits).catch((e: Error) => setNotice(`Could not save your last edits to ${p}: ${e.message}`));
+  }, []);
+  /** Vault the open file came from; edits only follow their board within that vault. */
+  const fileVault = useRef<string | null>(null);
+  const vaultRef = useRef(vault.path);
+  vaultRef.current = vault.path;
+  /** Edits left on a board: they wait for its running save to settle, since they were made on top of it. */
+  const leave = useCallback((f: BoardFile) => {
+    if (inflight.current === f.path && !away.current) away.current = { path: f.path, edits: dirty.current };
+    else if (dirty.current) saveAway(f.path, base.current ?? f.board, dirty.current);
+  }, [saveAway]);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
+    const old = fileRef.current;
+    if (old && old.path !== path && fileVault.current === vault.path) leave(old);
+    dirty.current = null;
+    window.clearTimeout(retryTimer.current); retries.current = 0; setSaving('idle');
     if (!path) { setFile(null); return; }
     let live = true;
-    setFile(null); setFileError(null); setGrab(null); setEditingId(null); setDetailId(null); setArchiveOpen(false); dirty.current = null; setWork(null); setSelected(new Set()); setFieldsOpen(false);
+    setFile(null); setFileError(null); setGrab(null); setEditingId(null); setDetailId(null); setArchiveOpen(false); setWork(null); setSelected(new Set()); setFieldsOpen(false);
     const ac = new AbortController();
-    getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) { base.current = f.board; setFile(f); } }, (e: Error) => { if (live) setFileError(e.message); });
+    const from = vault.path;
+    getBoardFile(path, ac.signal).then((f) => { if (live && pathRef.current === path) { base.current = f.board; fileVault.current = from; setFile(f); } }, (e: Error) => { if (live) setFileError(e.message); });
     return () => { live = false; ac.abort(); };
-  }, [path]);
+  }, [path, vault.path, reload, leave]);
 
   // A palette card hit opens that card's drawer once its board has loaded.
   useEffect(() => {
@@ -218,24 +242,44 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     const f = fileRef.current;
     if (inflight.current || !dirty.current || !f) return;
     window.clearTimeout(retryTimer.current);
-    inflight.current = true;
+    inflight.current = f.path;
+    const from = fileVault.current;
     const board = dirty.current;
+    const was = base.current;
     dirty.current = null;
     setSaving('saving');
     let again = true;
+    /** True when the page left this board or its vault while the save ran. Edits made since then save in the background,
+     * measured from what this save left on the server, and never through another vault. */
+    const leftBehind = (outcome: 'saved' | 'failed' | 'refused') => {
+      const left = away.current?.path === f.path ? away.current : null;
+      if (!left && pathRef.current === f.path && vaultRef.current === from) return false;
+      away.current = null;
+      const rest = vaultRef.current === from ? leftoverSave(outcome, { base: was ?? f.board, board }, left?.edits ?? null) : null;
+      if (rest) saveAway(f.path, rest.base, rest.board);
+      return true;
+    };
     try {
       const res = await putBoardFile(f.path, f.version, board);
       retries.current = 0;
       const cur = fileRef.current;
-      if (cur && cur.path === res.path && pathRef.current === res.path) {
+      if (!leftBehind('saved') && cur && cur.path === res.path) {
         base.current = board;
         const keepLocal = dirty.current || grabRef.current || drag.current || contentKey(cur.board) === contentKey(res.board);
         replaceFile({ ...cur, version: res.version, mtime: res.mtime, board: keepLocal ? cur.board : keepIds(cur.board, res.board) });
+        setSaving('saved');
       }
-      setSaving('saved');
     } catch (e) {
-      if (pathRef.current !== f.path) { dirty.current = null; setSaving('idle'); }
-      else if (e instanceof BoardConflict) {
+      // Any edits waiting after the page left now belong to the board it moved to.
+      if (leftBehind(e instanceof BoardRefused ? 'refused' : 'failed')) return;
+      if (e instanceof BoardRefused) {
+        // The server will never take this save (file deleted or renamed, vault unlinked): say why and show the file as it was.
+        dirty.current = null;
+        setSaving('idle');
+        setNotice(`Not saved: ${e.message}`);
+        if (was) replaceFile({ ...f, board: was });
+        void refreshBoards();
+      } else if (e instanceof BoardConflict) {
         // Rebase the newest local edits onto the Obsidian copy.
         const local = fileRef.current?.board ?? board;
         const { board: m, dropped } = mergeBoards(base.current ?? e.current.board, local, e.current.board);
@@ -253,17 +297,23 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
         setSaving('failed');
       }
     } finally {
-      inflight.current = false;
+      inflight.current = null;
       if (again && dirty.current) void flush();
     }
-  }, []);
-  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
+  }, [saveAway, refreshBoards, replaceFile]);
+  // Leaving the page cancels the retry timer, so a save still waiting on a retry goes out now.
+  useEffect(() => () => {
+    window.clearTimeout(retryTimer.current);
+    if (fileRef.current) leave(fileRef.current);
+    dirty.current = null;
+  }, [leave]);
   const retryNow = () => { retries.current = 0; void flush(); };
 
-  /** Optimistic local update plus queued save. Prose keeps its card from `from` (default the shown board); null keeps the edit's own slots. */
-  const commit = useCallback((edit: BoardJson, from: BoardJson | null = fileRef.current?.board ?? null) => {
+  /** Optimistic local update plus queued save. Prose keeps its card from `from` (default the shown board); null keeps the edit's own slots.
+   * Cards that differ from `stampFrom` (default the shown board) get today's updated date. */
+  const commit = useCallback((edit: BoardJson, from: BoardJson | null = fileRef.current?.board ?? null, stampFrom: BoardJson | null = fileRef.current?.board ?? null) => {
     const anchored = from ? anchorProse(from, edit) : edit;
-    const next = stampBoard(fileRef.current?.board ?? null, anchored, localDate());
+    const next = stampBoard(stampFrom, anchored, localDate());
     setFile((cur) => (cur ? { ...cur, board: next } : cur));
     dirty.current = next;
     void flush();
@@ -365,13 +415,18 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     for (const lane of lanes) for (const col of lane.cols) m.set(uidOf(lane, col), { col, lane });
     return m;
   }, [lanes]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Card ids in on-screen order, one array per column, for arrow-key navigation and focus repair.
-  const navLists = useMemo(() => lanes.flatMap((l) => l.cols.map((c) => c.cards.map((x) => x.id))), [lanes]);
+  const collapsedCol = (col: VCol) => {
+    const i = col.listId && board ? board.lists.findIndex((x) => x.id === col.listId) : -1;
+    return i >= 0 ? isCollapsed(board!.settings, i) : cfg.collapsedGroups.includes(col.key);
+  };
+  // Card ids in on-screen order, one array per column, for arrow-key navigation and focus repair. A collapsed column shows no cards.
+  const navLists = useMemo(() => lanes.flatMap((l) => l.cols.map((c) => (collapsedCol(c) ? [] : c.cards.map((x) => x.id)))), [lanes, board?.settings, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
   const listOf = (cardId: string) => board?.lists.find((l) => l.cards.some((c) => c.id === cardId))?.id ?? '';
   const issues = useMemo(() => (board ? checkBoard(board, cfg, today) : []), [board, cfg, today]);
   const values = useMemo(() => {
-    const out = { owner: new Set<string>(cfg.people.map((p) => p.name)), client: new Set<string>(), type: new Set<string>(), priority: new Set<string>(), health: new Set<string>() };
-    for (const k of ['client', 'type', 'priority', 'health'] as const) for (const o of cfg.options[k]) out[k].add(o.name);
+    // A blank option is one still being named in Field settings; it is not a value to filter or set.
+    const out = { owner: new Set<string>(cfg.people.map((p) => p.name).filter(Boolean)), client: new Set<string>(), type: new Set<string>(), priority: new Set<string>(), health: new Set<string>() };
+    for (const k of ['client', 'type', 'priority', 'health'] as const) for (const o of cfg.options[k]) if (o.name) out[k].add(o.name);
     for (const l of board?.lists ?? []) for (const c of l.cards) {
       const f = parseFields(c.text);
       if (f.owner) out.owner.add(f.owner);
@@ -384,13 +439,17 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   // Card edits.
   const updateList = (listId: string, fn: (l: BoardList) => BoardList | null) => {
     if (!board) return;
-    commit({ ...board, lists: board.lists.flatMap((l) => { if (l.id !== listId) return [l]; const n = fn(l); return n ? [n] : []; }) });
+    const lists = board.lists.flatMap((l) => { if (l.id !== listId) return [l]; const n = fn(l); return n ? [n] : []; });
+    commit({ ...board, lists, settings: lists.length === board.lists.length ? board.settings : moveCollapsed(board.settings, board.lists, lists) });
   };
-  const addCard = (listId: string, text: string) => updateList(listId, (l) => ({ ...l, cards: [...l.cards, { id: newId(), text, checked: l.complete }] }));
+  const addCard = (lane: VLane, col: VCol, typed: string) => {
+    const at = board && addPlacement(board, view, col, lane, typed);
+    if (at) updateList(at.listId, (l) => ({ ...l, cards: [...l.cards, { id: newId(), text: at.text, checked: l.complete }] }));
+  };
   const editEnd = (listId: string, cardId: string, text: string | null) => {
     setEditingId(null);
     if (text === null) return;
-    if (!text) updateList(listId, (l) => ({ ...l, cards: l.cards.filter((c) => c.id !== cardId) }));
+    if (!text) deleteCard(listId, cardId);
     else updateList(listId, (l) => ({ ...l, cards: l.cards.map((c) => (c.id === cardId ? { ...c, text } : c)) }));
   };
   const toggleCard = (listId: string, cardId: string) => {
@@ -433,7 +492,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     // A grabbed card owns focus and its own Escape; Undo waits until it drops, as Ctrl+Z does.
     if (!undo || grab || undo.path !== path || undo.after !== board) return;
     const back = undo.before.lists.flatMap((l) => l.cards).filter((c) => !board.lists.some((l) => l.cards.some((x) => x.id === c.id)));
-    const restored = commit(undo.before, null); setUndo(null);
+    const restored = commit(undo.before, null, undo.before); setUndo(null);
     setAnnounce(back.length === 1 ? `Restored ${nameOf(back[0])}.` : back.length ? `Restored ${back.length} cards.` : 'Undone.');
     // After the restored cards render, focus the first one the filters show, else the board heading, so focus never falls to the page.
     // Ctrl+Z arrives through a window event, so React renders after a plain timeout would run.
@@ -460,9 +519,13 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   onCommand.current = (id) => {
     if (!board || grab || document.querySelector('[role="menu"],[role="listbox"]')) return;
     if (id === 'board.undo') undoLast();
-    if (id === 'board.addCard' && board.lists.length) {
+    // The app binds / to the chat composer; on the board it means search.
+    if (id === 'session.focusComposer') searchEl.current?.focus();
+    // Columns carry their on-screen id, which in grouped and swimlane views is not a board list id.
+    const first = lanes[0]?.cols[0];
+    if (id === 'board.addCard' && first) {
       const at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-list-id]')?.dataset.listId;
-      const listId = board.lists.some((l) => l.id === at) ? at! : board.lists[0].id;
+      const listId = at && colMap.has(at) ? at : uidOf(lanes[0], first);
       setAddReq((r) => ({ listId, n: (r?.n ?? 0) + 1 }));
     }
   };
@@ -499,7 +562,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       e.preventDefault();
       if (!grab && !manual) { setAnnounce('Keyboard move works in the status view with manual sort. Use Move to in the card menu here.'); return; }
       if (!grab) { setGrab({ cardId, origin: board }); setAnnounce(`Picked up ${title}. Arrow keys move it, Space drops, Escape cancels.`); }
-      else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board, grab.origin); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
+      else { setGrab(null); if (contentKey(grab.origin) !== contentKey(board)) commit(board, grab.origin, grab.origin); setAnnounce(`Dropped ${title} in ${list.title}, position ${ci + 1} of ${list.cards.length}.`); }
       return;
     }
     if (e.key === 'Enter' && !grab) { e.preventDefault(); setDetailId(cardId); return; }
@@ -520,8 +583,11 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     let to: DropTarget | null = null;
     if (e.key === 'ArrowUp' && vi > 0) to = { listId, index: list.cards.indexOf(vis[vi - 1]) };
     if (e.key === 'ArrowDown' && vi < vis.length - 1) to = { listId, index: list.cards.indexOf(vis[vi + 1]) + 1 };
-    if (e.key === 'ArrowLeft' && li > 0) to = { listId: board.lists[li - 1].id, index: at(board.lists[li - 1], vi) };
-    if (e.key === 'ArrowRight' && li < board.lists.length - 1) to = { listId: board.lists[li + 1].id, index: at(board.lists[li + 1], vi) };
+    // A collapsed list shows no cards, so a moved card would vanish from focus; skip over it.
+    const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    let ni = li + dir;
+    while (dir && ni >= 0 && ni < board.lists.length && isCollapsed(board.settings, ni)) ni += dir;
+    if (dir && ni >= 0 && ni < board.lists.length) to = { listId: board.lists[ni].id, index: at(board.lists[ni], vi) };
     if (!to) return;
     // Each preview step re-anchors prose from the grab origin, so the shown board is always consistent for any commit.
     const next = anchorProse(grab.origin, moveCard(board, cardId, to));
@@ -538,18 +604,25 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
   });
 
   // The app shortcut layer takes Escape at window capture, so cancel a keyboard move there too.
+  // Focus that moves to anything other than the grabbed card (a click elsewhere, Tab) also cancels it.
   useEffect(() => {
     if (!grab) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || (document.activeElement as HTMLElement | null)?.dataset?.cardId !== grab.cardId) return;
-      e.preventDefault();
+    const cancel = () => {
       setFile((cur) => (cur ? { ...cur, board: grab.origin } : cur));
       setGrab(null);
       setAnnounce('Move cancelled.');
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const a = document.activeElement as HTMLElement | null;
+      if (e.key !== 'Escape' || (a && a !== document.body && a.dataset?.cardId !== grab.cardId)) return;
+      e.preventDefault();
+      cancel();
       refocusCard(grab.cardId);
     };
+    const onFocus = (e: FocusEvent) => { if ((e.target as HTMLElement | null)?.dataset?.cardId !== grab.cardId) cancel(); };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', onFocus);
+    return () => { window.removeEventListener('keydown', onKey, true); document.removeEventListener('focusin', onFocus); };
   }, [grab]);
 
   // Pointer drag.
@@ -729,7 +802,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       <Button variant="primary" icon={Plus} onClick={async () => { try { const f = await createBoard('Canopy Board'); await refreshBoards(); openBoard(f.path); } catch (e) { setNotice((e as Error).message); } }}>Create Canopy Board</Button>
     </Empty>;
   } else if (fileError) {
-    content = <Empty title="Could not open this board" text={fileError}><Button onClick={() => openBoard(boards[0].path)}>Open {boards[0].title}</Button></Empty>;
+    content = <Empty title="Could not open this board" text={fileError}><Button onClick={() => setReload((n) => n + 1)}>Try again</Button>{picker}</Empty>;
   } else if (board) {
     const renderCol = (lane: VLane, col: VCol) => {
       const uid = uidOf(lane, col);
@@ -738,7 +811,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
       const virtual = !(plain && real);
       const realId = real?.id ?? uid;
       const list: BoardList = manual && real ? real : { id: uid, title: col.title, complete: real?.complete ?? false, cards: col.cards };
-      const collapsed = real ? isCollapsed(board.settings, idx) : cfg.collapsedGroups.includes(col.key);
+      const collapsed = collapsedCol(col);
       return (
         <Column key={uid} list={list} listIndex={idx} listCount={board.lists.length} visible={visible} state={state} vault={vault}
           cfg={cfg} shown={view.shown} today={today} selectedIds={selected} onSelectToggle={toggleSelect}
@@ -751,13 +824,19 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
           grabbedId={grab?.cardId ?? null} openId={detailId} editingId={editingId} dropAt={dropAt}
           columnDropBefore={colDrop?.listId === realId && colDrop.side === 'before'} columnDropAfter={colDrop?.listId === realId && colDrop.side === 'after'}
           onOpenChat={onOpenChat} onTagClick={(t) => setFilter((f) => ({ ...f, tag: t }))}
-          onRename={(t) => updateList(realId, (x) => ({ ...x, title: t }))}
+          onRename={(t) => {
+            if (!real) return;
+            const lists = board.lists.map((x) => (x.id === real.id ? { ...x, title: t } : x));
+            // Another list still titled the old name keeps its settings.
+            const shared = board.lists.some((x) => x.id !== real.id && x.title === real.title);
+            commit({ ...board, lists, settings: shared ? board.settings : writeCfg(board.settings, renameListCfg(cfg, real.title, t)) });
+          }}
           onToggleComplete={() => updateList(realId, (x) => ({ ...x, complete: !x.complete }))}
           onDelete={() => { setColBusy((cur) => ({ ...cur, [uid]: false })); updateList(realId, () => null); }}
           onMoveList={(dir) => { const t = board.lists[idx + dir]; if (t && real) commit(moveList(board, real.id, { listId: t.id, side: dir < 0 ? 'before' : 'after' })); }}
           moveTargets={board.lists.filter((x) => x.id !== real?.id).map((x) => ({ id: x.id, title: x.title }))}
           onMoveCard={(id, to) => { const tl = board.lists.find((x) => x.id === to)!; commit(moveCard(board, id, { listId: to, index: tl.cards.length })); setAnnounce(`Moved to ${tl.title}.`); refocusCard(id); }}
-          onAddCard={(t) => addCard(realId, t)} addSignal={addReq?.listId === realId ? addReq.n : 0}
+          onAddCard={(t) => addCard(lane, col, t)} addSignal={addReq?.listId === uid ? addReq.n : 0}
           onEditStart={(id) => setEditingId(id)} onEditEnd={(id, t) => editEnd(listOf(id), id, t)}
           onToggleCard={(id) => toggleCard(listOf(id), id)} onDeleteCard={(id) => deleteCard(listOf(id), id)}
           onOpenCard={(id) => setDetailId(id)} onArchiveCard={(id) => archive([id], nameOf(col.cards.find((c) => c.id === id)))}
@@ -765,7 +844,7 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
           onCardKeyDown={(id, e) => cardKey(listOf(id), id, e)}
           onCardDragStart={(id, e) => cardDragStart(listOf(id), id, e)} onDragEnd={clearDrag}
           onDragOverCards={dragOverCards} onDrop={drop}
-          onColumnDragStart={(e) => columnDragStart(realId, e)} onColumnDragOver={(e, el) => columnDragOver(realId, e, el)}
+          onColumnDragStart={(e) => columnDragStart(realId, e)} onColumnDragOver={(e, el) => columnDragOver(drag.current?.kind === 'card' ? uid : realId, e, el)}
           onBusy={(b) => setColBusy((cur) => (cur[uid] === b ? cur : { ...cur, [uid]: b }))} />
       );
     };

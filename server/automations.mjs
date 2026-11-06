@@ -9,6 +9,7 @@ export const SENTINEL = "NOTHING_TO_REPORT";
 const MAX_AUTOMATIONS = 20;
 const MAX_RUNS = 200;
 const MAX_SEEN = 500;
+const MAX_GONE = 1000;
 const DEFAULT_GRACE_MIN = 120;
 const MAX_TRIGGERS = 8;
 const TIMEOUT_MS = 3600_000;
@@ -28,7 +29,9 @@ export function nextDue(schedule, afterMs) {
   if (schedule.kind === "hourly") {
     const d = new Date(afterMs);
     d.setMinutes(schedule.minute, 0, 0);
-    return d.getTime() > afterMs ? d.getTime() : d.getTime() + 3600_000;
+    let t = d.getTime();
+    while (t <= afterMs) t += 3600_000;
+    return t;
   }
   const [h, m] = schedule.time.split(":").map(Number);
   const base = new Date(afterMs);
@@ -99,7 +102,7 @@ function clean(b, prev, uid) {
   if (!SESSION_MODES.includes(permission)) throw fail(400, "unknown permission mode");
   if (!["current", "worktree", "existing"].includes(mode)) throw fail(400, "unknown workspace mode");
   const grace = b.missedRunGraceMinutes ?? DEFAULT_GRACE_MIN;
-  if (!Number.isInteger(grace) || grace < 1 || grace > 10_080) throw fail(400, "missedRunGraceMinutes must be 1 to 10080");
+  if (!Number.isInteger(grace) || grace < 0 || grace > 10_080) throw fail(400, "missedRunGraceMinutes must be 0 to 10080");
   const cwd = str(b.cwd, "cwd", 1000);
   return {
     name: str(b.name, "name", 100),
@@ -118,7 +121,11 @@ function clean(b, prev, uid) {
   };
 }
 
-const matches = (t, item) => ["repo", "branch", "actor"].every((k) => !t[k] || !item[k] || item[k].toLowerCase() === t[k].toLowerCase());
+// Fields each event carries. A filter on a field the event never has (an issue's branch) is ignored;
+// a filter on a field it does carry fails when the item lacks it. An item's actor may list several names.
+const FILTERS = { pull_request_opened: ["repo", "branch", "actor"], issue_opened: ["repo", "actor"], draft_opened: ["repo", "actor"], issue_created: ["actor"] };
+const matches = (t, item) => (FILTERS[t.event] ?? []).every((k) => !t[k] || [item[k] ?? []].flat().some((v) => v.toLowerCase() === t[k].toLowerCase()));
+const repoOfUrl = (url) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(url ?? "")?.[1];
 const runView = (r) => (r.status === "done" && !r.posted ? { ...r, skipped: true } : r);
 
 const defaultGit = (args, cwd) => new Promise((resolve) => {
@@ -150,6 +157,7 @@ export function createAutomations({
     delete a.polled;
   }
   for (const r of db.runs) { r.trigger ??= r.source ? "event" : "scheduled"; r.event ??= null; }
+  if (!Array.isArray(db.gone)) db.gone = [];
 
   const live = new Map();
   const starts = new Set();
@@ -178,16 +186,25 @@ export function createAutomations({
   const nextOf = (a) => (a.enabled ? dueAfter(a, a.lastDue) : null);
   const view = (a) => {
     const due = nextOf(a);
-    const { lastDue, seen, seeded, ...rest } = a;
+    const { lastDue, seen, seeded, polledAt, ...rest } = a;
     const last = runsOf(a).at(-1);
     return { ...rest, nextDue: due === null ? null : new Date(due).toISOString(), lastRun: last ? runView(last) : null };
+  };
+
+  const quietChat = (r) => r.sessionId && !r.posted && !r.needsInput;
+  // A quiet run's chat goes with its run. Claude's transcript and hook state for it remain, so its Claude id stays hidden.
+  const forget = (r) => {
+    if (!quietChat(r)) return;
+    const claude = sessions.list().find((s) => s.id === r.sessionId)?.claudeSessionId;
+    if (claude) db.gone = [...db.gone, claude].slice(-MAX_GONE);
+    try { sessions.remove(r.sessionId); } catch { /* chat already deleted */ }
   };
 
   function trim() {
     while (db.runs.length > MAX_RUNS) {
       const i = db.runs.findIndex((r) => !ACTIVE.has(r.status));
       if (i < 0) break;
-      db.runs.splice(i, 1);
+      forget(db.runs.splice(i, 1)[0]);
     }
   }
 
@@ -205,24 +222,26 @@ export function createAutomations({
   function end(run, status, error = null) {
     const l = live.get(run.id);
     const text = (l?.text ?? "").trim();
+    const quiet = text === SENTINEL || !!l?.quiet;
     if (l) {
       clearTimer(l.timeout); clearTimer(l.approval); clearTimer(l.poll); l.unsub?.();
       live.delete(run.id);
-      if (run.cloudId) { if (status !== "done" || text === SENTINEL) remote.stop(run.cloudId).catch(() => {}); }
+      if (run.cloudId) { if (status !== "done" || quiet) remote.stop(run.cloudId).catch(() => {}); }
       else try { sessions.stop(run.sessionId); } catch { /* already gone */ }
     }
     run.status = status;
     run.error = error;
     run.endedAt = new Date(now()).toISOString();
-    run.posted = !!text && text !== SENTINEL;
+    run.posted = !!text && !quiet;
     run.summary = text ? text.slice(0, 500) : null;
     save();
     if (run.branch) cleanup(run);
   }
 
+  // A worktree with uncommitted or untracked files stays on disk with its branch, so the run's edits survive.
   function cleanup(run) {
     const p = (async () => {
-      await git(["worktree", "remove", "--force", run.cwd], run.repo);
+      if ((await git(["worktree", "remove", run.cwd], run.repo)).code !== 0) { run.kept = true; save(); return; }
       if (!run.base) return;
       const r = await git(["rev-list", "--count", `${run.base}..${run.branch}`], run.repo);
       if (r.code === 0 && r.stdout.trim() === "0") await git(["branch", "-D", run.branch], run.repo);
@@ -239,7 +258,10 @@ export function createAutomations({
     const l = live.get(run.id);
     l.unsub = sessions.subscribe(run.sessionId, (ev) => {
       if (live.get(run.id) !== l) return;
-      if (ev.type === "assistant_text") l.text = ev.text;
+      if (ev.type === "assistant_text") {
+        l.text = l.text ? `${l.text}\n\n${ev.text}` : ev.text;
+        if (ev.text.trim() === SENTINEL) l.quiet = true;
+      }
       else if (ev.type === "error") l.lastError = ev.message ?? ev.error ?? "error";
       else if (ev.type === "end" && ev.code) end(run, "failed", l.lastError ?? `exited with code ${ev.code}`);
       else if (ev.type === "status") {
@@ -322,6 +344,7 @@ export function createAutomations({
       armTimeout(run, live.get(run.id));
       watch(run);
       save();
+      if (view.status === "error") end(run, "failed", live.get(run.id)?.lastError ?? "the chat failed to start");
     } catch (err) {
       end(run, "failed", err.message);
     }
@@ -345,7 +368,10 @@ export function createAutomations({
       for (let due = dueAfter(a, a.lastDue); due !== null && due <= t; due = dueAfter(a, due)) latest = due;
       if (latest === null) continue;
       a.lastDue = latest;
-      if (t - latest > a.missedRunGraceMinutes * 60_000) end(record(a, { due: new Date(latest).toISOString(), trigger: "scheduled" }), "cancelled", "missed");
+      const skip = (why) => end(record(a, { due: new Date(latest).toISOString(), trigger: "scheduled" }), "cancelled", why);
+      // A tick can land a few seconds after the due time, so "do not catch up" (grace 0) still allows one tick of delay.
+      if (t - latest > Math.max(a.missedRunGraceMinutes * 60_000, TICK_CAP_MS)) skip("missed");
+      else if (active(a)) skip("previous run still going");
       else fire(a, { due: latest });
     }
     save();
@@ -366,21 +392,30 @@ export function createAutomations({
     const dev = a.device ?? device;
     if (t.kind === "github" && t.event === "pull_request_opened") {
       const r = await connectors.action("github", "prs", { path: a.cwd }, dev);
-      return (r.prs ?? []).filter((p) => !p.state || /^open/i.test(p.state)).map((p) => ({ key: p.url ?? String(p.number), title: `#${p.number} ${p.title}`, url: p.url }));
+      return (r.prs ?? []).filter((p) => !p.state || /^open/i.test(p.state)).map((p) => ({
+        key: p.url ?? String(p.number), title: `#${p.number} ${p.title}`, url: p.url, repo: repoOfUrl(p.url), branch: p.baseRefName, actor: p.author?.login,
+      }));
     }
     if (t.kind === "github") {
-      const r = await connectors.action("github", "items", { state: "open" }, dev);
-      return (r.items ?? []).filter((i) => (t.event === "issue_opened" ? i.kind === "issue" : i.kind === "pr" && i.draft))
-        .map((i) => ({ key: i.url ?? i.id, title: `#${i.number} ${i.title}`, url: i.url, repo: i.repo, actor: i.author }));
+      // Every open issue or draft in the trigger's repo, or the automation's folder, not only those that involve me.
+      const kind = t.event === "issue_opened" ? "issue" : "draft";
+      const r = await connectors.action("github", "repoItems", { kind, ...(t.repo ? { repo: t.repo } : { path: a.cwd }) }, dev);
+      return (r.items ?? []).filter((i) => (kind === "issue" ? i.kind === "issue" : i.kind === "pr" && i.draft))
+        .map((i) => ({ key: i.url ?? i.id, title: `#${i.number} ${i.title}`, url: i.url, repo: i.repo ?? repoOfUrl(i.url), actor: i.author }));
     }
-    const r = await connectors.action("linear", "issues", {}, dev);
-    return (r.issues ?? []).map((i) => ({ key: i.url ?? i.id, title: `${i.identifier ? `${i.identifier} ` : ""}${i.title}`, url: i.url }));
+    // Linear lists the most recently updated issues, so an old issue that was edited shows up too; only one created
+    // since the last poll is new. The first poll after an upgrade has no last poll and fires nothing.
+    const since = a.polledAt ?? Infinity;
+    const r = await connectors.action("linear", "issues", { mine: false }, dev);
+    return (r.issues ?? []).filter((i) => Date.parse(i.createdAt) >= since)
+      .map((i) => ({ key: i.url ?? i.id, title: `${i.identifier ? `${i.identifier} ` : ""}${i.title}`, url: i.url, actor: [i.author, i.authorName].filter(Boolean) }));
   };
 
   async function poll() {
     next: for (const a of db.automations) {
       if (!a.enabled) continue;
       const gen = a.gen;
+      const polledAt = now();
       let failure = null;
       for (const t of a.triggers.filter((x) => x.kind !== "time")) {
         let items;
@@ -396,6 +431,7 @@ export function createAutomations({
         }
       }
       a.lastError = failure ? failure.message : null;
+      if (!failure) a.polledAt = polledAt;
     }
     save();
     await Promise.all(starts);
@@ -441,6 +477,7 @@ export function createAutomations({
       const a = find(id);
       for (const r of runsOf(a)) if (ACTIVE.has(r.status)) end(r, "cancelled", "automation deleted");
       db.automations = db.automations.filter((x) => x !== a);
+      for (const r of runsOf(a)) forget(r);
       db.runs = db.runs.filter((r) => r.automationId !== id);
       save(); arm();
     },
@@ -491,14 +528,9 @@ export function createAutomations({
 
     /** Chats of runs nobody needs to see: Canopy ids and Claude session ids. */
     hiddenSessions() {
-      const ids = [];
-      const claudeIds = [];
-      for (const r of db.runs) {
-        if (!r.sessionId || r.posted || r.needsInput) continue;
-        ids.push(r.sessionId);
-        try { const c = sessions.get(r.sessionId).session.claudeSessionId; if (c) claudeIds.push(c); } catch { /* chat deleted */ }
-      }
-      return { ids, claudeIds };
+      const ids = db.runs.filter(quietChat).map((r) => r.sessionId);
+      const claudeOf = new Map(ids.length ? sessions.list().map((s) => [s.id, s.claudeSessionId]) : []);
+      return { ids, claudeIds: [...ids.map((id) => claudeOf.get(id)).filter(Boolean), ...db.gone] };
     },
 
     handle(req, res, url, { json, readBody, device: dev }) {
@@ -514,7 +546,8 @@ export function createAutomations({
         } else if (action === "cancel" && method === "POST") reply(200, () => api.cancel(id));
         else return false;
       } else if (!id) {
-        if (method === "GET") reply(200, () => ({ automations: api.list(), max: MAX_AUTOMATIONS, events: EVENTS }));
+        // Schedules run on this server's clock, so the editor labels times with this server's zone.
+        if (method === "GET") reply(200, () => ({ automations: api.list(), max: MAX_AUTOMATIONS, events: EVENTS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
         else if (method === "POST") readBody(req, res, (b) => reply(201, () => api.create(b, dev)));
         else return false;
       } else if (!action) {

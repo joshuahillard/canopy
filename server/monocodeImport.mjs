@@ -15,18 +15,20 @@ const MODES = { auto: "acceptEdits", "full-access": "bypassPermissions", supervi
 const WORK = [`${os.homedir()}/Work`, `${os.homedir()}/Desktop/Josh H Vault`];
 const under = (dir, cwd) => cwd === dir || cwd.startsWith(dir.replace(/\/+$/, "") + "/");
 
+const CLAUDE = { opus: "claude-opus-5-5", sonnet: "claude-sonnet-5-5", haiku: "claude-haiku-5-5", fable: "claude-fable-5-1" };
+
 function modelOf(m = "") {
-  const [harness, name] = m.split(":");
+  const [harness, name = ""] = m.split(":");
   if (harness === "cursor") return "composer-2.5";
   if (harness === "codex") return name;
-  if (name?.startsWith("fable")) return "claude-fable-5-1";
-  return name === "sonnet" ? "claude-sonnet-5-5" : "claude-opus-5-5";
+  if (name.startsWith("claude-")) return name;
+  return CLAUDE[/^(opus|sonnet|haiku|fable)/.exec(name)?.[1]] ?? CLAUDE.opus;
 }
 
 function rootOf(cwd, { projects = [], dailyDesk }) {
   if (WORK.some((w) => under(w, cwd))) return dailyDesk ?? null;
   let best = null;
-  for (const { folder } of projects) if (under(folder, cwd) && folder.length > (best?.length ?? -1)) best = folder;
+  for (const { folder } of projects) if (folder && under(folder, cwd) && folder.length > (best?.length ?? -1)) best = folder;
   return best;
 }
 
@@ -131,7 +133,7 @@ export function importChats({ dbFile = defaultFile(), sessionsDir, host, project
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2);
-  const get = (k) => a[a.indexOf(k) + 1];
+  const get = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : undefined);
   const projects = a.includes("--projects") ? JSON.parse(fs.readFileSync(get("--projects"), "utf8")) : [];
   console.log(JSON.stringify(importChats({
     dbFile: a.includes("--db") ? get("--db") : defaultFile(), sessionsDir: get("--sessions"), host: get("--host"),

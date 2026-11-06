@@ -23,9 +23,8 @@ export function markdownToPlainText(text: string): string {
       default: return children;
     }
   }).join('');
-  const decoder = document.createElement('textarea');
-  decoder.innerHTML = plain(marked.lexer(text)).replace(/</g, '&lt;');
-  return decoder.value.trim();
+  // The lexer keeps text as written, and the chat shows it that way, so entities such as &amp; stay as typed.
+  return plain(marked.lexer(text)).trim();
 }
 
 function StreamingText({ text, streaming }: { text: string; streaming: boolean }) {

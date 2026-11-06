@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultCfg, defaultView, isCollapsed, optColor, readCfg, setCollapsed, writeCfg, SHOWN_KEYS } from './boardCfg.ts';
+import { defaultCfg, defaultView, isCollapsed, moveCollapsed, optColor, readCfg, renameListCfg, setCollapsed, writeCfg, SHOWN_KEYS } from './boardCfg.ts';
 
 test('defaults', () => {
   const c = defaultCfg();
@@ -54,4 +54,23 @@ test('optColor', () => {
   assert.equal(optColor(c, 'owner', 'Ada Park'), 'teal');
   assert.equal(optColor(c, 'client', 'Nobody'), null);
   assert.equal(optColor(c, 'health', null), null);
+});
+
+test('collapse flags follow their lists when lists move or one is deleted', () => {
+  const ids = (...xs) => xs.map((id) => ({ id }));
+  const s = setCollapsed(null, 3, 0, true); // a collapsed, b and c open
+  const moved = moveCollapsed(s, ids('a', 'b', 'c'), ids('b', 'c', 'a'));
+  assert.deepEqual([0, 1, 2].map((i) => isCollapsed(moved, i)), [false, false, true]);
+  const gone = moveCollapsed(s, ids('a', 'b', 'c'), ids('b', 'c'));
+  assert.deepEqual([0, 1].map((i) => isCollapsed(gone, i)), [false, false]);
+  assert.equal(moveCollapsed(null, ids('a'), ids('a')), null, 'no flags stored, nothing to move');
+});
+
+test('renaming a list carries its WIP limit, color and roles to the new title', () => {
+  const c = { ...defaultCfg(), wip: { Doing: 3, Done: 9 }, listColors: { Doing: 'teal' }, nextUp: ['Doing'], active: ['Doing', 'Review'] };
+  const r = renameListCfg(c, 'Doing', 'In progress');
+  assert.deepEqual(r.wip, { Done: 9, 'In progress': 3 });
+  assert.deepEqual(r.listColors, { 'In progress': 'teal' });
+  assert.deepEqual(r.nextUp, ['In progress']);
+  assert.deepEqual(r.active, ['In progress', 'Review']);
 });

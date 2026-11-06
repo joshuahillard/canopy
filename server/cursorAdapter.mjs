@@ -2,13 +2,13 @@ import { isObj } from "./claudeAdapter.mjs";
 import { platform, envVar } from "./platform.mjs";
 
 
-// The prompt is the final argument. bypassPermissions and acceptEdits auto-approve; plan is read-only ask mode.
-export function buildCursorArgs({ model, mode = "default", cwd, resume, prompt }) {
+// The prompt goes on stdin: a long one on the command line passes Windows' 32,767 character limit.
+// --force runs commands unasked, so only bypassPermissions gets it. plan is read-only ask mode.
+export function buildCursorArgs({ model, mode = "default", cwd, resume }) {
   return [
     "-p", "--trust", "--workspace", cwd, "--model", model, "--output-format", "stream-json",
-    ...(mode === "bypassPermissions" || mode === "acceptEdits" ? ["--force"] : mode === "plan" ? ["--mode=ask"] : []),
+    ...(mode === "bypassPermissions" ? ["--force"] : mode === "plan" ? ["--mode=ask"] : []),
     ...(resume ? ["--resume", resume] : []),
-    "--", prompt,
   ];
 }
 

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "node server/server.mjs",
-    "test": "node --import ./shared/test-env.mjs --test --test-timeout=120000 \"shared/*.test.mjs\" \"server/*.test.mjs\" \"server/connectors/*.test.mjs\"",
+    "test": "node --import ./shared/test-env.mjs --test --test-timeout=120000 \"shared/*.test.mjs\" \"server/*.test.mjs\" \"server/connectors/*.test.mjs\" \"deploy/*.test.mjs\"",
     "test:py": "python -I -m unittest discover -s tools -p \"*test*.py\"",
     "tauri": "tauri"
   },

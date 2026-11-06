@@ -1,8 +1,14 @@
 import { inFolder } from './projects/folder.ts';
 import type { Project, Row } from './sidebarRows';
 
+/** A path as whole lowercase segments wrapped in slashes, so a name matches a folder, never part of one. */
+const segments = (path: string) => `/${path.toLowerCase().split(/[\\/]+/).filter(Boolean).join('/')}/`;
+
 export const inProject = (r: Row, p: Project) => {
-  if (!p.host) return `${r.project} ${r.cwd}`.toLowerCase().includes((p.match ?? p.name).toLowerCase());
+  if (!p.host) {
+    const name = segments(p.match ?? p.name);
+    return name !== '//' && (segments(r.project).includes(name) || segments(r.cwd).includes(name));
+  }
   const where = r.root || r.cwd;
   const mapped = p.sp?.folders?.[r.host];
   if (p.sp?.folders && mapped !== undefined) return inFolder(where, mapped);

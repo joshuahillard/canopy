@@ -94,3 +94,62 @@ test("transfer starts a new chat on the target account seeded with the old one, 
     assert.equal(envs.at(-1), a.env(acct.id).CLAUDE_CONFIG_DIR);
   } finally { await m.shutdown(); t.done(); }
 });
+
+test("an extra Claude account picks up MCP servers and folder trust added later, and keeps its own sign-in fields", () => {
+  const t = scratch();
+  try {
+    const main = path.join(t.base, ".claude.json");
+    fs.writeFileSync(main, JSON.stringify({ oauthAccount: { emailAddress: "main@x" }, mcpServers: { a: { command: "a" } }, projects: {} }));
+    const a = createAccounts({ file: path.join(t.root, "accounts.json") });
+    const acct = a.add("claude", "Second");
+    const home = a.env(acct.id).CLAUDE_CONFIG_DIR;
+    const own = path.join(home, ".claude.json");
+    const signedIn = { ...JSON.parse(fs.readFileSync(own, "utf8")), oauthAccount: { emailAddress: "second@x" }, projects: { "C:/mine": { hasTrustDialogAccepted: true, lastCost: 3 } } };
+    fs.writeFileSync(own, JSON.stringify(signedIn));
+    fs.writeFileSync(main, JSON.stringify({ oauthAccount: { emailAddress: "main@x" }, mcpServers: { a: { command: "a" }, b: { url: "http://b" } }, projects: { "C:/repo": { hasTrustDialogAccepted: true, lastCost: 9 } } }));
+    a.env(acct.id);
+    const after = JSON.parse(fs.readFileSync(own, "utf8"));
+    assert.deepEqual(Object.keys(after.mcpServers), ["a", "b"]);
+    assert.equal(after.projects["C:/repo"].hasTrustDialogAccepted, true);
+    assert.equal(after.projects["C:/repo"].lastCost, undefined, "per account stats stay out");
+    assert.equal(after.projects["C:/mine"].lastCost, 3);
+    assert.equal(after.oauthAccount.emailAddress, "second@x");
+  } finally { t.done(); }
+});
+
+test("a damaged accounts file is never overwritten by the next account edit", () => {
+  const t = scratch();
+  try {
+    const file = path.join(t.root, "accounts.json");
+    const damaged = '{"names":{},"extra":[{"id":"claude-abcdef","connector":"claude","name":"Work"}';
+    fs.writeFileSync(file, damaged);
+    const a = createAccounts({ file });
+    assert.throws(() => a.add("claude", "New"), { status: 409 });
+    assert.throws(() => a.rename("claude", "Main"), { status: 409 });
+    assert.equal(fs.readFileSync(file, "utf8"), damaged);
+    const fresh = createAccounts({ file: path.join(t.root, "none.json") });
+    assert.equal(fresh.add("claude", "First").name, "First", "a missing file is a fresh start");
+  } finally { t.done(); }
+});
+
+test("MCP servers and folder trust removed from the default Claude account leave the extra account too", () => {
+  const t = scratch();
+  try {
+    const main = path.join(t.base, ".claude.json");
+    const repo = { hasTrustDialogAccepted: true, mcpServers: { db: { command: "db" } }, lastCost: 9 };
+    fs.writeFileSync(main, JSON.stringify({ projects: { "C:/repo": repo, "C:/old": { hasTrustDialogAccepted: true } } }));
+    const a = createAccounts({ file: path.join(t.root, "accounts.json") });
+    const acct = a.add("claude", "Second");
+    const own = path.join(a.env(acct.id).CLAUDE_CONFIG_DIR, ".claude.json");
+    const mine = JSON.parse(fs.readFileSync(own, "utf8"));
+    mine.projects["C:/mine"] = { hasTrustDialogAccepted: true };
+    fs.writeFileSync(own, JSON.stringify(mine));
+    fs.writeFileSync(main, JSON.stringify({ projects: { "C:/repo": { lastCost: 9 } } }));
+    a.env(acct.id);
+    const after = JSON.parse(fs.readFileSync(own, "utf8")).projects;
+    assert.equal(after["C:/repo"].hasTrustDialogAccepted, undefined);
+    assert.equal(after["C:/repo"].mcpServers, undefined);
+    assert.equal(after["C:/old"].hasTrustDialogAccepted, undefined, "a folder the default file dropped loses its trust");
+    assert.equal(after["C:/mine"].hasTrustDialogAccepted, true, "a folder only this account used keeps its trust");
+  } finally { t.done(); }
+});

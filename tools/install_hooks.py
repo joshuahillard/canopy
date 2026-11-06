@@ -50,6 +50,10 @@ def child(url, event, platform=None, env=None, home=None, hostname=None, exists=
     platform = platform or sys.platform
     env = os.environ if env is None else env
     root, under_localappdata = data_dir(platform, env, home, exists)
+    # server/auth.mjs writes hook-header to CANOPY_SECRETS_DIR when it is set.
+    secrets = env.get("CANOPY_SECRETS_DIR")
+    if secrets:
+        root, under_localappdata = secrets, False
     if platform == "win32":
         host = "$COMPUTERNAME"
         header = f"$LOCALAPPDATA/{Path(root.replace(chr(92), '/')).name}/hook-header" if under_localappdata             else root.replace("\\", "/") + "/hook-header"
@@ -67,26 +71,28 @@ def entry(url, event, **ctx):
     return {"hooks": [child(url, event, **ctx)]}
 
 
-def is_ours(c, tgt):
+def is_ours(c, event):
+    """A Canopy hook for this event, whatever server it points at, so a new --url replaces it and --remove finds it."""
     if not isinstance(c, dict):
         return False
+    ours = re.compile(rf"https?://\S+/hooks/{event}")
     if c.get("type") == "http":
-        return c.get("url") == tgt
-    return c.get("type") == "command" and tgt in str(c.get("command", "")).split()
+        return bool(ours.fullmatch(str(c.get("url", ""))))
+    return c.get("type") == "command" and any(ours.fullmatch(w) for w in str(c.get("command", "")).split())
 
 
-def rebuild(items, tgt, want):
+def rebuild(items, event, want):
     """Replace our first child with want (or drop ours when want is None); keep everything else."""
     out, placed, found = [], False, False
     for item in items:
         kids = item.get("hooks") if isinstance(item, dict) else None
-        if not isinstance(kids, list) or not any(is_ours(k, tgt) for k in kids):
+        if not isinstance(kids, list) or not any(is_ours(k, event) for k in kids):
             out.append(item)
             continue
         found = True
         new_kids = []
         for k in kids:
-            if not is_ours(k, tgt):
+            if not is_ours(k, event):
                 new_kids.append(k)
             elif want is not None and not placed:
                 new_kids.append(want)
@@ -106,7 +112,7 @@ def apply(data, url, remove, **ctx):
     for event in EVENTS:
         items = hooks.get(event, [])
         want = None if remove else child(url, event, **ctx)
-        new, found = rebuild(items, target(url, event), want)
+        new, found = rebuild(items, event, want)
         if remove:
             if found:
                 if new:
@@ -129,9 +135,9 @@ def check(data, url, **ctx):
     missing, stale = [], []
     hooks = data.get("hooks") if isinstance(data.get("hooks"), dict) else {}
     for event in EVENTS:
-        tgt, want = target(url, event), child(url, event, **ctx)
+        want = child(url, event, **ctx)
         ours = [k for item in hooks.get(event, []) if isinstance(item, dict) and isinstance(item.get("hooks"), list)
-                for k in item["hooks"] if is_ours(k, tgt)]
+                for k in item["hooks"] if is_ours(k, event)]
         if not ours:
             missing.append(event)
         elif ours[0] != want:
@@ -141,8 +147,10 @@ def check(data, url, **ctx):
 
 def main(argv=None, **ctx):
     home = Path.home()
+    env = os.environ if ctx.get("env") is None else ctx["env"]
+    claude_dir = Path(env["CLAUDE_CONFIG_DIR"]) if env.get("CLAUDE_CONFIG_DIR") else home / ".claude"
     p = argparse.ArgumentParser()
-    p.add_argument("--settings", default=str(home / ".claude" / "settings.json"))
+    p.add_argument("--settings", default=str(claude_dir / "settings.json"))
     p.add_argument("--url", default="http://localhost:8790")
     p.add_argument("--remove", action="store_true")
     p.add_argument("--check", action="store_true", help="print JSON status, write nothing, exit 1 if not ok")

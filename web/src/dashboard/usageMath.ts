@@ -127,14 +127,26 @@ export function bucketSeries(series: Point[], grain: Grain): Point[] {
   return [...out.values()];
 }
 
-/** One entry per calendar day in the range, zero-filled, for bar charts. */
-export function dailySeries(days: UsageDay[], range: UsageRange, now: number, metric: 'tokens' | 'cost') {
+/** Day keys from `from` to `to`, both local YYYY-MM-DD and included. */
+function daysBetween(from: string, to: string): string[] {
+  const [y, m, d] = from.split('-').map(Number);
+  const out: string[] = [];
+  for (let i = 0; out.length < 36600; i++) {
+    const day = dayKey(new Date(y, m - 1, d + i).getTime());
+    if (day > to) break;
+    out.push(day);
+  }
+  return out;
+}
+
+/** One entry per calendar day in the range, zero-filled, for bar charts. A window (a data set's own from and to) sets the days instead. */
+export function dailySeries(days: UsageDay[], range: UsageRange, now: number, metric: 'tokens' | 'cost', win?: { from: string; to: string }) {
   const byDay = new Map(days.map(d => [d.day, d]));
-  const n = spanDays(days, range, now);
   const d0 = new Date(now);
+  const n = win ? 0 : spanDays(days, range, now);
+  const keys = win ? daysBetween(win.from, win.to) : Array.from({ length: n }, (_, i) => dayKey(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - (n - 1 - i)).getTime()));
   const out: { day: string; value: number; byModel: Record<string, number> }[] = [];
-  for (let i = n - 1; i >= 0; i--) {
-    const day = dayKey(new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - i).getTime());
+  for (const day of keys) {
     const src = byDay.get(day);
     const byModel: Record<string, number> = {};
     let value = 0;
@@ -268,8 +280,24 @@ export function periodChange(days: UsageDay[], range: UsageRange, now: number, m
 }
 
 /** "4% errors", "0.5% errors" or "no errors". Capped at 100% because an error can land on the day after its call. */
+/** Minutes as "45 min" or "2 h 05 min", rounded to the minute first so 119.8 reads 2 h 00 min, never 1 h 60 min. */
+export function fmtMinutes(m: number): string {
+  const n = Math.round(m);
+  return n < 60 ? `${n} min` : `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')} min`;
+}
+
+/** Token count as 950, 12.3K, 4.5M or 1.20B; a value that rounds to 1000 of a unit moves up a unit (1.0M, never 1000K). */
+export function fmtTokenCount(v: number): string {
+  const a = Math.abs(v);
+  const pick = (d: number, digits: number, unit: string) => { const s = (v / d).toFixed(digits); return Math.abs(Number(s)) < 1000 ? `${s}${unit}` : null; };
+  if (Math.abs(Math.round(v)) < 1000) return String(Math.round(v));
+  return (a < 1e6 && pick(1e3, a >= 1e5 ? 0 : 1, 'K')) || (a < 1e9 && pick(1e6, 1, 'M')) || `${(v / 1e9).toFixed(2)}B`;
+}
+
 export function errorRateWords(calls: number, errors: number): string {
-  if (!(errors > 0) || !(calls > 0)) return 'no errors';
+  if (!(errors > 0)) return 'no errors';
+  // Failures land on the day of the result, so a period can hold errors whose calls were the day before.
+  if (!(calls > 0)) return `${errors} ${errors === 1 ? 'error' : 'errors'}`;
   const pct = Math.min(100, (errors / calls) * 100);
   return `${pct < 10 ? Number(pct.toFixed(1)) : Math.round(pct)}% errors`;
 }

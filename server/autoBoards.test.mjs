@@ -651,7 +651,7 @@ test("auto boards stay off for a new link but on for a vault that already has au
       fs.writeFileSync(cfgFile, JSON.stringify({ path: vdir }));
       if (withMem) fs.writeFileSync(path.join(d, "cfg", "auto-boards.json"), JSON.stringify({ __set: { key: "project:Canopy/Boards/Auto", files: [] } }));
       const v = createVault({ configFile: cfgFile });
-      v.setAutoSource(() => ({ state: stateOf(ses("A:1", "working")), titles: {}, visible: () => true, origin: opts.origin }));
+      v.setAutoSource(() => ({ state: stateOf(ses("A:1", "working", { last_seen: new Date().toISOString() })), titles: {}, visible: () => true, origin: opts.origin }));
       v.autoSync();
       return mdIn(vdir, A);
     } finally { fs.rmSync(d, { recursive: true, force: true }); }
@@ -659,3 +659,77 @@ test("auto boards stay off for a new link but on for a vault that already has au
   assert.deepEqual(run(false), []);
   assert.deepEqual(run(true), ["canopy.md"]);
 });
+
+test("B060: a note of Josh's with a project's name is left alone and the board gets a free name", () => withVault((dir, ctx) => {
+  const note = "# My notes\n\n- [ ] keep this\n";
+  fs.mkdirSync(path.join(dir, A), { recursive: true });
+  fs.writeFileSync(path.join(dir, A, "canopy.md"), note);
+  syncAutoBoards(stateOf(ses("A:1", "working")), normalizeAuto({}), ctx, { ...opts, now: NOW });
+  assert.equal(fs.readFileSync(path.join(dir, A, "canopy.md"), "utf8"), note);
+  assert.deepEqual(mdIn(dir, A), ["canopy 2.md", "canopy.md"]);
+  syncAutoBoards(stateOf(ses("A:1", "working"), ses("A:2", "idle", { ask: "other thing entirely" })), normalizeAuto({}), ctx, { ...opts, now: NOW });
+  assert.equal(fs.readFileSync(path.join(dir, A, "canopy.md"), "utf8"), note);
+  assert.equal(cardsOf(dir, "canopy 2.md").length, 2);
+}));
+
+test("B119: a column renamed or deleted on the board is not added back by the next sync", () => withVault((dir, ctx) => {
+  const cfg = normalizeAuto({});
+  const run = () => syncAutoBoards(stateOf(ses("A:1", "working")), cfg, ctx, { ...opts, now: NOW });
+  run();
+  const file = path.join(dir, A, "canopy.md");
+  const b = parseBoard(fs.readFileSync(file, "utf8"));
+  b.lists = b.lists.filter((l) => l.title !== "Waiting on you").map((l) => (l.title === "Doing" ? { ...l, title: "In progress" } : l));
+  fs.writeFileSync(file, serializeBoard(b));
+  run();
+  assert.deepEqual(parseBoard(fs.readFileSync(file, "utf8")).lists.map((l) => l.title), b.lists.map((l) => l.title));
+  const more = normalizeAuto({ columns: [...cfg.columns, { title: "Blocked", statuses: [] }] });
+  syncAutoBoards(stateOf(ses("A:1", "working")), more, ctx, { ...opts, now: NOW });
+  assert.ok(parseBoard(fs.readFileSync(file, "utf8")).lists.some((l) => l.title === "Blocked"));
+}));
+
+test("B120: a chat that leaves a shared card gets its own card, not a stale copy", () => {
+  const cfg = normalizeAuto({});
+  let r = planBoard(newAutoBoard("c", cfg), onBranch, cfg, {}, opts);
+  assert.equal(r.board.lists.flatMap((x) => x.cards).length, 1);
+  r = planBoard(r.board, [onBranch[0], { ...onBranch[1], git_branch: "y" }], cfg, r.mem, opts);
+  const cards = r.board.lists.flatMap((x) => x.cards).map((c) => chatKeysOf(c.text).sort());
+  assert.deepEqual(cards.sort(), [["A:1"], ["A:2"]]);
+});
+
+test("B121: a new chat on the branch of a card Josh edited is added to that card", () => {
+  const cfg = normalizeAuto({});
+  let r = planBoard(newAutoBoard("c", cfg), [onBranch[0]], cfg, {}, opts);
+  for (const l of r.board.lists) l.cards = l.cards.map((c) => ({ ...c, text: "mine\n[a](http://localhost:8790/?chat=A%3A1)" }));
+  r = planBoard(r.board, onBranch, cfg, r.mem, opts);
+  const cards = r.board.lists.flatMap((x) => x.cards);
+  assert.equal(cards.length, 1);
+  assert.match(cards[0].text, /^mine\n/);
+  assert.deepEqual(chatKeysOf(cards[0].text).sort(), ["A:1", "A:2"]);
+});
+
+test("B247 B082: C++ and C# get their own boards and titles are quoted in the front matter", () => withVault((dir, ctx) => {
+  syncAutoBoards(stateOf(ses("A:1", "working", { content_project: "C++" }), ses("A:2", "working", { content_project: "C#", ask: "other thing" }), ses("A:3", "working", { content_project: "@home", ask: "third one" })), normalizeAuto({}), ctx, { ...opts, now: NOW });
+  assert.deepEqual(mdIn(dir, A), ["@home.md", "C++.md", "C-.md"]);
+  assert.match(fs.readFileSync(path.join(dir, A, "@home.md"), "utf8"), /^---\ntitle: "@home"\naliases: \["@home"\]\n/);
+}));
+
+test("R3: a column added in Settings reaches a board whose write conflicted on the first try", () => withVault((dir, ctx) => {
+  const cfg = normalizeAuto({});
+  syncAutoBoards(stateOf(ses("A:1", "working")), cfg, ctx, { ...opts, now: NOW });
+  const file = path.join(dir, A, "canopy.md");
+  const more = normalizeAuto({ columns: [...cfg.columns, { title: "Blocked", statuses: [] }] });
+  const busy = { ...ctx, writeAtomic: (abs, text, version) => (abs === file ? false : ctx.writeAtomic(abs, text, version)) };
+  const r = syncAutoBoards(stateOf(ses("A:1", "working")), more, busy, { ...opts, now: NOW });
+  assert.equal(r.boards[0].conflict, true);
+  syncAutoBoards(stateOf(ses("A:1", "working")), more, ctx, { ...opts, now: NOW });
+  assert.ok(parseBoard(fs.readFileSync(file, "utf8")).lists.some((l) => l.title === "Blocked"));
+}));
+
+test("R7: a note with canopy-auto only in its body is Josh's note, not an auto board", () => withVault((dir, ctx) => {
+  const note = "# Setup notes\n\n```yaml\ncanopy-auto: project\n```\n";
+  fs.mkdirSync(path.join(dir, A), { recursive: true });
+  fs.writeFileSync(path.join(dir, A, "canopy.md"), note);
+  syncAutoBoards(stateOf(ses("A:1", "working")), normalizeAuto({}), ctx, { ...opts, now: NOW });
+  assert.equal(fs.readFileSync(path.join(dir, A, "canopy.md"), "utf8"), note);
+  assert.deepEqual(mdIn(dir, A), ["canopy 2.md", "canopy.md"]);
+}));

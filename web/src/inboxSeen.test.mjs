@@ -43,7 +43,9 @@ test('seed ignores an empty list, posts stamps, mark adds more', async () => {
   await seedInboxSeen([]);
   assert.equal(calls.length, 0);
   await seedInboxSeen([item('a')]);
-  assert.deepEqual(server.items, { 'github:a': T });
+  // The seed stamps each item plus a `github:` key that records the source as seeded.
+  assert.deepEqual(Object.keys(server.items).sort(), ['github:', 'github:a']);
+  assert.equal(server.items['github:a'], T);
   await markInboxSeen([item('b')]);
   assert.equal(server.items['github:b'], T);
 });

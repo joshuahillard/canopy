@@ -44,3 +44,10 @@ test('MCP content blocks and plain objects read as text', () => {
   assert.equal(toolOutputText([{ type: 'text', text: 'one' }, { type: 'text', text: 'two' }]), 'one\ntwo');
   assert.equal(toolOutputText({ matches: ['a'], query: 'q' }), JSON.stringify({ matches: ['a'], query: 'q' }, null, 2));
 });
+
+test('a cut that lands right after an escaped backslash keeps the backslash and drops no field', () => {
+  const full = JSON.stringify({ stdout: 'C:' + String.fromCharCode(92) + 'repo' + String.fromCharCode(92) + 'x'.repeat(40) });
+  const cut = full.slice(0, full.lastIndexOf('repo') + 6);
+  assert.equal(toolOutputText({ _truncated: true, text: cut }), 'C:' + String.fromCharCode(92) + 'repo' + String.fromCharCode(92) + '\n… (cut off)');
+  assert.equal(toolOutputText({ _truncated: true, text: full.slice(0, full.lastIndexOf('repo') + 5) }), 'C:' + String.fromCharCode(92) + 'repo\n… (cut off)');
+});

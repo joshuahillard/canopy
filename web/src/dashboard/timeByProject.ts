@@ -78,7 +78,8 @@ export function projectOf(host: string, cwd: string, projects: ProjectRef[]): Pr
 }
 
 const segments = (p: string) => p.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '').split('/').filter(Boolean);
-const WORKTREE = /^(batch|lane|wt|worktree|tmp|scratch)[-_ ]?\w*$/i;
+// Names the app and its lanes give worktree folders: batch4, lane-2, wt_fix, worktree-a. A plain word such as scratchpad or lanes is a folder.
+const WORKTREE = /^(batch|lane|wt|worktree|tmp|scratch)([-_ ]\w+|\d\w*)?$/i;
 
 /** A short topic for a folder: its name, or the parent's name (without a -lanes or -worktrees suffix) for a worktree or lane folder. */
 export function topicOf(cwd: string): string {

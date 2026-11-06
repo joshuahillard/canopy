@@ -7,10 +7,12 @@ const CUT = '\n… (cut off)';
 /** Decode the inside of a JSON string literal that may be cut off before its closing quote. */
 function decodePartial(body: string): string | null {
   for (let i = 0; i < body.length; i++) {
-    if (body[i] === '\\') i++;
-    else if (body[i] === '"') { body = body.slice(0, i); break; }
+    if (body[i] === '"') { body = body.slice(0, i); break; }
+    if (body[i] !== '\\') continue;
+    // An escape the cut split in half ends the text before it.
+    if (body[i + 1] === 'u' ? !/^[0-9a-fA-F]{4}/.test(body.slice(i + 2)) : i + 1 === body.length) { body = body.slice(0, i); break; }
+    i++;
   }
-  body = body.replace(/\\u[0-9a-fA-F]{0,3}$|\\$/, '');
   try { return JSON.parse(`"${body}"`); } catch { return null; }
 }
 

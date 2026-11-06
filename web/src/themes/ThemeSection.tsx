@@ -4,7 +4,7 @@ import { slugOf as slugImpl } from '../../../shared/theme.mjs';
 import type { Theme, ThemeMode } from '../../../shared/theme';
 import { Button } from '../ui';
 import { Field, Hint, Row, call } from '../settings/ui';
-import { activeThemeId, previewVars, setActiveTheme } from './applyTheme';
+import { activeTheme, keepBoth, previewVars, setActiveTheme } from './applyTheme';
 import { applyAppearance, readSettings } from '../Settings';
 
 const slugOf = slugImpl as (name: string) => string;
@@ -15,7 +15,7 @@ const currentMode = (): ThemeMode => (document.documentElement.dataset.theme ===
 
 export function ThemeSection() {
   const [saved, setSaved] = useState<Saved[]>([]);
-  const [active, setActive] = useState<string | null>(activeThemeId());
+  const [active, setActive] = useState(activeTheme);
   const [prompt, setPrompt] = useState('');
   const [tweak, setTweak] = useState('');
   const [url, setUrl] = useState('');
@@ -24,6 +24,7 @@ export function ThemeSection() {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
   const [clash, setClash] = useState(false);
+  const [saveClash, setSaveClash] = useState(false);
 
   const load = useCallback(async () => {
     const r = await call<{ themes: Saved[] }>('/api/themes');
@@ -34,7 +35,7 @@ export function ThemeSection() {
 
   const apply = (t: { id: string; theme: Theme } | null) => {
     setActiveTheme(t);
-    setActive(t?.id ?? null);
+    setActive(t && { id: t.id, name: t.theme.name });
     applyAppearance(readSettings());
     setMsg(t ? `Applied ${t.theme.name}` : 'Back to the default theme');
   };
@@ -47,15 +48,20 @@ export function ThemeSection() {
     if (r.ok && r.data?.theme) { setDraft(r.data.theme); setTweak(''); setMsg(`Draft ready: ${r.data.theme.name}`); }
     else setErr([r.error ?? r.data?.error ?? 'Could not make the theme', ...(r.data?.errors ?? [])].join(' '));
   });
-  const save = () => draft && run('save', async () => {
-    const r = await call('/api/themes/' + encodeURIComponent(slugOf(draft.name)), 'PUT', { theme: draft });
+  const save = (choice?: 'replace' | 'keep') => draft && run('save', async () => {
+    setSaveClash(false);
+    const id = slugOf(draft.name);
+    const taken = saved.map((s) => s.id);
+    if (!choice && taken.includes(id)) { setSaveClash(true); setErr('A theme with that name is already saved.'); return; }
+    const t = choice === 'keep' ? keepBoth(draft, id, taken) : { id, theme: draft };
+    const r = await call('/api/themes/' + encodeURIComponent(t.id), 'PUT', { theme: t.theme });
     if (!r.ok) { setErr(r.error ?? 'Could not save'); return; }
-    setMsg(`Saved ${draft.name}`); await load();
+    setMsg(`Saved ${t.theme.name}`); await load();
   });
   const remove = (s: Saved) => run('del', async () => {
     const r = await call('/api/themes/' + encodeURIComponent(s.id), 'DELETE');
     if (!r.ok) { setErr(r.error ?? 'Could not delete'); return; }
-    if (active === s.id) apply(null);
+    if (active?.id === s.id) apply(null);
     setMsg(`Deleted ${s.theme.name}`); await load();
   });
   const install = (choice?: 'replace' | 'keep') => run('install', async () => {
@@ -73,9 +79,10 @@ export function ThemeSection() {
       <Field label="Custom theme">
         <label className="flex items-center justify-between gap-3 text-[13px] text-text">
           Theme
-          <select className="st-input" style={{ width: 'auto', minWidth: 180 }} value={active ?? ''}
+          <select className="st-input" style={{ width: 'auto', minWidth: 180 }} value={active?.id ?? ''}
             onChange={(e) => apply(saved.find((x) => x.id === e.target.value) ?? null)}>
             <option value="">Default</option>
+            {active && !saved.some((s) => s.id === active.id) && <option value={active.id}>{active.name} (not saved)</option>}
             {saved.map((s) => <option key={s.id} value={s.id}>{s.theme.name}</option>)}
           </select>
         </label>
@@ -108,6 +115,7 @@ export function ThemeSection() {
               <Button variant="primary" disabled={!!busy} onClick={() => apply({ id: slugOf(draft.name), theme: draft })}>Apply</Button>
               <Button disabled={!!busy} onClick={() => void save()}>Save</Button>
             </div>
+            {saveClash && <div className="flex gap-2"><Button disabled={!!busy} onClick={() => void save('replace')}>Replace</Button><Button disabled={!!busy} onClick={() => void save('keep')}>Keep both</Button></div>}
             <label className="flex flex-col gap-1 text-[12px] text-text-2">Tweak
               <textarea className="st-input" rows={2} value={tweak} onChange={(e) => setTweak(e.target.value)} placeholder="Make the background darker" />
             </label>

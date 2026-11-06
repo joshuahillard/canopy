@@ -11,7 +11,7 @@
   var d = document.documentElement, s = {}, l = {};
   // agentwatch.settings is the key old installs wrote.
   try { s = JSON.parse(localStorage.getItem('canopy.settings') || localStorage.getItem('agentwatch.settings') || '{}') || {}; } catch (e) {}
-  try { l = JSON.parse(localStorage.getItem('canopy.layout') || '{}') || {}; } catch (e) {}
+  try { l = JSON.parse(localStorage.getItem('canopy.layout.v4') || '{}') || {}; } catch (e) {}
   var t = s.theme === 'light' || s.theme === 'dark' ? s.theme : matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
   d.dataset.theme = t;
   d.style.colorScheme = t;
@@ -26,17 +26,17 @@
   if (typeof s.solid === 'number' && isFinite(s.solid)) { var g = Math.min(100, Math.max(0, Math.round(s.solid))); d.style.setProperty('--cg-strength', String((100 - g) / 100)); if (g === 100) d.classList.add('cg-solid'); }
   var w = innerWidth, q = new URLSearchParams(location.search);
   var chat = !!q.get('chat') && q.get('view') !== 'settings';
-  // Mirrors shellGeometry in layout.tsx, so a linked chat's docked Canopy panel has its column from the first frame.
+  // Mirrors useLayout (key, defaults, nav limits) and shellGeometry (NAV_RAIL 56, BP_NAV 1000, BP_PANEL 1800, CHAT_MIN 640, panel min 280)
+  // in layout.tsx, so the menu and a linked chat's docked Canopy panel have their columns from the first frame. Chats live in the menu: no list column.
   var panelOpen = false;
   try { panelOpen = chat && localStorage.getItem('canopy.panel') !== '0'; } catch (e) {}
-  var navOpen = l.navOpen !== false, navFull = l.nav || 216;
-  var list = w < 900 || l.listOpen === false ? 0 : l.list || 300;
-  var fits = function (n) { return w - n - list - 480 >= 320; };
-  var rail = navOpen && !l.navPinned && (w < 1280 || (panelOpen && w >= 1100 && !fits(navFull) && fits(56)));
+  var navOpen = l.navOpen !== false, navFull = Math.round(Math.min(480, Math.max(260, l.nav || 336)));
+  var fits = function (n) { return w - n - 640 >= 280; };
+  var rail = navOpen && (!!l.navCollapsed || !l.navPinned && (w < 1000 || (panelOpen && w >= 1800 && !fits(navFull) && fits(56))));
   var nav = navOpen ? (rail ? 56 : navFull) : 0;
-  var room = w - nav - list - 480;
-  var dock = panelOpen && w >= 1100 && room >= 320 ? Math.min(l.panel || 400, room) : 0;
-  d.style.setProperty('--aw-boot-cols', nav + 'px ' + list + 'px minmax(0, 1fr)' + (dock ? ' ' + dock + 'px' : ''));
+  var room = w - nav - 640;
+  var dock = panelOpen && w >= 1800 && room >= 280 ? Math.min(l.panel || 300, room) : 0;
+  d.style.setProperty('--aw-boot-cols', nav + 'px minmax(0, 1fr)' + (dock ? ' ' + dock + 'px' : ''));
   if (dock) d.dataset.bootDock = '1';
   if (chat) d.dataset.boot = 'chat';
   var tabs = [];
@@ -67,15 +67,6 @@ Boot skeleton: src/ui/boot.css. main.tsx draws the same blocks while a page chun
       <div class="aw-boot-head"><span class="aw-boot-mark"></span><span class="aw-sk aw-boot-label" style="width:56px"></span></div>
       <span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span>
       <span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span><span class="aw-sk aw-boot-row"></span>
-    </div>
-    <div class="aw-boot-list" aria-hidden="true">
-      <div class="aw-boot-head"><span class="aw-sk aw-boot-label" style="width:72px"></span></div>
-      <span class="aw-sk aw-boot-search"></span>
-      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:85%"></span><span class="aw-sk" style="width:60%"></span></div>
-      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:75%"></span><span class="aw-sk" style="width:55%"></span></div>
-      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:90%"></span><span class="aw-sk" style="width:50%"></span></div>
-      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:70%"></span><span class="aw-sk" style="width:60%"></span></div>
-      <div class="aw-boot-card"><span class="aw-sk" style="width:40%"></span><span class="aw-sk" style="width:80%"></span><span class="aw-sk" style="width:45%"></span></div>
     </div>
     <div class="aw-boot-center">
       <div class="aw-boot-tabs" aria-hidden="true"><span class="aw-sk" style="width:120px"></span></div>

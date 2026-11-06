@@ -3,11 +3,37 @@ import path from "node:path";
 import readline from "node:readline";
 
 export const dayFile = (dir, d = new Date()) => path.join(dir, d.toISOString().slice(0, 10) + ".jsonl");
+const clipDeep = (v, cap) => typeof v === "string" ? v.slice(0, cap)
+  : Array.isArray(v) ? v.map((x) => clipDeep(x, cap))
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clipDeep(x, cap)]))
+  : v;
+
+// An object keeps its keys (file_path, subagent_type, description) and only its long strings are cut.
 export const clipJson = (v, max) => {
   const t = typeof v === "string" ? v : JSON.stringify(v);
-  if (t.length <= max) return v;
+  if (t === undefined || t.length <= max) return v;
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    for (let cap = max; cap >= 64; cap >>= 1) {
+      const c = clipDeep(v, cap);
+      if (JSON.stringify(c).length < max) return { ...c, _truncated: true };
+    }
+  }
   return { _truncated: true, text: t.slice(0, max) };
 };
+
+// A crash mid-append leaves a line with no newline; end it before appending, so the next record stays readable.
+export async function endLine(file) {
+  const last = Buffer.alloc(1);
+  try {
+    const fh = await fs.promises.open(file, "r");
+    try {
+      const { size } = await fh.stat();
+      if (!size) return;
+      await fh.read(last, 0, 1, size - 1);
+    } finally { await fh.close(); }
+  } catch { return; }
+  if (last[0] !== 0x0a) await fs.promises.appendFile(file, "\n");
+}
 
 export const parseLine = (l) => { try { return [JSON.parse(l)]; } catch { return []; } };
 

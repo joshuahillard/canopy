@@ -68,12 +68,11 @@ export async function getRepoDay({ path: repo, day }) {
   const [y, m, d] = day.split("-").map(Number);
   const start = new Date(y, m - 1, d);
   if (start.getFullYear() !== y || start.getMonth() !== m - 1 || start.getDate() !== d) return { error: "no such day", commits: [] };
-  const known = [...cache.values()].flatMap((c) => c.value.repos.map((r) => r.path));
-  if (!known.includes(repo)) return { error: "unknown repo", commits: [] };
-  // The graphs count author dates; git filters on committer dates, so read a wider window and keep this day's author dates.
-  const iso = (t) => t.toISOString();
-  const out = await git(["-C", repo, "log", "--all", `--since=${iso(new Date(y, m - 1, d - 2))}`, `--until=${iso(new Date(y, m - 1, d + 3))}`,
-    "--date=format-local:%Y-%m-%d %H:%M", "--format=%h%x09%an%x09%ad%x09%s", "-n", "5000"], 30_000);
+  const known = [...cache.values()].find((c) => c.value.repos.some((r) => r.path === repo));
+  if (!known) return { error: "unknown repo", commits: [] };
+  // The graph counts author dates of the commits git log --since gives (a committer-date filter), so read the same set and keep this day's author dates.
+  const out = await git(["-C", repo, "log", "--all", `--since=${sinceDate(known.value.generatedAt)}`,
+    "--date=format-local:%Y-%m-%d %H:%M", "--format=%h%x09%an%x09%ad%x09%s"], 30_000);
   if (out == null) return { error: "git log failed", commits: [] };
   const commits = [];
   for (const line of out.split(/\r?\n/)) {

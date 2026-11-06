@@ -12,6 +12,7 @@
 .term-panel[data-dock="bottom"] { order: 3; border-top-width: 1px; --from: translateY(24px); }
 .term-panel[data-dock="left"] { order: 1; border-right-width: 1px; --from: translateX(-24px); }
 .term-panel[data-dock="right"] { order: 3; border-left-width: 1px; --from: translateX(24px); }
+.term-panel[hidden] { display: none; }
 @keyframes term-in { from { opacity: 0; transform: var(--from); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .term-panel { animation: none; } }
 

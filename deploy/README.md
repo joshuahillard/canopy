@@ -77,7 +77,7 @@ Stop-Process -Id <ProcessId>
 
 ## LAN token
 
-Requests from other machines must prove a secret. Loopback requests need nothing. On first use the server creates two files in `%LOCALAPPDATA%\Canopy` (override with `CANOPY_SECRETS_DIR`; an existing `%LOCALAPPDATA%\AgentWatch` folder keeps being used), never overwriting existing ones:
+Requests from other machines must prove a secret. Loopback requests need nothing. On first use the server creates two files in `%LOCALAPPDATA%\CanopyData` (override with `CANOPY_SECRETS_DIR`; an existing `%LOCALAPPDATA%\AgentWatch` folder keeps being used), never overwriting existing ones:
 
 - `access-token`: lets a browser or the desktop app on another machine use the app and API.
 - `hook-header`: one line, `X-Canopy-Hook-Token: <token>`. Hooks (curl `-H @file`) and the tailer send it on `POST /hooks/*`. It grants nothing else.

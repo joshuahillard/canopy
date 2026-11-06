@@ -2,7 +2,7 @@
 import type { BoardCard, BoardJson } from './api.ts';
 import { optColor } from './boardCfg.ts';
 import type { BoardCfg, Color, GroupKey, View } from './boardCfg.ts';
-import { parseFields, readyGaps } from './fields.ts';
+import { parseFields, readyGaps, setField } from './fields.ts';
 import type { CardFields, FieldKey } from './fields.ts';
 
 export interface VCol { key: string; title: string; listId: string | null; color: Color | null; cards: BoardCard[]; points: number }
@@ -31,7 +31,7 @@ export function cardMatches(card: BoardCard, listId: string, board: BoardJson, c
 }
 
 function groupValues(group: FieldGroup, cfg: BoardCfg, seen: string[]): string[] {
-  const named = (group === 'owner' ? cfg.people : cfg.options[group]).map((o) => o.name);
+  const named = (group === 'owner' ? cfg.people : cfg.options[group]).map((o) => o.name).filter(Boolean);
   return [...named, ...seen.filter((v, i) => v && !named.includes(v) && seen.indexOf(v) === i)];
 }
 
@@ -99,4 +99,12 @@ export function dropPatch(view: View, col: VCol, lane: VLane): { listId: string 
   if (view.groupBy !== 'status') set[FIELD[view.groupBy]] = keyValue(col.key) || null;
   if (view.swimlane && view.swimlane !== 'status') set[FIELD[view.swimlane]] = keyValue(lane.key) || null;
   return { listId: view.groupBy === 'status' ? col.listId : view.swimlane === 'status' ? lane.key : null, set };
+}
+
+/** Where a card typed into a column goes: the column's list, else the lane's, else the first list, with each field the column and lane stand for. */
+export function addPlacement(board: BoardJson, view: View, col: VCol, lane: VLane, text: string): { listId: string; text: string } | null {
+  const patch = dropPatch(view, col, lane);
+  const listId = patch.listId ?? board.lists[0]?.id;
+  if (!listId) return null;
+  return { listId, text: (Object.keys(patch.set) as FieldKey[]).reduce((t, k) => setField(t, k, patch.set[k] ?? null), text) };
 }

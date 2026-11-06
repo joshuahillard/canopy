@@ -12,8 +12,8 @@ const quoteOf = (body: string) => '> ' + (body.split(NL)[0] ?? '').trim() + NL +
 
 function post(item: InboxItem, body: string, parentId?: string) {
   return item.provider === 'linear'
-    ? runAction('linear', 'comment', { issueId: item.id, body, ...(parentId && { parentId }) })
-    : runAction('github', 'comment', { kind: item.kind, repo: item.repo, number: item.number, body });
+    ? runAction('linear', 'comment', { issueId: item.id, body, ...(parentId && { parentId }), confirm: true })
+    : runAction('github', 'comment', { kind: item.kind, repo: item.repo, number: item.number, body, confirm: true });
 }
 
 function ReplyBox({ item, parentId, quote, onDone, onCancel, autoFocus }: { item: InboxItem; parentId?: string; quote?: string; onDone: () => void; onCancel?: () => void; autoFocus?: boolean }) {

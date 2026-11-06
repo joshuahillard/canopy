@@ -40,24 +40,56 @@ function linkShared(provider, home) {
     try { fs.symlinkSync(src, dest, e.isDirectory() ? "junction" : "file"); }
     catch { if (!e.isDirectory()) { try { fs.linkSync(src, dest); } catch { fs.copyFileSync(src, dest); } } }
   }
-  // Claude keeps global state (MCP servers, trusted folders) in .claude.json; start from a copy without the sign-in.
-  if (provider === "claude" && !fs.existsSync(path.join(home, ".claude.json"))) {
-    try {
-      const j = JSON.parse(fs.readFileSync(claudeJsonPath(), "utf8"));
-      delete j.oauthAccount;
-      delete j.primaryApiKey;
-      fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify(j, null, 2), { mode: 0o600 });
-    } catch {}
+  if (provider === "claude") syncClaudeJson(home);
+}
+
+// Per folder settings an account shares with the default one in .claude.json.
+const SHARED_PROJECT_KEYS = ["allowedTools", "mcpServers", "enabledMcpjsonServers", "disabledMcpjsonServers", "hasTrustDialogAccepted"];
+
+// Claude keeps global state (MCP servers, trusted folders) in .claude.json beside the sign-in. A new account starts
+// from a copy without the sign-in; later the MCP servers and folder trust follow the default account's file. The
+// folders synced last time are remembered, so a folder the default file drops loses its shared settings here too,
+// while a folder only this account ever used keeps them.
+function syncClaudeJson(home) {
+  let shared;
+  try { shared = JSON.parse(fs.readFileSync(claudeJsonPath(), "utf8")); } catch { return; }
+  const file = path.join(home, ".claude.json");
+  const seenFile = path.join(home, "canopy-shared-projects.json");
+  let before = null;
+  try { before = fs.readFileSync(file, "utf8"); } catch {}
+  let own, seen;
+  try { own = JSON.parse(before); } catch {}
+  try { seen = JSON.parse(fs.readFileSync(seenFile, "utf8")); } catch {}
+  const projects = shared.projects ?? {};
+  if (!own || typeof own !== "object") {
+    own = { ...shared };
+    delete own.oauthAccount;
+    delete own.primaryApiKey;
+  } else {
+    if (shared.mcpServers === undefined) delete own.mcpServers; else own.mcpServers = shared.mcpServers;
+    for (const dir of new Set([...Object.keys(projects), ...(Array.isArray(seen) ? seen : [])])) {
+      const p = projects[dir];
+      if (!p && !own.projects?.[dir]) continue;
+      const mine = ((own.projects ??= {})[dir] ??= {});
+      for (const k of SHARED_PROJECT_KEYS) if (p && Object.hasOwn(p, k)) mine[k] = p[k]; else delete mine[k];
+    }
   }
+  const text = JSON.stringify(own, null, 2);
+  if (text !== before) fs.writeFileSync(file, text, { mode: 0o600 });
+  const dirs = JSON.stringify(Object.keys(projects));
+  if (dirs !== JSON.stringify(seen)) fs.writeFileSync(seenFile, dirs);
 }
 
 export function createAccounts({ file = process.env.CANOPY_ACCOUNTS ?? platform.dataPath("accounts.json") } = {}) {
   let data = { names: {}, extra: [] };
-  try { data = { ...data, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch {}
+  // A file that exists but cannot be read is never overwritten: that would drop every extra account in it.
+  let unreadable = false;
+  try { data = { ...data, ...JSON.parse(fs.readFileSync(file, "utf8")) }; } catch (err) { unreadable = err.code !== "ENOENT"; }
   const homeOf = (id) => {
     if (!/^(claude|codex)-[0-9a-f]{6}$/.test(id)) throw bad(400, "bad account id");
     return path.join(path.dirname(file), "accounts", id);
   };
+  const writable = () => { if (unreadable) throw bad(409, `Canopy could not read ${file}. Fix or remove it, then restart Canopy.`); };
   const save = () => { fs.mkdirSync(path.dirname(file), { recursive: true }); writeAtomic(file, JSON.stringify(data, null, 2)); };
 
   // The default account's id is the connector id. Extra accounts are "<connector>-<hex>".
@@ -74,6 +106,7 @@ export function createAccounts({ file = process.env.CANOPY_ACCOUNTS ?? platform.
     connectorOf: (id) => (isDefault(id) ? id : find(id)?.connector ?? null),
     add(connector, name) {
       if (!Object.hasOwn(HOMES, connector)) throw bad(400, `${connector} keeps one sign-in at a time.`);
+      writable();
       const a = { id: `${connector}-${randomBytes(3).toString("hex")}`, connector, name: cleanName(name) };
       data.extra.push(a);
       save();
@@ -81,12 +114,14 @@ export function createAccounts({ file = process.env.CANOPY_ACCOUNTS ?? platform.
       return { id: a.id, name: a.name, default: false };
     },
     rename(id, name) {
+      writable();
       const a = find(id);
       if (a) a.name = cleanName(name); else data.names[id] = cleanName(name);
       save();
     },
     remove(id) {
       if (!find(id)) throw bad(400, "The default account cannot be removed.");
+      writable();
       const external = find(id).home;
       data.extra = data.extra.filter((a) => a.id !== id);
       save();

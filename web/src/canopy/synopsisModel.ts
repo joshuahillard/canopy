@@ -16,7 +16,9 @@ export function synopsisFiles(changes: FileChange[]): SynopsisFile[] {
       for (const l of lineDiff(e.old, e.new)) lines.push(l.type === 'gap' ? '…' : `${l.type === 'add' ? '+' : l.type === 'del' ? '-' : ' '}${l.text}`);
     }
     if (!lines.length) continue;
-    out.push({ path: file.path, added: file.added, removed: file.removed, markdown: '```diff\n' + lines.join('\n') + '\n```', long: lines.length > LONG_LINES, unknown });
+    // Longer than any backtick run in the diff, so a ``` line in the file cannot close the block.
+    const fence = '`'.repeat(Math.max(3, ...lines.flatMap((l) => (l.match(/`+/g) ?? []).map((r) => r.length + 1))));
+    out.push({ path: file.path, added: file.added, removed: file.removed, markdown: `${fence}diff\n${lines.join('\n')}\n${fence}`, long: lines.length > LONG_LINES, unknown });
   }
   return out;
 }

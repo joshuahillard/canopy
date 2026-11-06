@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyView, cardMatches, colKey, dropPatch } from './view.ts';
+import { addPlacement, applyView, cardMatches, colKey, dropPatch } from './view.ts';
 import { defaultCfg, defaultView } from './boardCfg.ts';
 
 const TODAY = '2026-11-03';
@@ -121,4 +121,23 @@ test('dropPatch by status, by field, and with swimlane', () => {
   assert.deepEqual(dropPatch(view({ groupBy: 'priority' }), none, { key: '', title: '', cols: [] }), { listId: null, set: { priority: null } });
   assert.deepEqual(dropPatch(view({ swimlane: 'owner' }), col, { key: 'owner:Ann', title: 'Ann', cols: [] }), { listId: 'b', set: { owner: 'Ann' } });
   assert.deepEqual(dropPatch(view({ groupBy: 'client', swimlane: 'owner' }), { ...col, key: 'client:Acme', listId: null }, { key: 'owner:', title: 'No owner', cols: [] }), { listId: null, set: { client: 'Acme', owner: null } });
+});
+
+test('a blank option still being named makes no second No priority column', () => {
+  const c = { ...cfg(), options: { ...cfg().options, priority: [...cfg().options.priority, { name: '', color: 'gray' }] } };
+  const [lane] = applyView(board(), c, view({ groupBy: 'priority' }), TODAY);
+  const keys = lane.cols.map((x) => x.key);
+  assert.equal(keys.length, new Set(keys).size);
+  assert.equal(lane.cols.filter((x) => x.title === 'No priority').length, 1);
+});
+
+test('a card added in a grouped column lands in a real list with the column and lane values set', () => {
+  const b = board();
+  const lane0 = { key: '', title: '', cols: [] };
+  const col = { key: 'b', title: 'Doing', listId: 'b', color: null, cards: [], points: 0 };
+  assert.deepEqual(addPlacement(b, view(), col, lane0, 'new'), { listId: 'b', text: 'new' });
+  const bo = { ...col, key: 'owner:Bo', listId: null };
+  assert.deepEqual(addPlacement(b, view({ groupBy: 'owner' }), bo, lane0, 'new'), { listId: b.lists[0].id, text: 'new\nowner:: Bo' });
+  assert.deepEqual(addPlacement(b, view({ groupBy: 'owner', swimlane: 'status' }), bo, { key: 'b', title: 'Doing', cols: [] }, 'new'), { listId: 'b', text: 'new\nowner:: Bo' });
+  assert.equal(addPlacement(mk([]), view({ groupBy: 'owner' }), bo, lane0, 'new'), null);
 });

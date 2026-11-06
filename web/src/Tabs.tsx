@@ -8,10 +8,9 @@ import { mergeLive, workingChats } from './Sidebar';
 import { dashboardActivity } from './numbers';
 import type { State } from './shared';
 import type { LiveSessionInfo } from './api';
-import { liveIdFromKey } from './api';
 import { BrandLogo, logoFor } from './logos';
 import { engineOf } from './models';
-import { cleanTitle } from './sessions';
+import { chatLabel, rowKeyOf } from './shell';
 import { useTitles } from './useSession';
 
 /** Only the open chat is a bubble; a long title ends in an ellipsis; tabs shrink between 80 and 200 px. Inline so it lands after shell.css and wins. */
@@ -36,22 +35,6 @@ function TabTitle({ title, working, suffix }: { title: string; working: boolean;
 const TabMark = memo(function TabMark() {
   return <PresenceContext.Provider value={null}><CanopyMark size={12} blooming className="aw-tab-mark shrink-0" /></PresenceContext.Provider>;
 });
-
-function tabTitle(key: string, titles: Record<string, string>, row: ReturnType<typeof mergeLive>[number] | undefined, ask: string | undefined): string {
-  if (titles[key]) return titles[key];
-  if (ask?.trim()) return cleanTitle(ask);
-  if (row?.live?.title?.trim()) return row.live.title.trim();
-  return 'New chat';
-}
-
-function sessionForKey(state: State, lives: LiveSessionInfo[], key: string) {
-  const liveId = liveIdFromKey(key);
-  const managed = liveId ? lives.find((s) => s.id === liveId) : undefined;
-  const hookKey = managed?.claudeSessionId
-    ? Object.keys(state.sessions).find((k) => state.sessions[k].session_id === managed.claudeSessionId)
-    : undefined;
-  return state.sessions[hookKey ?? key] ?? null;
-}
 
 export function Tabs(p: {
   active: string;
@@ -144,7 +127,9 @@ export function Tabs(p: {
   };
 
   const onListKey = (e: KeyboardEvent) => {
-    const i = p.tabKeys.indexOf(chatActive ? p.active : '');
+    // Arrows move on from the focused tab, which is no longer the open one after the first press.
+    const focused = p.tabKeys.findIndex((k) => (e.target as HTMLElement).id === `aw-tab-${encodeURIComponent(k)}`);
+    const i = focused >= 0 ? focused : p.tabKeys.indexOf(chatActive ? p.active : '');
     if (i < 0 && e.key !== 'Home' && e.key !== 'End') return;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
@@ -203,15 +188,22 @@ export function Tabs(p: {
     );
   }
 
+  // A chat started here keeps its tab under live:<id>; its row, session and working state are under the hook key.
+  const tabTitle = (key: string) => {
+    const rowKey = rowKeyOf(key, p.lives, p.state.sessions);
+    return chatLabel(rows.get(rowKey), p.state.sessions[rowKey]?.ask);
+  };
+
   const renderChatTab = (key: string) => {
-    const row = rows.get(key);
-    const session = sessionForKey(p.state, p.lives, key);
+    const rowKey = rowKeyOf(key, p.lives, p.state.sessions);
+    const row = rows.get(rowKey);
+    const session = p.state.sessions[rowKey] ?? null;
     const selected = chatActive && p.active === key;
-    const working = workingKeys.has(key) || row?.status === 'working';
+    const working = workingKeys.has(rowKey) || row?.status === 'working';
     const model = row?.model ?? session?.model ?? null;
-    const title = tabTitle(key, titles, row, session?.ask ?? undefined);
+    const title = tabTitle(key);
     const project = session?.project || row?.live?.cwd?.split(/[\\/]/).filter(Boolean).pop() || '';
-    const clash = !!project && p.tabKeys.some(other => other !== key && tabTitle(other, titles, rows.get(other), sessionForKey(p.state, p.lives, other)?.ask ?? undefined) === title);
+    const clash = !!project && p.tabKeys.some(other => other !== key && tabTitle(other) === title);
     const id = `aw-tab-${encodeURIComponent(key)}`;
     return (
       <Reorder.Item

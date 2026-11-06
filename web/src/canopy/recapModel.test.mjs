@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRecap, repoOf } from './recapModel.ts';
+import { readFileSync } from 'node:fs';
+import { buildRecap, recapMark, repoOf } from './recapModel.ts';
 
 let n = 0;
 const ev = (tool_name, tool_input, extra = {}) => ({ ts: `2026-11-01T00:00:${String(n++).padStart(2, '0')}Z`, event: 'PostToolUse', tool_name, tool_use_id: `t${n}`, tool_input, tool_response: {}, ...extra });
@@ -58,4 +59,31 @@ test('agents and still open', () => {
   assert.ok(r.open.some((o) => /still running/.test(o)));
   assert.ok(r.open.some((o) => /1 failed edit to x\.ts/.test(o)));
   assert.equal(r.fileCount, 0);
+});
+
+test('recapMark holds for a copied session and moves when this chat or a worker changes', () => {
+  const s = session({ subagents: { a: sub('a', { status: 'working', ended: null }) } });
+  assert.equal(recapMark(structuredClone(s)), recapMark(s));
+  assert.notEqual(recapMark({ ...s, last_seen: '2026-11-01T00:11:00Z' }), recapMark(s));
+  assert.notEqual(recapMark({ ...s, subagents: { a: { ...s.subagents.a, status: 'done' } } }), recapMark(s));
+});
+
+test('the recap card rebuilds on the chat mark, not on every new session object', () => {
+  const src = readFileSync(new URL('./ChatRecap.tsx', import.meta.url), 'utf8');
+  assert.match(src, /buildRecap\(session, events, now\) : null\), \[mark, events\]\);/);
+});
+
+test('recapMark moves when a running worker goes quiet with no new event', () => {
+  const s = session({ status: 'working', subagents: { a: sub('a', { status: 'working', ended: null, last_seen: '2026-11-01T00:10:00Z' }) } });
+  const t = Date.parse('2026-11-01T00:10:00Z');
+  assert.equal(recapMark(s, t + 60_000), recapMark(s, t + 90_000));
+  assert.notEqual(recapMark(s, t + 60_000), recapMark(s, t + 121_000));
+  assert.equal(buildRecap(s, [], t + 60_000).agents.find((a) => a.id === 'a').status, 'running');
+  assert.equal(buildRecap(s, [], t + 121_000).agents.find((a) => a.id === 'a').status, 'quiet');
+});
+
+test('the recap card keeps a clock so a quiet worker shows without a new event', () => {
+  const src = readFileSync(new URL('./ChatRecap.tsx', import.meta.url), 'utf8');
+  assert.match(src, /setInterval\(\(\) => \{ if \(!document\.hidden\) setNow\(Date\.now\(\)\); \}, /);
+  assert.match(src, /const mark = recapMark\(session, now\);/);
 });

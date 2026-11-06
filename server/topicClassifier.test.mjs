@@ -49,3 +49,18 @@ test("bad reply retries only after 10 minutes", async () => {
   assert.equal(s.calls.length, 2);
   fs.rmSync(s.dir, { recursive: true, force: true });
 });
+
+test("a new message in a chat makes no new call, and a chat keeps one cache entry", async () => {
+  const s = setup('[{"id":0,"project":"Canopy","feature":"Board","drop":false}]');
+  s.c.queue([item], ["Canopy"]);
+  await s.wait();
+  s.c.queue([{ ...item, ask: "and now this" }], ["Canopy"]);
+  await s.wait();
+  assert.equal(s.calls.length, 1);
+  assert.equal(s.c.get("a", "T", "and now this").project, "Canopy");
+  s.c.queue([{ ...item, title: "Board fix" }], ["Canopy"]);
+  await s.wait();
+  const keys = Object.keys(JSON.parse(fs.readFileSync(path.join(s.dir, "c.json"), "utf8")));
+  assert.equal(keys.filter((k) => k.startsWith("a|")).length, 1);
+  fs.rmSync(s.dir, { recursive: true, force: true });
+});

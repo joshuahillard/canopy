@@ -21,7 +21,8 @@ export function useOutside(ref: React.RefObject<HTMLElement | null>, close: () =
 
 export function menuKeys(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   return (e: KeyboardEvent) => {
-    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
+    // A disabled button cannot take focus, so arrows skip it instead of stopping on it.
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role=menuitem]:not(:disabled)') ?? []);
     const i = items.indexOf(document.activeElement as HTMLElement);
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -111,6 +112,7 @@ export function Menu(p: {
   onMove: (folderId: string | null) => void; onClose: (refocus?: boolean) => void; onRename: () => void; onRequestDelete: () => void;
   chatKey: string; onTags: () => void; projects?: Array<{ name: string; folder: string }>;
   handoffTargets?: string[]; handoffErr?: string | null; handoffBusy?: boolean; onHandoff?: (to: string) => void;
+  onProject: (name: string | null, root: string | null) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => p.onClose(), [p.onClose]);
@@ -127,7 +129,7 @@ export function Menu(p: {
   const live = p.live;
   const setProject = (name: string | null, root: string | null) => {
     p.onClose(false);
-    void fetch('api/chats/project', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: p.chatKey, name, root }) });
+    p.onProject(name, root);
   };
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (

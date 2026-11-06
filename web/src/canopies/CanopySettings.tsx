@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Folder, X } from 'lucide-react';
 import { Button, GlassOverlay, IconButton, Segmented } from '../ui';
-import { ModelPicker } from '../ModelPicker';
+import { MODELS } from '../models';
 import { Row } from '../settings/ui';
 import { SWATCHES, useProjects } from '../projects/projects';
 import { CanopyLogo } from './CanopyLogo';
@@ -9,6 +9,8 @@ import { MemoryList, SoulEditor } from './CanopyFiles';
 import { canopiesChanged, putCanopy, resetCanopyChat, type CanopyDetail } from './api';
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+/** A Canopy always runs on the Claude CLI, so only Claude models can be picked. */
+const CLAUDE_MODELS = MODELS.filter((m) => m.engine === 'claude');
 type Section = 'general' | 'soul' | 'memory';
 const SECTIONS: { id: Section; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'soul', label: 'Roots' }, { id: 'memory', label: 'Rings' }];
 
@@ -82,7 +84,10 @@ function General({ detail }: { detail: CanopyDetail }) {
         <Row label="Name"><input className="st-input cn-name" value={name} aria-label="Name" onChange={(e) => setName(e.target.value)} onBlur={() => { if (name.trim() && name.trim() !== detail.name) void save({ name: name.trim() }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></Row>
       </Group>
       <Group label="Work">
-        <Row label="Model" hint="Chat messages and season runs start with this model."><ModelPicker value={model} onSelect={(id) => { setModel(id); void save({ model: id }); }} /></Row>
+        <Row label="Model" hint="Chat messages and season runs start with this model."><select className="st-input" aria-label="Model" value={model} onChange={(e) => { setModel(e.target.value); void save({ model: e.target.value }); }}>
+          {!CLAUDE_MODELS.some((m) => m.id === model) && <option value={model} disabled>{model || 'Default'}</option>}
+          {CLAUDE_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select></Row>
         <Row label="Effort" hint="How hard it thinks before answering."><Segmented label="Effort" value={effort} onChange={(v) => { setEffort(v); void save({ effort: v }); }} options={[...new Set([...EFFORTS, effort])].map((v) => ({ value: v, label: v }))} /></Row>
         <div className="cn-stack">
           <div className="min-w-0"><div className="cn-row-title">Projects it works in</div><p className="cn-meta">Pick from the projects Canopy knows. Saved with this Canopy.</p></div>

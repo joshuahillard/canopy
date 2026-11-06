@@ -92,3 +92,30 @@ test("import is idempotent and leaves the source db untouched", () => {
   assert.equal(fs.statSync(dbFile).mtimeMs, before[0]);
   assert.ok(fs.readFileSync(dbFile).equals(before[1]));
 });
+
+test("Haiku, Sonnet and full Claude model ids keep their model", () => {
+  for (const [m, want] of [["claude:haiku", "claude-haiku-5-5"], ["claude:sonnet-5-5", "claude-sonnet-5-5"], ["claude:claude-sonnet-4-6", "claude-sonnet-4-6"], ["claude:", "claude-opus-5-5"]]) {
+    const { meta } = convertSession(row({ model: m }), opts);
+    assert.equal(meta.model, want, m);
+    assert.ok(validModel(meta.model), m);
+  }
+});
+
+test("a project with no folder does not stop the import", () => {
+  const { meta } = convertSession(row({ cwd: `${H}/Developer/maven/x` }), { ...opts, projects: [{ folder: null }, ...opts.projects] });
+  assert.equal(meta.root, `${H}/Developer/maven`);
+});
+
+test("the CLI leaves optional settings unset when their flags are missing", async () => {
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  const { execFileSync } = await import("node:child_process");
+  const dbFile = path.join(tmp, "cli.db");
+  const db = new DatabaseSync(dbFile);
+  db.exec("CREATE TABLE sessions (id, cwd, harness, model, runtime_mode, title, provider_session_id, blocks_json, created_at, updated_at, archived, provider_account_id)");
+  const r = row({ id: "w1", cwd: `${H}/Work` });
+  db.prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,?,?,?)").run(r.id, r.cwd, r.harness, r.model, r.runtime_mode, r.title, r.provider_session_id, r.blocks_json, r.created_at, r.updated_at, r.archived, r.provider_account_id);
+  db.close();
+  const script = path.join(import.meta.dirname, "monocodeImport.mjs");
+  const out = JSON.parse(execFileSync(process.execPath, [script, "--db", dbFile, "--sessions", path.join(tmp, "cli-chats"), "--host", "H", "--dry-run"], { encoding: "utf8" }));
+  assert.deepEqual(out.byRoot, { none: 1 });
+});

@@ -27,10 +27,9 @@ export function createFsBrowse({ platform = realPlatform, readdir = fs.readdirSy
       .filter((e) => !e.name.startsWith("."))
       .filter((e) => { if (e.isDirectory()) return true; try { return e.isSymbolicLink() && stat(p.join(dir, e.name)).isDirectory(); } catch { return false; } })
       .map((e) => ({ name: e.name, path: p.join(dir, e.name) }))
-      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.name.localeCompare(b.name))
-      .slice(0, CAP);
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.name.localeCompare(b.name));
     const up = p.dirname(dir);
-    return { status: 200, body: { path: dir, parent: up === dir ? null : up, home: platform.home, sep: p.sep, entries: list, roots: roots() } };
+    return { status: 200, body: { path: dir, parent: up === dir ? null : up, home: platform.home, sep: p.sep, entries: list.slice(0, CAP), truncated: list.length > CAP, roots: roots() } };
   }
   return { dirs };
 }

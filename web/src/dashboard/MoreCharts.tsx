@@ -2,6 +2,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, 
 import { fmtCost, fmtTokens } from '../components/homeParts';
 
 import { Donut, nameColor } from './Donut';
+import { fmtMinutes } from './usageMath';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const ACCENT = 'var(--done)';
@@ -184,7 +185,7 @@ export type ChatRow = {
 
 export function TopChats({ rows, onOpen }: { rows: ChatRow[]; onOpen?: (id: string) => void }) {
   if (!rows.length) return <div className="dg-empty">No chats yet</div>;
-  return <Donut rows={rows.map((r) => ({ key: r.id, label: r.title, value: r.cost, color: nameColor(r.id) }))} format={fmtCost} totalLabel="cost" max={8} onPick={onOpen && (d => onOpen(d.key))} />;
+  return <Donut rows={rows.map((r) => ({ key: r.id, label: r.title, value: r.cost, color: nameColor(r.id), note: r.engine === 'codex' ? 'subscription' : undefined }))} format={fmtCost} totalLabel="cost" max={8} onPick={onOpen && (d => onOpen(d.key))} />;
 }
 
 // ---- Month forecast --------------------------------------------------------
@@ -260,5 +261,4 @@ function mulberry32(seed: number) {
   };
 }
 
-const fmtMinutes = (m: number) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`);
 

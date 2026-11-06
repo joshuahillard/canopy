@@ -5,8 +5,11 @@ export type FullTrails = Record<string, { seen: string; trail: Trail[] }>;
 /** Changes whenever the worker does something, so a cached full trail knows when it is out of date. */
 export const trailSeen = (w: Pick<Subagent, 'last_seen' | 'tool_count'>) => `${w.last_seen ?? ''}|${w.tool_count}`;
 
-/** True when /api/state cut this worker's trail, so a view that reads steps should fetch the rest. */
-export const isCut = (w: Subagent) => !!w.trail_summary && w.trail_summary.total > w.trail.length;
+/**
+ * True when /api/state cut this worker's trail, so a view that reads steps should fetch the rest. The server sends
+ * trail_summary only on a cut worker; its total does not grow with live events, so it is no measure of the trail.
+ */
+export const isCut = (w: Subagent) => !!w.trail_summary;
 
 export const needsTrails = (session: Session | null) => !!session && Object.values(session.subagents).some(isCut);
 

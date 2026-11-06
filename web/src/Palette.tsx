@@ -3,6 +3,7 @@ import { Bot, FileText, KanbanSquare, MessageSquare, Search, TextSearch, Zap } f
 import { motion, useReducedMotion } from 'motion/react';
 import { leafIn } from './ui/motion';
 import { GlassOverlay } from './ui/GlassOverlay';
+import { Button } from './ui';
 import type { Session } from './shared';
 import { sessionTitle } from './sessions';
 import { formatKeys } from './shortcuts';
@@ -15,6 +16,13 @@ import { qolCommands } from './qol/commands';
 interface Row { cmd?: PaletteCommand; item?: Item; note?: VaultHit; hit?: { chat: SearchChat; hit: SearchHit } }
 
 const rowKey = (r: Row) => (r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}` : r.note ? `note/${r.note.group ?? ''}/${r.note.path}/${r.note.title}` : `${r.item!.sessionKey}/${r.item!.subagentId ?? ''}`);
+/** The selectable row at or after i, else the last one before it: status rows are never selected. */
+export function optionIndex(rows: Row[], i: number): number {
+  const at = Math.max(0, Math.min(i, rows.length - 1));
+  for (let j = at; j < rows.length; j++) if (!rows[j].cmd?.status) return j;
+  for (let j = at - 1; j >= 0; j--) if (!rows[j].cmd?.status) return j;
+  return 0;
+}
 const groupOf = (r: Row) => (r.cmd ? (r.cmd.status ? 'Status' : 'Actions') : r.hit ? 'In messages' : r.note ? (r.note.group ?? 'Notes') : 'Chats');
 
 function ItemSub({ it, terms }: { it: Item; terms: string[] }) {
@@ -39,19 +47,20 @@ interface Item {
   status?: Status;
 }
 
-function buildItems(sessions: Record<string, Session>): Item[] {
+/** Rows for each chat and its agents; a renamed or generated title shows and matches, and so does the first prompt's title. */
+export function buildItems(sessions: Record<string, Session>, titles: Record<string, string> = {}): Item[] {
   const list = Object.values(sessions ?? {});
   const sorted = [...list].sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen));
   const items: Item[] = [];
   for (const s of sorted) {
     const folder = s.cwd?.split(/[\\/]/).filter(Boolean).pop() ?? s.project ?? 'unknown';
-    const title = sessionTitle(s);
+    const title = titles[s.key] ?? sessionTitle(s);
     items.push({
       sessionKey: s.key,
       title,
       sub: `${folder}  ${s.host}`,
       body: s.ask ?? '',
-      hay: [title, folder, s.project, s.host, s.ask, s.model, s.cwd].filter(Boolean).join(' ').toLowerCase(),
+      hay: [title, sessionTitle(s), folder, s.project, s.host, s.ask, s.model, s.cwd].filter(Boolean).join(' ').toLowerCase(),
       status: s.status as Status,
     });
     for (const a of Object.values(s.subagents ?? {})) {
@@ -78,9 +87,12 @@ export function Palette({
   onClose,
   commands,
   deleted,
+  titles,
 }: {
   open: boolean;
   sessions: Record<string, Session>;
+  /** Renamed and generated chat titles by chat key (useTitles). */
+  titles?: Record<string, string>;
   onPick: (sessionKey: string, subagentId?: string) => void;
   onClose: () => void;
   commands: PaletteCommand[];
@@ -99,7 +111,7 @@ export function Palette({
     else { setQ(''); setIdx(0); }
   }, [open]);
 
-  const all = useMemo(() => buildItems(sessions), [sessions]);
+  const all = useMemo(() => buildItems(sessions, titles), [sessions, titles]);
   const notes = useVaultSearch(q, open);
   const shown = useMemo<Row[]>(() => {
     const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -113,8 +125,9 @@ export function Palette({
   }, [all, commands, q]);
   const noteRows = useMemo<Row[]>(() => notes.slice(0, 8).map((note) => ({ note })), [notes]); // board lane: vault rows always fit under the 50-row cap
 
-  const [found, setFound] = useState<{ q: string; chats: SearchChat[]; total: number } | null>(null);
+  const [found, setFound] = useState<{ q: string; chats: SearchChat[]; total: number; failed?: boolean } | null>(null);
   const [searching, setSearching] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const query = q.trim();
     if (!open || query.length < 3) { setFound(null); setSearching(false); return; }
@@ -123,11 +136,12 @@ export function Palette({
     const timer = setTimeout(() => {
       searchTranscripts(query, controller.signal)
         .then((r) => setFound({ q: query, chats: r.chats, total: r.total }))
-        .catch(() => { if (!controller.signal.aborted) setFound({ q: query, chats: [], total: 0 }); })
+        .catch(() => { if (!controller.signal.aborted) setFound({ q: query, chats: [], total: 0, failed: true }); })
         .finally(() => { if (!controller.signal.aborted) setSearching(false); });
     }, 180);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [q, open]);
+  }, [q, open, attempt]);
+  const searchFailed = !!found?.failed && found.q === q.trim() && !searching;
   const rows = useMemo<Row[]>(() => {
     if (!found || found.q !== q.trim()) return [...shown.slice(0, 50 - noteRows.length), ...noteRows];
     // Two copies of one reply can share a preview; show each preview once per chat.
@@ -142,7 +156,7 @@ export function Palette({
   useEffect(() => { picked.current = null; setIdx(0); }, [q]);
   useEffect(() => {
     const i = picked.current ? rows.findIndex((r) => rowKey(r) === picked.current) : -1;
-    setIdx((cur) => (i >= 0 ? i : Math.max(0, Math.min(cur, rows.length - 1))));
+    setIdx((cur) => (i >= 0 ? i : optionIndex(rows, cur)));
   }, [rows]);
   useEffect(() => { picked.current = rows[idx] ? rowKey(rows[idx]) : null; }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -208,7 +222,7 @@ export function Palette({
         />
       </div>
       <ul ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="max-h-[60vh] overflow-y-auto p-1">
-        {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[length:var(--fs-body)] text-text-2">{searching ? 'Searching messages…' : 'Nothing matches this search.'}</li>}
+        {rows.length === 0 && <li role="presentation" className="px-3 py-2 text-[length:var(--fs-body)] text-text-2">{searching ? 'Searching messages…' : searchFailed ? 'Message search failed.' : 'Nothing matches this search.'}</li>}
         {rows.map((r, i) => {
           const it = r.item;
           const key = r.cmd ? `cmd/${r.cmd.id}` : r.hit ? `hit/${r.hit.chat.key}/${r.hit.hit.ts}/${i}` : r.note ? `note/${r.note.path}/${i}` : `${it!.sessionKey}/${it!.subagentId ?? ''}`;
@@ -280,6 +294,7 @@ export function Palette({
       <div className="flex items-center gap-3 border-t border-border px-4 py-2 text-[length:var(--fs-meta)] text-text-2">
         <span><kbd className="nk-kbd">Enter</kbd> open</span>
         {searching && <span role="status" className="ml-auto">Searching messages…</span>}
+        {searchFailed && <span role="alert" className="ml-auto flex items-center gap-2 text-stale">Message search failed.<Button onClick={() => { setAttempt((n) => n + 1); input.current?.focus(); }}>Retry</Button></span>}
         <span><kbd className="nk-kbd">Esc</kbd> close</span>
       </div>
     </GlassOverlay>

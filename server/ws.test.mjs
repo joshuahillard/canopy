@@ -6,9 +6,8 @@ import { acceptWebSocket } from "./ws.mjs";
 const open = () => {
   const socket = new PassThrough();
   const out = [];
-  socket.on("data", () => {});
-  const w = socket.write.bind(socket);
-  socket.write = (d) => { out.push(Buffer.from(d)); return w(d); };
+  // What the server writes is captured, never fed back in as if the browser sent it.
+  socket.write = (d) => { out.push(Buffer.from(d)); return true; };
   const ws = acceptWebSocket({ headers: { upgrade: "websocket", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" } }, socket);
   return { socket, ws, out };
 };
@@ -54,4 +53,14 @@ test("fragments totalling more than 1 MiB close with 1009 and stop buffering", (
   const writes = out.length;
   socket.emit("data", big(0x00));
   assert.equal(out.length, writes);
+});
+
+test("an unmasked client frame closes with 1002 and is never delivered", () => {
+  const { ws, socket, out } = open();
+  const got = [];
+  ws.on("message", (m) => got.push(m));
+  socket.emit("data", Buffer.concat([Buffer.from([0x81, 2]), Buffer.from("hi")]));
+  assert.deepEqual(got, []);
+  assert.equal(closeCode(out), 1002);
+  assert.equal(ws.open, false);
 });

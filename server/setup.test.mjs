@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { applySetup, createSetup, defaultConfig, detect, detectHooks, localName } from "./setup.mjs";
+import { applySetup, createSetup, defaultConfig, detect, detectHooks, fillRemoteHomes, localName } from "./setup.mjs";
 import { createServer } from "./server.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "canopy-setup-"));
@@ -196,9 +196,54 @@ test("hooksRepair runs install_hooks.py --repair and returns its JSON", async ()
   const run = (py, args, opts, cb) => { seen = [py, args]; cb(null, '{"ok":true,"changed":["x"]}', ""); };
   assert.deepEqual(await hooksRepair({ port: 9000, py: "python3", run }), { ok: true, changed: ["x"] });
   assert.equal(seen[0], "python3");
-  assert.deepEqual(seen[1].slice(0, 1).concat(seen[1].slice(-3)), ["-I", "--repair", "--url", "http://localhost:9000"]);
+  assert.deepEqual(seen[1].slice(0, 1).concat(seen[1].slice(2, 5)), ["-I", "--repair", "--url", "http://localhost:9000"]);
   const bad = (py, args, opts, cb) => cb(new Error("boom"), "", "no python");
   assert.deepEqual(await hooksRepair({ run: bad }), { ok: false, error: "no python" });
+});
+
+test("hooksRepair writes the settings file hook detection reads when CLAUDE_CONFIG_DIR is set", async () => {
+  const { hooksRepair } = await import("./setup.mjs");
+  const dir = tmp();
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = dir;
+  try {
+    let args;
+    await hooksRepair({ run: (py, a, opts, cb) => { args = a; cb(null, '{"ok":true}', ""); } });
+    assert.equal(args[args.indexOf("--settings") + 1], detectHooks().settingsPath);
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("hooksRepair says the installer is missing instead of running python on a path that is not there", async () => {
+  const { hooksRepair } = await import("./setup.mjs");
+  let ran = false;
+  const r = await hooksRepair({ script: path.join(os.tmpdir(), "canopy-no-such-dir", "install_hooks.py"), run: () => { ran = true; } });
+  assert.equal(ran, false);
+  assert.equal(r.ok, false);
+  assert.match(r.error, /hook installer is missing/);
+});
+
+test("connectorsDir is kept, survives saves that do not mention it, and clears on null", () => {
+  const dir = tmp();
+  const file = path.join(dir, "canopy.json");
+  try {
+    fs.writeFileSync(file, JSON.stringify({ connectorsDir: " /opt/connectors " }));
+    const s = createSetup({ file });
+    assert.equal(s.get().connectorsDir, "/opt/connectors");
+    s.put({ user: "someone" });
+    assert.equal(createSetup({ file }).get().connectorsDir, "/opt/connectors");
+    assert.throws(() => s.put({ connectorsDir: 5 }), (e) => e.status === 400);
+    s.put({ connectorsDir: null });
+    assert.equal("connectorsDir" in createSetup({ file }).get(), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a date-only historySince starts at local midnight", () => {
+  const since = new Date(applySetup(defaultConfig(), { historySince: "2026-11-01" }).historySince);
+  assert.deepEqual([since.getFullYear(), since.getMonth(), since.getDate(), since.getHours(), since.getMinutes()], [2026, 10, 1, 0, 0]);
+  assert.equal(applySetup(defaultConfig(), { historySince: "2026-11-01T12:00:00Z" }).historySince, "2026-11-01T12:00:00.000Z");
 });
 
 test("machine home is kept when set and dropped when blank", () => {
@@ -221,4 +266,23 @@ test("addMachine keeps ip, ssh and home on other machines and ignores a duplicat
     assert.equal(again.machines.length, 3);
     assert.equal(createSetup({ file }).view().machines[1].ssh, "me@b");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("B051: fillRemoteHomes saves a Mac or Linux machine's $HOME and leaves Windows and set homes alone", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-setup-"));
+  try {
+    const s = createSetup({ file: path.join(dir, "canopy.json") });
+    s.put({ machines: [{ name: "A", local: true }, { name: "MAC", ssh: "me@mac" }, { name: "WIN", ssh: "me@win" }, { name: "SET", ssh: "me@set", home: "/Users/kept" }, { name: "NOSSH" }] });
+    const asked = [];
+    const replies = { "me@mac": "/Users/me\n", "me@win": "$HOME\r\n" };
+    assert.equal(await fillRemoteHomes(s, async (args) => { asked.push(args.at(-2)); return replies[args.at(-2)] ?? ""; }), true);
+    assert.deepEqual(asked.sort(), ["me@mac", "me@win"]);
+    const by = Object.fromEntries(createSetup({ file: path.join(dir, "canopy.json") }).get().machines.map((m) => [m.name, m.home]));
+    assert.deepEqual([by.MAC, by.WIN, by.SET, by.NOSSH], ["/Users/me", undefined, "/Users/kept", undefined]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("applySetup keeps a theme folder and drops a blank one", () => {
+  assert.equal(applySetup(defaultConfig(), { themeDir: " /packs/maven " }).themeDir, "/packs/maven");
+  assert.equal(applySetup(defaultConfig(), { themeDir: "" }).themeDir, undefined);
 });

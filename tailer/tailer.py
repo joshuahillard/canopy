@@ -6,6 +6,7 @@ import re
 import socket
 import sys
 import time
+import urllib.error
 import urllib.request
 
 MAX_TEXT = 2000
@@ -68,12 +69,38 @@ def save_state(path, offsets):
 
 
 def find_files(root):
-    out = []
-    for dirpath, _, names in os.walk(root):
-        for n in names:
-            if n.endswith(".jsonl"):
-                out.append(os.path.join(dirpath, n))
-    return out
+    """Return ({path: size} for every transcript, False if a folder or file could not be read and was left out).
+    Directory entries carry the size on Windows, so no stat per file."""
+    out = {}
+    complete = True
+    stack = [root]
+    while stack:
+        try:
+            entries = list(os.scandir(stack.pop()))
+        except FileNotFoundError:
+            continue
+        except OSError:
+            complete = False
+            continue
+        for e in entries:
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    stack.append(e.path)
+                elif e.name.endswith(".jsonl"):
+                    out[e.path] = e.stat().st_size
+            except FileNotFoundError:
+                continue
+            except OSError:
+                complete = False
+    return out, complete
+
+
+def claude_projects(env=None, home=None):
+    """Same rules as server/homes.mjs claudeProjects."""
+    env = os.environ if env is None else env
+    if env.get("CLAUDE_PROJECTS"):
+        return env["CLAUDE_PROJECTS"]
+    return os.path.join(env.get("CLAUDE_CONFIG_DIR") or os.path.join(home or os.path.expanduser("~"), ".claude"), "projects")
 
 
 def parent_session(path, root):
@@ -139,8 +166,10 @@ def build_events(line, path, root):
 
 
 def default_hook_header(**ctx):
+    """Same folder as server/auth.mjs: CANOPY_SECRETS_DIR, else the data folder."""
     sep = "\\" if (ctx.get("platform") or sys.platform) == "win32" else "/"
-    return data_dir(**ctx) + sep + "hook-header"
+    env = os.environ if ctx.get("env") is None else ctx["env"]
+    return (env.get("CANOPY_SECRETS_DIR") or data_dir(**ctx)) + sep + "hook-header"
 
 
 def read_hook_header(path):
@@ -153,6 +182,7 @@ def read_hook_header(path):
 
 
 def post(url, ev, verbose, hook_header=None):
+    """Return False when the server should get this event again later: it is down, failing, or not paired yet."""
     req = urllib.request.Request(
         url.rstrip("/") + "/hooks/AssistantText",
         data=json.dumps(ev).encode("utf-8"),
@@ -169,8 +199,13 @@ def post(url, ev, verbose, hook_header=None):
             r.read()
         if verbose:
             log(f"posted {ev['session_id']} {ev['text'][:60]!r}")
+        return True
+    except urllib.error.HTTPError as e:
+        log(f"post failed: {e}")
+        return e.code < 500 and e.code not in (401, 403, 429)
     except Exception as e:
         log(f"post failed: {e}")
+        return False
 
 
 def read_new(path, offset):
@@ -189,12 +224,18 @@ def read_new(path, offset):
     end = data.rfind(b"\n")
     if end < 0:
         return [], offset
-    return data[: end + 1].splitlines(), offset + end + 1
+    return data[: end + 1].splitlines(keepends=True), offset + end + 1
 
 
 def scan(args, offsets, baseline):
+    """A file's offset moves past a line only once the server took its event, so a failed post is sent again."""
+    files, complete = find_files(args.root)
     changed = False
-    for path in find_files(args.root):
+    # An unreadable folder is not a deleted one; dropping its offsets would replay its transcripts from the start.
+    for path in [p for p in offsets if p not in files] if complete else []:
+        del offsets[path]
+        changed = True
+    for path, size in files.items():
         if path not in offsets:
             if baseline:
                 try:
@@ -205,19 +246,24 @@ def scan(args, offsets, baseline):
                 changed = True
                 continue
             offsets[path] = 0
-        lines, new = read_new(path, offsets[path])
-        if new != offsets[path]:
-            offsets[path] = new
+        if size == offsets[path]:
+            continue
+        if size < offsets[path]:
+            offsets[path] = 0
             changed = True
+        lines, _ = read_new(path, offsets[path])
         for raw in lines:
             for ev in build_events(raw.decode("utf-8", "replace"), path, args.root):
-                post(args.url, ev, args.verbose, read_hook_header(args.hook_header))
+                if not post(args.url, ev, args.verbose, read_hook_header(args.hook_header)):
+                    return changed
+            offsets[path] += len(raw)
+            changed = True
     return changed
 
 
 def main(argv=None):
     p = argparse.ArgumentParser()
-    p.add_argument("--root", default=os.path.join(os.path.expanduser("~"), ".claude", "projects"))
+    p.add_argument("--root", default=claude_projects())
     p.add_argument("--state", default=default_state())
     p.add_argument("--url", default="http://localhost:8790")
     p.add_argument("--hook-header", default=default_hook_header())

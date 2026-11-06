@@ -4,6 +4,7 @@ import { sharedPollStore } from '../api';
 import { modelShares } from '../numbers';
 import { modelInfo } from '../models';
 import { isPriced } from '../prices';
+import { fmtTokenCount } from '../dashboard/usageMath';
 
 export interface Metrics {
   agentsWorking: number; waitingOnYou: number;
@@ -25,8 +26,7 @@ export function usePoll<T>(url: string, everyMs: number, expect?: string[]): T |
 }
 
 
-export const fmtTokens = (n: number) =>
-  n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e5 ? 0 : 1)}K` : String(Math.round(n));
+export const fmtTokens = fmtTokenCount;
 export const fmtCost = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** A model's cost cell: unpriced models (GPT, Grok) read 'No price' instead of $0.00. */
 export const fmtModelCost = (model: string, n: number) => (n === 0 && !isPriced(model) ? 'No price' : fmtCost(n));
@@ -39,7 +39,10 @@ export function ago(last: number, now: number): string {
   if (s < 60) return 'now';
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   if (dayStart(last) === dayStart(now) || s < DAY / 1000) return `${Math.floor(s / 3600)}h`;
-  if (dayStart(last) === dayStart(now) - DAY) return 'Yesterday';
+  // A day is not always 24 h: step back one calendar day so a daylight saving change still finds yesterday.
+  const yesterday = new Date(dayStart(now));
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (dayStart(last) === yesterday.getTime()) return 'Yesterday';
   return new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 

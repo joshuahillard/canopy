@@ -204,3 +204,19 @@ test("writeScaffold refuses a folder that is a junction to outside the root", ()
 test("scaffoldPlan rejects a Windows absolute path on other systems", { skip: process.platform === "win32" }, () => {
   assert.throws(() => scaffoldPlan({ id: "folder", path: String.raw`C:\x` }), (e) => e.status === 400);
 });
+
+test("B125 B144: the vault is walked once per TTL and a rebuild reads only changed notes", async () => {
+  await call("GET", "/api/vault/search?q=deploy");
+  const dirs = mock.method(fs, "readdirSync");
+  const reads = mock.method(fs, "readFileSync");
+  try {
+    await call("GET", "/api/boards");
+    await call("GET", "/api/boards");
+    await call("GET", "/api/vault/mentions?key=proj%2Fabc");
+    assert.equal(dirs.mock.callCount(), 0);
+    await call("POST", "/api/vault/note", { path: "Notes/Fresh.md", content: "fresh text" });
+    reads.mock.resetCalls();
+    assert.deepEqual((await call("GET", "/api/vault/search?q=fresh")).body.results.map((n) => n.path), ["Notes/Fresh.md"]);
+    assert.equal(reads.mock.calls.filter((c) => String(c.arguments[0]).endsWith(".md")).length, 1);
+  } finally { dirs.mock.restore(); reads.mock.restore(); }
+});

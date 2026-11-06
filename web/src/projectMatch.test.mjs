@@ -29,3 +29,12 @@ test('a chat shows only under the closest project when folders nest', async () =
   assert.equal(inClosestProject(at('/Users/j/Work/Vault'), desk, all), true);
   assert.equal(inClosestProject(at('/Users/j/Work/Vault'), ceops, all), false);
 });
+
+test('a project with no folder matches whole folder names, not part of one', () => {
+  const dev = { id: 'd', name: 'dev' };
+  const at = (cwd, project = 'x') => ({ host: 'MAIN-PC', project, cwd, root: null });
+  assert.equal(inProject(at('C:/Users/joshb/Developer/josh/canopy'), dev), false);
+  assert.equal(inProject(at('C:\\Users\\joshb\\dev\\canopy'), dev), true);
+  assert.equal(inProject(at('/home/j/src', 'Dev'), dev), true);
+  assert.equal(inProject(at('C:/Users/joshb/Documents/Library Nook'), { id: 'n', name: 'Library Nook' }), true);
+});

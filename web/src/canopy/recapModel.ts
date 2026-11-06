@@ -1,6 +1,7 @@
 import { collectChanges, normPath, type FileChange } from '../qol/fileChanges.ts';
 import { synopsisFiles, type SynopsisFile } from './synopsisModel.ts';
 import { buildTree, type BranchStatus } from './treeModel.ts';
+import { lastActivity, QUIET_AFTER_MS } from './live.ts';
 import type { Session } from '../shared';
 
 export interface RecapDoc { path: string; name: string; vault: boolean; created: boolean; added: number; removed: number; preview: string | null }
@@ -39,6 +40,15 @@ function previewOf(change: FileChange): string | null {
 }
 
 type Ev = Parameters<typeof collectChanges>[0][number];
+
+const quietAt = (w: Parameters<typeof lastActivity>[0], now: number) => now - lastActivity(w) >= QUIET_AFTER_MS;
+
+/**
+ * Changes only when this chat or one of its workers does something, or goes quiet. The state stream hands every chat a
+ * new session object on any event from any chat, so the recap is keyed on this instead of the object.
+ */
+export const recapMark = (s: Session, now = Date.now()) =>
+  [s.key, s.last_seen, s.cwd, quietAt(s, now), ...Object.values(s.subagents).map((w) => `${w.agent_id}:${w.status}:${w.last_seen ?? ''}:${w.ended ?? ''}:${quietAt(w, now)}`)].join('|');
 
 export function buildRecap(session: Session, events: Ev[], now = Date.now()): Recap {
   const all = collectChanges(events);

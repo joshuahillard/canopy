@@ -50,4 +50,15 @@ export function setActiveTheme(theme: { id: string; theme: Theme } | null): void
   } catch { /* storage blocked */ }
 }
 
-export const activeThemeId = (): string | null => readStored()?.id ?? null;
+export const activeTheme = (): { id: string; name: string } | null => {
+  const t = readStored();
+  return t ? { id: t.id, name: t.name } : null;
+};
+
+/** The theme renamed "Name 2", "Name 3" and so on until its id is free, the way install keeps both. */
+export function keepBoth(theme: Theme, base: string, taken: string[]): { id: string; theme: Theme } {
+  for (let n = 2; ; n++) {
+    const id = `${base.slice(0, 39 - String(n).length).replace(/-+$/, '')}-${n}`;
+    if (!taken.includes(id)) return { id, theme: { ...theme, name: `${theme.name.slice(0, 79 - String(n).length).trimEnd()} ${n}` } };
+  }
+}

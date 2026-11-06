@@ -39,7 +39,9 @@ const PRESETS: { id: string; name: string; columns: AutoColumn[] }[] = [
     { title: 'Done', statuses: ['ended'], done: true },
   ] },
 ];
-const sameCols = (a: AutoColumn[], b: AutoColumn[]) => JSON.stringify(a) === JSON.stringify(b);
+// The server saves each column's statuses in its own fixed order, so statuses compare as sets.
+const colSig = (cs: AutoColumn[]) => JSON.stringify(cs.map((c) => [c.title, c.done, [...c.statuses].sort()]));
+const sameCols = (a: AutoColumn[], b: AutoColumn[]) => colSig(a) === colSig(b);
 
 interface SyncResult { boards: unknown[]; archived?: unknown; projects?: string[] }
 interface Archived { path: string; title: string }

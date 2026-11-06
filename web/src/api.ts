@@ -93,9 +93,11 @@ export function normalizeEvent(raw: unknown): SessionEvent | null {
       return { type: 'status', ts, status: mapStatus(r.status), busy: !!r.busy };
     case 'title':
       return { type: 'title', ts, title: str(r.title) ?? '' };
+    // The server keeps a queued message and runs it itself; thinking is not shown.
     case 'thinking':
     case 'thinking_delta':
     case 'queued':
+      return null;
     case 'permission_response':
       return { type: 'permission_answer', ts, requestId: str(r.requestId) ?? str(r.request_id) ?? '', allow: r.allow === true };
     case 'user':
@@ -156,7 +158,7 @@ async function http(method: string, url: string, body?: unknown): Promise<any> {
     signal: AbortSignal.timeout(15_000),
   });
   const text = await res.text();
-  if (!res.ok) throw new Error(text || `${res.status} ${res.statusText}`);
+  if (!res.ok) throw Object.assign(new Error(text || `${res.status} ${res.statusText}`), { status: res.status });
   if (!text) return undefined;
   try { return JSON.parse(text); } catch { return undefined; }
 }
@@ -262,7 +264,8 @@ function toInfo(j: Rec): LiveSessionInfo {
   };
 }
 
-export interface DirListing { path: string; parent: string | null; home: string; sep: string; entries: { name: string; path: string }[]; roots: string[] }
+/** truncated: the folder holds more subfolders than the server lists (500). */
+export interface DirListing { path: string; parent: string | null; home: string; sep: string; entries: { name: string; path: string }[]; roots: string[]; truncated?: boolean }
 /** Subfolders of a folder on the machine running Canopy. An empty path means the home folder. */
 export async function listDirs(path: string): Promise<DirListing> {
   return http('GET', `api/fs/dirs?path=${encodeURIComponent(path)}`);
@@ -351,8 +354,8 @@ export async function sessionHandoff(body: SessionHandoffBody): Promise<LiveSess
   const res = await fetch('api/sessions/handoff', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    // No client timeout: a move runs many git, ssh and scp steps, and the server finishes it either way.
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(120_000),
   });
   const text = await res.text();
   let j: Rec = {};

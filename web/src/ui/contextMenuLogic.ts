@@ -30,3 +30,17 @@ export function place(x: number, y: number, w: number, h: number, vw: number, vh
     top: Math.max(pad, Math.min(y, vh - h - pad)),
   };
 }
+
+/** A keydown that useShortcuts reads as `keys` ("Mod+Shift+K"), or null when the action has no keys. */
+export function keyInit(keys: string, mac: boolean): KeyboardEventInit | null {
+  if (!keys) return null;
+  const mods = keys.split(/\+(?!$)/);
+  const key = mods.pop()!;
+  const has = (m: string) => mods.includes(m);
+  return {
+    key: key.length === 1 ? key.toLowerCase() : key,
+    code: /^[A-Z]$/.test(key) ? `Key${key}` : /^\d$/.test(key) ? `Digit${key}` : '',
+    ctrlKey: mac ? has('Ctrl') : has('Mod'), metaKey: mac && has('Mod'), altKey: has('Alt'), shiftKey: has('Shift'),
+    bubbles: true, cancelable: true,
+  };
+}

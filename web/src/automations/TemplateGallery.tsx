@@ -1,14 +1,11 @@
 import { useState } from 'react';
 import { Segmented } from '../ui';
-import { AlertCircle, CheckCircle, CircleDot, Clock, File, Gauge, GitPullRequest, Inbox, Lock, Plus, Search, StickyNote, Terminal, type LucideIcon } from 'lucide-react';
-import { AUTOMATION_TEMPLATES, AUTOMATION_TEMPLATE_CATEGORIES, templatesForCategory } from './templates';
+import { CircleCheck, CircleDot, Clock, FileText, Gauge, GitPullRequest, Inbox, Lock, NotebookPen, Plus, Search, Terminal, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { AUTOMATION_TEMPLATES, AUTOMATION_TEMPLATE_CATEGORIES, templatesForCategory, type TemplateIcon } from './templates';
 
 type Template = (typeof AUTOMATION_TEMPLATES)[number];
 
-const ICONS: Record<string, LucideIcon> = {
-  search: Search, alert: AlertCircle, file: File, check: CheckCircle, lock: Lock,
-  pr: GitPullRequest, inbox: Inbox, gauge: Gauge, terminal: Terminal, note: StickyNote,
-};
+const ICONS: Record<TemplateIcon, LucideIcon> = { Search, TriangleAlert, FileText, CircleCheck, Lock, GitPullRequest, Inbox, Gauge, Terminal, NotebookPen };
 
 export function TriggerMark({ kind, size = 12 }: { kind: string; size?: number }) {
   const Icon = kind === 'github' ? GitPullRequest : kind === 'linear' ? CircleDot : Clock;
@@ -39,7 +36,7 @@ export function TemplateGallery({ onBlank, onPick }: { onBlank: () => void; onPi
             </div>
           </button>
           {templates.map((t) => {
-            const Icon = ICONS[t.icon] ?? File;
+            const Icon = ICONS[t.icon];
             return (
               <button key={t.id} type="button" onClick={() => onPick(t)} className={`${card}`}>
                 <div className="flex gap-3">

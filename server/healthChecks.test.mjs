@@ -42,7 +42,10 @@ test("silent machine after 6 h, not before", () => {
   const [p] = findProblems(f, NOW).problems;
   assert.equal(p.id, "silent:main"); assert.match(p.title, /9 h/);
   f.machines[0].lastEvent = null;
-  assert.deepEqual(ids(f), []);
+  const [none] = findProblems(f, NOW).problems;
+  assert.equal(none.id, "silent:main");
+  assert.match(none.title, /no events recently/);
+  assert.ok(!findProblems(f, NOW).ok.some((o) => o.id === "silent:main"));
 });
 
 test("silent remote machine gives a command", () => {
@@ -79,7 +82,7 @@ test("connector signed out, sign-in failure and missing install", () => {
   assert.match(p.title, /failed/);
   f.connectors[1].status = { installed: false, signedIn: false };
   [p] = findProblems(f, NOW).problems;
-  assert.equal(p.fix.settings, "connections");
+  assert.equal(p.fix.settings, "inbox");
 });
 
 test("signed-out agent account is high and sorts first", () => {
@@ -104,4 +107,35 @@ test("unknown data skips its checks", () => {
 test("a sign-in state the CLI cannot report is not a problem", () => {
   const { problems } = findProblems({ ...healthy(), connectors: [{ id: "grok", name: "Grok", status: { installed: true, signedIn: false, detail: "Sign-in state unknown" } }] }, NOW);
   assert.equal(problems.length, 0);
+});
+
+test("hooks that send to another configured machine on the same port are flagged", () => {
+  const f = healthy();
+  f.machines.push({ name: "OTHER-PC", label: "Other", local: false, lastEvent: ago(0.1), events24h: 1 });
+  f.hooks.url = "http://other-pc:8790";
+  assert.deepEqual(ids(f), ["hooks-url"]);
+  f.hooks.url = "http://127.0.0.1:8790";
+  assert.deepEqual(ids(f), []);
+  f.hooks.url = "http://localhost";
+  assert.deepEqual(ids(f), ["hooks-url"], "a URL with no port is port 80");
+});
+
+test("the ssh test command uses the machine's ssh target", () => {
+  const f = healthy(); f.engines.hosts.pc2 = { ok: false, error: "timeout", ssh: "sam@laptop-2" };
+  assert.equal(findProblems(f, NOW).problems[0].fix.command, "ssh sam@laptop-2 echo ok");
+});
+
+test("missing Cursor and Grok never offer a version check as the install command", () => {
+  const f = healthy(); delete f.engines.local.cursor; delete f.engines.local.grok;
+  for (const p of findProblems(f, NOW).problems) assert.doesNotMatch(p.fix.command ?? "", /--version/);
+});
+
+test("a token connector nobody set up is skipped, and a bad key points to Settings > Inbox", () => {
+  const f = healthy();
+  f.connectors.push({ id: "linear", name: "Linear", auth: "token", status: { installed: true, signedIn: false, configured: false, detail: "Paste a key" } });
+  assert.deepEqual(ids(f), []);
+  f.connectors[2].status = { installed: true, signedIn: false, detail: "Linear did not accept this API key." };
+  const [p] = findProblems(f, NOW).problems;
+  assert.equal(p.fix.settings, "inbox");
+  assert.equal(p.fix.action, undefined);
 });

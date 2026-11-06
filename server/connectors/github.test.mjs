@@ -129,3 +129,15 @@ test("comment posts with gh, trims the body, rejects empty input", async () => {
   await assert.rejects(github.actions.comment.run(s.ctx, { kind: "pr", repo: "o/r", number: 4, body: " " }), (e) => e.status === 400);
   assert.equal(s.gh().length, 1);
 });
+
+test("B122: repoItems lists one repo's open issues or drafts by anyone", async () => {
+  const s = setup(data, [{ number: 5, title: "t", url: "https://github.com/o/r/pull/5", author: { login: "zed" } }]);
+  const { items } = await github.actions.repoItems.run(s.ctx, { kind: "draft", repo: "o/r" });
+  assert.deepEqual(items, [{ kind: "pr", draft: true, number: 5, title: "t", url: "https://github.com/o/r/pull/5", author: "zed" }]);
+  const call = s.gh()[0];
+  assert.deepEqual(call.slice(call.indexOf("pr"), call.indexOf("pr") + 4), ["pr", "list", "--repo", "o/r"]);
+  assert.ok(call.includes("--draft") && !call.includes("--involves=@me"));
+  await github.actions.repoItems.run(s.ctx, { kind: "issue", path: "/w" });
+  assert.ok(s.gh()[1].includes("issue") && !s.gh()[1].includes("--repo"));
+  await assert.rejects(github.actions.repoItems.run(s.ctx, { kind: "issue", repo: "--bad" }), /owner\/name/);
+});

@@ -6,6 +6,11 @@ import { mergeTrails, needsTrails, trailSeen, isCut, type FullTrails } from './t
 const cache = new Map<string, FullTrails>();
 const inflight = new Map<string, Promise<void>>();
 const listeners = new Set<() => void>();
+// Bumped RETRY_MS after a failed fetch so the views ask again, even for a worker that has finished. Bumping at the
+// failure would let any render in between retry at once.
+let failures = 0;
+const RETRY_MS = 10_000;
+const failed = () => { setTimeout(() => { failures++; listeners.forEach(l => l()); }, RETRY_MS); };
 
 function load(session: Session): Promise<void> {
   const seen = Object.fromEntries(Object.values(session.subagents).filter(isCut).map(w => [w.agent_id, trailSeen(w)]));
@@ -17,11 +22,11 @@ function load(session: Session): Promise<void> {
   const job = fetch(`api/trail?key=${encodeURIComponent(session.key)}`, { signal: AbortSignal.timeout(15_000) })
     .then(r => (r.ok ? r.json() : null))
     .then((body: { trails?: Record<string, FullTrails[string]['trail']> } | null) => {
-      if (!body?.trails) return;
+      if (!body?.trails) return failed();
       cache.set(session.key, Object.fromEntries(Object.entries(body.trails).map(([id, trail]) => [id, { seen: seen[id] ?? '', trail }])));
       listeners.forEach(l => l());
     })
-    .catch(() => {})
+    .catch(failed)
     .finally(() => { inflight.delete(token); });
   inflight.set(token, job);
   return job;
@@ -43,7 +48,7 @@ export function useFullTrails(session: Session | null): Session | null {
     if (!session || !needsTrails(session)) return;
     const timer = setTimeout(() => { void load(session); }, cache.has(session.key) ? 2000 : 0);
     return () => clearTimeout(timer);
-  }, [session?.key, fingerprint]);
+  }, [session?.key, fingerprint, failures]);
   const full = session ? cache.get(session.key) : undefined;
   return useMemo(() => (session ? mergeTrails(session, full) : null), [session, full]);
 }

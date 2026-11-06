@@ -6,6 +6,7 @@ import { defaultCtx } from "./connectors/cli.mjs";
 // Release versions are plain x.y.z; compare the numeric parts.
 const cmp = (a, b) => { const x = a.split(/[-+]/)[0].split(".").map(Number), y = b.split(/[-+]/)[0].split(".").map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
 const REPO = () => process.env.CANOPY_UPDATE_REPO || "joshuahillard/canopy-releases";
+const CACHE_MS = 5 * 60_000;
 
 // Token from the environment, else the github connector's resolved gh (which also searches the usual install dirs).
 async function ghToken(ctx) {
@@ -30,11 +31,31 @@ export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), fetch
     if (!cached) missedAt = Date.now();
     return cached;
   };
+  const send = (url, accept, signal, t) => fetchImpl(url, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), Accept: accept, "User-Agent": "canopy" }, signal });
   const gh = async (url, accept, signal = AbortSignal.timeout(fetchTimeoutMs)) => {
     const t = await token();
-    return fetchImpl(url, { headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), Accept: accept, "User-Agent": "canopy" }, signal });
+    const r = await send(url, accept, signal, t);
+    if (r.status !== 401 || !t) return r;
+    // A rejected token may have been replaced by a new gh sign-in; read it again once.
+    cached = undefined;
+    missedAt = 0;
+    const fresh = await token();
+    return fresh && fresh !== t ? send(url, accept, signal, fresh) : r;
   };
-  const fetchLatest = () => gh(`https://api.github.com/repos/${REPO()}/releases/latest`, "application/vnd.github+json");
+  // The app checks on every window focus; release answers are reused for a few minutes per token.
+  const memo = new Map();
+  const cachedGh = async (url, accept) => {
+    const key = `${await token()}\n${url}`;
+    const hit = memo.get(key);
+    if (hit && Date.now() - hit.at < CACHE_MS) return new Response(hit.text, { status: hit.status });
+    const r = await gh(url, accept);
+    if (!r.ok && r.status !== 404) return r;
+    const text = await r.text();
+    for (const [k, v] of memo) if (Date.now() - v.at >= CACHE_MS) memo.delete(k);
+    memo.set(key, { at: Date.now(), status: r.status, text });
+    return new Response(text, { status: r.status });
+  };
+  const fetchLatest = () => cachedGh(`https://api.github.com/repos/${REPO()}/releases/latest`, "application/vnd.github+json");
   const latest = async () => {
     const r = await fetchLatest();
     if (r.status === 404 || (!r.ok && !(await token()))) return null;
@@ -98,7 +119,7 @@ export function createShellUpdate({ fetchImpl = fetch, ctx = defaultCtx(), fetch
       if (pathname === "/api/shell-update/latest.json") {
         const meta = rel?.assets?.find((a) => a.name === "latest.json");
         if (!meta) { res.writeHead(204); return res.end(); }
-        const r = await gh(meta.url, "application/octet-stream");
+        const r = await cachedGh(meta.url, "application/octet-stream");
         if (!r.ok) throw new Error(`github ${r.status}`);
         const doc = await r.json();
         const origin = `http://${req.headers.host}`;

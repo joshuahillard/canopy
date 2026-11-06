@@ -5,17 +5,17 @@ import os from "node:os";
 import path from "node:path";
 import { createLimits } from "./limits.mjs";
 
-const TOKEN = "fake-token-abc123";
+const FAKE_CRED = "fake-token-abc123";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-limits-"));
 const write = (name, obj) => { const f = path.join(dir, name); fs.writeFileSync(f, JSON.stringify(obj)); return f; };
 const claudeJsonPath = write("claude.json", { oauthAccount: { emailAddress: "a@b.c" } });
 let n = 0;
-const creds = (extra = {}) => write(`creds${n++}.json`, { claudeAiOauth: { accessToken: TOKEN, subscriptionType: "max", expiresAt: 9e15, ...extra } });
+const creds = (extra = {}) => write(`creds${n++}.json`, { claudeAiOauth: { accessToken: FAKE_CRED, subscriptionType: "max", expiresAt: 9e15, ...extra } });
 const reply = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
 const usage = { five_hour: { utilization: 42, resets_at: "2026-11-02T20:00:00Z" }, seven_day: { utilization: 7.5, resets_at: "2026-11-05T00:00:00Z" } };
 const make = (fetch, o = {}) => {
   let t = 1000;
-  const l = createLimits({ fetch, credsPath: creds(), claudeJsonPath, now: () => t, ...o });
+  const l = createLimits({ fetch, credsPath: creds(), claudeJsonPath, keychain: () => null, now: () => t, ...o });
   return { l, tick: (ms) => { t += ms; } };
 };
 
@@ -28,9 +28,9 @@ test("parses usage, sends headers, never exposes the token", async () => {
   assert.equal(r.account, "a@b.c");
   assert.deepEqual(r.session, { usedPercent: 42, resetsAt: Date.parse("2026-11-02T20:00:00Z") });
   assert.equal(r.weekly.usedPercent, 7.5);
-  assert.ok(!JSON.stringify(r).includes(TOKEN));
+  assert.ok(!JSON.stringify(r).includes(FAKE_CRED));
   assert.equal(seen.url, "https://api.anthropic.com/api/oauth/usage");
-  assert.equal(seen.init.headers.Authorization, `Bearer ${TOKEN}`);
+  assert.equal(seen.init.headers.Authorization, `Bearer ${FAKE_CRED}`);
   assert.equal(seen.init.headers["anthropic-beta"], "oauth-2025-04-20");
 });
 
@@ -39,7 +39,7 @@ test("status mapping: 401 expired, 403 unavailable, 500 failed, throw failed", a
   for (const [f, want] of cases) {
     const r = await make(f).l.get();
     assert.equal(r.status, want);
-    assert.ok(!JSON.stringify(r).includes(TOKEN));
+    assert.ok(!JSON.stringify(r).includes(FAKE_CRED));
   }
 });
 
@@ -87,4 +87,28 @@ test("429 is rate-limited; a transient failure keeps the last good reading", asy
   code = 401;
   tick(20_000);
   assert.equal((await l.get({ refresh: true })).status, "expired");
+});
+
+test("a Mac with no credentials file reads its sign-in from the Keychain", async () => {
+  const keychain = () => ({ claudeAiOauth: { accessToken: FAKE_CRED, subscriptionType: "pro", expiresAt: 9e15 } });
+  const l = createLimits({ fetch: async () => reply(200, usage), credsPath: path.join(dir, "missing.json"), claudeJsonPath, keychain, now: () => 1000 });
+  const r = await l.get();
+  assert.equal(r.status, "ok");
+  assert.equal(r.plan, "pro");
+  const none = createLimits({ fetch: async () => reply(200, usage), credsPath: path.join(dir, "missing.json"), claudeJsonPath, keychain: () => null, now: () => 1000 });
+  assert.equal((await none.get()).status, "signed-out");
+});
+
+test("the account name comes from .claude.json in a custom Claude config folder", async () => {
+  const custom = fs.mkdtempSync(path.join(os.tmpdir(), "aw-limits-cfg-"));
+  fs.writeFileSync(path.join(custom, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "work@x.y" } }));
+  const before = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = custom;
+  try {
+    const l = createLimits({ fetch: async () => reply(200, usage), credsPath: creds(), keychain: () => null, now: () => 1000 });
+    assert.equal((await l.get()).account, "work@x.y");
+  } finally {
+    if (before === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = before;
+    fs.rmSync(custom, { recursive: true, force: true });
+  }
 });

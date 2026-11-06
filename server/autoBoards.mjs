@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { parseBoard, serializeBoard, sha1 } from "./board.mjs";
+import { frontLines, parseBoard, serializeBoard, sha1 } from "./board.mjs";
 
 // Auto boards: one Kanban board per project (or machine, model, or one for everything), with a card per chat.
 // A new chat's card lands in the column for its status. With follow "status", a card moves when its chat's status
@@ -195,7 +195,7 @@ const STAMP = `canopy-auto-v: ${AUTO_VERSION}`;
 /** Builds a new board for a group. */
 export function newAutoBoard(title, cfg) {
   return {
-    frontmatter: `title: ${title}\naliases: [${title}]\nkanban-plugin: basic\ncanopy-auto: ${cfg.groupBy}\n${STAMP}`,
+    frontmatter: `title: ${JSON.stringify(title)}\naliases: [${JSON.stringify(title)}]\nkanban-plugin: basic\ncanopy-auto: ${cfg.groupBy}\n${STAMP}`,
     preamble: [],
     lists: cfg.columns.map((c) => ({ id: id("l"), title: c.title, complete: c.done, cards: [], extra: [], extraAt: [] })),
     archive: null,
@@ -210,7 +210,7 @@ export function newAutoBoard(title, cfg) {
  * refreshes titles the user has not edited, and with `rebuild` makes the columns match the config.
  * mem: { [chatKey]: { status, text } } for this board; returns the next mem.
  */
-export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebuild = false, all = null }) {
+export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebuild = false, all = null, addColumns = true }) {
   let changed = false;
   const next = { ...mem };
   let lists = board.lists.map((l) => ({ ...l, cards: [...l.cards] }));
@@ -233,8 +233,9 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
     const before = JSON.stringify(lists.map((l) => [l.title, l.complete, l.cards.map((c) => c.id)]));
     lists = keep;
     if (JSON.stringify(lists.map((l) => [l.title, l.complete, l.cards.map((c) => c.id)])) !== before) changed = true;
-  } else {
+  } else if (addColumns) {
     // A column added in Settings shows up on existing boards; removed ones stay until a rebuild, so no card is lost.
+    // Only a change to the column settings adds them, so a column Josh renamed or deleted on the board stays that way.
     for (const c of cfg.columns) {
       if (!lists.some((l) => l.title.trim().toLowerCase() === c.title.toLowerCase())) {
         lists.push({ id: id("l"), title: c.title, complete: c.done, cards: [], extra: [], extraAt: [] });
@@ -245,7 +246,11 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
   const out = { ...board, lists };
 
   const where = new Map();
-  for (const l of lists) for (const c of l.cards) for (const k of chatKeysOf(c.text)) if (!where.has(k)) where.set(k, { list: l, card: c });
+  const mapCards = () => {
+    where.clear();
+    for (const l of lists) for (const c of l.cards) for (const k of chatKeysOf(c.text)) if (!where.has(k)) where.set(k, { list: l, card: c });
+  };
+  mapCards();
   // A chat that now belongs to another board (in `all`, not in this board's sessions) leaves its card here,
   // but only while the card still holds what the server wrote. A card left with no chat is deleted.
   if (all) {
@@ -272,6 +277,7 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
   // Cards are features: chats on one branch or topic share a card, so memory is kept per card (its sorted first chat key).
   const live = sessions.filter((s) => where.has(s.key) || !(archived.has(s.key) || deleted.has(s.key)));
   for (const cluster of clusterChats(live, titles)) {
+    mapCards();
     const { id: cid, keys, status } = cluster;
     const text = cardTextFor(cluster, cfg, origin, titles);
     const pos = (e) => lists.indexOf(e.list) * 1e4 + e.list.cards.indexOf(e.card);
@@ -295,7 +301,7 @@ export function planBoard(board, sessions, cfg, mem, { origin, titles = {}, rebu
       }
       if (k !== cid) delete next[k];
     }
-    if (hits.length > 1 && prev && hit.card.text !== prev.text) {
+    if (prev && hit.card.text !== prev.text) {
       const have = chatKeysOf(hit.card.text);
       const add = text.split("\n").slice(1).filter((ln) => chatKeysOf(ln).some((k) => !have.includes(k)));
       if (add.length) { const i = hit.list.cards.indexOf(hit.card); hit.card = { ...hit.card, text: [hit.card.text, ...add].join("\n") }; hit.list.cards[i] = hit.card; changed = true; }
@@ -350,6 +356,13 @@ function autoSessions(state, cfg, { now = Date.now(), visible = () => true, titl
 }
 
 const ARCHIVE = "Archive";
+// Only the front matter marks an auto board; a canopy-auto line in a note's body or code block does not.
+const autoFront = (abs) => frontLines(fs.readFileSync(abs, "utf8"));
+const isAuto = (fm) => fm.some((l) => /^canopy-auto\s*:/.test(l));
+/** True when the file exists and is not an auto board, so a sync must not write it. */
+function userNote(abs) {
+  try { return !isAuto(autoFront(abs)); } catch { return false; }
+}
 
 /** Moves one board file into <folder>/Archive/ under a free name; returns its new rel path, or null when it cannot move. */
 function moveToArchive(folder, abs, ctx) {
@@ -379,8 +392,8 @@ function archiveOld(cfg, ctx, mem) {
     if (current && mem[rel]) continue;
     const abs = path.join(dir, name);
     let head;
-    try { head = fs.readFileSync(abs, "utf8").split(/\r?\n/).slice(0, 30); } catch { continue; }
-    if (!head.some((l) => /^canopy-auto\s*:/.test(l)) || head.some((l) => l.trim() === STAMP)) continue;
+    try { head = autoFront(abs); } catch { continue; }
+    if (!isAuto(head) || head.some((l) => l.trim() === STAMP)) continue;
     const to = moveToArchive(cfg.folder, abs, ctx);
     if (!to) continue;
     moved.push(to);
@@ -411,7 +424,7 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
     for (const rel of mem.__set.files ?? []) {
       try {
         const abs = ctx.resolve(rel);
-        if (fs.readFileSync(abs, "utf8").split(/\r?\n/).slice(0, 30).some((l) => /^canopy-auto\s*:/.test(l))) {
+        if (isAuto(autoFront(abs))) {
           const to = moveToArchive(mem.__set.key.slice(mem.__set.key.indexOf(":") + 1), abs, ctx);
           if (to) archived.push(to);
         }
@@ -424,11 +437,27 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
   }
   if (rebuild && !dry) for (const rel of Object.keys(mem)) if (rel.endsWith(".md") && !fs.existsSync(ctx.resolve(rel))) delete mem[rel];
   const sticky = (mem.__boards ??= {})[setKey] ??= {};
-  // "Agent Rules" and "agent-rules" are one board: the first spelling seen keeps the file.
-  const norm = (n) => n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-  const byNorm = new Map();
-  for (const rel of Object.keys(mem)) if (rel.startsWith(`${cfg.folder}/`) && rel.endsWith(".md") && !rel.slice(cfg.folder.length + 1).includes("/")) byNorm.set(norm(rel.slice(cfg.folder.length + 1, -3)), rel);
-  const relFor = (name) => { const n = norm(name); if (!byNorm.has(n)) byNorm.set(n, `${cfg.folder}/${fileName(name)}.md`); return byNorm.get(n); };
+  // "Agent Rules" and "agent-rules" are one board: the first spelling seen keeps the file. Symbols count, so C++ and C# are two boards.
+  const norm = (n) => n.toLowerCase().replace(/[\s_-]+/g, "");
+  // A board that had to take a free name ("canopy 2") is found again through the names memory.
+  const named = Object.entries(mem.__names ?? {}).filter(([, rel]) => mem[rel] && rel.startsWith(`${cfg.folder}/`));
+  const byNorm = new Map(named);
+  const owned = new Set(named.map(([, rel]) => rel));
+  for (const rel of Object.keys(mem)) if (!owned.has(rel) && rel.startsWith(`${cfg.folder}/`) && rel.endsWith(".md") && !rel.slice(cfg.folder.length + 1).includes("/")) byNorm.set(norm(rel.slice(cfg.folder.length + 1, -3)), rel);
+  const taken = new Set([...byNorm.values()].map((r) => r.toLowerCase()));
+  // A new board never takes a file name another board or a note of Josh's already holds.
+  const free = (rel) => !taken.has(rel.toLowerCase()) && (dry || !userNote(ctx.resolve(rel)));
+  const relFor = (name) => {
+    const n = norm(name);
+    if (!byNorm.has(n)) {
+      const base = `${cfg.folder}/${fileName(name)}`;
+      let rel = `${base}.md`;
+      for (let i = 2; !free(rel); i++) rel = `${base} ${i}.md`;
+      byNorm.set(n, rel);
+      taken.add(rel.toLowerCase());
+    }
+    return byNorm.get(n);
+  };
   const skip = new Set(cfg.skipProjects.map((p) => p.toLowerCase()));
   const projects = new Set();
   const groups = new Map();
@@ -449,6 +478,9 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
       if (rel.startsWith(`${cfg.folder}/`) && !rel.startsWith(`${cfg.folder}/Archive/`) && !groups.has(rel) && fs.existsSync(ctx.resolve(rel))) groups.set(rel, { title: rel.slice(cfg.folder.length + 1, -3), list: [] });
     }
   }
+  // Configured columns are added to a board only when the column settings changed since that board was last written.
+  const columns = JSON.stringify(cfg.columns.map((c) => c.title));
+  const seenColumns = mem.__columns && typeof mem.__columns === "object" ? mem.__columns : {};
   const result = [];
   let wrote = false;
   for (const [rel, { list }] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
@@ -457,6 +489,7 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
     const abs = ctx.resolve(rel);
     if (!fs.existsSync(abs) && mem[rel]) continue; // deleted on purpose; a rebuild brings it back
     let board, version = null, created = false;
+    if (userNote(abs)) continue;
     if (fs.existsSync(abs)) {
       const buf = fs.readFileSync(abs);
       version = sha1(buf);
@@ -467,7 +500,7 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
     }
     const stamp = !created && !board.frontmatter.split(/\r?\n/).some((l) => l.trim() === STAMP);
     if (stamp) board.frontmatter += `\n${STAMP}`;
-    const step = planBoard(board, list, cfg, mem[rel] ?? {}, { origin, titles, rebuild, all });
+    const step = planBoard(board, list, cfg, mem[rel] ?? {}, { origin, titles, rebuild, all, addColumns: seenColumns[rel] !== columns });
     if (created || stamp || step.changed) {
       fs.mkdirSync(path.dirname(abs), { recursive: true });
       // A board Obsidian changed in between is left alone; the next sync reads it fresh.
@@ -475,10 +508,13 @@ export function syncAutoBoards(state, cfg, ctx, { origin, titles = {}, rebuild =
       wrote = true;
     }
     mem[rel] = step.mem;
+    seenColumns[rel] = columns;
     result.push({ path: rel, title, cards: step.board.lists.reduce((n, l) => n + l.cards.length, 0), created, changed: created || step.changed });
   }
   if (archived.length) wrote = true;
   mem.__version = AUTO_VERSION;
+  mem.__columns = Object.fromEntries(Object.entries(seenColumns).filter(([rel]) => mem[rel]));
+  mem.__names = Object.fromEntries([...byNorm].filter(([, rel]) => mem[rel]));
   mem.__set = { key: setKey, files: Object.keys(mem).filter((k) => k.startsWith(`${cfg.folder}/`) && k.endsWith(".md") && !k.startsWith(`${cfg.folder}/${ARCHIVE}/`)) };
   try { fs.mkdirSync(path.dirname(ctx.memFile), { recursive: true }); ctx.writeAtomic(ctx.memFile, JSON.stringify(mem)); } catch (err) { console.error("auto boards: memory not saved:", err.message); }
   if (wrote) ctx.invalidate();

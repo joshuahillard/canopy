@@ -2,24 +2,25 @@
 // Usage: node deploy/smoke-packaged.mjs <resource-dir | --stage | --find>
 //   <resource-dir>  folder holding server/, shared/, web/ (Windows: src-tauri/target/release, macOS: Canopy.app/Contents/Resources)
 //   --find          look for that folder under src-tauri/target
-//   --stage         copy the tauri.conf.json resources into a temp dir with no node_modules (local test of the layout)
-import { spawn } from "node:child_process";
+//   --stage         copy the tauri.conf.json resources into a temp dir (local test of the layout)
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
+import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { killTree } from "../server/platform.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const arg = process.argv[2];
-const fail = (m) => { console.error("SMOKE FAIL: " + m); process.exit(1); };
-if (!arg) fail("usage: smoke-packaged.mjs <resource-dir | --find | --stage>");
+if (!arg) { console.error("SMOKE FAIL: usage: smoke-packaged.mjs <resource-dir | --find | --stage>"); process.exit(1); }
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-smoke-"));
+const fail = (m) => { console.error("SMOKE FAIL: " + m); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(1); };
 let res = arg;
 if (arg === "--stage") {
   res = path.join(tmp, "res");
-  for (const d of ["server", "shared", "web/dist", "web/src"]) fs.cpSync(path.join(repo, d), path.join(res, d), { recursive: true });
+  for (const d of ["server", "shared", "web/dist", "web/src", "tools/install_hooks.py", "node_modules/@lydell"]) fs.cpSync(path.join(repo, d), path.join(res, d), { recursive: true });
 } else if (arg === "--find") {
   const hits = [];
   const walk = (d, depth) => {
@@ -37,7 +38,27 @@ if (arg === "--stage") {
 res = path.resolve(res);
 const script = path.join(res, "server", "server.mjs");
 if (!fs.existsSync(script)) fail("missing " + script);
-if (fs.existsSync(path.join(res, "node_modules")) || fs.existsSync(path.join(res, "server", "node_modules"))) fail("bundle has node_modules; the real app does not");
+// The app ships only the terminal's node-pty; any other package would hide an import the real app cannot resolve.
+const bundled = fs.existsSync(path.join(res, "node_modules")) ? fs.readdirSync(path.join(res, "node_modules")) : [];
+if (bundled.some((d) => d !== "@lydell") || fs.existsSync(path.join(res, "server", "node_modules"))) fail("bundle has node_modules beyond @lydell/node-pty");
+if (!fs.existsSync(path.join(res, "tools", "install_hooks.py"))) fail("bundle has no tools/install_hooks.py for Repair hooks");
+// In CI the bundle sits inside the checkout, whose own node_modules would also satisfy these imports.
+let ptyMain;
+try {
+  const own = fs.realpathSync(path.join(res, "node_modules")) + path.sep;
+  ptyMain = createRequire(script).resolve("@lydell/node-pty");
+  const native = createRequire(ptyMain).resolve(`@lydell/node-pty-${process.platform}-${process.arch}`);
+  for (const p of [ptyMain, native]) if (!p.startsWith(own)) fail(`${p} resolves from outside the bundle`);
+} catch (e) {
+  fail("the bundle does not hold the terminal library: " + e.message);
+}
+// The native conpty binary loads only when a terminal starts, so start the app's shell.
+const probe = "const { platform } = await import(process.argv[1]); const sh = platform.shell();"
+  + " const p = (await import(process.argv[2])).default.spawn(sh.file, sh.args, { cols: 80, rows: 24, cwd: process.cwd(), env: process.env });"
+  + " p.kill(); process.exit(0);";
+const pty = spawnSync(process.execPath, ["--input-type=module", "-e", probe, pathToFileURL(path.join(res, "server", "platform.mjs")).href, pathToFileURL(ptyMain).href],
+  { cwd: tmp, encoding: "utf8", windowsHide: true, timeout: 30000 });
+if (pty.status !== 0) fail("the bundled terminal cannot start a shell: " + (pty.stderr || pty.error?.message));
 
 const port = 20000 + Math.floor(Math.random() * 20000);
 const env = {

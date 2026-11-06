@@ -49,8 +49,9 @@ export function inboxItemStatus(item: Pick<InboxItem, 'kind' | 'state' | 'draft'
     const t = item.stateType?.trim().toLowerCase();
     return t === 'completed' || t === 'canceled' ? 'Closed' : 'Open';
   }
-  if (item.draft) return 'Draft';
-  return item.state === 'merged' ? 'Merged' : item.state === 'closed' ? 'Closed' : 'Open';
+  if (item.state === 'merged') return 'Merged';
+  if (item.state === 'closed') return 'Closed';
+  return item.draft ? 'Draft' : 'Open';
 }
 export const inboxItemRef = (item: Pick<InboxItem, 'provider' | 'number' | 'identifier'>) =>
   item.provider === 'linear' ? item.identifier?.trim() || `#${item.number}` : `#${item.number}`;

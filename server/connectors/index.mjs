@@ -88,7 +88,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     try {
       const s = await c.status(ctxFor(c.id, acct));
       syncEnv(c, acct).catch(() => {});
-      return { installed: !!s.installed, signedIn: !!s.signedIn, detail: String(s.detail ?? ""), ...(s.failed ? { failed: true } : {}) };
+      return { installed: !!s.installed, signedIn: !!s.signedIn, detail: String(s.detail ?? ""), ...(s.configured === false && { configured: false }), ...(s.failed ? { failed: true } : {}) };
     } catch (err) { return { installed: false, signedIn: false, detail: String(err.message).slice(0, 240), failed: true }; }
   }
 
@@ -152,6 +152,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
 
   async function removeAccount(id, account) {
     const acct = accountOf(id, account);
+    if (acct === id) throw Object.assign(new Error("The default account cannot be removed."), { status: 400 });
     await signOut(id, acct).catch(() => {});
     accounts.remove(acct);
     return { ok: true };
@@ -171,6 +172,13 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     const vals = envVals.get(slotOf(c, c.id, device)) ?? {};
     return c.perDevice && device !== "local" ? Object.fromEntries(Object.keys(c.env).map((n) => [n, vals[n]])) : vals;
   }));
+
+  // A perDevice slot loads on that device's status or sign-in. A chat the device starts first waits for its secrets here.
+  async function ready(device = "local") {
+    await loaded;
+    await Promise.all([...connectors.values()].filter((c) => c.env && c.perDevice && !envVals.has(slotOf(c, c.id, device)))
+      .map((c) => syncEnv(c, slotOf(c, c.id, device))));
+  }
 
   function handle(req, res, url, { json, readBody, device }) {
     const u = typeof url === "string" ? new URL(url, "http://x") : url;
@@ -214,7 +222,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     return true;
   }
 
-  return { list, signIn, signOut, action, handle, errors, loaded, connectors, env, pending: (id) => pending.get(id)?.p };
+  return { list, signIn, signOut, action, handle, errors, loaded, connectors, env, ready, pending: (id) => pending.get(id)?.p };
 }
 
 let shared;

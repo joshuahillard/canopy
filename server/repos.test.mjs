@@ -48,3 +48,16 @@ test("getRepoDay lists one day's commits and refuses unknown repos and bad days"
   assert.equal((await getRepoDay({ path: "x", day: "../../etc" })).error, "day must be YYYY-MM-DD");
   assert.equal((await getRepoDay({ path: "x", day: "2026-02-31" })).error, "no such day");
 });
+
+test("B067: a commit rebased long after its author date is listed on its author day", async () => {
+  const { getRepoDay } = await import("./repos.mjs");
+  const repo = path.join(SCRATCH, "rebased-repo");
+  fs.mkdirSync(repo, { recursive: true });
+  execFileSync("git", ["init", "-q", repo]);
+  const env = { ...process.env, GIT_AUTHOR_DATE: new Date(2026, 9, 10, 9).toISOString(), GIT_COMMITTER_DATE: new Date(2026, 9, 28, 9).toISOString() };
+  execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-q", "-m", "picked"], { env });
+  const res = await getRepos({ folders: [repo], now: new Date(2026, 10, 1, 12).getTime() });
+  const r = res.repos.find((x) => x.name === "rebased-repo");
+  assert.deepEqual(r.days, { "2026-10-10": 1 });
+  assert.deepEqual((await getRepoDay({ path: r.path, day: "2026-10-10" })).commits.map((c) => c.subject), ["picked"]);
+});

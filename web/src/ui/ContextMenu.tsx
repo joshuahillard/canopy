@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { ClipboardCopy, ExternalLink, FilePlus, Link2, RefreshCw, Search, Settings, SquareArrowOutUpRight } from 'lucide-react';
-import { chatKeyOf, classify, place } from './contextMenuLogic.ts';
+import { chatKeyOf, classify, keyInit, place } from './contextMenuLogic.ts';
+import { formatKeys, resolveBindings } from '../shortcuts';
+import { readSettings } from '../Settings';
 
 interface Choice { label: string; icon: ReactNode; run: () => void }
 interface Open { x: number; y: number; choices: Choice[] }
@@ -37,9 +39,12 @@ function choicesFor(target: HTMLElement): Choice[] | null {
     return [{ label: 'Copy message text', icon: ico(ClipboardCopy), run: () => copy(m.innerText) }];
   }
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
+  // The palette's current keys, so a rebound shortcut still opens it and the label shows Cmd on a Mac.
+  const palette = resolveBindings(readSettings().bindings)['app.palette'];
+  const search = keyInit(palette, mac);
   return [
     { label: 'New chat', icon: ico(FilePlus), run: () => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: {} })) },
-    { label: 'Search (Ctrl+K)', icon: ico(Search), run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: !mac, metaKey: mac, bubbles: true, cancelable: true })) },
+    ...(search ? [{ label: `Search (${formatKeys(palette)})`, icon: ico(Search), run: () => window.dispatchEvent(new KeyboardEvent('keydown', search)) }] : []),
     { label: 'Settings', icon: ico(Settings), run: () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'appearance' })) },
     { label: 'Reload', icon: ico(RefreshCw), run: () => location.reload() },
   ];
@@ -90,7 +95,8 @@ export function ContextMenuHost() {
 
   if (!menu) return null;
   const n = menu.choices.length;
-  const pick = (c: Choice) => { close(); c.run(); };
+  // The menu leaves the page first: useShortcuts ignores single keys and Enter while a menu is open.
+  const pick = (c: Choice) => { flushSync(close); c.run(); };
   const onKey = (e: ReactKeyboardEvent) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % n); }

@@ -10,6 +10,8 @@ const MAX_JSON = 100_000;
 const MAX_PROMPT = 500;
 const SEG = /^[A-Za-z0-9._-]+$/;
 const ID = /^[a-z0-9-]{1,40}$/;
+// The name limit in shared/theme.mjs.
+const MAX_NAME = 80;
 const EXAMPLE = path.join(import.meta.dirname, "..", "themes", "canopy-default", "theme.json");
 
 const json = (res, code, obj) => {
@@ -150,9 +152,10 @@ export function createThemes({ dir, run, fetch: doFetch = globalThis.fetch } = {
     if (!ID.test(id)) throw fail(422, "The theme name makes no usable id.");
     if (fs.existsSync(fileOf(id)) && !replace) {
       if (!keep) throw fail(409, "A theme with that name is already installed.", { id });
+      const base = slugOf(v.theme.name);
       for (let n = 2; fs.existsSync(fileOf(id)); n++) {
-        theme = { ...v.theme, name: `${v.theme.name} ${n}` };
-        id = slugOf(theme.name);
+        theme = { ...v.theme, name: `${v.theme.name.slice(0, MAX_NAME - 1 - String(n).length).trimEnd()} ${n}` };
+        id = `${base.slice(0, 39 - String(n).length).replace(/-+$/, "")}-${n}`;
       }
     }
     save(id, theme, source);

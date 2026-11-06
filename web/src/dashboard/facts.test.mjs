@@ -10,7 +10,7 @@ const bundle = await build({
   loader: { '.css': 'empty' },
 });
 const F = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
-const { factsFromUsage, dataSetWindow, filterFacts, metricTotal, breakdown, isAllowed, usageFromFacts, facetValues, formatMetric, factsChatRows } = F;
+const { factsFromUsage, dataSetWindow, filterFacts, metricTotal, breakdown, isAllowed, usageFromFacts, facetValues, formatMetric, factsChatRows, agentMinutesByDay } = F;
 
 const now = new Date(2026, 10, 4, 14, 0, 0).getTime(); // 2026-11-04
 const row = (day, session, over = {}) => ({
@@ -255,8 +255,8 @@ test('usageFromFacts rebuilds days', () => {
   const u = usageFromFacts(filterFacts(facts(), null, 'days7', now));
   assert.deepEqual(u.days.map((d) => d.day), ['2026-11-02', '2026-11-03']);
   const d = u.days[0];
-  assert.equal(d.byModel.opus.tokens, 30);
-  assert.equal(d.byFolder['C:/x/canopy'].tokens, 30);
+  assert.equal(d.byModel.opus.tokens, 60, 'input, output and cache writes, as /api/usage counts');
+  assert.equal(d.byFolder['C:/x/canopy'].tokens, 60);
   assert.equal(d.activeMinutes, 100);
   assert.equal(d.bySession.a.minutes, 60 * (4 / 10));
   assert.equal(d.tools.Bash.calls, 10);
@@ -313,4 +313,54 @@ test('all time breakdown by day starts at the first day with data and buckets lo
   assert.equal(months[0].value, 31);
   assert.equal(months[0].label, '2024-01');
   assert.equal(F.bucketDayRows(rows(100)).length, 100);
+});
+
+test('agent time for a window counts only that window, not each chat\'s whole history', () => {
+  const f = {
+    generatedAt: 1, historySince: null, activeMinutes: { '2026-11-03': 20, '2026-11-04': 10 }, tools: [], agents: [],
+    rows: [row('2026-11-03', 'a', { msgs: 2 }), row('2026-11-04', 'a', { msgs: 1 })],
+    sessions: { a: sess({ agentMinutes: 30 }) },
+  };
+  assert.equal(metricTotal(filterFacts(f, null, 'today', now), 'agentTime'), 10, 'spread by messages');
+  const exact = { ...f, sessions: { a: sess({ agentMinutes: 30, minutesByDay: { '2026-11-03': 25, '2026-11-04': 5 } }) } };
+  assert.equal(metricTotal(filterFacts(exact, null, 'today', now), 'agentTime'), 5, 'per-day minutes when known');
+  assert.equal(metricTotal(filterFacts(exact, null, 'days7', now), 'agentTime'), 30);
+});
+
+test('active time follows data set chat filters', () => {
+  const none = filterFacts(facts(), set({ project: ['Nope'] }), 'days90', now);
+  assert.equal(metricTotal(none, 'activeTime'), 0, 'no matching chats, no active time');
+  const vault = filterFacts(facts(), set({ project: ['Vault'] }), 'days90', now);
+  assert.equal(metricTotal(vault, 'activeTime'), 30, 'capped by the kept chats\' minutes');
+  assert.equal(metricTotal(filterFacts(facts(), set({ range: 'days7' }), 'days7', now), 'activeTime'), 150, 'no chat filter: wall clock');
+});
+
+test('a data set counts cache writes in tokens and fills cache reads per model', () => {
+  const f = { generatedAt: 1, historySince: null, activeMinutes: {}, tools: [], agents: [], sessions: { a: sess() },
+    rows: [row('2026-11-04', 'a', { model: 'claude-opus-5-5', input: 10, output: 20, cacheWrite: 30, cacheRead: 1_000_000 })] };
+  const [d] = usageFromFacts(f).days;
+  assert.equal(d.byModel['claude-opus-5-5'].tokens, 60);
+  assert.equal(d.bySession.a.tokens, 60);
+  assert.equal(d.cache['claude-opus-5-5'].reads, 1_000_000);
+  assert.ok(d.cache['claude-opus-5-5'].saved > 0);
+});
+
+test('agent minutes per day stay daily over a long range', () => {
+  const rows = [], minutesByDay = {};
+  for (let i = 0; i < 200; i++) { const d = new Date(2026, 3, 1 + i); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; rows.push(row(k, 'a', { msgs: 1 })); minutesByDay[k] = 10; }
+  const f = filterFacts({ generatedAt: 1, historySince: null, activeMinutes: {}, tools: [], agents: [], rows, sessions: { a: sess({ agentMinutes: 2000, minutesByDay }) } }, null, 'year', now);
+  const perDay = agentMinutesByDay(f);
+  assert.equal(Object.keys(perDay).length, 200);
+  assert.equal(perDay['2026-04-01'], 10);
+  assert.equal(formatMetric('tokens', 999600), '1.0M');
+});
+
+test('known per-day agent minutes reach breakdowns and the usage shape unspread', () => {
+  const f = { generatedAt: 1, historySince: null, activeMinutes: {}, tools: [], agents: [],
+    rows: [row('2026-11-03', 'a', { msgs: 1 }), row('2026-11-04', 'a', { msgs: 1 })],
+    sessions: { a: sess({ agentMinutes: 30, minutesByDay: { '2026-11-03': 25, '2026-11-04': 5 } }) } };
+  for (const facts of [f, filterFacts(f, null, 'days7', now)]) {
+    assert.deepEqual(breakdown(facts, 'agentTime', 'day').map((r) => r.value), [25, 5]);
+    assert.deepEqual(usageFromFacts(facts).days.map((d) => d.bySession.a.minutes), [25, 5]);
+  }
 });

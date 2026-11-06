@@ -114,7 +114,7 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .su-step .vt-pick { cursor: pointer; }
 .su-step .vt-pick:has(input:checked) { border-color: var(--accent-text); }
 .su-step .vt-pick input { accent-color: var(--accent-fill); width: 16px; height: 16px; margin: 0; flex: none; }
-.su-machine { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) var(--icon-btn); gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid var(--border); }
+.su-machine { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) var(--icon-btn); gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid var(--border); }
 .su-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .su-skel { display: block; height: 16px; border-radius: 4px; background: var(--hover); animation: su-pulse 1.2s ease-in-out infinite; }
 @keyframes su-pulse { 50% { opacity: 0.5; } }

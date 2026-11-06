@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { asksOf, cleanTitle, createTitler, fallbackTitle, fitTitle, intentOf, isFiller, needsTitle, promptFor, TITLE_VERSION as V } from "./titles.mjs";
+import { asksOf, cleanTitle, createTitler, fallbackTitle, fitTitle, intentOf, isFiller, needsTitle, promptFor, runClaude, TITLE_VERSION as V } from "./titles.mjs";
 
 const session = (...asks) => ({ trail: asks.map((text) => ({ kind: "ask", text, ts: "", iteration: 0 })) });
 
@@ -189,4 +189,45 @@ test("asksOf drops asks that are only an image or a bare slash command", () => {
 test("fallbackTitle is the first ask without politeness, cut to five words", () => {
   assert.equal(fallbackTitle("can you please make the duck bigger on the composer"), "make the duck bigger on");
   assert.equal(fallbackTitle("/init"), "");
+});
+
+test("a chat whose asks scrolled out of its trail keeps its saved title", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-titles-"));
+  const file = path.join(dir, "titles.json");
+  try {
+    const t = createTitler({ file, run: async () => "Canopy sidebar folders" });
+    t.scan({ sessions: { a: session("add folders to the sidebar") } });
+    for (let i = 0; i < 50 && !t.idle(); i++) await new Promise((r) => setTimeout(r, 10));
+    t.scan({ sessions: { a: { trail: [{ kind: "tool", text: "Bash", ts: "", iteration: 9 }] } } });
+    assert.equal(t.titles().a, "Canopy sidebar folders");
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).a.title, "Canopy sidebar folders");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("titles run when Claude is an npm .cmd shim on Windows", { skip: process.platform !== "win32" }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-titles-"));
+  const cli = path.join(dir, "node_modules", "@anthropic-ai", "claude-code", "cli.js");
+  fs.mkdirSync(path.dirname(cli), { recursive: true });
+  fs.writeFileSync(cli, 'process.stdin.resume(); process.stdin.on("end", () => console.log("Fixed title"));');
+  const shim = path.join(dir, "claude.cmd");
+  fs.writeFileSync(shim, '"%_prog%"  "%dp0%' + String.fromCharCode(92) + 'node_modules' + String.fromCharCode(92) + '@anthropic-ai' + String.fromCharCode(92) + 'claude-code' + String.fromCharCode(92) + 'cli.js" %*\r\n');
+  const before = process.env.CANOPY_CLAUDE;
+  process.env.CANOPY_CLAUDE = shim;
+  try {
+    assert.equal((await runClaude("prompt")).trim(), "Fixed title");
+  } finally {
+    if (before === undefined) delete process.env.CANOPY_CLAUDE; else process.env.CANOPY_CLAUDE = before;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("titles run when Claude is a .cmd launcher that is not an npm shim", { skip: process.platform !== "win32" }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-titles-"));
+  const script = path.join(dir, "fake.cjs");
+  fs.writeFileSync(script, 'const a = process.argv; const s = a[a.indexOf("--settings") + 1]; process.stdin.resume(); process.stdin.on("end", () => console.log(JSON.parse(require("node:fs").readFileSync(s, "utf8")).disableAllHooks ? "Hooks off" : "Hooks on"));');
+  const launcher = path.join(dir, "claude.cmd");
+  fs.writeFileSync(launcher, `@"${process.execPath}" "${script}" %*\r\n`);
+  try {
+    assert.equal((await runClaude("prompt", { command: [launcher] })).trim(), "Hooks off");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

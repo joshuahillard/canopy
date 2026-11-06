@@ -48,11 +48,16 @@ export function useInboxSeen(): InboxSeenState | null {
   return useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => state);
 }
 
-/** First non-empty fetch is remembered so existing items do not badge. */
-export const seedInboxSeen = (items: InboxItem[]) => {
-  if (!items.length || state?.seeded) return Promise.resolve();
-  const seed = stamps(items);
-  return write({ seed }, (s) => (s.seeded ? s : { ...s, seeded: true, items: { ...s.items, ...seed } }));
+/** Each source's first fetch is remembered so its existing items do not badge, a source connected later included.
+ *  Pass the sources that were fetched so an empty first fetch counts too; a `provider:` key records the source. */
+export const seedInboxSeen = (items: InboxItem[], providers: string[] = items.map((i) => i.provider)) => {
+  const known = new Set(Object.keys(state?.items ?? {}).map((k) => k.slice(0, k.indexOf(':'))));
+  const fresh = new Set(state?.seeded ? providers.filter((p) => !known.has(p)) : providers);
+  if (!fresh.size) return Promise.resolve();
+  const now = Date.now();
+  const seed = { ...Object.fromEntries([...fresh].map((p) => [`${p}:`, now])), ...stamps(items.filter((i) => fresh.has(i.provider))) };
+  if (!state?.seeded) return write({ seed }, (s) => (s.seeded ? s : { ...s, seeded: true, items: { ...s.items, ...seed } }));
+  return write({ seen: seed }, (s) => ({ ...s, items: { ...s.items, ...seed } }));
 };
 export const markInboxSeen = (items: InboxItem[]) => {
   if (!items.length) return Promise.resolve();

@@ -80,9 +80,21 @@ c.actions = {
   prs: {
     kind: "read", label: "Open pull requests",
     async run(ctx, args) {
-      const r = await c.call(ctx, ["pr", "list", "--json", "number,title,url,state", "--limit", "20"], { cwd: repo(args), timeout: 30_000 });
+      const r = await c.call(ctx, ["pr", "list", "--json", "number,title,url,state,baseRefName,author", "--limit", "20"], { cwd: repo(args), timeout: 30_000 });
       if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || "gh pr list failed");
       return { prs: JSON.parse(r.stdout || "[]") };
+    },
+  },
+  // Open issues or draft PRs in one repo by anyone, for automation triggers. repo is owner/name; without it, the repo at path.
+  repoItems: {
+    kind: "read", label: "Open issues or draft pull requests in a repo",
+    async run(ctx, args = {}) {
+      const draft = args.kind === "draft";
+      if (!draft && args.kind !== "issue") throw bad("kind must be issue or draft");
+      const where = args.repo ? { args: ["--repo", checkRepo(args.repo)], opts: {} } : { args: [], opts: { cwd: repo(args) } };
+      const r = await c.call(ctx, [draft ? "pr" : "issue", "list", ...where.args, "--state", "open", ...(draft ? ["--draft"] : []), "--limit", "50", "--json", "number,title,url,author"], { ...where.opts, timeout: 30_000 });
+      if (r.code !== 0) throw new Error(r.stderr.trim().split(/\r?\n/).pop() || `gh ${draft ? "pr" : "issue"} list failed`);
+      return { items: JSON.parse(r.stdout || "[]").map((p) => ({ kind: draft ? "pr" : "issue", draft, number: p.number, title: p.title, url: p.url, author: p.author?.login ?? "" })) };
     },
   },
   repos: {

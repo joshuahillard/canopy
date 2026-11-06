@@ -39,12 +39,14 @@ export function Location({ onNext, onBack }: { onNext: (choice: Choice) => void;
   const [picked, setPicked] = useState<Choice | null>(null);
   const [sel, setSel] = useState('');
   const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const ac = new AbortController();
+    setError('');
     getDetect(ac.signal).then((d) => { setDet(d); setSel(initial(d, rowsFrom(d))); }, (e) => { if (!ac.signal.aborted) setError(message(e)); });
     return () => ac.abort();
-  }, []);
+  }, [attempt]);
 
   const rows = useMemo(() => {
     const base = det ? rowsFrom(det) : [];
@@ -64,7 +66,13 @@ export function Location({ onNext, onBack }: { onNext: (choice: Choice) => void;
   const current = rows.find((r) => r.key === sel);
   if (!det) {
     return error
-      ? <p role="alert" className="text-[length:var(--fs-body)] text-stale">{error}</p>
+      ? <>
+          <p role="alert" className="text-[length:var(--fs-body)] text-stale">{error}</p>
+          <div className="su-actions">
+            <Button variant="ghost" onClick={onBack}>Back</Button>
+            <Button variant="primary" onClick={() => setAttempt((n) => n + 1)}>Try again</Button>
+          </div>
+        </>
       : <div role="status" aria-busy="true" className="flex flex-col gap-3"><span className="sr-only">Looking for your files</span>{[100, 82, 64].map((w) => <span key={w} className="su-skel" style={{ width: `${w}%` }} aria-hidden="true" />)}</div>;
   }
   return (

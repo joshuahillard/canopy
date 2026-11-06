@@ -5,39 +5,51 @@ import { GlassOverlay } from './ui/GlassOverlay';
 import { listDirs, pickFolder } from './api';
 import type { DirListing } from './api';
 
+/** Breadcrumbs for a folder path. A network share (\\server\share) stays one crumb so its path keeps the share root. */
+export function folderCrumbs(path: string, sep: string): { label: string; path: string }[] {
+  const share = sep === '\\' ? /^\\\\[^\\]+\\[^\\]+/.exec(path)?.[0] : undefined;
+  const out = share ? [{ label: share, path: share + sep }] : [];
+  let at = share ?? (path.startsWith('/') ? '/' : '');
+  for (const part of path.slice(share?.length ?? 0).split(/[\\/]/).filter(Boolean)) {
+    const drive = !out.length && sep === '\\';
+    at = out.length ? at + sep + part : at + part;
+    out.push({ label: part, path: drive ? at + sep : at });
+  }
+  return out;
+}
+
 /** Server-backed folder picker: lists subfolders on the PC that runs Canopy. */
 export function FolderBrowser({ open, start, onClose, onChoose }: { open: boolean; start: string; onClose: () => void; onChoose: (path: string) => void }) {
   const titleId = useId();
   const [dir, setDir] = useState<DirListing | null>(null);
   const [error, setError] = useState('');
   const [target, setTarget] = useState('');
+  const [typed, setTyped] = useState('');
+  // Choose waits for the listing of the folder you went to, so it never returns the previous one.
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => { if (open) setTarget(start); }, [open, start]);
   useEffect(() => {
     if (!open) return;
     let live = true;
     setError('');
-    listDirs(target).then(d => { if (live) setDir(d); }).catch(async () => {
+    setLoading(true);
+    listDirs(target).then(d => { if (live) { setDir(d); setLoading(false); } }).catch(async () => {
       // A typed path that does not exist yet: fall back to the home folder.
       if (!live) return;
       if (target) { setTarget(''); return; }
+      setLoading(false);
       setError('Could not list folders on this PC.');
     });
     return () => { live = false; };
   }, [open, target]);
 
-  const crumbs = dir ? dir.path.split(/[\\/]/).filter(Boolean) : [];
-  const crumbPath = (i: number) => {
-    if (!dir) return '';
-    const head = dir.path.startsWith('/') ? '/' : '';
-    const joined = crumbs.slice(0, i + 1).join(dir.sep);
-    return dir.sep === '\\' && i === 0 ? joined + '\\' : head + joined;
-  };
+  const crumbs = dir ? folderCrumbs(dir.path, dir.sep) : [];
 
   return <GlassOverlay open={open} onClose={onClose} labelledBy={titleId} className="p-4">
     <h2 id={titleId} className="mb-2 text-[length:var(--fs-title)] font-medium">Choose a folder</h2>
     <nav aria-label="Current folder" className="mb-2 flex flex-wrap items-center gap-x-1 text-[length:var(--fs-meta)] text-text-2">
-      {crumbs.map((c, i) => <button key={i} type="button" onClick={() => setTarget(crumbPath(i))} className="rounded-[var(--radius-s)] px-1 py-0.5 hover:bg-hover hover:text-text">{c}{i < crumbs.length - 1 ? ' ' + (dir?.sep ?? '/') : ''}</button>)}
+      {crumbs.map((c, i) => <button key={i} type="button" onClick={() => setTarget(c.path)} className="rounded-[var(--radius-s)] px-1 py-0.5 hover:bg-hover hover:text-text">{c.label}{i < crumbs.length - 1 ? ' ' + (dir?.sep ?? '/') : ''}</button>)}
     </nav>
     <div className="mb-2 flex flex-wrap items-center gap-1.5">
       <Button icon={ArrowUp} disabled={!dir?.parent} onClick={() => dir?.parent && setTarget(dir.parent)}>Up</Button>
@@ -52,10 +64,15 @@ export function FolderBrowser({ open, start, onClose, onChoose }: { open: boolea
       </li>)}
       {dir && dir.entries.length === 0 && <li className="px-2 py-3 text-[length:var(--fs-meta)] text-text-3">No subfolders here.</li>}
     </ul>
+    {dir?.truncated && <p className="mb-2 text-[length:var(--fs-meta)] text-text-2">Showing the first {dir.entries.length} folders. Type a path below to open one that is not listed.</p>}
+    <form className="mb-3 flex gap-1.5" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) setTarget(typed.trim()); }}>
+      <input aria-label="Folder path" placeholder="Type a folder path" value={typed} onChange={(e) => setTyped(e.target.value)} className="st-input min-w-0 flex-1" />
+      <Button type="submit" disabled={!typed.trim()}>Go</Button>
+    </form>
     {error && <p role="alert" className="mb-2 text-[length:var(--fs-meta)] text-stale">{error}</p>}
     <div className="flex justify-end gap-2">
       <Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={!dir} onClick={() => dir && onChoose(dir.path)}>Choose this folder</Button>
+      <Button variant="primary" disabled={!dir || loading} onClick={() => dir && !loading && onChoose(dir.path)}>Choose this folder</Button>
     </div>
   </GlassOverlay>;
 }

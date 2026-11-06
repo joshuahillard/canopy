@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
-import { emptyState, reduceAll, markStale } from "../shared/reduce.mjs";
+import { emptyState, reduceAll, markStale, MAX_TRAIL } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { createAutomations } from "./automations.mjs";
 import { createHandoff } from "./handoff.mjs";
@@ -28,7 +28,7 @@ import { searchEvents } from "./search.mjs";
 import { createHistory } from "./history.mjs";
 import { slimState } from "./slim.mjs";
 import { createFileLister, rankFiles } from "./files.mjs";
-import { MODELS } from "./claudeAdapter.mjs";
+import { MODELS, engineOf } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
 import { pickFolder } from "./folderPicker.mjs";
@@ -36,12 +36,12 @@ import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault, scaffoldPlan, writeAtomic, writeScaffold } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
 import { createThemes } from "./themes.mjs";
-import { configPathFor, createSetup, detect, detectHooks, hooksRepair, localName } from "./setup.mjs";
+import { configPathFor, createSetup, detect, detectHooks, fillRemoteHomes, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
-import { deleteChat } from "./chatDelete.mjs";
+import { deleteChat, sameHost } from "./chatDelete.mjs";
 import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
-import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen } from "./eventLog.mjs";
+import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
 import { createExplorer } from "./explorer.mjs";
 const explorer = createExplorer();
 import { normIp, crossSite, proxied, hostOf, fromBrowserElsewhere, cspFor } from "./httpGuard.mjs";
@@ -108,7 +108,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const knownHost = (req) => {
     const h = hostOf(req.headers.host);
     if (!h) return false;
-    if (h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "::1" || h === localName().toLowerCase()) return true;
+    const me = localName().toLowerCase();
+    // A Mac is reached as name.local; its full host name can carry a domain.
+    if (h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "::1" || h === me || h === `${me}.local` || h === os.hostname().toLowerCase()) return true;
     if (setup.get().machines.some((m) => m.name.toLowerCase() === h || (m.ip && normIp(m.ip).toLowerCase() === h))) return true;
     if (Date.now() - ownAddrs.at > 30_000) {
       ownAddrs = { at: Date.now(), set: new Set(Object.values(os.networkInterfaces()).flat().map((a) => a.address.toLowerCase())) };
@@ -139,7 +141,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   let late = null;
   let indexTimer = null;
   const INDEX_IDLE_MS = 5 * 60_000;
-  const history = createHistory({ since: () => setup.get().historySince });
+  // /api/trail's uncut worker trails, per reduced session object.
+  const fullTrails = new WeakMap();
+  const deletedFile = path.join(dataDir, "deleted.json");
+  let deletedKeys = [];
+  try { deletedKeys = JSON.parse(fs.readFileSync(deletedFile, "utf8")); } catch {}
+  const history = createHistory({ since: () => setup.get().historySince, deleted: Array.isArray(deletedKeys) ? deletedKeys : [] });
   let historyLoaded = false;
   // First event time of every saved chat, so a chat from before the cutoff stays hidden when a late event arrives.
   const loadHistorySync = () => {
@@ -196,6 +203,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     refresh: async () => engines?.refresh(),
   });
   let writeChain = Promise.resolve();
+  // Day files whose last line was checked for a crash-torn record since this server started.
+  const checkedTails = new Set();
   let stateMemo = null;
   let projMemo = null;
   let usageMod = null;
@@ -295,7 +304,60 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
   const shownTitles = () => Object.fromEntries(Object.entries(titler?.titles() ?? {}).filter(([k]) => history.visibleKey(k)));
   const shownSessions = () => { const hide = new Set(automations.hiddenSessions().ids); return sessions.list().filter((x) => history.visibleCreated(x.created) && !hide.has(x.id)); };
-  const shownEvents = async () => (history.cutoff() === null ? allEvents() : (await allEvents()).filter(history.visibleEvent));
+  const shownEvents = async () => (history.filters() ? (await allEvents()).filter(history.visibleEvent) : allEvents());
+  // A deleted chat is kept as a tombstone in deleted.json: it leaves the state now, and replays and searches skip it.
+  const forgetChat = (key) => {
+    history.forget(key);
+    writeAtomic(deletedFile, JSON.stringify(history.deleted()));
+    if (state.sessions[key]) {
+      const { [key]: _gone, ...rest } = state.sessions;
+      state = { ...state, sessions: rest };
+    }
+    eventQueries.clear();
+    eventVersion++;
+    for (const c of clients) send(c, "state", state);
+  };
+  // Codex and Cursor chats hosted here have no hook events; their transcripts are searched under the chat's live key.
+  // Each chat's searchable lines are read once and again only when the chat moves on; the cache drops after a quiet spell.
+  let hostedIndex = new Map();
+  let hostedTimer = null;
+  const hostedSearch = () => {
+    const events = [];
+    const titles = {};
+    const next = new Map();
+    for (const s of shownSessions()) {
+      if (engineOf(s.model) === "claude") continue;
+      const key = `live:${s.id}`;
+      titles[key] = s.title;
+      let entry = hostedIndex.get(s.id);
+      if (entry?.last !== s.last) {
+        const rows = [];
+        for (const e of sessions.transcript(s.id)) {
+          if (e.type === "user") rows.push({ key, host: s.host, session_id: s.id, cwd: s.cwd, ts: e.ts, event: "UserPromptSubmit", prompt: e.text });
+          else if (e.type === "assistant_text") rows.push({ key, host: s.host, session_id: s.id, cwd: s.cwd, ts: e.ts, event: "AssistantText", text: e.text });
+        }
+        entry = { last: s.last, rows };
+      }
+      next.set(s.id, entry);
+      for (const r of entry.rows) events.push(r);
+    }
+    hostedIndex = next;
+    hostedTimer ??= setTimeout(() => { hostedIndex = new Map(); }, INDEX_IDLE_MS).unref();
+    hostedTimer.refresh();
+    return { events, titles };
+  };
+  // A folder a chat or project on this machine uses, spelled as it was recorded. Chats on other machines name their own disks.
+  const localFolder = (c) => {
+    if (typeof c !== "string" || !c || c.includes("\0") || !path.isAbsolute(c)) return null;
+    const here = setup.view().localMachine;
+    const norm = (p) => path.resolve(p).toLowerCase();
+    const mine = (h) => !h || sameHost(h, here);
+    return [
+      ...Object.values(settle().sessions).filter((s) => mine(s.host)).map((s) => s.cwd),
+      ...sessions.list().filter((s) => mine(s.host)).map((s) => s.cwd),
+      ...projects.view().projects.filter((p) => p.isLocal).map((p) => p.folder),
+    ].find((f) => typeof f === "string" && f && norm(f) === norm(c)) ?? null;
+  };
 
   function allEvents() {
     if (eventIndex) {
@@ -381,8 +443,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     const hosts = engines?.get().hosts ?? {};
     const { problems, ok } = findProblems({
       port, hooks: { installed: hooks.installed, url: hooks.url }, settingsPath: hooks.settingsPath, machines: body.machines, unknownHosts: body.unknownHosts,
-      engines: { local: engines && Object.keys(hosts).length ? localEngines() : null, hosts: Object.fromEntries(Object.entries(hosts).map(([n, h]) => [n, { ok: h.ok, error: h.error }])) },
-      connectors: connectors?.map((c) => ({ id: c.id, name: c.name, status: c.status })) ?? null,
+      engines: { local: engines && Object.keys(hosts).length ? localEngines() : null, hosts: Object.fromEntries(Object.entries(hosts).map(([n, h]) => [n, { ok: h.ok, error: h.error, ssh: machines.find((m) => m.name === n)?.ssh }])) },
+      connectors: connectors?.map((c) => ({ id: c.id, name: c.name, auth: c.auth, status: c.status })) ?? null,
       vault: vaultCfg?.path ? { path: vaultCfg.path, ok: fs.existsSync(vaultCfg.path) } : null,
     });
     return { ...body, problems, ok };
@@ -474,13 +536,16 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     const run = (code, fn) => {
       try { json(res, code, fn()); } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
     };
+    // Another device's connector keys load on demand; a chat it starts waits for them so the child gets them.
+    const warm = (device) => (device && device !== "local" ? sharedConnectors({ extraDir: setup.get().connectorsDir }).ready(device).catch(() => {}) : Promise.resolve());
+    const deviceOfChat = () => { try { return sessions.info(id).device; } catch { return null; } };
     const { method } = req;
     if (id === "handoff" && !action && method === "POST") {
       readBody(req, res, (b) => handoff(b).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message, code: err.code })));
       return true;
     }
     if (id === undefined) {
-      if (method === "POST") readBody(req, res, (b) => run(201, () => sessions.create({ ...b, device: deviceOf(req, res) })));
+      if (method === "POST") { const device = deviceOf(req, res); readBody(req, res, (b) => warm(device).then(() => run(201, () => sessions.create({ ...b, device })))); }
       else if (method === "GET") run(200, () => ({ sessions: shownSessions() }));
       else return false;
     } else if (!action) {
@@ -490,8 +555,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       } else if (method === "PATCH") readBody(req, res, (b) => run(200, () => sessions.update(id, b)));
       else return false;
     } else if (method !== "POST") return false;
-    else if (action === "send") readBody(req, res, (b) => run(202, () => sessions.send(id, b.text)));
-    else if (action === "transfer") readBody(req, res, (b) => run(201, () => sessions.transfer(id, b)));
+    else if (action === "send") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(202, () => sessions.send(id, b.text))));
+    else if (action === "transfer") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(201, () => sessions.transfer(id, b))));
     else if (action === "permission") readBody(req, res, (b) => run(200, () => { sessions.permission(id, b.requestId, !!b.allow, b.message); return { ok: true }; }));
     else run(200, () => (action === "stop" ? sessions.stop(id) : action === "unarchive" ? sessions.unarchive(id) : sessions.archive(id)));
     return true;
@@ -547,11 +612,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         chunks.push(c);
       });
       req.on("end", () => {
-        res.writeHead(200, { "content-length": "0" });
-        res.end();
+        const reply = (code) => { res.writeHead(code, { "content-length": "0" }); res.end(); };
         let body;
-        try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { return; }
-        if (!body || typeof body !== "object") return;
+        try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { return reply(200); }
+        if (!body || typeof body !== "object") return reply(200);
         const ip = normIp(remote);
         const ev = {
           ...body,
@@ -563,7 +627,19 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         if (ev.tool_response !== undefined) ev.tool_response = clipJson(ev.tool_response, 2048);
         clipStrings(ev);
         const line = JSON.stringify(ev) + "\n";
-        writeChain = writeChain.then(() => fs.promises.appendFile(dayFile(dataDir), line)).catch(() => {});
+        const file = dayFile(dataDir);
+        const written = writeChain.then(async () => {
+          if (!checkedTails.has(file)) { checkedTails.add(file); await endLine(file); }
+          await fs.promises.appendFile(file, line);
+        });
+        writeChain = written.catch(() => {});
+        // Only a saved event is shown and acknowledged; a restart replays the day files, so an unsaved one would vanish.
+        written.then(() => accept(ev), (err) => {
+          console.error(`canopy: could not save a hook event: ${err.message}`);
+          reply(500);
+        });
+      });
+      const accept = (ev) => {
         if (today.push(ev) % 1000 === 0) pruneToday();
         if (eventIndex) eventIndex.push(ev);
         else late?.push(ev);
@@ -572,11 +648,13 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         eventQueries.clear();
         history.note(ev);
         note(ev);
+        res.writeHead(200, { "content-length": "0" });
+        res.end();
         if (!history.visibleEvent(ev)) return;
         pending.push(ev);
         if (!flushScheduled) { flushScheduled = true; setImmediate(() => { flushScheduled = false; settle(); }); }
         for (const c of clients) send(c, "event", ev);
-      });
+      };
       return;
     }
 
@@ -604,6 +682,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
 
+    // A theme pack (canopy.json themeDir) restyles the app: theme.css overrides tokens, mascot.svg replaces the duck.
+    if ((pathname === "/theme.css" || pathname === "/mascot.svg") && req.method === "GET") {
+      const dir = setup.get().themeDir;
+      return fs.readFile(dir ? path.join(dir, pathname.slice(1)) : "", (err, buf) => {
+        res.writeHead(err ? 204 : 200, { "content-type": MIME[path.extname(pathname)], "cache-control": "no-cache" });
+        res.end(err ? undefined : buf);
+      });
+    }
+
     if (pathname.startsWith("/api/connectors")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
       if (handleConnectors(req, res, url, { json, readBody, device: deviceOf(req, res) }, { extraDir: setup.get().connectorsDir })) return;
@@ -627,7 +714,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     // Canopy's own config; /api/config/ belongs to the Claude config routes
     if (pathname === "/api/setup/hooks/repair" && req.method === "POST") {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
-      const r = await hooksRepair({ port: Number(req.headers.host?.split(":")[1]) || 8790 });
+      const r = await hooksRepair({ port: server.address()?.port ?? 8790 });
       return json(res, r.ok ? 200 : 500, r);
     }
     if (pathname === "/api/setup/machines" && req.method === "POST") {
@@ -662,13 +749,26 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
 
     if (pathname === "/api/chats/project" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => { try { setOverride(b); json(res, 200, { ok: true }); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
-    if (pathname === "/api/chats/delete" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => { try { json(res, 200, deleteChat({ key: b.key, state, sessions, localName: localName() })); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
+    if (pathname === "/api/chats/delete" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => {
+      try {
+        if (typeof b.key === "string" && history.isDeleted(b.key)) return json(res, 200, { ok: true, removed: [], key: b.key });
+        const r = deleteChat({ key: b.key, state: settle(), sessions, localName: localName() });
+        if (r.key) forgetChat(r.key);
+        json(res, 200, r);
+      } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
+    });
     if (pathname.startsWith("/api/sessions")) {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       if (sessionRoute(req, res, pathname)) return;
     }
 
     if (vault && /^\/api\/(vault|boards)(\/|$)/.test(pathname) && await vault.route(req, res, url)) return;
+    if (pathname === "/api/explorer" && (req.method === "GET" || req.method === "POST")) {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      const run = (cwd, fn) => { const folder = localFolder(cwd); if (!folder) return json(res, 404, { error: "unknown folder" }); try { json(res, 200, fn(folder)); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } };
+      if (req.method === "POST") return readBody(req, res, (b) => run(b.cwd, (f) => explorer.create(f, b.path, !!b.dir)));
+      return run(url.searchParams.get("cwd"), (f) => explorer.list(f, url.searchParams.get("path") ?? ""));
+    }
     if (req.method !== "GET" && req.method !== "HEAD") { res.writeHead(405); return res.end(); }
 
     if (pathname === "/api/models") return json(res, 200, MODELS);
@@ -721,8 +821,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
           }
           return cachedJson(req, res, metricsMemo.body, `"metrics-${metricsMemo.version}"`);
         }
-        const { getPulls } = await loadModule("./pulls.mjs");
-        return json(res, 200, await getPulls({ branch: url.searchParams.get("branch") ?? undefined }));
+        const { getPulls, originRepo } = await loadModule("./pulls.mjs");
+        // A chat's folder on this machine names its repo, so only that repo is searched.
+        const folder = localFolder(url.searchParams.get("cwd") ?? "");
+        const repo = folder ? await originRepo(folder) : null;
+        return json(res, 200, await getPulls({ branch: url.searchParams.get("branch") ?? undefined, ...(repo && { repo }) }));
       } catch (err) {
         return json(res, err.code === "ERR_MODULE_NOT_FOUND" ? 503 : 500, { error: err.code === "ERR_MODULE_NOT_FOUND" ? "dashboard module unavailable" : err.message });
       }
@@ -761,7 +864,18 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       const id = url.searchParams.get("agent_id");
       if (id !== null && !Object.hasOwn(ses.subagents, id)) return json(res, 404, { error: "unknown agent" });
       const ids = id === null ? Object.keys(ses.subagents) : [id];
-      return json(res, 200, { trails: Object.fromEntries(ids.map((i) => [i, ses.subagents[i].trail])) });
+      // The reducer keeps 200 entries per worker; a worker at that cap gets its trail folded again from the log, uncut.
+      // The reducer copies a session when an event touches it, so one with no new events keeps its folded trail.
+      let full = null;
+      if (ids.some((i) => ses.subagents[i].trail.length >= MAX_TRAIL)) {
+        full = fullTrails.get(ses);
+        if (!full) {
+          const mine = (await allEvents()).filter((e) => e.session_id === ses.session_id && (e.host || "unknown") === ses.host && history.visibleEvent(e));
+          full = reduceAll(emptyState(), mine, { maxTrail: Infinity }).sessions[ses.key];
+          fullTrails.set(ses, full);
+        }
+      }
+      return json(res, 200, { trails: Object.fromEntries(ids.map((i) => [i, full?.subagents[i]?.trail ?? ses.subagents[i].trail])) });
     }
     if (pathname === "/api/version") {
       const mtime = (f) => { try { return fs.statSync(path.join(distDir, f)).mtimeMs; } catch { return 0; } };
@@ -769,30 +883,19 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return json(res, 200, { version, builtAt: version ? new Date(version).toISOString() : null }, { "cache-control": "no-store" });
     }
     if (pathname === "/api/files") {
-      // Only folders a chat already runs in, so the endpoint never lists an arbitrary directory.
+      // Only folders a chat or project on this machine uses, so the endpoint never lists an arbitrary directory.
       const cwd = url.searchParams.get("cwd") ?? "";
       if (cwd.includes("\0") || (cwd && !path.isAbsolute(cwd))) return json(res, 400, { error: "bad cwd" });
-      const norm = (p) => path.resolve(p).toLowerCase();
-      // List the folder exactly as a chat recorded it, never the spelling the request sent.
-      const folder = cwd && [...Object.values(settle().sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(c => c && norm(c) === norm(cwd));
+      const folder = localFolder(cwd);
       if (!folder) return json(res, 404, { error: "unknown folder" });
       try { return json(res, 200, { files: rankFiles(await listFiles(folder), url.searchParams.get("q") ?? "", 20) }); }
       catch (err) { return json(res, 500, { error: err.message }); }
     }
-    if (pathname === "/api/explorer") {
-      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      const known = (c) => {
-        if (typeof c !== "string" || c.includes(" ") || !path.isAbsolute(c)) return null;
-        const norm = (p) => path.resolve(p).toLowerCase();
-        return [...Object.values(settle().sessions).map(s => s.cwd), ...sessions.list().map(s => s.cwd)].find(f => f && norm(f) === norm(c)) ?? null;
-      };
-      const run = (cwd, fn) => { const folder = known(cwd); if (!folder) return json(res, 404, { error: "unknown folder" }); try { json(res, 200, fn(folder)); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } };
-      if (req.method === "POST") return readBody(req, res, (b) => run(b.cwd, (f) => explorer.create(f, b.path, !!b.dir)));
-      return run(url.searchParams.get("cwd"), (f) => explorer.list(f, url.searchParams.get("path") ?? ""));
-    }
     if (pathname === "/api/search") {
-      try { return json(res, 200, searchEvents(await shownEvents(), url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: shownTitles() })); }
-      catch (err) { return json(res, 500, { error: err.message }); }
+      try {
+        const { events, titles } = hostedSearch();
+        return json(res, 200, searchEvents([...await shownEvents(), ...events], url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: { ...shownTitles(), ...titles } }));
+      } catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/lessons") {
       let text = "";
@@ -824,6 +927,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       req.on("close", () => { clients.delete(stream); if (compress) stream.destroy(); });
       return;
     }
+    if (/^\/(api|hooks|ws)\//.test(pathname)) return json(res, 404, { error: "not found" });
     serveStatic(req, res, pathname);
   }
 
@@ -862,7 +966,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     const ws = acceptWebSocket(req, socket);
     if (!ws) return;
     wsClients.add(ws);
-    ws.send(JSON.stringify({ type: "replay", events: sessions.transcript(id).slice(-2000) }));
+    const { session, transcript } = sessions.get(id, 2000);
+    ws.send(JSON.stringify({ type: "replay", busy: session.busy, events: transcript }));
     const unsubscribe = sessions.subscribe(id, (event) => ws.send(JSON.stringify({ type: "event", event })));
     ws.on("close", () => { unsubscribe(); wsClients.delete(ws); });
   });
@@ -873,6 +978,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     clearInterval(usageTimer);
     clearInterval(autoTimer);
     clearTimeout(indexTimer);
+    clearTimeout(hostedTimer);
     Promise.resolve(automations.stop()).catch(() => {}).finally(() => sessions.shutdown());
   });
   server.sessions = sessions;
@@ -895,7 +1001,9 @@ export function main() {
   const sessionsDir = envVar("SESSIONS") ?? platform.dataPath("sessions");
   const titler = createTitler({ file: path.join(dataDir, "..", "titles.json") });
   const setup = createSetup({ file: configPathFor(dataDir) });
-  const engines = createEngines({ file: path.join(dataDir, "..", "engines.json"), hosts: () => hostsFrom(setup.get()) });
+  const probe = createEngines({ file: path.join(dataDir, "..", "engines.json"), hosts: () => hostsFrom(setup.get()) });
+  // Each probe of the machines also saves the home folder of a Mac or Linux machine that has none yet.
+  const engines = { ...probe, refresh: () => { void fillRemoteHomes(setup).catch(() => {}); return probe.refresh(); } };
   setInterval(() => void engines.refresh(), 30 * 60_000).unref();
   // Hook commands read the hook-header file, so it must exist before any hook runs.
   const auth = createAuth();

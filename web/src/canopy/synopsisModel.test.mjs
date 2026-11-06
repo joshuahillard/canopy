@@ -56,3 +56,11 @@ test('report falls back, then null', () => {
   assert.equal(agentReport([], 'a1', 'fb'), 'fb');
   assert.equal(agentReport([], 'a1', null), null);
 });
+
+test('a code fence line in the file cannot close the diff block', () => {
+  const [f] = files([ev('Edit', { file_path: 'README.md', old_string: '```\ncode\n```\nold', new_string: '```\ncode\n```\nnew' })]);
+  const open = f.markdown.match(/^(`+)diff\n/)[1];
+  assert.ok(open.length >= 4, f.markdown);
+  assert.ok(f.markdown.endsWith(`\n${open}`));
+  for (const line of f.markdown.split('\n').slice(1, -1)) assert.ok(!line.trimStart().startsWith(open), line);
+});

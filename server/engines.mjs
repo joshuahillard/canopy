@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { spawn, execFile } from "node:child_process";
 import { defaultConfig, localName } from "./setup.mjs";
-import { platform } from "./platform.mjs";
+import { platform, makePlatform } from "./platform.mjs";
 import { writeAtomic } from "./vault.mjs";
 
 // The local machine plus every other machine that has an ssh target.
@@ -13,12 +13,13 @@ const HOSTS = hostsFrom(defaultConfig());
 // Cursor bills Claude, GPT and Gemini at API list price, so Canopy only offers its own Composer and Grok models.
 const cursorAllowed = (id) => /^(composer|grok|cursor-grok)/i.test(id);
 
+// -CommandType Application gives an npm install's .cmd, never its .ps1, which Node cannot start.
 const PROBE = String.raw`
 $ErrorActionPreference = 'SilentlyContinue'
 $r = [ordered]@{}
-$c = Get-Command claude
+$c = Get-Command claude -CommandType Application | Select-Object -First 1
 if ($c) { $r.claude = [ordered]@{ path = $c.Source; version = ((& claude --version) | Select-Object -First 1) } }
-$c = Get-Command codex
+$c = Get-Command codex -CommandType Application | Select-Object -First 1
 if ($c) {
   $models = @()
   try { $j = & codex debug models | Out-String | ConvertFrom-Json; $list = if ($j.models) { $j.models } else { $j }; $models = @($list | Where-Object { $_.visibility -ne 'hide' } | ForEach-Object { [ordered]@{ id = $_.slug; label = $_.display_name; blurb = $_.description } }) } catch {}
@@ -31,7 +32,7 @@ if (Test-Path $agent) {
   $models = @($lines | ForEach-Object { if ($_ -match '^\s*([\w.\-]+) - (.+?)\s*$') { [ordered]@{ id = $Matches[1]; label = ($Matches[2] -replace '\s*\(current\)|\s*\(default\)', '' -replace '[^\x20-\x7E]', '' -replace '\s+', ' ').Trim() } } })
   $r.cursor = [ordered]@{ path = $agent; version = ((& powershell -NoProfile -ExecutionPolicy Bypass -File $agent --version) | Select-Object -First 1); models = $models }
 }
-$c = Get-Command grok
+$c = Get-Command grok -CommandType Application | Select-Object -First 1
 if ($c) {
   $models = @((& grok models) | ForEach-Object { if ($_ -match '^\s*[*-]\s+([\w.\-]+)') { [ordered]@{ id = $Matches[1]; label = $Matches[1] } } })
   $r.grok = [ordered]@{ path = $c.Source; version = ((& grok --version) | Select-Object -First 1); models = $models }
@@ -43,12 +44,24 @@ const encoded = Buffer.from(PROBE, "utf16le").toString("base64");
 
 export function probeArgs(host, local = localName()) {
   const ps = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded];
-  return host.local || host.name === local ? ps : ["ssh", "-o", "ConnectTimeout=6", "-o", "BatchMode=yes", "--", host.ssh, ...ps];
+  return host.local || host.name === local ? ps : ["ssh", ...SSH, "--", host.ssh, ...ps];
 }
 
 const execText = (cmd, args, timeoutMs = 30_000) => new Promise((resolve) => {
   execFile(cmd, args, { timeout: timeoutMs, maxBuffer: 8 << 20, windowsHide: true }, (err, out) => resolve(err ? null : String(out)));
 });
+
+const SSH = ["-o", "ConnectTimeout=6", "-o", "BatchMode=yes"];
+const shQuote = (a) => `'${String(a).replace(/'/g, `'\\''`)}'`;
+
+/** A Mac or Linux machine has no PowerShell: its uname picks the POSIX probe, run one command at a time over ssh. */
+export async function probeHost(h, { exec = execText, runProbe = run, local = localName(), win = platform.win } = {}) {
+  if (h.local || h.name === local) return win ? runProbe(probeArgs(h, local)) : probePosix({ exec });
+  const os = firstLine(await exec("ssh", [...SSH, "--", h.ssh, "uname -s"]));
+  if (os !== "Darwin" && os !== "Linux") return runProbe(probeArgs(h, local));
+  const overSsh = (cmd, args) => exec("ssh", [...SSH, "--", h.ssh, [cmd, ...args].map(shQuote).join(" ")]);
+  return probePosix({ exec: overSsh, plat: makePlatform({ platform: os === "Darwin" ? "darwin" : "linux" }) });
+}
 
 const firstLine = (t) => String(t ?? "").split(/\r?\n/).find((l) => l.trim())?.trim() ?? "";
 
@@ -129,13 +142,15 @@ export function normalize(raw) {
 }
 
 /** hosts is a list or a function returning one, so config edits apply on the next refresh. */
-export function createEngines({ file, hosts = HOSTS, probe = (h) => (!platform.win && (h.local || h.name === localName()) ? probePosix() : run(probeArgs(h))) } = {}) {
+export function createEngines({ file, hosts = HOSTS, probe = (h) => probeHost(h) } = {}) {
   let data = { updated: null, hosts: {} };
   try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
   let running = null;
+  let again = null;
 
+  // A call during a probe gets a new probe after it: the running one may have read versions from before an update.
   async function refresh() {
-    if (running) return running;
+    if (running) return (again ??= running.then(() => { again = null; return refresh(); }));
     running = (async () => {
       const results = await Promise.all((typeof hosts === "function" ? hosts() : hosts).map(async (h) => {
         try { return [h.name, { ok: true, engines: normalize(JSON.parse(await probe(h))) }]; }

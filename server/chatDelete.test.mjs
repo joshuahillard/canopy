@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createServer } from "./server.mjs";
-import { guardTranscript } from "./chatDelete.mjs";
+import { deleteChat, guardTranscript } from "./chatDelete.mjs";
 import { localName } from "./setup.mjs";
 
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), "cd-"));
@@ -60,10 +60,75 @@ test("POST /api/chats/delete removes transcript and subagent folder", async () =
     assert.equal(j.removed.length, 2);
     assert.equal(fs.existsSync(tp), false);
     assert.equal(fs.existsSync(path.join(proj, "p", "s9")), false);
-    assert.equal((await del(`${host}:s9`)).status, 409);
+    const again = await del(`${host}:s9`);
+    assert.equal(again.status, 200, "a local transcript that is already gone counts as deleted");
+    assert.deepEqual((await again.json()).removed, []);
+    // B062: the server stops listing the chat, now and after a restart that replays its logged events.
+    const listed = async (p) => Object.keys((await (await fetch(`http://127.0.0.1:${p}/api/state`)).json()).sessions);
+    assert.ok(!(await listed(port)).includes(`${host}:s9`));
+    const events = await (await fetch(`http://127.0.0.1:${port}/api/events?limit=50`)).json();
+    assert.ok(!events.some((e) => e.session_id === "s9"));
+    const second = createServer({ dataDir: path.join(d, "data"), sessionsDir: path.join(d, "sessions") });
+    const port2 = await listen(second);
+    try { assert.ok(!(await listed(port2)).includes(`${host}:s9`)); } finally { await close(second); }
   } finally {
     await close(server);
     if (prev === undefined) delete process.env.CLAUDE_PROJECTS; else process.env.CLAUDE_PROJECTS = prev;
     fs.rmSync(d, { recursive: true, force: true });
   }
+});
+
+function fixture() {
+  const d = scratch();
+  const root = path.join(d, "projects");
+  fs.mkdirSync(path.join(root, "p"), { recursive: true });
+  const transcript = (id) => { const f = path.join(root, "p", `${id}.jsonl`); fs.writeFileSync(f, "{}\n"); return f; };
+  const removed = [];
+  const hostedList = [];
+  const sessions = {
+    list: () => hostedList,
+    get: (id) => { const s = hostedList.find((x) => x.id === id); if (!s) throw new Error("no"); return { session: s, transcript: [] }; },
+    remove: (id) => removed.push(id),
+  };
+  return { d, root, transcript, removed, hostedList, sessions };
+}
+
+test("deleting the old machine's row of a moved chat leaves the hosted chat on the new machine", () => {
+  const f = fixture();
+  try {
+    f.hostedList.push({ id: "h1", claudeSessionId: "s1", host: "B" });
+    const state = { sessions: { "A:s1": { session_id: "s1", host: "A", transcript_path: f.transcript("s1") } } };
+    deleteChat({ key: "A:s1", state, sessions: f.sessions, localName: "A", roots: [f.root] });
+    assert.deepEqual(f.removed, []);
+  } finally { fs.rmSync(f.d, { recursive: true, force: true }); }
+});
+
+test("a session id of . never removes the project folder", () => {
+  const f = fixture();
+  try {
+    const state = { sessions: { "A:.": { session_id: ".", host: "A", transcript_path: f.transcript("x") } } };
+    deleteChat({ key: "A:.", state, sessions: f.sessions, localName: "A", roots: [f.root] });
+    assert.equal(fs.existsSync(path.join(f.root, "p")), true);
+  } finally { fs.rmSync(f.d, { recursive: true, force: true }); }
+});
+
+test("deleting a Canopy-hosted chat also removes its Claude transcript", () => {
+  const f = fixture();
+  try {
+    f.hostedList.push({ id: "h1", claudeSessionId: "s1", host: "A" });
+    const tp = f.transcript("s1");
+    const state = { sessions: { "A:s1": { session_id: "s1", host: "A", transcript_path: tp } } };
+    const r = deleteChat({ key: "live:h1", state, sessions: f.sessions, localName: "A", roots: [f.root] });
+    assert.equal(fs.existsSync(tp), false);
+    assert.deepEqual(f.removed, ["h1"]);
+    assert.equal(r.removed.length, 2);
+  } finally { fs.rmSync(f.d, { recursive: true, force: true }); }
+});
+
+test("a chat whose transcript is on another machine still answers 409", () => {
+  const f = fixture();
+  try {
+    const state = { sessions: { "B:s2": { session_id: "s2", host: "B", transcript_path: "/elsewhere/s2.jsonl" } } };
+    assert.throws(() => deleteChat({ key: "B:s2", state, sessions: f.sessions, localName: "A", roots: [f.root] }), { status: 409 });
+  } finally { fs.rmSync(f.d, { recursive: true, force: true }); }
 });

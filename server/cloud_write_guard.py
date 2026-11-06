@@ -27,7 +27,14 @@ TOOL_PATTERN = re.compile(
     r"|mcp__github-local__(create_or_update_file|delete_file|push_files|merge_pull_request|create_pull_request|issue_write|pull_request_review_write|sub_issue_write|update_pull_request|add_issue_comment|add_reply_to_pull_request_comment|create_branch|create_repository|fork_repository)"
     r")")
 # A write method, or a body flag that makes curl send a POST.
-WRITE_CURL = re.compile(r"(-X\s*|--request[\s=]+)['\"]?(POST|PUT|PATCH|DELETE)\b|\s(-d|--data[\w-]*|-F|--form|--json|-T|--upload-file)[\s=]", re.I)
+WRITE_CURL = re.compile(r"(-X\s*|--request[\s=]+)['\"]?(POST|PUT|PATCH|DELETE)\b"
+                        r"|(?-i:\s-[fikLsSv]*[dFT])|\s(--data[\w-]*|--form[\w-]*|--json|--upload-file)[\s=]", re.I)
+# A write method, or a field flag that makes gh api send a POST unless that call names GET or HEAD.
+GH_API_WRITE = re.compile(r"(-X|--method)[\s=]*['\"]?(POST|PUT|PATCH|DELETE)\b"
+                          r"|\bgh\s+api\b(?!\s+graphql\b)(?![^;&|\n]*(-X|--method)[\s=]*['\"]?(GET|HEAD)\b)"
+                          r"[^;&|\n]*(?-i:\s(-[fF]|--field|--raw-field|--input))", re.I)
+# One shell word, quoted parts included.
+WORD = r"""(?:"[^"]*"|'[^']*'|[^\s"'])+"""
 LINEAR_VERB = re.compile(r"(^|_)(create|update|delete|save|archive)(_|$)", re.I)
 BASH_PATTERNS = [
     (re.compile(r"api\.linear\.app", re.I), re.compile(r"\bmutation\b", re.I)),
@@ -35,7 +42,11 @@ BASH_PATTERNS = [
     (re.compile(r"\bslack\s+api\s+(chat\.|reactions\.|conversations\.(create|invite|archive)\b)", re.I), None),
     (re.compile(r"\bgh\s+pr\s+(create|merge|close|edit|comment|review)\b", re.I), None),
     (re.compile(r"\bgh\s+issue\s+(create|close|edit|comment)\b", re.I), None),
-    (re.compile(r"\bgit\s+push\b", re.I), None),
+    (re.compile(r"\bgh\s+release\s+(create|delete|delete-asset|edit|upload)\b", re.I), None),
+    (re.compile(r"\bgh\s+repo\s+(create|delete|edit|fork|rename|archive|unarchive|sync)\b", re.I), None),
+    (re.compile(r"\bgh\s+api\s+graphql\b", re.I), re.compile(r"\bmutation\b", re.I)),
+    (re.compile(r"\bgh\s+api\b(?!\s+graphql\b)", re.I), GH_API_WRITE),
+    (re.compile(rf"\bgit(\s+-{{1,2}}[\w-]+(={WORD}?)?(\s+(?!-){WORD})?)*\s+push\b", re.I), None),
     (re.compile(r"chat\.postMessage", re.I), None),
 ]
 

@@ -1,11 +1,11 @@
-import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { LoaderCircle, MoreHorizontal, Play } from 'lucide-react';
 import { Button, Menu, Segmented } from '../ui';
 import { MODELS } from '../models';
 import { useProjects } from '../projects/projects';
 import { Row, Switch } from '../settings/ui';
 import { deleteAutomation, runNow, saveAutomation } from './api';
-import { PERMISSION_MODES, nextRunPreview, validate, type Automation, type Draft } from './model';
+import { PERMISSION_MODES, nextRunPreview, validate, withServerEnabled, type Automation, type Draft } from './model';
 import { RunHistory } from './RunHistory';
 import { TriggerEditor } from './TriggerEditor';
 
@@ -24,8 +24,9 @@ function Pick({ label, value, options, onChange }: { label: string; value: strin
   return <Menu label={label} trigger={<span>{shown}</span>} entries={options} value={value} onSelect={onChange} width={220} />;
 }
 
-export function AutomationEditor({ initial, automation, onSaved, onDeleted, onOpenChat }: {
-  initial: Draft; automation: Automation | null; onSaved: (a: Automation) => void; onDeleted: () => void; onOpenChat: (key: string) => void;
+export function AutomationEditor({ initial, automation, timeZone, onSaved, onDeleted, onOpenChat, onDirty }: {
+  initial: Draft; automation: Automation | null; timeZone?: string; onSaved: (a: Automation) => void; onDeleted: () => void; onOpenChat: (key: string) => void;
+  onDirty: (dirty: boolean) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(initial);
   const [base, setBase] = useState<Draft>(initial);
@@ -39,6 +40,15 @@ export function AutomationEditor({ initial, automation, onSaved, onDeleted, onOp
   const panelId = useId();
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(base), [draft, base]);
+  useEffect(() => { onDirty(dirty); return () => onDirty(false); }, [dirty]);
+  // The list switch pauses or resumes on the server; take that value so Save does not undo it.
+  const serverEnabled = automation?.enabled;
+  useEffect(() => {
+    if (serverEnabled === undefined) return;
+    const [d, b] = withServerEnabled(draft, base, serverEnabled);
+    setDraft(d);
+    setBase(b);
+  }, [serverEnabled]);
   const id = automation?.id ?? draft.id;
   const showingHistory = Boolean(id) && tab === 'history';
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }));
@@ -79,7 +89,7 @@ export function AutomationEditor({ initial, automation, onSaved, onDeleted, onOp
               className="min-w-0 flex-1 bg-transparent text-[length:var(--fs-page)] font-semibold leading-tight text-text outline-none placeholder:text-text-3" />
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
               {id && (
-                <Button onClick={run} disabled={running} icon={running ? LoaderCircle : Play}>Run now</Button>
+                <Button onClick={run} disabled={running || dirty} title={dirty ? 'Save your changes first. Run now runs the saved automation.' : undefined} icon={running ? LoaderCircle : Play}>Run now</Button>
               )}
               <Button type="submit" variant="primary" disabled={saving || (Boolean(id) && !dirty)}>{id ? 'Save' : 'Create'}</Button>
             </div>
@@ -120,7 +130,7 @@ export function AutomationEditor({ initial, automation, onSaved, onDeleted, onOp
           <div className="mx-auto w-full max-w-5xl space-y-8 px-8 py-5 pb-10">
             <section>
               <SectionTitle>Triggers</SectionTitle>
-              <div className="mt-3"><TriggerEditor triggers={draft.triggers} onChange={(t) => set('triggers', t)} /></div>
+              <div className="mt-3"><TriggerEditor triggers={draft.triggers} timeZone={timeZone} onChange={(t) => set('triggers', t)} /></div>
             </section>
 
             <section>

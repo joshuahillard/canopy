@@ -10,7 +10,7 @@ python -I tailer\tailer.py --url http://localhost:8790 --verbose
 
 `--url` defaults to `http://localhost:8790`. On a machine that sends to a Canopy server elsewhere, pass that server's address, for example `--url http://OTHER-PC:8790`.
 
-Options: `--root` (default `~/.claude/projects`), `--state` (default `%LOCALAPPDATA%\CanopyData\tailer-state.json` (existing installs keep using the AgentWatch folder), `--once` (one pass, then exit), `--verbose`.
+Options: `--root` (default `CLAUDE_PROJECTS`, else `projects` in `CLAUDE_CONFIG_DIR`, else `~/.claude/projects`), `--state` (default `%LOCALAPPDATA%\CanopyData\tailer-state.json` (existing installs keep using the AgentWatch folder), `--once` (one pass, then exit), `--verbose`.
 
 First run with no state file starts at the end of existing files and does not replay history. After that, byte offsets in the state file keep a restart from reposting. Polls every 500 ms. Post failures are logged to stderr and skipped.
 

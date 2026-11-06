@@ -6,7 +6,7 @@ import { editorUrl } from '../qol/fileChanges';
 import { Markdown } from '../markdown';
 import { VineLeaf } from './Vine';
 import { COLOR, WORD } from './AgentList';
-import { buildRecap, type Recap } from './recapModel';
+import { buildRecap, recapMark, type Recap } from './recapModel';
 
 export const SHOW_RECAP = 'canopy:show-recap';
 /** The chat whose recap was asked for while the panel was closed; the panel reads it when it mounts. */
@@ -44,7 +44,14 @@ function useRecapEvents(session: Session): { events: HookEvent[] | null; error: 
 
 function useRecap(session: Session): { recap: Recap | null; error: boolean } {
   const { events, error } = useRecapEvents(session);
-  const recap = useMemo(() => (events ? buildRecap(session, events) : null), [session, events]);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 10_000);
+    return () => clearInterval(timer);
+  }, []);
+  const mark = recapMark(session, now);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const recap = useMemo(() => (events ? buildRecap(session, events, now) : null), [mark, events]);
   return { recap, error };
 }
 

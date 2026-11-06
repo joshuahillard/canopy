@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { WIDGET_LABELS, rangesOf, type DashboardItem, type ItemId, type TileTimeRange, type WidgetSize } from './types';
-import { DEFAULT_PRESET, MAX_SETS, PRESETS, normalize, normalizeSets, defaultLayout, loadLayout, loadSaved, loadSets, saveLayout, storeSaved, storeSets, type DashboardSets, type SavedLayouts } from './storage';
+import { DEFAULT_PRESET, LAYOUTS_KEY, MAX_SETS, PRESETS, SETS_KEY, STORAGE_KEY, normalize, normalizeSets, defaultLayout, loadLayout, loadSaved, loadSets, saveIntoActive, saveLayout, storeSaved, storeSets, type DashboardSets, type SavedLayouts } from './storage';
 import type { CustomChart, DataSet } from './facts';
 
 const RANGE_ORDER: TileTimeRange[] = ['today', 'days7', 'days30', 'days90', 'year', 'all'];
@@ -34,8 +34,7 @@ export function useDashboardLayout() {
 
   useEffect(() => {
     saveLayout(items);
-    // Edits to a custom layout save into it; preset edits stay in the working layout until saved as a new one.
-    setLayouts((l) => (l.saved[l.active] && l.saved[l.active] !== items ? { ...l, saved: { ...l.saved, [l.active]: items } } : l));
+    setLayouts((l) => saveIntoActive(l, items));
   }, [items]);
 
   useEffect(() => {
@@ -46,20 +45,34 @@ export function useDashboardLayout() {
     storeSets(sets);
   }, [sets]);
 
+  // Another Canopy tab changed the dashboard: take its copy instead of writing this tab's older one over it.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === SETS_KEY) setSets(loadSets());
+      // Items and the active layout change together, so they are read together: items alone would save into the old active layout.
+      if (e.key === LAYOUTS_KEY || e.key === STORAGE_KEY) { setLayouts(loadSaved()); setItems(loadLayout()); }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  /** Preset edits kept when switching away, so switching back finds them (and any chart added there). */
+  const stash = (l: SavedLayouts) => (PRESETS[l.active] ? { ...l.work, [l.active]: items } : l.work);
+
   const names = useMemo(() => [...Object.keys(PRESETS), ...Object.keys(layouts.saved).sort()], [layouts.saved]);
 
   const applyLayout = useCallback((name: string) => {
-    const next = PRESETS[name]?.() ?? layouts.saved[name];
+    const next = PRESETS[name] ? layouts.work?.[name] ?? PRESETS[name]() : layouts.saved[name];
     if (!next) return;
-    setLayouts((l) => ({ ...l, active: name }));
+    setLayouts((l) => ({ ...l, active: name, work: stash(l) }));
     setItems(next);
     setAnnounce(`Switched to layout ${name}`);
-  }, [layouts.saved]);
+  }, [layouts.saved, layouts.work, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveAs = useCallback((raw: string) => {
     const name = raw.trim().slice(0, 40);
     if (!name || PRESETS[name]) return false;
-    setLayouts((l) => ({ active: name, saved: { ...l.saved, [name]: items } }));
+    setLayouts((l) => ({ ...l, active: name, saved: { ...l.saved, [name]: items } }));
     setAnnounce(`Saved layout ${name}`);
     return true;
   }, [items]);
@@ -82,25 +95,29 @@ export function useDashboardLayout() {
     let name = PRESETS[base] || layouts.saved[base] ? `${base} (shared)` : base;
     for (let i = 2; PRESETS[name] || layouts.saved[name]; i++) name = `${base} (shared ${i})`;
     setSets(merged);
-    setLayouts((l) => ({ active: name, saved: { ...l.saved, [name]: next } }));
+    setLayouts((l) => ({ active: name, saved: { ...l.saved, [name]: next }, work: stash(l) }));
     setItems(next);
     setAnnounce(`Added layout ${name}`);
     return null;
-  }, [layouts.saved, dataSets, charts]);
+  }, [layouts.saved, dataSets, charts, items]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const remove = useCallback((name: string) => {
     if (!layouts.saved[name]) return;
-    if (layouts.active === name) setItems(PRESETS[DEFAULT_PRESET]());
+    if (layouts.active === name) setItems(layouts.work?.[DEFAULT_PRESET] ?? PRESETS[DEFAULT_PRESET]());
     setLayouts((l) => {
       const saved = { ...l.saved };
       delete saved[name];
-      return { active: l.active === name ? DEFAULT_PRESET : l.active, saved };
+      return { ...l, active: l.active === name ? DEFAULT_PRESET : l.active, saved };
     });
     setAnnounce(`Deleted layout ${name}`);
-  }, [layouts.saved, layouts.active]);
+  }, [layouts.saved, layouts.active, layouts.work]);
 
   const visible = useMemo(() => items.filter((i) => !i.hidden), [items]);
-  const hidden = useMemo(() => items.filter((i) => i.hidden), [items]);
+  // A chart made on another layout is offered here too, so it can be added to this one.
+  const hidden = useMemo(() => [
+    ...items.filter((i) => i.hidden),
+    ...charts.filter((c) => !items.some((i) => i.id === `chart:${c.id}`)).map((c): DashboardItem => ({ id: `chart:${c.id}`, size: 2, hidden: true })),
+  ], [items, charts]);
 
   const reset = useCallback(() => {
     const preset = PRESETS[layouts.active];
@@ -117,12 +134,16 @@ export function useDashboardLayout() {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, tall } : i)));
   }, []);
 
+  const setShowCost = useCallback((id: ItemId, showCost: boolean) => {
+    setItems((p) => p.map((i) => (i.id === id ? { ...i, showCost } : i)));
+  }, []);
+
   const hide = useCallback((id: ItemId) => {
     setItems((p) => p.map((i) => (i.id === id ? { ...i, hidden: true } : i)));
   }, []);
 
   const show = useCallback((id: ItemId) => {
-    setItems((p) => p.map((i) => (i.id === id ? { ...i, hidden: false } : i)));
+    setItems((p) => (p.some((i) => i.id === id) ? p.map((i) => (i.id === id ? { ...i, hidden: false } : i)) : [...p, { id, size: 2, hidden: false }]));
   }, []);
 
   const setRange = useCallback((id: ItemId, range: TileTimeRange) => {
@@ -200,10 +221,12 @@ export function useDashboardLayout() {
   }, []);
 
   const addChart = useCallback((chart: CustomChart) => {
-    setSets((p) => ({ ...p, charts: [...p.charts.filter((c) => c.id !== chart.id), chart].slice(0, MAX_SETS) }));
+    // At the limit a new chart is refused, never added as a dashboard item with no chart behind it.
+    if (!charts.some((c) => c.id === chart.id) && charts.length >= MAX_SETS) { setAnnounce(`Chart not added: the dashboard keeps at most ${MAX_SETS} charts`); return; }
+    setSets((p) => ({ ...p, charts: [...p.charts.filter((c) => c.id !== chart.id), chart] }));
     setItems((p) => [...p.filter((i) => i.id !== `chart:${chart.id}`), { id: `chart:${chart.id}`, size: 2, hidden: false }]);
     setAnnounce(`Added chart ${chart.title}`);
-  }, []);
+  }, [charts]);
 
   const updateChart = useCallback((chart: CustomChart) => {
     setSets((p) => ({ ...p, charts: p.charts.map((c) => (c.id === chart.id ? chart : c)) }));
@@ -212,6 +235,7 @@ export function useDashboardLayout() {
   const removeChart = useCallback((id: string) => {
     setSets((p) => ({ ...p, charts: p.charts.filter((c) => c.id !== id) }));
     setItems((p) => p.filter((i) => i.id !== `chart:${id}`));
+    setLayouts((l) => (l.work ? { ...l, work: Object.fromEntries(Object.entries(l.work).map(([k, v]) => [k, v.filter((i) => i.id !== `chart:${id}`)])) } : l));
     setAnnounce('Removed chart');
   }, []);
 
@@ -237,6 +261,7 @@ export function useDashboardLayout() {
     setRange,
     setAllRanges,
     setTall,
+    setShowCost,
     commonRange,
     reorder,
     dropOn,

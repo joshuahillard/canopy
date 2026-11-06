@@ -6,7 +6,8 @@ import { runClaude } from "./titles.mjs";
 const RETRY_MS = 10 * 60_000;
 const BATCH = 12;
 
-const keyOf = (key, title, ask) => `${key}|${crypto.createHash("sha1").update(`${title}\n${(ask || "").slice(0, 300)}`).digest("hex")}`;
+// One answer per chat and title. The ask changes with every message, so it is not part of the key.
+const keyOf = (key, title) => `${key}|${crypto.createHash("sha1").update(title).digest("hex")}`;
 
 export function createTopicClassifier({ file, run = (p) => runClaude(p, { model: "haiku" }), now = Date.now } = {}) {
   let cache = {};
@@ -27,7 +28,8 @@ export function createTopicClassifier({ file, run = (p) => runClaude(p, { model:
         let rows = null;
         try { rows = JSON.parse(String(await run(prompt)).match(/\[[\s\S]*\]/)?.[0]); } catch {}
         if (!Array.isArray(rows)) rows = null;
-        batch.forEach(([k], i) => {
+        batch.forEach(([k, j], i) => {
+          for (const old of Object.keys(cache)) if (old !== k && old.startsWith(`${j.key}|`)) delete cache[old];
           const r = rows?.find((x) => x && x.id === i);
           if (!r) { cache[k] = { retryAt: now() + RETRY_MS }; return; }
           cache[k] = {
@@ -43,16 +45,16 @@ export function createTopicClassifier({ file, run = (p) => runClaude(p, { model:
   }
 
   return {
-    get(key, title, ask) {
-      const c = cache[keyOf(key, title, ask)];
+    get(key, title) {
+      const c = cache[keyOf(key, title)];
       return c?.project ? { project: c.project, feature: c.feature, drop: c.drop } : null;
     },
     queue(items, known) {
       for (const { key, title, ask } of items) {
-        const k = keyOf(key, title, ask);
+        const k = keyOf(key, title);
         const c = cache[k];
         if (c?.project || (c?.retryAt && now() < c.retryAt)) continue;
-        pending.set(k, { title, ask });
+        pending.set(k, { key, title, ask });
       }
       if (pending.size && !busy) work(known);
     },

@@ -50,6 +50,9 @@ test('topics use the folder name, and worktree folders count under their repo', 
   assert.equal(topicOf('C:/Users/j/Personal/canopy-lanes/batch4'), 'canopy');
   assert.equal(topicOf('C:\\Users\\j\\Library Nook\\'), 'Library Nook');
   assert.equal(topicOf(''), 'Unknown');
+  assert.equal(topicOf('C:/Users/j/notes/scratchpad'), 'scratchpad', 'an ordinary folder is its own topic');
+  assert.equal(topicOf('C:/Users/j/canopy/lanes'), 'lanes');
+  assert.equal(topicOf('C:/Users/j/canopy-lanes/lane-2'), 'canopy');
 });
 
 test('projects and topics add up the minutes of this PC from the usage scan', () => {

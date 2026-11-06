@@ -64,13 +64,13 @@ export function acceptWebSocket(req, socket) {
   };
 
   let partsSize = 0;
-  const tooBig = () => {
+  const abort = (code) => {
     buf = Buffer.alloc(0);
     parts = [];
     partsSize = 0;
     if (ws.open) {
       const p = Buffer.alloc(2);
-      p.writeUInt16BE(1009);
+      p.writeUInt16BE(code);
       write(frame(0x8, p));
     }
     ws.open = false;
@@ -85,6 +85,8 @@ export function acceptWebSocket(req, socket) {
       const fin = (buf[0] & 0x80) !== 0;
       const opcode = buf[0] & 0x0f;
       const masked = (buf[1] & 0x80) !== 0;
+      // RFC 6455: every frame from a browser is masked; an unmasked one is a protocol error.
+      if (!masked) return abort(1002);
       let len = buf[1] & 0x7f;
       let off = 2;
       if (len === 126) {
@@ -96,7 +98,7 @@ export function acceptWebSocket(req, socket) {
         len = Number(buf.readBigUInt64BE(2));
         off = 10;
       }
-      if (len > MAX_PAYLOAD || partsSize + len > MAX_PAYLOAD) return tooBig();
+      if (len > MAX_PAYLOAD || partsSize + len > MAX_PAYLOAD) return abort(1009);
       const total = off + (masked ? 4 : 0) + len;
       if (buf.length < total) return;
       let payload = buf.subarray(masked ? off + 4 : off, total);

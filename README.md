@@ -43,9 +43,9 @@ Connections lists connectors in two groups, Models and GitHub. Choose Sign in on
 
 | System | Folder |
 |---|---|
-| Windows | `%LOCALAPPDATA%\Canopy` (existing installs keep `%LOCALAPPDATA%\AgentWatch`) |
-| Mac | `~/Library/Application Support/Canopy` |
-| Linux | `~/.local/share/Canopy` |
+| Windows | `%LOCALAPPDATA%\CanopyData` (existing installs keep `%LOCALAPPDATA%\AgentWatch`) |
+| Mac | `~/Library/Application Support/CanopyData` |
+| Linux | `~/.local/share/CanopyData` |
 
 It holds `canopy.json`, the `events` folder (one JSONL file per UTC day), and chat session logs. On start, the server replays yesterday's and today's events to rebuild state. `PORT` changes the port from 8790.
 
@@ -87,8 +87,9 @@ The server runs on one machine. Other machines send their events to it.
 2. On the other machine, install the hooks pointed at the server: `python -I tools/install_hooks.py --url http://<SERVER-NAME>:8790`.
 3. Optional: on the other machine, install the transcript tailer so Canopy shows assistant text: `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1 -Server http://<SERVER-NAME>:8790`.
 4. Add the machine to the list in setup (or in `canopy.json`) with its computer name, its `ip`, and its `ssh` target if you want its CLIs probed.
+5. On the server machine, pair the other machine so its hooks and tailer send the hook token: `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\pair-remote.ps1 -Target <user>@<other-machine>`. It copies the `hook-header` file over ssh. Without it the server answers every event from that machine with 401.
 
-The server accepts requests from this machine and from the `ip` of each configured machine. Requests from any other address get 403.
+The server accepts requests from this machine and from the `ip` of each configured machine. Requests from any other address get 403. Requests from another machine also need a token; see LAN token in `deploy/README.md`.
 
 ## Health
 
@@ -100,11 +101,13 @@ The Health page (Sidebar, the command palette, or `?view=health`) shows, for eac
 
 - `--settings <path>` writes to another settings file.
 - `--url <url>` sets the server address. The default is `http://localhost:8790`.
-- `--remove` takes the Canopy hooks out again.
+- `--remove` takes the Canopy hooks out again, whichever server they point at.
+
+A new `--url` replaces the Canopy hooks already there. The default settings file is `settings.json` in `CLAUDE_CONFIG_DIR` when it is set, else in `~/.claude`.
 
 ## Run it by hand
 
-The repo root has no npm dependencies, so there is no root install step. Build the web app once with `cd web && npm ci && npm run build`, then run `npm start` at the repo root and open http://localhost:8790. Open http://localhost:8790/?mock=1 to see the demo with fixture events.
+Install the root packages with `npm ci` at the repo root (the terminal panel needs `@lydell/node-pty`). Build the web app once with `cd web && npm ci && npm run build`, then run `npm start` at the repo root and open http://localhost:8790. Open http://localhost:8790/?mock=1 to see the demo with fixture events.
 
 | Variable | Default | What it points at |
 |---|---|---|
@@ -154,7 +157,7 @@ Claude's private reasoning is empty in transcripts and hook streams. Canopy cann
 
 ## Uninstall
 
-- Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\uninstall.ps1` removes the tasks and the firewall rule.
+- Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File deploy\uninstall.ps1` removes the tasks, the firewall rule and the hooks.
 - Mac and Linux: `bash deploy/uninstall.sh` removes the login items and the hooks.
 
 Both leave the data folder in place. Delete it by hand to remove your history.
@@ -165,7 +168,7 @@ Canopy has a desktop app: a window over the live Canopy server. The UI updates l
 
 ### Install on Windows
 
-Run `Canopy_x.y.z_x64-setup.exe` from the release. The app uses the server task from `deploy\install.ps1`. To use a server on another machine, set `%APPDATA%\com.joshuahillard.canopy\server.json` to `{"url":"http://<SERVER-NAME>:8790"}`.
+Run `Canopy_x.y.z_x64-setup.exe` from the release. The app uses the server task from `deploy\install.ps1`. To use a server on another machine, set `%APPDATA%\com.joshuahillard.canopy\server.json` to `{"url":"http://<SERVER-NAME>:8790","token":"<access token>"}`. Get the token on the server machine: `node server/auth.mjs link` prints the access link, and the token is the part after `?token=`. Without it the app shows the page "Canopy needs its access link". The server speaks plain HTTP, so the token crosses your LAN unencrypted.
 
 ### Install on Mac
 

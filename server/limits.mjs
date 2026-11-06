@@ -1,12 +1,19 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { claudeJsonPath as defaultClaudeJson } from "./homes.mjs";
 
 const URL_USAGE = "https://api.anthropic.com/api/oauth/usage";
 const FLOOR_MS = 10_000;
 
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); } catch { return null; } };
 const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
+// Claude Code on a Mac keeps its sign-in in the login Keychain instead of .credentials.json.
+const macKeychain = () => {
+  if (process.platform !== "darwin") return null;
+  try { return JSON.parse(execFileSync("security", ["find-generic-password", "-s", "Claude Code-credentials", "-w"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] })); } catch { return null; }
+};
 
 const window = (w) => {
   if (!w || typeof w.utilization !== "number") return null;
@@ -17,7 +24,8 @@ const window = (w) => {
 export function createLimits({
   fetch = globalThis.fetch,
   credsPath = path.join(configDir(), ".credentials.json"),
-  claudeJsonPath = path.join(os.homedir(), ".claude.json"),
+  claudeJsonPath = defaultClaudeJson(),
+  keychain = macKeychain,
   now = Date.now,
   ttlMs = 300_000,
 } = {}) {
@@ -28,7 +36,7 @@ export function createLimits({
   const result = (status, extra = {}) => ({ status, plan: null, account: null, session: null, weekly: null, updatedAt: now(), ...extra });
 
   async function load() {
-    const creds = readJson(credsPath);
+    const creds = readJson(credsPath) ?? keychain();
     const oauth = creds?.claudeAiOauth ?? creds;
     const token = typeof oauth?.accessToken === "string" ? oauth.accessToken.trim() : "";
     if (!token) return result("signed-out");

@@ -169,3 +169,42 @@ test("codex and cursor wrappers carry the token total their engine printed, each
   assert.equal(cursor.cursorTokens, 8514, "cache reads are left out, as in every other token count");
   assert.equal(withTranscript({ agent_id: "a2", agent_type: "cursor", model: null }, cursor).engine_tokens, 8514);
 });
+
+test("a Mac or Linux cursor-agent call names the Cursor model", () => {
+  const call = (command) => Buffer.from(JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", name: "Bash", input: { command } }] } }));
+  for (const command of ['cursor-agent -p --trust --model "composer-2.5" "task"', 'cd /w && /usr/local/bin/cursor-agent -p --model grok-4.7-high "task"']) {
+    const t = newTranscript();
+    addLine(t, call(command));
+    assert.ok(["composer-2.5", "grok-4.7-high"].includes(t.cursorModel), command);
+  }
+  const echo = newTranscript();
+  addLine(echo, call('echo cursor-agent --model "composer-2.5"'));
+  assert.equal(echo.cursorModel, null, "a command that only mentions cursor-agent is not a call");
+});
+
+test("two codex runs that used the same tokens both count, and one run read twice counts once", () => {
+  const result = (text, id) => Buffer.from(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } }));
+  const run = (sid) => `workdir: C:/x\nmodel: gpt-6-luna\nprovider: openai\nsession id: ${sid}\n--------\nuser\nhi\ntokens used\n1,000`;
+  const t = newTranscript();
+  addLine(t, result(run("019a-aaaa"), "r1"));
+  addLine(t, result(run("019a-aaaa"), "r2"));
+  assert.equal(t.codexTokens, 1000, "the same run read again counts once");
+  addLine(t, result(run("019a-bbbb"), "r3"));
+  assert.equal(t.codexTokens, 2000);
+});
+
+test("a codex run whose header, session id and total arrive in separate results counts once when reread", () => {
+  const result = (text, id) => Buffer.from(JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } }));
+  const header = "workdir: C:/x\nmodel: gpt-6-luna\nprovider: openai";
+  const t = newTranscript();
+  addLine(t, result(header, "r1"));
+  addLine(t, result("session id: 019a-aaaa\n--------\nuser\nhi", "r2"));
+  addLine(t, result("tokens used\n1,000", "r3"));
+  addLine(t, result(header, "r4"));
+  addLine(t, result("tokens used\n1,000", "r5"));
+  assert.equal(t.codexTokens, 1000);
+  addLine(t, result(header, "r6"));
+  addLine(t, result("session id: 019a-bbbb", "r7"));
+  addLine(t, result("tokens used\n1,000", "r8"));
+  assert.equal(t.codexTokens, 2000, "a second run with its own id counts");
+});

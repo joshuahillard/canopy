@@ -3,6 +3,7 @@ import { Copy, ExternalLink, FileDiff, FilePlus2, Search, X } from 'lucide-react
 import { GlassOverlay, IconButton } from '../ui';
 import { listEvents } from '../api';
 import type { HookEvent } from '../shared';
+import { copyText } from './copyText';
 import { collectChanges, editorUrl, lineDiff, type FileChange, type FileEdit } from './fileChanges';
 
 const base = (p: string) => p.split('/').pop() ?? p;
@@ -32,6 +33,7 @@ function EditDiff({ edit }: { edit: FileEdit }) {
       <span>{time(edit.ts)}</span>
       {edit.agentType && <span className="truncate">by {edit.agentType}</span>}
       {edit.failed && <span className="text-stale">Failed, not applied</span>}
+      {!edit.failed && !edit.confirmed && <span>Not confirmed: the edit started but no result came back</span>}
       {edit.truncated && <span>Partial: Canopy saves the first 4,096 characters of each edit, so the end is missing</span>}
     </div>
     <pre className="aw-diff">{lines.length ? lines.map((l, i) => l.type === 'gap'
@@ -46,7 +48,7 @@ export function FilesPanel({ open, onClose, host, sessionId, title }: { open: bo
   const [files, setFiles] = useState<FileChange[] | null>(null);
   const [error, setError] = useState('');
   const [pick, setPick] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   const [filter, setFilter] = useState('');
   const shown = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -106,8 +108,8 @@ export function FilesPanel({ open, onClose, host, sessionId, title }: { open: bo
             <div className="flex flex-wrap items-center gap-2 pb-2">
               <span className="aw-path-start min-w-0 flex-1 font-mono text-[length:var(--fs-meta)] text-text-2" title={file.path}><bdi>{file.path}</bdi></span>
               <a className="nk-btn nk-btn-ghost" href={editorUrl(file.path)}><ExternalLink size={14} aria-hidden />Open in VS Code</a>
-              <button type="button" className="nk-btn nk-btn-ghost" onClick={() => { void navigator.clipboard.writeText(file.path).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }); }}>
-                <Copy size={14} aria-hidden />{copied ? 'Copied' : 'Copy path'}
+              <button type="button" className="nk-btn nk-btn-ghost" onClick={() => { void copyText(file.path).then((ok) => { setCopied(ok ? 'Copied' : 'Could not copy'); setTimeout(() => setCopied(''), 1500); }); }}>
+                <Copy size={14} aria-hidden />{copied || 'Copy path'}
               </button>
             </div>
             <div className="flex flex-col gap-3">{file.edits.map((e) => <EditDiff key={e.id} edit={e} />)}</div>

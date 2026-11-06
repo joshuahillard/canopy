@@ -126,7 +126,7 @@ export interface SessionHandle {
   /** Process ended (end event). The composer stays usable only if the server accepts sends after end. */
   ended: boolean;
   pending: PendingPermission | null;
-  /** Messages typed while busy, sent one at a time after each result. */
+  /** Messages typed while busy or not accepted by the server, sent one at a time whenever the chat is free. */
   queue: string[];
   error: string | null;
   send: (text: string) => void;
@@ -183,12 +183,48 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+// Queued messages are kept in this browser per chat, so leaving the chat or reloading does not lose them.
+const QUEUES_KEY = 'canopy.queues';
+const readQueues = (): Record<string, string[]> => {
+  try { return JSON.parse(localStorage.getItem(QUEUES_KEY) ?? '{}') ?? {}; } catch { return {}; }
+};
+function saveQueue(id: string, queue: string[]) {
+  const all = readQueues();
+  if (queue.length) all[id] = queue; else delete all[id];
+  localStorage.setItem(QUEUES_KEY, JSON.stringify(all));
+}
+/** A deleted chat's queued messages can never be sent. */
+export const dropQueue = (id: string) => saveQueue(id, []);
+// The server refused the message itself (bad request, no such chat, conflict); sending it again cannot work.
+// Timeouts and rate limits are worth another try.
+const refused = (e: unknown) => {
+  const status = (e as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
+};
+function writeQueue(st: Store, id: string, queue: string[]) {
+  st.queue = queue;
+  saveQueue(id, queue);
+}
+// The send posted for each chat and not answered yet, resolving to whether the server took it. It outlives leaving the chat,
+// so a chat opened again waits for that answer before it sends the next message.
+const posting = new Map<string, Promise<boolean>>();
+
+/** A worker's own messages and tool calls carry the dispatching tool's id; the main conversation leaves them out. */
+const seqOf = (raw: unknown) => {
+  const seq = (raw as { seq?: unknown } | null)?.seq;
+  return typeof seq === 'number' ? seq : undefined;
+};
+const mainEvent = (raw: unknown) => (raw as { parentToolUseId?: unknown } | null)?.parentToolUseId ? null : normalizeEvent(raw);
+
 export function useSession(id: string | null): SessionHandle {
   const store = useRef<Store>(EMPTY);
   const counter = useRef(0);
   const generation = useRef(0);
-  // Optimistic user items not yet echoed by the server.
-  const optimistic = useRef<{ key: string; text: string }[]>([]);
+  // Optimistic user items not yet echoed by the server; after is the newest event seq when it was posted, so only a later echo confirms it.
+  const optimistic = useRef<{ key: string; ts: string; text: string; after: number; echoed: boolean }[]>([]);
+  const lastSeq = useRef(0);
+  // Sends posted but not answered yet: the turn they start is not reported, so an older idle status must not clear busy.
+  const inFlight = useRef(0);
   // messageId of the current streaming assistant item, if known.
   const streamMid = useRef<string | undefined>(undefined);
   const [snap, setSnap] = useState<Store>({ ...EMPTY, loading: !!id });
@@ -206,28 +242,53 @@ export function useSession(id: string | null): SessionHandle {
     if (last && last.kind === 'assistant' && last.streaming) items[items.length - 1] = { ...last, streaming: false };
   };
 
-  const sendNow = useCallback((sid: string, text: string) => {
-    const epoch = generation.current;
+  /** Sends the oldest queued message once the chat is free and no earlier send is waiting for its answer. */
+  const flush: (sid: string) => void = useCallback((sid: string) => {
     const st = store.current;
-    const key = nextKey();
-    optimistic.current.push({ key, text });
-    st.items = [...st.items, { kind: 'user', key, ts: new Date().toISOString(), text }];
+    if (st.busy || st.pending || inFlight.current || !st.queue.length) return;
+    const [text, ...rest] = st.queue;
+    writeQueue(st, sid, rest);
+    const epoch = generation.current;
+    const sent = { key: nextKey(), ts: new Date().toISOString(), text, after: lastSeq.current, echoed: false };
+    optimistic.current.push(sent);
+    st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text }];
     st.busy = true;
-    sendMessage(sid, text).then(
-      () => { if (generation.current !== epoch) return; store.current.error = null; publish(); },
-      (e) => {
-        if (generation.current !== epoch) return;
-        store.current.error = errMsg(e);
-        store.current.busy = false;
-        publish();
-      },
-    );
+    inFlight.current++;
+    let dropped = false;
+    const posted = sendMessage(sid, text).then(() => true, (e) => {
+      // The echo already showed the server took it; only the reply was lost.
+      if (sent.echoed) return true;
+      // Refused: dropped so it does not hold the messages after it. Otherwise back to the head of the saved queue,
+      // even after leaving the chat, for the next try.
+      dropped = refused(e);
+      const queue = dropped ? readQueues()[sid] ?? [] : [text, ...(readQueues()[sid] ?? [])];
+      saveQueue(sid, queue);
+      if (generation.current === epoch) {
+        const cur = store.current;
+        optimistic.current = optimistic.current.filter((o) => o !== sent);
+        cur.items = cur.items.filter((it) => it.key !== sent.key);
+        cur.queue = queue;
+        cur.error = `Not sent: ${errMsg(e)}`;
+        cur.busy = false;
+      }
+      return dropped;
+    });
+    posting.set(sid, posted);
+    void posted.then((ok) => {
+      if (posting.get(sid) === posted) posting.delete(sid);
+      if (generation.current !== epoch) return;
+      inFlight.current--;
+      if (ok) { if (!dropped) store.current.error = null; flush(sid); }
+      publish();
+    });
   }, [publish]);
 
   useEffect(() => {
     generation.current++;
-    store.current = { ...EMPTY, loading: !!id };
+    store.current = { ...EMPTY, loading: !!id, queue: id ? readQueues()[id] ?? [] : [] };
     optimistic.current = [];
+    inFlight.current = 0;
+    lastSeq.current = 0;
     streamMid.current = undefined;
     setSnap(store.current);
     if (!id) return;
@@ -235,6 +296,19 @@ export function useSession(id: string | null): SessionHandle {
     publishTranscript(sid, store.current);
     const controller = new AbortController();
     let closed = false;
+    let replaying = false;
+    // A send from an earlier visit is still waiting: hold the queue until it is answered, then pick up a message it put back.
+    const earlierPost = posting.get(sid);
+    if (earlierPost) {
+      inFlight.current++;
+      void earlierPost.then((ok) => {
+        if (closed) return;
+        inFlight.current--;
+        store.current.queue = readQueues()[sid] ?? [];
+        if (ok) flush(sid);
+        publish();
+      });
+    }
     let ws: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let delay = 1000;
@@ -242,7 +316,7 @@ export function useSession(id: string | null): SessionHandle {
     const results = new Set<string>();
     const received = new Map<number, unknown>();
 
-    const apply = (ev: SessionEvent, replay: boolean) => {
+    const apply = (ev: SessionEvent, seq = Infinity) => {
       const st = store.current;
       const items = st.items.slice();
       switch (ev.type) {
@@ -252,8 +326,13 @@ export function useSession(id: string | null): SessionHandle {
           st.ended = false;
           break;
         case 'user': {
+          // Echoes arrive in send order, so the oldest optimistic copy of this text is the one it confirms.
           const o = optimistic.current;
-          if (o.length && o[o.length - 1].text === ev.text) { o.pop(); break; }
+          const at = o.findIndex((x) => x.text === ev.text && seq > x.after);
+          if (at >= 0) {
+            o.splice(at, 1)[0].echoed = true;
+            if (!replaying) break;
+          }
           items.push({ kind: 'user', key: nextKey(), ts: ev.ts, text: ev.text });
           break;
         }
@@ -281,6 +360,8 @@ export function useSession(id: string | null): SessionHandle {
           st.pending = pendingOf(items);
           break;
         case 'status':
+          // Only a plain idle can be the finished turn's stale status; an ended or failed chat applies even mid-send.
+          if (inFlight.current && !ev.busy && ev.status !== 'ended' && ev.status !== 'error') break;
           st.busy = ev.busy;
           if (ev.status === 'idle' || ev.status === 'ended' || ev.status === 'error') st.busy = false;
           if (ev.status === 'ended') st.ended = true;
@@ -316,13 +397,7 @@ export function useSession(id: string | null): SessionHandle {
           st.busy = false;
           applyPermission(items, ev);
           st.pending = null;
-          st.items = items;
-          if (!replay && st.queue.length) {
-            const [head, ...rest] = st.queue;
-            st.queue = rest;
-            sendNow(sid, head);
-          }
-          return;
+          break;
         }
         case 'error':
           stopStreaming(items);
@@ -343,13 +418,18 @@ export function useSession(id: string | null): SessionHandle {
     const replayEvents = (events: unknown[]) => {
       observedModel = undefined;
       results.clear();
-      optimistic.current = [];
       streamMid.current = undefined;
       store.current = { ...store.current, items: [], pending: null, busy: false, ended: false, loading: false };
+      replaying = true;
       for (const raw of events) {
-        const ev = normalizeEvent(raw);
-        if (ev) apply(ev, true);
+        const ev = mainEvent(raw);
+        if (ev) apply(ev, seqOf(raw));
       }
+      replaying = false;
+      // Sends the replay has no echo for yet keep their bubble and keep the turn they start running.
+      const st = store.current;
+      for (const o of optimistic.current) st.items.push({ kind: 'user', key: o.key, ts: o.ts, text: o.text });
+      if (inFlight.current) st.busy = true;
     };
     earlier.current = async () => {
       if (store.current.loadingEarlier) return;
@@ -389,22 +469,26 @@ export function useSession(id: string | null): SessionHandle {
         const replay = (frame as { type?: string } | null)?.type === 'replay';
         const rawEvents = unwrapFrame(frame);
         for (const raw of rawEvents) {
-          const seq = (raw as { seq?: number })?.seq;
-          if (typeof seq === 'number') received.set(seq, raw);
+          const seq = seqOf(raw);
+          if (seq === undefined) continue;
+          received.set(seq, raw);
+          if (seq > lastSeq.current) lastSeq.current = seq;
         }
         if (replay) {
-          const hasEarlier = rawEvents.length >= 2000 && !received.has(1);
+          // Sequence numbers start at 1 with no gaps, so fewer events than the highest number means a range is missing.
+          let top = 0;
+          for (const n of received.keys()) if (n > top) top = n;
+          const hasEarlier = received.size < top;
           replayEvents([...received].sort(([a], [b]) => a - b).map(([, event]) => event));
           store.current.hasEarlier = hasEarlier;
+          // The turn's status event can be older than the replayed tail; the server says whether it is still running.
+          const busy = (frame as { busy?: unknown }).busy;
+          if (typeof busy === 'boolean') store.current.busy = busy || inFlight.current > 0;
         } else for (const raw of rawEvents) {
-          const ev = normalizeEvent(raw);
-          if (ev) apply(ev, replay);
+          const ev = mainEvent(raw);
+          if (ev) apply(ev, seqOf(raw));
         }
-        if (replay && !store.current.busy && !store.current.ended && !store.current.pending && store.current.queue.length) {
-          const [head, ...rest] = store.current.queue;
-          store.current.queue = rest;
-          sendNow(sid, head);
-        }
+        flush(sid);
         publish();
       };
       sock.onclose = () => {
@@ -433,16 +517,15 @@ export function useSession(id: string | null): SessionHandle {
         try { ws.close(); } catch { /* ignore */ }
       }
     };
-  }, [id, publish, sendNow]);
+  }, [id, publish, flush]);
 
   const send = useCallback((raw: string) => {
     const text = raw.trim();
     if (!id || !text) return;
-    const st = store.current;
-    if (st.busy || st.pending) st.queue = [...st.queue, text];
-    else sendNow(id, text);
+    writeQueue(store.current, id, [...store.current.queue, text]);
+    flush(id);
     publish();
-  }, [id, publish, sendNow]);
+  }, [id, publish, flush]);
 
   const answer = useCallback(async (allow: boolean, message?: string, requestId = store.current.pending?.requestId) => {
     const epoch = generation.current;
@@ -465,22 +548,26 @@ export function useSession(id: string | null): SessionHandle {
   const stop = useCallback(async () => {
     const epoch = generation.current;
     if (!id) return;
-    store.current.queue = [];
+    // Cleared first so the end event Stop causes does not send them; put back if the stop fails.
+    const kept = store.current.queue;
+    writeQueue(store.current, id, []);
     try {
       await stopSession(id);
       if (generation.current !== epoch) return;
       store.current.error = null;
     } catch (e) {
       if (generation.current !== epoch) return;
+      writeQueue(store.current, id, [...kept, ...store.current.queue]);
       store.current.error = errMsg(e);
     }
     publish();
   }, [id, publish]);
 
   const unqueue = useCallback((i: number) => {
-    store.current.queue = store.current.queue.filter((_, j) => j !== i);
+    if (!id) return;
+    writeQueue(store.current, id, store.current.queue.filter((_, j) => j !== i));
     publish();
-  }, [publish]);
+  }, [id, publish]);
 
   if (!id) return INERT;
   return { ...snap, send, answer, stop, unqueue, loadEarlier: () => earlier.current() };

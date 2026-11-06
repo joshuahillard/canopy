@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{
+    ipc::CapabilityBuilder,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, WebviewUrl, WebviewWindowBuilder,
@@ -84,9 +85,33 @@ fn hostport(url: &str) -> &str {
     url.split("://").nth(1).unwrap_or("").split('/').next().unwrap_or("")
 }
 
+fn host(url: &str) -> &str {
+    let hp = hostport(url);
+    match hp.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(""),
+        None => hp.split(':').next().unwrap_or(""),
+    }
+}
+
 fn is_loopback(url: &str) -> bool {
-    let h = hostport(url);
-    h.starts_with("127.0.0.1") || h.starts_with("localhost") || h.starts_with("[::1]")
+    matches!(host(url).to_ascii_lowercase().as_str(), "127.0.0.1" | "localhost" | "::1")
+}
+
+/// The page on a LAN server draws the title bar, so it needs the window permissions that titlebar.json gives loopback pages.
+fn titlebar_capability(url: &str) -> CapabilityBuilder {
+    let scheme = url.split("://").next().unwrap_or("http");
+    let h = host(url);
+    let h = if h.contains(':') { format!("[{h}]") } else { h.to_string() };
+    [
+        "core:window:allow-minimize",
+        "core:window:allow-toggle-maximize",
+        "core:window:allow-internal-toggle-maximize",
+        "core:window:allow-is-maximized",
+        "core:window:allow-close",
+        "core:window:allow-start-dragging",
+    ]
+    .into_iter()
+    .fold(CapabilityBuilder::new("titlebar-server").remote(format!("{scheme}://{h}:*")).window("main"), |c, p| c.permission(p))
 }
 
 fn server_url(app: &AppHandle) -> String {
@@ -156,12 +181,28 @@ fn wait_healthy(url: &str, secs: u64) -> bool {
     healthy(url)
 }
 
+/// The newest Node that nvm installed, since a Dock-launched app does not get nvm's PATH.
+fn nvm_bin(home: &str) -> Option<PathBuf> {
+    let mut best: Option<(Vec<u64>, PathBuf)> = None;
+    for e in std::fs::read_dir(PathBuf::from(home).join(".nvm/versions/node")).ok()?.flatten() {
+        let version: Vec<u64> = e.file_name().to_string_lossy().trim_start_matches('v').split('.').filter_map(|p| p.parse().ok()).collect();
+        let bin = e.path().join("bin");
+        if bin.join("node").exists() && best.as_ref().map_or(true, |(v, _)| version > *v) {
+            best = Some((version, bin));
+        }
+    }
+    best.map(|(_, bin)| bin)
+}
+
 fn find_node() -> PathBuf {
     if cfg!(target_os = "macos") {
         for p in ["/opt/homebrew/bin/node", "/usr/local/bin/node"] {
             if std::path::Path::new(p).exists() {
                 return p.into();
             }
+        }
+        if let Some(bin) = nvm_bin(&std::env::var("HOME").unwrap_or_default()) {
+            return bin.join("node");
         }
     }
     "node".into()
@@ -197,7 +238,8 @@ fn spawn_server(app: &AppHandle, url: &str) -> Result<Child, String> {
         // Apps opened from the Dock get a short PATH; add the usual CLI folders so gh, claude and codex are found.
         let home = std::env::var("HOME").unwrap_or_default();
         let path = std::env::var("PATH").unwrap_or_default();
-        cmd.env("PATH", format!("/opt/homebrew/bin:/usr/local/bin:{home}/.local/bin:{home}/.npm-global/bin:{path}"));
+        let nvm = nvm_bin(&home).map(|b| format!("{}:", b.display())).unwrap_or_default();
+        cmd.env("PATH", format!("/opt/homebrew/bin:/usr/local/bin:{home}/.local/bin:{home}/.npm-global/bin:{nvm}{path}"));
     }
     quiet(&mut cmd)
         .spawn()
@@ -292,6 +334,10 @@ fn start(app: AppHandle) {
     let token = server_token(&app, &url);
     match ensure_server(&app, &url) {
         Ok(()) => {
+            if !is_loopback(&url) {
+                // A retry adds it again; the second add fails and changes nothing.
+                let _ = app.add_capability(titlebar_capability(&url));
+            }
             let target = match &token {
                 Some(t) => format!("{url}/?token={}", url_encode(t)),
                 None => url.clone(),
@@ -458,6 +504,30 @@ mod tests {
     fn token_is_encoded() {
         assert_eq!(url_encode("ab-1_.~"), "ab-1_.~");
         assert_eq!(url_encode("a b&c"), "a%20b%26c");
+    }
+
+    #[test]
+    fn loopback_is_the_whole_host_name() {
+        for u in ["http://127.0.0.1:8790", "http://localhost", "http://LOCALHOST:8790/x", "http://[::1]:8790"] {
+            assert!(is_loopback(u), "{u}");
+        }
+        for u in ["http://localhost.example.com:8790", "http://127.0.0.1.example.com:8790", "http://MAIN-PC:8790", "http://[::2]:8790"] {
+            assert!(!is_loopback(u), "{u}");
+        }
+    }
+
+    #[test]
+    fn newest_nvm_node_is_found() {
+        let home = std::env::temp_dir().join(format!("canopy-nvm-test-{}", std::process::id()));
+        for v in ["v9.0.0", "v24.1.0", "v22.12.0"] {
+            let bin = home.join(".nvm/versions/node").join(v).join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            std::fs::write(bin.join("node"), "").unwrap();
+        }
+        let found = nvm_bin(home.to_str().unwrap());
+        let _ = std::fs::remove_dir_all(&home);
+        assert_eq!(found, Some(home.join(".nvm/versions/node/v24.1.0/bin")));
+        assert_eq!(nvm_bin("/no/such/home"), None);
     }
 
     #[test]

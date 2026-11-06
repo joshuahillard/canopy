@@ -41,7 +41,7 @@ export const addAccount = (id: string, name: string) => refreshAfter(send<{ id: 
 export const renameAccount = (id: string, account: string, name: string) => refreshAfter(send<{ ok: boolean }>('PATCH', `/api/connectors/${id}/accounts/${encodeURIComponent(account)}`, { name }));
 export const removeAccount = (id: string, account: string) => refreshAfter(send<{ ok: boolean }>('DELETE', `/api/connectors/${id}/accounts/${encodeURIComponent(account)}`));
 export const runAction = <T,>(id: string, name: string, body: Record<string, unknown> = {}) => send<T>('POST', `/api/connectors/${id}/actions/${name}`, body);
-export const repairHooks = () => request<{ ok: boolean; changed: boolean }>('/api/setup/hooks/repair', { method: 'POST' });
+export const repairHooks = () => request<{ ok: boolean; changed?: string[] }>('/api/setup/hooks/repair', { method: 'POST' });
 
 /** One status line: the CLI's own "Signed in as ..." detail when it has one, else the state and the detail when it adds something. A CLI with no status command shows as Installed. */
 export const statusText = (s: ConnectorStatus) => {
@@ -94,7 +94,7 @@ export const fetchInboxItems = async (provider: InboxProvider, opts: { state: 'o
 export const fetchInboxDetails = (item: InboxItem) =>
   runAction<InboxDetails>(item.provider, 'details', item.provider === 'github' ? { kind: item.kind, repo: item.repo, number: item.number } : { id: item.id });
 export const githubPrAction = (item: InboxItem, action: GithubPrAction) =>
-  runAction<{ ok: boolean }>('github', 'prAction', { repo: item.repo, number: item.number, action });
+  runAction<{ ok: boolean }>('github', 'prAction', { repo: item.repo, number: item.number, action, confirm: true });
 export const githubRepos = async () => (await runAction<{ repos?: string[] }>('github', 'repos')).repos ?? [];
 export const linearTeams = async () => (await runAction<{ teams?: LinearTeam[] }>('linear', 'teams')).teams ?? [];
 export const getInboxSeen = () => request<InboxSeenState>('/api/connectors/inbox-seen');

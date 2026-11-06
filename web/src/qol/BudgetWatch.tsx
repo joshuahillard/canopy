@@ -5,10 +5,12 @@ import { runaway, type Samples } from './runaway';
 import type { State } from '../shared';
 import { sessionCost } from '../numbers';
 import { cleanTitle } from '../sessions';
-import { getNotify, inQuietHours, permission, showNotification, useNotify } from './notify';
+import { getNotify, inQuietHours, permission, showNotification, useNotify, type NotifyPrefs } from './notify';
+import { useServerStatus } from '../useLive';
 
 const EVERY_MS = 60_000;
 const money = (n: number) => `$${n.toFixed(2)}`;
+const away = (p: NotifyPrefs) => !p.onlyHidden || document.hidden || !document.hasFocus();
 
 /** Watches today's estimated cost against the daily budget and warns once at 80% and once at 100%. */
 export function BudgetWatch({ state }: { state: State }) {
@@ -17,11 +19,17 @@ export function BudgetWatch({ state }: { state: State }) {
   const stateRef = useRef(state);
   stateRef.current = state;
   const samples = useRef<Samples>(new Map());
+  // A hidden or dropped stream freezes state, so its costs are stale. Sample only live data, and start over when the stream changes.
+  const status = useServerStatus();
+  const fresh = useRef(true);
+  fresh.current = status === 'live' || status === 'polling';
+  useEffect(() => { samples.current.clear(); }, [status]);
   const warned = useRef(new Map<string, number>());
   // Runaway check: once a minute, any working chat that spent more than the limit in ten minutes gets one warning per ten minutes.
   useEffect(() => {
     if (!(prefs.runawayUsd > 0)) return;
     const tick = () => {
+      if (!fresh.current) return;
       const now = Date.now();
       // A worker can spend while its parent reads idle or waiting, so a running subagent counts too.
       const working = Object.values(stateRef.current.sessions).filter((s) => s.status === 'working' || Object.values(s.subagents ?? {}).some((a) => a.status === 'working'));
@@ -34,8 +42,7 @@ export function BudgetWatch({ state }: { state: State }) {
         const text = `${cleanTitle(s?.ask ?? '') || 'A chat'} spent about ${money(h.spent)} in the last 10 minutes.`;
         setWarning({ text, day: today() });
         const p = getNotify();
-        const away = !p.onlyHidden || document.hidden || !document.hasFocus();
-        if (p.desktop && permission() === 'granted' && !inQuietHours(p) && away) showNotification('Chat spending fast', text, h.key);
+        if (p.desktop && permission() === 'granted' && !inQuietHours(p) && away(p)) showNotification('Chat spending fast', text, h.key);
       }
     };
     tick();
@@ -54,17 +61,17 @@ export function BudgetWatch({ state }: { state: State }) {
         const res = await fetch('/api/metrics', { cache: 'no-store' });
         const cost = Number((await res.json()).costToday);
         if (dead || !Number.isFinite(cost)) return;
-        const t = nextWarning(cost, budget, firedToday());
+        const t = nextWarning(cost, budget, firedToday(budget));
         if (t === null) return;
         // In quiet hours with Canopy out of sight, wait: marking it now would mean nobody ever sees it.
         if (inQuietHours(getNotify()) && document.hidden) return;
-        markFired(t);
+        markFired(t, budget);
         const text = t >= 1
           ? `Today's estimated cost is ${money(cost)}, over your ${money(budget)} daily budget.`
           : `Today's estimated cost is ${money(cost)}, ${Math.round(t * 100)}% of your ${money(budget)} daily budget.`;
         setWarning({ text, day: today() });
         const p = getNotify();
-        if (p.desktop && permission() === 'granted' && !inQuietHours(p)) showNotification(t >= 1 ? 'Daily budget reached' : 'Daily budget at 80%', text);
+        if (p.desktop && permission() === 'granted' && !inQuietHours(p) && away(p)) showNotification(t >= 1 ? 'Daily budget reached' : 'Daily budget at 80%', text);
       } catch { /* the reconnect banner covers a down server */ }
     };
     void check();

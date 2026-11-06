@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { JUMP_EVENT, pickRow, takeJump, type JumpTarget } from './search';
+import { findTextRanges } from './textMatch';
 
 const HIGHLIGHT = 'canopy-search';
 let clearTimer: ReturnType<typeof setTimeout> | undefined;
@@ -9,20 +10,7 @@ function highlightTerms(element: HTMLElement, q: string) {
   const registry = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
   const HighlightCtor = (window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
   if (!registry || !HighlightCtor) return;
-  const terms = q.toLowerCase().split(/\s+/).filter((t) => t.length > 1);
-  const ranges: Range[] = [];
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.textContent?.toLowerCase() ?? '';
-    for (const term of terms) {
-      for (let i = text.indexOf(term); i >= 0; i = text.indexOf(term, i + term.length)) {
-        const range = new Range();
-        range.setStart(node, i);
-        range.setEnd(node, i + term.length);
-        ranges.push(range);
-      }
-    }
-  }
+  const ranges = q.split(/\s+/).filter((t) => t.length > 1).flatMap((t) => findTextRanges(element, t));
   registry.set(HIGHLIGHT, new HighlightCtor(...ranges));
   clearTimeout(clearTimer);
   clearTimer = setTimeout(() => registry.delete(HIGHLIGHT), 8000);
