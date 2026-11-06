@@ -27,3 +27,4 @@ mockups/
 /parity/
 .e2e-scratch/
 .claude/worktrees/
+/build/

@@ -5,7 +5,7 @@
   "identifier": "com.joshuahillard.canopy",
   "build": {
     "frontendDist": "./ui",
-    "beforeBuildCommand": "npm --prefix web run build"
+    "beforeBuildCommand": "npm --prefix web run build && node deploy/stage-bundle.mjs"
   },
   "app": {
     "withGlobalTauri": false,
@@ -18,10 +18,10 @@
     "createUpdaterArtifacts": true,
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "resources": {
-      "../server/": "server/",
-      "../shared/": "shared/",
+      "../build/server/": "server/",
+      "../build/shared/": "shared/",
       "../web/dist/": "web/dist/",
-      "../web/src/": "web/src/"
+      "../build/web/src/": "web/src/"
     },
     "windows": { "nsis": { "installMode": "currentUser" } }
   },
