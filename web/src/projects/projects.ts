@@ -31,13 +31,20 @@ let loading: Promise<void> | null = null;
 
 const emit = () => listeners.forEach((fn) => fn());
 
+const RETRY_MS = 5_000;
+
+/** A failed load is asked again after RETRY_MS, so a server restart at startup does not leave the list empty. */
 export function load(): Promise<void> {
   return loading = fetch('api/projects')
     .then(async (r) => {
       if (!r.ok) throw new Error(`Projects: ${r.status}`);
       state = { ...(await r.json() as ProjectsView), loaded: true, available: true };
     })
-    .catch(() => { state = { ...state, loaded: true }; })
+    .catch(() => {
+      state = { ...state, loaded: true };
+      loading = null;
+      setTimeout(() => { if (!loading) void load(); }, RETRY_MS);
+    })
     .then(emit);
 }
 

@@ -35,9 +35,20 @@ const set = (v: VaultConfig) => { current = v; subs.forEach((f) => f()); };
 
 export async function loadVault(): Promise<VaultConfig> {
   const r = await fetch('/api/vault');
-  if (r.ok) set(await r.json());
+  if (!r.ok) throw new Error(`Could not read the vault settings (${r.status})`);
+  set(await r.json());
   return current;
 }
+
+const RETRY_MS = 5_000;
+/** A failed load asks again while something still shows the vault, so a server restart does not read as no vault. */
+const request = () => {
+  requested = true;
+  loadVault().catch(() => {
+    requested = false;
+    setTimeout(() => { if (subs.size && !requested) request(); }, RETRY_MS);
+  });
+};
 
 export async function saveVault(patch: Partial<Pick<VaultConfig, 'path' | 'boardsFolder' | 'notesFolder' | 'defaultBoard'>> & { autoBoards?: Partial<AutoBoards> }): Promise<VaultConfig> {
   const r = await fetch('/api/vault', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
@@ -47,14 +58,14 @@ export async function saveVault(patch: Partial<Pick<VaultConfig, 'path' | 'board
   return body;
 }
 
-const subscribe = (f: () => void) => {
+export const subscribeVault = (f: () => void) => {
   subs.add(f);
-  if (!requested) { requested = true; void loadVault().catch(() => {}); }
-  return () => subs.delete(f);
+  if (!requested) request();
+  return () => { subs.delete(f); };
 };
 
 export function useVault(): VaultConfig {
-  return useSyncExternalStore(subscribe, () => current);
+  return useSyncExternalStore(subscribeVault, () => current);
 }
 
 /** A vault Obsidian knows on this PC, from GET /api/vault/known. */

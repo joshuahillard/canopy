@@ -45,10 +45,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             {made.length > 0
               ? <div className="flex flex-col gap-2"><p className="text-[length:var(--fs-body)] text-text-2">Made for you:</p><ul className="ob-made">{made.map((m) => <li key={m}>{m}</li>)}</ul></div>
               : <p className="text-[length:var(--fs-body)] text-text-2">Your folder is linked.</p>}
-            {err && <p role="alert" className="text-[length:var(--fs-body)] text-stale">{err}</p>}
             <div className="su-actions"><span /><Button variant="primary" onClick={() => void finish()}>Open Canopy</Button></div>
           </>
         )}
+        {err && <p role="alert" className="text-[length:var(--fs-body)] text-stale">{err}</p>}
       </div>
     </main>
   );

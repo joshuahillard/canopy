@@ -9,24 +9,26 @@ import { chatNote, defaultNotePath } from './chatNote.ts';
 interface Mention { path: string; title: string; snippet: string }
 
 /** Chat header actions: save the chat as a vault note, and list notes that mention it. Hidden with no vault. */
-export function ChatVaultButtons({ session, sessionKey, title }: { session: Session | null; sessionKey: string; title: string }) {
+type Message = { mine: boolean; text: string };
+
+export function ChatVaultButtons({ session, sessionKey, title, messages }: { session: Session | null; sessionKey: string; title: string; messages?: Message[] }) {
   const vault = useVault();
   if (!vault.name || !vault.ok) return null;
   return (
     <span className="flex items-center gap-1">
       <MentionsChip sessionKey={sessionKey} sessionId={session?.session_id ?? ''} />
-      <SaveNote session={session} sessionKey={sessionKey} title={title} />
+      <SaveNote session={session} sessionKey={sessionKey} title={title} messages={messages} />
     </span>
   );
 }
 
-function SaveNote({ session, sessionKey, title }: { session: Session | null; sessionKey: string; title: string }) {
+function SaveNote({ session, sessionKey, title, messages }: { session: Session | null; sessionKey: string; title: string; messages?: Message[] }) {
   const vault = useVault();
   const headId = useId();
   const [open, setOpen] = useState(false);
   const [path, setPath] = useState('');
   const [state, setState] = useState<{ kind: 'idle' | 'busy' | 'exists' | 'saved' | 'error'; msg?: string; saved?: string }>({ kind: 'idle' });
-  const content = open ? chatNote(session, sessionKey, title, location.origin) : '';
+  const content = open ? chatNote(session, sessionKey, title, location.origin, messages) : '';
 
   const show = () => {
     setPath(defaultNotePath(vault.notesFolder, title, session?.started ?? new Date().toISOString()));
@@ -52,7 +54,7 @@ function SaveNote({ session, sessionKey, title }: { session: Session | null; ses
           Note path
           <input className="st-input" autoFocus spellCheck={false} value={path}
             onChange={(e) => { setPath(e.target.value); setState({ kind: 'idle' }); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') void save(); }} />
+            onKeyDown={(e) => { if (e.key === 'Enter' && state.kind !== 'busy' && state.kind !== 'saved') void save(); }} />
         </label>
         <pre className="vt-preview" aria-label="Note preview" tabIndex={0}>{content}</pre>
         <div className="flex items-center justify-end gap-2" aria-live="polite">

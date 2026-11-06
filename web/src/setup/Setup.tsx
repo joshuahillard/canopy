@@ -118,7 +118,7 @@ function SetupForm({ cfg, firstDetect, onNext, onSkip }: { cfg: SetupConfig; fir
   const finish = async () => {
     const machines: Machine[] = [
       { ...local, label: label.trim() || local.label },
-      ...others.map((m) => ({ ...m, name: m.name.trim().toUpperCase(), label: m.label.trim() || m.name.trim(), local: false, ssh: m.ssh?.trim() || undefined })),
+      ...others.map((m) => ({ ...m, name: m.name.trim().toUpperCase(), label: m.label.trim() || m.name.trim(), local: false, ip: m.ip?.trim() || undefined, ssh: m.ssh?.trim() || undefined })),
     ];
     const names = machines.map((m) => m.name);
     if (names.some((n) => !n)) { setErr('Every machine needs a computer name.'); return; }
@@ -181,6 +181,7 @@ function SetupForm({ cfg, firstDetect, onNext, onSkip }: { cfg: SetupConfig; fir
                 <div key={i} className="su-machine">
                   <Field label="Label">{(id) => <input id={id} className="st-input" value={m.label} onChange={(e) => setOther(i, { label: e.target.value })} />}</Field>
                   <Field label="Computer name">{(id) => <input id={id} className="st-input" value={m.name} placeholder="LAPTOP" onChange={(e) => setOther(i, { name: e.target.value })} />}</Field>
+                  <Field label="IP address">{(id) => <input id={id} className="st-input" value={m.ip ?? ''} placeholder="192.168.1.20" onChange={(e) => setOther(i, { ip: e.target.value })} />}</Field>
                   <Field label="SSH (optional)">{(id) => <input id={id} className="st-input" value={m.ssh ?? ''} placeholder="user@host" onChange={(e) => setOther(i, { ssh: e.target.value })} />}</Field>
                   <IconButton icon={X} label={`Remove ${m.label || m.name || 'machine'}`} onClick={() => setOthers((list) => list.filter((_, j) => j !== i))} />
                 </div>

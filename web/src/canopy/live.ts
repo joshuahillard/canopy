@@ -49,7 +49,11 @@ export function activityLabel(worker: Worker, now: number): { text: string; quie
   const idle = now - lastActivity(worker);
   return idle >= QUIET_AFTER_MS ? { text: `quiet ${shortAge(idle)}`, quiet: true } : { text: `active ${shortAge(idle)} ago`, quiet: false };
 }
-export const FAILURE = /\b(error|errored|failed|failure|blocked|blocker|could not|cannot|unable to)\b/i;
+/**
+ * A report that opens with a failure: "Error: ...", "Could not ...", "Blocked: ...", or a short subject that failed
+ * ("Build failed", "The tests errored"). A word like error later in a report ("Added error handling") is not one.
+ */
+export const FAILURE = /^\W*(?:(?:error|errored|failed|failure|blocked|blocker)\b|(?:i |we )?(?:could not|couldn't|cannot|can't|was unable to|unable to)\b|(?:(?![a-z]+ed\b)[\w.-]+ ){1,2}(?:failed|errored)\b)/i;
 /** Inferred from the worker's final message; hooks carry no explicit result flag. */
 export const failed = (worker: Worker) => FAILURE.test((worker.last_message || '').slice(0, 160));
 

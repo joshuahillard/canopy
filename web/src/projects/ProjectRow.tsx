@@ -80,7 +80,7 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
     const val = (picked ?? folders[host])?.trim() ?? '';
     const prev = folderFor(host);
     if (val === prev.trim()) return;
-    const next = { ...(project.folders ?? {}), ...Object.fromEntries(hostNames().map((h) => [h, (h === host ? val : folders[h]?.trim() ?? folderFor(h)).trim()])) };
+    const next = { ...(project.folders ?? {}), ...Object.fromEntries(hostNames().map((h) => [h, (h === host ? val : folders[h]?.trim() ?? folderFor(h)).trim() || null])) };
     if (host === project.host) void run(patchProject(project.id, { folder: val || null, folders: next }));
     else void run(patchProject(project.id, { folders: next }));
   };

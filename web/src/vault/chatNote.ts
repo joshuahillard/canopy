@@ -1,7 +1,11 @@
 import type { Session } from '../shared';
 
 const yaml = (s: string) => JSON.stringify(s);
-const day = (iso: string | null | undefined) => (iso ?? new Date().toISOString()).slice(0, 10);
+/** The local calendar day, so a chat from the evening is not dated tomorrow. */
+const day = (iso: string | null | undefined) => {
+  const d = iso ? new Date(iso) : new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 /** Vault-relative default note path: "<notesFolder>/<YYYY-MM-DD> <title>.md" with filename-unsafe characters removed. */
 export function defaultNotePath(notesFolder: string, title: string, date: string): string {
@@ -10,8 +14,11 @@ export function defaultNotePath(notesFolder: string, title: string, date: string
   return folder ? `${folder}/${name}.md` : `${name}.md`;
 }
 
-/** Markdown note for a chat: frontmatter, back link, first ask, last reply, dispatched agents, totals. */
-export function chatNote(session: Session | null, key: string, title: string, origin: string): string {
+/**
+ * Markdown note for a chat: frontmatter, back link, first ask, last reply, dispatched agents, totals. A chat with no hook
+ * session (a hosted Codex or Cursor chat) takes its ask and reply from the messages it shows.
+ */
+export function chatNote(session: Session | null, key: string, title: string, origin: string, messages: { mine: boolean; text: string }[] = []): string {
   const s = session;
   const lines = [
     '---',
@@ -27,9 +34,10 @@ export function chatNote(session: Session | null, key: string, title: string, or
     '',
     `[Open in Canopy](${origin.replace(/\/+$/, '')}/?chat=${encodeURIComponent(key)})`,
   ];
-  const ask = s?.trail.find((t) => t.kind === 'ask')?.text ?? s?.ask;
+  const ask = s ? s.trail.find((t) => t.kind === 'ask')?.text ?? s.ask : messages.find((m) => m.mine)?.text;
   if (ask) lines.push('', '## Ask', '', ask.trim());
-  if (s?.last_message) lines.push('', '## Last reply', '', s.last_message.trim());
+  const reply = s ? s.last_message : [...messages].reverse().find((m) => !m.mine)?.text;
+  if (reply) lines.push('', '## Last reply', '', reply.trim());
   const agents = Object.values(s?.subagents ?? {});
   if (agents.length) {
     lines.push('', '## Agents', '');

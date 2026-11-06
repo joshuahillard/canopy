@@ -3,6 +3,7 @@ import { ArrowRight, MoreHorizontal, PanelRight, Send } from 'lucide-react';
 import { Button, IconButton } from '../ui';
 import { Menu } from '../ui/Menu';
 import { Markdown } from '../markdown';
+import { composing } from '../shortcuts';
 import { CanopyLogo } from './CanopyLogo';
 import { CanopyDetails, type DetailTab } from './CanopyDetails';
 import { CanopySettings, ConfirmReset } from './CanopySettings';
@@ -63,7 +64,7 @@ export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: Canopy
             entries={[{ value: 'settings', label: 'Settings' }, { value: 'reset', label: 'Reset chat' }]} onSelect={(v) => setDialog(v as 'settings' | 'reset')} />
           <IconButton icon={PanelRight} label={panel.open ? 'Hide details' : 'Show details'} active={panel.open} onClick={() => setPanel((p) => ({ ...p, open: !p.open }))} />
         </div>
-        <ChatPane canopy={canopy} detail={detail} status={status} chat={chat} reload={reloadChat} />
+        <ChatPane key={canopy.id} canopy={canopy} detail={detail} status={status} chat={chat} reload={reloadChat} />
       </div>
       {panel.open && (
         <>
@@ -110,11 +111,12 @@ function ChatPane({ canopy, detail, status, chat, reload }: { canopy: CanopySumm
   const greeting = !!chat && items.length === 0;
   const send = useCallback(async () => {
     if (!text.trim() || sending) return;
+    const sent = text;
     setSending(true); setError('');
-    const r = await sendCanopyMessage(canopy.id, text);
+    const r = await sendCanopyMessage(canopy.id, sent);
     setSending(false);
     if (!r.ok) { setError(r.error ?? 'Could not send'); return; }
-    setText('');
+    setText((now) => (now === sent ? '' : now));
     await reload();
   }, [text, sending, canopy.id, reload]);
   return (
@@ -144,7 +146,7 @@ function ChatPane({ canopy, detail, status, chat, reload }: { canopy: CanopySumm
       {error && <p role="alert" className="cn-error">{error}</p>}
       <form className="cg-glass cn-composer" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         <textarea rows={1} value={text} placeholder={`Message ${canopy.name}`} aria-label={`Message ${canopy.name}`} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !composing(e.nativeEvent)) { e.preventDefault(); void send(); } }} />
         <IconButton type="submit" icon={Send} label="Send" disabled={sending || !text.trim()} />
       </form>
     </>

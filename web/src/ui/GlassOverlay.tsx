@@ -26,6 +26,9 @@ export function trapTab(e: KeyboardEvent | ReactKeyboardEvent, box: HTMLElement)
   else if (!e.shiftKey && (active === last || !box.contains(active))) { e.preventDefault(); first.focus(); }
 }
 
+// Open overlays, newest last: only the top one answers keys, and #root stays inert until the last one closes.
+const stack: object[] = [];
+
 export function GlassOverlay({ open, onClose, className = '', children, labelledBy, label }: GlassOverlayProps) {
   const still = useReducedMotion();
   const dialog = useRef<HTMLDivElement>(null);
@@ -37,10 +40,13 @@ export function GlassOverlay({ open, onClose, className = '', children, labelled
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const root = document.getElementById('root');
+    const me = {};
+    stack.push(me);
     root?.setAttribute('inert', '');
     // Focus left under the now inert #root (an opener on a page, or a palette that just closed) moves into the dialog.
     const raf = requestAnimationFrame(() => { const d = dialog.current; if (d && !d.contains(document.activeElement)) d.querySelector<HTMLElement>(FOCUSABLE)?.focus(); });
     const h = (e: KeyboardEvent) => {
+      if (stack.at(-1) !== me) return;
       if (e.key === 'Escape') { close.current(); return; }
       if (dialog.current) trapTab(e, dialog.current);
     };
@@ -48,7 +54,8 @@ export function GlassOverlay({ open, onClose, className = '', children, labelled
     return () => {
       window.removeEventListener('keydown', h);
       cancelAnimationFrame(raf);
-      root?.removeAttribute('inert');
+      stack.splice(stack.indexOf(me), 1);
+      if (!stack.length) root?.removeAttribute('inert');
       if (prev && document.contains(prev)) prev.focus();
     };
   }, [open]);

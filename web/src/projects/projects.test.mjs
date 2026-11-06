@@ -1,0 +1,23 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { load } from './projects.ts';
+
+test('a failed project load is asked again instead of leaving the list empty', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const realFetch = globalThis.fetch;
+  const replies = [() => Promise.reject(new Error('offline')), () => Promise.resolve(new Response(JSON.stringify({ local: 'PC', imported: null, editor: null, projects: [] })))];
+  let calls = 0;
+  globalThis.fetch = () => { calls++; return replies.shift()(); };
+  try {
+    await load();
+    assert.equal(calls, 1);
+    t.mock.timers.tick(5_000);
+    assert.equal(calls, 2);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('a machine with no folder is sent as null, which the server reads as unset', () => {
+  const row = readFileSync(new URL('./ProjectRow.tsx', import.meta.url), 'utf8');
+  assert.match(row, /\(h === host \? val : folders\[h\]\?\.trim\(\) \?\? folderFor\(h\)\)\.trim\(\) \|\| null\]\)\) \};/);
+});
