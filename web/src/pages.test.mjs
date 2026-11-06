@@ -113,6 +113,6 @@ test('a stale settings view changes only what it changed, at every depth', () =>
   assert.equal(next.theme, 'dark');
 });
 
-test('Health Open settings for a missing GitHub or Linear tool opens the Inbox section', () => {
-  assert.match(src('./Settings.tsx'), /connections: 'inbox'/);
+test('connections links open Providers; Health sends GitHub and Linear fixes to inbox directly (server/healthChecks.test.mjs)', () => {
+  assert.match(src('./Settings.tsx'), /connections: 'providers'/);
 });

@@ -207,7 +207,7 @@ const SECTIONS: Record<Section, { label: string; icon: LucideIcon }> = {
   board: { label: 'Board', icon: KanbanSquare },
 };
 /** Section names older links and events still use. GitHub and Linear sign-in live in the Inbox now. */
-const ALIASES: Record<string, Section> = { models: 'providers', connections: 'inbox', github: 'inbox' };
+const ALIASES: Record<string, Section> = { models: 'providers', connections: 'providers', github: 'inbox' };
 
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
   const accent = ACCENT_ALIASES[settings.accent ?? ''] ?? settings.accent ?? ACCENTS[0].fill;

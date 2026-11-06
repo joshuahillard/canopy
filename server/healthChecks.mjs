@@ -107,8 +107,8 @@ export function findProblems(facts, now = Date.now()) {
       evidence: [s.error ? `Error: ${s.error}` : s.detail || "Not signed in"],
       impact: agent ? `${c.name} chats will fail until you sign in.` : `Anything that uses ${c.name} is unavailable.`,
       fix: missing
-        ? { text: `Install the ${c.name} tool, then open Connections.`, settings: "connections" }
-        : c.auth === "token" ? { text: `Paste a new ${c.name} key in Connections.`, settings: "connections" }
+        ? { text: `Install the ${c.name} tool, then open Settings > Inbox.`, settings: "inbox" }
+        : c.auth === "token" ? { text: `Paste a new ${c.name} key in Settings > Inbox.`, settings: "inbox" }
         : { text: "Sign in again.", action: { label: "Sign in", method: "POST", url: `/api/connectors/${encodeURIComponent(c.id)}/signin`, body: {} } },
     });
   }

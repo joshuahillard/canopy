@@ -82,7 +82,7 @@ test("connector signed out, sign-in failure and missing install", () => {
   assert.match(p.title, /failed/);
   f.connectors[1].status = { installed: false, signedIn: false };
   [p] = findProblems(f, NOW).problems;
-  assert.equal(p.fix.settings, "connections");
+  assert.equal(p.fix.settings, "inbox");
 });
 
 test("signed-out agent account is high and sorts first", () => {
@@ -130,12 +130,12 @@ test("missing Cursor and Grok never offer a version check as the install command
   for (const p of findProblems(f, NOW).problems) assert.doesNotMatch(p.fix.command ?? "", /--version/);
 });
 
-test("a token connector nobody set up is skipped, and a bad key points to Connections", () => {
+test("a token connector nobody set up is skipped, and a bad key points to Settings > Inbox", () => {
   const f = healthy();
   f.connectors.push({ id: "linear", name: "Linear", auth: "token", status: { installed: true, signedIn: false, configured: false, detail: "Paste a key" } });
   assert.deepEqual(ids(f), []);
   f.connectors[2].status = { installed: true, signedIn: false, detail: "Linear did not accept this API key." };
   const [p] = findProblems(f, NOW).problems;
-  assert.equal(p.fix.settings, "connections");
+  assert.equal(p.fix.settings, "inbox");
   assert.equal(p.fix.action, undefined);
 });
