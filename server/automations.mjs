@@ -532,6 +532,8 @@ export function createAutomations({
       const claudeOf = new Map(ids.length ? sessions.list().map((s) => [s.id, s.claudeSessionId]) : []);
       return { ids, claudeIds: [...ids.map((id) => claudeOf.get(id)).filter(Boolean), ...db.gone] };
     },
+    /** Canopy ids of every run's chat. A habit is a run even though Canopy started it. */
+    runSessions: () => new Set(db.runs.map((r) => r.sessionId).filter(Boolean)),
 
     handle(req, res, url, { json, readBody, device: dev }) {
       const m = /^\/api\/(automations|automation-runs)(?:\/([^/]+)(?:\/(run|runs|cancel))?)?$/.exec(url.pathname);
