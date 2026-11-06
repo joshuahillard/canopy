@@ -265,7 +265,7 @@ function toInfo(j: Rec): LiveSessionInfo {
 }
 
 /** truncated: the folder holds more subfolders than the server lists (500). */
-export interface DirListing { path: string; parent: string | null; home: string; sep: string; entries: { name: string; path: string }[]; roots: string[]; truncated?: boolean }
+export interface DirListing { path: string; parent: string | null; home: string; sep: string; entries: { name: string; path: string }[]; roots: string[]; truncated?: boolean; suggestions?: { name: string; path: string }[] }
 /** Subfolders of a folder on the machine running Canopy. An empty path means the home folder. */
 export async function listDirs(path: string): Promise<DirListing> {
   return http('GET', `api/fs/dirs?path=${encodeURIComponent(path)}`);

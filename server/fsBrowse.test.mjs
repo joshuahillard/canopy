@@ -16,6 +16,15 @@ test("empty path lists home", () => {
   assert.equal(r.status, 200);
   assert.equal(r.body.path, path.resolve(tmp));
   assert.equal(r.body.home, tmp);
+  assert.deepEqual(r.body.suggestions, [{ name: path.basename(tmp), path: tmp }]);
+});
+
+test("empty path starts at ~/Developer when it exists, and suggests it", () => {
+  fs.mkdirSync(path.join(tmp, "Developer"));
+  const r = createFsBrowse({ platform: makePlatform({ home: tmp }) }).dirs("");
+  assert.equal(r.body.path, path.join(tmp, "Developer"));
+  assert.deepEqual(r.body.suggestions.map((s) => s.path), [tmp, path.join(tmp, "Developer")]);
+  fs.rmdirSync(path.join(tmp, "Developer"));
 });
 
 test("lists folders only, skips dotfolders, sorts case-insensitively, gives parent", () => {

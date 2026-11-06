@@ -364,3 +364,12 @@ test('known per-day agent minutes reach breakdowns and the usage shape unspread'
     assert.deepEqual(usageFromFacts(facts).days.map((d) => d.bySession.a.minutes), [25, 5]);
   }
 });
+
+test('inCanopyProjects names chats by the Canopy project folder; others are No project', () => {
+  const projects = [{ id: 'p1', name: 'Canopy app', host: 'MAIN-PC', folder: 'C:/x/canopy', color: null }];
+  const f = F.inCanopyProjects(facts(), projects, 'MAIN-PC');
+  assert.deepEqual(f.rows.map((r) => r.project), ['Canopy app', 'No project', 'Canopy app', 'Canopy app']);
+  assert.equal(f.sessions.a.project, 'Canopy app');
+  assert.equal(f.sessions.b.project, 'No project');
+  assert.equal(F.inCanopyProjects({ ...facts(), rows: [row('2026-11-02', 'a', { host: '' })] }, projects, 'MAIN-PC').rows[0].project, 'Canopy app');
+});

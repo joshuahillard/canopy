@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { pickFolder } from "./folderPicker.mjs";
 
 const fake = (outs) => {
@@ -22,7 +24,7 @@ test("Windows: tries pwsh, falls back to powershell.exe, keeps a drive root", as
   const f = fake([Object.assign(new Error("missing"), { code: "ENOENT" }), "C:\\"]);
   assert.deepEqual(await pickFolder("", { platform: "win32", exec: f.exec }), { path: "C:\\" });
   assert.deepEqual(f.calls.map((c) => c.file), ["pwsh", "powershell.exe"]);
-  assert.equal(f.calls[1].env.CANOPY_PICK_START, os.homedir());
+  assert.equal(f.calls[1].env.CANOPY_PICK_START, fs.existsSync(path.join(os.homedir(), "Developer")) ? path.join(os.homedir(), "Developer") : os.homedir());
 });
 
 test("one window at a time; no window on other platforms", async () => {

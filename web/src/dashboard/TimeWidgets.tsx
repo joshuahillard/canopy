@@ -33,9 +33,14 @@ function useBusyRefresh(state: State, now: number, refresh: () => Promise<void>)
   return tick;
 }
 
+function useProjectRefs(): ProjectRef[] {
+  const { projects } = useProjects();
+  return useMemo(() => projects.map((p) => ({ id: p.id, name: p.name, host: p.host, folder: p.folder, folders: p.folders, color: p.color, archived: p.archived })), [projects]);
+}
+
 function useProductivity(state: State, usage: UsageResponse | null, range: UsageRange, now: number) {
-  const { projects, local } = useProjects();
-  const refs: ProjectRef[] = useMemo(() => projects.map((p) => ({ id: p.id, name: p.name, host: p.host, folder: p.folder, folders: p.folders, color: p.color, archived: p.archived })), [projects]);
+  const { local } = useProjects();
+  const refs = useProjectRefs();
   // The clock ticks every second; a five second step keeps the live numbers moving without recomputing every frame.
   const tick = useBusyRefresh(state, now, refreshUsage);
   const days = usage?.days;
@@ -115,8 +120,9 @@ export function ProductivityWidget(props: WidgetProps) {
 
 function FactsProductivityWidget({ state, now, range, facts }: WidgetProps & { facts: Facts }) {
   const tick = useBusyRefresh(state, now, refreshFacts);
+  const refs = useProjectRefs();
   const runningKey = Object.values(state.sessions).filter((s) => s.status === 'waiting' || isWorking(s, tick)).map((s) => s.session_id).sort().join(',');
-  const p = useMemo(() => factsProductivity(facts, range, tick, new Set(runningKey ? runningKey.split(',') : [])), [facts, range, tick, runningKey]);
+  const p = useMemo(() => factsProductivity(facts, range, tick, refs, new Set(runningKey ? runningKey.split(',') : [])), [facts, range, tick, refs, runningKey]);
   const prev = p.prev;
   const stats: Stat[] = [
     { key: 'time', series: 'active', label: 'Active time', value: minutesAsMs(p.cur.activeMin), fmt: fmtDuration, prev: prev && minutesAsMs(prev.activeMin),
@@ -188,7 +194,7 @@ function TimePanel({ range, meta, info, projects, topics, link, total }: {
         <div className="tp">
           <div className="tp-cols">
             <div><h3 className="tp-sub">By project</h3>
-              <Donut rows={projects.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: sliceColor(r, i) }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by project' : 'Chat time by project'}
+              <Donut rows={projects.map((r, i) => ({ key: String(r.id ?? r.name), label: r.name, value: r.ms, color: sliceColor(r, i), note: 'No chats' }))} format={fmtDuration} total={total} totalLabel="chat time" label={link ? 'Time by project' : 'Chat time by project'}
                 detail={d => sliceDetail(projects.find(r => String(r.id ?? r.name) === d.key)!)} pickHint="Click to show these chats"
                 onPick={link ? d => { const r = projects.find(p => String(p.id ?? p.name) === d.key); if (r?.id != null) openProjectChats(r.id); } : undefined} /></div>
             <div><h3 className="tp-sub">{link ? 'By topic' : 'By folder'}</h3>
@@ -207,14 +213,15 @@ export function TimeByProjectWidget(props: WidgetProps) {
 
 function FactsTimeByProject({ state, now, range, facts }: WidgetProps & { facts: Facts }) {
   const tick = useBusyRefresh(state, now, refreshFacts);
-  const p = useMemo(() => factsProductivity(facts, range, tick), [facts, range, tick]);
+  const refs = useProjectRefs();
+  const p = useMemo(() => factsProductivity(facts, range, tick, refs), [facts, range, tick, refs]);
   const total = p.cur.agentMin * 60_000;
   const meta = total > 0
     ? <span className="tp-total dg-num" title="Active time is wall clock. Chat time adds every chat together, so it can be higher." aria-label={`${fmtDuration(total)} chat time, ${fmtDuration(p.cur.activeMin * 60_000)} active`}>{fmtDuration(total)}</span>
     : undefined;
   return (
     <TimePanel range={range} meta={meta} total={total} projects={p.byProject} topics={p.byFolder} link={false}
-      info="Chat time per project and per folder. The project is the repo or area the chat read and edited most, so a chat started in the vault that edits Canopy counts for Canopy. Chats that run in parallel add up, so chat time can be higher than the active time on the clock. Tokens are input and output only; cost is estimated." />
+      info="Chat time per project and per folder. The project is the Canopy project whose folder the chat ran in; chats outside every project count as No project, and projects with no chats show zero. Chats that run in parallel add up, so chat time can be higher than the active time on the clock. Tokens are input and output only; cost is estimated." />
   );
 }
 

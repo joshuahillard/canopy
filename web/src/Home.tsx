@@ -12,6 +12,8 @@ import { dashboardActivity, ESTIMATED_COST_BASIS, HOME_USAGE_BASIS } from './num
 import { homeCss } from './components/homeStyles';
 import { mergeLive, workingChats as busyChats } from './Sidebar';
 import { useLiveSessions, useTitles } from './useSession';
+import { useProjects } from './projects/projects';
+import { projectOf } from './dashboard/timeByProject';
 import { useArchivedKeys, useDeletedKeys } from './archive';
 import { AddWidgetTray } from './dashboard/AddWidgetTray';
 import { DashboardWidget } from './dashboard/DashboardWidget';
@@ -246,8 +248,10 @@ export function Home(props: HomeProps) {
   }, [activity, merged, now]);
   const workingChats = workingNow.chats;
   const working = m ? workingNow.agents : null;
+  const { projects, local } = useProjects();
   const recent = chats.filter(chat => !chat.empty && !chat.archived).slice(0, 8)
-    .map(({ key, title, host, project, since, last, status }) => ({ key, title, host, project, since, last, status }));
+    .map(({ key, title, host, cwd, since, last, status }) =>
+      ({ key, title, host, project: projectOf(host || local, cwd, projects)?.name ?? '', since, last, status }));
   // Hook chat keys end in the Claude session id, which is the transcript file name the usage scan reports.
   const chatById = useMemo(() => new Map(chats.map(chat => [chat.key.slice(chat.key.lastIndexOf(':') + 1), chat])), [chats]);
   const resolveChat = useCallback((id: string) => {
