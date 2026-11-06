@@ -14,11 +14,15 @@ let open = read(false);
 const subs = new Set<() => void>();
 const set = (next: boolean) => { open = next; subs.forEach((f) => f()); };
 
-if (typeof window !== 'undefined') window.addEventListener('popstate', () => set(read(open)));
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => set(read(open)));
+  // Old ?view=automations links open the automations inside a Canopy.
+  if (open) void openAutomations();
+}
 
 export async function openAutomations() {
   const id = currentCanopyId() ?? (await call<{ canopies: { id: string }[] }>('api/canopies')).data?.canopies[0]?.id;
-  if (id) return openCanopy(id, 'automations');
+  if (id) { set(false); return openCanopy(id, 'automations'); }
   closeBoard();
   closeWorkItems();
   if (location.search !== PAGE_URL) history.pushState(null, '', PAGE_URL);
