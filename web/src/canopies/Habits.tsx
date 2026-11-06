@@ -107,6 +107,7 @@ export function HabitPage({ habit, onBack, reload }: { habit: Habit; onBack: () 
               {open === r.id && (
                 <div className="cn-runrow-body">
                   {detail ? (r.error ? <p className="cn-text">{r.error}</p> : <Markdown text={r.summary ?? ''} />) : <p className="cn-meta">No report from this run.</p>}
+                  {!r.sessionId && r.url && <Button variant="ghost" icon={ExternalLink} onClick={() => window.open(r.url!, '_blank', 'noopener')}>Open the run</Button>}
                   {r.sessionId && <Button variant="ghost" icon={ExternalLink} onClick={() => { history.pushState(null, '', `?chat=${encodeURIComponent(r.sessionId!)}`); window.dispatchEvent(new PopStateEvent('popstate')); }}>Open the run</Button>}
                 </div>
               )}
