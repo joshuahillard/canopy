@@ -21,7 +21,7 @@ function StatusPill({ status }: { status: RunStatusView }) {
   return (
     <span className={`inline-flex w-fit items-center gap-1 rounded-full border px-2 text-[length:var(--fs-chip)] ${TONE[status]}`}>
       {status === 'running' && <LoaderCircle size={11} className="animate-spin" aria-hidden />}
-      {status}
+      {status[0].toUpperCase() + status.slice(1)}
     </span>
   );
 }

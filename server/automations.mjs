@@ -29,6 +29,7 @@ const ACTIVE = new Set(["pending", "running", "waiting"]);
 const UNSUPPORTED = new Set(["jira", "gitlab", "azuredevops"]);
 const SCHEDULES = new Set(["hourly", "daily", "weekdays", "weekly"]);
 const WORKSPACES = new Set(["current", "worktree", "existing"]);
+const repoOfUrl = (url) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(url ?? "")?.[1];
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MISSING_CONNECTOR = "there is no connector in Canopy";
 
@@ -335,7 +336,8 @@ export function createAutomations({
     const gone = () => !ACTIVE.has(r.status);
     try {
       const prompt = promptFor(a, r.source);
-      if (a.agent && remote) {
+      if (a.agent) {
+        if (!remote) throw new Error("Cloud agents are not set up on this server.");
         const prev = data.runs.findLast((x) => x.automationId === a.id && x.cloudId && x.id !== r.id);
         if (prev) await Promise.resolve().then(() => remote.stop(prev.cloudId)).catch(() => {});
         const cloud = await remote.start(a.agent, { prompt, cwd: a.cwd, automationId: a.id });
@@ -419,7 +421,7 @@ export function createAutomations({
   function dueNow(a, t) {
     let cursor = a.lastDue;
     let latest = null;
-    for (let i = 0; i < 5000; i++) {
+    for (;;) {
       const next = Math.min(...timeTriggers(a).map((x) => nextDue(scheduleOf(x), cursor) ?? Infinity));
       if (!(next <= t)) break;
       latest = cursor = next;
@@ -480,19 +482,19 @@ export function createAutomations({
       const { prs = [] } = (await ask("github", "prs", { path: a.cwd })) ?? {};
       return prs.filter((p) => !p.state || p.state === "OPEN").map((p) => ({
         key: String(p.url ?? p.number), title: `#${p.number} ${p.title}`, url: p.url ?? "",
-        repo: /github\.com\/([^/]+\/[^/]+)\/pull/.exec(p.url ?? "")?.[1], branch: p.baseRefName, actor: p.author?.login,
+        repo: repoOfUrl(p.url), branch: p.baseRefName, actor: p.author?.login,
       }));
     }
     if (trg.kind === "github") {
       const kind = trg.event === "draft_opened" ? "draft" : "issue";
       const { items = [] } = (await ask("github", "repoItems", trg.repo ? { kind, repo: trg.repo } : { kind, path: a.cwd })) ?? {};
       return items.filter((i) => (kind === "issue" ? i.kind === "issue" : i.kind === "pr" && i.draft)).map((i) => ({
-        key: String(i.id ?? i.url ?? i.number), title: `#${i.number} ${i.title}`, url: i.url ?? "", repo: i.repo, actor: i.author,
+        key: String(i.url ?? i.id), title: `#${i.number} ${i.title}`, url: i.url ?? "", repo: i.repo ?? repoOfUrl(i.url), actor: i.author,
       }));
     }
     const { issues = [] } = (await ask("linear", "issues", { mine: false })) ?? {};
     return issues.map((i) => ({
-      key: String(i.id ?? i.url), title: i.identifier ? `${i.identifier} ${i.title}` : String(i.title), url: i.url ?? "",
+      key: String(i.url ?? i.id), title: i.identifier ? `${i.identifier} ${i.title}` : String(i.title), url: i.url ?? "",
       actor: [i.author, i.authorName], createdAt: i.createdAt ? Date.parse(i.createdAt) : null,
     }));
   }
@@ -597,8 +599,9 @@ export function createAutomations({
       }
     }
     save();
-    pollTimer = timer(function again() { pollTimer = timer(again, POLL_EVERY); void poll(); }, POLL_EVERY);
-    await poll();
+    const armPoll = () => { pollTimer = timer(() => { poll().catch(() => {}).finally(() => { if (started) armPoll(); }); }, POLL_EVERY); };
+    armPoll();
+    void poll().catch(() => {});
     await tick();
   }
 

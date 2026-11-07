@@ -72,8 +72,8 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   useEffect(() => {
     const take = () => {
       const target = takeAutomationTarget();
-      if (target?.id) setPane({ kind: 'edit', id: target.id });
-      else if (target?.cwd) setPane({ kind: 'gallery', cwd: target.cwd });
+      if (target?.id) go({ kind: 'edit', id: target.id });
+      else if (target?.cwd) go({ kind: 'gallery', cwd: target.cwd });
     };
     take();
     window.addEventListener('canopy:automation-target', take);

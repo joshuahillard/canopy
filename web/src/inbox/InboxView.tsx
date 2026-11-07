@@ -184,7 +184,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
     let stale = false;
     setError('');
     fetchInboxItems(id, { state: fetchState, mine: f.assignedToMe, teamIds }).then(
-      (r) => { if (stale) return; setItems(r); void seedInboxSeen(r, [id]); },
+      (r) => { if (stale) return; setItems(r); void seedInboxSeen(r); },
       (e) => { if (!stale) setError(errText(e, 'Could not load items.')); },
     );
     return () => { stale = true; };

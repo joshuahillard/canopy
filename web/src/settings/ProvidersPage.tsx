@@ -214,7 +214,7 @@ function CliRow({ cli, settings, onChange, scope }: Props & { cli: CliInfo; scop
           <p className="pv-sub" style={{ marginTop: 0 }}>
             {installed === null ? 'Checking…' : installed ? `${plural(models.length, 'model')} available.` : unavailableHint(cli)}
           </p>
-          {problem && <Alert text={problem} mask={false} />}
+          {problem && <Alert text={problem} mask={settings.providers?.maskEmails ?? false} />}
         </div>
       </div>
       <div className="pv-controls pv-wrap">
