@@ -1,0 +1,136 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MODELS } from '../models';
+import { useProjects } from '../projects/projects';
+import { useCanopies } from '../canopies/api';
+import { takeAutomationTarget } from '../automationsRoute';
+import { listAutomations, listRemoteAgents, setEnabled } from './api';
+import { AutomationEditor } from './AutomationEditor';
+import { AutomationList } from './AutomationList';
+import { CloudAgents } from './CloudAgents';
+import { RunHistory } from './RunHistory';
+import { TemplateGallery } from './TemplateGallery';
+import {
+  draftFromAutomation, draftFromTemplate, newDraft, ownerOf, triggerLabel,
+  type Automation, type Draft,
+} from './model';
+
+type Pane =
+  | { kind: 'gallery'; cwd?: string }
+  | { kind: 'runs' }
+  | { kind: 'agents' }
+  | { kind: 'new'; draft: Draft; n: number }
+  | { kind: 'edit'; id: string };
+
+const baseName = (dir: string) => dir.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || dir;
+
+export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: string) => void; canopy?: string }) {
+  const [list, setList] = useState<Automation[] | null>(null);
+  const [zone, setZone] = useState<string | undefined>();
+  const [error, setError] = useState('');
+  const [toggleError, setToggleError] = useState('');
+  const [query, setQuery] = useState('');
+  const [pane, setPane] = useState<Pane | null>(null);
+  const [agentNames, setAgentNames] = useState<Record<string, string>>({});
+  const dirty = useRef(false);
+  const counter = useRef(0);
+  const projects = useProjects();
+  const [canopies] = useCanopies();
+
+  const load = useCallback(async () => {
+    const r = await listAutomations();
+    if (r.ok && r.data) { setList(r.data.automations); setZone(r.data.timeZone); setError(''); return; }
+    setError(r.error || 'Could not load the automations.');
+    setList((prev) => prev ?? []);
+  }, []);
+
+  useEffect(() => {
+    void load();
+    const timer = setInterval(load, 15_000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  useEffect(() => {
+    void listRemoteAgents().then((r) => {
+      if (r.data) setAgentNames(Object.fromEntries(r.data.agents.map((a) => [a.id, a.name])));
+    });
+  }, []);
+
+  const localFolders = projects.projects.filter((p) => p.isLocal && !p.archived && p.folder);
+  const folderOf = (projectId: string) => projects.projects.find((p) => p.id === projectId)?.folder ?? undefined;
+  const defaultCwd = (canopy ? canopies?.canopies.find((c) => c.id === canopy)?.cwd : undefined) || localFolders[0]?.folder || '';
+  const projectName = (dir: string) => projects.projects.find((p) => p.folder === dir)?.name ?? (baseName(dir) || dir);
+  const agentName = (id: string) => agentNames[id] ?? id;
+  const modelLabel = (a: Automation) => MODELS.find((m) => m.id === a.model)?.label ?? '';
+
+  const go = (next: Pane) => {
+    if (dirty.current && !window.confirm('Discard your unsaved changes?')) return;
+    dirty.current = false;
+    setPane(next);
+  };
+  const begin = (draft: Draft) => go({ kind: 'new', draft: { ...draft, canopy: canopy ?? null }, n: ++counter.current });
+
+  useEffect(() => {
+    const take = () => {
+      const target = takeAutomationTarget();
+      if (target?.id) setPane({ kind: 'edit', id: target.id });
+      else if (target?.cwd) setPane({ kind: 'gallery', cwd: target.cwd });
+    };
+    take();
+    window.addEventListener('canopy:automation-target', take);
+    return () => window.removeEventListener('canopy:automation-target', take);
+  }, [canopy]);
+
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return (list ?? [])
+      .filter((a) => !canopy || ownerOf(a, canopies?.canopies ?? [], folderOf) === canopy)
+      .filter((a) => !q || [a.name, a.cwd, projectName(a.cwd), a.triggers.map(triggerLabel).join(' '), modelLabel(a)].join(' ').toLowerCase().includes(q));
+  }, [list, query, canopy, canopies, projects]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const shown: Pane | null = pane ?? (list ? (visible[0] ? { kind: 'edit', id: visible[0].id } : { kind: 'gallery' }) : null);
+  const selected = shown?.kind === 'edit' ? list?.find((a) => a.id === shown.id) ?? null : null;
+  const content: Pane | null = shown?.kind === 'edit' && list && !selected ? { kind: 'gallery' } : shown;
+
+  const toggle = async (a: Automation, on: boolean) => {
+    const r = await setEnabled(a.id, on);
+    setToggleError(r.ok ? '' : r.error || 'Could not change the automation.');
+    await load();
+  };
+
+  const reload = () => void load();
+  const main = () => {
+    if (!content) return null;
+    switch (content.kind) {
+      case 'gallery':
+        return <TemplateGallery onBlank={() => begin(newDraft(content.cwd || defaultCwd))} onPick={(t) => begin(draftFromTemplate(t, content.cwd || defaultCwd))} />;
+      case 'runs':
+        return <div className="h-full overflow-y-auto p-6"><RunHistory onOpenChat={onOpenChat} /></div>;
+      case 'agents':
+        return <CloudAgents projectName={projectName} />;
+      case 'new':
+        return <AutomationEditor key={content.n} initial={content.draft} automation={null} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { dirty.current = d; }}
+          onSaved={(a) => { dirty.current = false; setPane({ kind: 'edit', id: a.id }); reload(); }} onDeleted={() => { dirty.current = false; setPane({ kind: 'gallery' }); reload(); }} />;
+      case 'edit':
+        return <AutomationEditor key={content.id} initial={draftFromAutomation(selected!)} automation={selected} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { dirty.current = d; }}
+          onSaved={reload} onDeleted={() => { dirty.current = false; setPane(null); reload(); }} />;
+    }
+  };
+
+  return (
+    <div className="relative flex h-full min-h-0 gap-2 p-2 text-text">
+      <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
+      <AutomationList
+        automations={visible} loading={list === null} query={query} onQuery={setQuery}
+        activeId={content?.kind === 'edit' ? content.id : null} projectName={projectName}
+        onSelect={(id) => { if (!(content?.kind === 'edit' && content.id === id)) go({ kind: 'edit', id }); }}
+        onToggle={(a, on) => void toggle(a, on)} onNew={() => go({ kind: 'gallery' })}
+        onAllRuns={() => go({ kind: 'runs' })} allRunsActive={content?.kind === 'runs'}
+        onAgents={() => go({ kind: 'agents' })} agentsActive={content?.kind === 'agents'} agentName={agentName}
+      />
+      <main className="glass relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--r-card)] border border-border">
+        {(toggleError || error) && <p role="alert" className="border-b border-border px-4 py-2 text-[length:var(--fs-meta)] text-[var(--stale)]">{toggleError || error}</p>}
+        <div className="min-h-0 flex-1">{main()}</div>
+      </main>
+    </div>
+  );
+}
