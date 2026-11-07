@@ -29,8 +29,7 @@ const TIMES = new Set<InboxTime>(['all', 'day', 'week', 'month']);
 const KINDS = new Set<InboxKind>(['issue', 'pr']);
 
 function normStatus(raw: unknown): InboxFilters['status'] {
-  const d = DEFAULT_INBOX_FILTERS.status;
-  if (!raw || typeof raw !== 'object') return { ...d };
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_INBOX_FILTERS.status };
   const s = raw as Record<string, unknown>;
   return {
     open: s.open === true,
@@ -62,13 +61,7 @@ function parseFilters(raw: unknown): InboxFilters {
 }
 
 export function loadInboxFilters(provider: InboxProvider): InboxFilters {
-  try {
-    const text = localStorage.getItem(STORAGE(provider));
-    if (!text) return { ...DEFAULT_INBOX_FILTERS, status: { ...DEFAULT_INBOX_FILTERS.status } };
-    return parseFilters(JSON.parse(text));
-  } catch {
-    return { ...DEFAULT_INBOX_FILTERS, status: { ...DEFAULT_INBOX_FILTERS.status } };
-  }
+  try { return parseFilters(JSON.parse(localStorage.getItem(STORAGE(provider)) ?? 'null')); } catch { return parseFilters(null); }
 }
 
 export function saveInboxFilters(provider: InboxProvider, f: InboxFilters): void {
@@ -97,6 +90,7 @@ export function inboxItemRef(item: InboxItem): string {
   return `#${item.number}`;
 }
 
+const at = (item: InboxItem) => Date.parse(item.updatedAt) || 0;
 const MS = { day: 86_400_000, week: 7 * 86_400_000, month: 30 * 86_400_000 };
 
 function statusMatches(item: InboxItem, status: InboxFilters['status']): boolean {
@@ -141,13 +135,13 @@ export function applyInboxFilters(items: InboxItem[], f: InboxFilters, now = Dat
       if (f.hiddenProjects.includes(item.repo)) return false;
       if (f.hiddenKinds.includes(item.kind)) return false;
     }
-    if (window && now - Date.parse(item.updatedAt) > window) return false;
+    if (window && now - at(item) > window) return false;
     if (!statusMatches(item, f.status)) return false;
     if (!searchMatch(item, f.search)) return false;
     return true;
   });
   out.sort((a, b) => {
-    const dt = Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+    const dt = at(b) - at(a);
     if (dt) return dt;
     const dr = a.repo.localeCompare(b.repo);
     if (dr) return dr;
@@ -191,7 +185,7 @@ export function linearProjectOptions(items: InboxItem[]): { id: string; name: st
     if (id) byId.set(id, item.projectName?.trim() || id);
     else none = true;
   }
-  const out = [...byId].map(([id, name]) => ({ id, name: name || id })).sort((a, b) => a.name.localeCompare(b.name));
+  const out = [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   if (none) out.push({ id: LINEAR_NO_PROJECT, name: 'No project' });
   return out;
 }

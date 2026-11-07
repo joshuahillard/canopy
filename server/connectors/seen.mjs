@@ -43,12 +43,11 @@ const trimItems = (items) => {
 
 const readState = (file) => {
   try {
-    if (!fs.existsSync(file)) return empty();
     const raw = JSON.parse(fs.readFileSync(file, "utf8"));
     if (!raw || typeof raw !== "object") return empty();
     const items = raw.items && typeof raw.items === "object" && !Array.isArray(raw.items) ? raw.items : {};
     const cleanItems = {};
-    for (const [k, v] of Object.entries(items)) if (typeof k === "string" && k && typeof v === "number") cleanItems[k] = v;
+    for (const [k, v] of Object.entries(items)) if (k && typeof v === "number") cleanItems[k] = v;
     return {
       seeded: raw.seeded === true,
       items: cleanItems,
