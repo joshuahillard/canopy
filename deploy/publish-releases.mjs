@@ -1,6 +1,6 @@
 // Copies a finished release from the private code repo to the public releases repo, so installs and updates need no GitHub sign-in.
 // Run after the desktop build for a tag has published: node deploy/publish-releases.mjs 0.2.1
-// Needs gh signed in with access to both repos. Works on Windows and macOS.
+// Needs gh signed in with access to both repos, or SOURCE_GH_TOKEN for the code repo and GH_TOKEN for the releases repo. Works on Windows and macOS.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -21,9 +21,10 @@ const check = (...extra) => execFileSync(process.execPath, [path.join(here, "che
 check();
 
 const gh = (...args) => execFileSync("gh", args, { stdio: ["ignore", "pipe", "inherit"] }).toString();
+const sourceEnv = process.env.SOURCE_GH_TOKEN ? { ...process.env, GH_TOKEN: process.env.SOURCE_GH_TOKEN } : process.env;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-publish-"));
 try {
-  gh("release", "download", tag, "-R", SOURCE, "-D", dir);
+  execFileSync("gh", ["release", "download", tag, "-R", SOURCE, "-D", dir], { stdio: ["ignore", "pipe", "inherit"], env: sourceEnv });
   // latest.json points the updater at asset URLs; point them at the public repo. Signatures cover file contents, so they stay valid.
   const latest = path.join(dir, "latest.json");
   check("--latest", latest);

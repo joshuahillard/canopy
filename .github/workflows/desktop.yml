@@ -127,6 +127,7 @@ jobs:
       - name: Mirror to canopy-releases
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          SOURCE_GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           [ -n "$GH_TOKEN" ] || { echo "::error::RELEASES_TOKEN secret is not set. Mirror by hand: node deploy/publish-releases.mjs ${GITHUB_REF_NAME#v}"; exit 1; }
           node deploy/publish-releases.mjs "${GITHUB_REF_NAME#v}"
