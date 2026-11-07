@@ -5,10 +5,11 @@ A Kuromi look for Canopy in dark and light, built from Sanrio's official Kuromi 
 `theme.json` holds the colors. The rest of the folder is a theme pack that also swaps the art and motion:
 
 - `theme.css`: the colors for both modes, pink glass tints, the official neon city behind the nav (washed pastel in light mode), a lavender to blush page in light mode, Kuromi peeking up from the bottom right of every page, and Kuromi on her beanbag on the new chat box.
-- `mascot.svg`: Kuromi walks where the duck walked.
+- `mascot.svg`: Kuromi stands in for the duck on idle icons. On the composer bar and under running agents she is an official animated sticker from Sanrio's GIPHY channels: she runs along the line, sits for a rest, laughs when she hops, and flies in and off with wings.
 - `guitar.svg`: the Canopy mark is Kuromi in her official punk pose playing this guitar. She pops in, then rocks and strums while a chat works. Sanrio has no official guitar art, so the guitar is drawn for this pack.
 - `drift/`: skulls, hearts, lightning and her hood drift where the leaves drifted.
-- `bolt/`: thin glowing lightning replaces the vines and leaves. The tool step rail is the main strike, each step branches off it as a crack, the Working sparks flicker, and Canopy logos and the onboarding sprout are a thin bolt. One file per mode.
+- The tool step rail and the agent line are strings of pink beads that run while a chat works. Each step hangs a tiny animated Kuromi off the rail, and skulls, hearts and her hood blow past the Working label.
+- `bolt/`: Canopy logos and the onboarding sprout are a thin glowing bolt. One file per mode.
 
 Motion stops with Settings > Motion > Reduced or the OS reduced motion setting.
 
