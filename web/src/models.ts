@@ -47,12 +47,11 @@ export const choosableModel = (id: unknown): id is string =>
 
 export const engineColor =(engine: Engine) => ENGINES.find((e) => e.id === engine)!.color;
 
-
 export const EFFORTS: { id: Effort; label: string }[] = [
   { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }, { id: 'xhigh', label: 'Extra high' }, { id: 'max', label: 'Max' },
 ];
 
-/** Context window by family, used when a result reports none; a [1m] model id has one million. */
+/** Context window when a result reports none: one million for a [1m] model id, else 200k. */
 export const contextWindowOf = (model: string | null | undefined) =>
   /\[1m\]/i.test(model ?? '') ? 1_000_000 : 200_000;
 
