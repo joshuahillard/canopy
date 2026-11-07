@@ -5,3 +5,8 @@
 .th-btn { align-self: flex-start; background: color-mix(in srgb, var(--accent-fill) 34%, var(--glass-fill)); border: 1px solid color-mix(in srgb, var(--accent-fill) 70%, var(--glass-edge)); color: var(--text); padding: 4px 10px; border-radius: 6px; box-shadow: var(--glass-highlight), var(--shadow-1); }
 .th-dots { display: flex; gap: 6px; }
 .th-dots i { width: 10px; height: 10px; border-radius: 999px; display: block; }
+.th-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--space-r-2); }
+.th-card { display: flex; flex-direction: column; gap: var(--space-r-1); padding: var(--space-r-2); text-align: left; color: var(--text); font-size: var(--fs-body); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); cursor: pointer; }
+.th-card[aria-pressed="true"] { border-color: var(--accent-fill); box-shadow: 0 0 0 2px var(--accent-fill); }
+.th-thumb { display: flex; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: var(--r-control); background: var(--bg); border: 1px solid var(--border); overflow: hidden; }
+.th-swatches i { flex: 1; }

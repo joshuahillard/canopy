@@ -12,7 +12,7 @@ const respond = (body, init) => new Response(body, init);
 
 async function start(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "themes-test-"));
-  const themes = createThemes({ dir: path.join(dir, "themes"), ...opts });
+  const themes = createThemes({ dir: path.join(dir, "themes"), bundled: path.join(dir, "none"), ...opts });
   const server = http.createServer(async (req, res) => {
     if (!(await themes.route(req, res, new URL(req.url, "http://x")))) { res.writeHead(404); res.end(); }
   });
@@ -23,7 +23,7 @@ async function start(opts = {}) {
     const text = await r.text();
     return { status: r.status, body: text ? JSON.parse(text) : null };
   };
-  return { call, dir, close: () => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
+  return { call, base, dir, close: () => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
 test("URL mapping accepts", () => {
@@ -214,4 +214,21 @@ test("install with keep shortens an 80-character name so the copy still lists", 
     assert.equal(kept.body.theme.name, `${"A".repeat(78)} 2`);
     assert.equal((await t.call("GET", "/api/themes")).body.themes.length, 2);
   } finally { t.close(); }
+});
+
+test("GET /api/themes lists bundled packs and serves their preview", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "themes-bundled-"));
+  for (const id of ["canopy-default", "kuromi"]) {
+    fs.mkdirSync(path.join(root, id));
+    fs.writeFileSync(path.join(root, id, "theme.json"), JSON.stringify({ ...GOOD, name: id }));
+  }
+  fs.writeFileSync(path.join(root, "kuromi", "preview.png"), "png");
+  const t = await start({ bundled: root });
+  try {
+    const { body } = await t.call("GET", "/api/themes");
+    assert.deepEqual(body.themes.map((x) => [x.id, x.bundled, x.preview]), [["kuromi", true, true]]);
+    const r = await fetch(t.base + "/api/themes/kuromi/preview.png");
+    assert.equal(r.status, 200);
+    assert.equal((await fetch(t.base + "/api/themes/nope/preview.png")).status, 404);
+  } finally { t.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });

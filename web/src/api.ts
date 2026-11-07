@@ -6,6 +6,7 @@ export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypa
 export const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'];
 
 export type LiveStatus = 'starting' | 'working' | 'idle' | 'waiting' | 'ended' | 'error';
+export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export interface SessionTokens { input: number; output: number; cacheRead: number; cacheWrite: number; cacheWrite1h?: number }
 
 /** A server-managed session (GET /api/sessions, GET /api/sessions/:id). */
@@ -15,6 +16,8 @@ export interface LiveSessionInfo {
   host: string;            // defaults to the local machine when the server omits it
   model: string | null;
   mode: PermissionMode | null;
+  effort?: Effort | null;
+  fast?: boolean;
   title: string | null;
   renamed: boolean;       // true once Josh renames the chat; his title beats the synopsis
   status: LiveStatus;
@@ -36,7 +39,7 @@ export type SessionEvent =
   | { type: 'tool_result'; ts: string; toolUseId: string; content: string; isError: boolean }
   | { type: 'permission'; ts: string; requestId: string; toolName: string; input: unknown; reason?: string; toolUseId?: string }
   | { type: 'permission_answer'; ts: string; requestId: string; allow: boolean }
-  | { type: 'result'; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string }
+  | { type: 'result'; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string; contextTokens?: number; contextWindow?: number }
   | { type: 'error'; ts: string; message: string }
   | { type: 'end'; ts: string; code?: number | null }
   | { type: 'message_start'; ts: string; messageId?: string }
@@ -44,7 +47,7 @@ export type SessionEvent =
   | { type: 'status'; ts: string; status: LiveStatus; busy: boolean }
   | { type: 'title'; ts: string; title: string };
 
-export interface CreateSessionBody { cwd: string; model?: string; mode?: PermissionMode; prompt: string; title?: string; account?: string }
+export interface CreateSessionBody { cwd: string; model?: string; mode?: PermissionMode; effort?: Effort; fast?: boolean; prompt: string; title?: string; account?: string }
 
 /** True when the page runs with ?mock=1; every call below then goes to mock/sessionMock.ts. */
 export const MOCK_SESSIONS: boolean = new URLSearchParams(location.search).get('mock') === '1';
@@ -131,6 +134,7 @@ export function normalizeEvent(raw: unknown): SessionEvent | null {
         costUsd: metric(r.costUsd ?? r.total_cost_usd),
         durationMs: metric(r.durationMs ?? r.duration_ms),
         model: str(r.model),
+        contextTokens: metric(r.contextTokens), contextWindow: metric(r.contextWindow),
         tokens: usage && typeof usage === 'object' ? {
           input: count(usage.input ?? usage.input_tokens),
           output: count(usage.output ?? usage.output_tokens),
@@ -251,6 +255,8 @@ function toInfo(j: Rec): LiveSessionInfo {
     host: str(j.host) ?? localHost(),
     model: str(j.model) ?? null,
     mode: (str(j.mode) as PermissionMode | undefined) ?? null,
+    effort: (str(j.effort) as Effort | undefined) ?? null,
+    fast: !!j.fast,
     title: str(j.title) ?? null,
     renamed: !!j.renamed,
     status: mapStatus(j.status),
@@ -289,9 +295,9 @@ export async function transferSession(id: string, body: { model: string; account
   const j = await http('POST', `${sid(id)}/transfer`, body);
   return { id: String(j.id) };
 }
-export async function sendMessage(id: string, text: string): Promise<void> {
+export async function sendMessage(id: string, text: string, steer = false): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockSend(id, text);
-  await http('POST', `${sid(id)}/send`, { text });
+  await http('POST', `${sid(id)}/send`, steer ? { text, steer } : { text });
 }
 export async function answerPermission(id: string, requestId: string, allow: boolean, message?: string): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockPermission(id, requestId, allow, message);
@@ -315,7 +321,7 @@ export async function deleteChatForever(key: string): Promise<void> {
   await http('POST', 'api/chats/delete', { key });
 }
 /** PATCH /api/sessions/:id. Model and mode apply on the next spawn or resume; title renames the session. */
-export async function updateSession(id: string, patch: { title?: string; model?: string; mode?: PermissionMode }): Promise<void> {
+export async function updateSession(id: string, patch: { title?: string; model?: string; mode?: PermissionMode; effort?: Effort; fast?: boolean }): Promise<void> {
   if (MOCK_SESSIONS) return mock.mockUpdate(id, patch);
   await http('PATCH', sid(id), patch);
 }

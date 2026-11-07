@@ -48,8 +48,9 @@ const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, cap
       {mine ? text : streaming ? <Grow><Markdown text={text} streaming /></Grow> : <Markdown text={text} />}
       {captureLimited && <p className="mt-2 text-[13px] text-text-2">Saved excerpt. Capture was limited to 2,000 characters.</p>}
     </div>
-    {!mine && !streaming && <ChatActions text={text} onQuote={onQuote} link={link}
-      onRetry={onSend && retryText !== undefined ? () => onSend(retryText) : undefined} onOpenTree={onOpenTree} />}
+    {mine ? <ChatActions mine text={text} onRetry={onSend ? () => onSend(text) : undefined} />
+      : !streaming && <ChatActions text={text} onQuote={onQuote} link={link}
+        onRetry={onSend && retryText !== undefined ? () => onSend(retryText) : undefined} onOpenTree={onOpenTree} />}
   </Settle>;
 }, (a, b) => a.id === b.id && a.text === b.text && a.mine === b.mine && a.streaming === b.streaming && a.captureLimited === b.captureLimited
   && a.first === b.first && a.retryText === b.retryText && a.onQuote === b.onQuote && a.link === b.link && a.ts === b.ts

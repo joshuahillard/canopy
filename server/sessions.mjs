@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, engineOf,
+  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, EFFORTS, engineOf,
 } from "./claudeAdapter.mjs";
 import { buildCodexArgs, codexCommand, createCodexParser, cliCommand } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
@@ -24,6 +24,11 @@ const launch = (command, args, options) => {
   const [file, argv, extra] = platform.runCommand(command[0], [...command.slice(1), ...args]);
   return [file, argv, { ...options, ...extra }];
 };
+
+function checkTuning({ effort, fast }) {
+  if (effort != null && effort !== "" && !EFFORTS.includes(effort)) throw fail(400, "invalid effort");
+  if (fast != null && typeof fast !== "boolean") throw fail(400, "invalid fast");
+}
 
 function defaultTitle(prompt) {
   const stripped = prompt.replace(/^(\s*<[^>]*>)+/, "");
@@ -133,12 +138,16 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         write(s, controlResponse(ev.requestId, {}));
         continue;
       }
-      if (ev.type === "result") ev.model ??= s.activeModel;
+      if (ev.type === "context") { if (!ev.parentToolUseId) s.ctx = ev.tokens; continue; }
+      if (ev.type === "result") { ev.model ??= s.activeModel; ev.contextTokens = s.ctx ?? null; }
       emit(s, ev);
       if (ev.type === "init") {
         s.activeModel = ev.model ?? s.activeModel;
         if (ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
         setStatus(s, s.busy ? "running" : "idle");
+      } else if (ev.type === "message_start" && !s.busy && !s.stopping) {
+        // A steered message the CLI runs after the turn ends starts a reply of its own.
+        setStatus(s, "running", true);
       } else if (ev.type === "permission_request") {
         s.pending.set(ev.requestId, { requestId: ev.requestId, toolName: ev.toolName, input: ev.input, toolUseId: ev.toolUseId });
         setStatus(s, "waiting");
@@ -169,14 +178,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     delete childEnv.CLAUDECODE;
     s.stopping = false;
     s.restarting = false;
-    s.spawnOptions = { model: s.meta.model, mode: s.meta.mode };
+    s.spawnOptions = { model: s.meta.model, mode: s.meta.mode, effort: s.meta.effort, fast: s.meta.fast };
     s.activeModel = s.meta.model;
     s.pending.clear();
     s.stdoutBuf = "";
     s.stderrTail = "";
     let child;
     try {
-      const args = buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume });
+      const args = buildSpawnArgs({ model: s.meta.model || undefined, mode: s.meta.mode, resume, effort: s.meta.effort, fast: s.meta.fast });
       const ssh = hostOf(s) === localHost() ? null : machines().find((m) => m.name === hostOf(s))?.ssh;
       if (hostOf(s) !== localHost() && !ssh) throw new Error(`${hostOf(s)} has no ssh target in Canopy's setup.`);
       child = ssh
@@ -254,7 +263,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   }
 
   function sendTurn(s, text) {
-    if (s.spawnOptions.model !== s.meta.model || s.spawnOptions.mode !== s.meta.mode) {
+    if (["model", "mode", "effort", "fast"].some((k) => s.spawnOptions[k] !== s.meta[k])) {
       s.queue.unshift(text);
       s.restarting = true;
       setStatus(s, "starting", true);
@@ -433,7 +442,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   });
 
   const api = {
-    create({ cwd, model, mode = "default", prompt, title, host, account, device = "local" } = {}) {
+    create({ cwd, model, mode = "default", effort, fast, prompt, title, host, account, device = "local" } = {}) {
       const remote = host !== undefined && host !== localHost();
       if (account != null && (typeof account !== "string" || accounts.connectorOf(account) !== engineOf(model))) throw fail(400, "account belongs to another engine");
       if (remote && account != null && account !== engineOf(model)) throw fail(409, "Other accounts only run on this machine yet.");
@@ -443,9 +452,10 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       if (typeof prompt !== "string" || !prompt.trim()) throw fail(400, "prompt is required");
       if (model !== undefined && !validModel(model)) throw fail(400, "invalid model");
       if (!SESSION_MODES.includes(mode)) throw fail(400, "invalid mode");
+      checkTuning({ effort, fast });
       const now = new Date().toISOString();
       const s = newState({
-        id: randomUUID(), host: host ?? localHost(), cwd, model: model || null, mode, account: account ?? null, device,
+        id: randomUUID(), host: host ?? localHost(), cwd, model: model || null, mode, effort: effort || null, fast: !!fast, account: account ?? null, device,
         title: (typeof title === "string" && title.trim()) || defaultTitle(prompt),
         claudeSessionId: null, status: "starting", created: now, last: now, archived: false, note: null,
       });
@@ -478,9 +488,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       return this.get(next.id, 0).session;
     },
 
-    send(id, text) {
+    send(id, text, { steer } = {}) {
       const s = need(id);
       if (typeof text !== "string" || !text.trim()) throw fail(400, "text is required");
+      // Claude takes a message mid-turn on stdin; Codex and Cursor run one process per turn, so they queue it.
+      if (steer && s.busy && !turnEngine(s) && !s.restarting && alive(s) && !s.child.stopped && !s.child.inputClosed && write(s, userMessage(text))) {
+        emit(s, { type: "user", text });
+        return { queued: false, steered: true };
+      }
       if (s.busy || s.restarting || (!turnEngine(s) && alive(s) && (s.child.stopped || s.child.inputClosed))) {
         s.queue.push(text);
         emit(s, { type: "queued", text });
@@ -582,13 +597,16 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
 
     update(id, patch) {
       const s = need(id);
-      if (Object.keys(patch).some((key) => !["title", "model", "mode"].includes(key))) throw fail(400, "unknown session field");
+      if (Object.keys(patch).some((key) => !["title", "model", "mode", "effort", "fast"].includes(key))) throw fail(400, "unknown session field");
       if (Object.hasOwn(patch, "model") && !validModel(patch.model)) throw fail(400, "invalid model");
       if (Object.hasOwn(patch, "model") && engineOf(patch.model) !== engineOf(s.meta.model)) throw fail(400, "model belongs to another engine");
       if (Object.hasOwn(patch, "mode") && !SESSION_MODES.includes(patch.mode)) throw fail(400, "invalid mode");
+      checkTuning(patch);
       if (Object.hasOwn(patch, "title") && (typeof patch.title !== "string" || !patch.title.trim())) throw fail(400, "title is required");
       if (Object.hasOwn(patch, "model")) s.meta.model = patch.model;
       if (Object.hasOwn(patch, "mode")) s.meta.mode = patch.mode;
+      if (Object.hasOwn(patch, "effort")) s.meta.effort = patch.effort || null;
+      if (Object.hasOwn(patch, "fast")) s.meta.fast = !!patch.fast;
       if (Object.hasOwn(patch, "title")) {
         s.meta.title = patch.title.trim();
         s.meta.renamed = true;

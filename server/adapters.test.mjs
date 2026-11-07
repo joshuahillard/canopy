@@ -139,3 +139,10 @@ IF EXIST "%dp0%\node.exe" (
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("buildSpawnArgs adds effort and fast mode", () => {
+  const a = buildSpawnArgs({ effort: "max", fast: true });
+  assert.equal(a[a.indexOf("--effort") + 1], "max");
+  assert.equal(a[a.indexOf("--settings") + 1], '{"fastMode":true}');
+  assert.equal(buildSpawnArgs({}).includes("--effort"), false);
+});
