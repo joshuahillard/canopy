@@ -24,6 +24,7 @@
       "../web/dist/": "web/dist/",
       "../build/web/src/": "web/src/",
       "../tools/install_hooks.py": "tools/install_hooks.py",
+      "../tailer/tailer.py": "tailer/tailer.py",
       "../build/whisper/": "whisper/",
       "../node_modules/@lydell/": "node_modules/@lydell/"
     },
