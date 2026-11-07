@@ -282,6 +282,11 @@ class TeamContextTest(unittest.TestCase):
         self.assertEqual(ih.apply(data, "http://localhost:8790", False), [])
         self.assertEqual(data, first)
 
+    def test_forest_context_uses_python3_off_windows(self):
+        self.assertTrue(ih.forest_context_child(platform="darwin")["command"].startswith("python3 -I "))
+        self.assertTrue(ih.forest_context_child(platform="linux")["command"].startswith("python3 -I "))
+        self.assertTrue(ih.forest_context_child(platform="win32")["command"].startswith("python.exe -I "))
+
     def test_remove_strips_forest_context(self):
         data = {"hooks": {}}
         ih.apply(data, "http://localhost:8790", False)

@@ -26,7 +26,12 @@ def main(argv=None):
                 return 0
             body = res.read().decode("utf-8", errors="replace").strip()
             if body:
-                sys.stdout.write(body)
+                out = getattr(sys.stdout, "buffer", None)
+                if out is None:
+                    sys.stdout.write(body)
+                else:
+                    out.write(body.encode("utf-8"))
+                    out.flush()
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError):
         pass
     return 0

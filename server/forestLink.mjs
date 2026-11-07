@@ -4,6 +4,7 @@ import http from "node:http";
 import https from "node:https";
 import path from "node:path";
 import { writeAtomic } from "./vault.mjs";
+import { repoRoot } from "./contentProject.mjs";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const DEBOUNCE_MS = 5000;
@@ -12,6 +13,14 @@ const BACKOFF_MIN = 1000;
 const BACKOFF_MAX = 60_000;
 const CLIP = 300;
 const MAX_BODY = 256 * 1024;
+const IDLE_MS = 60_000;
+const lastSegment = (p) => String(p).split(/[\/]/).filter(Boolean).pop() ?? null;
+// The shared project a chat belongs to: its repo folder (a worktree maps to its main repo), else its own folder name.
+const shareKey = (ses) => {
+  if (!ses.cwd) return ses.project;
+  try { const root = repoRoot(ses.cwd); if (root) return lastSegment(root); } catch { /* */ }
+  return ses.project;
+};
 const PROXY = /^\/api\/forest\/(plans(?:\/.*)?|org|invites(?:\/.*)?|members(?:\/[^/]+)?)$/;
 
 export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
@@ -45,7 +54,7 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
   let contextCache = { text: null, at: 0 };
   let lastSummaries = null;
   let pushTimer = null;
-  let lastPushedNonEmpty = false;
+  let lastPushedNonEmpty = true; // unknown after a start: push one empty snapshot so the host clears stale rows
   let closed = false;
 
   function writeLink(obj) {
@@ -69,7 +78,7 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
   function resetHostCaches() {
     hostState = null;
     contextCache = { text: null, at: 0 };
-    lastPushedNonEmpty = false;
+    lastPushedNonEmpty = true;
     try {
       if (fs.existsSync(contextFile)) fs.unlinkSync(contextFile);
       if (fs.existsSync(`${contextFile}.bak`)) fs.unlinkSync(`${contextFile}.bak`);
@@ -121,9 +130,10 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
     const allow = new Set(linked()?.shareProjects ?? []);
     const sessions = [];
     for (const ses of Object.values(summaries ?? {})) {
-      if (!ses || !allow.has(ses.project)) continue;
+      if (!ses || !(allow.has(ses.project) || allow.has(shareKey(ses)))) continue;
       sessions.push(slimSession(ses));
     }
+    sessions.sort((a, b) => Date.parse(b.updatedAt ?? 0) - Date.parse(a.updatedAt ?? 0));
     return { sessions: sessions.slice(0, 50) };
   }
 
@@ -194,13 +204,22 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
       }
       backoff = BACKOFF_MIN;
       let pending = "";
+      let idle = null;
+      const arm = () => {
+        clearTimeout(idle);
+        idle = setTimeout(() => res.destroy(), IDLE_MS);
+        idle.unref?.();
+      };
+      arm();
       const onStreamEnd = () => {
+        clearTimeout(idle);
         if (streamRes !== res) return;
         streamRes = null;
         streamReq = null;
         scheduleReconnect();
       };
       res.on("data", (chunk) => {
+        arm();
         pending += chunk.toString();
         pending = feedSse(pending, (event, data) => {
           try {
@@ -227,6 +246,8 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
     closed = false;
     if (!linked()) return;
     refreshState().catch(() => {});
+    lastSummaries ??= {};
+    schedulePush();
     openStream();
   }
 

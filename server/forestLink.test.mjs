@@ -366,3 +366,83 @@ test("clears host activity when share list becomes empty", async (t) => {
     await host.close();
   }
 });
+
+
+test("activity keeps the 50 newest sessions and matches worktrees and subfolders to the shared repo", async (t) => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const scratch = tmp();
+  try {
+    const repo = path.join(scratch, "canopy");
+    fs.mkdirSync(path.join(repo, ".git"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "web"));
+    const wt = path.join(scratch, "worktrees", "feat-x");
+    fs.mkdirSync(wt, { recursive: true });
+    fs.writeFileSync(path.join(wt, ".git"), `gitdir: ${repo.replace(/\\/g, "/")}/.git/worktrees/feat-x
+`);
+    await withHarness(hostBase, async ({ file, link }) => {
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: ["canopy"] }));
+      const s = {};
+      for (let i = 0; i < 60; i++) s["k" + i] = { session_id: "s" + i, project: "canopy", status: "idle", ask: "x", last_seen: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString() };
+      s.sub = { session_id: "sub", cwd: path.join(repo, "web"), project: "web", status: "idle", ask: "x", last_seen: "2026-02-01T00:00:00Z" };
+      s.tree = { session_id: "tree", cwd: wt, project: "feat-x", status: "idle", ask: "x", last_seen: "2026-02-01T00:01:00Z" };
+      s.other = { session_id: "other", cwd: scratch, project: path.basename(scratch), status: "idle", ask: "x", last_seen: "2026-03-01T00:00:00Z" };
+      link.noteEvent({}, s);
+      t.mock.timers.tick(5000);
+      for (let i = 0; i < 30 && host.calls.activity.length < 1; i++) await flush();
+      const ids = host.calls.activity[0].sessions.map((x) => x.sessionId);
+      assert.equal(ids.length, 50);
+      assert.deepEqual(ids.slice(0, 2), ["tree", "sub"]);
+      assert.ok(ids.includes("s59"));
+      assert.ok(!ids.includes("s0"));
+      assert.ok(!ids.includes("other"));
+    });
+  } finally {
+    t.mock.timers.reset();
+    await host.close();
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("an empty snapshot is pushed after start so the host clears stale rows", async (t) => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await withHarness(hostBase, async ({ file, link }) => {
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: ["canopy"] }));
+      link.connect();
+      for (let i = 0; i < 20; i++) await flush();
+      t.mock.timers.tick(5000);
+      for (let i = 0; i < 30 && host.calls.activity.length < 1; i++) await flush();
+      assert.equal(host.calls.activity.length, 1);
+      assert.deepEqual(host.calls.activity[0].sessions, []);
+    });
+  } finally {
+    t.mock.timers.reset();
+    await host.close();
+  }
+});
+
+test("a stream that goes silent for 60 s is dropped and reopened", async (t) => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await withHarness(hostBase, async ({ file, link }) => {
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
+      link.connect();
+      for (let i = 0; i < 20; i++) await flush();
+      assert.equal(host.calls.stream, 1);
+      t.mock.timers.tick(60_000);
+      for (let i = 0; i < 20; i++) await flush();
+      t.mock.timers.tick(1000);
+      for (let i = 0; i < 20; i++) await flush();
+      assert.equal(host.calls.stream, 2);
+    });
+  } finally {
+    t.mock.timers.reset();
+    await host.close();
+  }
+});

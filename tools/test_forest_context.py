@@ -21,6 +21,16 @@ class TeamContextCliTest(unittest.TestCase):
             open_.assert_called_once()
             self.assertEqual(open_.call_args[0][0], "http://127.0.0.1:8790/api/forest/context")
 
+    def test_writes_utf8_bytes_when_stdout_is_cp1252(self):
+        body = "café → plan".encode("utf-8")
+        res = mock.Mock(status=200, getheader=mock.Mock(return_value="text/markdown"), read=mock.Mock(return_value=body))
+        fake = mock.Mock(__enter__=mock.Mock(return_value=res), __exit__=mock.Mock(return_value=False))
+        raw = io.BytesIO()
+        stdout = io.TextIOWrapper(raw, encoding="cp1252", write_through=True)
+        with mock.patch("urllib.request.urlopen", return_value=fake), mock.patch("sys.stdout", stdout):
+            self.assertEqual(forest_context.main([]), 0)
+        self.assertEqual(raw.getvalue().decode("utf-8"), "café → plan")
+
     def test_cli_base_url_argument(self):
         res = mock.Mock(status=200, getheader=mock.Mock(return_value="text/plain"), read=mock.Mock(return_value=b"ok"))
         fake = mock.Mock(__enter__=mock.Mock(return_value=res), __exit__=mock.Mock(return_value=False))

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { writeAtomic } from "../vault.mjs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const ROLES = new Set(["owner", "admin", "member", "viewer"]);
@@ -15,11 +16,9 @@ export const same = (a, b) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
-export function writeAtomic(file, text) {
+function writeWithBackup(file, text) {
   if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak`);
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, text);
-  fs.renameSync(tmp, file);
+  writeAtomic(file, text);
 }
 
 const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
@@ -55,7 +54,7 @@ export function createStore(dataDir, now = () => Date.now()) {
 
   let activity = readJson(file.activity, {});
 
-  const save = (p, data) => writeAtomic(p, JSON.stringify(data, null, 2) + "\n");
+  const save = (p, data) => writeWithBackup(p, JSON.stringify(data, null, 2) + "\n");
   const touch = () => {
     const org = readJson(file.org, null);
     if (org) { org.updatedAt = new Date(now()).toISOString(); save(file.org, org); }
@@ -129,6 +128,7 @@ export function createStore(dataDir, now = () => Date.now()) {
         JSON.stringify(readJson(file.members, []).map(({ tokenHash, ...m }) => m)),
         JSON.stringify(readJson(file.plans, [])),
         JSON.stringify(readLines(file.comments)),
+        JSON.stringify(activity),
       ];
       return digest(parts.join("\0"));
     },

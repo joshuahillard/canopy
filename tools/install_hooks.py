@@ -74,7 +74,7 @@ def entry(url, event, **ctx):
 
 def forest_context_child(url="http://localhost:8790", platform=None):
     platform = platform or sys.platform
-    py = "python.exe" if platform == "win32" else "python"
+    py = "python.exe" if platform == "win32" else "python3"
     script = str(FOREST_CONTEXT).replace("\\", "/")
     base = url.rstrip("/")
     return {"type": "command", "command": f'{py} -I "{script}" "{base}"', "async": False, "timeout": 5}

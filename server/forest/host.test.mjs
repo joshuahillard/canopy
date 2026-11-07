@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { createHost, initHost } from "./host.mjs";
 import { createStore } from "./store.mjs";
@@ -277,7 +280,7 @@ test("context sanitizes teammate plan text", async () => {
   } finally { await done(); }
 });
 
-test("activity does not bump state etag or org updatedAt", async () => {
+test("activity changes the state etag but not org updatedAt", async () => {
   const { base, token, call, done, dir } = await boot();
   try {
     const r1 = await fetch(`${base}/v1/state`, { headers: hdr(token) });
@@ -286,7 +289,7 @@ test("activity does not bump state etag or org updatedAt", async () => {
     await call("PUT", "/v1/activity", { sessions: [{ sessionId: "a", project: "p", title: "t", status: "run", updatedAt: "1" }] }, token);
     await call("PUT", "/v1/activity", { sessions: [{ sessionId: "b", project: "p", title: "t2", status: "run", updatedAt: "2" }] }, token);
     const r2 = await fetch(`${base}/v1/state`, { headers: { ...hdr(token), "if-none-match": etag } });
-    assert.equal(r2.status, 304);
+    assert.equal(r2.status, 200);
     const orgFile = JSON.parse(fs.readFileSync(path.join(dir, "org.json"), "utf8"));
     assert.equal(orgFile.updatedAt, orgAt);
     const state = await call("GET", "/v1/state", undefined, token);
@@ -309,4 +312,43 @@ test("responses never include token hashes", async () => {
     const hz = await (await fetch(`${base}/healthz`)).json();
     assert.equal(hz.ok, true);
   } finally { await done(); }
+});
+
+
+test("concurrent plan PATCHes do not overwrite each other", async () => {
+  const { base, port, token, call, done } = await boot();
+  try {
+    const a = (await call("POST", "/v1/plans", { title: "A" }, token)).body.plan.id;
+    const b = (await call("POST", "/v1/plans", { title: "B" }, token)).body.plan.id;
+    // A's headers arrive first but its body is held back until B has been saved.
+    const slow = new Promise((resolve, reject) => {
+      const payload = JSON.stringify({ title: "A2" });
+      const req = http.request({ host: "127.0.0.1", port, path: `/v1/plans/${a}`, method: "PATCH", headers: { ...hdr(token), "content-length": Buffer.byteLength(payload) } }, (res) => { res.resume(); res.on("end", resolve); });
+      req.on("error", reject);
+      req.flushHeaders();
+      setTimeout(async () => {
+        await call("PATCH", `/v1/plans/${b}`, { title: "B2" }, token);
+        req.end(payload);
+      }, 100);
+    });
+    await slow;
+    const titles = (await call("GET", "/v1/state", undefined, token)).body.plans.map((p) => p.title).sort();
+    assert.deepEqual(titles, ["A2", "B2"]);
+  } finally { await done(); }
+});
+
+test("init CLI refuses an existing org without --force; invite CLI validates role", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-team-cli-"));
+  const run = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL("./host.mjs", import.meta.url)), ...args], { env: { ...process.env, CANOPY_FOREST_DATA: dir }, encoding: "utf8" });
+  try {
+    assert.equal(run("init").status, 0);
+    const org = fs.readFileSync(path.join(dir, "org.json"), "utf8");
+    const again = run("init");
+    assert.equal(again.status, 1);
+    assert.equal(fs.readFileSync(path.join(dir, "org.json"), "utf8"), org);
+    assert.equal(run("init", "--force").status, 0);
+    assert.equal(run("invite", "--role", "owner").status, 1);
+    assert.equal(run("invite", "--role", "bogus").status, 1);
+    assert.equal(run("invite", "--role", "viewer").status, 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

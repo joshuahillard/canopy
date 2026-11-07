@@ -284,8 +284,8 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
     const planOnly = /^\/v1\/plans\/([^/]+)$/.exec(p);
     if (planOnly) {
       const planId = planOnly[1];
-      const list = store.plans();
-      const plan = list.find((x) => x.id === planId);
+      let list = store.plans();
+      let plan = list.find((x) => x.id === planId);
 
       if (req.method === "PATCH") {
         if (!plan) return json(res, 404, { error: "Not found." });
@@ -293,6 +293,9 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
         if (!guardWrite(res, m)) return;
         const body = await readBody(req, res);
         if (!body) return;
+        list = store.plans();
+        plan = list.find((x) => x.id === planId);
+        if (!plan) return json(res, 404, { error: "Not found." });
         if (body.title != null) plan.title = String(body.title);
         if (body.body != null) plan.body = String(body.body);
         if (body.status != null) {
@@ -350,6 +353,8 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
   return { server, store, close, dataDir: root };
 }
 
+const INVITE_ROLES = new Set(["admin", "member", "viewer"]);
+
 export function initHost(dataDir, { name, ownerName, instructions } = {}) {
   const store = createStore(dataDir);
   const { org, owner, token } = store.init({ name, ownerName, instructions });
@@ -364,6 +369,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   if (cmd === "init") {
     const name = process.argv.find((a, i) => process.argv[i - 1] === "--name") ?? "Team";
     const owner = process.argv.find((a, i) => process.argv[i - 1] === "--owner") ?? "Owner";
+    if (createStore(dataDir).loaded() && !process.argv.includes("--force")) { console.error("A Forest already exists here. Pass --force to replace it."); process.exit(1); }
     const { token, adminCode } = initHost(dataDir, { name, ownerName: owner });
     console.log(token);
     console.log(adminCode);
@@ -374,6 +380,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const store = createStore(dataDir);
     if (!store.loaded()) { console.error("run init first"); process.exit(1); }
     const roleArg = process.argv.find((a, i) => process.argv[i - 1] === "--role") ?? "member";
+    if (!INVITE_ROLES.has(roleArg)) { console.error("--role must be admin, member or viewer"); process.exit(1); }
     const owners = store.members().find((m) => m.role === "owner");
     const { code } = store.createInvite({ role: roleArg, createdBy: owners?.id ?? "cli" });
     console.log(code);
