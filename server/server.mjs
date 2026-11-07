@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { execFile } from "node:child_process";
 import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
 import { emptyState, reduceAll, markStale, MAX_TRAIL } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
@@ -33,6 +34,8 @@ import { createFileLister, rankFiles } from "./files.mjs";
 import { MODELS, engineOf } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
+import { createPhone, tailscaleName } from "./phone.mjs";
+import { pairPage, unlockPage, phoneManifest } from "./phonePages.mjs";
 import { pickFolder } from "./folderPicker.mjs";
 import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault, scaffoldPlan, writeAtomic, writeScaffold } from "./vault.mjs";
@@ -60,6 +63,9 @@ const MIME = {
   ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
   ".ico": "image/x-icon", ".woff2": "font/woff2", ".map": "application/json",
 };
+
+// Files a phone may load before Face ID: the pages' font, icon and stylesheet.
+const PHONE_PUBLIC = new Set(["/fonts/ibm-plex-sans.woff2", "/phone-icon.png", "/app.css"]);
 
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
@@ -96,7 +102,11 @@ function parseLessons(text) {
 // stage-bundle.mjs writes version.json next to the bundled server; a checkout has none and reports "dev".
 const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version || "dev"; } catch { return "dev"; } })();
 
+<<<<<<< HEAD
 export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), forestLink = createForestLink({ file: path.join(dataDir, "..", "forest.json") }) } = {}) {
+=======
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
+>>>>>>> origin/main
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -105,6 +115,17 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   };
   // DNS rebinding defense: answer only to names that mean this computer or a configured machine.
   let ownAddrs = { at: 0, set: new Set() };
+  // Phone access through Tailscale Serve: tailscaled proxies from loopback and names the signed-in Tailscale user.
+  let tsHost = "";
+  // A failed lookup keeps the last good name. Until one is found, retry each minute only if a phone is paired (Tailscale may start after Canopy).
+  const refreshTailscale = () => lookupTailscale().then((h) => { if (h) tsHost = h; return tsHost; }, () => tsHost);
+  void refreshTailscale();
+  const tsTimer = setInterval(() => { if (!tsHost && phone.list().length) void refreshTailscale(); }, 60_000);
+  tsTimer.unref();
+  const viaTailnet = (req) => !!tsHost && hostOf(req.headers.host) === tsHost && isLocal(req.socket.remoteAddress ?? "") && proxied(req);
+  const tsLogin = (req) => String(req.headers["tailscale-user-login"] ?? "");
+  const phoneToken = (req) => /(?:^|;\s*)canopy_phone=([A-Za-z0-9_-]{43})(?:;|$)/.exec(req.headers.cookie ?? "")?.[1];
+  const phoneOf = (req) => (viaTailnet(req) ? phone.session(phoneToken(req), tsLogin(req)) : null);
   // The device at the keyboard: "local" on this PC, else a random id this server gives each other browser in an HttpOnly cookie.
   const deviceOf = (req, res) => {
     if (isLocal(req.socket.remoteAddress ?? "") && !proxied(req)) return "local";
@@ -117,6 +138,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (!h) return false;
     const me = localName().toLowerCase();
     // A Mac is reached as name.local; its full host name can carry a domain.
+    if (tsHost && h === tsHost) return true;
     if (h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "::1" || h === me || h === `${me}.local` || h === os.hostname().toLowerCase()) return true;
     if (setup.get().machines.some((m) => m.name.toLowerCase() === h || (m.ip && normIp(m.ip).toLowerCase() === h))) return true;
     if (Date.now() - ownAddrs.at > 30_000) {
@@ -501,6 +523,52 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   }
   const gzipCache = new Map();
 
+  // The pages and calls a phone uses before it is signed in. Returns true when it answered.
+  function phoneRoute(req, res, pathname, url) {
+    const m = req.method;
+    if (m === "GET" && PHONE_PUBLIC.has(pathname)) { serveStatic(req, res, pathname); return true; }
+    if (pathname !== "/pair" && pathname !== "/unlock" && !pathname.startsWith("/phone/")) return false;
+    if (fromBrowserElsewhere(req) || (m !== "GET" && crossSite(req))) { res.writeHead(403); res.end(); return true; }
+    const ctx = { origin: `https://${tsHost}`, rpId: tsHost, login: tsLogin(req) };
+    const page = (html) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": cspFor(html) }); res.end(html); };
+    const answer = (fn) => { try { json(res, 200, fn(), { "cache-control": "no-store" }); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } };
+    const signIn = ({ token, remember }) => { res.setHeader("set-cookie", [`canopy_phone=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`, `canopy_phone_ui=${remember ? "1" : "s"}; Secure; SameSite=Strict; Path=/`]); return { ok: true }; };
+    if (m === "GET" && pathname === "/pair") page(pairPage(localName()));
+    else if (m === "GET" && pathname === "/unlock") page(unlockPage(localName()));
+    else if (m === "GET" && pathname === "/phone/manifest.webmanifest") { res.writeHead(200, { "content-type": "application/manifest+json" }); res.end(phoneManifest(localName())); }
+    else if (m === "GET" && pathname === "/phone/status") answer(() => phone.status(url.searchParams.get("ticket") ?? ""));
+    else if (m === "POST" && pathname === "/phone/claim") readBody(req, res, (b) => answer(() => phone.claim(String(b.code ?? ""), ctx.login)));
+    else if (m === "POST" && pathname === "/phone/register") readBody(req, res, (b) => answer(() => signIn(phone.register(String(b.ticket ?? ""), b, ctx))));
+    else if (m === "POST" && pathname === "/phone/challenge") answer(() => phone.challenge(ctx.login));
+    else if (m === "POST" && pathname === "/phone/unlock") readBody(req, res, (b) => answer(() => signIn(phone.unlock(b, ctx))));
+    else if (m === "POST" && pathname === "/phone/lock") answer(() => { phone.lock(phoneToken(req)); res.setHeader("set-cookie", "canopy_phone=; Secure; SameSite=Strict; Path=/; Max-Age=0"); return { ok: true }; });
+    else { res.writeHead(404); res.end(); }
+    return true;
+  }
+
+  // Settings > Phone access. Pairing starts only from a Canopy window on this PC, never over the network.
+  function phoneAdmin(req, res, pathname) {
+    const m = req.method;
+    if (pathname !== "/api/phones" && !pathname.startsWith("/api/phone/") && !pathname.startsWith("/api/phones/")) return false;
+    if (!isLocal(req.socket.remoteAddress ?? "") || proxied(req) || crossSite(req)) { json(res, 403, { error: "Phones are paired from Canopy on this PC." }); return true; }
+    const answer = (fn) => Promise.resolve().then(fn).then((v) => json(res, 200, v, { "cache-control": "no-store" }), (err) => json(res, err.status ?? 500, { error: err.message }));
+    if (m === "GET" && pathname === "/api/phones") answer(async () => ({ host: tsHost || await refreshTailscale(), phones: phone.list() }));
+    else if (m === "POST" && pathname === "/api/phone/pair") answer(async () => {
+      const host = tsHost || await refreshTailscale();
+      if (!host) throw Object.assign(new Error("Tailscale is not running or not signed in on this PC."), { status: 409 });
+      const p = phone.start();
+      return { url: `https://${host}/pair#${p.code}`, expires: p.expires };
+    });
+    else if (m === "GET" && pathname === "/api/phone/pair") answer(() => phone.pending());
+    else if (m === "DELETE" && pathname === "/api/phone/pair") answer(() => { phone.cancel(); return { ok: true }; });
+    else if (m === "POST" && pathname === "/api/phone/pair/decide") readBody(req, res, (b) => answer(() => phone.decide(b.approve === true)));
+    else if (m === "POST" && pathname === "/api/phones/signout") answer(() => { phone.signOutAll(); return { ok: true }; });
+    else if (m === "GET" && pathname === "/api/phones/log") answer(() => ({ entries: phone.log() }));
+    else if (m === "DELETE" && /^\/api\/phones\/[\w-]+$/.test(pathname)) answer(() => { phone.remove(pathname.slice(12)); return { ok: true }; });
+    else json(res, 404, { error: "not found" });
+    return true;
+  }
+
   function readBody(req, res, cb) {
     const chunks = [];
     let size = 0;
@@ -592,10 +660,16 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   async function handleRequest(req, res) {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const remote = req.socket.remoteAddress ?? "";
-    if (!allow(remote) || !knownHost(req)) { res.writeHead(403); return res.end(); }
+    if (!allow(remote) || !knownHost(req)) { res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }); return res.end("Forbidden"); }
     const url = new URL(req.url, "http://x");
     const { pathname } = url;
-    if (!isLocal(remote) || proxied(req)) {
+    if (viaTailnet(req)) {
+      if (phoneRoute(req, res, pathname, url)) return;
+      if (!phoneOf(req)) {
+        if (req.method === "GET" && /text\/html/.test(req.headers.accept ?? "")) { res.writeHead(303, { location: `/unlock?next=${encodeURIComponent(pathname + url.search)}` }); return res.end(); }
+        return json(res, 401, { error: "Unlock Canopy with Face ID." });
+      }
+    } else if (!isLocal(remote) || proxied(req)) {
       const hook = req.method === "POST" && pathname.startsWith("/hooks/");
       const tokenParam = url.searchParams.get("token");
       if (!hook && req.method === "GET" && tokenParam !== null && !req.headers.origin) {
@@ -690,6 +764,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (!isLocal(remote) || proxied(req)) return json(res, 403, { error: "The folder window opens on the PC that runs Canopy." });
       return readBody(req, res, (b) => pickFolder(b.start).then((r) => json(res, 200, r), (err) => json(res, err.status ?? 500, { error: err.message })));
     }
+
+    if (phoneAdmin(req, res, pathname)) return;
 
     if (pathname === "/api/setup/scaffold" && req.method === "POST") {
       if (!isLocal(remote) || proxied(req) || crossSite(req)) return json(res, 403, { error: "The folder is set up on the PC that runs Canopy." });
@@ -992,12 +1068,24 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   pingTimer.unref();
   usageTimer.unref();
 
+  const phoneSockets = new Map(); // phone session token -> open upgraded sockets
+  phone.onEnd((token) => { for (const s of phoneSockets.get(token) ?? []) s.destroy(); phoneSockets.delete(token); });
+  const socketTimer = setInterval(() => { phone.sweep(); for (const token of phoneSockets.keys()) phone.touch(token); }, 60_000);
+  socketTimer.unref();
+  server.on("close", () => { clearInterval(tsTimer); clearInterval(socketTimer); });
   server.on("upgrade", (req, socket) => {
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
     if (!knownHost(req) || fromBrowserElsewhere(req)) return deny("403 Forbidden");
-    if ((!isLocal(req.socket.remoteAddress ?? "") || proxied(req)) && !auth.hasAccess(req)) return deny("401 Unauthorized");
+    const tailnet = viaTailnet(req);
+    if (tailnet ? !phoneOf(req) : (!isLocal(req.socket.remoteAddress ?? "") || proxied(req)) && !auth.hasAccess(req)) return deny("401 Unauthorized");
+    if (tailnet) {
+      const token = phoneToken(req);
+      if (!phoneSockets.has(token)) phoneSockets.set(token, new Set());
+      phoneSockets.get(token).add(socket);
+      socket.once("close", () => { phoneSockets.get(token)?.delete(socket); if (!phoneSockets.get(token)?.size) phoneSockets.delete(token); });
+    }
     if (!allow(req.socket.remoteAddress ?? "")) return deny("403 Forbidden");
-    if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty, isLocal, authed: auth.hasAccess(req) });
+    if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty, isLocal, authed: tailnet || auth.hasAccess(req) });
     if (crossSite(req)) return deny("403 Forbidden");
     const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
     let id = null;
@@ -1052,7 +1140,9 @@ export function main() {
   auth.accessToken();
   const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode });
   const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
-  const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, topicClassifier: createTopicClassifier({ file: path.join(dataDir, "..", "topic-cache.json") }), claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
+  const phone = createPhone({ dir: envVar("SECRETS_DIR") ?? platform.dataRoot });
+  const lookupTailscale = () => tailscaleName((cb) => execFile(platform.tailscale, ["status", "--json"], { timeout: 5000, windowsHide: true }, cb));
+  const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, phone, lookupTailscale, topicClassifier: createTopicClassifier({ file: path.join(dataDir, "..", "topic-cache.json") }), claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   installProcessHandlers(server);
   server.listen(port, process.env.HOST || "0.0.0.0", () => {

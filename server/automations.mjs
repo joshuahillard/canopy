@@ -1,567 +1,655 @@
 import fs from "node:fs";
-import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { execFile } from "node:child_process";
-import { platform } from "./platform.mjs";
+import { randomUUID } from "node:crypto";
 import { writeAtomic } from "./vault.mjs";
 import { SESSION_MODES } from "./claudeAdapter.mjs";
+import { platform } from "./platform.mjs";
 
 export const SENTINEL = "NOTHING_TO_REPORT";
+export const EVENTS = {
+  github: ["pull_request_opened", "draft_opened", "issue_opened"],
+  linear: ["issue_created"],
+};
+
 const MAX_AUTOMATIONS = 20;
+const MAX_TRIGGERS = 8;
 const MAX_RUNS = 200;
 const MAX_SEEN = 500;
 const MAX_GONE = 1000;
-const DEFAULT_GRACE_MIN = 120;
-const MAX_TRIGGERS = 8;
-const TIMEOUT_MS = 3600_000;
-const APPROVAL_MS = 12 * 3600_000;
-const POLL_MS = 5 * 60_000;
-const CLOUD_POLL_MS = 30_000;
-const TICK_CAP_MS = 60_000;
+const DEFAULT_GRACE = 120;
+const MAX_GRACE = 10080;
+const MINUTE = 60_000;
+const BUDGET = 60 * MINUTE;
+const APPROVAL_LIMIT = 12 * 60 * MINUTE;
+const POLL_EVERY = 5 * MINUTE;
+const CLOUD_EVERY = 30_000;
+const TICK_CAP = MINUTE;
 const ACTIVE = new Set(["pending", "running", "waiting"]);
+const UNSUPPORTED = new Set(["jira", "gitlab", "azuredevops"]);
+const SCHEDULES = new Set(["hourly", "daily", "weekdays", "weekly"]);
+const WORKSPACES = new Set(["current", "worktree", "existing"]);
+const repoOfUrl = (url) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(url ?? "")?.[1];
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MISSING_CONNECTOR = "there is no connector in Canopy";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
-export const EVENTS = { github: ["pull_request_opened", "draft_opened", "issue_opened"], linear: ["issue_created"] };
-const NO_CONNECTOR = ["jira", "gitlab", "azuredevops"];
-const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 
-/** First due time strictly after `afterMs`, in local time. A time that does not exist (spring forward) moves forward; a repeated hour (fall back) fires once. */
+function runGit(args, cwd) {
+  return new Promise((resolve) => {
+    execFile("git", args, { cwd, windowsHide: true, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+      resolve({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? err?.message ?? "") });
+    });
+  });
+}
+
+/** First due time strictly after afterMs, in the server's local time. */
 export function nextDue(schedule, afterMs) {
+  if (!schedule) return null;
   if (schedule.kind === "hourly") {
-    const d = new Date(afterMs);
-    d.setMinutes(schedule.minute, 0, 0);
-    let t = d.getTime();
-    while (t <= afterMs) t += 3600_000;
-    return t;
+    if (!isInt(schedule.minute, 0, 59)) return null;
+    let t = Math.floor(afterMs / MINUTE) * MINUTE + MINUTE;
+    for (let i = 0; i < 120; i++, t += MINUTE) if (new Date(t).getMinutes() === schedule.minute) return t;
+    return null;
   }
-  const [h, m] = schedule.time.split(":").map(Number);
-  const base = new Date(afterMs);
+  if (!["daily", "weekdays", "weekly"].includes(schedule.kind) || !CLOCK.test(schedule.time ?? "")) return null;
+  const [hh, mm] = schedule.time.split(":").map(Number);
+  const from = new Date(afterMs);
   for (let i = 0; i < 9; i++) {
-    const day = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
-    const dow = day.getDay();
+    const cand = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i, hh, mm, 0, 0);
+    const dow = cand.getDay();
     if (schedule.kind === "weekdays" && (dow === 0 || dow === 6)) continue;
     if (schedule.kind === "weekly" && dow !== schedule.dayOfWeek) continue;
-    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m, 0, 0).getTime();
-    if (at > afterMs) return at;
+    if (cand.getTime() > afterMs) return cand.getTime();
   }
   return null;
 }
 
-function checkSchedule(s) {
-  if (!s || typeof s !== "object") throw fail(400, "schedule is required");
-  if (s.kind === "hourly") {
-    if (!Number.isInteger(s.minute) || s.minute < 0 || s.minute > 59) throw fail(400, "minute must be 0 to 59");
-    return { kind: "hourly", minute: s.minute };
+const scheduleOf = (t) => ({ kind: t.scheduleKind, minute: t.minute, time: t.time, dayOfWeek: t.dayOfWeek });
+const legacySchedule = (t) => (t.scheduleKind === "hourly" ? { kind: "hourly", minute: t.minute }
+  : t.scheduleKind === "weekly" ? { kind: "weekly", dayOfWeek: t.dayOfWeek, time: t.time } : { kind: t.scheduleKind, time: t.time });
+const timeTriggers = (a) => a.triggers.filter((t) => t.kind === "time");
+const eventTriggers = (a) => a.triggers.filter((t) => t.kind !== "time");
+
+function mirror(a) {
+  const ev = eventTriggers(a)[0];
+  const t = timeTriggers(a)[0];
+  a.trigger = ev ? (ev.kind === "github" ? { kind: "github", event: "pr" } : { kind: ev.kind }) : { kind: "time" };
+  a.schedule = t ? legacySchedule(t) : null;
+}
+
+const baseTrigger = (id, over) => ({ id, kind: "time", event: "schedule", scheduleKind: "daily", minute: 0, time: "09:00", dayOfWeek: 1, repo: "", branch: "", actor: "", ...over });
+
+function cleanTrigger(raw, uid) {
+  if (!raw || typeof raw !== "object") throw fail(400, "Each trigger must be an object.");
+  const kind = raw.kind;
+  if (UNSUPPORTED.has(kind)) throw fail(400, `${kind} triggers are not supported: ${MISSING_CONNECTOR}.`);
+  if (kind !== "time" && !EVENTS[kind]) throw fail(400, "unknown trigger");
+  const id = typeof raw.id === "string" && raw.id && raw.id.length <= 100 ? raw.id : uid();
+  if (kind === "time") {
+    const sk = raw.scheduleKind;
+    if (!SCHEDULES.has(sk)) throw fail(400, "A time trigger needs a schedule: hourly, daily, weekdays or weekly.");
+    const out = baseTrigger(id, { scheduleKind: sk });
+    if (sk === "hourly") {
+      if (!isInt(raw.minute, 0, 59)) throw fail(400, "Minute must be a whole number from 0 to 59.");
+      out.minute = raw.minute;
+      if (CLOCK.test(raw.time ?? "")) out.time = raw.time;
+    } else {
+      if (!CLOCK.test(raw.time ?? "")) throw fail(400, "Time must look like HH:MM.");
+      out.time = raw.time;
+      if (isInt(raw.minute, 0, 59)) out.minute = raw.minute;
+    }
+    if (sk === "weekly") {
+      if (!isInt(raw.dayOfWeek, 0, 6)) throw fail(400, "Weekday must be 0 (Sunday) to 6 (Saturday).");
+      out.dayOfWeek = raw.dayOfWeek;
+    } else if (isInt(raw.dayOfWeek, 0, 6)) out.dayOfWeek = raw.dayOfWeek;
+    return out;
   }
-  if (!["daily", "weekdays", "weekly"].includes(s.kind)) throw fail(400, "unknown schedule kind");
-  if (typeof s.time !== "string" || !HHMM.test(s.time)) throw fail(400, "time must be HH:MM");
-  if (s.kind !== "weekly") return { kind: s.kind, time: s.time };
-  if (!Number.isInteger(s.dayOfWeek) || s.dayOfWeek < 0 || s.dayOfWeek > 6) throw fail(400, "dayOfWeek must be 0 (Sunday) to 6");
-  return { kind: "weekly", dayOfWeek: s.dayOfWeek, time: s.time };
+  let event = raw.event;
+  if (kind === "github" && event === "pr") event = "pull_request_opened";
+  if (kind === "linear" && event == null) event = "issue_created";
+  if (!EVENTS[kind].includes(event)) throw fail(400, `Unknown ${kind} event.`);
+  const text = (v, max, name) => {
+    if (v == null) return "";
+    if (typeof v !== "string" || v.length > max) throw fail(400, `${name} must be text up to ${max} characters.`);
+    return v.trim();
+  };
+  return baseTrigger(id, { kind, event, repo: text(raw.repo, 200, "Repository"), branch: text(raw.branch, 200, "Branch"), actor: text(raw.actor, 100, "Actor") });
 }
 
-const str = (v, name, max, required = true) => {
-  if (v == null || v === "") { if (required) throw fail(400, `${name} is required`); return null; }
-  if (typeof v !== "string" || v.length > max) throw fail(400, `${name} must be text up to ${max} characters`);
-  const t = v.trim();
-  if (!t && required) throw fail(400, `${name} is required`);
-  return t || null;
-};
-
-/** One trigger in its stored shape. Time triggers carry a schedule; github and linear triggers carry an event and optional filters. */
-function cleanTrigger(t, id) {
-  if (!t || typeof t !== "object") throw fail(400, "unknown trigger");
-  if (NO_CONNECTOR.includes(t.kind)) throw fail(400, `${t.kind}: no connector in Canopy`);
-  if (!["time", "github", "linear"].includes(t.kind)) throw fail(400, "unknown trigger");
-  const out = { id: typeof t.id === "string" && t.id ? t.id : id, kind: t.kind, event: "schedule", scheduleKind: "daily", minute: 0, time: "09:00", dayOfWeek: 1, repo: "", branch: "", actor: "" };
-  if (t.kind === "time") {
-    const s = checkSchedule({ kind: t.scheduleKind, minute: t.minute, time: t.time, dayOfWeek: t.dayOfWeek });
-    return { ...out, scheduleKind: s.kind, minute: s.minute ?? 0, time: s.time ?? "09:00", dayOfWeek: s.dayOfWeek ?? 1 };
+function legacyToTriggers(body, existing, uid) {
+  const kind = body.trigger?.kind ?? "time";
+  const keep = existing.find((t) => t.kind === kind)?.id;
+  if (kind === "time") {
+    const s = body.schedule;
+    if (!s || typeof s !== "object") throw fail(400, "A schedule is required.");
+    return [{ id: keep, kind: "time", scheduleKind: s.kind, minute: s.minute, time: s.time, dayOfWeek: s.dayOfWeek }];
   }
-  const event = t.event === "pr" ? "pull_request_opened" : t.event ?? (t.kind === "linear" ? "issue_created" : undefined);
-  if (!EVENTS[t.kind].includes(event)) throw fail(400, `unsupported ${t.kind} event`);
-  return { ...out, event, repo: str(t.repo, "repo", 200, false) ?? "", branch: str(t.branch, "branch", 200, false) ?? "", actor: str(t.actor, "actor", 100, false) ?? "" };
+  return [{ id: keep, kind, event: body.trigger.event ?? (kind === "github" ? "pr" : undefined) }];
 }
 
-/** Old single-trigger shape: `trigger` plus `schedule`. `id(isTime)` names the trigger it becomes. */
-function legacyTriggers(b, id) {
-  const t = b.trigger ?? { kind: "time" };
-  if (t.kind !== "time") return [{ kind: t.kind, event: t.event, id: id(false) }];
-  const s = checkSchedule(b.schedule);
-  return [{ ...s, kind: "time", scheduleKind: s.kind, id: id(true) }];
-}
-
-function clean(b, prev, uid) {
-  const list = b.triggers ?? legacyTriggers(b, (time) => prev.find((p) => (p.kind === "time") === time)?.id);
-  if (!Array.isArray(list) || list.length < 1 || list.length > MAX_TRIGGERS) throw fail(400, `1 to ${MAX_TRIGGERS} triggers are required`);
-  const triggers = list.map((t) => cleanTrigger(t, uid()));
-  if (new Set(triggers.map((t) => t.id)).size !== triggers.length) throw fail(400, "trigger ids must be unique");
-  const time = triggers.find((t) => t.kind === "time");
-  const event = triggers.find((t) => t.kind !== "time");
-  const mode = b.workspace?.mode ?? "current";
-  const permission = b.mode ?? "acceptEdits";
-  if (!SESSION_MODES.includes(permission)) throw fail(400, "unknown permission mode");
-  if (!["current", "worktree", "existing"].includes(mode)) throw fail(400, "unknown workspace mode");
-  const grace = b.missedRunGraceMinutes ?? DEFAULT_GRACE_MIN;
-  if (!Number.isInteger(grace) || grace < 0 || grace > 10_080) throw fail(400, "missedRunGraceMinutes must be 0 to 10080");
-  const cwd = str(b.cwd, "cwd", 1000);
+function clean(input, existingTriggers, uid) {
+  const str = (v, name, max, required) => {
+    if (v == null || v === "") { if (required) throw fail(400, `${name} is required.`); return ""; }
+    if (typeof v !== "string" || v.length > max || (required && !v.trim())) throw fail(400, `${name} must be text up to ${max} characters.`);
+    return v.trim();
+  };
+  const name = str(input.name, "Name", 100, true);
+  const prompt = str(input.prompt, "Prompt", 20000, true);
+  const cwd = str(input.cwd, "Project folder", 1000, true);
+  const description = str(input.description, "Description", 2000, false);
+  const opt = (v, n) => (str(v, n, 100, false) || null);
+  const mode = input.mode ?? "acceptEdits";
+  if (!SESSION_MODES.includes(mode)) throw fail(400, "Unknown permission mode.");
+  const wm = input.workspace?.mode ?? "current";
+  if (!WORKSPACES.has(wm)) throw fail(400, "Unknown workspace mode.");
+  const workspace = wm === "existing" ? { mode: wm, path: str(input.workspace.path, "Worktree path", 1000, true) } : { mode: wm };
+  const grace = input.missedRunGraceMinutes ?? DEFAULT_GRACE;
+  if (!isInt(grace, 0, MAX_GRACE)) throw fail(400, `Missed-run grace must be a whole number from 0 to ${MAX_GRACE}.`);
+  const raw = Array.isArray(input.triggers) ? input.triggers : (input.trigger || input.schedule ? legacyToTriggers(input, existingTriggers, uid) : null);
+  if (!raw || raw.length < 1 || raw.length > MAX_TRIGGERS) throw fail(400, `An automation needs 1 to ${MAX_TRIGGERS} triggers.`);
+  const triggers = raw.map((t) => cleanTrigger(t, uid));
+  if (new Set(triggers.map((t) => t.id)).size !== triggers.length) throw fail(400, "Trigger ids must be unique.");
   return {
-    name: str(b.name, "name", 100),
-    description: str(b.description, "description", 2000, false),
-    prompt: str(b.prompt, "prompt", 20_000),
-    cwd,
-    model: str(b.model, "model", 100, false),
-    agent: str(b.agent, "agent", 100, false),
-    canopy: str(b.canopy, "canopy", 100, false),
-    mode: permission,
-    triggers,
-    missedRunGraceMinutes: grace,
-    trigger: event ? (event.kind === "github" ? { kind: "github", event: "pr" } : { kind: "linear" }) : { kind: "time" },
-    schedule: time ? checkSchedule({ ...time, kind: time.scheduleKind }) : null,
-    workspace: mode === "existing" ? { mode, path: str(b.workspace.path, "workspace path", 1000) } : { mode },
-    enabled: b.enabled !== false,
+    name, description, prompt, cwd, model: opt(input.model, "Model"), agent: opt(input.agent, "Agent"), canopy: opt(input.canopy, "Canopy"),
+    mode, workspace, missedRunGraceMinutes: grace, triggers, enabled: input.enabled !== false,
   };
 }
 
-// Fields each event carries. A filter on a field the event never has (an issue's branch) is ignored;
-// a filter on a field it does carry fails when the item lacks it. An item's actor may list several names.
-const FILTERS = { pull_request_opened: ["repo", "branch", "actor"], issue_opened: ["repo", "actor"], draft_opened: ["repo", "actor"], issue_created: ["actor"] };
-const matches = (t, item) => (FILTERS[t.event] ?? []).every((k) => !t[k] || [item[k] ?? []].flat().some((v) => v.toLowerCase() === t[k].toLowerCase()));
-const repoOfUrl = (url) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\//.exec(url ?? "")?.[1];
-const runView = (r) => (r.status === "done" && !r.posted ? { ...r, skipped: true } : r);
-
-const defaultGit = (args, cwd) => new Promise((resolve) => {
-  execFile("git", args, { cwd, windowsHide: true, timeout: 60_000 }, (err, stdout, stderr) => {
-    resolve({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr || err?.message || "") });
-  });
-});
+function migrate(a) {
+  a.missedRunGraceMinutes ??= DEFAULT_GRACE;
+  a.seen ??= [];
+  a.device ??= "local";
+  a.gen ??= 0;
+  a.lastError ??= null;
+  if (!Array.isArray(a.triggers)) {
+    const triggers = [];
+    const seeded = [];
+    try {
+      if ((a.trigger?.kind ?? "time") === "time") {
+        const s = a.schedule;
+        triggers.push(cleanTrigger({ id: `${a.id}-time`, kind: "time", scheduleKind: s?.kind, minute: s?.minute, time: s?.time, dayOfWeek: s?.dayOfWeek }, () => `${a.id}-time`));
+      } else {
+        const id = `${a.id}-event`;
+        triggers.push(cleanTrigger({ id, kind: a.trigger.kind, event: a.trigger.event ?? (a.trigger.kind === "github" ? "pr" : undefined) }, () => id));
+        a.seen = a.seen.map((k) => `${id}|${k}`);
+        if (a.polled) seeded.push(id);
+      }
+    } catch { /* invalid legacy data leaves no triggers */ }
+    a.triggers = triggers;
+    a.seeded = seeded;
+  }
+  a.seeded ??= [];
+  delete a.polled;
+  mirror(a);
+  return a;
+}
 
 export function createAutomations({
-  file, sessions, connectors, remote = null, now = Date.now, uid = randomUUID, git = defaultGit,
+  file, sessions, connectors, remote, now = Date.now, uid = randomUUID, git = runGit,
   setTimer = (fn, ms) => setTimeout(fn, ms).unref?.() ?? 0, clearTimer = clearTimeout, cfg = {},
-}) {
-  const worktrees = cfg.worktreesDir ?? platform.dataPath("automation-worktrees");
-  const device = cfg.device ?? "local";
-  let db = { automations: [], runs: [] };
+} = {}) {
+  const worktreesDir = cfg.worktreesDir ?? platform.dataPath("automation-worktrees");
+  const timer = (fn, ms) => setTimer(fn, ms);
+  let data = { automations: [], runs: [], gone: [] };
   try {
-    const d = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (Array.isArray(d.automations) && Array.isArray(d.runs)) db = d;
-  } catch { /* missing or corrupt: start empty */ }
-
-  // Records from before multi-trigger carry only `trigger` and `schedule`; build `triggers` from them.
-  for (const a of db.automations) {
-    a.missedRunGraceMinutes ??= DEFAULT_GRACE_MIN;
-    if (Array.isArray(a.triggers)) { a.seeded ??= []; continue; }
-    try { a.triggers = legacyTriggers(a, (time) => `${a.id}-${time ? "time" : "event"}`).map((t) => cleanTrigger(t)); } catch { a.triggers = []; }
-    const ev = a.triggers.find((t) => t.kind !== "time");
-    a.seen = ev ? (a.seen ?? []).map((k) => `${ev.id}|${k}`) : [];
-    a.seeded = ev && a.polled ? [ev.id] : [];
-    delete a.polled;
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    data = { automations: Array.isArray(raw.automations) ? raw.automations : [], runs: Array.isArray(raw.runs) ? raw.runs : [], gone: Array.isArray(raw.gone) ? raw.gone : [] };
+  } catch { /* missing or corrupt file starts empty */ }
+  data.automations.forEach(migrate);
+  for (const r of data.runs) {
+    r.trigger ??= r.source ? "event" : "scheduled";
+    r.event ??= null;
+    if (r.status === "done" && !r.posted) r.skipped = true;
   }
-  for (const r of db.runs) { r.trigger ??= r.source ? "event" : "scheduled"; r.event ??= null; }
-  if (!Array.isArray(db.gone)) db.gone = [];
 
   const live = new Map();
-  const starts = new Set();
-  const cleanups = new Set();
+  const inflight = new Set();
   let stopping = false;
+  let started = false;
   let tickTimer = null;
   let pollTimer = null;
-  let started = false;
 
   const save = () => {
     try {
-      fs.mkdirSync(platform.path.dirname(file), { recursive: true });
-      writeAtomic(file, JSON.stringify(db));
-    } catch (err) { console.error(`canopy: could not save automations: ${err.message}`); }
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      writeAtomic(file, JSON.stringify(data));
+    } catch (err) { console.error("automations: save failed:", err.message); }
   };
-  const find = (id) => db.automations.find((a) => a.id === id) ?? (() => { throw fail(404, "no such automation"); })();
-  const findRun = (id) => db.runs.find((r) => r.id === id) ?? (() => { throw fail(404, "no such run"); })();
-  const active = (a) => db.runs.some((r) => r.automationId === a.id && ACTIVE.has(r.status));
-  const runsOf = (a) => db.runs.filter((r) => r.automationId === a.id);
+  const track = (p) => { inflight.add(p); p.finally(() => inflight.delete(p)); return p; };
+  const iso = (ms = now()) => new Date(ms).toISOString();
+  const find = (id) => data.automations.find((a) => a.id === id) ?? (() => { throw fail(404, "No such automation."); })();
+  const activeRun = (id) => data.runs.find((r) => r.automationId === id && ACTIVE.has(r.status));
+  const hidden = (r) => r.sessionId && !r.posted && !r.needsInput;
 
-  /** Earliest due time after `after` across the automation's time triggers. */
-  const dueAfter = (a, after) => {
-    const dues = a.triggers.filter((t) => t.kind === "time").map((t) => nextDue({ ...t, kind: t.scheduleKind }, after)).filter((d) => d !== null);
-    return dues.length ? Math.min(...dues) : null;
-  };
-  const nextOf = (a) => (a.enabled ? dueAfter(a, a.lastDue) : null);
+  function nextOf(a) {
+    if (!a.enabled) return null;
+    const times = timeTriggers(a).map((t) => nextDue(scheduleOf(t), a.lastDue)).filter((n) => n != null);
+    return times.length ? iso(Math.min(...times)) : null;
+  }
+  const lastRunOf = (a) => { for (let i = data.runs.length - 1; i >= 0; i--) if (data.runs[i].automationId === a.id) return data.runs[i]; return null; };
   const view = (a) => {
-    const due = nextOf(a);
     const { lastDue, seen, seeded, polledAt, ...rest } = a;
-    const last = runsOf(a).at(-1);
-    return { ...rest, nextDue: due === null ? null : new Date(due).toISOString(), lastRun: last ? runView(last) : null };
+    return { ...rest, nextDue: nextOf(a), lastRun: lastRunOf(a) };
   };
 
-  const quietChat = (r) => r.sessionId && !r.posted && !r.needsInput;
-  // A quiet run's chat goes with its run. Claude's transcript and hook state for it remain, so its Claude id stays hidden.
-  const forget = (r) => {
-    if (!quietChat(r)) return;
-    const claude = sessions.list().find((s) => s.id === r.sessionId)?.claudeSessionId;
-    if (claude) db.gone = [...db.gone, claude].slice(-MAX_GONE);
-    try { sessions.remove(r.sessionId); } catch { /* chat already deleted */ }
+  const claudeIdOf = (r) => {
+    if (r.claudeSessionId || !r.sessionId) return r.claudeSessionId ?? null;
+    try { r.claudeSessionId = sessions.list().find((s) => s.id === r.sessionId)?.claudeSessionId ?? null; } catch { /* chat already gone */ }
+    return r.claudeSessionId;
   };
+  function dropChat(r) {
+    if (!hidden(r)) return;
+    const cid = claudeIdOf(r);
+    if (cid && !data.gone.includes(cid)) data.gone.push(cid);
+    data.gone = data.gone.slice(-MAX_GONE);
+    try { sessions.remove(r.sessionId); } catch { /* already removed */ }
+  }
 
-  function trim() {
-    while (db.runs.length > MAX_RUNS) {
-      const i = db.runs.findIndex((r) => !ACTIVE.has(r.status));
+  // ---- runs
+
+  function newRun(a, over) {
+    const r = {
+      id: uid(), automationId: a.id, status: "pending", reason: over.trigger, due: null, source: null, trigger: "manual", event: null,
+      startedAt: iso(), endedAt: null, sessionId: null, claudeSessionId: null, cwd: a.cwd, repo: null, base: null, branch: null,
+      posted: false, needsInput: false, summary: "", error: null, ...over,
+    };
+    data.runs.push(r);
+    while (data.runs.length > MAX_RUNS) {
+      const i = data.runs.findIndex((x) => !ACTIVE.has(x.status));
       if (i < 0) break;
-      forget(db.runs.splice(i, 1)[0]);
+      dropChat(data.runs[i]);
+      data.runs.splice(i, 1);
     }
+    return r;
   }
 
-  function record(a, fields) {
-    const run = {
-      id: uid(), automationId: a.id, status: "pending", reason: null, due: null, source: null, trigger: "manual", event: null,
-      startedAt: new Date(now()).toISOString(), endedAt: null, sessionId: null, claudeSessionId: null,
-      cwd: null, repo: null, base: null, branch: null, posted: false, needsInput: false, summary: null, error: null, ...fields,
-    };
-    db.runs.push(run);
-    trim();
-    return run;
+  const clearLive = (h) => { for (const k of ["timeout", "approval", "cloud"]) if (h[k] != null) { clearTimer(h[k]); h[k] = null; } };
+
+  function cleanupWorktree(r) {
+    if (!r.branch || !r.repo) return;
+    track((async () => {
+      const gone = await git(["worktree", "remove", r.cwd], r.repo);
+      if (gone.code !== 0) { r.kept = true; save(); return; }
+      const count = await git(["rev-list", "--count", `${r.base}..${r.branch}`], r.repo);
+      if (count.code === 0 && count.stdout.trim() === "0") await git(["branch", "-D", r.branch], r.repo);
+    })());
   }
 
-  function end(run, status, error = null) {
-    const l = live.get(run.id);
-    const text = (l?.text ?? "").trim();
-    const quiet = text === SENTINEL || !!l?.quiet;
-    if (l) {
-      clearTimer(l.timeout); clearTimer(l.approval); clearTimer(l.poll); l.unsub?.();
-      live.delete(run.id);
-      if (run.cloudId) { if (status !== "done" || quiet) remote.stop(run.cloudId).catch(() => {}); }
-      else try { sessions.stop(run.sessionId); } catch { /* already gone */ }
-    }
-    run.status = status;
-    run.error = error;
-    run.endedAt = new Date(now()).toISOString();
-    run.posted = !!text && !quiet;
-    run.summary = text ? text.slice(0, 500) : null;
-    save();
-    if (run.branch) cleanup(run);
-  }
-
-  // A worktree with uncommitted or untracked files stays on disk with its branch, so the run's edits survive.
-  function cleanup(run) {
-    const p = (async () => {
-      if ((await git(["worktree", "remove", run.cwd], run.repo)).code !== 0) { run.kept = true; save(); return; }
-      if (!run.base) return;
-      const r = await git(["rev-list", "--count", `${run.base}..${run.branch}`], run.repo);
-      if (r.code === 0 && r.stdout.trim() === "0") await git(["branch", "-D", run.branch], run.repo);
-    })().catch(() => {}).finally(() => cleanups.delete(p));
-    cleanups.add(p);
-  }
-
-  const armTimeout = (run, l) => {
-    l.armedAt = now();
-    l.timeout = setTimer(() => end(run, "failed", "timed out"), l.budget);
-  };
-
-  function watch(run) {
-    const l = live.get(run.id);
-    l.unsub = sessions.subscribe(run.sessionId, (ev) => {
-      if (live.get(run.id) !== l) return;
-      if (ev.type === "assistant_text") {
-        l.text = l.text ? `${l.text}\n\n${ev.text}` : ev.text;
-        if (ev.text.trim() === SENTINEL) l.quiet = true;
-      }
-      else if (ev.type === "error") l.lastError = ev.message ?? ev.error ?? "error";
-      else if (ev.type === "end" && ev.code) end(run, "failed", l.lastError ?? `exited with code ${ev.code}`);
-      else if (ev.type === "status") {
-        if (ev.status === "waiting") {
-          if (run.status === "waiting") return;
-          run.status = "waiting"; run.needsInput = true;
-          clearTimer(l.timeout);
-          l.budget -= now() - l.armedAt;
-          l.approval = setTimer(() => end(run, "cancelled", "approval timed out"), APPROVAL_MS);
-          save();
-        } else if (ev.status === "running") {
-          if (run.status === "waiting") { clearTimer(l.approval); armTimeout(run, l); }
-          run.status = "running";
-          save();
-        } else if (ev.status === "idle") end(run, "done");
-        else if (ev.status === "error") end(run, "failed", l.lastError ?? "session error");
-        else if (ev.status === "stopped") end(run, "cancelled", "stopped");
-      }
-    });
-  }
-
-  // A cloud agent run is a background Remote Control session; its turn is over when the session goes idle.
-  function watchCloud(run) {
-    const l = live.get(run.id);
-    const check = async () => {
-      if (live.get(run.id) !== l) return;
-      try {
-        const p = await remote.poll(run.cloudId);
-        if (live.get(run.id) !== l) return;
-        run.url = p.url ?? run.url;
-        if (p.state === "done") { l.text = p.text ?? ""; return end(run, "done"); }
-        if (p.state === "ended") return end(run, "failed", "the cloud session ended before it answered");
-      } catch { /* a failed poll retries; the run timeout still ends it */ }
-      l.poll = setTimer(check, CLOUD_POLL_MS);
-    };
-    l.poll = setTimer(check, CLOUD_POLL_MS);
-  }
-
-  async function startCloud(run, a, prompt) {
-    if (!remote) throw new Error("cloud agents are not set up");
-    // One live session per habit: the previous run's session stops; its conversation stays on claude.ai and resumes.
-    const prev = runsOf(a).filter((r) => r.cloudId && r !== run).at(-1);
-    if (prev) remote.stop(prev.cloudId).catch(() => {});
-    const r = await remote.start(a.agent, { prompt, cwd: a.cwd, automationId: a.id });
-    if (run.status !== "pending") { remote.stop(r.id).catch(() => {}); return; }
-    Object.assign(run, { cwd: a.cwd, cloudId: r.id, account: r.account, status: "running" });
-    live.set(run.id, { text: "", budget: TIMEOUT_MS });
-    armTimeout(run, live.get(run.id));
-    watchCloud(run);
+  function endRun(r, status, error = null) {
+    if (!ACTIVE.has(r.status)) return;
+    const h = live.get(r.id);
+    if (h) { clearLive(h); h.unsub?.(); live.delete(r.id); }
+    const text = (h?.text ?? []).join("\n\n");
+    const quiet = h?.quiet ?? false;
+    r.status = status;
+    r.error = error;
+    r.endedAt = iso();
+    r.posted = text.trim() !== "" && !quiet;
+    r.summary = text.slice(0, 500);
+    if (status === "done" && !r.posted) r.skipped = true;
+    claudeIdOf(r);
+    if (r.sessionId) { try { sessions.stop(r.sessionId); } catch { /* already stopped */ } }
+    if (r.cloudId && remote && (status !== "done" || quiet)) Promise.resolve().then(() => remote.stop(r.cloudId)).catch(() => {});
+    cleanupWorktree(r);
     save();
   }
 
-  async function start(run, a, source) {
-    const prompt = `${a.prompt}${source ? `\n\nTriggered by: ${source.title}\n${source.url ?? ""}` : ""}\n\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}.`;
+  function armTimeout(r, h, ms) {
+    h.left = ms;
+    h.since = now();
+    h.timeout = timer(() => endRun(r, "failed", "timed out"), ms);
+  }
+
+  function onEvent(r, h, ev) {
+    if (!ACTIVE.has(r.status) || !ev) return;
+    if (ev.type === "assistant_text" && typeof ev.text === "string") {
+      if (ev.text.trim() === SENTINEL) h.quiet = true;
+      if (ev.text.trim()) h.text.push(ev.text);
+    } else if (ev.type === "error") h.err = ev.message ?? "chat error";
+    else if (ev.type === "end") { if (ev.code) endRun(r, "failed", h.err ?? `Claude exited with code ${ev.code}`); }
+    else if (ev.type === "status") {
+      if (ev.status === "waiting" && r.status === "running") {
+        r.status = "waiting";
+        r.needsInput = true;
+        clearTimer(h.timeout);
+        h.timeout = null;
+        h.left -= now() - h.since;
+        h.approval = timer(() => endRun(r, "cancelled", "approval timed out"), APPROVAL_LIMIT);
+        save();
+      } else if (ev.status === "running" && r.status === "waiting") {
+        r.status = "running";
+        clearTimer(h.approval);
+        h.approval = null;
+        armTimeout(r, h, Math.max(h.left, 1000));
+        save();
+      } else if (ev.status === "idle") endRun(r, "done");
+      else if (ev.status === "error") endRun(r, "failed", h.err ?? "The chat stopped with an error.");
+      else if (ev.status === "stopped") endRun(r, "cancelled", "stopped");
+    }
+  }
+
+  const promptFor = (a, source) => `${a.prompt}${source ? `\n\nTriggered by:\n${source.title}\n${source.url}` : ""}\n\nIf there is nothing worth reporting, reply with exactly ${SENTINEL}.`;
+
+  async function launch(a, r) {
+    const gone = () => !ACTIVE.has(r.status);
     try {
+      const prompt = promptFor(a, r.source);
       if (a.agent) {
-        await startCloud(run, a, prompt);
-        return run;
+        if (!remote) throw new Error("Cloud agents are not set up on this server.");
+        const prev = data.runs.findLast((x) => x.automationId === a.id && x.cloudId && x.id !== r.id);
+        if (prev) await Promise.resolve().then(() => remote.stop(prev.cloudId)).catch(() => {});
+        const cloud = await remote.start(a.agent, { prompt, cwd: a.cwd, automationId: a.id });
+        r.cloudId = cloud.id;
+        r.account = cloud.account;
+        if (gone()) { remote.stop(cloud.id).catch(() => {}); return; }
+        r.status = "running";
+        const h = { text: [], quiet: false };
+        live.set(r.id, h);
+        armTimeout(r, h, BUDGET);
+        const poll = async () => {
+          h.cloud = null;
+          try {
+            const s = await remote.poll(cloud.id);
+            if (!ACTIVE.has(r.status)) return;
+            if (s.url) r.url = s.url;
+            if (s.state === "done") { if (s.text) { h.text.push(s.text); if (s.text.trim() === SENTINEL) h.quiet = true; } endRun(r, "done"); return; }
+            if (s.state === "ended") { endRun(r, "failed", "The cloud session ended before it answered."); return; }
+          } catch { /* try again next time */ }
+          if (ACTIVE.has(r.status) && live.has(r.id)) h.cloud = timer(poll, CLOUD_EVERY);
+        };
+        h.cloud = timer(poll, CLOUD_EVERY);
+        save();
+        return;
       }
       let cwd = a.cwd;
-      if (a.workspace.mode === "existing") cwd = a.workspace.path;
-      else if (a.workspace.mode === "worktree") {
-        const dir = platform.path.join(worktrees, run.id);
-        const branch = `canopy-auto/${run.id.slice(0, 8)}`;
+      if (a.workspace?.mode === "existing") cwd = a.workspace.path;
+      else if (a.workspace?.mode === "worktree") {
+        const wt = path.join(worktreesDir, r.id);
+        const branch = `canopy-auto/${r.id.slice(0, 8)}`;
         await git(["worktree", "prune"], a.cwd);
         const head = await git(["rev-parse", "HEAD"], a.cwd);
-        const r = await git(["worktree", "add", dir, "-b", branch], a.cwd);
-        if (r.code !== 0) throw new Error(`worktree failed: ${r.stderr.trim() || r.code}`);
-        cwd = dir;
-        Object.assign(run, { repo: a.cwd, base: head.code === 0 ? head.stdout.trim() : "", branch, cwd: dir });
+        if (head.code !== 0) throw new Error(head.stderr.trim() || "git rev-parse failed");
+        r.base = head.stdout.trim();
+        r.repo = a.cwd;
+        const add = await git(["worktree", "add", "-b", branch, wt], a.cwd);
+        if (add.code !== 0) throw new Error(add.stderr.trim() || "git worktree add failed");
+        r.cwd = wt;
+        r.branch = branch;
+        if (gone()) { cleanupWorktree(r); return; }
+        cwd = wt;
       }
-      if (stopping && run.status === "pending") end(run, "cancelled", "server stopping");
-      else if (run.status !== "pending" && run.branch) cleanup(run);
-      if (run.status !== "pending") return run;
-      run.cwd = cwd;
-      const view = sessions.create({ cwd, model: a.model || undefined, prompt, title: a.name, mode: a.mode ?? "acceptEdits", device: a.device ?? device });
-      run.sessionId = view.id;
-      run.status = "running";
-      live.set(run.id, { text: "", budget: TIMEOUT_MS });
-      armTimeout(run, live.get(run.id));
-      watch(run);
+      if (gone()) return;
+      r.cwd = cwd;
+      const made = sessions.create({ cwd, ...(a.model ? { model: a.model } : {}), prompt, title: a.name, mode: a.mode, device: a.device });
+      r.sessionId = made.id;
+      const h = { text: [], quiet: false };
+      live.set(r.id, h);
+      h.unsub = sessions.subscribe(made.id, (ev) => onEvent(r, h, ev));
+      r.status = "running";
+      armTimeout(r, h, BUDGET);
       save();
-      if (view.status === "error") end(run, "failed", live.get(run.id)?.lastError ?? "the chat failed to start");
+      if (made.status === "error") endRun(r, "failed", "The chat could not start.");
     } catch (err) {
-      end(run, "failed", err.message);
+      endRun(r, "failed", err.message || String(err));
     }
-    return run;
   }
 
-  function fire(a, { due = null, source = null, event = null } = {}) {
-    if (stopping || active(a)) return null;
-    const trigger = source ? "event" : due !== null ? "scheduled" : "manual";
-    const run = record(a, { due: due === null ? null : new Date(due).toISOString(), source, trigger, event });
-    const p = start(run, a, source).finally(() => starts.delete(p));
-    starts.add(p);
-    return p;
+  function startRun(a, over) {
+    const r = newRun(a, over);
+    save();
+    return track(launch(a, r)).then(() => r);
+  }
+
+  async function runNow(id) {
+    if (stopping) throw fail(503, "Canopy is shutting down.");
+    const a = find(id);
+    if (activeRun(id)) throw fail(409, "This automation is already running.");
+    return startRun(a, { trigger: "manual" });
+  }
+
+  function cancel(runId) {
+    const r = data.runs.find((x) => x.id === runId) ?? (() => { throw fail(404, "No such run."); })();
+    if (!ACTIVE.has(r.status)) throw fail(409, "This run is not active.");
+    endRun(r, "cancelled");
+    return r;
+  }
+
+  // ---- time triggers
+
+  function dueNow(a, t) {
+    let cursor = a.lastDue;
+    let latest = null;
+    for (;;) {
+      const next = Math.min(...timeTriggers(a).map((x) => nextDue(scheduleOf(x), cursor) ?? Infinity));
+      if (!(next <= t)) break;
+      latest = cursor = next;
+    }
+    return latest;
   }
 
   async function tick() {
     const t = now();
-    for (const a of db.automations) {
+    const fires = [];
+    for (const a of data.automations) {
       if (!a.enabled) continue;
-      let latest = null;
-      for (let due = dueAfter(a, a.lastDue); due !== null && due <= t; due = dueAfter(a, due)) latest = due;
-      if (latest === null) continue;
-      a.lastDue = latest;
-      const skip = (why) => end(record(a, { due: new Date(latest).toISOString(), trigger: "scheduled" }), "cancelled", why);
-      // A tick can land a few seconds after the due time, so "do not catch up" (grace 0) still allows one tick of delay.
-      if (t - latest > Math.max(a.missedRunGraceMinutes * 60_000, TICK_CAP_MS)) skip("missed");
-      else if (active(a)) skip("previous run still going");
-      else fire(a, { due: latest });
+      const due = dueNow(a, t);
+      if (due == null) continue;
+      a.lastDue = due;
+      const base = { trigger: "scheduled", due: iso(due) };
+      if (t - due > Math.max(a.missedRunGraceMinutes * MINUTE, MINUTE)) {
+        newRun(a, { ...base, status: "cancelled", error: "missed", endedAt: iso() });
+      } else if (activeRun(a.id)) {
+        newRun(a, { ...base, status: "cancelled", error: "previous run still going", endedAt: iso() });
+      } else if (!stopping) fires.push([a, base]);
     }
     save();
-    await Promise.all(starts);
+    await Promise.all(fires.map(([a, base]) => startRun(a, base)));
     arm();
   }
 
   function arm() {
-    clearTimer(tickTimer);
-    tickTimer = null;
     if (!started) return;
-    const dues = db.automations.map(nextOf).filter((d) => d !== null);
-    const wait = dues.length ? Math.max(0, Math.min(...dues) - now()) : TICK_CAP_MS;
-    tickTimer = setTimer(() => void tick(), Math.min(wait, TICK_CAP_MS));
+    if (tickTimer != null) clearTimer(tickTimer);
+    const t = now();
+    const dues = data.automations.filter((a) => a.enabled).map((a) => nextOf(a)).filter(Boolean).map((s) => Date.parse(s));
+    const wait = dues.length ? Math.min(Math.max(Math.min(...dues) - t, 1000), TICK_CAP) : TICK_CAP;
+    tickTimer = timer(() => { tickTimer = null; void tick(); }, wait);
   }
 
-  const itemsOf = async (a, t) => {
-    const dev = a.device ?? device;
-    if (t.kind === "github" && t.event === "pull_request_opened") {
-      const r = await connectors.action("github", "prs", { path: a.cwd }, dev);
-      return (r.prs ?? []).filter((p) => !p.state || /^open/i.test(p.state)).map((p) => ({
-        key: p.url ?? String(p.number), title: `#${p.number} ${p.title}`, url: p.url, repo: repoOfUrl(p.url), branch: p.baseRefName, actor: p.author?.login,
+  // ---- event triggers
+
+  const lower = (v) => String(v ?? "").toLowerCase();
+  const CARRIES = { pull_request_opened: ["repo", "branch", "actor"], issue_opened: ["repo", "actor"], draft_opened: ["repo", "actor"], issue_created: ["actor"] };
+
+  function matches(trg, item) {
+    for (const f of CARRIES[trg.event] ?? []) {
+      const want = lower(trg[f]);
+      if (!want) continue;
+      const have = [item[f]].flat().filter(Boolean).map(lower);
+      if (!have.includes(want)) return false;
+    }
+    return true;
+  }
+
+  async function fetchItems(a, trg) {
+    const ask = async (id, op, args) => {
+      if (!connectors) throw new Error("No connectors are available.");
+      return connectors.action(id, op, args, a.device);
+    };
+    if (trg.event === "pull_request_opened") {
+      const { prs = [] } = (await ask("github", "prs", { path: a.cwd })) ?? {};
+      return prs.filter((p) => !p.state || p.state === "OPEN").map((p) => ({
+        key: String(p.url ?? p.number), title: `#${p.number} ${p.title}`, url: p.url ?? "",
+        repo: repoOfUrl(p.url), branch: p.baseRefName, actor: p.author?.login,
       }));
     }
-    if (t.kind === "github") {
-      // Every open issue or draft in the trigger's repo, or the automation's folder, not only those that involve me.
-      const kind = t.event === "issue_opened" ? "issue" : "draft";
-      const r = await connectors.action("github", "repoItems", { kind, ...(t.repo ? { repo: t.repo } : { path: a.cwd }) }, dev);
-      return (r.items ?? []).filter((i) => (kind === "issue" ? i.kind === "issue" : i.kind === "pr" && i.draft))
-        .map((i) => ({ key: i.url ?? i.id, title: `#${i.number} ${i.title}`, url: i.url, repo: i.repo ?? repoOfUrl(i.url), actor: i.author }));
+    if (trg.kind === "github") {
+      const kind = trg.event === "draft_opened" ? "draft" : "issue";
+      const { items = [] } = (await ask("github", "repoItems", trg.repo ? { kind, repo: trg.repo } : { kind, path: a.cwd })) ?? {};
+      return items.filter((i) => (kind === "issue" ? i.kind === "issue" : i.kind === "pr" && i.draft)).map((i) => ({
+        key: String(i.url ?? i.id), title: `#${i.number} ${i.title}`, url: i.url ?? "", repo: i.repo ?? repoOfUrl(i.url), actor: i.author,
+      }));
     }
-    // Linear lists the most recently updated issues, so an old issue that was edited shows up too; only one created
-    // since the last poll is new. The first poll after an upgrade has no last poll and fires nothing.
-    const since = a.polledAt ?? Infinity;
-    const r = await connectors.action("linear", "issues", { mine: false }, dev);
-    return (r.issues ?? []).filter((i) => Date.parse(i.createdAt) >= since)
-      .map((i) => ({ key: i.url ?? i.id, title: `${i.identifier ? `${i.identifier} ` : ""}${i.title}`, url: i.url, actor: [i.author, i.authorName].filter(Boolean) }));
-  };
-
-  async function poll() {
-    next: for (const a of db.automations) {
-      if (!a.enabled) continue;
-      const gen = a.gen;
-      const polledAt = now();
-      let failure = null;
-      for (const t of a.triggers.filter((x) => x.kind !== "time")) {
-        let items;
-        try { items = (await itemsOf(a, t)).filter((i) => matches(t, i)); } catch (err) { items = null; failure ??= err; }
-        if (!db.automations.includes(a) || !a.enabled || a.gen !== gen) continue next;
-        if (!items) continue;
-        const key = (i) => `${t.id}|${i.key}`;
-        if (!a.seeded.includes(t.id)) { a.seeded.push(t.id); a.seen = [...a.seen, ...items.map(key)].slice(-MAX_SEEN); continue; }
-        for (const item of items.filter((i) => !a.seen.includes(key(i)))) {
-          if (active(a)) break;
-          a.seen = [...a.seen, key(item)].slice(-MAX_SEEN);
-          fire(a, { source: { title: item.title, url: item.url }, event: t.event });
-        }
-      }
-      a.lastError = failure ? failure.message : null;
-      if (!failure) a.polledAt = polledAt;
-    }
-    save();
-    await Promise.all(starts);
+    const { issues = [] } = (await ask("linear", "issues", { mine: false })) ?? {};
+    return issues.map((i) => ({
+      key: String(i.url ?? i.id), title: i.identifier ? `${i.identifier} ${i.title}` : String(i.title), url: i.url ?? "",
+      actor: [i.author, i.authorName], createdAt: i.createdAt ? Date.parse(i.createdAt) : null,
+    }));
   }
 
-  const armPoll = () => {
-    pollTimer = setTimer(() => { poll().catch(() => {}).finally(() => { if (started) armPoll(); }); }, POLL_MS);
-  };
-
-  const api = {
-    list: () => db.automations.map(view),
-
-    create(body, dev = device) {
-      if (db.automations.length >= MAX_AUTOMATIONS) throw fail(409, `at most ${MAX_AUTOMATIONS} automations`);
-      const a = { id: uid(), ...clean(body, [], uid), device: dev, gen: 0, created: new Date(now()).toISOString(), lastDue: now(), seen: [], seeded: [], lastError: null };
-      db.automations.push(a);
-      save(); arm();
-      return view(a);
-    },
-
-    update(id, patch) {
-      const a = find(id);
-      const merged = { ...a, ...patch };
-      if (!("triggers" in patch) && ("trigger" in patch || "schedule" in patch)) delete merged.triggers;
-      const next = clean(merged, a.triggers, uid);
-      const timeOf = (x) => JSON.stringify(x.triggers.filter((t) => t.kind === "time"));
-      if (next.enabled && !a.enabled || timeOf(next) !== timeOf(a)) a.lastDue = now();
-      const before = new Map(a.triggers.map((t) => [t.id, JSON.stringify(t)]));
-      const after = new Map(next.triggers.map((t) => [t.id, JSON.stringify(t)]));
-      const drop = new Set([...before.keys()].filter((id) => before.get(id) !== after.get(id)));
-      if (drop.size) {
-        a.seen = a.seen.filter((k) => !drop.has(k.slice(0, k.indexOf("|"))));
-        a.seeded = a.seeded.filter((id) => !drop.has(id));
-        a.lastError = null;
-        a.gen = (a.gen ?? 0) + 1;
+  async function pollOne(a) {
+    const gen = a.gen;
+    const startedAt = now();
+    const results = [];
+    let error = null;
+    for (const trg of eventTriggers(a)) {
+      try { results.push([trg, await fetchItems(a, trg)]); } catch (err) { error ??= err.message || String(err); }
+    }
+    if (!data.automations.includes(a) || !a.enabled || a.gen !== gen) return;
+    let waiting = false;
+    for (const [trg, items] of results) {
+      const key = (i) => `${trg.id}|${i.key}`;
+      if (!a.seeded.includes(trg.id)) {
+        a.seeded.push(trg.id);
+        for (const i of items) a.seen.push(key(i));
+        continue;
       }
-      Object.assign(a, next);
-      save(); arm();
-      return view(a);
-    },
-
-    remove(id) {
-      const a = find(id);
-      for (const r of runsOf(a)) if (ACTIVE.has(r.status)) end(r, "cancelled", "automation deleted");
-      db.automations = db.automations.filter((x) => x !== a);
-      for (const r of runsOf(a)) forget(r);
-      db.runs = db.runs.filter((r) => r.automationId !== id);
-      save(); arm();
-    },
-
-    async runNow(id) {
-      const a = find(id);
-      if (stopping) throw fail(503, "shutting down");
-      const p = fire(a);
-      if (!p) throw fail(409, "a run is already in progress");
-      return p;
-    },
-
-    cancel(runId) {
-      const run = findRun(runId);
-      if (!ACTIVE.has(run.status)) throw fail(409, "run is not active");
-      end(run, "cancelled", "cancelled");
-      return run;
-    },
-
-    runs: (id) => runsOf(find(id)).map(runView).reverse(),
-    allRuns: (limit = 50) => db.runs.slice(-limit).map(runView).reverse(),
-    tick,
-    poll,
-
-    start() {
-      started = true;
-      stopping = false;
-      for (const r of db.runs) if (ACTIVE.has(r.status) && !live.has(r.id)) {
-        Object.assign(r, { status: "failed", error: "server restarted", endedAt: new Date(now()).toISOString() });
-        // Nobody watches a cloud session after a restart, so it stops instead of running past its timeout.
-        if (r.cloudId) remote?.stop(r.cloudId).catch(() => {});
+      const fresh = items.filter((i) => !a.seen.includes(key(i)) && matches(trg, i)
+        && (trg.kind !== "linear" || (a.polledAt != null && i.createdAt != null && i.createdAt >= a.polledAt)));
+      for (const i of fresh) {
+        if (activeRun(a.id) || stopping) { waiting = true; break; }
+        a.seen.push(key(i));
+        await startRun(a, { trigger: "event", event: trg.event, source: { title: i.title, url: i.url } });
+        if (!data.automations.includes(a)) return;
       }
-      save();
-      armPoll();
-      void poll().catch(() => {});
-      return tick();
-    },
+    }
+    a.seen = a.seen.slice(-MAX_SEEN);
+    a.lastError = error;
+    if (!error && !waiting) a.polledAt = startedAt;
+    save();
+  }
 
-    stop() {
-      started = false;
-      stopping = true;
-      clearTimer(tickTimer); clearTimer(pollTimer);
-      for (const l of live.values()) { clearTimer(l.timeout); clearTimer(l.approval); l.unsub?.(); }
-      live.clear();
-      for (const r of db.runs) if (r.status === "pending") end(r, "cancelled", "server stopping");
-      return Promise.all([...starts, ...cleanups]);
-    },
+  async function poll() {
+    for (const a of [...data.automations]) {
+      if (a.enabled && eventTriggers(a).length) await pollOne(a);
+    }
+  }
 
-    /** Chats of runs nobody needs to see: Canopy ids and Claude session ids. */
-    hiddenSessions() {
-      const ids = db.runs.filter(quietChat).map((r) => r.sessionId);
-      const claudeOf = new Map(ids.length ? sessions.list().map((s) => [s.id, s.claudeSessionId]) : []);
-      return { ids, claudeIds: [...ids.map((id) => claudeOf.get(id)).filter(Boolean), ...db.gone] };
-    },
-    /** Canopy ids of every run's chat. A habit is a run even though Canopy started it. */
-    runSessions: () => new Set(db.runs.map((r) => r.sessionId).filter(Boolean)),
+  // ---- public api
 
-    handle(req, res, url, { json, readBody, device: dev }) {
-      const m = /^\/api\/(automations|automation-runs)(?:\/([^/]+)(?:\/(run|runs|cancel))?)?$/.exec(url.pathname);
-      if (!m) return false;
-      const [, root, id, action] = m;
-      const { method } = req;
-      const reply = (code, fn) => Promise.resolve().then(fn).then((v) => json(res, code, v), (err) => json(res, err.status ?? 500, { error: err.message }));
-      if (root === "automation-runs") {
-        if (!id && method === "GET") {
-          const n = Number(url.searchParams.get("limit"));
-          reply(200, () => ({ runs: api.allRuns(Number.isInteger(n) && n > 0 ? Math.min(n, MAX_RUNS) : 50) }));
-        } else if (action === "cancel" && method === "POST") reply(200, () => api.cancel(id));
-        else return false;
-      } else if (!id) {
-        // Schedules run on this server's clock, so the editor labels times with this server's zone.
-        if (method === "GET") reply(200, () => ({ automations: api.list(), max: MAX_AUTOMATIONS, events: EVENTS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
-        else if (method === "POST") readBody(req, res, (b) => reply(201, () => api.create(b, dev)));
-        else return false;
-      } else if (!action) {
-        if (method === "PATCH") readBody(req, res, (b) => reply(200, () => api.update(id, b)));
-        else if (method === "DELETE") reply(200, () => { api.remove(id); return { ok: true }; });
-        else return false;
-      } else if (action === "run" && method === "POST") reply(202, () => api.runNow(id));
-      else if (action === "runs" && method === "GET") reply(200, () => ({ runs: api.runs(id) }));
+  function create(body, device = cfg.device ?? "local") {
+    if (data.automations.length >= MAX_AUTOMATIONS) throw fail(409, `Up to ${MAX_AUTOMATIONS} automations are allowed.`);
+    const a = { id: uid(), ...clean(body ?? {}, [], uid), device, gen: 0, created: iso(), lastDue: now(), seen: [], seeded: [], lastError: null };
+    mirror(a);
+    data.automations.push(a);
+    save();
+    arm();
+    return view(a);
+  }
+
+  function update(id, patch) {
+    const a = find(id);
+    const current = { name: a.name, description: a.description, prompt: a.prompt, cwd: a.cwd, model: a.model, agent: a.agent, canopy: a.canopy,
+      mode: a.mode, workspace: a.workspace, missedRunGraceMinutes: a.missedRunGraceMinutes, enabled: a.enabled, triggers: a.triggers };
+    const input = { ...current, ...patch };
+    if (!Array.isArray(patch.triggers) && (patch.trigger || patch.schedule)) delete input.triggers;
+    const next = clean(input, a.triggers, uid);
+    const times = (list) => JSON.stringify(list.filter((t) => t.kind === "time"));
+    const enabling = next.enabled && !a.enabled;
+    const retimed = times(next.triggers) !== times(a.triggers);
+    const events = new Map(eventTriggers({ triggers: next.triggers }).map((t) => [t.id, JSON.stringify(t)]));
+    const changed = eventTriggers(a).filter((t) => events.get(t.id) !== JSON.stringify(t));
+    if (changed.length) {
+      for (const t of changed) a.seen = a.seen.filter((k) => !k.startsWith(`${t.id}|`));
+      a.seeded = a.seeded.filter((s) => !changed.some((t) => t.id === s));
+      a.lastError = null;
+      a.gen++;
+    }
+    Object.assign(a, next);
+    if (enabling || retimed) a.lastDue = now();
+    mirror(a);
+    save();
+    arm();
+    return view(a);
+  }
+
+  function remove(id) {
+    const a = find(id);
+    for (const r of data.runs.filter((x) => x.automationId === id && ACTIVE.has(x.status))) endRun(r, "cancelled", "automation deleted");
+    for (const r of data.runs.filter((x) => x.automationId === id)) dropChat(r);
+    data.runs = data.runs.filter((r) => r.automationId !== id);
+    data.automations = data.automations.filter((x) => x !== a);
+    save();
+    arm();
+  }
+
+  const runsOf = (pred, limit = Infinity) => data.runs.filter(pred).reverse().slice(0, limit);
+
+  async function start() {
+    stopping = false;
+    started = true;
+    for (const r of data.runs) {
+      if (ACTIVE.has(r.status) && !live.has(r.id)) {
+        r.status = "failed";
+        r.error = "server restarted";
+        r.endedAt = iso();
+        if (r.cloudId && remote) Promise.resolve().then(() => remote.stop(r.cloudId)).catch(() => {});
+      }
+    }
+    save();
+    const armPoll = () => { pollTimer = timer(() => { poll().catch(() => {}).finally(() => { if (started) armPoll(); }); }, POLL_EVERY); };
+    armPoll();
+    void poll().catch(() => {});
+    await tick();
+  }
+
+  function stop() {
+    stopping = true;
+    started = false;
+    for (const t of [tickTimer, pollTimer]) if (t != null) clearTimer(t);
+    tickTimer = pollTimer = null;
+    for (const [id, h] of live) { clearLive(h); h.unsub?.(); live.delete(id); }
+    for (const r of data.runs) if (r.status === "pending") endRun(r, "cancelled", "server stopping");
+    return (async () => { while (inflight.size) await Promise.allSettled([...inflight]); })();
+  }
+
+  function handle(req, res, url, { json, readBody, device }) {
+    const m = /^\/api\/(automations|automation-runs)(?:\/([^/]+)(?:\/(run|runs|cancel))?)?$/.exec(url.pathname);
+    if (!m) return false;
+    const [, area, id, action] = m;
+    const method = req.method;
+    const reply = (code, fn) => Promise.resolve().then(fn).then((v) => json(res, code, v), (err) => json(res, err.status ?? 500, { error: err.message }));
+    if (area === "automations") {
+      if (!id && method === "GET") reply(200, () => ({ automations: data.automations.map(view), max: MAX_AUTOMATIONS, events: EVENTS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }));
+      else if (!id && method === "POST") readBody(req, res, (b) => reply(201, () => create(b, device)));
+      else if (id && !action && method === "PATCH") readBody(req, res, (b) => reply(200, () => update(id, b)));
+      else if (id && !action && method === "DELETE") reply(200, () => { remove(id); return { ok: true }; });
+      else if (id && action === "run" && method === "POST") reply(202, () => runNow(id));
+      else if (id && action === "runs" && method === "GET") reply(200, () => ({ runs: (find(id), runsOf((r) => r.automationId === id)) }));
       else return false;
       return true;
+    }
+    if (!id && method === "GET") {
+      const n = Number(url.searchParams.get("limit"));
+      const limit = Number.isInteger(n) && n > 0 ? Math.min(n, MAX_RUNS) : 50;
+      reply(200, () => ({ runs: runsOf(() => true, limit) }));
+    } else if (id && action === "cancel" && method === "POST") reply(200, () => cancel(id));
+    else return false;
+    return true;
+  }
+
+  return {
+    list: () => data.automations.map(view),
+    create, update, remove, runNow, cancel, tick, poll, start, stop, handle,
+    runs: (id) => runsOf((r) => r.automationId === id),
+    allRuns: (limit = 50) => runsOf(() => true, limit),
+    hiddenSessions() {
+      const hiddenRuns = data.runs.filter(hidden);
+      for (const r of hiddenRuns) claudeIdOf(r);
+      return { ids: hiddenRuns.map((r) => r.sessionId), claudeIds: [...new Set([...data.gone, ...hiddenRuns.map((r) => r.claudeSessionId).filter(Boolean)])] };
     },
+    runSessions: () => new Set(data.runs.map((r) => r.sessionId).filter(Boolean)),
   };
-  return api;
 }

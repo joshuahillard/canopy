@@ -1,0 +1,20 @@
+// Pictures and a screen recording of the live Variant B at the iPhone 16 Pro Max size, headless in WSL.
+// Run: wsl.exe -e bash -lc 'node /mnt/c/Users/joshb/Developer/worktrees/canopy/feat-phone-access/docs/phone-layout/variants/b-read/shots.mjs'
+import { chromium } from '/home/josh/canopy-browser/node_modules/playwright/index.mjs';
+import fs from 'node:fs';
+const DIR = '/mnt/c/Users/joshb/Developer/worktrees/canopy/feat-phone-access/docs/phone-layout/variants/b-read';
+const URL = `file://${DIR}/index.html`;
+const view = { viewport: { width: 440, height: 956 }, deviceScaleFactor: 1, colorScheme: 'dark', isMobile: true, hasTouch: true };
+const small = (p) => p.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.offsetParent !== null && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && parseFloat(getComputedStyle(e).fontSize) < 11.5).map((e) => e.className + ':' + e.textContent.trim().slice(0, 20)));
+const b = await chromium.launch();
+for (const [name, state] of [['01-home', ''], ['02-chat-approval', 'chat'], ['03-answered', 'answered'], ['04-live-turn', 'live'], ['05-working-sheet', 'sheet']]) {
+  const p = await (await b.newContext(view)).newPage();
+  await p.goto(`${URL}${state ? `?state=${state}` : ''}`);
+  await p.waitForTimeout(['chat','answered','live'].includes(state) ? 3200 : 900);
+  console.log(name, 'small text:', JSON.stringify(await small(p)));
+  await p.screenshot({ path: `${DIR}/${name}.png` });
+  await p.close();
+}
+await b.close();
+console.log('done');
+

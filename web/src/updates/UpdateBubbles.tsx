@@ -82,7 +82,7 @@ function HarnessCard() {
           </div>
         );
       })}
-      <p className="up-foot">{anyUpdated ? "Model picker refreshed with the new version's models." : 'New models often need the latest version.'}</p>
+      <p className="up-foot">{anyUpdated ? "Model picker refreshed with the new version's models." : 'Update a CLI to get its newest models.'}</p>
     </section>
   );
 }

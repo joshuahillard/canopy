@@ -56,7 +56,7 @@ export function controlResponse(requestId, response) {
 export function permissionResult(allow, input, message) {
   return allow
     ? { behavior: "allow", updatedInput: input }
-    : { behavior: "deny", message: message || "User declined tool execution." };
+    : { behavior: "deny", message: message || "The user denied this tool call." };
 }
 
 export const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);

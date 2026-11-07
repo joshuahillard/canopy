@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#131714">
+<title>Canopy MAIN, Variant B readable</title>
+<script>
+document.write('<link rel="stylesheet" href="' + (location.protocol === 'file:' ? '../../../../web/dist/app.css' : '/app.css') + '">');
+</script>
+<style>
+/* Readability first: text sits on calm solid surfaces, glass is kept for the chrome that floats (bars, pill, sheets),
+   one line per chat, one status line per turn, and only one thing moves at a time. */
+:root {
+  --safe-t: max(env(safe-area-inset-top), 54px);
+  --safe-b: max(env(safe-area-inset-bottom), 24px);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  /* iOS text styles at the default reading size. */
+  --t-large: 34px; --t-title: 22px; --t-body: 17px; --t-callout: 16px; --t-sub: 15px; --t-foot: 13px;
+  --l-body: 26px; --l-sub: 20px;
+  --surface: color-mix(in srgb, var(--raised) 70%, var(--bg));
+  --hair: color-mix(in srgb, var(--text) 9%, transparent);
+  --tap: 44px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+body { font-family: "IBM Plex Sans", system-ui, sans-serif; font-size: var(--t-body); line-height: var(--l-body); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+svg.s { width: 18px; height: 18px; }
+.press { transition: transform .2s var(--ease), opacity .2s; } .press:active { transform: scale(.96); opacity: .85; }
+
+/* A quiet glow at the top only; everything below reads on the plain background. */
+#glow { position: fixed; left: -20%; right: -20%; top: -30%; height: 60%; z-index: 0; pointer-events: none;
+  background: radial-gradient(50% 50% at 30% 50%, color-mix(in srgb, var(--accent-fill) 34%, transparent), transparent 70%),
+              radial-gradient(40% 45% at 80% 40%, color-mix(in srgb, var(--model-opus) 14%, transparent), transparent 70%); filter: blur(10px); }
+
+.screen { position: fixed; inset: 0; z-index: 1; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.screen::-webkit-scrollbar { display: none; }
+#chat { z-index: 2; transform: translate3d(100%, 0, 0); background: var(--bg); box-shadow: -16px 0 36px -14px rgba(0,0,0,.6); }
+.moving #home, .moving #chat { transition: transform .5s var(--ease-sheet), filter .5s var(--ease-sheet); }
+body.in-chat #home { transform: translate3d(-26%, 0, 0); filter: brightness(.55); }
+body.in-chat #chat { transform: none; }
+
+.glass { background: color-mix(in srgb, var(--raised) 58%, transparent); border: 1px solid var(--glass-edge);
+  -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 10px 28px -12px rgba(0,0,0,.6); }
+
+/* Navigation bar: transparent over the large title, solid glass once it scrolls away. */
+.nav { position: sticky; top: 0; z-index: 5; height: calc(var(--safe-t) + 44px); padding: var(--safe-t) 10px 0; display: flex; align-items: center; gap: 4px;
+  border-bottom: 1px solid transparent; transition: background .25s, border-color .25s; }
+.nav.solid { background: color-mix(in srgb, var(--bg) 70%, transparent); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); border-bottom-color: var(--hair); }
+.nav .mid { position: absolute; left: 50%; transform: translateX(-50%); text-align: center; line-height: 1.2; opacity: 0; transition: opacity .2s; white-space: nowrap; }
+.nav.solid .mid, .nav.always .mid { opacity: 1; }
+.nav .mid b { display: block; font-weight: 500; font-size: var(--t-sub); }
+.nav .mid span { font-size: var(--t-foot); color: var(--text-2); }
+.nav .grow { flex: 1; }
+.icon-btn { width: var(--tap); height: var(--tap); border-radius: 50%; display: grid; place-items: center; color: var(--accent-text); }
+.back { display: flex; align-items: center; height: var(--tap); padding-right: 10px; color: var(--accent-text); font-size: var(--t-body); }
+
+.title { position: relative; padding: 2px 20px 6px; }
+.title h1 { margin: 0; font-size: var(--t-large); line-height: 41px; font-weight: 500; letter-spacing: -0.02em; }
+.title p { margin: 4px 0 0; font-size: var(--t-sub); line-height: var(--l-sub); color: var(--text-2); }
+
+/* Needs you: one calm card that says how many and what is first. */
+.ask { position: relative; width: calc(100% - 32px); margin: 14px 16px 4px; padding: 14px 16px; border-radius: 18px; background: var(--surface); display: flex; gap: 14px; align-items: center;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--waiting) 40%, transparent); }
+.ask .badge { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; background: color-mix(in srgb, var(--waiting) 18%, transparent); color: var(--waiting); font-weight: 500; font-size: var(--t-body); }
+.ask .tx { flex: 1; min-width: 0; }
+.ask b { display: block; font-weight: 500; font-size: var(--t-body); line-height: 22px; }
+.ask span { display: block; font-size: var(--t-sub); line-height: var(--l-sub); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask .go { color: var(--accent-text); font-size: var(--t-sub); font-weight: 500; }
+
+/* Chats: one line each, grouped by project like iOS inset lists. */
+.group { margin: 22px 0 0; }
+.group h2 { margin: 0 20px 8px; font-size: var(--t-sub); line-height: var(--l-sub); font-weight: 500; color: var(--text-2); display: flex; align-items: center; gap: 8px; }
+.list { margin: 0 16px; border-radius: 16px; background: var(--surface); overflow: hidden; }
+.row { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 11px 14px 11px 16px; touch-action: pan-y; overflow: hidden; }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 48px; right: 0; border-top: 1px solid var(--hair); }
+.row:active .slide { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.row .slide { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; margin: -11px -14px -11px -16px; padding: 11px 14px 11px 16px; background: var(--surface); transition: transform .4s var(--ease); }
+.mark { width: 20px; height: 20px; display: grid; place-items: center; flex: none; }
+.mark .d { width: 9px; height: 9px; border-radius: 50%; }
+.mark.waiting .d { background: var(--waiting); } .mark.done { color: var(--done); } .mark.idle .d { background: var(--text-3); }
+/* Working: a small spinner in the mark's place, the one moving thing per row. */
+.spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--working) 25%, transparent); border-top-color: var(--working); animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.row .tx { flex: 1; min-width: 0; }
+.row .t { display: block; font-size: var(--t-body); line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .now { display: block; font-size: var(--t-sub); line-height: var(--l-sub); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .when { font-size: var(--t-foot); color: var(--text-2); flex: none; }
+.row .acts { position: absolute; right: 0; top: 0; bottom: 0; display: flex; opacity: 0; }
+.row.swiping .acts, .row.open .acts { opacity: 1; }
+.row .acts button { width: 78px; display: grid; place-items: center; align-content: center; gap: 2px; font-size: var(--t-foot); font-weight: 500; }
+.row .acts .pin { background: color-mix(in srgb, var(--model-opus) 50%, var(--raised)); }
+.row .acts .arc { background: color-mix(in srgb, var(--waiting) 40%, var(--raised)); }
+
+/* Now playing: the chats at work, resting above the bottom bar. */
+#playing { position: fixed; z-index: 19; left: 16px; right: 16px; bottom: calc(var(--safe-b) + 58px); height: 52px; border-radius: 26px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px;
+  transition: transform .45s var(--ease), opacity .3s; }
+#playing .tx { flex: 1; min-width: 0; line-height: 1.25; }
+#playing b { display: block; font-weight: 500; font-size: var(--t-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#playing span { display: block; font-size: var(--t-foot); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .3s; }
+#playing .count { min-width: 30px; height: 30px; padding: 0 9px; border-radius: 15px; display: grid; place-items: center; background: color-mix(in srgb, var(--working) 20%, transparent); color: var(--text); font-size: var(--t-foot); font-weight: 500; }
+body.in-chat #playing { transform: translateY(240%); opacity: 0; }
+
+#bar { position: fixed; z-index: 20; left: 16px; right: 16px; bottom: calc(var(--safe-b) - 8px); display: flex; gap: 10px; transition: transform .45s var(--ease); }
+#bar .search { flex: 1; height: 50px; border-radius: 25px; display: flex; align-items: center; gap: 10px; padding: 0 16px; color: var(--text-2); font-size: var(--t-body); }
+#bar .round { width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; }
+#bar .new { background: color-mix(in srgb, var(--accent-fill) 70%, transparent); border-color: color-mix(in srgb, var(--accent-fill) 90%, transparent); }
+body.in-chat #bar { transform: translateY(170%); }
+
+/* Chat transcript: prompt on the right, the work folded behind one line, the answer full width. */
+.turns { padding: 6px 20px calc(var(--safe-b) + 230px); }
+.turn { margin-top: 22px; }
+.me { margin-left: auto; width: fit-content; max-width: 84%; padding: 10px 15px; border-radius: 20px 20px 6px 20px; background: color-mix(in srgb, var(--accent-fill) 42%, var(--raised)); font-size: var(--t-body); line-height: 24px; }
+.work { margin: 14px 0 10px; }
+.work > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; font-size: var(--t-sub); color: var(--text-2); }
+.work > button .chev { transition: transform .3s var(--ease); margin-left: 2px; }
+.work.open > button .chev { transform: rotate(90deg); }
+.work .steps { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .35s var(--ease); }
+.work.open .steps { grid-template-rows: 1fr; }
+.work .steps > div { overflow: hidden; }
+.step { position: relative; display: flex; gap: 10px; padding: 6px 0 6px 30px; font-size: var(--t-sub); line-height: var(--l-sub); color: var(--text-2); }
+.step::before { content: ""; position: absolute; left: 9px; top: 0; bottom: 0; border-left: 1.5px solid var(--hair); }
+.step b { color: var(--text); font-weight: 500; flex: none; }
+.step code, .answer code { font: 14.5px/20px "JetBrains Mono", ui-monospace, monospace; color: var(--text); overflow-wrap: anywhere; }
+.answer { font-size: var(--t-body); line-height: var(--l-body); }
+.answer p { margin: 0 0 12px; }
+.answer code { padding: 1px 6px; border-radius: 6px; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.stamp { font-size: var(--t-foot); color: var(--text-3); }
+.live { display: inline-flex; align-items: center; gap: 10px; color: var(--text); }
+
+/* Composer, with an approval docked on it so it never scrolls away. */
+#dock { position: fixed; z-index: 3; left: 10px; right: 10px; bottom: calc(var(--safe-b) - 10px); transform: translateY(130%); transition: transform .5s var(--ease-sheet); }
+body.in-chat #dock { transform: none; }
+.approval { margin-bottom: 8px; border-radius: 24px; padding: 16px; transition: transform .4s var(--ease), opacity .3s, margin .4s var(--ease), max-height .4s var(--ease); max-height: 400px; overflow: hidden; }
+.approval.gone { opacity: 0; transform: translateY(20px) scale(.98); max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; }
+.approval .q { display: flex; align-items: center; gap: 10px; font-size: var(--t-body); font-weight: 500; line-height: 22px; }
+.approval .q svg { color: var(--waiting); }
+.approval .ctx { margin: 4px 0 0 32px; font-size: var(--t-sub); color: var(--text-2); line-height: var(--l-sub); }
+.approval pre { margin: 12px 0 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, #000 40%, transparent); font: 15px/22px "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.approval .btns { display: flex; gap: 10px; margin-top: 14px; }
+.approval .btns button { flex: 1; height: 48px; border-radius: 14px; font-size: var(--t-body); font-weight: 500; text-align: center; background: color-mix(in srgb, var(--text) 9%, transparent); }
+.approval .btns .allow { background: var(--accent-fill); color: var(--on-accent, #fff); }
+.approval .always { display: block; margin: 10px auto 0; font-size: var(--t-sub); color: var(--accent-text); text-align: center; min-height: 32px; }
+.composer { border-radius: 26px; display: flex; align-items: flex-end; gap: 6px; padding: 7px 7px 7px 8px; }
+.composer .field { flex: 1; min-height: 38px; display: flex; align-items: center; padding: 0 6px; color: var(--text-2); font-size: var(--t-body); }
+.composer .chip { height: 34px; padding: 0 12px; margin-bottom: 2px; border-radius: 17px; display: flex; align-items: center; gap: 7px; font-size: var(--t-foot); background: color-mix(in srgb, var(--text) 8%, transparent); }
+.composer .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.composer .send { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-fill); color: var(--on-accent, #fff); }
+
+/* Toast that confirms an answer in plain words. */
+#toast { position: fixed; z-index: 50; left: 50%; top: calc(var(--safe-t) + 6px); transform: translate(-50%, calc(-100% - var(--safe-t) - 20px)); opacity: 0; padding: 10px 16px; border-radius: 22px; display: flex; align-items: center; gap: 8px; font-size: var(--t-sub); font-weight: 500; transition: transform .45s var(--ease), opacity .3s; white-space: nowrap; }
+#toast.on { transform: translate(-50%, 0); opacity: 1; }
+#toast svg { color: var(--done); } #toast.no svg { color: var(--stale); }
+
+/* Working list sheet from the pill. */
+#scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.4); opacity: 0; pointer-events: none; transition: opacity .3s; }
+#scrim.on { opacity: 1; pointer-events: auto; }
+#sheet { position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; border-radius: 30px 30px 0 0; padding: 8px 0 calc(var(--safe-b) + 8px); transform: translateY(105%); transition: transform .5s var(--ease-sheet); background: color-mix(in srgb, var(--raised) 92%, transparent); }
+#sheet.on { transform: none; }
+#sheet .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--text-3); margin: 0 auto 10px; }
+#sheet h3 { margin: 0 20px 10px; font-size: var(--t-title); font-weight: 500; line-height: 28px; }
+#sheet .list { background: color-mix(in srgb, var(--text) 5%, transparent); }
+#sheet .row .slide { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spin { animation-duration: 3s; }
+  .moving #home, .moving #chat, #sheet, #dock, #bar, #playing, #toast, .approval { transition-duration: .15s !important; }
+  body.in-chat #home { transform: none; }
+}
+</style>
+</head>
+<body>
+<div id="glow" aria-hidden="true"></div>
+
+<main id="home" class="screen">
+  <div class="nav" id="home-nav"><div class="mid"><b>MAIN-PC</b><span>3 working</span></div><span class="grow"></span>
+    <button class="icon-btn press" aria-label="Go to"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button></div>
+  <header class="title"><h1>MAIN-PC</h1><p id="summary">3 chats working, 2 need you</p></header>
+
+  <button class="ask press" id="ask" data-open="Tidy inbox notes|Sonnet">
+    <span class="badge" id="ask-n">2</span>
+    <span class="tx"><b>Sonnet wants to run a command</b><span>git mv "00 Inbox/scan-0412.md" "10 Hub/…</span></span>
+    <span class="go">Review</span>
+  </button>
+
+  <section id="groups"></section>
+  <div style="height:calc(var(--safe-b) + 140px)"></div>
+</main>
+
+<section id="chat" class="screen" aria-label="Chat">
+  <div class="nav solid always"><button class="back press" id="back" aria-label="Back"><svg class="i" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>Chats</button>
+    <div class="mid"><b id="c-title">Tidy inbox notes</b><span id="c-sub">Library Nook</span></div><span class="grow"></span>
+    <button class="icon-btn press" aria-label="Agents and files"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/></svg></button></div>
+  <div class="turns" id="turns"></div>
+</section>
+
+<div id="dock">
+  <div class="approval glass" id="approval" role="group" aria-label="Approval">
+    <div class="q"><svg class="i" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></svg><span id="a-title">Sonnet wants to run a command</span></div>
+    <div class="ctx" id="a-ctx">In Library Nook. Moves 1 of 6 scan notes.</div>
+    <pre id="a-cmd">git mv "00 Inbox/scan-0412.md" "10 Hub/Systems/"</pre>
+    <div class="btns"><button class="press" data-a="deny">Deny</button><button class="allow press" data-a="allow">Allow</button></div>
+    <button class="always press" data-a="always">Always allow git mv in this chat</button>
+  </div>
+  <div class="composer glass"><button class="icon-btn" style="width:38px;height:38px;color:var(--text-2)" aria-label="Attach"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    <div class="field" id="c-field">Message Sonnet</div><span class="chip" id="c-chip" style="--c:var(--working)"><i></i>Sonnet</span>
+    <button class="send press" aria-label="Talk"><svg class="i s" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></svg></button></div>
+</div>
+
+<button id="playing" class="glass press" aria-label="Chats working">
+  <span class="spin"></span><span class="tx"><b id="p-title">Phone layout</b><span id="p-now">Editing phone.css</span></span><span class="count">3</span>
+</button>
+<nav id="bar"><button class="search glass press"><svg class="i s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search chats</button>
+  <button class="round new glass press" aria-label="New chat"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button></nav>
+
+<div id="toast" class="glass" role="status"><svg class="i s" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><span id="toast-t">Allowed</span></div>
+<div id="scrim"></div>
+<section id="sheet" aria-label="Chats working"><div class="grab"></div><h3>Working now</h3><div class="list" id="sheet-list"></div></section>
+
+<script>
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MODEL = { Opus: 'var(--model-opus)', Sonnet: 'var(--working)', Codex: 'var(--model-codex)', Grok: 'var(--model-grok)' };
+const I = {
+  check: '<svg class="i s" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+  chev: '<svg class="i s chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+  folder: '<svg class="i s" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>',
+  pin: '<svg class="i s" viewBox="0 0 24 24"><path d="M12 17v5M9 10.8V5h6v5.8l3 3.2v2H6v-2Z"/></svg>',
+  arc: '<svg class="i s" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/></svg>',
+};
+// [title, model, state, right side, what it is doing now]
+const groups = [
+  ['canopy', [['Phone layout', 'Opus', 'working', '4m', 'Editing phone.css'], ['Rebuild toolbar CSS', 'Codex', 'working', '12m', 'Running npm test, 412 of 857'], ['File links in chat', 'Sonnet', 'done', '1h']]],
+  ['Library Nook', [['Tidy inbox notes', 'Sonnet', 'waiting', 'now', 'Waiting on you'], ['Hub index pass', 'Sonnet', 'idle', 'Yesterday']]],
+  ['agent-rules', [['Sync wiki index', 'Grok', 'working', '1m', 'Reading 40 notes']]],
+];
+const nowLines = { 'Phone layout': ['Reading Sidebar.tsx', 'Editing phone.css', 'Rendering 15 screens'], 'Rebuild toolbar CSS': ['Running npm test, 412 of 857', 'Running npm test, 690 of 857', 'Fixing a token'], 'Sync wiki index': ['Reading 40 notes', 'Writing index.md'] };
+const mark = (st) => st === 'working' ? '<span class="mark"><span class="spin"></span></span>' : st === 'done' ? `<span class="mark done">${I.check}</span>` : `<span class="mark ${st}"><span class="d"></span></span>`;
+const rowHtml = ([t, m, st, when, now], swipe = true) => `<div class="row" data-t="${t}" data-m="${m}" role="button" tabindex="0"><div class="slide">${mark(st)}<span class="tx"><span class="t">${t}</span>${now ? `<span class="now" data-now="${t}">${now}</span>` : ''}</span><span class="when">${when}</span></div>${swipe ? `<div class="acts"><button class="pin">${I.pin}Pin</button><button class="arc">${I.arc}Archive</button></div>` : ''}</div>`;
+document.getElementById('groups').innerHTML = groups.map(([p, rows]) => `<div class="group"><h2>${I.folder}${p}</h2><div class="list">${rows.map((r) => rowHtml(r)).join('')}</div></div>`).join('');
+document.getElementById('sheet-list').innerHTML = groups.flatMap(([, rows]) => rows.filter((r) => r[2] === 'working')).map((r) => rowHtml(r, false)).join('');
+
+/* Rows: tap opens the chat, swipe left uncovers Pin and Archive. */
+function swipe(row) {
+  const slide = row.querySelector('.slide'); let x0 = 0, y0 = 0, dx = 0, on = false, dir = '', open = false;
+  row.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; dx = 0; on = true; dir = ''; });
+  row.addEventListener('pointermove', (e) => {
+    if (!on) return; const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!dir) { if (Math.abs(mx) < 8 && Math.abs(my) < 8) return; dir = Math.abs(mx) > Math.abs(my) ? 'x' : 'y'; if (dir === 'x') row.setPointerCapture(e.pointerId); }
+    if (dir !== 'x' || !row.querySelector('.acts')) return;
+    dx = Math.max(-170, Math.min(0, mx + (open ? -156 : 0))); row.classList.add('swiping'); slide.style.transition = 'none'; slide.style.transform = `translateX(${dx}px)`;
+  });
+  row.addEventListener('pointerup', () => {
+    if (!on) return; on = false; slide.style.transition = ''; row.classList.remove('swiping');
+    if (dir === 'x') { open = dx < -70; row.classList.toggle('open', open); slide.style.transform = open ? 'translateX(-156px)' : ''; return; }
+    if (open) { open = false; row.classList.remove('open'); slide.style.transform = ''; return; }
+    if (!dir) { setSheet(false); openChat(row.dataset.t, row.dataset.m); }
+  });
+}
+document.querySelectorAll('.row').forEach(swipe);
+
+/* The large title hands off to the bar. */
+const home = document.getElementById('home'), nav = document.getElementById('home-nav');
+home.addEventListener('scroll', () => nav.classList.toggle('solid', home.scrollTop > 40), { passive: true });
+
+/* Now playing: cycles through the chats at work, one line at a time. */
+const working = groups.flatMap(([, rows]) => rows.filter((r) => r[2] === 'working'));
+let wi = 0;
+if (!reduce) setInterval(() => {
+  const pn = document.getElementById('p-now'); pn.style.opacity = 0;
+  setTimeout(() => {
+    wi = (wi + 1) % (working.length * 2); const w = working[Math.floor(wi / 2)], lines = nowLines[w[0]], line = lines[wi % lines.length];
+    document.getElementById('p-title').textContent = w[0]; pn.textContent = line; pn.style.opacity = 1;
+    document.querySelectorAll(`[data-now="${w[0]}"]`).forEach((el) => el.textContent = line);
+  }, 300);
+}, 2600);
+const sheet = document.getElementById('sheet'), scrim = document.getElementById('scrim');
+const setSheet = (on) => { sheet.classList.toggle('on', on); scrim.classList.toggle('on', on); };
+document.getElementById('playing').onclick = () => setSheet(true);
+scrim.onclick = () => setSheet(false);
+
+/* Chat. */
+const chat = document.getElementById('chat');
+function openChat(t, m) {
+  const waiting = t === 'Tidy inbox notes';
+  document.getElementById('c-title').textContent = t;
+  document.getElementById('c-sub').textContent = groups.find(([, rows]) => rows.some((r) => r[0] === t))?.[0] ?? '';
+  document.getElementById('c-field').textContent = `Message ${m}`;
+  const chip = document.getElementById('c-chip'); chip.style.setProperty('--c', MODEL[m]); chip.innerHTML = `<i></i>${m}`;
+  document.getElementById('approval').classList.toggle('gone', !waiting);
+  document.getElementById('turns').innerHTML = waiting ? `
+    <div class="turn"><div class="me">Move the scan notes out of the inbox into the systems hub.</div>
+      <div class="work"><button>${I.check}<span>Found 6 notes, read 1, edited 1, 4 s</span>${I.chev}</button><div class="steps"><div>
+        <div class="step"><b>Found</b><code>00 Inbox/scan-*.md</code></div><div class="step"><b>Read</b><code>10 Hub/Systems/index.md</code></div><div class="step"><b>Edited</b><code>scan-0411.md</code></div></div></div></div>
+      <div class="answer"><p>I found 6 scan notes. I'll move them one at a time so you can check each one.</p><p>The first one, <code>scan-0411.md</code>, is done. The next move needs your OK.</p></div>
+      <div class="stamp">2:41 PM</div></div>`
+  : `<div class="turn"><div class="me">Make the home screen easy to read on my phone.</div>
+      <div class="work"><button><span class="live"><span class="spin"></span><span id="live-step">Reading Sidebar.tsx</span></span>${I.chev}</button><div class="steps"><div>
+        <div class="step"><b>Read</b><code>DESIGN.md</code></div><div class="step"><b>Read</b><code>web/src/Sidebar.tsx</code></div></div></div></div>
+      <div class="answer" id="stream"></div></div>`;
+  document.querySelectorAll('.work > button').forEach((b) => b.onclick = () => b.parentElement.classList.toggle('open'));
+  chat.scrollTop = 0;
+  document.body.classList.add('moving', 'in-chat');
+  if (!waiting) stream('One line per chat, one status line per turn, and the answer at full width. Next I make the approval sit on the composer.');
+}
+function stream(text) {
+  const el = document.getElementById('stream'); if (reduce) { el.textContent = text; return; }
+  let i = 0; setTimeout(function t() { el.textContent = text.slice(0, i += 3); if (i < text.length) setTimeout(t, 40); }, 700);
+}
+const back = () => { document.body.classList.add('moving'); document.body.classList.remove('in-chat'); chat.style.transform = ''; home.style.transform = ''; home.style.filter = ''; };
+document.getElementById('back').onclick = back;
+document.getElementById('ask').onclick = () => openChat('Tidy inbox notes', 'Sonnet');
+(() => { // Edge swipe back.
+  let x0 = -1;
+  chat.addEventListener('pointerdown', (e) => { if (e.clientX < 28) { x0 = e.clientX; chat.setPointerCapture(e.pointerId); document.body.classList.remove('moving'); } });
+  chat.addEventListener('pointermove', (e) => { if (x0 < 0) return; const p = Math.max(0, e.clientX - x0) / innerWidth; chat.style.transform = `translate3d(${p * 100}%,0,0)`; home.style.transform = `translate3d(${-26 + p * 26}%,0,0)`; home.style.filter = `brightness(${0.55 + p * 0.45})`; });
+  const up = (e) => { if (x0 < 0) return; const p = (e.clientX - x0) / innerWidth; x0 = -1; document.body.classList.add('moving'); if (p > 0.33) back(); else { chat.style.transform = ''; home.style.transform = ''; home.style.filter = ''; } };
+  chat.addEventListener('pointerup', up); chat.addEventListener('pointercancel', up);
+})();
+
+/* Answering the approval. */
+const toast = document.getElementById('toast'); let tt;
+function say(text, no) { document.getElementById('toast-t').textContent = text; toast.classList.toggle('no', !!no); toast.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => toast.classList.remove('on'), 2200); }
+document.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => {
+  const a = b.dataset.a;
+  document.getElementById('approval').classList.add('gone');
+  say(a === 'deny' ? 'Denied. Sonnet will stop and ask.' : a === 'always' ? 'Allowed git mv for this chat' : 'Allowed. Sonnet is moving the note.', a === 'deny');
+  document.getElementById('ask-n').textContent = '1';
+  document.getElementById('summary').textContent = '3 chats working, 1 needs you';
+});
+
+const st = new URLSearchParams(location.search).get('state');
+if (st === 'chat') openChat('Tidy inbox notes', 'Sonnet');
+if (st === 'live') openChat('Phone layout', 'Opus');
+if (st === 'sheet') setSheet(true);
+if (st === 'answered') { openChat('Tidy inbox notes', 'Sonnet'); setTimeout(() => document.querySelector('[data-a="allow"]').click(), 600); }
+</script>
+</body>
+</html>

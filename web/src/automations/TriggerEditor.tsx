@@ -1,140 +1,128 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CircleDot, Clock, GitBranch, Github, Plus, Search, X } from 'lucide-react';
 import { Button, IconButton, Menu } from '../ui';
-import { DAYS, TRIGGER_EVENTS, TRIGGER_KINDS, newTrigger, type AutomationTrigger } from './model';
+import {
+  DAYS, MAX_TRIGGERS, TRIGGER_EVENTS, TRIGGER_KINDS, newTrigger,
+  type AutomationTrigger, type ScheduleKind, type TriggerKind,
+} from './model';
 
-const MAX_TRIGGERS = 8;
-const NO_CONNECTOR = 'No connector in Canopy';
-const SCHEDULES = [{ id: 'hourly', label: 'Hourly' }, { id: 'daily', label: 'Daily' }, { id: 'weekdays', label: 'Weekdays' }, { id: 'weekly', label: 'Weekly' }];
+export function TriggerMark({ kind, size = 14, className = '' }: { kind: TriggerKind; size?: number; className?: string }) {
+  const Icon = kind === 'time' ? Clock : kind === 'github' ? Github : kind === 'linear' ? CircleDot : GitBranch;
+  return <Icon size={size} aria-hidden className={`shrink-0 text-text-2 ${className}`} />;
+}
+
+/** The server's current GMT offset, such as "GMT-5". Schedules follow the server clock. */
+function zoneLabel(zone?: string, at = new Date()): string {
+  if (zone) {
+    try {
+      const part = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' }).formatToParts(at).find((p) => p.type === 'timeZoneName');
+      if (part) return part.value;
+    } catch { /* unknown zone name */ }
+  }
+  const off = -at.getTimezoneOffset();
+  const abs = Math.abs(off);
+  return `GMT${off < 0 ? '-' : '+'}${Math.floor(abs / 60)}${abs % 60 ? `:${String(abs % 60).padStart(2, '0')}` : ''}`;
+}
+
+const SCHEDULE_PICKS: { id: ScheduleKind; label: string }[] = [
+  { id: 'hourly', label: 'Hourly' }, { id: 'daily', label: 'Daily' }, { id: 'weekdays', label: 'Weekdays' }, { id: 'weekly', label: 'Weekly' },
+];
+const LEAD: Record<ScheduleKind, string> = { hourly: 'Every hour at', daily: 'Every day at', weekdays: 'Every weekday at', weekly: 'Every week on' };
+const minuteItem = (m: number) => ({ value: String(m), label: `:${String(m).padStart(2, '0')}` });
+const MINUTES = [0, 15, 30, 45].map(minuteItem);
+const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function TriggerMark({ kind, size = 14, className = 'text-text-3' }: { kind: string; size?: number; className?: string }) {
-  const Icon = kind === 'time' ? Clock : kind === 'github' ? Github : kind === 'linear' ? CircleDot : GitBranch;
-  return <Icon size={size} className={`shrink-0 ${className}`} aria-hidden />;
-}
-
-const eventLabel = (kind: string, event: string) => TRIGGER_EVENTS[kind as AutomationTrigger['kind']]?.find((e) => e.id === event)?.label ?? event;
-
-const TIMES = Array.from({ length: 24 }, (_, h) => [`${String(h).padStart(2, '0')}:00`, `${String(h).padStart(2, '0')}:30`]).flat();
-const MINUTES = [0, 15, 30, 45];
-/** The server's GMT offset now, as GMT-5; schedules run on the server's clock. Without its zone, this browser's offset. */
-export const zoneLabel = (zone?: string, at = new Date()) => {
-  if (zone) {
-    try { return new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' }).formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? zone; } catch { /* unknown zone */ }
-  }
-  const o = -at.getTimezoneOffset();
-  const a = Math.abs(o);
-  return `GMT${o < 0 ? '-' : '+'}${Math.floor(a / 60)}${a % 60 ? `:${String(a % 60).padStart(2, '0')}` : ''}`;
-};
-
-function Pill({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
-  const shown = options.find((o) => o.value === value)?.label ?? value;
-  return <Menu label={label} trigger={<span>{shown}</span>} entries={options} value={value} onSelect={onChange} width={180} />;
-}
-
-const field = 'st-input !w-36';
-
-function TimeSentence({ trigger, timeZone, onChange }: { trigger: AutomationTrigger; timeZone?: string; onChange: (t: AutomationTrigger) => void }) {
-  const k = trigger.scheduleKind;
-  const prefix = k === 'hourly' ? 'Every hour at' : k === 'daily' ? 'Every day at' : k === 'weekdays' ? 'Every weekday at' : 'Every week on';
-  const times = TIMES.includes(trigger.time) ? TIMES : [trigger.time, ...TIMES];
-  return <>
-    <span>{prefix}</span>
-    {k === 'weekly' && <>
-      <Pill label="Day" value={String(trigger.dayOfWeek)} options={DAYS.map((d, i) => ({ value: String(i), label: d }))} onChange={(v) => onChange({ ...trigger, dayOfWeek: Number(v) })} />
-      <span>at</span>
-    </>}
-    {k === 'hourly'
-      ? <Pill label="Minute" value={String(trigger.minute)} options={MINUTES.map((m) => ({ value: String(m), label: `:${String(m).padStart(2, '0')}` }))} onChange={(v) => onChange({ ...trigger, minute: Number(v) })} />
-      : <Pill label="Time" value={trigger.time} options={times.map((t) => ({ value: t, label: t }))} onChange={(v) => onChange({ ...trigger, time: v })} />}
-    <span className="text-text-2">{zoneLabel(timeZone)}</span>
-  </>;
-}
-
-function EventSentence({ trigger, onChange }: { trigger: AutomationTrigger; onChange: (t: AutomationTrigger) => void }) {
-  const github = trigger.kind === 'github';
-  return <>
-    <span>When {eventLabel(trigger.kind, trigger.event)}</span>
-    {github && <>
-      <span>in</span>
-      <input className={field} aria-label="Repository" placeholder="Any repo (owner/name)" value={trigger.repo} onChange={(e) => onChange({ ...trigger, repo: e.target.value })} />
-      <span>on</span>
-      <input className={field} aria-label="Branch" placeholder="Any branch" value={trigger.branch} onChange={(e) => onChange({ ...trigger, branch: e.target.value })} />
-    </>}
-    <span>by</span>
-    <input className={field} aria-label="Actor" placeholder="Anyone" value={trigger.actor} onChange={(e) => onChange({ ...trigger, actor: e.target.value })} />
-  </>;
-}
-
-function TriggerRow({ trigger, timeZone, onChange, onRemove }: { trigger: AutomationTrigger; timeZone?: string; onChange: (t: AutomationTrigger) => void; onRemove: () => void }) {
+function TimeSentence({ t, zone, set }: { t: AutomationTrigger; zone?: string; set: (p: Partial<AutomationTrigger>) => void }) {
+  const times = HALF_HOURS.includes(t.time) ? HALF_HOURS : [t.time, ...HALF_HOURS];
+  const minutes = MINUTES.some((m) => Number(m.value) === t.minute) ? MINUTES : [minuteItem(t.minute), ...MINUTES];
   return (
-    <div className="group flex min-h-10 items-center gap-2.5 py-1">
-      <TriggerMark kind={trigger.kind} />
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-1 text-[length:var(--fs-body)] text-text">
-        {trigger.kind === 'time' ? <TimeSentence trigger={trigger} timeZone={timeZone} onChange={onChange} /> : <EventSentence trigger={trigger} onChange={onChange} />}
-      </div>
-      <IconButton icon={X} label="Remove trigger" onClick={onRemove} />
-    </div>
+    <>
+      <span>{LEAD[t.scheduleKind]}</span>
+      {t.scheduleKind === 'weekly' && <>
+        <Menu label="Day" width={180} trigger={DAYS[t.dayOfWeek] ?? 'Day'} value={String(t.dayOfWeek)} entries={DAYS.map((d, i) => ({ value: String(i), label: d }))} onSelect={(v) => set({ dayOfWeek: Number(v) })} />
+        <span>at</span>
+      </>}
+      {t.scheduleKind === 'hourly'
+        ? <Menu label="Minute" width={180} trigger={minuteItem(t.minute).label} value={String(t.minute)} entries={minutes} onSelect={(v) => set({ minute: Number(v) })} />
+        : <Menu label="Time" width={180} trigger={t.time} value={t.time} entries={times.map((x) => ({ value: x, label: x }))} onSelect={(v) => set({ time: v })} />}
+      <span className="text-text-2">{zoneLabel(zone)}</span>
+    </>
+  );
+}
+
+function EventSentence({ t, set }: { t: AutomationTrigger; set: (p: Partial<AutomationTrigger>) => void }) {
+  const phrase = TRIGGER_EVENTS[t.kind].find((e) => e.id === t.event)?.phrase ?? t.event;
+  const field = (name: 'repo' | 'branch' | 'actor', label: string, hold: string) => (
+    <input className="st-input w-36" aria-label={label} placeholder={hold} value={t[name]} onChange={(e) => set({ [name]: e.target.value })} />
+  );
+  return (
+    <>
+      <span>When {phrase}</span>
+      {t.kind === 'github' && <>
+        <span>in</span>{field('repo', 'Repository', 'any repo (owner/name)')}
+        <span>on</span>{field('branch', 'Branch', 'any branch')}
+      </>}
+      <span>by</span>{field('actor', 'Actor', 'anyone')}
+    </>
   );
 }
 
 function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: AutomationTrigger) => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<TriggerKind | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const close = () => { setOpen(false); setCategory(null); setQuery(''); };
+  const reset = () => { setOpen(false); setQuery(''); setExpanded(null); };
+
   useEffect(() => {
     if (!open) return;
-    const down = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node)) { setOpen(false); setCategory(null); setQuery(''); }
-    };
+    const down = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) reset(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); reset(); } };
     document.addEventListener('mousedown', down);
-    return () => document.removeEventListener('mousedown', down);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key, true); };
   }, [open]);
-  const kinds = useMemo(() => TRIGGER_KINDS.filter((k) => k.label.toLowerCase().includes(query.toLowerCase())), [query]);
-  const pick = (kind: string, event: string) => {
-    const t = newTrigger(kind as AutomationTrigger['kind']);
-    onAdd(kind === 'time' ? { ...t, scheduleKind: event as AutomationTrigger['scheduleKind'] } : { ...t, event });
-    close();
+
+  const kinds = TRIGGER_KINDS.filter((k) => k.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const pick = (kind: TriggerKind, value: string) => {
+    onAdd(kind === 'time' ? { ...newTrigger('time'), scheduleKind: value as ScheduleKind } : { ...newTrigger(kind), event: value });
+    reset();
   };
+  const subItems = (kind: TriggerKind) => (kind === 'time'
+    ? SCHEDULE_PICKS.map((s) => ({ value: s.id as string, label: s.label }))
+    : TRIGGER_EVENTS[kind].map((e) => ({ value: e.id, label: cap(e.phrase) })));
+
   return (
-    <div ref={box} className="relative" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
-      <Button variant="ghost" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => (open ? close() : setOpen(true))} icon={Plus}>Add trigger</Button>
+    <div ref={box} className="relative p-2">
+      <Button variant="ghost" icon={Plus} disabled={disabled} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>Add trigger</Button>
       {open && (
-        <div role="menu" aria-label="Choose automation trigger" className="glass absolute left-0 top-full z-30 mt-1 w-72 overflow-hidden rounded-[var(--r-card)]">
-          <label className="flex h-11 items-center gap-2.5 border-b border-border px-3 text-text-2 focus-within:text-text">
-            <Search size={14} aria-hidden />
+        <div role="menu" aria-label="Choose an automation trigger" className="glass absolute left-2 top-full z-20 mt-1 w-72 rounded-[var(--r-control)] border border-border p-1 shadow-xl">
+          <label className="relative block">
             <span className="sr-only">Search triggers</span>
-            <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search triggers"
-              className="min-w-0 flex-1 bg-transparent text-[length:var(--fs-body)] text-text outline-none placeholder:text-text-3" />
+            <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-3" />
+            <input autoFocus className="st-input w-full pl-8" placeholder="Search triggers" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
-          <div className="max-h-80 overflow-y-auto p-1">
-            {kinds.map((k) => {
-              const events = k.id === 'time' ? SCHEDULES : TRIGGER_EVENTS[k.id] ?? [];
-              const expanded = category === k.id && k.supported;
-              return (
-                <div key={k.id}>
-                  <button type="button" role="menuitem" aria-expanded={k.supported ? expanded : undefined} aria-disabled={k.supported ? undefined : true}
-                    title={k.supported ? undefined : (k.note ?? NO_CONNECTOR)}
-                    onClick={() => k.supported && setCategory(expanded ? null : k.id)}
-                    className={`flex h-9 w-full items-center gap-2 rounded-[var(--r-control)] px-2 text-left text-[length:var(--fs-body)] ${k.supported ? 'text-text hover:bg-hover' : 'cursor-default text-text-3'}`}>
-                    <TriggerMark kind={k.id} className={k.supported ? 'text-text-2' : 'text-text-3'} />
-                    <span className="min-w-0 flex-1 truncate">{k.label}</span>
-                    {k.supported
-                      ? <ChevronRight size={14} className={`text-text-2 transition-transform ${expanded ? 'rotate-90' : ''}`} aria-hidden />
-                      : <span className="shrink-0 text-[length:var(--fs-chip)]">{NO_CONNECTOR}</span>}
-                  </button>
-                  {expanded && events.map((ev) => (
-                    <button key={ev.id} type="button" role="menuitem" onClick={() => pick(k.id, ev.id)}
-                      className="flex h-9 w-full items-center rounded-[var(--r-control)] pl-[calc(var(--icon-col)+0.5rem)] pr-2 text-left text-[length:var(--fs-body)] text-text hover:bg-hover">
-                      {cap(ev.label)}
-                    </button>
-                  ))}
-                </div>
-              );
-            })}
-            {!kinds.length && <p className="px-2 py-5 text-center text-[length:var(--fs-meta)] text-text-2">No matching triggers</p>}
+          <div className="mt-1 max-h-80 overflow-y-auto">
+            {kinds.length === 0 && <p className="px-3 py-4 text-center text-[length:var(--fs-meta)] text-text-3">No triggers match.</p>}
+            {kinds.map((k) => k.supported ? (
+              <div key={k.id}>
+                <button type="button" role="menuitem" aria-expanded={expanded === k.id} className="flex min-h-8 w-full items-center gap-2 rounded-[var(--r-control)] px-2.5 text-left text-[length:var(--fs-body)] text-text hover:bg-hover" onClick={() => setExpanded(expanded === k.id ? null : k.id)}>
+                  <TriggerMark kind={k.id} />
+                  <span className="flex-1">{k.label}</span>
+                  <ChevronRight size={14} aria-hidden className={`text-text-3 transition-transform ${expanded === k.id ? 'rotate-90' : ''}`} />
+                </button>
+                {expanded === k.id && subItems(k.id).map((o) => (
+                  <button key={o.value} type="button" role="menuitem" className="flex min-h-8 w-full items-center rounded-[var(--r-control)] pl-9 pr-2.5 text-left text-[length:var(--fs-body)] text-text hover:bg-hover" onClick={() => pick(k.id, o.value)}>{o.label}</button>
+                ))}
+              </div>
+            ) : (
+              <div key={k.id} aria-disabled="true" title={k.note} className="flex min-h-8 items-center gap-2 px-2.5 text-[length:var(--fs-body)] text-text-3">
+                <TriggerMark kind={k.id} />
+                <span className="flex-1">{k.label}</span>
+                <span className="text-[length:var(--fs-meta)]">No connector</span>
+              </div>
+            ))}
           </div>
         </div>
       )}
@@ -142,18 +130,19 @@ function AddTrigger({ disabled, onAdd }: { disabled: boolean; onAdd: (t: Automat
   );
 }
 
-export function TriggerEditor({ triggers, timeZone, onChange }: { triggers: AutomationTrigger[]; timeZone?: string; onChange: (triggers: AutomationTrigger[]) => void }) {
+export function TriggerEditor({ triggers, timeZone, onChange }: { triggers: AutomationTrigger[]; timeZone?: string; onChange: (t: AutomationTrigger[]) => void }) {
+  const patch = (i: number, p: Partial<AutomationTrigger>) => onChange(triggers.map((t, j) => (j === i ? { ...t, ...p } : t)));
   return (
-    <div className="glass rounded-[var(--r-card)] p-2">
-      {triggers.length > 0 && (
-        <ul className="border-b border-border px-2 py-1">
-          {triggers.map((t) => (
-            <li key={t.id}>
-              <TriggerRow trigger={t} timeZone={timeZone} onChange={(next) => onChange(triggers.map((x) => (x.id === next.id ? next : x)))} onRemove={() => onChange(triggers.filter((x) => x.id !== t.id))} />
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="glass rounded-[var(--r-card)] border border-border">
+      {triggers.map((t, i) => (
+        <div key={t.id} className="flex min-h-10 items-center gap-3 border-b border-border px-3 py-2">
+          <TriggerMark kind={t.kind} />
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-[length:var(--fs-body)] text-text">
+            {t.kind === 'time' ? <TimeSentence t={t} zone={timeZone} set={(p) => patch(i, p)} /> : <EventSentence t={t} set={(p) => patch(i, p)} />}
+          </div>
+          <IconButton icon={X} label="Remove trigger" onClick={() => onChange(triggers.filter((_, j) => j !== i))} />
+        </div>
+      ))}
       <AddTrigger disabled={triggers.length >= MAX_TRIGGERS} onAdd={(t) => onChange([...triggers, t])} />
     </div>
   );
