@@ -39,6 +39,8 @@ function defaultTitle(prompt) {
 export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}) } = {}) {
   const cmd = command?.length ? command : cliCommand("claude");
   const sessions = new Map();
+  // Exits of removed sessions, so shutdown still waits for their processes.
+  const removing = new Set();
   let ctl = 0;
   const localHost = () => machines().find((m) => m.local)?.name ?? platform.machineName;
   const hostOf = (s) => s.meta.host ?? localHost();
@@ -591,6 +593,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       halt(s, true);
       s.removed = true;
       sessions.delete(id);
+      removing.add(s.exited);
+      s.exited.then(() => removing.delete(s.exited));
       fs.rmSync(metaPath(id), { force: true });
       fs.rmSync(logPath(id), { force: true });
     },
@@ -643,7 +647,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     },
 
     shutdown() {
-      const waits = [];
+      const waits = [...removing];
       for (const s of sessions.values()) {
         s.stopping = true;
         s.restarting = false;

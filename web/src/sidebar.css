@@ -67,3 +67,11 @@
 .aw-nav .aw-proj-new { position: absolute; right: var(--space-half); top: calc(50% - var(--control-h) / 2); width: var(--control-h); height: var(--control-h); opacity: 0; background: var(--raised); }
 .aw-nav .aw-proj-new.aw-proj-add { right: calc(var(--space-half) * 2 + var(--control-h)); }
 .group:hover > .aw-proj-new, .aw-proj-new:focus-visible { opacity: 1; }
+.aw-tree-seg { display: flex; width: 100%; margin: var(--space-1) 0 var(--space-2); }
+.aw-tree-seg .nk-seg-item { flex: 1; }
+.aw-auto-row { align-items: flex-start; padding-top: var(--space-half); padding-bottom: var(--space-half); }
+.aw-auto-icon { flex: none; margin-top: var(--space-1); color: var(--text-2); }
+.aw-auto-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.aw-auto-sub { display: flex; align-items: center; gap: var(--space-half); min-width: 0; font-size: var(--fs-floor); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-auto-chat { display: flex; align-items: center; gap: var(--space-half); min-height: var(--icon-btn); padding: 0 var(--space-2) 0 calc(var(--space-2) * 4); font-size: var(--fs-floor); color: var(--text-2); }
+.aw-auto-sub .cn-dot { width: 6px; height: 6px; }
