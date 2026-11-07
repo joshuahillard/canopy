@@ -9,3 +9,5 @@ for (const dir of ['server', 'shared', 'web/src']) {
   fs.rmSync(out, { recursive: true, force: true });
   fs.cpSync(path.join(root, dir), out, { recursive: true, filter: (src) => !skip.test(path.relative(root, src)) });
 }
+// Breeze's whisper-cli is built by deploy/build-whisper.mjs; the folder must exist for the bundle even when it was not built.
+fs.mkdirSync(path.join(root, 'build', 'whisper'), { recursive: true });

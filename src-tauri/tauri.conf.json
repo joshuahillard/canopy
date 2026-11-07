@@ -23,6 +23,7 @@
       "../web/dist/": "web/dist/",
       "../build/web/src/": "web/src/",
       "../tools/install_hooks.py": "tools/install_hooks.py",
+      "../build/whisper/": "whisper/",
       "../node_modules/@lydell/": "node_modules/@lydell/"
     },
     "windows": { "nsis": { "installMode": "currentUser" } }

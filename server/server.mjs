@@ -16,6 +16,7 @@ import { createLimits } from "./limits.mjs";
 import { createCloudAgents } from "./cloudAgents.mjs";
 import { createRemoteAgents } from "./remoteAgents.mjs";
 import { createCanopies } from "./canopies.mjs";
+import { createBreeze } from "./breeze.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler, runClaude } from "./titles.mjs";
 import { createTopicClassifier } from "./topicClassifier.mjs";
@@ -90,7 +91,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 } } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -716,6 +717,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname.startsWith("/api/canopies")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
       if (canopies.handle(req, res, url, { json, readBody })) return;
+    }
+
+    if (pathname.startsWith("/api/breeze")) {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      if (breeze.handle(req, res, url, { json, readBody, device: deviceOf(req, res), sessions })) return;
     }
 
     if (pathname.startsWith("/api/automation")) {

@@ -76,6 +76,27 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
       - run: npm ci --prefix web
+      # Breeze transcribes on the machine with whisper-cli: Vulkan on Windows, Metal on macOS.
+      # deploy/build-whisper.mjs pins the whisper.cpp version, so its hash keys the cache.
+      - name: Cache whisper-cli
+        id: whisper
+        uses: actions/cache@v4
+        with:
+          path: build/whisper
+          key: whisper-${{ matrix.os }}-${{ hashFiles('deploy/build-whisper.mjs') }}
+      - name: Install the Vulkan SDK
+        if: runner.os == 'Windows' && steps.whisper.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          VULKAN_VERSION: 1.4.363.0
+        run: |
+          curl.exe -sSfL -o "$env:RUNNER_TEMP/vulkan-sdk.exe" "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          Start-Process -Wait -NoNewWindow -FilePath "$env:RUNNER_TEMP/vulkan-sdk.exe" -ArgumentList '--accept-licenses','--default-answer','--confirm-command','install'
+          "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION" >> $env:GITHUB_ENV
+          "C:\VulkanSDK\$env:VULKAN_VERSION\Bin" >> $env:GITHUB_PATH
+      - name: Build whisper-cli
+        if: steps.whisper.outputs.cache-hit != 'true'
+        run: node deploy/build-whisper.mjs
       - name: Warm the Rust cache
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         run: npm run tauri build -- --no-bundle ${{ matrix.args }}
