@@ -181,10 +181,11 @@ fn body_version(body: &str) -> Option<String> {
     serde_json::from_str::<serde_json::Value>(body).ok()?["version"].as_str().map(String::from)
 }
 
-/// A server from another release restarts so it runs this app's files. No version means a release from before the
-/// handshake. A checkout reports "dev" and is left alone, since a restart would bring back the same checkout.
+/// A server that reports another release restarts so it runs this app's files. A checkout ("dev") and a server from
+/// before the handshake (no version) are left alone: a restart would bring back the same files and end every running chat.
+/// deploy/install-server.ps1 does the one restart that moves a task onto the installed app.
 fn needs_restart(server: Option<&str>, app: &str) -> bool {
-    server != Some("dev") && server != Some(app)
+    matches!(server, Some(v) if v != "dev" && v != app)
 }
 
 fn port_of(url: &str) -> u16 {
@@ -691,7 +692,7 @@ mod tests {
         assert!(!needs_restart(Some("0.3.14"), "0.3.14"));
         assert!(needs_restart(Some("0.3.13"), "0.3.14"));
         assert!(!needs_restart(Some("dev"), "0.3.14"));
-        assert!(needs_restart(None, "0.3.14"));
+        assert!(!needs_restart(None, "0.3.14"));
         assert_eq!(body_version(r#"{"ok":true,"version":"0.3.14","sessions":2}"#).as_deref(), Some("0.3.14"));
         assert_eq!(body_version(r#"{"ok":true,"sessions":2}"#), None);
         assert_eq!(body_version("not json"), None);
