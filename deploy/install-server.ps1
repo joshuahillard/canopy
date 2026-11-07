@@ -1,12 +1,33 @@
 # Registers the "Canopy Server" scheduled task and the inbound firewall rule. Idempotent.
-# Run on the machine that hosts Canopy: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-server.ps1
+# Runs the installed app's bundled server (%LOCALAPPDATA%\Canopy\server\server.mjs), never a git checkout.
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File install-server.ps1 [-DryRun]
+param([switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $taskName = 'Canopy Server'
 $ruleName = 'Canopy 8790'
 $oldRuleName = 'Agent Watch 8790'
-$repo     = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$script   = Join-Path $repo 'server\server.mjs'
+
+function New-BackupDir {
+    $base = Join-Path $HOME ('Backups-local\canopy-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    $dir = $base; $i = 1
+    while (Test-Path $dir) { $dir = "$base-$i"; $i++ }
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    return $dir
+}
+
+# Releases only: the task runs the installed app's copy, never a checkout.
+$root = Join-Path $env:LOCALAPPDATA 'Canopy'
+if (-not (Test-Path $root)) { throw "Canopy is not installed at $root. Install the latest release, then run this again." }
+$script = Join-Path $root 'server\server.mjs'
 if (-not (Test-Path $script)) { throw "Missing $script" }
+
+if ($DryRun) {
+    Write-Host "Dry run. Nothing changed."
+    Write-Host "Script:      $script"
+    Write-Host "Working dir: $root"
+    Write-Host "Command:     conhost.exe --headless node `"$script`""
+    exit 0
+}
 
 # Old installs: remove the task registered under the former product name.
 $oldTask = Get-ScheduledTask -TaskName 'Agent Watch Server' -ErrorAction SilentlyContinue
@@ -19,15 +40,23 @@ if ($oldTask) {
 # Step 1: scheduled task
 $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 if ($existing) {
-    $base = Join-Path $HOME ('Backups-local\canopy-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-    $dir = $base; $i = 1
-    while (Test-Path $dir) { $dir = "$base-$i"; $i++ }
-    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    $dir = New-BackupDir
     Export-ScheduledTask -TaskName $taskName | Out-File -FilePath (Join-Path $dir 'canopy-server.task.xml') -Encoding Unicode
     Write-Host "Backed up existing task to $dir"
 }
+
+# Releases only: the watcher is retired. Back up its task XML, stop it and unregister it.
+$watch = Get-ScheduledTask -TaskName 'Canopy Watch' -ErrorAction SilentlyContinue
+if ($watch) {
+    $dir = New-BackupDir
+    Export-ScheduledTask -TaskName 'Canopy Watch' | Out-File -FilePath (Join-Path $dir 'canopy-watch.task.xml') -Encoding Unicode
+    Write-Host "Backed up task 'Canopy Watch' to $dir"
+    if ($watch.State -eq 'Running') { Stop-ScheduledTask -TaskName 'Canopy Watch' }
+    Unregister-ScheduledTask -TaskName 'Canopy Watch' -Confirm:$false
+    Write-Host "Stopped and removed task 'Canopy Watch'."
+}
 $user      = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-$action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless node "' + $script + '"') -WorkingDirectory $repo
+$action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless node "' + $script + '"') -WorkingDirectory $root
 $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `

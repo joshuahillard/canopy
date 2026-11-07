@@ -149,11 +149,12 @@ fn url_encode(s: &str) -> String {
         .collect()
 }
 
-fn healthy(url: &str) -> bool {
+/// The /healthz reply: Some(body) when the server answers 200.
+fn health_body(url: &str) -> Option<String> {
     use std::io::{Read, Write};
     let hp = hostport(url);
     let addr = if hp.contains(':') { hp.to_string() } else { format!("{hp}:80") };
-    let Ok(found) = addr.to_socket_addrs() else { return false };
+    let found = addr.to_socket_addrs().ok()?;
     for sa in ipv4_first(found.collect()) {
         let Ok(mut s) = TcpStream::connect_timeout(&sa, Duration::from_secs(1)) else { continue };
         let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
@@ -161,11 +162,61 @@ fn healthy(url: &str) -> bool {
         if s.write_all(req.as_bytes()).is_err() {
             continue;
         }
-        let mut buf = [0u8; 16];
-        let n = s.read(&mut buf).unwrap_or(0);
-        if std::str::from_utf8(&buf[..n]).map(|t| t.contains(" 200")).unwrap_or(false) {
+        let mut raw = Vec::new();
+        let _ = Read::take(&mut s, 64 * 1024).read_to_end(&mut raw);
+        let text = String::from_utf8_lossy(&raw).to_string();
+        if text.lines().next().map(|l| l.contains(" 200")).unwrap_or(false) {
+            return Some(text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default());
+        }
+    }
+    None
+}
+
+fn healthy(url: &str) -> bool {
+    health_body(url).is_some()
+}
+
+/// The version a /healthz body reports. Servers older than the handshake report none.
+fn body_version(body: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(body).ok()?["version"].as_str().map(String::from)
+}
+
+/// A server from another release restarts so it runs this app's files. No version means a release from before the
+/// handshake. A checkout reports "dev" and is left alone, since a restart would bring back the same checkout.
+fn needs_restart(server: Option<&str>, app: &str) -> bool {
+    server != Some("dev") && server != Some(app)
+}
+
+fn port_of(url: &str) -> u16 {
+    hostport(url).rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).unwrap_or(8790)
+}
+
+/// "Agent Watch Server" is the task name on old installs.
+#[cfg(windows)]
+const TASKS: [&str; 2] = ["Canopy Server", "Agent Watch Server"];
+
+/// Windows: ends the server task and the process listening on the port, by PID, so its files under the install
+/// folder are free for the installer. Never stops node by image name.
+#[cfg(windows)]
+fn stop_task_server(url: &str) {
+    for t in TASKS {
+        let _ = quiet(Command::new("schtasks").args(["/End", "/TN", t])).output();
+    }
+    let ps = format!(
+        "Get-NetTCPConnection -LocalPort {} -State Listen -ErrorAction SilentlyContinue | ForEach-Object {{ Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }}",
+        port_of(url)
+    );
+    let _ = quiet(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &ps])).output();
+}
+
+/// Waits until the server answers with this app's version.
+fn wait_version(url: &str, version: &str, secs: u64) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < deadline {
+        if health_body(url).and_then(|b| body_version(&b)).as_deref() == Some(version) {
             return true;
         }
+        sleep(Duration::from_millis(500));
     }
     false
 }
@@ -244,7 +295,7 @@ fn spawn_server(app: &AppHandle, url: &str) -> Result<Child, String> {
     let script = res.join("server").join("server.mjs");
     let script = PathBuf::from(script.to_string_lossy().trim_start_matches(r"\\?\").to_string());
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let port = hostport(url).rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).unwrap_or(8790);
+    let port = port_of(url);
     let mut cmd = Command::new(find_node());
     cmd.arg(&script)
         .env("PORT", port.to_string())
@@ -268,6 +319,37 @@ fn spawn_server(app: &AppHandle, url: &str) -> Result<Child, String> {
         .map_err(|e| format!("Could not start node ({e}). Install Node.js and relaunch Canopy."))
 }
 
+/// Restarts the local server so it runs the files this app installed. Never stops node by image name.
+fn restart_local_server(app: &AppHandle, url: &str) {
+    let version = app.package_info().version.to_string();
+    #[cfg(windows)]
+    {
+        stop_task_server(url);
+        if TASKS.iter().any(|t| quiet(Command::new("schtasks").args(["/Run", "/TN", t])).status().map(|s| s.success()).unwrap_or(false))
+            && wait_version(url, &version, 20)
+        {
+            return;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let uid = String::from_utf8_lossy(&Command::new("id").arg("-u").output().map(|o| o.stdout).unwrap_or_default()).trim().to_string();
+        let ok = Command::new("launchctl").args(["kickstart", "-k", &format!("gui/{uid}/com.canopy.server")]).status().map(|s| s.success()).unwrap_or(false);
+        if ok && wait_version(url, &version, 20) {
+            return;
+        }
+    }
+    // No task or launch agent owns it: stop the child this app started, or start the bundled server.
+    stop_server(app);
+    if healthy(url) {
+        return;
+    }
+    if let Ok(child) = spawn_server(app, url) {
+        *app.state::<ServerChild>().0.lock().unwrap() = Some(child);
+        wait_healthy(url, 20);
+    }
+}
+
 fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
     if healthy(url) {
         return Ok(());
@@ -275,12 +357,9 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
     if !is_loopback(url) {
         return if wait_healthy(url, 30) { Ok(()) } else { Err(format!("Canopy server at {url} is not answering.")) };
     }
-    if cfg!(windows) {
-        let started = quiet(Command::new("schtasks").args(["/Run", "/TN", "Canopy Server"])).status().map(|s| s.success()).unwrap_or(false);
-        if !started {
-            // "Agent Watch Server" is the task name on old installs.
-            let _ = quiet(Command::new("schtasks").args(["/Run", "/TN", "Agent Watch Server"])).output();
-        }
+    #[cfg(windows)]
+    {
+        let _ = TASKS.iter().any(|t| quiet(Command::new("schtasks").args(["/Run", "/TN", t])).status().map(|s| s.success()).unwrap_or(false));
         if wait_healthy(url, 15) {
             return Ok(());
         }
@@ -309,19 +388,38 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
 /// Where the server lives and its LAN token, kept for the in-app Update button.
 struct Shell(Mutex<Option<(String, Option<String>)>>);
 
-/// Runs when the page's update bubble navigates to /__canopy/update: download, install, restart.
-fn install_update(app: &AppHandle) {
-    if UPDATING.swap(true, SeqCst) {
-        return;
+fn loading_message(app: &AppHandle, text: &str) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.eval(&format!("document.getElementById('err').textContent={}", serde_json::to_string(text).unwrap()));
     }
-    let Some((url, token)) = app.state::<Shell>().0.lock().unwrap().clone() else { return };
-    let Ok(endpoint) = format!("{url}/api/shell-update/latest.json").parse() else { return };
+}
+
+/// Downloads and installs a newer release if the updater endpoint has one, then restarts into it. Runs at app start
+/// (no click) and when the page's update bubble navigates to /__canopy/update. True when the new version is starting.
+fn update(app: &AppHandle) -> bool {
+    if UPDATING.swap(true, SeqCst) {
+        return true;
+    }
+    let Some((url, token)) = app.state::<Shell>().0.lock().unwrap().clone() else {
+        UPDATING.store(false, SeqCst);
+        return false;
+    };
+    let Ok(endpoint) = format!("{url}/api/shell-update/latest.json").parse() else {
+        UPDATING.store(false, SeqCst);
+        return false;
+    };
     let found = tauri::async_runtime::block_on(async {
-        // Windows: the plugin starts the installer and exits the process itself; clean up first so the
-        // tray icon goes away. The installer starts the new version when it finishes.
+        // Windows: the plugin starts the installer and exits the process itself. Stop our server and the task's
+        // server first so no file in the install folder is held open, and so the tray icon goes away.
         let before_exit = app.clone();
-        let mut builder = app.updater_builder().endpoints(vec![endpoint])?.on_before_exit(move || {
+        #[cfg_attr(not(windows), allow(unused_variables))]
+        let server = url.clone();
+        let mut builder = app.updater_builder().endpoints(vec![endpoint])?.timeout(Duration::from_secs(15)).on_before_exit(move || {
             stop_server(&before_exit);
+            #[cfg(windows)]
+            if is_loopback(&server) {
+                stop_task_server(&server);
+            }
             before_exit.cleanup_before_exit();
         });
         if let Some(t) = &token {
@@ -329,21 +427,28 @@ fn install_update(app: &AppHandle) {
         }
         builder.build()?.check().await
     });
-    let installed = match found {
-        Ok(Some(update)) => tauri::async_runtime::block_on(update.download_and_install(|_, _| {}, || {})).is_ok(),
-        _ => false,
-    };
-    if installed {
-        // macOS: the new bundle is in place. Stop the old server so the new one serves the new pages,
-        // then restart on the main thread, where the tray and windows can be torn down.
-        let handle = app.clone();
-        if app.run_on_main_thread(move || { stop_server(&handle); handle.restart() }).is_ok() {
-            return;
+    if let Ok(Some(update)) = found {
+        loading_message(app, &format!("Installing Canopy {}", update.version));
+        if tauri::async_runtime::block_on(update.download_and_install(|_, _| {}, || {})).is_ok() {
+            // macOS: the new bundle is in place. Stop the old server so the new one serves the new pages,
+            // then restart on the main thread, where the tray and windows can be torn down.
+            let handle = app.clone();
+            if app.run_on_main_thread(move || { stop_server(&handle); handle.restart() }).is_ok() {
+                return true;
+            }
         }
+        loading_message(app, "");
     }
     UPDATING.store(false, SeqCst);
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.eval("window.dispatchEvent(new CustomEvent('canopy:update-failed'))");
+    false
+}
+
+/// Runs when the page's update bubble navigates to /__canopy/update.
+fn install_update(app: &AppHandle) {
+    if !update(app) {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.eval("window.dispatchEvent(new CustomEvent('canopy:update-failed'))");
+        }
     }
 }
 
@@ -356,6 +461,17 @@ fn start(app: AppHandle) {
     let lan_key = server_token(&app, &url);
     match ensure_server(&app, &url) {
         Ok(()) => {
+            *app.state::<Shell>().0.lock().unwrap() = Some((url.clone(), lan_key.clone()));
+            // A newer release installs first, so the server restarts at most once.
+            if update(&app) {
+                return;
+            }
+            if is_loopback(&url) {
+                let version = app.package_info().version.to_string();
+                if needs_restart(health_body(&url).and_then(|b| body_version(&b)).as_deref(), &version) {
+                    restart_local_server(&app, &url);
+                }
+            }
             if !is_loopback(&url) {
                 // A retry adds it again; the second add fails and changes nothing.
                 let _ = app.add_capability(titlebar_capability(&url));
@@ -367,7 +483,6 @@ fn start(app: AppHandle) {
             if let (Some(w), Ok(u)) = (app.get_webview_window("main"), target.parse()) {
                 let _ = w.navigate(u);
             }
-            *app.state::<Shell>().0.lock().unwrap() = Some((url, lan_key));
         }
         Err(msg) => {
             if let Some(w) = app.get_webview_window("main") {
@@ -569,6 +684,17 @@ mod tests {
         for u in ["file:///Applications/Calculator.app", "javascript:alert(1)", "obsidian://advanced-uri?x=1", "smb://host/share"] {
             assert!(!opens_outside(&u.parse().unwrap()), "{u}");
         }
+    }
+
+    #[test]
+    fn version_handshake() {
+        assert!(!needs_restart(Some("0.3.14"), "0.3.14"));
+        assert!(needs_restart(Some("0.3.13"), "0.3.14"));
+        assert!(!needs_restart(Some("dev"), "0.3.14"));
+        assert!(needs_restart(None, "0.3.14"));
+        assert_eq!(body_version(r#"{"ok":true,"version":"0.3.14","sessions":2}"#).as_deref(), Some("0.3.14"));
+        assert_eq!(body_version(r#"{"ok":true,"sessions":2}"#), None);
+        assert_eq!(body_version("not json"), None);
     }
 
     #[test]

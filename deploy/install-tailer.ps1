@@ -1,11 +1,22 @@
 # Registers the "Canopy Tailer" scheduled task. Idempotent. Works on any machine.
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1 [-Server http://OTHER-PC:8790]
-param([string]$Server = 'http://localhost:8790')
+# Runs the installed app's bundled tailer (%LOCALAPPDATA%\Canopy\tailer\tailer.py), never a git checkout.
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File install-tailer.ps1 [-Server http://OTHER-PC:8790] [-DryRun]
+param([string]$Server = 'http://localhost:8790', [switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $taskName = 'Canopy Tailer'
-$repo     = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$script   = Join-Path $repo 'tailer\tailer.py'
+# Releases only: the task runs the installed app's copy, never a checkout.
+$root = Join-Path $env:LOCALAPPDATA 'Canopy'
+if (-not (Test-Path $root)) { throw "Canopy is not installed at $root. Install the latest release, then run this again." }
+$script = Join-Path $root 'tailer\tailer.py'
 if (-not (Test-Path $script)) { throw "Missing $script" }
+
+if ($DryRun) {
+    Write-Host "Dry run. Nothing changed."
+    Write-Host "Script:      $script"
+    Write-Host "Working dir: $root"
+    Write-Host "Command:     conhost.exe --headless python -I `"$script`" --url $Server"
+    exit 0
+}
 
 # Old installs: remove the task registered under the former product name.
 $oldTask = Get-ScheduledTask -TaskName 'Agent Watch Tailer' -ErrorAction SilentlyContinue
@@ -24,8 +35,9 @@ if ($existing) {
     Export-ScheduledTask -TaskName $taskName | Out-File -FilePath (Join-Path $dir 'canopy-tailer.task.xml') -Encoding Unicode
     Write-Host "Backed up existing task to $dir"
 }
+
 $user      = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-$action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless python -I "' + $script + '" --url ' + $Server) -WorkingDirectory $repo
+$action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless python -I "' + $script + '" --url ' + $Server) -WorkingDirectory $root
 $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `

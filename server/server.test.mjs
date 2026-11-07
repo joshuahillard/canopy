@@ -47,6 +47,7 @@ test("hooks, state, stream, jsonl, healthz", async () => {
     const hz = await (await fetch(`http://127.0.0.1:${port}/healthz`)).json();
     assert.equal(hz.ok, true);
     assert.equal(hz.sessions, 1);
+    assert.equal(typeof hz.version, "string");
 
     const evs = await (await fetch(`http://127.0.0.1:${port}/api/events?limit=2`)).json();
     assert.equal(evs.length, 2);
