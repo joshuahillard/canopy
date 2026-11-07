@@ -92,6 +92,6 @@ test('mascot.bird is duck or magpie and sets no CSS var', () => {
   assert.equal(validateTheme(t).ok, true);
   assert.equal('--bird' in themeVars(t, 'dark'), false);
   for (const v of ['#fff', 'crow', 'Magpie']) { t.mascot.bird = v; assert.equal(validateTheme(t).ok, false, v); }
-  const maven = JSON.parse(readFileSync(new URL('../themes/maven/theme.json', import.meta.url), 'utf8'));
-  assert.equal(validateTheme(maven).theme.mascot.bird, 'magpie');
+  const { pack, ...example } = JSON.parse(readFileSync(new URL('../themes/example.canopy-theme.json', import.meta.url), 'utf8'));
+  assert.equal(validateTheme(example).theme.mascot.bird, 'magpie');
 });

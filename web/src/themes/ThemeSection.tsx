@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 // @ts-expect-error the .mjs contract has no web declaration; its types live in shared/theme.d.ts
 import { slugOf as slugImpl } from '../../../shared/theme.mjs';
 import type { Theme, ThemeMode } from '../../../shared/theme';
@@ -28,6 +28,8 @@ export function ThemeSection() {
   const [err, setErr] = useState('');
   const [clash, setClash] = useState(false);
   const [saveClash, setSaveClash] = useState(false);
+  const [fileText, setFileText] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     const r = await call<{ themes: Saved[]; only: string | null }>('/api/themes');
@@ -40,6 +42,12 @@ export function ThemeSection() {
     setActiveTheme(t);
     applyAppearance(readSettings());
     setMsg(t ? `Applied ${t.theme.name}` : 'Back to the default theme');
+  };
+  // A reinstalled or replaced theme that is the active one reloads at once: setting it again bumps the pack's rev.
+  const refreshActive = (t: { id: string; theme: Theme; pack?: boolean }) => {
+    if (active?.id !== t.id) return;
+    setActiveTheme(t);
+    applyAppearance(readSettings());
   };
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(what); setErr(''); setMsg('');
@@ -56,8 +64,9 @@ export function ThemeSection() {
     const taken = saved.map((s) => s.id);
     if (!choice && taken.includes(id)) { setSaveClash(true); setErr('A theme with that name is already saved.'); return; }
     const t = choice === 'keep' ? keepBoth(draft, id, taken) : { id, theme: draft };
-    const r = await call('/api/themes/' + encodeURIComponent(t.id), 'PUT', { theme: t.theme });
+    const r = await call('/api/themes/' + encodeURIComponent(t.id), 'PUT', { theme: t.theme, ...(choice === 'replace' && { replace: true }) });
     if (!r.ok) { setErr(r.error ?? 'Could not save'); return; }
+    refreshActive({ id: t.id, theme: t.theme });
     setMsg(`Saved ${t.theme.name}`); await load();
   });
   const remove = (s: Saved) => run('del', async () => {
@@ -67,16 +76,33 @@ export function ThemeSection() {
     setMsg(`Deleted ${s.theme.name}`); await load();
   });
   const install = (choice?: 'replace' | 'keep') => run('install', async () => {
-    setClash(false);
-    const r = await call<{ id: string; theme: Theme }>('/api/themes/install', 'POST', { url: url.trim(), ...(choice && { [choice]: true }) });
+    setClash(false); setFileText('');
+    const r = await call<{ id: string; theme: Theme; pack?: boolean }>('/api/themes/install', 'POST', { url: url.trim(), ...(choice && { [choice]: true }) });
     if (r.status === 409) { setClash(true); setErr('A theme with that name is already installed.'); return; }
     if (!r.ok || !r.data) { setErr(r.error ?? 'Could not install'); return; }
+    refreshActive(r.data);
     setUrl(''); setMsg(`Installed ${r.data.theme.name}`); await load();
   });
+
+  const addFile = (text: string, choice?: 'replace' | 'keep') => run('file', async () => {
+    setClash(false);
+    const r = await call<{ id: string; theme: Theme; pack?: boolean; missing?: string[] }>('/api/themes/file', 'POST', { text, ...(choice && { [choice]: true }) });
+    if (r.status === 409) { setFileText(text); setClash(true); setErr('A theme with that name is already installed.'); return; }
+    if (!r.ok || !r.data) { setFileText(''); setErr(r.error ?? 'Could not add the theme file'); return; }
+    setFileText('');
+    refreshActive(r.data);
+    const missing = r.data.missing ?? [];
+    setMsg(`Added ${r.data.theme.name}${missing.length ? `. Could not download: ${missing.join(', ')}` : ''}`); await load();
+  });
+  const pickFile = async (file: File | undefined) => {
+    if (fileInput.current) fileInput.current.value = '';
+    if (file) await addFile(await file.text());
+  };
 
   const mode = currentMode();
   const working = busy === 'make' || busy === 'tweak';
   const fixed = only && saved.find((s) => s.id === only);
+  if (only === 'default') return null;
   if (fixed) return <Field label="Custom theme"><Hint>This install uses the {fixed.theme.name} theme.</Hint></Field>;
   return (
     <>
@@ -137,9 +163,14 @@ export function ThemeSection() {
       <Field label="Install from GitHub">
         <label className="flex flex-col gap-1 text-[12px] text-text-2">Theme URL
           <input className="st-input" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://github.com/owner/repo" />
+          <span className="text-text-3">Or a link to a .canopy-theme.json file.</span>
         </label>
         <div><Button disabled={!!busy || !url.trim()} onClick={() => void install()}>{busy === 'install' ? 'Installing...' : 'Install'}</Button></div>
-        {clash && <div className="flex gap-2"><Button disabled={!!busy} onClick={() => void install('replace')}>Replace</Button><Button disabled={!!busy} onClick={() => void install('keep')}>Keep both</Button></div>}
+        <div>
+          <input ref={fileInput} type="file" accept=".json,application/json" hidden aria-label="Theme file" onChange={(e) => void pickFile(e.target.files?.[0])} />
+          <Button disabled={!!busy} onClick={() => fileInput.current?.click()}>{busy === 'file' ? 'Adding...' : 'Add theme file'}</Button>
+        </div>
+        {clash && <div className="flex gap-2"><Button disabled={!!busy} onClick={() => void (fileText ? addFile(fileText, 'replace') : install('replace'))}>Replace</Button><Button disabled={!!busy} onClick={() => void (fileText ? addFile(fileText, 'keep') : install('keep'))}>Keep both</Button></div>}
       </Field>
     </>
   );

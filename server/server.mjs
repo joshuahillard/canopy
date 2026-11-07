@@ -98,7 +98,10 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes"), packDir: () => setup.get().themeDir }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? envVar("SECRETS_DIR") ?? platform.dataRoot }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
+// stage-bundle.mjs writes version.json next to the bundled server; a checkout has none and reports "dev".
+const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version || "dev"; } catch { return "dev"; } })();
+
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? envVar("SECRETS_DIR") ?? platform.dataRoot }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -767,16 +770,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
 
-    // A theme pack (canopy.json themeDir) restyles the app while it is the picked theme: theme.css overrides tokens, mascot.svg replaces the duck,
-    // and /theme/<file> serves the pack's images plus drift.svg (the drifting leaves) and mark.svg (the Canopy mark).
-    const packAsset = /^\/theme\/((?:[\w-]+\/)?[\w-]+\.(?:png|jpe?g|webp|gif|svg))$/.exec(pathname)?.[1];
-    if ((pathname === "/theme.css" || pathname === "/mascot.svg" || packAsset) && req.method === "GET") {
-      const dir = setup.get().themeDir;
-      return fs.readFile(dir ? path.join(dir, packAsset ?? pathname.slice(1)) : "", (err, buf) => {
-        res.writeHead(err ? 204 : 200, { "content-type": MIME[path.extname(pathname)], "cache-control": "no-cache" });
-        res.end(err ? undefined : buf);
-      });
-    }
+    // An installed theme file's pack: /theme/<id>/theme.css and its images, served from the themes folder.
+    if (themes.servePack(req, res, pathname)) return;
 
     if (pathname.startsWith("/api/connectors")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
@@ -924,7 +919,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (req.method === "GET" && pathname.startsWith("/api/shell-update/")) return shellUpdate.handle(req, res, pathname);
     if (pathname === "/healthz") {
-      return json(res, 200, { ok: true, sessions: Object.keys(settle().sessions).length, uptime: Math.round((Date.now() - started) / 1000) });
+      return json(res, 200, { ok: true, version: APP_VERSION, sessions: Object.keys(settle().sessions).length, uptime: Math.round((Date.now() - started) / 1000) });
     }
     if (pathname === "/api/events") {
       const limit = Math.min(2000, Math.max(1, parseInt(url.searchParams.get("limit") ?? "500", 10) || 500));
@@ -1131,7 +1126,7 @@ export function main() {
   const auth = createAuth();
   auth.accessToken();
   const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode });
-  const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), packDir: () => setup.get().themeDir, run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
+  const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
   const lookupTailscale = () => tailscaleName((cb) => execFile(platform.tailscale, ["status", "--json"], { timeout: 5000, windowsHide: true }, cb));
   const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, lookupTailscale, topicClassifier: createTopicClassifier({ file: path.join(dataDir, "..", "topic-cache.json") }), claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.

@@ -19,7 +19,7 @@ function toItem(n) {
   };
 }
 
-// Replies of replies sit under the top-level comment, oldest first, like MonoCode's nest_linear_comments.
+// Replies of replies sit under the top-level comment, oldest first.
 function nest(nodes) {
   const rows = nodes.filter((n) => n.id).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   const parent = new Map(rows.filter((n) => n.parent?.id && rows.some((r) => r.id === n.parent.id)).map((n) => [n.id, n.parent.id]));

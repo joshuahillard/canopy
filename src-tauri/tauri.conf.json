@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Canopy",
-  "version": "0.3.13",
+  "version": "0.3.15",
   "identifier": "com.joshuahillard.canopy",
   "build": {
     "frontendDist": "./ui",
@@ -21,10 +21,10 @@
       "../build/server/": "server/",
       "../build/shared/": "shared/",
       "../themes/canopy-default/": "themes/canopy-default/",
-      "../themes/maven/": "themes/maven/",
       "../web/dist/": "web/dist/",
       "../build/web/src/": "web/src/",
       "../tools/install_hooks.py": "tools/install_hooks.py",
+      "../tailer/tailer.py": "tailer/tailer.py",
       "../build/whisper/": "whisper/",
       "../node_modules/@lydell/": "node_modules/@lydell/"
     },
