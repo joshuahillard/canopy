@@ -31,3 +31,13 @@ test('keepBoth keeps a long name inside the 80 character limit so the copy still
     assert.ok(validateTheme(theme).ok, `name of ${len}`);
   }
 });
+
+test('the pack stylesheet and mascot load from the active theme folder', async () => {
+  const { readFileSync } = await import('node:fs');
+  const a = readFileSync(new URL('./applyTheme.ts', import.meta.url), 'utf8');
+  assert.match(a, /\/theme\/\$\{id\}\/\$\{name\}\?v=\$\{rev\}/);
+  assert.doesNotMatch(a, /href: '\/theme\.css'/);
+  const d = readFileSync(new URL('../mascot/Duck.tsx', import.meta.url), 'utf8');
+  assert.match(d, /packHref\(key, 'mascot\.svg'\)/);
+  assert.doesNotMatch(d, /fetch\('\/mascot\.svg'\)/);
+});

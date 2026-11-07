@@ -282,7 +282,6 @@ test("B051: fillRemoteHomes saves a Mac or Linux machine's $HOME and leaves Wind
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("applySetup keeps a theme folder and drops a blank one", () => {
-  assert.equal(applySetup(defaultConfig(), { themeDir: " /packs/maven " }).themeDir, "/packs/maven");
-  assert.equal(applySetup(defaultConfig(), { themeDir: "" }).themeDir, undefined);
+test("applySetup ignores the old themeDir key", () => {
+  assert.equal(applySetup(defaultConfig(), { themeDir: "/packs/maven" }).themeDir, undefined);
 });
