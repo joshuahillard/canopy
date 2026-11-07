@@ -18,12 +18,17 @@ const mascotLoaded = fetch('/mascot.svg')
 /** Orange and coral ducks get a yellow bill so it still shows. */
 const billFor = (swatch: string | null | undefined) => (swatch === 'orange' || swatch === 'coral' ? '#ffd86b' : '#ff9a2e');
 
+function useThemeMascot() {
+  const [mascot, setMascot] = useState(themeMascot);
+  useEffect(() => { if (!mascot) mascotLoaded.then(() => setMascot(themeMascot)); }, [mascot]);
+  return mascot;
+}
+
 /** The duck, facing right, on a 32 x 28 grid with its feet on the bottom edge.
  *  Drawn soft and shaded: real duck shape and feathers, cute face. */
 export function DuckArt({ color, swatch, className, waddle = false }: { color: string; swatch?: string | null; className?: string; waddle?: boolean }) {
   const id = useId().replace(/:/g, '');
-  const [mascot, setMascot] = useState(themeMascot);
-  useEffect(() => { if (!mascot) mascotLoaded.then(() => setMascot(themeMascot)); }, [mascot]);
+  const mascot = useThemeMascot();
   const bird = useBird();
   const art = mascot ?? (bird === 'magpie' ? MAGPIE : null);
   // A magpie outside any colored project takes the theme's Carl color for its wing.
@@ -110,7 +115,9 @@ function splash(stage: HTMLElement, x: number) {
 
 /** The duck playing along the composer's top edge while a turn runs. When the turn ends it flies off, then calls onGone. */
 export function ComposerDuck({ busy, color, swatch, reduced, onGone }: { busy: boolean; color: string; swatch: string | null; reduced: boolean; onGone: () => void }) {
-  const land = useBird() === 'magpie'; // A magpie never floats or splashes: it stays on the bar.
+  // Only the duck swims. A magpie or a theme pack's mascot never floats or splashes: it stays on the bar.
+  const pack = useThemeMascot() !== null;
+  const land = useBird() === 'magpie' || pack;
   const stageRef = useRef<HTMLDivElement>(null);
   const duckRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(busy);

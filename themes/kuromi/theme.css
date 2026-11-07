@@ -99,30 +99,54 @@
 :root[data-theme="light"] :is([data-drifting-leaf], [data-breeze-leaf]):nth-child(4n+3) > div { background-image: url(/theme/bolt/bolt-light.svg); }
 :is([data-drifting-leaf], [data-breeze-leaf]):nth-child(4n+4) > div { mask-image: url(/theme/drift/hood.svg); background: var(--km-magenta); }
 
-/* Lightning replaces Canopy's vines and leaves: thin jagged strokes with a glow (bolt/*.svg, one file per mode).
-   The tool step rail is the main strike; each step branches off it as a crack; the Working sparks flicker as small cracks;
-   Canopy logos and the onboarding sprout are a thin bolt. */
+/* Kuromi on the bar: official animated stickers swap by what she is doing. She runs along the composer's top edge and
+   under running agents, sits for a rest, laughs when she hops and flies in and off with wings. Idle icons keep mascot.svg. */
+:is(.duck .duck-svg, .duck-svg.duck-waddling) > * { display: none; }
+:is(.duck .duck-svg, .duck-svg.duck-waddling) { background: url(/theme/art/kuromi-run.webp) center bottom / contain no-repeat; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.35)); }
+/* The run sticker has 14% clear space under her feet; drop it so she runs on the line. */
+.duck:is([data-pose='swim'], [data-pose='waddle']) .duck-svg { background-position: center bottom -3.5px; }
+.duck-svg.duck-waddling { background-position: center bottom -2px; }
+.duck .duck-svg { scale: 2.6; transform-origin: 50% 100%; }
+.duck .duck-wake { display: none; }
+.duck:is([data-pose='swim'], [data-pose='waddle']) .duck-svg, .duck-svg.duck-waddling { animation: km-run 0.34s ease-in-out infinite; }
+.duck[data-pose='dabble'] .duck-svg { animation: none; background-image: url(/theme/art/kuromi-sit.webp); }
+.duck:is([data-pose='hop'], [data-pose='plop']) .duck-svg { background-image: url(/theme/art/kuromi-laugh.webp); }
+.duck:is([data-pose='takeoff'], [data-pose='flyin'], [data-pose='land']) .duck-svg { background-image: url(/theme/art/kuromi-fly.webp); }
+.carl-walk { height: 28px; }
+.carl-tendril path { stroke: var(--km-bead); stroke-width: 3.2; stroke-dasharray: 0 8; vector-effect: non-scaling-stroke; opacity: 1; }
+.carl { width: 24px; height: 24px; }
+
+/* The tool step rail is a string of pink beads that runs downward while the chat works, and each step hangs a tiny
+   animated Kuromi off it, laughing or sitting. The Working sparks are skulls, hearts and her hood blowing past, like
+   the new chat page. Canopy logos and the onboarding sprout are a thin bolt. */
 svg[data-tool-rail] > g, svg[data-vine-leaf] > *, [data-vine-node] > span, [data-working-leaves] > svg > *, .cn-logo > *, .lucide-sprout > * { display: none; }
-svg[data-tool-rail] { background: url(/theme/bolt/rail-dark.svg) 0 0 / 16px 120px repeat-y; }
+:root { --km-bead: var(--km-pink); }
+svg[data-tool-rail] { background: radial-gradient(circle, var(--km-bead) 0 1.6px, transparent 2.1px) 0 0 / 20px 8px repeat-y; }
+svg[data-tool-rail]:has(g > path:nth-of-type(3)) { animation: km-beads 0.9s linear infinite; }
 svg[data-vine-leaf] {
-  width: 12px !important; height: 9px !important; left: 0 !important; top: -5px !important; transform: none !important; opacity: 1 !important;
-  background: url(/theme/bolt/crack-dark.svg) left center / 100% 100% no-repeat;
+  width: 20px !important; height: 20px !important; left: -10px !important; top: -10px !important; transform: none !important; opacity: 1 !important;
+  background: url(/theme/art/kuromi-laugh.webp) center / contain no-repeat; animation: km-float 2.4s ease-in-out infinite;
 }
-[data-working-leaves] > svg { background: url(/theme/bolt/crack-dark.svg) center / contain no-repeat; animation: km-flicker 0.9s steps(1, end) infinite; }
+[data-vine-child]:nth-child(even) svg[data-vine-leaf] { background-image: url(/theme/art/kuromi-sit.webp); animation-delay: -1.2s; }
+[data-working-leaves] > svg { background: var(--km-bead); mask: url(/theme/drift/skull.svg) center / contain no-repeat; }
+[data-working-leaves] > svg:nth-child(2) { mask-image: url(/theme/drift/heart.svg); background: var(--accent-text); }
+[data-working-leaves] > svg:nth-child(3) { mask-image: url(/theme/drift/hood.svg); background: var(--km-magenta); }
 .cn-logo, .lucide-sprout { background: url(/theme/bolt/bolt-dark.svg) center / contain no-repeat; }
-:root[data-theme="light"] svg[data-tool-rail] { background-image: url(/theme/bolt/rail-light.svg); }
-:root[data-theme="light"] :is(svg[data-vine-leaf], [data-working-leaves] > svg) { background-image: url(/theme/bolt/crack-light.svg); }
+:root[data-theme="light"] { --km-bead: #c2409f; }
 :root[data-theme="light"] :is(.cn-logo, .lucide-sprout) { background-image: url(/theme/bolt/bolt-light.svg); }
 
 @keyframes km-peek { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-1.2%) rotate(-1.2deg); } }
 @keyframes km-bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-4px) rotate(1.5deg); } }
-@keyframes km-flicker { 0%, 100% { opacity: 1; } 12% { opacity: 0.25; } 18% { opacity: 1; } 55% { opacity: 0.6; } 60% { opacity: 1; } }
+@keyframes km-run { 0%, 100% { translate: 0 0; rotate: -5deg; } 50% { translate: 0 -8%; rotate: 5deg; } }
+@keyframes km-beads { to { background-position: 0 8px; } }
+@keyframes km-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -1.5px; } }
 @keyframes km-rock { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
 @keyframes km-strum { 0%, 100% { background-position: 86% 100%, center; } 50% { background-position: 84% 94%, center; } }
 @keyframes km-pop { 0% { transform: scale(0) rotate(-40deg); } 70% { transform: scale(1.12) rotate(6deg); } 100% { transform: scale(1) rotate(0deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .aw-center::before, #new-chat-heading::after, .cm-mark { animation: none; }
+  .aw-center::before, #new-chat-heading::after, .cm-mark, .duck .duck-svg, .duck-svg.duck-waddling, svg[data-tool-rail], svg[data-vine-leaf] { animation: none !important; }
 }
 html.nk-reduce-motion .aw-center::before, html.nk-reduce-motion #new-chat-heading::after { animation: none; }
 html.nk-reduce-motion .cm-mark { animation: none; }
+html.nk-reduce-motion :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-tool-rail], svg[data-vine-leaf]) { animation: none !important; }
