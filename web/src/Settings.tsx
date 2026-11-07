@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Activity, Archive, Bell, BookOpen, Bot, Database, Inbox, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Sprout, X, type LucideIcon } from 'lucide-react';
+import { Activity, Archive, Bell, BookOpen, Bot, Database, Inbox, KanbanSquare, Keyboard, Palette, Plug, Puzzle, Smartphone, Sprout, X, type LucideIcon } from 'lucide-react';
 import { Button, GlassOverlay, IconButton, Segmented } from './ui';
 import { leafFade } from './ui/motion';
 import type { Overrides } from './shortcuts';
@@ -18,6 +18,7 @@ import type { SettingsSectionId } from './settings/mc/settingsSections';
 import { VaultSection } from './vault/VaultSettings'; // board lane
 import { BoardSection } from './board/BoardSettings';
 import { openBoard } from './board/route';
+import { PhoneSection } from './settings/Phone';
 import { DataSection } from './settings/Data';
 import { HealthPage } from './setup/Setup';
 import { NotifySettings } from './qol/NotifySettings';
@@ -197,6 +198,7 @@ const SECTIONS: Record<Section, { label: string; icon: LucideIcon }> = {
   appearance: { label: 'Appearance', icon: Palette },
   notifications: { label: 'Notifications', icon: Bell },
   shortcuts: { label: 'Shortcuts', icon: Keyboard },
+  phone: { label: 'Phone access', icon: Smartphone },
   data: { label: 'Data', icon: Database },
   health: { label: 'Health', icon: Activity },
   onboarding: { label: 'Onboarding', icon: Sprout },
@@ -272,6 +274,7 @@ export function Settings({ open, onClose, settings, onChange, state, section: re
           {section === 'plugins' && <PluginsSection />}
           {section === 'vault' && <VaultSection />}
           {section === 'board' && <BoardSection onOpenBoard={(p) => { onClose(); openBoard(p); }} />}
+          {section === 'phone' && <PhoneSection />}
           {section === 'data' && <DataSection />}
           {section === 'health' && <HealthPage embedded />}
           {section === 'onboarding' && (
