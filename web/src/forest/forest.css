@@ -1,4 +1,4 @@
-/* Forest page. One glass slab holds the whole team: people across the top, plan lanes below, split by hairlines.
+/* Forest page. One glass slab holds the whole team: people across the top, plan lanes below, with no dividing lines.
    Glass comes from the shared selector list in ui/tokens.css (.fr-forest); sizes from tokens.css. */
 .fr-page { display: flex; flex-direction: column; height: 100%; min-height: 0; padding: var(--space-r-5); }
 .fr-page .nk-page-header { margin-bottom: var(--space-r-4); }
@@ -6,13 +6,12 @@
 
 .fr-people { display: flex; flex: none; overflow-x: auto; }
 .fr-person { flex: 1 1 0; min-width: 12rem; display: flex; flex-direction: column; gap: var(--space-r-2); padding: var(--space-r-4); }
-.fr-person + .fr-person, .fr-lane + .fr-lane { border-left: 1px solid var(--glass-edge); }
 .fr-person-head { display: flex; align-items: center; gap: var(--space-r-3); }
 .fr-agent { display: flex; align-items: flex-start; gap: var(--space-r-2); min-width: 0; }
 .fr-agent .fr-dot { margin-top: 0.35rem; }
 
-/* The seam: one hairline across the slab with the plans label on it. */
-.fr-seam { display: flex; align-items: center; gap: var(--space-r-3); padding: var(--space-r-2) var(--space-r-4); border-top: 1px solid var(--glass-edge); border-bottom: 1px solid var(--glass-edge); }
+/* The plans label sits in the open slab; spacing, not lines, separates people from plans. */
+.fr-seam { display: flex; align-items: center; gap: var(--space-r-3); padding: var(--space-r-4) var(--space-r-4) 0; }
 .fr-lanes { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .fr-lane { display: flex; flex-direction: column; gap: var(--space-r-2); padding: var(--space-r-3); min-height: 0; overflow-y: auto; }
 .fr-lane-head { display: flex; align-items: center; gap: var(--space-r-2); padding: var(--space-r-1) var(--space-r-1) var(--space-r-2); }
