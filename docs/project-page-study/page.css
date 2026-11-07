@@ -1,0 +1,13 @@
+.aw-nav{width:21rem;display:flex;flex-direction:column;padding:.5rem;gap:.125rem;overflow:hidden}
+.tree{margin-left:1.25rem;padding-left:.5rem;border-left:1px solid var(--glass-edge)}
+.fi{width:var(--icon);height:var(--icon);flex:none;fill:none;stroke:var(--accent-text);stroke-width:1.5;stroke-linejoin:round}
+.item{display:flex;align-items:center;gap:.75rem;padding:.5rem .75rem;margin:.25rem 0;border-radius:var(--r-control);border:1px solid var(--glass-edge);background:var(--glass-fill)}
+.aside{width:26rem;flex:none;margin:.5rem;padding:.5rem;border-radius:var(--r-card);overflow:hidden}
+.tabs,.seg{display:flex;gap:.25rem}
+.tabs span,.seg span{padding:.25rem .75rem;border-radius:var(--r-control);color:var(--text-2);font-size:var(--fs-meta)}
+.tabs .on,.seg .on{background:var(--glass-fill-hover);color:var(--text-primary)}
+.seg{border:1px solid var(--glass-edge);border-radius:var(--r-control);padding:.125rem}
+.grid{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:1rem;padding:1rem;min-height:0}
+.sec{padding:.75rem;border-radius:var(--r-card);overflow:hidden}
+.sec-h{display:flex;align-items:center;gap:.5rem;padding-bottom:.5rem}
+button.chip{cursor:pointer}
