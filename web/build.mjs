@@ -21,6 +21,8 @@ const options = {
 };
 const copyStatic = async () => {
   await fs.copyFile('src/index.html', 'dist/index.html');
+  // The iPhone home screen icon for phone access.
+  await fs.copyFile('../src-tauri/icons/128x128@2x.png', 'dist/phone-icon.png');
   await fs.mkdir('dist/fonts', { recursive: true });
   for (const f of ['ibm-plex-sans', 'jetbrains-mono']) {
     await fs.copyFile(`node_modules/@fontsource-variable/${f}/files/${f}-latin-wght-normal.woff2`, `dist/fonts/${f}.woff2`);
