@@ -146,7 +146,10 @@ svg[data-vine-leaf] {
 
 @media (prefers-reduced-motion: reduce) {
   .aw-center::before, #new-chat-heading::after, .cm-mark, .duck .duck-svg, .duck-svg.duck-waddling, svg[data-tool-rail], svg[data-vine-leaf] { animation: none !important; }
+  :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-vine-leaf]) { background-image: url(/theme/art/kuromi.png) !important; }
 }
 html.nk-reduce-motion .aw-center::before, html.nk-reduce-motion #new-chat-heading::after { animation: none; }
 html.nk-reduce-motion .cm-mark { animation: none; }
 html.nk-reduce-motion :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-tool-rail], svg[data-vine-leaf]) { animation: none !important; }
+/* The stickers animate on their own, so reduced motion shows her still art instead. */
+html.nk-reduce-motion :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-vine-leaf]) { background-image: url(/theme/art/kuromi.png) !important; }
