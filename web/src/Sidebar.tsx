@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Wind, Workflow } from 'lucide-react';
+import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Trees, Wind, Workflow } from 'lucide-react';
 import { IconButton, Segmented } from './ui';
 import { useAutomationList } from './automations/api';
 import { ProjectAutomations } from './projects/ProjectAutomations';
@@ -29,6 +29,7 @@ import { openBoard, useBoardRoute } from './board/route'; // board lane
 import { openInbox, useInboxRoute } from './inbox/route';
 import { openAutomations, useAutomationsRoute } from './automationsRoute';
 import { openBreeze, useBreezeRoute } from './breeze/route';
+import { openForest, useForestRoute } from './forest/route';
 import { CanopiesSection, FoldTitle, useFold } from './canopies/CanopiesSection';
 import { hostColor, hostLabel, hostNames, localHost } from './machines';
 import { useMachines } from './useMachines';
@@ -241,10 +242,11 @@ export function Sidebar(p: {
   const boardOpen = useBoardRoute().open; // board lane
   const autoOn = useAutomationsRoute() && !boardOpen && !p.settingsOpen;
   const breezeOn = useBreezeRoute() && !boardOpen && !p.settingsOpen;
+  const forestOn = useForestRoute() && !boardOpen && !p.settingsOpen;
   // One menu item lights at a time: an open page (Settings, Board) wins over the list filter, which wins over Home.
   const boardOn = boardOpen && !p.settingsOpen;
   const inboxOn = useInboxRoute().open && !boardOpen && !p.settingsOpen;
-  const navFilter = boardOpen || inboxOn || autoOn || breezeOn || p.settingsOpen ? '' : filter;
+  const navFilter = boardOpen || inboxOn || autoOn || breezeOn || forestOn || p.settingsOpen ? '' : filter;
   const homeOn = p.home && navFilter !== '' && !['archived', STARRED_FILTER].includes(navFilter);
 
   const closeMenu = (refocus = true) => {
@@ -653,6 +655,10 @@ ${projectTip(r)}` : r.title}
           <button type="button" data-nav aria-current={breezeOn ? 'page' : undefined} title="Breeze" onClick={openBreeze} className={`${navCls} ${breezeOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Wind size={16} />
             {!navCompact && 'Breeze'}
+          </button>
+          <button type="button" data-nav aria-current={forestOn ? 'page' : undefined} title="Forest" onClick={openForest} className={`${navCls} ${forestOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
+            <Trees size={16} />
+            {!navCompact && 'Forest'}
           </button>
           <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} title="Chats" onClick={() => { setFilter('all'); p.onHome(); }} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <MessagesSquare size={16} />

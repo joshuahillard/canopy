@@ -11,6 +11,7 @@ from pathlib import Path
 
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
           "SubagentStart", "SubagentStop", "Stop", "SessionEnd", "Notification"]
+FOREST_CONTEXT = Path(__file__).resolve().parent / "forest_context.py"
 
 
 def target(url, event):
@@ -71,6 +72,52 @@ def entry(url, event, **ctx):
     return {"hooks": [child(url, event, **ctx)]}
 
 
+def forest_context_child(url="http://localhost:8790", platform=None):
+    platform = platform or sys.platform
+    py = "python.exe" if platform == "win32" else "python3"
+    script = str(FOREST_CONTEXT).replace("\\", "/")
+    base = url.rstrip("/")
+    return {"type": "command", "command": f'{py} -I "{script}" "{base}"', "async": False, "timeout": 5}
+
+
+def is_forest_context(c):
+    return isinstance(c, dict) and c.get("type") == "command" and "forest_context.py" in str(c.get("command", ""))
+
+
+def ensure_forest_context(hooks, remove, url="http://localhost:8790"):
+    items = hooks.get("SessionStart", []) if isinstance(hooks.get("SessionStart"), list) else []
+    want = None if remove else forest_context_child(url)
+    if not remove:
+        for item in items:
+            for k in item.get("hooks") or []:
+                if is_forest_context(k) and (want is None or k.get("command") == want.get("command")):
+                    return False
+    out, placed = [], False
+    for item in items:
+        kids = item.get("hooks") if isinstance(item, dict) else None
+        if not isinstance(kids, list) or not any(is_forest_context(k) for k in kids):
+            out.append(item)
+            continue
+        new_kids = []
+        for k in kids:
+            if not is_forest_context(k):
+                new_kids.append(k)
+            elif want is not None and not placed:
+                new_kids.append(want)
+                placed = True
+        if new_kids:
+            out.append({**item, "hooks": new_kids})
+    if want is not None and not placed:
+        out.append({"hooks": [want]})
+    if out == items:
+        return False
+    if out:
+        hooks["SessionStart"] = out
+    elif "SessionStart" in hooks:
+        del hooks["SessionStart"]
+    return True
+
+
 def is_ours(c, event):
     """A Canopy hook for this event, whatever server it points at, so a new --url replaces it and --remove finds it."""
     if not isinstance(c, dict):
@@ -126,7 +173,10 @@ def apply(data, url, remove, **ctx):
             if new != items:
                 hooks[event] = new
                 changes.append(f"{'updated' if found else 'added'} {event}")
-    if remove and not hooks:
+    if isinstance(data.get("hooks"), dict):
+        if ensure_forest_context(data["hooks"], remove, url):
+            changes.append("removed Forest context" if remove else "added Forest context")
+    if remove and isinstance(data.get("hooks"), dict) and not data["hooks"]:
         del data["hooks"]
     return changes
 

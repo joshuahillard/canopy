@@ -47,6 +47,7 @@ import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRo
 import { closeCanopy, keepCanopyUrl, useCanopyRoute, useProjectRoute } from './canopies/route';
 import { ProjectPage } from './projects/ProjectPage';
 import { closeBreeze, keepBreezeUrl, openBreeze, useBreezeRoute } from './breeze/route';
+import { closeForest, keepForestUrl, openForest, useForestRoute } from './forest/route';
 import { PhoneBar, type PhonePage } from './phone/PhoneBar';
 import { useArchivedKeys, useDeletedKeys } from './archive';
 import { linkItem } from './breeze/api';
@@ -65,6 +66,7 @@ import TitleBar, { inDesktopApp, isMac } from './TitleBar';
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
+const ForestPage = lazy(() => import('./forest/ForestPage').then((m) => ({ default: m.ForestPage })));
 const BreezePage = lazy(() => import('./breeze/BreezePage').then((m) => ({ default: m.BreezePage })));
 const AutomationsPage = lazy(() => import('./automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })));
 const InboxPage = lazy(() => import('./inbox/InboxView').then((m) => ({ default: m.InboxPage })));
@@ -293,16 +295,18 @@ function App() {
   useEffect(() => { if (board.open) closeInbox(); }, [board.open]);
   const autoOpen = useAutomationsRoute();
   const breezeOpen = useBreezeRoute();
+  const forestOpen = useForestRoute();
   const canopyId = useCanopyRoute();
   const [canopyList] = useCanopies();
   const projectFolder = useProjectRoute();
   const openCanopyRow = canopyId && !projectFolder ? canopyList?.canopies.find((c) => c.id === canopyId) ?? null : null;
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen) closeCanopy(); }, [board.open, inbox.open, autoOpen, breezeOpen]);
-  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen || breezeOpen); // Settings is an overlay, not a page
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen) closeCanopy(); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen]);
+  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen || breezeOpen || forestOpen); // Settings is an overlay, not a page
   useEffect(() => { if (board.open || inbox.open) closeAutomations(); }, [board.open, inbox.open]);
   useEffect(() => { if (board.open || inbox.open || autoOpen || canopyId) closeBreeze(); }, [board.open, inbox.open, autoOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || canopyId) closeForest(); }, [board.open, inbox.open, autoOpen, breezeOpen, canopyId]);
   // A page opened from the nav replaces the new-chat screen; it is the default on a bare load and otherwise wins over pages.
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || canopyId) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || canopyId) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -363,11 +367,11 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeCanopy(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
-    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepBreezeUrl(); keepCanopyUrl(); } // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepBreezeUrl(); keepForestUrl(); keepCanopyUrl(); } // board lane
   }, []);
 
   const home = active === 'home';
@@ -472,7 +476,7 @@ function App() {
   // While Follow workers holds the screen, the Canopy toggle leaves it instead.
   const leaveFollowRef = useRef<(() => void) | null>(null);
   const togglePanel = useCallback(() => leaveFollowRef.current ? leaveFollowRef.current() : (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
-  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeCanopy(); setNewChatPage({}); }, []);
+  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); setNewChatPage({}); }, []);
   const openSettings = useCallback(() => {
     setPalette(false);
     setSettingsOpen(true);
@@ -540,7 +544,7 @@ function App() {
 
   const clock = MOCK || !live ? t : Math.max(wall, dataAt);
   const session = home ? null : state.sessions[rowKeyOf(active, lives, state.sessions)] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !canopyId && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !settingsOpen;
   chatShownRef.current = chatRoute && !home;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
@@ -564,6 +568,7 @@ function App() {
     { id: 'linear', label: 'Open Linear', run: () => openInbox('linear') },
     { id: 'automations', label: 'Open automations', run: openAutomations },
     { id: 'breeze', label: 'Open Breeze', run: openBreeze },
+    { id: 'forest', label: 'Open Forest', run: openForest },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => (phone ? setPhoneNav((o) => !o) : setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) })) },
@@ -619,7 +624,7 @@ function App() {
 
   const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;
 
-  useEffect(() => setPhoneNav(false), [phone, active, newChat, board.open, inbox.open, autoOpen, breezeOpen, canopyId, projectFolder, settingsOpen]);
+  useEffect(() => setPhoneNav(false), [phone, active, newChat, board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId, projectFolder, settingsOpen]);
   // A pick in the drawer closes it even when it is the page already showing.
   useEffect(() => {
     if (!phoneNav) return;
@@ -631,7 +636,7 @@ function App() {
   const phoneWaiting = useMemo(() => (phone ? mergeLive(state, lives, titles)
     .filter((r) => r.status === 'waiting' && !r.headless && !r.archived && !archivedKeys[r.key] && !deletedKeys[r.key]).length : 0), [phone, state, lives, titles, archivedKeys, deletedKeys]);
   const phonePage: PhonePage = newChat ? 'new' : board.open ? 'board' : inbox.open ? 'inbox'
-    : home && !autoOpen && !breezeOpen && !canopyId && !projectFolder ? 'dashboard' : null;
+    : home && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !projectFolder ? 'dashboard' : null;
 
   const centerMin = geom.follow ? FOLLOW_CHAT : centerColumnMin(vw);
 
@@ -721,6 +726,10 @@ function App() {
                 <button type="button" className="mt-3 rounded-[var(--radius-s)] border border-border px-3 py-1.5 text-[13px] text-text hover:bg-hover" onClick={() => { closeCanopy(); goHome(); }}>Back to chats</button>
               </div>
             ) : pageFallback
+          ) : forestOpen ? (
+            <Suspense fallback={pageFallback}>
+              <ForestPage />
+            </Suspense>
           ) : breezeOpen ? (
             <Suspense fallback={pageFallback}>
               <BreezePage onOpenChat={openChat} onStartChat={(prompt, breeze) => { closeBreeze(); setNewChatPage({ prompt, breeze }); }} />
