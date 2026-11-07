@@ -65,33 +65,22 @@ const save = (file, state) => {
 };
 
 export function createSeenStore({ file }) {
-  let state = readState(file);
-
-  const persist = () => save(file, state);
-
-  return {
-    get() {
-      return { ...state, items: { ...state.items }, hiddenLinearTeams: [...state.hiddenLinearTeams], hiddenLinearProjects: [...state.hiddenLinearProjects] };
-    },
-    update(body) {
-      if (!body || typeof body !== "object") return this.get();
-      const seed = entriesOf(body.seed);
-      if (seed.length && !state.seeded) {
-        state = { ...state, seeded: true, items: { ...state.items } };
-        for (const { key, at } of seed) state.items[key] = at;
-      }
-      const seen = entriesOf(body.seen);
-      if (seen.length) {
-        state = { ...state, items: { ...state.items } };
-        for (const { key, at } of seen) state.items[key] = Math.max(state.items[key] ?? 0, at);
-      }
-      const teams = dedupeStrings(body.hiddenLinearTeams);
-      if (teams) state = { ...state, hiddenLinearTeams: teams };
-      const projects = dedupeStrings(body.hiddenLinearProjects);
-      if (projects) state = { ...state, hiddenLinearProjects: projects };
-      state = { ...state, items: trimItems(state.items) };
-      persist();
-      return this.get();
-    },
+  // Read the file on every call and build the next state before saving, so a failed write leaves nothing half-applied.
+  const get = () => readState(file);
+  const update = (body) => {
+    let { seeded, items, hiddenLinearTeams, hiddenLinearProjects } = get();
+    if (!body || typeof body !== "object") return { seeded, items, hiddenLinearTeams, hiddenLinearProjects };
+    const seed = entriesOf(body.seed);
+    if (seed.length && !seeded) {
+      seeded = true;
+      for (const { key, at } of seed) items[key] = at;
+    }
+    for (const { key, at } of entriesOf(body.seen)) items[key] = Math.max(items[key] ?? 0, at);
+    hiddenLinearTeams = dedupeStrings(body.hiddenLinearTeams) ?? hiddenLinearTeams;
+    hiddenLinearProjects = dedupeStrings(body.hiddenLinearProjects) ?? hiddenLinearProjects;
+    const next = { seeded, items: trimItems(items), hiddenLinearTeams, hiddenLinearProjects };
+    save(file, next);
+    return next;
   };
+  return { get, update };
 }

@@ -84,9 +84,8 @@ export const inboxKey = (item: Pick<InboxItem, 'provider' | 'id'>) => `${item.pr
 
 export const isInboxItemUnseen = (seen: InboxSeenState | null, item: Pick<InboxItem, 'provider' | 'id' | 'updatedAt'>): boolean => {
   if (!seen?.seeded) return false;
-  const at = Date.parse(item.updatedAt);
   const stamp = seen.items[inboxKey(item)];
-  return stamp == null || at > stamp;
+  return stamp == null || (Date.parse(item.updatedAt) || 0) > stamp;
 };
 
 export const unseenInboxItems = (seen: InboxSeenState | null, items: InboxItem[]) =>
@@ -100,9 +99,14 @@ export function useInboxSeen(): InboxSeenState | null {
   );
 }
 
-const stampMs = (item: Pick<InboxItem, 'updatedAt'>) => Date.parse(item.updatedAt);
+const stampMs = (item: Pick<InboxItem, 'updatedAt'>) => Date.parse(item.updatedAt) || 0;
 
-export async function seedInboxSeen(items: InboxItem[], providers?: Iterable<string>): Promise<void> {
+// Seeds run one at a time, so a second caller sees the first one's result instead of losing its providers.
+let seeding: Promise<void> = Promise.resolve();
+export const seedInboxSeen = (items: InboxItem[], providers?: Iterable<string>): Promise<void> =>
+  (seeding = seeding.catch(() => {}).then(() => seed(items, providers)));
+
+async function seed(items: InboxItem[], providers?: Iterable<string>): Promise<void> {
   const provs = [...(providers ?? [...new Set(items.map((i) => i.provider))])] as InboxProvider[];
   if (!provs.length && !items.length) return;
   await ensureLoaded();
@@ -119,7 +123,9 @@ export async function seedInboxSeen(items: InboxItem[], providers?: Iterable<str
     const map = build(provs);
     if (Object.keys(map).length) body = { seed: map };
   } else {
-    const fresh = provs.filter((p) => s.items[`${p}:`] == null);
+    // Any key with the provider's prefix counts, so state saved before the `provider:` marker existed still holds.
+    const known = new Set(Object.keys(s.items).map((k) => k.slice(0, k.indexOf(':'))));
+    const fresh = provs.filter((p) => !known.has(p));
     if (fresh.length) body = { seen: build(fresh) };
   }
   if (body) await commit(body);
@@ -149,4 +155,5 @@ export function resetInboxSeen(): void {
   loaded = false;
   offline = false;
   loadPromise = null;
+  seeding = Promise.resolve();
 }

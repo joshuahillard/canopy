@@ -127,14 +127,11 @@ function searchMatch(item: InboxItem, q: string): boolean {
 
 export function applyInboxFilters(items: InboxItem[], f: InboxFilters, now = Date.now()): InboxItem[] {
   const window = f.time === 'all' ? 0 : MS[f.time];
+  const repos = new Set(f.hiddenProjects), projects = new Set(f.hiddenLinearProjects), kinds = new Set<InboxKind>(f.hiddenKinds);
   const out = items.filter((item) => {
     if (item.provider === 'linear') {
-      const pid = item.projectId?.trim() || LINEAR_NO_PROJECT;
-      if (f.hiddenLinearProjects.includes(pid)) return false;
-    } else {
-      if (f.hiddenProjects.includes(item.repo)) return false;
-      if (f.hiddenKinds.includes(item.kind)) return false;
-    }
+      if (projects.has(item.projectId?.trim() || LINEAR_NO_PROJECT)) return false;
+    } else if (repos.has(item.repo) || kinds.has(item.kind)) return false;
     if (window && now - at(item) > window) return false;
     if (!statusMatches(item, f.status)) return false;
     if (!searchMatch(item, f.search)) return false;
@@ -160,20 +157,10 @@ export function inboxFetchState(f: InboxFilters): 'open' | 'all' {
 }
 
 export function hasActiveInboxFilters(f: InboxFilters, provider?: InboxProvider, hiddenLinearTeams?: string[]): boolean {
-  if (f.assignedToMe || f.time !== 'all' || f.search.trim()) return true;
-  if (provider === 'github') {
-    if (f.hiddenProjects.length || f.hiddenKinds.length) return true;
-    if (f.status.open || f.status.draft || f.status.closed || f.status.merged) return true;
-  }
-  if (provider === 'linear') {
-    if (f.hiddenLinearProjects.length || (hiddenLinearTeams?.length ?? 0) > 0) return true;
-    if (f.status.open || f.status.closed) return true;
-  }
-  if (!provider) {
-    if (f.hiddenProjects.length || f.hiddenKinds.length || f.hiddenLinearProjects.length) return true;
-    if (f.status.open || f.status.draft || f.status.closed || f.status.merged) return true;
-  }
-  return false;
+  if (f.assignedToMe || f.time !== 'all' || f.search.trim() || f.status.open || f.status.closed) return true;
+  // Linear has no drafts or merges; GitHub has no Linear projects or teams.
+  if (provider === 'linear') return f.hiddenLinearProjects.length > 0 || (hiddenLinearTeams?.length ?? 0) > 0;
+  return f.hiddenProjects.length > 0 || f.hiddenKinds.length > 0 || f.status.draft || f.status.merged;
 }
 
 export function linearProjectOptions(items: InboxItem[]): { id: string; name: string }[] {
@@ -182,28 +169,26 @@ export function linearProjectOptions(items: InboxItem[]): { id: string; name: st
   for (const item of items) {
     if (item.provider !== 'linear') continue;
     const id = item.projectId?.trim();
-    if (id) byId.set(id, item.projectName?.trim() || id);
-    else none = true;
+    if (!id) none = true;
+    else if (!byId.has(id) || byId.get(id) === id) byId.set(id, item.projectName?.trim() || id);
   }
   const out = [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
   if (none) out.push({ id: LINEAR_NO_PROJECT, name: 'No project' });
   return out;
 }
 
-export function groupInboxItems(items: InboxItem[]): { label: string; items: InboxItem[] }[] {
-  const groups: { label: string; items: InboxItem[] }[] = [];
-  const index = new Map<string, number>();
+export function groupInboxItems(items: InboxItem[]): { key: string; label: string; items: InboxItem[] }[] {
+  const groups = new Map<string, { key: string; label: string; items: InboxItem[] }>();
   for (const item of items) {
-    const label = item.provider === 'linear'
-      ? (item.projectId?.trim() && item.projectName?.trim() ? `${item.teamName ?? item.repo} / ${item.projectName.trim()}` : (item.teamName ?? item.repo))
-      : item.repo;
-    let i = index.get(label);
-    if (i == null) {
-      i = groups.length;
-      index.set(label, i);
-      groups.push({ label, items: [] });
+    let key = item.repo, label = item.repo;
+    if (item.provider === 'linear') {
+      const team = item.teamName || item.repo, project = item.projectName?.trim();
+      key = `${team}|${item.projectId?.trim() ?? ''}`;
+      label = project ? `${team} / ${project}` : team;
     }
-    groups[i].items.push(item);
+    const group = groups.get(key) ?? { key, label, items: [] };
+    group.items.push(item);
+    groups.set(key, group);
   }
-  return groups;
+  return [...groups.values()];
 }

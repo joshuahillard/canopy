@@ -20,7 +20,7 @@ export interface AutomationTemplate {
   name: string;
   description: string;
   prompt: string;
-  trigger: Partial<AutomationTrigger> & Pick<AutomationTrigger, 'kind' | 'event'>;
+  trigger: Pick<AutomationTrigger, 'kind' | 'event'> & Partial<Pick<AutomationTrigger, 'scheduleKind' | 'time' | 'dayOfWeek' | 'minute'>>;
   triggerLabel: string;
 }
 

@@ -14,7 +14,7 @@ const CLAUDE_MODELS = MODELS.filter((m) => m.engine === 'claude');
 type Section = 'general' | 'roots' | 'memory';
 const SECTIONS: { id: Section; label: string; icon: LucideIcon }[] = [{ id: 'general', label: 'General', icon: SlidersHorizontal }, { id: 'roots', label: 'Roots', icon: Sprout }, { id: 'memory', label: 'Rings', icon: Brain }];
 
-/** "hsl(211 92% 62%)" as #rrggbb, because canopies.json stores hex. */
+/** "hsl(205 85% 60%)" as #rrggbb, because canopies.json stores hex. */
 export function hslToHex(hsl: string): string {
   const [h, s, l] = (hsl.match(/[\d.]+/g) ?? ['0', '0', '0']).map(Number);
   const a = (s / 100) * Math.min(l / 100, 1 - l / 100);
