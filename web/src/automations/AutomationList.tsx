@@ -30,7 +30,7 @@ export function AutomationList(p: AutomationListProps) {
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Filter automations</span>
           <Search size={14} aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-text-3" />
-          <input className="st-input w-full pl-8" placeholder="Filter automations" spellCheck={false} autoComplete="off" value={p.query} onChange={(e) => p.onQuery(e.target.value)} />
+          <input className="st-input w-full !pl-8" aria-label="Filter automations" placeholder="Filter automations" spellCheck={false} autoComplete="off" value={p.query} onChange={(e) => p.onQuery(e.target.value)} />
         </label>
         <IconButton icon={Plus} label="New automation" onClick={p.onNew} />
       </div>

@@ -220,7 +220,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
             <div role="search" className="flex items-center gap-1">
               <div className="relative min-w-0 flex-1">
                 <Search size={14} aria-hidden className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[var(--text-3)]" />
-                <input type="search" aria-label="Filter inbox" placeholder="Filter inbox" className="st-input w-full pl-7" value={f.search} onChange={(e) => set({ search: e.target.value })} />
+                <input type="search" aria-label="Filter inbox" placeholder="Filter inbox" className="st-input w-full !pl-8" value={f.search} onChange={(e) => set({ search: e.target.value })} />
               </div>
               <InboxFiltersMenu provider={id} f={filters} set={set} items={items ?? []} teams={teams ?? []} hiddenTeams={hiddenTeams} active={hasActiveInboxFilters(filters, id, hiddenTeams)} cloned={cloned} />
               <IconButton icon={CheckCheck} label="Mark all read" onClick={() => void markInboxSeen(shown)} />
