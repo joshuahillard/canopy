@@ -79,14 +79,14 @@ export function ThemeSection({ onApply }: { onApply?: () => void }) {
     <>
       <Field label="Custom theme">
         <div className="th-grid">
-          <button type="button" className="th-card" aria-pressed={!active} onClick={() => apply(null)}>
+          <button type="button" className="cg-glass-sm th-card" aria-pressed={!active} onClick={() => apply(null)}>
             <span className="th-thumb" /><span>Default</span>
           </button>
           {active && !saved.some((s) => s.id === active.id) && (
-            <button type="button" className="th-card" aria-pressed><span className="th-thumb" /><span>{active.name} (not saved)</span></button>
+            <button type="button" className="cg-glass-sm th-card" aria-pressed><span className="th-thumb" /><span>{active.name} (not saved)</span></button>
           )}
           {saved.map((s) => (
-            <button key={s.id} type="button" className="th-card" aria-pressed={active?.id === s.id} onClick={() => apply(s)}>
+            <button key={s.id} type="button" className="cg-glass-sm th-card" aria-pressed={active?.id === s.id} onClick={() => apply(s)}>
               {s.preview
                 ? <img className="th-thumb" src={`/api/themes/${encodeURIComponent(s.id)}/preview.png`} alt="" />
                 : <span className="th-thumb th-swatches">{['bg', 'surface', 'accent-fill', 'text'].map((k) => <i key={k} style={{ background: s.theme.dark[k as keyof typeof s.theme.dark] }} />)}</span>}

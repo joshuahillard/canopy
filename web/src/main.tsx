@@ -671,7 +671,7 @@ function App() {
           {newChat ? (
             <Suspense fallback={pageFallback}>
               <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} initialPrompt={newChat.prompt} initialHost={newChatInitialHost} state={state}
-                onStarted={(key) => { if (newChat.breeze) void linkItem(newChat.breeze.entry, newChat.breeze.item, { chat: key.replace(/^live:/, '') }); openChat(key, true); }} onCancel={() => setNewChatPage(null)} />
+                onStarted={(key) => { if (newChat.breeze) void linkItem(newChat.breeze.entry, newChat.breeze.item, { chat: key.replace(/^live:/, '') }); openChat(key, true); }} onCancel={() => { const back = newChat.breeze; setNewChatPage(null); if (back) openBreeze(); }} />
             </Suspense>
           ) : board.open ? (
             <Suspense fallback={pageFallback}>

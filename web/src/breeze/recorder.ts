@@ -53,7 +53,8 @@ export async function startRecording(): Promise<Recording> {
   // ScriptProcessor is deprecated but runs in WebView2 and WKWebView without a separate worklet file.
   const proc = ctx.createScriptProcessor(4096, 1, 1);
   const chunks: Float32Array[] = [];
-  proc.onaudioprocess = (e) => { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  // Downsampled as it arrives, so a 30-minute note holds 16 kHz audio instead of the device rate.
+  proc.onaudioprocess = (e) => { chunks.push(downsample(e.inputBuffer.getChannelData(0).slice(), ctx.sampleRate)); };
   source.connect(analyser);
   source.connect(proc);
   proc.connect(ctx.destination);
@@ -68,10 +69,9 @@ export async function startRecording(): Promise<Recording> {
     },
     async stop() {
       end();
-      const all = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+      const pcm = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
       let at = 0;
-      for (const c of chunks) { all.set(c, at); at += c.length; }
-      const pcm = downsample(all, ctx.sampleRate);
+      for (const c of chunks) { pcm.set(c, at); at += c.length; }
       return { wav: encodeWav(pcm), seconds: pcm.length / RATE };
     },
     cancel: end,

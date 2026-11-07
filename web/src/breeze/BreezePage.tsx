@@ -53,7 +53,7 @@ export function BreezePage({ onStartChat, onOpenChat }: { onStartChat: (prompt: 
       try {
         const text = item.chat ? chatCardText(item.text, liveKey(item.chat), location.origin) : item.text;
         const { path } = await addToDefaultBoard(text, vault.defaultBoard);
-        await linkItem(open.id, n, { card: path });
+        if (!(await linkItem(open.id, n, { card: path })).ok) throw new Error('The card was added but the item could not be linked to it');
         await b.reload();
       } catch (e) { b.setError(e instanceof Error ? e.message : 'Could not add the card'); }
     } : undefined,

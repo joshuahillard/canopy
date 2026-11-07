@@ -554,10 +554,11 @@ export function useSession(id: string | null): SessionHandle {
       // Kept in the queue so a failed steer still goes out when the turn ends.
       writeQueue(store.current, id, [text, ...store.current.queue]);
       store.current.error = `Not steered, queued instead: ${errMsg(e)}`;
+      flush(id);
       publish();
     });
     publish();
-  }, [id, publish, send]);
+  }, [id, publish, send, flush]);
 
   const answer = useCallback(async (allow: boolean, message?: string, requestId = store.current.pending?.requestId) => {
     const epoch = generation.current;

@@ -114,7 +114,7 @@ export function SetupNotice({ status, onDownload, onMicSettings }: { status: Bre
     return (
       <Notice icon={HardDriveDownload} title={d && !d.error ? `Downloading the speech model, ${pct}%` : 'Download the speech model'}
         action={d && !d.error ? undefined : <Button variant="primary" icon={HardDriveDownload} onClick={onDownload}>{d?.error ? 'Try again' : `Download ${mb(model.size)}`}</Button>}>
-        {d?.error ? <>The download stopped: {d.error}</> : <>Breeze turns speech into text on this computer with Whisper large-v3 turbo. The model downloads once ({mb(model.size)}) into <code>{model.folder}</code>. Audio never leaves this computer.</>}
+        {d?.error ? <>The download stopped: {d.error}</> : <>Breeze turns speech into text on this computer with Whisper large-v3 turbo. The model downloads once ({mb(model.size)}) into <code>{model.folder}</code>. Audio never leaves this computer. The text is sent to Claude to sort it into items.</>}
         {d && !d.error && <span className="bz-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></span>}
       </Notice>
     );
