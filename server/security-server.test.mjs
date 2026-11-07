@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -139,6 +141,30 @@ test("the system folder window only opens for a caller on the Canopy PC", async 
     assert.equal(r.status, 403);
     assert.match(r.text, /opens on the PC that runs Canopy/);
   });
+});
+
+test("file links open only for a caller on the Canopy PC, from this site", async () => {
+  const opened = [];
+  const openSpawn = (cmd, args) => {
+    opened.push([cmd, args]);
+    const child = new EventEmitter();
+    child.unref = () => {};
+    setImmediate(() => child.emit("spawn"));
+    return child;
+  };
+  const body = JSON.stringify({ href: pathToFileURL(process.cwd()).href });
+  await withServer({ isLocal: () => false, openSpawn }, async ({ port, access }) => {
+    const r = await req(port, "POST", "/api/open-path", { headers: { "x-canopy-token": access, "content-type": "application/json" }, body });
+    assert.equal(r.status, 403);
+  });
+  await withServer({ openSpawn }, async ({ port }) => {
+    assert.equal((await req(port, "POST", "/api/open-path", { headers: { "content-type": "application/json", origin: "http://evil.example" }, body })).status, 403);
+    assert.equal((await req(port, "POST", "/api/open-path", { headers: { "content-type": "application/json", "x-forwarded-for": "100.71.252.5" }, body })).status, 401);
+    const ok = await req(port, "POST", "/api/open-path", { headers: { "content-type": "application/json", origin: `http://127.0.0.1:${port}` }, body });
+    assert.equal(ok.status, 200, ok.text);
+    assert.equal(JSON.parse(ok.text).opened, "folder");
+  });
+  assert.equal(opened.length, 1);
 });
 
 test("another device gets its own HttpOnly device cookie, kept once set", async () => {

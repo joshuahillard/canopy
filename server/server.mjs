@@ -37,6 +37,8 @@ import { createAuth, isLoopback } from "./auth.mjs";
 import { createPhone, tailscaleName } from "./phone.mjs";
 import { pairPage, unlockPage, phoneManifest } from "./phonePages.mjs";
 import { pickFolder } from "./folderPicker.mjs";
+import { openPath } from "./openPath.mjs";
+import { spawn as spawnProcess } from "node:child_process";
 import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault, scaffoldPlan, writeAtomic, writeScaffold } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
@@ -101,7 +103,7 @@ function parseLessons(text) {
 // stage-bundle.mjs writes version.json next to the bundled server; a checkout has none and reports "dev".
 const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version || "dev"; } catch { return "dev"; } })();
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -751,6 +753,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/fs/dirs" && req.method === "GET") {
       const r = fsBrowse.dirs(url.searchParams.get("path") ?? "");
       return json(res, r.status, r.body, { "cache-control": "no-store" });
+    }
+
+    // A file link clicked in a chat opens on the PC that runs Canopy, so only a caller on that PC may open one.
+    if (pathname === "/api/open-path" && req.method === "POST") {
+      if (!isLocal(remote) || proxied(req)) return json(res, 403, { error: "File links open on the PC that runs Canopy." });
+      return readBody(req, res, (b) => Promise.resolve().then(() => openPath(b.href, { spawn: openSpawn })).then((r) => json(res, 200, r), (err) => json(res, err.status ?? 500, { error: err.message })));
     }
 
     // The system folder window opens on the PC that runs Canopy, so only a caller on that PC may open it.
