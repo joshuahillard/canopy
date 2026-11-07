@@ -1,14 +1,15 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { KeyboardEvent } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Archive, ArchiveRestore, ArrowRightLeft, Folder, FolderMinus, Pencil, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowRightLeft, Folder, FolderMinus, Pencil, Trash2, X } from 'lucide-react';
 import { leafIn } from './ui/motion';
 import type { LiveSessionInfo } from './api';
 import { hostLabel } from './machines';
 import { MarkMenuItems } from './qol/MarkUI';
 import type { Project } from './sidebarRows';
+import { usePlaced } from './projects/ProjectRow';
 
-export const itemCls = 'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
+export const itemCls = 'flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text-2 hover:bg-hover hover:text-text';
 export const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
 export function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {
@@ -117,6 +118,8 @@ export function Menu(p: {
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => p.onClose(), [p.onClose]);
   useOutside(ref, () => p.onClose(false));
+  // Fixed to the viewport, so the list's scroll box and the Working card never cut off Archive and Delete.
+  usePlaced(ref);
   useEffect(() => {
     const onEsc = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -133,7 +136,7 @@ export function Menu(p: {
   };
   const move = (id: string | null) => { p.onClose(false); p.onMove(id); };
   return (
-    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="cg-glass-sm absolute right-2 top-8 z-20 max-h-[min(70vh,28rem)] w-56 overflow-y-auto rounded-[var(--radius-m)] p-1">
+    <div ref={ref} role="menu" aria-label="Chat actions" onKeyDown={menuKeys(ref, close)} className="cg-glass-sm fixed z-50 overflow-y-auto rounded-[var(--radius-m)] p-1">
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onRename(); }}><Pencil size={14} aria-hidden />Rename</button>
       <MarkMenuItems chatKey={p.chatKey} onClose={(refocus) => p.onClose(refocus)} onTags={p.onTags} />
       <div className="my-1 h-px bg-border" role="separator" />
@@ -159,6 +162,7 @@ export function Menu(p: {
           ))}
         </>
       )}
+      <div className="my-1 h-px bg-border" role="separator" />
       <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(false); p.onArchive(!p.archived); }}>{p.archived ? <ArchiveRestore size={14} aria-hidden /> : <Archive size={14} aria-hidden />}{p.archived ? 'Unarchive' : 'Archive'}</button>
       <div className="my-1 h-px bg-border" role="separator" />
       <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(false); p.onRequestDelete(); }}><Trash2 size={14} aria-hidden />Delete</button>
@@ -170,9 +174,14 @@ export function ProjectMenu(p: { project: Project; onClose: () => void; onRename
   const ref = useRef<HTMLDivElement>(null);
   useOutside(ref, p.onClose);
   return (
-    <div ref={ref} role="menu" aria-label="Project actions" onKeyDown={menuKeys(ref, p.onClose)} className="cg-glass-sm absolute right-1 top-8 z-20 w-36 rounded-[var(--radius-m)] p-1">
-      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRename(); }}>Rename</button>
-      {p.onRemove && <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRemove?.(); }}>Remove</button>}
+    <div ref={ref} role="menu" aria-label="Project actions" onKeyDown={menuKeys(ref, p.onClose)} className="cg-glass-sm absolute right-1 top-8 z-20 w-44 rounded-[var(--radius-m)] p-1">
+      <button type="button" role="menuitem" className={itemCls} onClick={() => { p.onClose(); p.onRename(); }}><Pencil size={14} aria-hidden />Rename</button>
+      {p.onRemove && (
+        <>
+          <div className="my-1 h-px bg-border" role="separator" />
+          <button type="button" role="menuitem" className={`${itemCls} text-[var(--stale)]`} onClick={() => { p.onClose(); p.onRemove?.(); }}><X size={14} aria-hidden />Remove</button>
+        </>
+      )}
     </div>
   );
 }

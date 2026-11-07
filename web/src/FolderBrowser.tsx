@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { ArrowUp, Folder, FolderOpen, HardDrive } from 'lucide-react';
 import { Button } from './ui';
+import { useProjects } from './projects/projects';
 import { GlassOverlay } from './ui/GlassOverlay';
 import { listDirs, pickFolder } from './api';
 import type { DirListing } from './api';
@@ -44,10 +45,14 @@ export function FolderBrowser({ open, start, onClose, onChoose }: { open: boolea
     return () => { live = false; };
   }, [open, target]);
 
+  const { projects } = useProjects();
+  const suggested = [...(dir?.suggestions ?? []),
+    ...projects.filter(p => p.isLocal && !p.archived && p.folder).map(p => ({ name: p.folder!.split(/[\\/]/).filter(Boolean).pop() ?? p.folder!, path: p.folder! }))]
+    .filter((s, i, all) => all.findIndex(o => o.path === s.path) === i).slice(0, 6);
   const crumbs = dir ? folderCrumbs(dir.path, dir.sep) : [];
 
   return <GlassOverlay open={open} onClose={onClose} labelledBy={titleId} className="p-4">
-    <h2 id={titleId} className="mb-2 text-[length:var(--fs-title)] font-medium">Choose a folder</h2>
+    <h2 id={titleId} className="mb-2 text-[length:var(--fs-title)] font-medium">Choose a project folder</h2>
     <nav aria-label="Current folder" className="mb-2 flex flex-wrap items-center gap-x-1 text-[length:var(--fs-meta)] text-text-2">
       {crumbs.map((c, i) => <button key={i} type="button" onClick={() => setTarget(c.path)} className="rounded-[var(--radius-s)] px-1 py-0.5 hover:bg-hover hover:text-text">{c.label}{i < crumbs.length - 1 ? ' ' + (dir?.sep ?? '/') : ''}</button>)}
     </nav>
@@ -56,6 +61,10 @@ export function FolderBrowser({ open, start, onClose, onChoose }: { open: boolea
       <Button disabled={!dir} onClick={() => dir && setTarget(dir.home)}>Home</Button>
       {dir?.roots.map(r => <Button key={r} icon={HardDrive} onClick={() => setTarget(r)} aria-label={`Go to ${r}`}>{r}</Button>)}
     </div>
+    {suggested.length > 0 && <div aria-label="Suggested" className="mb-2 flex flex-wrap items-center gap-1.5">
+      <span className="text-[length:var(--fs-meta)] text-text-2">Suggested</span>
+      {suggested.map(s => <Button key={s.path} icon={Folder} title={s.path} onClick={() => setTarget(s.path)}>{s.name}</Button>)}
+    </div>}
     <ul aria-label="Folders" className="mb-3 max-h-[40vh] min-h-24 overflow-y-auto rounded-[var(--radius-s)] border border-border">
       {dir?.entries.map(e => <li key={e.path}>
         <button type="button" onClick={() => setTarget(e.path)} className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-[length:var(--fs-body)] hover:bg-hover">
@@ -72,7 +81,7 @@ export function FolderBrowser({ open, start, onClose, onChoose }: { open: boolea
     {error && <p role="alert" className="mb-2 text-[length:var(--fs-meta)] text-stale">{error}</p>}
     <div className="flex justify-end gap-2">
       <Button onClick={onClose}>Cancel</Button>
-      <Button variant="primary" disabled={!dir || loading} onClick={() => dir && !loading && onChoose(dir.path)}>Choose this folder</Button>
+      <Button variant="primary" disabled={!dir || loading} onClick={() => dir && !loading && onChoose(dir.path)}>{dir ? `Select "${crumbs.at(-1)?.label ?? dir.path}"` : 'Select'}</Button>
     </div>
   </GlassOverlay>;
 }
@@ -87,8 +96,8 @@ export function FolderPickButton({ start, onChoose, disabled, className }: { sta
   };
   return <>
     <button type="button" aria-label="Choose a folder" title="Choose a folder" disabled={disabled || picking} onClick={pick}
-      className={className ?? 'grid size-6 shrink-0 place-items-center rounded-[var(--radius-s)] text-text-2 hover:bg-hover hover:text-text'}>
-      <FolderOpen size={14} aria-hidden />
+      className={className ?? 'flex h-6 shrink-0 items-center rounded-[var(--radius-s)] px-1.5 text-text-2 hover:bg-hover hover:text-text'}>
+      <FolderOpen size={14} aria-hidden /><span className="ml-1 text-[length:var(--fs-meta)]">Browse</span>
     </button>
     <FolderBrowser open={browsing} start={start.trim()} onClose={() => setBrowsing(false)} onChoose={p => { onChoose(p); setBrowsing(false); }} />
   </>;

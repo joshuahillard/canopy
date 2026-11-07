@@ -4,7 +4,7 @@ import { MODELS } from '../models';
 import { listRemoteAgents, startRemoteAgent, type RemoteAgents } from './api';
 import { formatRunAt } from './model';
 
-/** Mono cloud agents: Remote Control sessions on one fixed login, with that login shown and checked. */
+/** Canopy cloud agents: Remote Control sessions on one fixed login, with that login shown and checked. */
 export function CloudAgents({ projectName }: { projectName: (cwd: string) => string }) {
   const [data, setData] = useState<RemoteAgents | null>(null);
   const [err, setErr] = useState('');

@@ -794,7 +794,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/limits" && req.method === "GET") {
       const refresh = url.searchParams.get("refresh") === "1";
       if (refresh && crossSite(req)) { res.writeHead(403); return res.end(); }
-      return json(res, 200, await limits.get({ refresh }));
+      return json(res, 200, await limits.get({ refresh, account: url.searchParams.get("account") || null }));
     }
 
     if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/usage/facts" || pathname === "/api/repos" || pathname === "/api/repos/day") {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MODELS } from '../models';
+import { useCanopies } from '../canopies/api';
 import { useProjects } from '../projects/projects';
 import { AutomationEditor } from './AutomationEditor';
 import { CloudAgents } from './CloudAgents';
@@ -7,11 +8,11 @@ import { AutomationList } from './AutomationList';
 import { RunHistory } from './RunHistory';
 import { TemplateGallery } from './TemplateGallery';
 import { listAutomations, listRemoteAgents, setEnabled } from './api';
-import { draftFromAutomation, draftFromTemplate, newDraft, triggerLabel, type Automation, type Draft } from './model';
+import { draftFromAutomation, draftFromTemplate, newDraft, triggerLabel, type Automation, type Draft, ownerOf } from './model';
 
 type Pane = { kind: 'gallery' } | { kind: 'runs' } | { kind: 'agents' } | { kind: 'new'; draft: Draft; n: number } | { kind: 'edit'; id: string };
 
-export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => void }) {
+export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: string) => void; canopy?: string }) {
   const [list, setList] = useState<Automation[] | null>(null);
   const [zone, setZone] = useState<string | undefined>(undefined);
   const [error, setError] = useState('');
@@ -20,7 +21,11 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
   const [query, setQuery] = useState('');
   const [pane, setPane] = useState<Pane | null>(null);
   const projects = useProjects();
-  const cwd = projects.projects.find((p) => p.isLocal && p.folder && !p.archived)?.folder ?? undefined;
+  const [canopyData] = useCanopies();
+  const canopies = canopyData?.canopies ?? [];
+  const folderOf = useCallback((id: string) => projects.projects.find((p) => p.id === id)?.folder ?? undefined, [projects.projects]);
+  const cwd = (canopy ? canopies.find((c) => c.id === canopy)?.cwd : undefined)
+    || (projects.projects.find((p) => p.isLocal && p.folder && !p.archived)?.folder ?? undefined);
   const names = useMemo(() => new Map(projects.projects.filter((p) => p.folder).map((p) => [p.folder!, p.name])), [projects.projects]);
   const projectName = useCallback((dir: string) => names.get(dir) ?? dir.split(/[\\/]/).filter(Boolean).pop() ?? dir, [names]);
 
@@ -41,7 +46,7 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
   const effective: Pane = shown.kind === 'edit' && list && !selected ? { kind: 'gallery' } : shown;
 
   const q = query.trim().toLowerCase();
-  const visible = (list ?? []).filter((a) => !q || `${a.name} ${a.cwd} ${projectName(a.cwd)} ${a.triggers.map(triggerLabel).join(' ')} ${MODELS.find((m) => m.id === a.model)?.label ?? ''}`.toLowerCase().includes(q));
+  const visible = (list ?? []).filter((a) => !canopy || ownerOf(a, canopies, folderOf) === canopy).filter((a) => !q || `${a.name} ${a.cwd} ${projectName(a.cwd)} ${a.triggers.map(triggerLabel).join(' ')} ${MODELS.find((m) => m.id === a.model)?.label ?? ''}`.toLowerCase().includes(q));
   const toggle = async (a: Automation, on: boolean) => {
     const r = await setEnabled(a.id, on);
     setToggleError(r.ok ? '' : r.error ?? 'Request failed');
@@ -65,7 +70,7 @@ export function AutomationsPage({ onOpenChat }: { onOpenChat: (key: string) => v
       <main className="glass relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--r-card)]">
         {shownError && <p role="alert" className="m-4 shrink-0 rounded-[var(--r-control)] border border-[var(--stale)] px-3 py-2 text-[length:var(--fs-meta)] text-text">{shownError}</p>}
         {effective.kind === 'gallery' && (
-          <TemplateGallery onBlank={() => begin(newDraft(cwd))} onPick={(t) => begin(draftFromTemplate(t, cwd))} />
+          <TemplateGallery onBlank={() => begin({ ...newDraft(cwd), canopy })} onPick={(t) => begin({ ...draftFromTemplate(t, cwd), canopy })} />
         )}
         {effective.kind === 'runs' && (
           <div className="min-h-0 flex-1 overflow-y-auto p-6"><RunHistory onOpenChat={onOpenChat} /></div>

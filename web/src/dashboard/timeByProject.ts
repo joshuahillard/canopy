@@ -223,11 +223,11 @@ function slices(f: Facts, limit: number, otherName: string): Slice[] {
 }
 
 /**
- * Productivity and time per content project from usage facts. Active time is wall clock (activeMinutes); agent time is the
+ * Productivity and time per Canopy project (a chat belongs to the project whose folder it ran in) from usage facts. Active time is wall clock (activeMinutes); agent time is the
  * sum of chats. The previous stretch is the same number of days right before the range (null for 'all').
  * Chart series are per day: the range, widened to at least 7 and at most 30 days ending at the range end.
  */
-export function factsProductivity(facts: Facts, range: UsageRange, now: number, running: Set<string> = new Set()): FactsProductivity {
+export function factsProductivity(facts: Facts, range: UsageRange, now: number, projects: ProjectRef[], running: Set<string> = new Set()): FactsProductivity {
   const w = dataSetWindow(null, range, now);
   const custom = (from: string, to: string): DataSet => ({ id: '', name: '', range: 'custom', from, to });
   const measure = (f: Facts): FactsPeriod => {
@@ -256,9 +256,18 @@ export function factsProductivity(facts: Facts, range: UsageRange, now: number, 
   const ext = filterFacts(facts, custom(from, end), range, now);
   const perDay = (m: Metric): SeriesPoint[] => breakdown(ext, m, 'day', { from, to: end }).map((r) => ({ day: r.key, value: r.value }));
   const withFolder: Facts = { ...cur, rows: cur.rows.map((r) => ({ ...r, project: topicOf(r.folder) })) };
+  const NONE = '\0none';
+  const byId = new Map(projects.filter((p) => !p.archived).map((p) => [p.id, p]));
+  const inProjects: Facts = { ...cur, rows: cur.rows.map((r) => ({ ...r, project: projectOf(r.host, r.folder, projects)?.id ?? NONE })) };
+  const used = new Map(slices(inProjects, 0, '').map((s) => [s.id, s]));
+  const empty = { ms: 0, chats: 0, tokens: 0, cost: 0, share: 0 };
+  const byProject: Slice[] = [...byId.values()].map((p) => ({ ...empty, ...used.get(p.id), id: p.id, name: p.name, color: p.color }));
+  const none = used.get(NONE);
+  if (none) byProject.push({ ...none, id: null, name: 'No project', color: null });
+  byProject.sort((a, b) => b.ms - a.ms);
   return {
     cur: measure(cur), prev,
     series: { active: perDay('activeTime'), agent: perDay('agentTime'), finished: perDay('chats'), agents: perDay('agentRuns') },
-    byProject: slices(cur, MAX_SLICES, 'Other projects'), byFolder: slices(withFolder, MAX_SLICES, 'Other folders'),
+    byProject, byFolder: slices(withFolder, MAX_SLICES, 'Other folders'),
   };
 }

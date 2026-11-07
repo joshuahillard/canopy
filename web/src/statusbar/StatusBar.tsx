@@ -10,16 +10,20 @@ import { workingAgents } from '../FlowPanel';
 import { hostLabel } from '../machines';
 import { Pop, UsageMeter, useLimits } from './UsageMeter';
 
-export function StatusBar({ session, state, termOpen, onToggleTerminal }: {
-  session: Session | null; state: State; termOpen: boolean; onToggleTerminal: () => void;
+const PROVIDER = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor' } as Record<string, string>;
+
+export function StatusBar({ session, state, account, mask, termOpen, onToggleTerminal }: {
+  session: Session | null; state: State; account?: string | null; mask?: boolean; termOpen: boolean; onToggleTerminal: () => void;
 }) {
-  const { limits, busy, load } = useLimits();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = setInterval(() => { if (!document.hidden) setNow(Date.now()); }, 30_000);
     return () => clearInterval(timer);
   }, []);
   const current = session ? state.sessions[session.key] ?? session : null;
+  // The meter follows the open chat: its provider, and its account when it is not the default.
+  const engine = current ? engineOf(current.model) : 'claude';
+  const { limits, busy, load } = useLimits(engine === 'claude' || engine === 'codex' ? account ?? engine : null);
   const totals = current ? chatTotals(current, []) : null;
   const last = current ? Date.parse(current.last_seen) : NaN;
   const facts: [string, string][] = current ? [
@@ -28,7 +32,9 @@ export function StatusBar({ session, state, termOpen, onToggleTerminal }: {
     ['Ran', shortAge(sessionDuration(current, now))],
     ...(Number.isFinite(last) ? [['Last active', `${shortAge(now - last)} ago`] as [string, string]] : []),
     ...(totals?.tokens !== undefined ? [['Tokens', tokensLabel(totals.tokens).replace(' tokens', '')] as [string, string]] : []),
-    ...(totals?.cost != null ? [['Estimated cost', `$${totals.cost.toFixed(2)}`] as [string, string]] : []),
+    // Subscription chats are measured against plan limits (the usage meter); dollars are only for API-key accounts.
+    ...(limits?.auth === 'API key' && totals?.cost != null ? [['API cost', `$${totals.cost.toFixed(2)}`] as [string, string]] : []),
+    ...(limits?.plan || limits?.auth === 'API key' ? [] : [['Cost', 'Unavailable'] as [string, string]]),
   ] : [];
   return <footer data-testid="status-bar" className="aw-statusbar" aria-label="Status bar">
     <Pop testId="model-button" popId="model-popover" label="Chat details"
@@ -37,7 +43,7 @@ export function StatusBar({ session, state, termOpen, onToggleTerminal }: {
         {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl> : <p className="aw-sb-note">No chat is open.</p>}
     </Pop>
-    <UsageMeter limits={limits} now={now} busy={busy} onRefresh={() => void load(true)} />
+    <UsageMeter mask={mask} provider={PROVIDER[engine]} limits={limits} now={now} busy={busy} onRefresh={() => void load(true)} />
     <span className="aw-sb-spacer" />
     <button type="button" data-testid="terminal-button" className="aw-sb-btn" aria-label="Terminal" aria-pressed={termOpen} onClick={onToggleTerminal}>
       <SquareTerminal size={14} aria-hidden /><span>Terminal</span>

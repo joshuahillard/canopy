@@ -367,3 +367,15 @@ test("B266: a save that fails leaves the project unchanged", async () => {
     assert.equal(v.projects.find((p) => p.id === "STREAM-PC").name, "Stream-PC");
   } finally { r.close(); }
 });
+
+test("branches route: local projects only, non-git folders answer 409, POST needs same-site", async () => {
+  const r = await rig();
+  await put(r, { id: "MAIN-PC", folder: r.dir });
+  assert.equal((await r.call("/api/projects/MAIN-PC/branches")).status, 409);
+  assert.equal((await r.call("/api/projects/STREAM-PC/branches")).status, 409);
+  assert.equal((await r.call("/api/projects/NOPE/branches")).status, 404);
+  const post = (headers) => r.call("/api/projects/MAIN-PC/branches", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ branch: "x" }) });
+  assert.equal((await post({})).status, 409);
+  assert.equal((await post({ origin: "http://evil.example" })).status, 403);
+  r.close();
+});

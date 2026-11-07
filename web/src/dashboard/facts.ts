@@ -1,7 +1,9 @@
 // Usage facts: one fetch of GET /api/usage/facts (DASH-V2.md contract) plus every filter and aggregation the dashboard needs.
 // Until the server ships the route, the facts are derived from /api/usage so the dashboard never breaks.
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { sharedPollStore } from '../api';
+import { useProjects } from '../projects/projects';
+import { projectOf, type ProjectRef } from './timeByProject';
 import { estimatedCost } from '../numbers';
 import { bucketStart, dayKey, fmtTokenCount, grainFor, rangeStart, type UsageRange } from './usageMath';
 import type { UsageDay, UsageResponse } from './usageTypes';
@@ -131,7 +133,20 @@ export function useFacts(): Facts | null {
     const t = setInterval(() => void factsStore.refresh(), 3000);
     return () => clearInterval(t);
   }, [scanning]);
-  return facts;
+  const { projects, local } = useProjects();
+  return useMemo(() => facts && inCanopyProjects(facts, projects, local), [facts, projects, local]);
+}
+
+const NO_PROJECT = 'No project';
+
+/** Names every chat by the Canopy project whose folder it ran in, so each project widget, filter and chart lists Canopy's projects. */
+export function inCanopyProjects(f: Facts, projects: ProjectRef[], local: string): Facts {
+  const name = (host: string, folder: string) => projectOf(host || local, folder, projects)?.name ?? NO_PROJECT;
+  return {
+    ...f,
+    rows: f.rows.map((r) => r.session === '_' ? r : { ...r, project: name(r.host, r.folder) }),
+    sessions: Object.fromEntries(Object.entries(f.sessions).map(([id, s]) => [id, { ...s, project: name(s.host, s.folder) }])),
+  };
 }
 
 // ---- Fallback from /api/usage ----

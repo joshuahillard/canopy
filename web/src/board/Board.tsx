@@ -772,11 +772,12 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
     {saving === 'failed' && <Button variant="ghost" className="tb-ctl" onClick={retryNow}>Retry</Button>}
     <PopMenu label="Board menu" compact align="right" icon={<Ellipsis size={14} aria-hidden />} sections={[{ rows: [
       { kind: 'action', label: 'New board', icon: <Plus size={14} aria-hidden />, onPick: () => setCreating(true) },
+      ...(obsidian ? [{ kind: 'action' as const, label: 'Open in Obsidian', icon: <ExternalLink size={14} aria-hidden />, href: obsidian }] : []),
       { kind: 'action', label: 'Board settings', icon: <Settings2 size={14} aria-hidden />, onPick: () => window.dispatchEvent(new CustomEvent('canopy:open-settings', { detail: 'board' })) },
       ...(archived.length > 0 ? [{ kind: 'action' as const, label: `Archived cards (${archived.length})`, icon: <Archive size={14} aria-hidden />, onPick: () => setArchiveOpen(true) }] : []),
-      ...(path ? [{ kind: 'action' as const, label: 'Delete board', icon: <Trash2 size={14} aria-hidden />, onPick: () => void deleteBoard() }] : []),
-      ...(obsidian ? [{ kind: 'action' as const, label: 'Open in Obsidian', icon: <ExternalLink size={14} aria-hidden />, href: obsidian }] : []),
-    ] }]} />
+    ] }, ...(path ? [{ rows: [
+      { kind: 'action' as const, label: 'Delete board', icon: <Trash2 size={14} aria-hidden />, onPick: () => void deleteBoard() },
+    ] }] : [])]} />
   </>;
   const picker = vaultReady && boards && boards.length > 0 && (
     <Menu label="Switch board" className="tb-menu" trigger={<span className="flex items-center gap-1.5"><KanbanSquare size={14} aria-hidden />{title}</span>} entries={switcherEntries} value={path ?? undefined} onSelect={(v) => openBoard(v)} width={320} />

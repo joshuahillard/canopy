@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUp, GitBranch, Shield, UserRound } from 'lucide-react';
+import { BranchPicker } from './BranchPicker';
 import { FolderPickButton } from './FolderBrowser';
 import { Menu } from './ui';
 import { CanopyMark } from './CanopyMark';
@@ -20,6 +21,7 @@ import { useMachines } from './useMachines';
 import { composing } from './shortcuts';
 import { useProjects } from './projects/projects';
 import { useAccounts } from './connectors/api';
+import { maskEmail } from './connectors/accounts';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
@@ -35,7 +37,7 @@ export function SessionPickers({ model, mode, account, disabled, host, cwd, onMo
   return <div className="flex flex-wrap items-center gap-2">
     <ModelPicker value={model} disabled={disabled} host={host} cwd={cwd} onSelect={onModel} />
     {onAccount && accounts.length > 1 && acct && <Menu label={`${acct.name}, account`} title="Account this chat runs on" disabled={disabled} value={acct.id}
-      entries={accounts.map((a) => ({ value: a.id, label: a.name, secondary: a.status.signedIn ? a.status.detail : 'Not signed in', disabled: !a.status.signedIn }))}
+      entries={accounts.map((a) => ({ value: a.id, label: a.name, secondary: !a.status.signedIn ? 'Not signed in' : readSettings().providers?.maskEmails ? maskEmail(a.status.detail) : a.status.detail, disabled: !a.status.signedIn }))}
       onSelect={onAccount} trigger={<><UserRound size={13} className="text-text-3" aria-hidden /><span>{acct.name}</span></>} />}
     <Menu label={`${pm?.label ?? 'Default permissions'}, permissions`} title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
       trigger={<><Shield size={13} className="text-text-3" aria-hidden /><span>{pm?.label ?? 'Default permissions'}</span></>} />
@@ -116,7 +118,10 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const [error, setError] = useState('');
   useEffect(() => { if (initialCwd !== undefined) setCwd(initialCwd); }, [initialCwd]);
   // With no remembered folder (first run or after Start fresh), use this PC's project folder, skipping archived ones.
-  const projectFolder = useProjects().projects.find(p => p.isLocal && p.folder && !p.archived)?.folder ?? '';
+  const { projects } = useProjects();
+  const norm = (p: string) => p.replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase();
+  const cwdProject = cwd.trim() ? projects.find(p => p.isLocal && !p.archived && p.folder && norm(p.folder) === norm(cwd.trim())) : undefined;
+  const projectFolder = projects.find(p => p.isLocal && p.folder && !p.archived)?.folder ?? '';
   useEffect(() => { if (projectFolder) setCwd(c => c || projectFolder); }, [projectFolder]);
   // The chosen folder's project can set its own model for this engine in Settings > Providers; other folders get the model chosen here.
   const chosen = useRef(first.model);
@@ -161,9 +166,9 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
             </label>
             <FolderPickButton start={cwd} disabled={busy} onChoose={setCwd} />
           </div>
-          <span title={branch ? `Last observed branch: ${branch}` : "Uses the folder's current branch."} className="inline-flex min-w-0 items-center gap-1.5 px-1">
+          {cwdProject ? <BranchPicker projectId={cwdProject.id} /> : <span title={branch ? `Last observed branch: ${branch}` : "Uses the folder's current branch."} className="inline-flex min-w-0 items-center gap-1.5 px-1">
             <GitBranch size={13} aria-hidden className="shrink-0" /><span className="truncate">{branch || 'current branch'}</span>
-          </span>
+          </span>}
         </div>
         <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
           onKeyDown={e => { if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}

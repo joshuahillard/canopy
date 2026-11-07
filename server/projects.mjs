@@ -8,6 +8,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { writeAtomic } from "./vault.mjs";
 import { crossSite } from "./httpGuard.mjs";
 import { platform } from "./platform.mjs";
+import { branches, checkout } from "./gitBranch.mjs";
 
 const MAX_LOGO = 2 * 1024 * 1024;
 const MAX_JSON = 100_000;
@@ -376,8 +377,17 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
     return view();
   }
 
+  function localProject(id) {
+    ensure();
+    const p = state.projects.find((x) => x.id === id && !x.deleted);
+    if (!p) throw fail(404, "No such project.");
+    if (p.host !== localHost()) throw fail(409, "Only available for projects on this PC.");
+    if (!p.folder || !fs.existsSync(p.folder)) throw fail(409, "The project folder is missing.");
+    return p;
+  }
+
   async function route(req, res, url) {
-    const m = /^\/api\/projects(?:\/([^/]+)(?:\/(logo|reveal|editor))?)?$/.exec(url.pathname);
+    const m = /^\/api\/projects(?:\/([^/]+)(?:\/(logo|reveal|editor|branches))?)?$/.exec(url.pathname);
     if (!m) return false;
     const id = m[1] ? decodeURIComponent(m[1]) : null;
     const sub = m[2];
@@ -391,6 +401,10 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
         const bytes = fs.readFileSync(path.join(logosDir, path.basename(p.logo)));
         res.writeHead(200, { "content-type": LOGO_TYPES[ext], "content-length": bytes.length, "x-content-type-options": "nosniff", "cache-control": "no-cache", "content-security-policy": "default-src 'none'; sandbox" });
         res.end(bytes);
+        return true;
+      }
+      if (req.method === "GET" && sub === "branches") {
+        json(res, 200, await branches(localProject(id).folder));
         return true;
       }
       if (req.method === "GET") { res.writeHead(404); res.end(); return true; }
@@ -419,12 +433,17 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
         json(res, 200, setLogo(id, raw));
         return true;
       }
+      if (req.method === "POST" && sub === "branches") {
+        const raw = await readBody(req, res, MAX_JSON);
+        if (!raw) return true;
+        let body = null;
+        try { body = JSON.parse(raw.toString("utf8")); } catch {}
+        if (!body || typeof body !== "object" || Array.isArray(body)) throw fail(400, "The request body is not valid JSON.");
+        json(res, 200, await checkout(localProject(id).folder, body.branch));
+        return true;
+      }
       if (req.method === "POST" && (sub === "reveal" || sub === "editor")) {
-        ensure();
-        const p = state.projects.find((x) => x.id === id && !x.deleted);
-        if (!p) throw fail(404, "No such project.");
-        if (p.host !== localHost()) throw fail(409, "Only available for projects on this PC.");
-        if (!p.folder || !fs.existsSync(p.folder)) throw fail(409, "The project folder is missing.");
+        const p = localProject(id);
         // MonoCode imports store forward slashes, which explorer.exe does not read; normalize gives the OS form.
         launch(sub === "reveal" ? "reveal" : "editor", platform.path.normalize(p.folder));
         json(res, 200, { ok: true });

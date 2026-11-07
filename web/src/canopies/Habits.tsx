@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ExternalLink, Pause, Play, Plus, Trash2, Zap } from 'lucide-react';
-import { Button, IconButton, Segmented } from '../ui';
+import { Button, GlassOverlay, IconButton, Segmented } from '../ui';
 import { Markdown } from '../markdown';
 import { Row } from '../settings/ui';
 import { DAYS, DEFAULT_GRACE_MINUTES, automationScheduleLabel, newTrigger, type Run, type ScheduleKind } from '../automations/model';
@@ -80,13 +80,14 @@ export function HabitPage({ habit, onBack, reload }: { habit: Habit; onBack: () 
         <IconButton icon={habit.enabled ? Pause : Play} label={habit.enabled ? 'Pause' : 'Resume'} onClick={() => act(() => setHabitEnabled(habit.id, !habit.enabled), habit.enabled ? 'Paused.' : 'Resumed.')} />
         <IconButton icon={Trash2} label="Remove" onClick={() => setConfirm(true)} />
       </div>
-      {confirm && (
-        <div className="cn-confirm" role="alertdialog" aria-label="Remove season">
-          <p className="cn-text">Remove {habit.name}? Its run history goes with it.</p>
+      <GlassOverlay open={confirm} onClose={() => setConfirm(false)} label="Remove season" className="cn-dialog">
+        <div className="cn-form">
+          <h2 className="cn-title">Remove {habit.name}?</h2>
+          <p className="cn-meta">Its run history goes with it.</p>
           <div className="cn-actions"><Button onClick={() => setConfirm(false)}>Cancel</Button><Button variant="primary" onClick={async () => { if (await act(() => removeHabit(habit.id), 'Removed.')) onBack(); else setConfirm(false); }}>Remove</Button></div>
         </div>
-      )}
-      <div className="cn-card">
+      </GlassOverlay>
+      <div className="pv-card cn-card">
         <Row label="Runs"><span className="cn-text">{habit.enabled ? automationScheduleLabel(habit) : 'Paused'}</span></Row>
         {habit.enabled && <Row label="Next"><span className="cn-text">{nextLabel(habit.nextDue) ?? 'No upcoming run'}</span></Row>}
       </div>
@@ -122,7 +123,7 @@ export function HabitPage({ habit, onBack, reload }: { habit: Habit; onBack: () 
 const KINDS: { value: ScheduleKind; label: string }[] = [{ value: 'daily', label: 'Daily' }, { value: 'weekdays', label: 'Weekdays' }, { value: 'weekly', label: 'Weekly' }, { value: 'hourly', label: 'Hourly' }];
 const MINUTES = [0, 15, 30, 45];
 
-/** A season written by hand: name, what it does, and when. It becomes an automation whose agent is this Canopy. */
+/** A season written by hand: name, what it does, and when. It becomes an automation owned by this Canopy. */
 export function NewHabitPage({ canopy, onBack, onCreated }: { canopy: CanopyDetail; onBack: () => void; onCreated: (id: string) => void }) {
   const [name, setName] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -138,7 +139,7 @@ export function NewHabitPage({ canopy, onBack, onCreated }: { canopy: CanopyDeta
     setBusy(true); setErr('');
     const t = { ...newTrigger('time'), scheduleKind: kind, time, minute, dayOfWeek: day };
     const r = await createHabit({
-      name: name.trim().slice(0, 80), prompt: prompt.trim(), cwd: canopy.cwd ?? "", agent: canopy.id, model: null, mode: 'auto',
+      name: name.trim().slice(0, 80), prompt: prompt.trim(), cwd: canopy.cwd ?? "", agent: canopy.id, canopy: canopy.id, model: null, mode: 'auto',
       workspace: { mode: 'current' }, triggers: [t], missedRunGraceMinutes: DEFAULT_GRACE_MINUTES, enabled: true,
     });
     setBusy(false);
@@ -153,7 +154,7 @@ export function NewHabitPage({ canopy, onBack, onCreated }: { canopy: CanopyDeta
         <Button variant="primary" disabled={!ready} onClick={create}>Create</Button>
       </div>
       <input className="st-input" value={name} maxLength={80} placeholder="Name" aria-label="Name" autoFocus onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void create(); }} />
-      <div className="cn-card">
+      <div className="pv-card cn-card">
         <div className="cn-stack">
           <div className="cn-row-title">Repeats</div>
           <Segmented label="Repeats" value={kind} onChange={setKind} options={KINDS} className="cn-seg-wide" />

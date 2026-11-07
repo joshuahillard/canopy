@@ -101,12 +101,15 @@ export function useFollowWorkers(enabled: boolean, running: string[], chatKey: s
   return [enabled && on, leave];
 }
 
+export const pageZoom = () => parseFloat(document.documentElement.style.zoom) || 1;
+export const viewportWidth = (inner: number, zoom: number) => Math.round(inner / zoom);
+
 export function useViewportWidth(): number {
-  const [w, setW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : BP_NAV));
+  const [w, setW] = useState(() => (typeof window !== 'undefined' ? viewportWidth(window.innerWidth, pageZoom()) : BP_NAV));
   useEffect(() => {
-    const on = () => setW(window.innerWidth);
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
+    const ro = new ResizeObserver(() => setW(viewportWidth(window.innerWidth, pageZoom())));
+    ro.observe(document.documentElement);
+    return () => ro.disconnect();
   }, []);
   return w;
 }

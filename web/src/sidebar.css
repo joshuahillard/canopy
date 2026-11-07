@@ -59,3 +59,11 @@
 .aw-proj-chev svg { transition: transform 160ms; }
 .aw-attention button { min-height: var(--row-h-bubble); justify-content: center; }
 .aw-chat-title .shimmer-text { display: inline-block; max-width: 100%; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; }
+
+/* Working tray and Needs-you bubble stay neutral: no green pools, no accent hover edge. */
+.aw-nav .aw-attention { --cg-a: transparent; --cg-b: transparent; --cg-d: transparent; border-color: var(--glass-edge); }
+.aw-nav .aw-attention button:hover, .aw-nav .aw-attention button[aria-current="true"] { box-shadow: inset 0 0 0 1px var(--border), var(--glass-highlight); }
+/* New chat in a custom project: sits left of the right edge, shown on hover like the server row's more button. */
+.aw-nav .aw-proj-new { position: absolute; right: var(--space-half); top: calc(50% - var(--control-h) / 2); width: var(--control-h); height: var(--control-h); opacity: 0; background: var(--raised); }
+.aw-nav .aw-proj-new.aw-proj-add { right: calc(var(--space-half) * 2 + var(--control-h)); }
+.group:hover > .aw-proj-new, .aw-proj-new:focus-visible { opacity: 1; }

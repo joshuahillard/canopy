@@ -1,5 +1,6 @@
 import { openTabFor } from './chatKeys';
-import { chatLabel, rowKeyOf } from './shell';
+import { addTab, chatLabel, pruneTabs, rowKeyOf, tabsToClose } from './shell';
+import type { CloseMode } from './shell';
 import { STARRED_FILTER } from './qol/chatMarks';
 import { useBuildReload } from './useBuildReload';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -186,7 +187,7 @@ function App() {
   const chatParam = new URLSearchParams(location.search).get('chat');
   const [active, setActive] = useState(chatParam ? 'home' : initialRoute.active);
   // A linked chat gets its tab now, so the tab bar does not appear later and push the page down.
-  const [tabKeys, setTabKeys] = useState(() => { const tabs = readTabs(); return chatParam && !tabs.includes(chatParam) ? [...tabs, chatParam] : tabs; });
+  const [tabKeys, setTabKeys] = useState(() => { const tabs = readTabs(); return chatParam ? addTab(tabs, chatParam, [], {}) : tabs; });
   const [listFilter, setListFilter] = useState(initialRoute.listFilter);
   const [settingsOpen, setSettingsOpen] = useState(initialRoute.settingsOpen);
   const [settingsSection, setSettingsSection] = useState(initialRoute.settingsSection);
@@ -199,6 +200,7 @@ function App() {
   activeRef.current = active;
   // A chat is the page on screen (not Home, New chat, Board, Inbox, Automations or a Canopy), so Ctrl+W may close its tab.
   const chatShownRef = useRef(false);
+  const linkTabbed = useRef<string | null>(null); // the ?chat= link whose tab is already added
   const tabKeysRef = useRef(tabKeys);
   tabKeysRef.current = tabKeys;
   const routeRef = useRef<Route>({ ...initialRoute, active: initialRoute.active });
@@ -249,8 +251,9 @@ function App() {
       const key = route.active;
       const show = () => {
         setChatNotFound(null);
-        setActive(key);
-        if (key !== 'home') setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
+        const tab = key === 'home' ? key : openTabFor(tabKeysRef.current, key, lives, state.sessions) ?? key;
+        setActive(tab);
+        if (key !== 'home') setTabKeys((tabs) => addTab(tabs, key, lives, state.sessions));
       };
       if (key !== 'home' && !chatKnown(key, state, lives)) {
         setActive('home');
@@ -292,10 +295,11 @@ function App() {
     if (chatKnown(chat, state, lives)) {
       setLinkChat(null);
       setChatNotFound(null);
-      setActive(chat);
-      setTabKeys((tabs) => (tabs.includes(chat) ? tabs : [...tabs, chat]));
-      routeRef.current = { ...routeRef.current, active: chat };
-      syncUrl({ ...routeRef.current, active: chat }, false);
+      const tab = openTabFor(tabKeysRef.current, chat, lives, state.sessions) ?? chat;
+      setActive(tab);
+      if (linkTabbed.current !== chat) { linkTabbed.current = chat; setTabKeys((tabs) => addTab(tabs, chat, lives, state.sessions)); }
+      routeRef.current = { ...routeRef.current, active: tab };
+      syncUrl({ ...routeRef.current, active: tab }, false);
       return;
     }
     if (justStarted.current === chat) return; // started a moment ago; the next session poll lists it
@@ -353,7 +357,7 @@ function App() {
       setChatNotFound(null);
       const existing = openTabFor(tabKeysRef.current, key, lives, state.sessions);
       if (existing) { setActive(existing); setNewChatPage(null); pushRoute({ active: existing, settingsOpen: false, settingsSection: null }); return; }
-      setTabKeys((tabs) => (tabs.includes(key) ? tabs : [...tabs, key]));
+      setTabKeys((tabs) => addTab(tabs, key, lives, state.sessions));
       setActive(key);
       setNewChatPage(null);
       pushRoute({ active: key, settingsOpen: false, settingsSection: null });
@@ -410,6 +414,24 @@ function App() {
       pushRoute({ active: next, settingsOpen: false, settingsSection: null });
     }
     setTabKeys(tabs.filter((k) => k !== key));
+  }, [pushRoute]);
+  useEffect(() => { setTabKeys((tabs) => pruneTabs(tabs, lives, state.sessions)); }, [state, lives]);
+  useEffect(() => {
+    const h = (e: Event) => {
+      const { key, mode } = (e as CustomEvent<{ key: string; mode: CloseMode }>).detail;
+      const tabs = tabKeysRef.current;
+      const gone = tabsToClose(tabs, key, mode);
+      if (!gone.length) return;
+      if (gone.includes(activeRef.current)) {
+        const i = tabs.indexOf(activeRef.current);
+        const next = tabs.slice(i + 1).find((t) => !gone.includes(t)) ?? tabs.slice(0, i).reverse().find((t) => !gone.includes(t)) ?? 'home';
+        setActive(next);
+        pushRoute({ active: next, settingsOpen: false, settingsSection: null });
+      }
+      setTabKeys(tabs.filter((k) => !gone.includes(k)));
+    };
+    window.addEventListener('canopy:close-tabs', h);
+    return () => window.removeEventListener('canopy:close-tabs', h);
   }, [pushRoute]);
   // A chat deleted in the sidebar closes its tab and leaves the palette.
   const [deleted, setDeleted] = useState<Set<string>>(() => {
@@ -681,7 +703,8 @@ function App() {
           )}
         </main>
         </TerminalHost>
-        <StatusBar session={session} state={state} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
+        <StatusBar session={session} state={state} account={lives.find((s) => s.id === liveIdFromKey(active) || (!!session && s.host === session.host && s.claudeSessionId === session.session_id))?.account}
+          mask={settings.providers?.maskEmails} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
       </div>
       {chatRoute && <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}
         animate={{ width: showPanel ? geom.panelW : 0 }}

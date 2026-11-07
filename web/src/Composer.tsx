@@ -81,7 +81,7 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   if (!liveId) return <div className="shrink-0 px-6 pb-4 pt-3">
     <div className="cg-glass-sm relative mx-auto flex max-w-[760px] items-center gap-3 rounded-[var(--r-card)] px-3 py-2 text-[length:var(--fs-body)] text-text">
       {duckEl}
-      <p className="min-w-0 flex-1 truncate" title="Read only. This chat is running in another app (Claude Code or MonoCode).">Running in another app</p>
+      <p className="min-w-0 flex-1 truncate" title="Read only. This chat is running in another app.">Running in another app</p>
       <Button onClick={() => window.dispatchEvent(new CustomEvent('canopy:new-chat', { detail: { cwd } }))}>New chat here</Button>
     </div>
   </div>;

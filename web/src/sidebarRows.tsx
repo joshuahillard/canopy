@@ -41,6 +41,9 @@ export function workingChats(visible: { key: string; empty?: boolean; status: st
     .filter((c) => c.agents > 0);
 }
 
+/** The chat's first own prompt, so a fallback title stays put while later prompts arrive. */
+const firstAsk = (s: State['sessions'][string]) => s.trail?.find((t) => t.kind === 'ask' && !t.agent_id && t.text && t.text !== 'Continuing')?.text;
+
 export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record<string, string> = {}): Row[] {
   const statuses = new Map(dashboardActivity(state, lives).chats.map(chat => [chat.key, chat.status as SessionStatus]));
   const rows = new Map<string, Row>();
@@ -48,7 +51,7 @@ export function mergeLive(state: State, lives: LiveSessionInfo[], titles: Record
   for (const s of Object.values(state.sessions)) {
     const last = Date.parse(s.last_seen);
     rows.set(s.key, {
-      key: s.key, title: titles[s.key] ?? sessionTitle(s), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
+      key: s.key, title: titles[s.key] ?? sessionTitle({ ...s, ask: firstAsk(s) ?? s.ask }), host: s.host, project: s.content_project ?? s.project ?? 'Unknown project', cwd: s.cwd ?? '',
       model: s.model, branch: s.git_branch ?? null, tool: s.current_tool, status: statuses.get(s.key)!, last,
       since: Date.parse(s.ask_at ?? s.started) || last,
       started: Date.parse(s.started) || last,

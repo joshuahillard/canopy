@@ -9,10 +9,10 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 
 // Bump to retitle every chat once: cached entries without this version count as stale.
-export const TITLE_VERSION = 2;
+export const TITLE_VERSION = 3;
 const CONCURRENCY = 2;
 
-const PROMPT = "Write a sidebar title for this chat: as little text as possible. 2 to 4 words (never more than 5), at most 28 characters, sentence case (only the first word and proper names capitalized). Name the specific subject and the work with concrete nouns (the project, feature, file or system). Never just a project name, and never generic words such as help, question, request, inquiry, discussion, review, issue, greeting or chat. No filler verbs such as Confirming, Continuing or Checking. When the first message is a pasted log, error or slash command, title the user's intent, not the pasted text. Plain words, no quotes, no \"Title:\" prefix, no ending period. Reply with the title only.\n\n";
+const PROMPT = "Write a ticket-style title for this chat: a noun phrase of 2 to 5 words, at most 28 characters, naming the task. Subject first, then the kind of work as a noun. Examples: \"Tab bar redesign\", \"Sidebar working bubbles\", \"Release build failure\", \"Q3 pricing brief\". First word capitalized, the rest sentence case except proper names and acronyms. Never start with a verb (fix, help, add, update, make, run, review, check, rework, create, build, debug, investigate, write, draft, implement). No generic words such as help, question, request, issue, discussion or chat. When the first message is a pasted log, error or slash command, title the user's intent, not the pasted text. Reply with the title only.\n\n";
 
 const BLOB_LINE = /^\s*(at\s+\S+\s*\(|\d{4}-\d\d-\d\d|\[?(error|warn|info|debug|trace)\b|traceback|\$ |>>> |[{}\[\]<]|[A-Za-z]:[\/]|\/[\w.-]+\/|\s{4,}\S)/i;
 
@@ -55,17 +55,17 @@ export function promptFor(session) {
 }
 
 const RETRY_MS = 10 * 60_000;
-// The chat list fits about 36 characters of title on one line at its narrowest width.
-const MAX_TITLE = 36;
+// A safety cap only: the prompt asks for 28 characters, and tabs and rows fade a longer title.
+const MAX_TITLE = 40;
 const BANNED = /^(help|question|greeting|hello|hi|request|issue)\b|^(test|chat)$|\b(chat start|check-?in)$|no clear topic|no topic|general chat|untitled|\bunclear\b|new chat|chat about|^(confirming|continuing|checking)\b/i;
 
 /** A chat is titled once, after its first ask, and keeps that title (Josh 2026-11-03: titles must not change mid chat).
- *  A chat with no title, a title too long for one list line, or a title from an older version titles again;
+ *  A chat with no title or a title from an older version titles again;
  *  after a failed call it waits for retryAt. */
 export function needsTitle(cached, n, now = Date.now()) {
   if (!n) return false;
   if (!cached) return true;
-  if (!cached.title || cached.title.length > MAX_TITLE || cached.v !== TITLE_VERSION) return !(now < cached.retryAt);
+  if (!cached.title || cached.v !== TITLE_VERSION) return !(now < cached.retryAt);
   return false;
 }
 
@@ -99,6 +99,8 @@ export function runClaude(prompt, { command = cliCommand("claude"), timeoutMs = 
 /** Keeps whole words up to MAX_TITLE characters, so every synopsis is one line in the chat list. */
 export const fitTitle = (title) => {
   if (title.length <= MAX_TITLE) return title;
+  const sentence = title.split(/(?<=[.!?])\s/)[0].replace(/[.!?]$/, "");
+  if (sentence.length <= MAX_TITLE) return sentence;
   const head = title.slice(0, MAX_TITLE + 1);
   const at = head.lastIndexOf(" ");
   // A cut title never ends on a joining word ("steps 1-2 of", "crew on").
@@ -106,8 +108,10 @@ export const fitTitle = (title) => {
   return cut.replace(/(\s+(of|on|for|to|and|or|the|a|an|in|with|at|by|from|into|via))+$/i, "").replace(/[\s,;:.-]+$/, "") || cut || title.slice(0, MAX_TITLE);
 };
 
-const TRAIL_FILLER = /(\s+(request|inquiry|question|discussion|chat|help|session|conversation))+$/i;
-const MAX_WORDS = 5;
+const TRAIL = /(\s+(request|inquiry|question|discussion|chat|help|session|conversation|iteration|task|stuff|of|on|for|to|and|or|the|a|an|in|with|at|by|from|into|via))+$/i;
+const LEAD = /^(help with|working on|fix|help|add|update|make|run|review|check|rework|create|build|debug|investigate|write|draft|implement|the|a|an)\s+/i;
+const MAX_WORDS = 6;
+const JOIN = /^(for|on|of|with|in|at|from|via|into|by|to|and|so|because|that)$/i;
 
 /** Sentence case: when every long word is Capitalized (Title Case), plain Capitalized words after the first are lowercased; acronyms, digits and names with inner capitals stay. */
 const sentenceCase = (title) => {
@@ -118,12 +122,21 @@ const sentenceCase = (title) => {
 
 export const cleanTitle = (raw) => {
   let t = String(raw).split(/\r?\n/).map((l) => l.trim()).find(Boolean)?.replace(/^["'#*\s]+|["'.*\s]+$/g, "") ?? "";
-  t = t.replace(/^title:\s*/i, "").replace(TRAIL_FILLER, "").trim();
-  return fitTitle(sentenceCase(t.split(/\s+/).slice(0, MAX_WORDS).join(" ")));
+  t = t.replace(/^title:\s*/i, "");
+  // A leading verb or article goes, as long as two words remain.
+  for (let m; (m = LEAD.exec(t)) && t.slice(m[0].length).split(/\s+/).length >= 2;) t = t.slice(m[0].length);
+  let words = t.split(/\s+/);
+  // Too long: end the title before its first trailing clause ("Tab bar redesign for the new theme") instead of mid-phrase.
+  if (words.length > MAX_WORDS || t.length > MAX_TITLE) {
+    const at = words.findIndex((w, i) => i >= 2 && JOIN.test(w));
+    if (at > 0) words = words.slice(0, at);
+  }
+  const out = fitTitle(sentenceCase(words.slice(0, MAX_WORDS).join(" ").replace(TRAIL, "").trim())).replace(TRAIL, "");
+  return out.charAt(0).toUpperCase() + out.slice(1);
 };
 
-/** Fallback when the model gives nothing usable: the first ask cut to five words, no leading politeness. */
-export const fallbackTitle = (ask) => cleanTitle(intentOf(ask).replace(/^((please|can you|could you|i want you to|i need you to|let'?s)\s+)+/i, ""));
+/** Fallback when the model gives nothing usable: the first ask cut to six words, no leading politeness or verbs. */
+export const fallbackTitle = (ask) => cleanTitle(intentOf(ask).replace(/^((please|can you|could you|i want you to|i need you to|i want to|let'?s|rework|the whole)\s+)+/i, ""));
 
 export function createTitler({ file, run = runClaude, retryMs = RETRY_MS } = {}) {
   let cache = {};

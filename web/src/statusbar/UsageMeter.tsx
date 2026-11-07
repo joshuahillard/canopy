@@ -1,10 +1,12 @@
 import { RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { maskEmail } from '../connectors/accounts';
+import { meterWindows } from '../settings/mc/accountUsage';
 
 export interface Limits {
   status: 'ok' | 'expired' | 'unavailable' | 'rate-limited' | 'failed' | 'signed-out';
-  plan: string | null; account: string | null;
+  provider?: 'claude' | 'codex'; auth?: string | null; plan: string | null; account: string | null;
   session: { usedPercent: number; resetsAt: string | number } | null;
   weekly: { usedPercent: number; resetsAt: string | number } | null;
   updatedAt: number | null;
@@ -12,18 +14,25 @@ export interface Limits {
 
 const FAILED: Limits = { status: 'failed', plan: null, account: null, session: null, weekly: null, updatedAt: null };
 
-export function useLimits() {
+/** account: a connector account id, undefined for the default Claude account, null when the chat's provider reports no limits. */
+export function useLimits(account?: string | null) {
   const [limits, setLimits] = useState<Limits | null>(null);
   const [busy, setBusy] = useState(false);
+  const current = useRef(account);
+  current.current = account;
   const load = useCallback(async (refresh = false) => {
+    if (account === null) { setLimits({ ...FAILED, status: 'unavailable' }); return; }
     if (refresh) setBusy(true);
     try {
-      const res = await fetch(refresh ? 'api/limits?refresh=1' : 'api/limits');
+      const q = [refresh && 'refresh=1', account && `account=${encodeURIComponent(account)}`].filter(Boolean).join('&');
+      const res = await fetch(q ? `api/limits?${q}` : 'api/limits');
+      if (current.current !== account) return;
       setLimits(res.ok ? await res.json() as Limits : l => l ?? FAILED);
-    } catch { setLimits(l => l ?? FAILED); }
+    } catch { if (current.current === account) setLimits(l => l ?? FAILED); }
     finally { if (refresh) setBusy(false); }
-  }, []);
+  }, [account]);
   useEffect(() => {
+    setLimits(null);
     void load();
     const timer = setInterval(() => { if (!document.hidden) void load(); }, 60_000);
     return () => clearInterval(timer);
@@ -60,34 +69,36 @@ export function untilReset(at: string | number | undefined, now: number): string
   return d ? `${d}d ${h}h` : `${h}h ${m % 60}m`;
 }
 
-const MESSAGES: Record<string, string> = {
-  expired: 'Your Claude sign-in has expired. Run claude to sign in again, then refresh.',
-  unavailable: 'Usage is not available for this account.',
-  failed: 'Usage could not be loaded. Try refresh in a moment.',
-  'rate-limited': 'Anthropic is rate limiting usage checks. Try refresh in a few minutes.',
-  'signed-out': 'Not signed in to Claude Code on this machine.',
-};
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function UsageMeter({ limits, now, onRefresh, busy }: { limits: Limits | null; now: number; onRefresh: () => void; busy: boolean }) {
-  const w = limits?.status === 'ok' ? limits.weekly : null;
-  const used = w ? Math.min(100, Math.max(0, Math.round(w.usedPercent))) : null;
-  const left = used === null ? null : 100 - used;
-  const reset = w ? untilReset(w.resetsAt, now) : '';
+export function UsageMeter({ limits, now, onRefresh, busy, mask = false, provider = 'Claude Code' }: { limits: Limits | null; now: number; onRefresh: () => void; busy: boolean; mask?: boolean; provider?: string }) {
+  const messages: Record<string, string> = {
+    expired: `Your ${provider} sign-in has expired. Sign in again, then refresh.`,
+    unavailable: 'Usage is not available for this account.',
+    failed: 'Usage could not be loaded. Try refresh in a moment.',
+    'rate-limited': 'Usage checks are rate limited. Try refresh in a few minutes.',
+    'signed-out': `Not signed in to ${provider} on this machine.`,
+  };
+  const wins = limits?.status === 'ok' ? meterWindows(limits).map(({ name, w }) => {
+    const used = Math.min(100, Math.max(0, Math.round(w.usedPercent)));
+    return { name, used, left: 100 - used, reset: untilReset(w.resetsAt, now) };
+  }) : [];
   const age = limits?.updatedAt ? Math.max(1, Math.round((now - limits.updatedAt) / 60_000)) : null;
   const who = [limits?.account && 'Default account', limits?.plan && cap(limits.plan), limits?.account].filter(Boolean).join(' · ');
+  const whoShown = mask ? maskEmail(who) : who;
+  const first = wins[0];
   return <>
-    <Pop testId="usage-button" popId="usage-bubble" label="Claude Code usage" trigger={<>
-      <span className="aw-sb-meter" aria-hidden><span style={{ width: `${left ?? 0}%` }} /></span>
-      <span>{left === null ? 'Usage' : `${left}% ${reset}`}</span></>}>
-      <h2 className="aw-sb-title">Claude Code usage</h2>
+    <Pop testId="usage-button" popId="usage-bubble" label={`${provider} usage`} trigger={<>
+      <span className="aw-sb-meter" aria-hidden><span style={{ width: `${first?.left ?? 0}%` }} /></span>
+      <span>{wins.length ? wins.map((m) => `${m.name === 'Weekly' ? 'Wk' : m.name} ${m.left}%`).join(' · ') : 'Usage'}</span></>}>
+      <h2 className="aw-sb-title">{provider} usage</h2>
       <p className="aw-sb-sub">{age !== null ? `Updated ${age}m ago` : 'Not updated yet'}</p>
-      {who && <p className="aw-sb-sub">{who}</p>}
-      {left !== null ? <div className="aw-sb-card">
-        <div className="aw-sb-row"><strong>Weekly limit</strong><span>{left}% remaining</span></div>
-        <div className="aw-sb-bar" role="progressbar" aria-label="Weekly limit remaining" aria-valuemin={0} aria-valuemax={100} aria-valuenow={left}><span style={{ width: `${left}%` }} /></div>
-        <div className="aw-sb-row aw-sb-sub"><span>{used}% used</span><span>Resets in {reset}</span></div>
-      </div> : <p className="aw-sb-note">{limits ? MESSAGES[limits.status] ?? MESSAGES.failed : 'Loading usage…'}</p>}
+      {whoShown && <p className="aw-sb-sub">{whoShown}</p>}
+      {wins.length ? wins.map((m) => <div key={m.name} className="aw-sb-card">
+        <div className="aw-sb-row"><strong>{m.name === 'Weekly' ? 'Weekly limit' : '5 hour limit'}</strong><span>{m.left}% remaining</span></div>
+        <div className="aw-sb-bar" role="progressbar" aria-label={`${m.name} limit remaining`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={m.left}><span style={{ width: `${m.left}%` }} /></div>
+        <div className="aw-sb-row aw-sb-sub"><span>{m.used}% used</span><span>{m.reset ? `Resets in ${m.reset}` : 'Reset time unavailable'}</span></div>
+      </div>) : <p className="aw-sb-note">{limits ? messages[limits.status] ?? messages.failed : 'Loading usage…'}</p>}
     </Pop>
     <button type="button" data-testid="usage-refresh" className="aw-sb-btn aw-sb-icon" aria-label="Refresh usage" title="Refresh usage" disabled={busy} onClick={onRefresh}>
       <RotateCw size={14} aria-hidden className={busy ? 'aw-sb-spin' : ''} />

@@ -149,7 +149,6 @@ export function Column(p: ColumnProps) {
       </button>
       <div className="bd-col-tools">
         <ActionMenu label={`List actions for ${list.title}`} trigger={<MoreHorizontal size={14} aria-hidden />} entries={[
-          { label: 'Collapse', icon: ChevronsLeft, onSelect: () => p.onCollapse(true) },
           ...(p.virtual ? [] : [
             { label: 'Add card', icon: Plus, hint: 'C', onSelect: () => setAdding(true) },
             { label: 'Add from chat', icon: MessageSquarePlus, onSelect: () => setPicking(true) },
@@ -158,8 +157,9 @@ export function Column(p: ColumnProps) {
             ...(p.listIndex < p.listCount - 1 ? [{ label: 'Move right', icon: ArrowRight, onSelect: () => p.onMoveList(1) }] : []),
             { label: list.complete ? 'Unmark complete list' : 'Mark as complete list', icon: CheckCircle2, onSelect: p.onToggleComplete },
           ]),
-          ...(!p.virtual && list.cards.some((c) => c.checked) ? [{ label: 'Archive done cards', icon: Archive, onSelect: p.onArchiveDone }] : []),
-          ...(p.virtual ? [] : [{ label: 'Delete list', icon: Trash2, danger: true, onSelect: () => (list.cards.length ? setConfirming(true) : p.onDelete()) }]),
+          { label: 'Collapse', icon: ChevronsLeft, onSelect: () => p.onCollapse(true) },
+          ...(!p.virtual && list.cards.some((c) => c.checked) ? [{ label: 'Archive done cards', icon: Archive, divider: true, onSelect: p.onArchiveDone }] : []),
+          ...(p.virtual ? [] : [{ label: 'Delete list', icon: Trash2, danger: true, divider: !(list.cards.some((c) => c.checked)), onSelect: () => (list.cards.length ? setConfirming(true) : p.onDelete()) }]),
         ]} />
       </div>
     </>;

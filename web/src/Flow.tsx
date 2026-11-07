@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { AnimatePresence, animate, motion, useMotionValue, useTransform, type MotionValue } from 'motion/react';
 import { ChevronLeft, ChevronRight, MoreHorizontal, X } from 'lucide-react';
 import type { Session } from './shared';
 import { FIT_EDGE, centerOffset, clampCamera, cameraFor, fitLandscape, fitScale, flowEvents, followBox, layoutSession, type LayoutNode, type Worker } from './flowLayout';
+import { pageZoom } from './layout';
 import { leafSpring, leafFade, leafEase, edgeDraw, useReducedMotionLive } from './ui/motion';
 import { modelInfo } from './models';
 import { BrandLogo, logoFor, type LogoKind } from './logos';
@@ -103,7 +104,7 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
             <button ref={el => { items.current[1] = el; }} type="button" role="menuitem" onClick={() => close(true)} className={`${itemClass} justify-center`}>Keep</button>
           </div>
         </div>
-        : actions.map((action, i) => <button key={action.id} ref={el => { items.current[i] = el; }} type="button" role="menuitem" onClick={() => run(action)} className={itemClass}>{action.label}</button>)}
+        : actions.map((action, i) => <Fragment key={action.id}>{action.confirm && <div className="my-1 h-px bg-border" role="separator" />}<button ref={el => { items.current[i] = el; }} type="button" role="menuitem" onClick={() => run(action)} className={itemClass}>{action.label}</button></Fragment>)}
     </div>}
   </div>;
 }
@@ -400,8 +401,9 @@ function Tree({ session: sent, liveId, landscape }: { session: Session; liveId: 
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
     if (!d) return;
-    const dx = event.clientX - d.sx;
-    const dy = event.clientY - d.sy;
+    const z = pageZoom();
+    const dx = (event.clientX - d.sx) / z;
+    const dy = (event.clientY - d.sy) / z;
     if (!d.active) {
       if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
       d.active = true;

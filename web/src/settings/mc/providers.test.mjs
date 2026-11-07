@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CLIS, inPicker, scopePrefs, unavailableHint, withScopePrefs } from './providerModels.ts';
-import { meterWindows, percentText, shownPercent } from './accountUsage.ts';
+import { limitsStatus, meterWindows, percentText, shownPercent } from './accountUsage.ts';
 import { isInstalled } from './providerAvailability.ts';
 
 test('the catalog lists every harness once, with install hints that name the CLI', () => {
@@ -54,4 +54,18 @@ test('installed comes from the connector or an engine probe, and is unknown unti
   assert.equal(isInstalled('codex', [conn('claude', true)], [eng('codex', { PC: '1' })]), true);
   assert.equal(isInstalled('codex', [conn('codex', false)], [eng('codex', {})]), false);
   assert.equal(isInstalled('devin', [conn('claude', true)], []), false);
+});
+
+test('the status line names the auth method when the server reports one', () => {
+  const base = { plan: null, account: null, session: null, weekly: null, updatedAt: null };
+  assert.equal(limitsStatus({ ...base, status: 'ok', auth: 'ChatGPT' }), 'Signed in with ChatGPT');
+  assert.equal(limitsStatus({ ...base, status: 'ok' }), 'Ready');
+  assert.equal(limitsStatus({ ...base, status: 'expired' }), 'Sign-in expired');
+});
+
+test('meters list the 5 hour window before the weekly one', () => {
+  const w = { usedPercent: 40, resetsAt: 0 };
+  const base = { plan: null, account: null, updatedAt: null, status: 'ok' };
+  assert.deepEqual(meterWindows({ ...base, session: w, weekly: w }).map((m) => m.name), ['5h', 'Weekly']);
+  assert.equal(percentText(w, true), '60% left');
 });

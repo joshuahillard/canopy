@@ -93,10 +93,10 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-const open = async (page, sid) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('canopy.settings', JSON.stringify({ theme: 'dark', followWorkers: true }));
-  });
+const open = async (page, sid, settings = {}) => {
+  await page.addInitScript((extra) => {
+    localStorage.setItem('canopy.settings', JSON.stringify({ theme: 'dark', followWorkers: true, ...extra }));
+  }, settings);
   await page.goto(`${base}/?chat=${encodeURIComponent(key(sid))}`);
   await expect(page.locator('section[aria-label="Canopy"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('[data-follow-viewport]')).toBeVisible({ timeout: 20_000 });
@@ -156,6 +156,12 @@ for (const [w, h] of SIZES) {
         await expect(page.locator(`[data-agent-id="${id}"]`).first()).toContainText('Flow.tsx');
       }
       await shot(page, 'small', w, h);
+    });
+
+    test('SMALL stays inside the window at text size large', async ({ page }) => {
+      await open(page, 'fit-small', { textSize: 'large' });
+      const right = await page.evaluate(() => document.querySelector('[data-follow-viewport]').getBoundingClientRect().right);
+      expect(right).toBeLessThanOrEqual(w + 1);
     });
 
     test('LARGE fits with tight gaps, no pan, readable at 2560', async ({ page }) => {

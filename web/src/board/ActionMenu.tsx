@@ -1,10 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { LucideIcon } from 'lucide-react';
 import { leafIn } from '../ui/motion';
 
-export interface ActionEntry { label: string; icon?: LucideIcon; danger?: boolean; hint?: string; onSelect: () => void }
+interface ActionEntry { label: string; icon?: LucideIcon; danger?: boolean; divider?: boolean; hint?: string; onSelect: () => void }
 
 /** Small "..." style action menu: trigger is any node, items run a callback. */
 export function ActionMenu({ label, trigger, entries, className = '' }: { label: string; trigger: ReactNode; entries: ActionEntry[]; className?: string }) {
@@ -74,12 +74,15 @@ export function ActionMenu({ label, trigger, entries, className = '' }: { label:
             style={{ position: 'fixed', left: pos.left, top: pos.top, bottom: pos.bottom, width, zIndex: 1000 }}
             className="bd-menu glass rounded-[var(--r-card)] border border-[var(--border-strong)] p-[var(--space-r-2)] shadow-[var(--shadow-2)] outline-none">
             {entries.map((en, i) => (
-              <div key={en.label} id={`${id}-${i}`} role="menuitem" tabIndex={-1} onMouseMove={() => setActive(i)} onClick={() => choose(i)}
+              <Fragment key={en.label}>
+              {en.divider && <div className="my-1 h-px bg-border" role="separator" />}
+              <div id={`${id}-${i}`} role="menuitem" tabIndex={-1} onMouseMove={() => setActive(i)} onClick={() => choose(i)}
                 className={`st-tab cursor-pointer ${i === active ? 'bg-hover text-text' : ''} ${en.danger ? '!text-[var(--stale)]' : ''}`}>
                 <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>{en.icon && <en.icon size={16} />}</span>
                 <span className="min-w-0 flex-1 truncate">{en.label}</span>
                 {en.hint && <kbd className="nk-kbd bd-menu-hint" data-hint={en.hint} aria-hidden />}
               </div>
+              </Fragment>
             ))}
           </motion.div>
         )}

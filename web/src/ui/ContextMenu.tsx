@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { ClipboardCopy, ExternalLink, FilePlus, Link2, RefreshCw, Search, Settings, SquareArrowOutUpRight } from 'lucide-react';
+import { ArrowLeftToLine, ArrowRightToLine, ClipboardCopy, Columns2, X, XCircle, ExternalLink, FilePlus, Link2, RefreshCw, Search, Settings, SquareArrowOutUpRight } from 'lucide-react';
 import { chatKeyOf, classify, keyInit, place } from './contextMenuLogic.ts';
 import { formatKeys, resolveBindings } from '../shortcuts';
 import { readSettings } from '../Settings';
@@ -18,6 +18,18 @@ function choicesFor(target: HTMLElement): Choice[] | null {
   const sel = window.getSelection()?.toString() ?? '';
   const kind = classify({ closest: (s) => target.closest(s), selection: sel });
   if (kind === 'skip') return null;
+  const tabId = target.closest<HTMLElement>('[role="tab"]')?.id;
+  if (kind === 'chat' && tabId?.startsWith('aw-tab-')) {
+    const key = decodeURIComponent(tabId.slice(7));
+    const close = (mode: string) => () => window.dispatchEvent(new CustomEvent('canopy:close-tabs', { detail: { key, mode } }));
+    return [
+      { label: 'Close', icon: ico(X), run: close('this') },
+      { label: 'Close all but this', icon: ico(Columns2), run: close('others') },
+      { label: 'Close to the right', icon: ico(ArrowRightToLine), run: close('right') },
+      { label: 'Close to the left', icon: ico(ArrowLeftToLine), run: close('left') },
+      { label: 'Close all tabs', icon: ico(XCircle), run: close('all') },
+    ];
+  }
   if (kind === 'chat') {
     const key = chatKeyOf(target.closest<HTMLElement>('[role="tab"], [data-chat]')!);
     if (key) return [
