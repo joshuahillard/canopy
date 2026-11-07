@@ -180,6 +180,12 @@ export function Sidebar(p: {
   }, [all]);
   const archived = useMemo(() => all.filter((r) => r.archived && !r.headless), [all]);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  // A file link in a chat that could not open says why here (markdown.tsx).
+  useEffect(() => {
+    const show = (e: Event) => setToast({ id: Date.now(), text: String((e as CustomEvent).detail) });
+    window.addEventListener('canopy:toast', show);
+    return () => window.removeEventListener('canopy:toast', show);
+  }, []);
   const toastId = useRef(0);
   const notify = (text: string, undo?: () => void) => setToast({ id: ++toastId.current, text, undo });
   const setArchived = (r: Row, on: boolean, quiet = false) => {

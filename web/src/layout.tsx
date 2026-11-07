@@ -13,6 +13,8 @@ export interface Layout {
 }
 export const LIMITS = { nav: [260, 480], list: [280, 520], panel: [280, 720] } as const;
 export const BP_NAV = 1000;
+/** Below this width Canopy uses the phone layout: a bottom bar and the sidebar as a drawer. */
+export const BP_PHONE = 600;
 /** Below this window width the Canopy panel opens as an overlay sheet so the chat keeps its room. */
 export const BP_PANEL = 1800;
 export const BP_LIST = 900;
@@ -131,6 +133,9 @@ export interface ShellGeometry {
 }
 
 export function shellGeometry(layout: Layout, vw: number, panelOpen: boolean, listDrawerOpen: boolean, follow = false): ShellGeometry {
+  // Phone: the center takes the screen; the menu is a drawer and the Canopy panel a full-width sheet.
+  if (vw < BP_PHONE) return { vw, navRail: false, navW: 0, listDrawer: false, listW: 0, panelOverlay: true, panelW: vw,
+    showNavSplitter: false, showListSplitter: false, showPanelSplitter: false, follow: false };
   if (follow && vw >= BP_LIST) {
     const navW = layout.navOpen ? NAV_RAIL : 0;
     return { vw, navRail: true, navW, listDrawer: false, listW: 0, panelOverlay: false, panelW: vw - navW - FOLLOW_CHAT,
