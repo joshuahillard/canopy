@@ -103,10 +103,11 @@
    under running agents, sits for a rest, laughs when she hops and flies in and off with wings. Idle icons keep mascot.svg. */
 :is(.duck .duck-svg, .duck-svg.duck-waddling) > * { display: none; }
 :is(.duck .duck-svg, .duck-svg.duck-waddling) { background: url(/theme/art/kuromi-run.webp) center bottom / contain no-repeat; filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.35)); }
+/* Drawn at full size on the bar, never scaled up, so the sticker stays sharp. */
+.duck .duck-svg { position: absolute; left: 50%; bottom: 0; width: 72px; height: 72px; margin-left: -36px; transform-origin: 50% 100%; }
 /* The run sticker has 14% clear space under her feet; drop it so she runs on the line. */
-.duck:is([data-pose='swim'], [data-pose='waddle']) .duck-svg { background-position: center bottom -3.5px; }
+.duck:is([data-pose='swim'], [data-pose='waddle']) .duck-svg { background-position: center bottom -10px; }
 .duck-svg.duck-waddling { background-position: center bottom -2px; }
-.duck .duck-svg { scale: 2.6; transform-origin: 50% 100%; }
 .duck .duck-wake { display: none; }
 .duck:is([data-pose='swim'], [data-pose='waddle']) .duck-svg, .duck-svg.duck-waddling { animation: km-run 0.34s ease-in-out infinite; }
 .duck[data-pose='dabble'] .duck-svg { animation: none; background-image: url(/theme/art/kuromi-sit.webp); }
@@ -117,17 +118,17 @@
 .carl { width: 24px; height: 24px; }
 
 /* The tool step rail is a string of pink beads that runs downward while the chat works, and each step hangs a tiny
-   animated Kuromi off it, laughing or sitting. The Working sparks are skulls, hearts and her hood blowing past, like
+   animated Kuromi head off it, heart-eyed or peeking. The Working sparks are skulls, hearts and her hood blowing past, like
    the new chat page. Canopy logos and the onboarding sprout are a thin bolt. */
 svg[data-tool-rail] > g, svg[data-vine-leaf] > *, [data-vine-node] > span, [data-working-leaves] > svg > *, .cn-logo > *, .lucide-sprout > * { display: none; }
 :root { --km-bead: var(--km-pink); }
 svg[data-tool-rail] { background: radial-gradient(circle, var(--km-bead) 0 1.6px, transparent 2.1px) 0 0 / 20px 8px repeat-y; }
 svg[data-tool-rail]:has(g > path:nth-of-type(3)) { animation: km-beads 0.9s linear infinite; }
 svg[data-vine-leaf] {
-  width: 20px !important; height: 20px !important; left: -10px !important; top: -10px !important; transform: none !important; opacity: 1 !important;
-  background: url(/theme/art/kuromi-laugh.webp) center / contain no-repeat; animation: km-float 2.4s ease-in-out infinite;
+  width: 24px !important; height: 24px !important; left: -12px !important; top: -12px !important; transform: none !important; opacity: 1 !important;
+  background: url(/theme/art/kuromi-hearts.webp) center / contain no-repeat; animation: km-float 2.4s ease-in-out infinite;
 }
-[data-vine-child]:nth-child(even) svg[data-vine-leaf] { background-image: url(/theme/art/kuromi-sit.webp); animation-delay: -1.2s; }
+[data-vine-child]:nth-child(even) svg[data-vine-leaf] { background-image: url(/theme/art/kuromi-peek.webp); animation-delay: -1.2s; }
 [data-working-leaves] > svg { background: var(--km-bead); mask: url(/theme/drift/skull.svg) center / contain no-repeat; }
 [data-working-leaves] > svg:nth-child(2) { mask-image: url(/theme/drift/heart.svg); background: var(--accent-text); }
 [data-working-leaves] > svg:nth-child(3) { mask-image: url(/theme/drift/hood.svg); background: var(--km-magenta); }

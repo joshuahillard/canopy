@@ -8,7 +8,7 @@ A Kuromi look for Canopy in dark and light, built from Sanrio's official Kuromi 
 - `mascot.svg`: Kuromi stands in for the duck on idle icons. On the composer bar and under running agents she is an official animated sticker from Sanrio's GIPHY channels: she runs along the line, sits for a rest, laughs when she hops, and flies in and off with wings.
 - `guitar.svg`: the Canopy mark is Kuromi in her official punk pose playing this guitar. She pops in, then rocks and strums while a chat works. Sanrio has no official guitar art, so the guitar is drawn for this pack.
 - `drift/`: skulls, hearts, lightning and her hood drift where the leaves drifted.
-- The tool step rail and the agent line are strings of pink beads that run while a chat works. Each step hangs a tiny animated Kuromi off the rail, and skulls, hearts and her hood blow past the Working label.
+- The tool step rail and the agent line are strings of pink beads that run while a chat works. Each step hangs a tiny animated Kuromi head off the rail, and skulls, hearts and her hood blow past the Working label.
 - `bolt/`: Canopy logos and the onboarding sprout are a thin glowing bolt. One file per mode.
 
 Motion stops with Settings > Motion > Reduced or the OS reduced motion setting.
