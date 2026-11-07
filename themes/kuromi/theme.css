@@ -122,8 +122,9 @@
    the new chat page. Canopy logos and the onboarding sprout are a thin bolt. */
 svg[data-tool-rail] > g, svg[data-vine-leaf] > *, [data-vine-node] > span, [data-working-leaves] > svg > *, .cn-logo > *, .lucide-sprout > * { display: none; }
 :root { --km-bead: var(--km-pink); }
-svg[data-tool-rail] { background: radial-gradient(circle, var(--km-bead) 0 1.6px, transparent 2.1px) 0 0 / 20px 8px repeat-y; }
-svg[data-tool-rail]:has(g > path:nth-of-type(3)) { animation: km-beads 0.9s linear infinite; }
+svg[data-tool-rail] { background: url(/theme/bolt/rail-dark.svg) 0 0 / 20px 120px repeat-y; }
+:root[data-theme="light"] svg[data-tool-rail] { background-image: url(/theme/bolt/rail-light.svg); }
+svg[data-tool-rail]:has(g > path:nth-of-type(3)) { animation: km-flicker 1.8s steps(1, end) infinite; }
 svg[data-vine-leaf] {
   width: 24px !important; height: 24px !important; left: -12px !important; top: -12px !important; transform: none !important; opacity: 1 !important;
   background: url(/theme/art/kuromi-hearts.webp) center / contain no-repeat; animation: km-float 2.4s ease-in-out infinite;
@@ -139,7 +140,7 @@ svg[data-vine-leaf] {
 @keyframes km-peek { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-1.2%) rotate(-1.2deg); } }
 @keyframes km-bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-4px) rotate(1.5deg); } }
 @keyframes km-run { 0%, 100% { translate: 0 0; rotate: -5deg; } 50% { translate: 0 -8%; rotate: 5deg; } }
-@keyframes km-beads { to { background-position: 0 8px; } }
+@keyframes km-flicker { 0%, 100% { filter: none; } 40% { filter: brightness(1.45); } 46% { filter: brightness(0.8); } 52% { filter: brightness(1.25); } }
 @keyframes km-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -1.5px; } }
 @keyframes km-rock { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
 @keyframes km-strum { 0%, 100% { background-position: 86% 100%, center; } 50% { background-position: 84% 94%, center; } }
