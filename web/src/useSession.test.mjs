@@ -390,3 +390,15 @@ test('a steer the server refuses goes back to the front of the queue', async () 
   assert.match(h.error, /queued instead/);
   assert.equal(h.items.some((i) => i.text === 'now'), false);
 });
+
+test('a steer that fails after Stop is dropped, not queued to start a new turn', async () => {
+  const s = open('steer3');
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().steer('later');
+  void s.render().stop();
+  sends()[sends().length - 1].fail('offline');
+  await tick();
+  const h = s.render();
+  assert.deepEqual(h.queue, []);
+  assert.match(h.error, /Not sent/);
+});

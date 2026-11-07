@@ -223,6 +223,7 @@ export function useSession(id: string | null): SessionHandle {
   const store = useRef<Store>(EMPTY);
   const counter = useRef(0);
   const generation = useRef(0);
+  const stops = useRef(0);
   // Optimistic user items not yet echoed by the server; after is the newest event seq when it was posted, so only a later echo confirms it.
   const optimistic = useRef<{ key: string; ts: string; text: string; after: number; echoed: boolean }[]>([]);
   const lastSeq = useRef(0);
@@ -546,15 +547,18 @@ export function useSession(id: string | null): SessionHandle {
     const sent = { key: nextKey(), ts: new Date().toISOString(), text, after: lastSeq.current, echoed: false };
     optimistic.current.push(sent);
     st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text }];
-    const epoch = generation.current;
+    const epoch = generation.current, stopped = stops.current;
     sendMessage(id, text, true).catch((e) => {
       if (sent.echoed || generation.current !== epoch) return;
       optimistic.current = optimistic.current.filter((o) => o !== sent);
       store.current.items = store.current.items.filter((it) => it.key !== sent.key);
-      // Kept in the queue so a failed steer still goes out when the turn ends.
-      writeQueue(store.current, id, [text, ...store.current.queue]);
-      store.current.error = `Not steered, queued instead: ${errMsg(e)}`;
-      flush(id);
+      if (stops.current !== stopped) store.current.error = `Not sent: ${errMsg(e)}`;
+      else {
+        // Kept in the queue so a failed steer still goes out when the turn ends, unless Stop came since.
+        writeQueue(store.current, id, [text, ...store.current.queue]);
+        store.current.error = `Not steered, queued instead: ${errMsg(e)}`;
+        flush(id);
+      }
       publish();
     });
     publish();
@@ -581,6 +585,7 @@ export function useSession(id: string | null): SessionHandle {
   const stop = useCallback(async () => {
     const epoch = generation.current;
     if (!id) return;
+    stops.current++;
     // Cleared first so the end event Stop causes does not send them; put back if the stop fails.
     const kept = store.current.queue;
     writeQueue(store.current, id, []);
