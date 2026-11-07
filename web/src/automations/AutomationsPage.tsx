@@ -111,7 +111,8 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
         return <AutomationEditor key={content.n} initial={content.draft} automation={null} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { dirty.current = d; }}
           onSaved={(a) => { dirty.current = false; setPane({ kind: 'edit', id: a.id }); reload(); }} onDeleted={() => { dirty.current = false; setPane({ kind: 'gallery' }); reload(); }} />;
       case 'edit':
-        return <AutomationEditor key={content.id} initial={draftFromAutomation(selected!)} automation={selected} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { dirty.current = d; }}
+        if (!selected) return null;
+        return <AutomationEditor key={content.id} initial={draftFromAutomation(selected)} automation={selected} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { dirty.current = d; }}
           onSaved={reload} onDeleted={() => { dirty.current = false; setPane(null); reload(); }} />;
     }
   };
