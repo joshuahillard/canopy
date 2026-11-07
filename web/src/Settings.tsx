@@ -11,10 +11,10 @@ import { ProvidersSection } from './settings/Providers';
 import { McpSection } from './settings/Mcp';
 import { PluginsSection } from './settings/Plugins';
 import { ShortcutsSection } from './settings/Shortcuts';
-import { ArchivePage } from './settings/mc/ArchivePage';
-import { InboxSettings } from './settings/mc/InboxSettings';
-import { SettingsRail } from './settings/mc/SettingsRail';
-import type { SettingsSectionId } from './settings/mc/settingsSections';
+import { ArchivePage } from './settings/ArchivePage';
+import { InboxSettings } from './settings/InboxSettings';
+import { SettingsRail } from './settings/SettingsRail';
+import type { SettingsSectionId } from './settings/settingsSections';
 import { VaultSection } from './vault/VaultSettings'; // board lane
 import { BoardSection } from './board/BoardSettings';
 import { openBoard } from './board/route';
