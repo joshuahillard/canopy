@@ -6,6 +6,8 @@ import { IconButton, Segmented } from './ui';
 import { useAutomationList } from './automations/api';
 import { ProjectAutomations } from './projects/ProjectAutomations';
 import { inFolder } from './projects/folder';
+import { publishProjectPage } from './projects/pageData';
+import { openProjectPage, useProjectRoute } from './canopies/route';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark } from './CanopyMark';
 import { trayStep } from './workingTray';
@@ -372,6 +374,13 @@ export function Sidebar(p: {
   const localFolder = (x: (typeof allProjects)[number]) => x.sp?.folders?.[localHost()] ?? (x.sp?.isLocal ? x.sp.folder : null) ?? null;
   const autosOf = (x: (typeof allProjects)[number]) => automations.filter((a) =>
     allProjects.filter((p) => localFolder(p) && inFolder(a.cwd, localFolder(p))).sort((p, q) => localFolder(q)!.length - localFolder(p)!.length)[0] === x);
+  const slash = (f: string) => f.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '');
+  const pageFolder = useProjectRoute();
+  const pageOwner = pageFolder ? allProjects.find((x) => localFolder(x) === pageFolder) : undefined;
+  useEffect(() => {
+    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: rows.filter((r) => inClosestProject(r, pageOwner, allProjects)), automations: autosOf(pageOwner),
+      nested: allProjects.flatMap((y) => { const f = localFolder(y); return f && y !== pageOwner && inFolder(f, pageFolder!) ? [slash(f).slice(slash(pageFolder!).length + 1)].filter(Boolean) : []; }) } : null);
+  });
   const orphanRows = treeOn ? looseRows.filter((r) => !claimed.has(r.key)) : looseRows;
   // Every chat row in the order it is drawn: pinned, open folders, open projects, then chats with no project.
   const navKeys = [
@@ -786,7 +795,7 @@ ${projectTip(r)}` : r.title}
                             className={navCls}
                             expanded={open}
                             onToggle={() => toggleProject(x.id)}
-                            onSelect={() => { setFilter(x.id); if (collapsed[x.id]) toggleProject(x.id); }}
+                            onSelect={() => { setFilter(x.id); if (collapsed[x.id]) toggleProject(x.id); const f = localFolder(x); if (f) openProjectPage(f); }}
                           />
                         ) : (
                           <div className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
