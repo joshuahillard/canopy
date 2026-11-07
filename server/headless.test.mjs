@@ -15,6 +15,7 @@ test("reducer: a run is known by its scripted first prompt; typed chats and miss
   assert.equal(ask("/loop Read NIGHT-LANE-board.md"), true);
   assert.equal(ask("Scheduled daily run, 2026-11-02 06:30 on Main-PC. Do your job."), true);
   assert.equal(ask("## Memory Writing Agent: Phase 2 (Consolidation)\n\nYou are a Memory Writing Agent."), true);
+  assert.equal(ask("## Memory Writing Agent: bug report"), false);
   assert.equal(ask("can i see the current mode"), false);
   assert.equal(reduce(emptyState(), ev({ hook_event_name: "AssistantText", text: "hi", entrypoint: "sdk-cli" })).sessions["MAIN-PC:s1"].headless, false);
 });
