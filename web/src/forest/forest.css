@@ -4,8 +4,10 @@
 .fr-page .nk-page-header { margin-bottom: var(--space-r-4); }
 .fr-forest { flex: 1; min-height: 0; display: flex; flex-direction: column; border-radius: var(--r-card); overflow: hidden; }
 
-.fr-people { display: flex; flex: none; overflow-x: auto; }
-.fr-person { flex: 1 1 0; min-width: 12rem; display: flex; flex-direction: column; gap: var(--space-r-2); padding: var(--space-r-4); }
+.fr-people { display: flex; flex: none; gap: var(--space-r-2); padding: var(--space-r-3) var(--space-r-3) 0; overflow-x: auto; }
+/* People get the same card as plan rows: faint fill in the slab, their own color down the left edge. */
+.fr-person { flex: 1 1 0; min-width: 12rem; display: flex; flex-direction: column; gap: var(--space-r-2); padding: var(--space-r-3); border-radius: var(--r-control);
+  border: 1px solid transparent; border-left: 2px solid var(--owner); background: color-mix(in srgb, var(--lift) 4%, transparent); }
 .fr-person-head { display: flex; align-items: center; gap: var(--space-r-3); }
 .fr-agent { display: flex; align-items: flex-start; gap: var(--space-r-2); min-width: 0; }
 .fr-agent .fr-dot { margin-top: 0.35rem; }

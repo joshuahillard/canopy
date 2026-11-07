@@ -67,7 +67,7 @@ function Forest({ s, shareProjects, act }: { s: HostState; shareProjects: string
 function Person({ m, color, activity, me }: { m: Member; color: string; activity: Activity[]; me: boolean }) {
   const live = running(activity);
   return (
-    <div className="fr-person">
+    <div className="fr-person" style={{ '--owner': color } as CSSProperties}>
       <div className="fr-person-head">
         <Mark color={color} />
         <div className="min-w-0">
