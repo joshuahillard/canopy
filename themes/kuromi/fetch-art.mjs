@@ -12,6 +12,7 @@ const ART = {
   'kuromi-screens.png': `${KS}illust_4.png`, // new chat: Kuromi on her beanbag with screens
   'kuromi-rock.png': `${KS}pj/kuromi.png`, // the Canopy mark: her punk pose, holding guitar.svg
   'skulls.png': `${SJ}mvbg-kuromi.png`, // light shell field pattern
+  'bolt.png': `${KS}artist/mv_thunder_2.png`, // chrome lightning: rails, step markers, working sparks (used as a mask)
 };
 
 const dir = path.join(import.meta.dirname, 'art');
