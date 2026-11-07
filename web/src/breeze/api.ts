@@ -1,0 +1,67 @@
+import { useCallback, useEffect, useState } from 'react';
+import { call } from '../settings/ui';
+
+export type Kind = 'task' | 'idea' | 'note' | 'question';
+export interface Item { kind: Kind; text: string }
+export interface Entry { id: string; at: string; seconds: number; tookMs: number; transcript: string; items: Item[] | null; sortError: string | null }
+export interface BreezeStatus {
+  os: 'windows' | 'mac' | 'other';
+  engine: { ready: boolean };
+  model: { name: string; size: number; ready: boolean; folder: string; download: { got: number; total: number; error: string | null } | null };
+  mic: 'allowed' | 'blocked' | 'unknown';
+  busy: boolean;
+  entries: Entry[];
+}
+
+export const KIND_LABEL: Record<Kind, string> = { task: 'To-do', idea: 'Idea', note: 'Note', question: 'Question' };
+export const KINDS: Kind[] = ['task', 'idea', 'note', 'question'];
+
+/** Breeze state from the server. Polls while the model downloads or an entry is still sorting. */
+export function useBreeze() {
+  const [status, setStatus] = useState<BreezeStatus | null>(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    const r = await call<BreezeStatus>('api/breeze');
+    if (r.ok && r.data) { setStatus(r.data); setError(''); } else setError(r.error ?? 'Could not reach the Canopy server');
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const pending = !!status && ((!!status.model.download && !status.model.download.error) || status.entries.some((e) => e.items === null && !e.sortError));
+  useEffect(() => {
+    if (!pending) return;
+    const t = setInterval(load, 1000);
+    return () => clearInterval(t);
+  }, [pending, load]);
+
+  const act = useCallback(async (url: string, method: string) => {
+    const r = await call(url, method);
+    if (!r.ok) setError(r.error ?? 'Request failed');
+    await load();
+    return r.ok;
+  }, [load]);
+
+  const upload = useCallback(async (wav: Blob) => {
+    try {
+      const r = await fetch('api/breeze/entries', { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wav });
+      const data = await r.json().catch(() => null);
+      if (!r.ok) { setError(data?.error ?? `Transcription failed (${r.status})`); return null; }
+      setError('');
+      await load();
+      return data as Entry;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Network error');
+      return null;
+    }
+  }, [load]);
+
+  return {
+    status, error, setError, reload: load, upload,
+    download: () => act('api/breeze/model', 'POST'),
+    removeModel: () => act('api/breeze/model', 'DELETE'),
+    remove: (id: string) => act(`api/breeze/entries/${id}`, 'DELETE'),
+    resort: (id: string) => act(`api/breeze/entries/${id}/sort`, 'POST'),
+    micSettings: () => act('api/breeze/mic-settings', 'POST'),
+  };
+}
+
+export const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
+export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
