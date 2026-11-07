@@ -134,15 +134,25 @@ svg[data-vine-leaf] {
 [data-working-leaves] > svg:nth-child(2) { mask-image: url(/theme/drift/heart.svg); background: var(--accent-text); }
 [data-working-leaves] > svg:nth-child(3) { mask-image: url(/theme/drift/hood.svg); background: var(--km-magenta); }
 .lucide-sprout { background: url(/theme/bolt/bolt-dark.svg) center / contain no-repeat; }
-/* Each Canopy logo is a Kuromi head, picked from the Canopy id so a Canopy keeps the same one everywhere. */
-.cn-logo { border-radius: var(--radius-s); background: url(/theme/art/kuromi.png) 50% 0% / 121.7% auto no-repeat; }
-.cn-logo[data-pick="1"] { background: url(/theme/art/kuromi-rock.png) 34% 14.9% / 148.2% auto no-repeat; }
-.cn-logo[data-pick="2"] { background: url(/theme/art/kuromi-glow.png) 51.6% 50% / auto 100% no-repeat; }
-.cn-logo[data-pick="3"] { background: url(/theme/art/kuromi-screens.png) 84.6% 3.8% / 157.8% auto no-repeat; }
-.cn-logo[data-pick="4"] { background: url(/theme/art/kuromi-sit.webp) 49.4% 24.7% / 120.2% auto no-repeat; }
-.cn-logo[data-pick="5"] { background: url(/theme/art/kuromi-laugh.webp) 80.6% 0% / 154.7% auto no-repeat; }
-.cn-logo[data-pick="6"] { background: url(/theme/art/kuromi-hearts.webp) 46.7% 26.7% / 145.5% auto no-repeat; }
-.cn-logo[data-pick="7"] { background: url(/theme/art/kuromi-run.webp) 58.3% 22.2% / 160% auto no-repeat; }
+/* Each Canopy logo is a Kuromi head picked by its place in the list. fetch-art.mjs cuts the heads at the sizes they are
+   drawn, because WebKit shrinks the full art to 20 px with jagged edges. */
+.cn-logo { border-radius: var(--radius-s); background: center / contain no-repeat; background-image: image-set(url(/theme/art/head-0-20.png) 1x, url(/theme/art/head-0-40.png) 2x); }
+.cn-logo[data-pick="1"] { background-image: image-set(url(/theme/art/head-1-20.png) 1x, url(/theme/art/head-1-40.png) 2x); }
+.cn-logo[data-pick="2"] { background-image: image-set(url(/theme/art/head-2-20.png) 1x, url(/theme/art/head-2-40.png) 2x); }
+.cn-logo[data-pick="3"] { background-image: image-set(url(/theme/art/head-3-20.png) 1x, url(/theme/art/head-3-40.png) 2x); }
+.cn-logo[data-pick="4"] { background-image: image-set(url(/theme/art/head-4-20.png) 1x, url(/theme/art/head-4-40.png) 2x); }
+.cn-logo[data-pick="5"] { background-image: image-set(url(/theme/art/head-5-20.png) 1x, url(/theme/art/head-5-40.png) 2x); }
+.cn-logo[data-pick="6"] { background-image: image-set(url(/theme/art/head-6-20.png) 1x, url(/theme/art/head-6-40.png) 2x); }
+.cn-logo[data-pick="7"] { background-image: image-set(url(/theme/art/head-7-20.png) 1x, url(/theme/art/head-7-40.png) 2x); }
+/* Big logos on a Canopy page and in its settings use the larger cut. */
+.cn-logo:is([width="32"], [width="36"], [width="56"]) { background-image: image-set(url(/theme/art/head-0-56.png) 1x, url(/theme/art/head-0-112.png) 2x); }
+.cn-logo:is([width="32"], [width="36"], [width="56"])[data-pick="1"] { background-image: image-set(url(/theme/art/head-1-56.png) 1x, url(/theme/art/head-1-112.png) 2x); }
+.cn-logo:is([width="32"], [width="36"], [width="56"])[data-pick="2"] { background-image: image-set(url(/theme/art/head-2-56.png) 1x, url(/theme/art/head-2-112.png) 2x); }
+.cn-logo:is([width="32"], [width="36"], [width="56"])[data-pick="3"] { background-image: image-set(url(/theme/art/head-3-56.png) 1x, url(/theme/art/head-3-112.png) 2x); }
+.cn-logo:is([width="32"], [width="36"], [width="56"])[data-pick="4"] { background-image: image-set(url(/theme/art/head-4-56.png) 1x, url(/theme/art/head-4-112.png) 2x); }
+.cn-logo:is([width="32"], [width="36"], [width="56"])[data-pick="5"] { background-image: image-set(url(/theme/art/head-5-56.png) 1x, url(/theme/art/head-5-112.png) 2x); }
+.cn-logo:is([width="32"], [width="36"], [width="56"])[data-pick="6"] { background-image: image-set(url(/theme/art/head-6-56.png) 1x, url(/theme/art/head-6-112.png) 2x); }
+.cn-logo:is([width="32"], [width="36"], [width="56"])[data-pick="7"] { background-image: image-set(url(/theme/art/head-7-56.png) 1x, url(/theme/art/head-7-112.png) 2x); }
 :root[data-theme="light"] { --km-bead: #c2409f; }
 :root[data-theme="light"] .lucide-sprout { background-image: url(/theme/bolt/bolt-light.svg); }
 
@@ -158,11 +168,9 @@ svg[data-vine-leaf] {
 @media (prefers-reduced-motion: reduce) {
   .aw-center::before, #new-chat-heading::after, .cm-mark, .duck .duck-svg, .duck-svg.duck-waddling, svg[data-tool-rail], svg[data-vine-leaf] { animation: none !important; }
   :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-vine-leaf]) { background-image: url(/theme/art/kuromi.png) !important; }
-  .cn-logo:is([data-pick="4"], [data-pick="5"], [data-pick="6"], [data-pick="7"]) { background: url(/theme/art/kuromi.png) 50% 0% / 121.7% auto no-repeat !important; }
 }
 html.nk-reduce-motion .aw-center::before, html.nk-reduce-motion #new-chat-heading::after { animation: none; }
 html.nk-reduce-motion .cm-mark { animation: none; }
 html.nk-reduce-motion :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-tool-rail], svg[data-vine-leaf]) { animation: none !important; }
 /* The stickers animate on their own, so reduced motion shows her still art instead. */
 html.nk-reduce-motion :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-vine-leaf]) { background-image: url(/theme/art/kuromi.png) !important; }
-html.nk-reduce-motion .cn-logo:is([data-pick="4"], [data-pick="5"], [data-pick="6"], [data-pick="7"]) { background: url(/theme/art/kuromi.png) 50% 0% / 121.7% auto no-repeat !important; }

@@ -9,7 +9,8 @@ A Kuromi look for Canopy in dark and light, built from Sanrio's official Kuromi 
 - `guitar.svg`: the Canopy mark is Kuromi in her official punk pose playing this guitar. She pops in, then rocks and strums while a chat works. Sanrio has no official guitar art, so the guitar is drawn for this pack.
 - `drift/`: skulls, hearts, lightning and her hood drift where the leaves drifted.
 - The tool step rail is a lightning strike drawn like the logo bolt, and it flickers while a chat works. The agent line is a string of pink beads. Each step hangs a tiny animated Kuromi head off the rail, and skulls, hearts and her hood blow past the Working label.
-- `bolt/`: Canopy logos and the onboarding sprout are a thin glowing bolt. One file per mode.
+- `bolt/`: the onboarding sprout is a thin glowing bolt. One file per mode.
+- Each Canopy logo is a different Kuromi head. `fetch-art.mjs` cuts the heads at the sizes they are drawn with macOS `sips`, so they stay sharp.
 
 Motion stops with Settings > Motion > Reduced or the OS reduced motion setting.
 
