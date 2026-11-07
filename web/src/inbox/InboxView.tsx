@@ -17,6 +17,7 @@ import { InboxLabelChip, InboxMiniCard, kindLabel, statusIcon } from './InboxMin
 import { InboxProviderMark, PROVIDER_NAMES } from './InboxProviderMark';
 import { inboxAgentPrompt, inboxAskPrompt } from './model/inboxAsk';
 import type { InboxTab } from './route';
+import { BP_PHONE, useViewportWidth } from '../layout';
 
 const PROJECT_KEY = 'canopy.inbox.project';
 const readProject = () => { try { return localStorage.getItem(PROJECT_KEY) ?? ''; } catch { return ''; } };
@@ -139,6 +140,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   const [f, setF] = useState<InboxFilters>(() => loadInboxFilters(id));
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [selected, setSelected] = useState('');
+  const phone = useViewportWidth() < BP_PHONE;
   const [error, setError] = useState('');
   const [teams, setTeams] = useState<LinearTeam[] | null>(null);
   const [teamsError, setTeamsError] = useState('');
@@ -192,7 +194,8 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
 
   const filters = useMemo<InboxFilters>(() => (id === 'linear' && seen ? { ...f, hiddenLinearProjects: seen.hiddenLinearProjects } : f), [id, seen, f]);
   const shown = useMemo(() => applyInboxFilters(items ?? [], filters), [items, filters]);
-  const current = shown.find((i) => inboxKey(i) === selected) ?? shown[0];
+  // On the phone nothing opens until it is picked, so an unread item is not marked seen behind the list.
+  const current = shown.find((i) => inboxKey(i) === selected) ?? (phone ? undefined : shown[0]);
   const currentUnseen = current ? isInboxItemUnseen(seen, current) : false;
 
   useEffect(() => { if (current && currentUnseen) void markInboxSeen([current]); }, [current, currentUnseen]);
@@ -210,7 +213,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   return (
     <main id="main" tabIndex={-1} aria-label="Inbox" className="flex h-full flex-col gap-4 p-6">
       <h1 className="nk-page-title">Inbox</h1>
-      <div className="ib-split flex min-h-0 flex-1 gap-4" data-reading={selected && current ? '' : undefined}>
+      <div className="ib-split flex min-h-0 flex-1 gap-4" data-reading={current && (!phone || selected) ? '' : undefined}>
         <Panel glass padded={false} className="ib-list flex w-96 shrink-0 flex-col">
           <div className="flex flex-col gap-2 p-3">
             <div className="flex items-center justify-between gap-2">

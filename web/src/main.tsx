@@ -48,6 +48,7 @@ import { closeCanopy, keepCanopyUrl, useCanopyRoute, useProjectRoute } from './c
 import { ProjectPage } from './projects/ProjectPage';
 import { closeBreeze, keepBreezeUrl, openBreeze, useBreezeRoute } from './breeze/route';
 import { PhoneBar, type PhonePage } from './phone/PhoneBar';
+import { useArchivedKeys, useDeletedKeys } from './archive';
 import { linkItem } from './breeze/api';
 import type { BreezeLink } from './breeze/BreezePage';
 import { useCanopies } from './canopies/api';
@@ -239,6 +240,8 @@ function App() {
   // At phone width the sidebar is a drawer and a bottom bar reaches the pages.
   const phone = vw < BP_PHONE;
   const [phoneNav, setPhoneNav] = useState(false);
+  const archivedKeys = useArchivedKeys();
+  const deletedKeys = useDeletedKeys();
   const [dragging, setDragging] = useState(false);
   useAgentSounds(state, live && settings.sound);
   useNotifications(state, live);
@@ -550,7 +553,7 @@ function App() {
   }, [chatRoute, narrow]);
   const keys = resolveBindings(settings.bindings);
   const panelLabel = showPanel ? 'Hide Canopy panel' : 'Show Canopy panel';
-  const navLabel = layout.navOpen ? 'Hide menu' : 'Show menu';
+  const navLabel = (phone ? phoneNav : layout.navOpen) ? 'Hide menu' : 'Show menu';
   const defaultModel = MODELS.find((m) => m.id === settings.sessions.model);
   const commands = [
     { id: 'new', label: 'New chat', keys: formatKeys(keys['session.new']), run: openNewChat },
@@ -563,7 +566,7 @@ function App() {
     { id: 'breeze', label: 'Open Breeze', run: openBreeze },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
-    { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
+    { id: 'nav', label: navLabel, run: () => (phone ? setPhoneNav((o) => !o) : setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) })) },
     ...(defaultModel ? [{ id: 'model-current', label: `Default model: ${defaultModel.label}`, status: true as const, run: () => {} }] : []),
     ...MODELS.filter((m) => m.id !== settings.sessions.model).map((m) => ({
       id: `model-${m.id}`,
@@ -616,8 +619,17 @@ function App() {
 
   const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;
 
-  useEffect(() => setPhoneNav(false), [active, newChat, board.open, inbox.open, autoOpen, breezeOpen, canopyId, projectFolder, settingsOpen]);
-  const phoneWaiting = useMemo(() => (phone ? mergeLive(state, lives, titles).filter((r) => r.status === 'waiting' && !r.archived).length : 0), [phone, state, lives, titles]);
+  useEffect(() => setPhoneNav(false), [phone, active, newChat, board.open, inbox.open, autoOpen, breezeOpen, canopyId, projectFolder, settingsOpen]);
+  // A pick in the drawer closes it even when it is the page already showing.
+  useEffect(() => {
+    if (!phoneNav) return;
+    const onClick = (e: MouseEvent) => { if ((e.target as Element).closest?.('.aw-nav [data-nav], .aw-nav [data-chat]')) setPhoneNav(false); };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [phoneNav]);
+  // Counted the way the sidebar's Needs you list counts: no script runs, no archived or deleted chats.
+  const phoneWaiting = useMemo(() => (phone ? mergeLive(state, lives, titles)
+    .filter((r) => r.status === 'waiting' && !r.headless && !r.archived && !archivedKeys[r.key] && !deletedKeys[r.key]).length : 0), [phone, state, lives, titles, archivedKeys, deletedKeys]);
   const phonePage: PhonePage = newChat ? 'new' : board.open ? 'board' : inbox.open ? 'inbox'
     : home && !autoOpen && !breezeOpen && !canopyId && !projectFolder ? 'dashboard' : null;
 
@@ -633,7 +645,7 @@ function App() {
     geom.follow ? 'is-follow' : '',
     sheetOpen ? 'is-panel-overlay-open' : '',
     phone ? 'is-phone' : '',
-    phoneNav ? 'is-phone-nav-open' : '',
+    phone && phoneNav ? 'is-phone-nav-open' : '',
     (showPanel && !panelOverlay) || sheetOpen ? 'has-panel-top' : '',
   ].filter(Boolean).join(' ');
 
@@ -647,7 +659,7 @@ function App() {
       ref={shellRef}
       className={shellCls}
       style={{
-        gridTemplateColumns: phone ? '0px minmax(0, 1fr) 0px' : `${navW}px minmax(${centerMin}px, 1fr) ${panelGrid}`,
+        gridTemplateColumns: `${navW}px minmax(${centerMin}px, 1fr) ${panelGrid}`,
         '--panel-w': `${geom.panelW}px`,
       } as React.CSSProperties}
     >
@@ -657,7 +669,7 @@ function App() {
         onNewChat={openNewChat} onSettings={openSettings}
         onSearch={() => setPalette(true)} searchKeys={formatKeys(keys['app.palette'])}
         listFilter={listFilter} onListFilter={changeListFilter} showArchived={!!settings.showArchivedInSidebar}
-        navOpen={phone ? phoneNav : layout.navOpen} listOpen={!geom.listDrawer && layout.listOpen && !geom.follow} navRail={phone ? false : geom.navRail}
+        navOpen={phone ? phoneNav : layout.navOpen} listOpen={!geom.listDrawer && layout.listOpen && !geom.follow} navRail={geom.navRail}
         navPinned={layout.navPinned}
         onPinNav={() => setLayout({ navPinned: !layout.navPinned })}
         listDrawer={geom.listDrawer} listDrawerOpen={listDrawerOpen}
@@ -666,11 +678,11 @@ function App() {
         onExpandNav={() => setLayout({ navCollapsed: false, navPinned: vw < BP_NAV })}
         onCloseDrawer={() => setListDrawerOpen(false)}
         footer={<StatusStrip connected={connected} clock={clock} />} />
-      {phoneNav && <button type="button" className="aw-drawer-scrim" aria-label="Close menu" onClick={() => setPhoneNav(false)} />}
-      {!phone && <div role="region" aria-label="Resize handles" className="contents">
+      {phone && phoneNav && <button type="button" className="aw-drawer-scrim" aria-label="Close menu" onClick={() => setPhoneNav(false)} />}
+      <div role="region" aria-label="Resize handles" className="contents">
       {geom.showNavSplitter && <Splitter left={navW} label="Resize menu" value={layout.nav} min={LIMITS.nav[0]} max={LIMITS.nav[1]} onChange={(v) => setLayout({ nav: v })} onDragging={setDragging} />}
       {geom.showPanelSplitter && <Splitter left={`calc(100% - ${geom.panelW}px)`} label="Resize Canopy panel" value={geom.panelW} min={LIMITS.panel[0]} max={LIMITS.panel[1]} grow={-1} onChange={(v) => setLayout({ panel: v })} onDragging={setDragging} />}
-      </div>}
+      </div>
       {listDrawerOpen && (
         <button type="button" className="aw-drawer-scrim" aria-label="Close chat list" onClick={() => setListDrawerOpen(false)} />
       )}

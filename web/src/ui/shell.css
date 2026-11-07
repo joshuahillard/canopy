@@ -141,7 +141,7 @@ html.tb-mac .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { paddi
 .ph-bar-btn[aria-current="page"] { color: var(--text); font-weight: var(--fw-medium); background: var(--pill); border-color: var(--glass-edge); box-shadow: var(--glass-highlight); }
 .ph-bar-icon { position: relative; display: grid; place-items: center; }
 .ph-bar-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ph-bar-badge { position: absolute; top: -6px; left: 14px; min-width: 18px; height: 18px; padding: 0 var(--space-1); box-sizing: border-box; border-radius: var(--radius-pill); background: var(--waiting); color: var(--bg); font-size: var(--fs-floor); line-height: 18px; font-weight: var(--fw-bold); text-align: center; }
+.ph-bar-badge { position: absolute; top: calc(var(--space-1) * -1.5); left: var(--space-3); min-width: var(--phone-badge); height: var(--phone-badge); padding: 0 var(--space-1); box-sizing: border-box; border-radius: var(--radius-pill); background: var(--waiting); color: var(--bg); font-size: var(--fs-floor); line-height: var(--phone-badge); font-weight: var(--fw-bold); text-align: center; }
 /* iPhone Safari zooms into a field under 16 px when it gets focus. */
 .aw-app.is-phone :is(input, textarea, select) { font-size: var(--fs-phone-body); }
 .aw-app.is-phone .dg-slab { gap: var(--space-4) var(--space-3); padding: var(--space-4); }
@@ -153,5 +153,7 @@ html.tb-mac .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { paddi
 .aw-app:not(.is-phone) .ib-back { display: none; }
 .aw-app.is-phone main[aria-label="Inbox"] { padding: var(--space-4); }
 .aw-app.is-phone .ib-split > .ib-list { width: 100%; }
+.aw-app.is-phone .ib-read { display: flex; flex-direction: column; }
+.aw-app.is-phone .ib-read > :last-child { flex: 1; min-height: 0; }
 .aw-app.is-phone .ib-split:not([data-reading]) > .ib-read, .aw-app.is-phone .ib-split[data-reading] > .ib-list { display: none; }
 .aw-app.is-phone .ib-back { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; margin: var(--space-2); }
