@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "name": "Night Stars",
+  "author": "Canopy",
+  "description": "A deep blue theme where stars drift in place of the leaves.",
+  "dark": {
+    "bg": "#0e1220", "surface": "#151a2c", "surface-2": "#1c2238", "raised": "#1c2238", "hover": "#252c46",
+    "border": "#2a3252", "border-strong": "#7a86ad",
+    "text": "#eef1fb", "text-2": "#bcc4e0", "text-3": "#a2abcc",
+    "accent-fill": "#4a5fc1", "accent-text": "#a9b7ff", "on-accent": "#ffffff", "focus-ring": "#a9b7ff"
+  },
+  "light": {
+    "bg": "#e8ebf5", "surface": "#f2f4fa", "surface-2": "#fbfcff", "raised": "#fbfcff", "hover": "#dde2f0",
+    "border": "#ccd3e8", "border-strong": "#626d92",
+    "text": "#141a30", "text-2": "#3d4766", "text-3": "#505a7a",
+    "accent-fill": "#4a5fc1", "accent-text": "#34449c", "on-accent": "#ffffff", "focus-ring": "#34449c"
+  },
+  "radius": { "s": "6px", "m": "12px" },
+  "mascot": { "vine": "#a9b7ff", "leaf": "#4a5fc1", "carl": "#f2d46b", "bird": "magpie" },
+  "pack": {
+    "css": ":is([data-drifting-leaf], [data-breeze-leaf]) > div { mask: url(drift/star.svg) center / contain no-repeat; background: var(--accent-text); }\n:is([data-drifting-leaf], [data-breeze-leaf]) > div > svg { visibility: hidden; }\n",
+    "files": {
+      "drift/star.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\"><path d=\"M12 2l2.9 6.6 7.1.7-5.3 4.8 1.5 7-6.2-3.6-6.2 3.6 1.5-7L2 9.3l7.1-.7z\"/></svg>"
+    }
+  }
+}

@@ -92,7 +92,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes"), packDir: () => setup.get().themeDir }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -695,16 +695,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
 
-    // A theme pack (canopy.json themeDir) restyles the app while it is the picked theme: theme.css overrides tokens, mascot.svg replaces the duck,
-    // and /theme/<file> serves the pack's images plus drift.svg (the drifting leaves) and mark.svg (the Canopy mark).
-    const packAsset = /^\/theme\/((?:[\w-]+\/)?[\w-]+\.(?:png|jpe?g|webp|gif|svg))$/.exec(pathname)?.[1];
-    if ((pathname === "/theme.css" || pathname === "/mascot.svg" || packAsset) && req.method === "GET") {
-      const dir = setup.get().themeDir;
-      return fs.readFile(dir ? path.join(dir, packAsset ?? pathname.slice(1)) : "", (err, buf) => {
-        res.writeHead(err ? 204 : 200, { "content-type": MIME[path.extname(pathname)], "cache-control": "no-cache" });
-        res.end(err ? undefined : buf);
-      });
-    }
+    // An installed theme file's pack: /theme/<id>/theme.css and its images, served from the themes folder.
+    if (themes.servePack(req, res, pathname)) return;
 
     if (pathname.startsWith("/api/connectors")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
@@ -1047,7 +1039,7 @@ export function main() {
   const auth = createAuth();
   auth.accessToken();
   const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode });
-  const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), packDir: () => setup.get().themeDir, run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
+  const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
   const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, topicClassifier: createTopicClassifier({ file: path.join(dataDir, "..", "topic-cache.json") }), claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   installProcessHandlers(server);

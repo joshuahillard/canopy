@@ -14,6 +14,7 @@ async function start(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "themes-test-"));
   const themes = createThemes({ dir: path.join(dir, "themes"), bundled: path.join(dir, "none"), account: () => null, ...opts });
   const server = http.createServer(async (req, res) => {
+    if (themes.servePack(req, res, new URL(req.url, "http://x").pathname)) return;
     if (!(await themes.route(req, res, new URL(req.url, "http://x")))) { res.writeHead(404); res.end(); }
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -218,41 +219,164 @@ test("install with keep shortens an 80-character name so the copy still lists", 
 
 test("GET /api/themes lists bundled packs and serves their preview", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "themes-bundled-"));
-  for (const id of ["canopy-default", "kuromi"]) {
+  for (const id of ["canopy-default", "sample"]) {
     fs.mkdirSync(path.join(root, id));
     fs.writeFileSync(path.join(root, id, "theme.json"), JSON.stringify({ ...GOOD, name: id }));
   }
-  fs.writeFileSync(path.join(root, "kuromi", "preview.png"), "png");
-  const t = await start({ bundled: root, account: () => "joshua.hillard4@gmail.com" });
+  fs.writeFileSync(path.join(root, "sample", "preview.png"), "png");
+  const t = await start({ bundled: root });
   try {
     const { body } = await t.call("GET", "/api/themes");
-    assert.deepEqual(body.themes.map((x) => [x.id, x.bundled, x.preview]), [["kuromi", true, true]]);
-    const r = await fetch(t.base + "/api/themes/kuromi/preview.png");
+    assert.deepEqual(body.themes.map((x) => [x.id, x.bundled, x.preview]), [["sample", true, true]]);
+    const r = await fetch(t.base + "/api/themes/sample/preview.png");
     assert.equal(r.status, 200);
     assert.equal((await fetch(t.base + "/api/themes/nope/preview.png")).status, 404);
   } finally { t.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test("GET /api/themes offers Kuromi to Josh only, Maven alone to a Maven account, and marks the themeDir pack", async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "themes-policy-"));
-  for (const id of ["canopy-default", "kuromi", "maven"]) {
-    fs.mkdirSync(path.join(root, id));
-    fs.writeFileSync(path.join(root, id, "theme.json"), JSON.stringify({ ...GOOD, name: id }));
-  }
-  const ask = async (email, packDir = () => null) => {
-    const t = await start({ bundled: root, account: () => email, packDir });
-    try { const { body } = await t.call("GET", "/api/themes"); return { ids: body.themes.map((x) => x.id + (x.pack ? "*" : "")), only: body.only, hidden: body.hidden }; } finally { t.close(); }
+test("a Maven account gets no themes and the default look; other accounts get the list", async () => {
+  const ask = async (email) => {
+    const t = await start({ account: () => email });
+    try {
+      await t.call("POST", "/api/themes/file", { text: JSON.stringify(GOOD) });
+      return (await t.call("GET", "/api/themes")).body;
+    } finally { t.close(); }
   };
+  assert.deepEqual(await ask("jhillard@mavenagi.com"), { themes: [], only: "default" });
+  assert.deepEqual(await ask("JH@MavenAGI.com"), { themes: [], only: "default" });
+  const other = await ask("someone@example.com");
+  assert.equal(other.only, null);
+  assert.equal(other.themes.length, 1);
+  assert.equal((await ask(null)).themes.length, 1);
+});
+
+// --- theme files (colors plus an optional pack) ---
+
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>';
+const fileText = (pack, over = {}) => JSON.stringify({ ...GOOD, name: "Pack Theme", ...over, ...(pack ? { pack } : {}) });
+const imgResponse = (body = "IMG", type = "image/jpeg") => new Response(body, { headers: { "content-type": type } });
+
+test("installFile writes colors and a pack, downloads art through fetch, and serves it", async () => {
+  const calls = [];
+  const t = await start({ fetch: async (url, o) => { calls.push({ url, o }); return url.includes("gone") ? new Response("no", { status: 404 }) : imgResponse("JPEGDATA"); } });
   try {
-    assert.deepEqual(await ask("joshua.hillard4@gmail.com", () => path.join(root, "kuromi")), { ids: ["kuromi*", "maven"], only: null, hidden: [] });
-    assert.deepEqual(await ask("Joshua.Hillard4@gmail.com"), { ids: ["kuromi", "maven"], only: null, hidden: [] });
-    assert.deepEqual(await ask("someone@example.com", () => path.join(root, "kuromi")), { ids: ["maven"], only: null, hidden: ["kuromi"] });
-    assert.deepEqual(await ask(null), { ids: ["maven"], only: null, hidden: ["kuromi"] });
-    assert.deepEqual(await ask("jhillard@mavenagi.com", () => path.join(root, "kuromi")), { ids: ["maven"], only: "maven", hidden: [] });
-    // A pack outside the bundled folder is offered from its own theme.json.
-    const pack = path.join(root, "packs", "night-pond");
-    fs.mkdirSync(pack, { recursive: true });
-    fs.writeFileSync(path.join(pack, "theme.json"), JSON.stringify({ ...GOOD, name: "Night Pond" }));
-    assert.deepEqual((await ask("joshua.hillard4@gmail.com", () => pack)).ids, ["kuromi", "maven", "night-pond*"]);
-  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    const pack = {
+      css: ".x { background: url(art/city.jpg); mask: url('mascot.svg'); fill: url(#a); }",
+      files: { "mascot.svg": SVG, "art/head-0-20.png": PNG },
+      art: { "art/city.jpg": "https://example.com/city.jpg", "art/gone.png": "https://example.com/gone.png" },
+    };
+    const r = await t.call("POST", "/api/themes/file", { text: fileText(pack) });
+    assert.equal(r.status, 200);
+    assert.deepEqual([r.body.id, r.body.pack, r.body.missing], ["pack-theme", true, ["art/gone.png"]]);
+    assert.ok(calls.every((c) => c.o.signal && c.o.headers.accept === "image/*"));
+    const packDir = path.join(t.dir, "themes", "packs", "pack-theme");
+    assert.equal(fs.readFileSync(path.join(packDir, "art", "city.jpg"), "utf8"), "JPEGDATA");
+    assert.equal(fs.readFileSync(path.join(packDir, "art", "head-0-20.png")).length, 8);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(t.dir, "themes", "pack-theme.json"), "utf8")).source, "file");
+    const list = (await t.call("GET", "/api/themes")).body.themes;
+    assert.equal(list[0].pack, true);
+    assert.equal(list[0].theme.pack, undefined);
+
+    const css = await fetch(`${t.base}/theme/pack-theme/theme.css`);
+    assert.equal(css.status, 200);
+    assert.equal(css.headers.get("content-type"), "text/css; charset=utf-8");
+    assert.equal(css.headers.get("content-security-policy"), "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'");
+    assert.equal(css.headers.get("x-content-type-options"), "nosniff");
+    const svg = await fetch(`${t.base}/theme/pack-theme/mascot.svg`);
+    assert.equal(svg.headers.get("content-type"), "image/svg+xml");
+    assert.equal(await svg.text(), SVG);
+    assert.equal((await fetch(`${t.base}/theme/pack-theme/art/city.jpg`)).headers.get("content-type"), "image/jpeg");
+    for (const bad of ["/theme/pack-theme/art/gone.png", "/theme/nope/theme.css", "/theme/pack-theme/..%2Fx.json", "/theme/pack-theme/x.json", "/theme/Pack-Theme/theme.css", "/theme/pack-theme"]) {
+      assert.equal((await fetch(t.base + bad)).status, 404, bad);
+    }
+
+    assert.equal((await t.call("DELETE", "/api/themes/pack-theme")).status, 200);
+    assert.equal(fs.existsSync(packDir), false);
+    assert.equal((await fetch(`${t.base}/theme/pack-theme/theme.css`)).status, 404);
+  } finally { t.close(); }
+});
+
+test("installFile keeps the conflict, replace and keep rules; the pack follows the final id", async () => {
+  const t = await start({ fetch: async () => imgResponse() });
+  try {
+    const pack = { css: ".x { color: red }", files: { "mascot.svg": SVG } };
+    assert.equal((await t.call("POST", "/api/themes/file", { text: fileText(pack) })).status, 200);
+    const again = await t.call("POST", "/api/themes/file", { text: fileText(pack) });
+    assert.equal(again.status, 409);
+    assert.equal(again.body.id, "pack-theme");
+    const kept = await t.call("POST", "/api/themes/file", { text: fileText(pack), keep: true });
+    assert.equal(kept.body.id, "pack-theme-2");
+    assert.equal(fs.existsSync(path.join(t.dir, "themes", "packs", "pack-theme-2", "mascot.svg")), true);
+    // Replace with a file that has no pack removes the old pack.
+    const rep = await t.call("POST", "/api/themes/file", { text: fileText(null), replace: true });
+    assert.deepEqual([rep.status, rep.body.pack], [200, false]);
+    assert.equal(fs.existsSync(path.join(t.dir, "themes", "packs", "pack-theme")), false);
+  } finally { t.close(); }
+});
+
+test("installFile rejects bad input and cross-site posts", async () => {
+  const t = await start();
+  try {
+    const post = (text, headers) => t.call("POST", "/api/themes/file", { text }, headers);
+    assert.equal((await post("{nope")).status, 422);
+    assert.equal((await post(JSON.stringify([1]))).status, 422);
+    assert.equal((await post(JSON.stringify({ ...GOOD, extra: 1 }))).status, 422);
+    assert.equal((await t.call("POST", "/api/themes/file", {})).status, 400);
+    assert.equal((await post("x".repeat(2 * 1024 * 1024 + 1))).status, 413);
+    const huge = await fetch(t.base + "/api/themes/file", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "x".repeat(3 * 1024 * 1024) }) });
+    assert.equal(huge.status, 413);
+    assert.equal((await post(fileText(null), { origin: "https://evil.example", "sec-fetch-site": "cross-site" })).status, 403);
+    const bad = await post(fileText({ css: "@import 'x';" }));
+    assert.equal(bad.status, 422);
+    assert.ok(bad.body.errors.length);
+    assert.equal((await t.call("GET", "/api/themes")).body.themes.length, 0);
+  } finally { t.close(); }
+});
+
+test("art downloads: host rules, image content type, size caps, redirects", async () => {
+  const seen = [];
+  const big = new Uint8Array(8 * 1024 * 1024 + 1);
+  const t = await start({ fetch: async (url) => {
+    seen.push(url);
+    if (url.includes("redirect-ok")) return new Response(null, { status: 302, headers: { location: "https://cdn.example.com/final.png" } });
+    if (url.includes("redirect-bad")) return new Response(null, { status: 302, headers: { location: "https://127.0.0.1/x.png" } });
+    if (url.includes("text")) return new Response("hi", { headers: { "content-type": "text/html" } });
+    if (url.includes("big")) return new Response(big, { headers: { "content-type": "image/png" } });
+    return imgResponse("OK", "image/png");
+  } });
+  try {
+    const art = { "art/a.png": "https://good.example.com/a.png", "art/b.png": "https://good.example.com/redirect-ok.png", "art/c.png": "https://good.example.com/redirect-bad.png", "art/d.png": "https://good.example.com/text.png", "art/e.png": "https://good.example.com/big.png" };
+    const r = await t.call("POST", "/api/themes/file", { text: fileText({ art }) });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.missing, ["art/c.png", "art/d.png", "art/e.png"]);
+    assert.ok(!seen.some((u) => u.includes("127.0.0.1")));
+    assert.equal(fs.readFileSync(path.join(t.dir, "themes", "packs", "pack-theme", "art", "b.png"), "utf8"), "OK");
+  } finally { t.close(); }
+});
+
+test("install from a GitHub link accepts a .canopy-theme.json file", async () => {
+  assert.deepEqual(githubRawUrl("https://github.com/o/r/blob/main/themes/x.canopy-theme.json"), { raw: "https://raw.githubusercontent.com/o/r/main/themes/x.canopy-theme.json", source: "github:o/r/themes" });
+  assert.equal(githubRawUrl("https://raw.githubusercontent.com/o/r/main/x.canopy-theme.json").raw, "https://raw.githubusercontent.com/o/r/main/x.canopy-theme.json");
+  const t = await start({ fetch: async () => new Response(fileText({ css: ".x{color:red}", files: { "mascot.svg": SVG } }) + " ".repeat(40_000)) });
+  try {
+    const r = await t.call("POST", "/api/themes/install", { url: "https://github.com/o/r/blob/main/a.canopy-theme.json" });
+    assert.deepEqual([r.status, r.body.id, r.body.pack], [200, "pack-theme", true]);
+    assert.equal(fs.existsSync(path.join(t.dir, "themes", "packs", "pack-theme", "theme.css")), true);
+  } finally { t.close(); }
+  const big = await start({ fetch: async () => new Response("x".repeat(2 * 1024 * 1024 + 10)) });
+  try {
+    assert.equal((await big.call("POST", "/api/themes/install", { url: "https://github.com/o/r/blob/main/a.canopy-theme.json" })).status, 413);
+  } finally { big.close(); }
+});
+
+test("the example theme file installs", async () => {
+  const t = await start();
+  try {
+    const text = fs.readFileSync(path.join(import.meta.dirname, "..", "themes", "example.canopy-theme.json"), "utf8");
+    const r = await t.call("POST", "/api/themes/file", { text });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual([r.body.pack, r.body.missing], [true, []]);
+    assert.equal((await fetch(`${t.base}/theme/${r.body.id}/theme.css`)).status, 200);
+  } finally { t.close(); }
 });

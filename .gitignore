@@ -29,5 +29,3 @@ mockups/
 .claude/worktrees/
 /build/
 
-# Official character art a theme pack downloads for local use; never committed.
-themes/*/art/

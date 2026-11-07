@@ -2,26 +2,39 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { DUCK_H, DUCK_W, INSET, SINK, flyIn, nextLeg, sample, takeoff, type Leg, type Pose } from './duckPlan';
 import { colorOf, useProjects } from '../projects/projects';
 import { inFolder } from '../projects/folder';
-import { useBird } from '../themes/applyTheme';
+import { packHref, useBird, usePackKey } from '../themes/applyTheme';
 import { MAGPIE } from './magpie';
 
 /** Rubber-duck yellow, for chats outside any colored project. A theme pack can change it with --mascot-default. */
 export const DUCK_YELLOW = 'var(--mascot-default, #ffd23f)';
 
 /** A theme pack's mascot.svg, drawn on the same 32 x 28 grid with the duck's part classes. `{id}` in it is made unique per copy. */
-let themeMascot: string | null = null;
-const mascotLoaded = fetch('/mascot.svg')
-  .then((r) => (r.status === 200 ? r.text() : ''))
-  .then((t) => { themeMascot = t.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, '') || null; })
-  .catch(() => {});
+const mascots = new Map<string, Promise<string | null>>();
+const loadMascot = (key: string) => {
+  let p = mascots.get(key);
+  if (!p) {
+    p = fetch(packHref(key, 'mascot.svg'))
+      .then((r) => (r.status === 200 ? r.text() : ''))
+      .then((t) => t.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, '') || null)
+      .catch(() => null);
+    mascots.set(key, p);
+  }
+  return p;
+};
 
 /** Orange and coral ducks get a yellow bill so it still shows. */
 const billFor = (swatch: string | null | undefined) => (swatch === 'orange' || swatch === 'coral' ? '#ffd86b' : '#ff9a2e');
 
 function useThemeMascot() {
-  const [mascot, setMascot] = useState(themeMascot);
-  useEffect(() => { if (!mascot) mascotLoaded.then(() => setMascot(themeMascot)); }, [mascot]);
-  return mascot;
+  const key = usePackKey();
+  const [loaded, setLoaded] = useState<{ key: string; svg: string | null } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    let stale = false;
+    void loadMascot(key).then((svg) => { if (!stale) setLoaded({ key, svg }); });
+    return () => { stale = true; };
+  }, [key]);
+  return key && loaded?.key === key ? loaded.svg : null;
 }
 
 /** The duck, facing right, on a 32 x 28 grid with its feet on the bottom edge.

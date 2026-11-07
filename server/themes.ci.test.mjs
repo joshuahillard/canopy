@@ -31,3 +31,13 @@ test('theme.schema.json matches the validator', () => {
   assert.deepEqual(keys(s.properties.radius), ['s', 'm']);
   assert.deepEqual(keys(s.properties.mascot), ['vine', 'leaf', 'carl', 'bird']);
 });
+
+test('example.canopy-theme.json is a valid theme file with a valid pack', async () => {
+  const { validatePack } = await import('./themePack.mjs');
+  const { pack, ...colors } = read(path.join(dir, 'example.canopy-theme.json'));
+  const t = validateTheme(colors);
+  assert.equal(t.ok, true, t.errors?.join('; '));
+  const p = validatePack(pack);
+  assert.equal(p.ok, true, p.errors?.join('; '));
+  assert.equal(slugOf(colors.name).length > 0, true);
+});
