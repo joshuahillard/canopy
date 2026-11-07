@@ -130,3 +130,30 @@ html.tb-mac .aw-center > .aw-reopen-rail { left: calc(8px + var(--aw-mac-tab-gap
 html.tb-mac .aw-center:has(> .aw-reopen-rail) .aw-tabbar { padding-left: calc(48px + var(--aw-mac-tab-gap)); }
 html.tb-mac .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { padding-left: calc(84px + var(--aw-mac-tab-gap)); }
 .is-follow .aw-nav-head > .nk-icon-btn:not(:only-child) { display: none; }
+/* Phone layout (below BP_PHONE in layout.tsx): the center fills the screen, the sidebar slides in from the left as a glass drawer,
+   and a glass bar at the bottom reaches New chat, Dashboard, Chats, Inbox and Board. Safe areas keep clear of the notch and home bar. */
+.aw-app.is-phone { padding-top: env(safe-area-inset-top); }
+.aw-app.is-phone .aw-center { box-shadow: none; }
+.aw-app.is-phone .aw-nav { position: fixed; top: 0; bottom: 0; left: 0; z-index: 50; width: var(--phone-drawer-w); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); transform: translateX(-100%); transition: transform 320ms var(--ease-out); box-shadow: var(--overlay-shadow); }
+.aw-app.is-phone.is-phone-nav-open .aw-nav { transform: none; }
+.ph-bar { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-1); margin: var(--space-1) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom)); padding: var(--space-1); border-radius: var(--radius-m); }
+.ph-bar-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); min-width: 0; min-height: var(--phone-bar-h); border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-2); font-size: var(--fs-meta); cursor: pointer; transition: background-color 150ms var(--ease-out), color 150ms var(--ease-out); }
+.ph-bar-btn[aria-current="page"] { color: var(--text); font-weight: var(--fw-medium); background: var(--pill); border-color: var(--glass-edge); box-shadow: var(--glass-highlight); }
+.ph-bar-icon { position: relative; display: grid; place-items: center; }
+.ph-bar-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-bar-badge { position: absolute; top: calc(var(--space-1) * -1.5); left: var(--space-3); min-width: var(--phone-badge); height: var(--phone-badge); padding: 0 var(--space-1); box-sizing: border-box; border-radius: var(--radius-pill); background: var(--waiting); color: var(--bg); font-size: var(--fs-floor); line-height: var(--phone-badge); font-weight: var(--fw-bold); text-align: center; }
+/* iPhone Safari zooms into a field under 16 px when it gets focus. */
+.aw-app.is-phone :is(input, textarea, select) { font-size: var(--fs-phone-body); }
+.aw-app.is-phone .dg-slab { gap: var(--space-4) var(--space-3); padding: var(--space-4); }
+.aw-app.is-phone .dg-slab-chip { width: var(--icon-btn); height: var(--icon-btn); }
+.aw-app.is-phone .dg-slab-chip svg { width: var(--icon); height: var(--icon); }
+.aw-app.is-phone .dg-slab-fig { column-gap: var(--space-2); }
+.aw-app.is-phone .dg-slab-num { font-size: var(--fs-phone-figure); line-height: 1.15; }
+/* Inbox on the phone: the list fills the screen; a picked item opens full screen with a back button to the list. */
+.aw-app:not(.is-phone) .ib-back { display: none; }
+.aw-app.is-phone main[aria-label="Inbox"] { padding: var(--space-4); }
+.aw-app.is-phone .ib-split > .ib-list { width: 100%; }
+.aw-app.is-phone .ib-read { display: flex; flex-direction: column; }
+.aw-app.is-phone .ib-read > :last-child { flex: 1; min-height: 0; }
+.aw-app.is-phone .ib-split:not([data-reading]) > .ib-read, .aw-app.is-phone .ib-split[data-reading] > .ib-list { display: none; }
+.aw-app.is-phone .ib-back { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; margin: var(--space-2); }
