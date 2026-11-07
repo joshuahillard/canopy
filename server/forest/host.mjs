@@ -46,7 +46,7 @@ const send = (stream, event, data) => {
 };
 
 export function createHost({ dataDir, now = () => Date.now(), port: defaultPort } = {}) {
-  const root = dataDir ?? process.env.CANOPY_TEAM_DATA ?? platform.dataPath("team-host");
+  const root = dataDir ?? process.env.CANOPY_FOREST_DATA ?? platform.dataPath("forest");
   const store = createStore(root, now);
   const streams = new Map();
   const writes = new Map();
@@ -359,7 +359,7 @@ export function initHost(dataDir, { name, ownerName, instructions } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const cmd = process.argv[2];
-  const dataDir = process.env.CANOPY_TEAM_DATA ?? platform.dataPath("team-host");
+  const dataDir = process.env.CANOPY_FOREST_DATA ?? platform.dataPath("forest");
 
   if (cmd === "init") {
     const name = process.argv.find((a, i) => process.argv[i - 1] === "--name") ?? "Team";
@@ -382,5 +382,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
 
   const port = Number(process.env.PORT ?? 8791);
   const { server } = createHost({ dataDir, port });
-  server.listen(port, () => console.log(`team host on ${port}`));
+  server.listen(port, () => console.log(`Forest on ${port}`));
 }

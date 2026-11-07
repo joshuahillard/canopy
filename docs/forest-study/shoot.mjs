@@ -4,7 +4,7 @@ const out = process.argv[2];
 const b = await chromium.launch();
 for (const v of ["a", "b"]) for (const [w, h, sheet] of [[1712, 1000, 0], [2560, 1440, 0], [1712, 1000, 1]]) {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: "dark" });
-  await p.goto(`http://localhost:${process.env.STUDY_PORT ?? 8807}/docs/team-study/variant-${v}.html${sheet ? "#sheet" : ""}`, { waitUntil: "networkidle" });
+  await p.goto(`http://localhost:${process.env.STUDY_PORT ?? 8807}/docs/forest-study/variant-${v}.html${sheet ? "#sheet" : ""}`, { waitUntil: "networkidle" });
   await p.evaluate(() => document.fonts.ready);
   await p.screenshot({ path: `${out}/variant-${v}-${w}x${h}${sheet ? "-sheet" : ""}.png` });
   const r = await p.evaluate(() => {

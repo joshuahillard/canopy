@@ -4,7 +4,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { createTeamLink } from "./teamLink.mjs";
+import { createForestLink } from "./forestLink.mjs";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "team-link-"));
 
@@ -125,9 +125,9 @@ function handleWait(link, req, res, url, ctx) {
 
 async function withHarness(hostBase, fn) {
   const dir = tmp();
-  const file = path.join(dir, "team.json");
+  const file = path.join(dir, "forest.json");
   let time = 1_000_000;
-  const link = createTeamLink({ file, now: () => time, fetchImpl: globalThis.fetch });
+  const link = createForestLink({ file, now: () => time, fetchImpl: globalThis.fetch });
   const j = (res, code, obj) => json(res, code, obj);
   try {
     await fn({ dir, file, link, j, readBody, hostBase, bump: (ms) => { time += ms; } });
@@ -137,7 +137,7 @@ async function withHarness(hostBase, fn) {
   }
 }
 
-test("join, leave, and share update team.json with mode 0600", async () => {
+test("join, leave, and share update forest.json with mode 0600", async () => {
   const host = createFakeHost();
   const hostBase = await host.listen();
   try {
@@ -147,7 +147,7 @@ test("join, leave, and share update team.json with mode 0600", async () => {
         method: "POST",
         headers: {},
         on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify({ hostUrl: base, code: "abc", name: "Jo" }))); if (ev === "end") fn(); },
-      }, {}, new URL("http://x/api/team/join"), { json: j, readBody });
+      }, {}, new URL("http://x/api/forest/join"), { json: j, readBody });
       out = JSON.parse(joinBody);
 
       assert.equal(host.calls.join, 1);
@@ -158,10 +158,10 @@ test("join, leave, and share update team.json with mode 0600", async () => {
       assert.ok(out.linked);
 
       out = JSON.parse(await handleWait(link, { method: "PUT", headers: {}, on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify({ projects: ["canopy", "other"] }))); if (ev === "end") fn(); } },
-        {}, new URL("http://x/api/team/share"), { json: j, readBody }));
+        {}, new URL("http://x/api/forest/share"), { json: j, readBody }));
       assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).shareProjects, ["canopy", "other"]);
 
-      out = JSON.parse(await handleWait(link, { method: "DELETE", headers: {}, on: () => {} }, {}, new URL("http://x/api/team"), { json: j, readBody }));
+      out = JSON.parse(await handleWait(link, { method: "DELETE", headers: {}, on: () => {} }, {}, new URL("http://x/api/forest"), { json: j, readBody }));
       assert.equal(fs.existsSync(file), false);
       assert.ok(fs.existsSync(`${file}.bak`));
       assert.equal(out.linked, false);
@@ -182,7 +182,7 @@ test("activity share filter, field allowlist, debounce, and auth header", async 
       }, null, 2));
       const summaries = {
         a: {
-          session_id: "s1", project: "canopy", status: "working", ask: "Fix team host",
+          session_id: "s1", project: "canopy", status: "working", ask: "Fix Forest",
           model: "opus", last_seen: "2026-01-01T00:00:00Z",
           current_tool: { name: "Read" },
           tool_input: "secret", last_message: "nope", trail: [{ kind: "ask", text: "x" }],
@@ -200,9 +200,9 @@ test("activity share filter, field allowlist, debounce, and auth header", async 
       const sess = host.calls.activity[0].sessions;
       assert.equal(sess.length, 1);
       assert.equal(sess[0].sessionId, "s1");
-      assert.equal(sess[0].prompt, "Fix team host");
+      assert.equal(sess[0].prompt, "Fix Forest");
       assert.equal(sess[0].tool, "Read");
-      assert.equal(sess[0].title, "Fix team host");
+      assert.equal(sess[0].title, "Fix Forest");
       assert.equal("tool_input" in sess[0], false);
       assert.equal("last_message" in sess[0], false);
       assert.equal("trail" in sess[0], false);
@@ -231,14 +231,14 @@ test("context cache, offline fallback, and pass-through auth", async () => {
       await host.close();
       const text3 = await link.context();
       assert.equal(text3, text1);
-      assert.ok(fs.existsSync(path.join(path.dirname(file), "team-context.md")));
+      assert.ok(fs.existsSync(path.join(path.dirname(file), "forest-context.md")));
 
       const hostBase2 = await host.listen();
       link.close();
       fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase2, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
-      const link2 = createTeamLink({ file, now: () => time, fetchImpl: globalThis.fetch });
+      const link2 = createForestLink({ file, now: () => time, fetchImpl: globalThis.fetch });
       await handleWait(link2, { method: "PATCH", headers: {}, on: (ev, fn) => { if (ev === "data") fn(Buffer.from("{}")); if (ev === "end") fn(); } },
-        {}, new URL("http://x/api/team/plans/p1"), { json: j, readBody });
+        {}, new URL("http://x/api/forest/plans/p1"), { json: j, readBody });
       link2.close();
       assert.equal(host.calls.proxy.length, 1);
       assert.equal(host.calls.proxy[0].auth, "Bearer mem-tok");
@@ -298,7 +298,7 @@ test("join resets cached context and host state", async () => {
     await withHarness(hostBase, async ({ dir, file, link, j, readBody, hostBase: base }) => {
       fs.writeFileSync(file, JSON.stringify({ hostUrl: base, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
       link.connect();
-      const ctxPath = path.join(dir, "team-context.md");
+      const ctxPath = path.join(dir, "forest-context.md");
       fs.writeFileSync(ctxPath, "stale");
       await link.context();
       const host2 = createFakeHost();
@@ -308,7 +308,7 @@ test("join resets cached context and host state", async () => {
         method: "POST",
         headers: {},
         on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify({ hostUrl: base2, code: "abc", name: "Jo" }))); if (ev === "end") fn(); },
-      }, {}, new URL("http://x/api/team/join"), { json: j, readBody });
+      }, {}, new URL("http://x/api/forest/join"), { json: j, readBody });
       assert.equal(fs.existsSync(ctxPath), false);
       assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).hostUrl, base2);
       await host2.close();
@@ -318,7 +318,7 @@ test("join resets cached context and host state", async () => {
   }
 });
 
-test("linked caches team.json across calls", async () => {
+test("linked caches forest.json across calls", async () => {
   const host = createFakeHost();
   const hostBase = await host.listen();
   try {
@@ -356,7 +356,7 @@ test("clears host activity when share list becomes empty", async (t) => {
       for (let i = 0; i < 30; i++) await flush();
       assert.equal(host.calls.activity.length, 1);
       await handleWait(link, { method: "PUT", headers: {}, on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify({ projects: [] }))); if (ev === "end") fn(); } },
-        {}, new URL("http://x/api/team/share"), { json: j, readBody });
+        {}, new URL("http://x/api/forest/share"), { json: j, readBody });
       await link.flushActivity();
       assert.equal(host.calls.activity.length, 2);
       assert.deepEqual(host.calls.activity[1].sessions, []);

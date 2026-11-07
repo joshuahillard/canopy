@@ -42,7 +42,7 @@ class InstallTest(unittest.TestCase):
         hooks = self.load()["hooks"]
         self.assertEqual(list(hooks), ih.EVENTS)
         self.assertEqual(hooks["Stop"], [ih.entry("http://localhost:8790", "Stop")])
-        self.assertTrue(any(ih.is_team_context(k) for item in hooks["SessionStart"] for k in item["hooks"]))
+        self.assertTrue(any(ih.is_forest_context(k) for item in hooks["SessionStart"] for k in item["hooks"]))
         raw = self.settings.read_bytes()
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
         self.assertTrue(raw.endswith(b"\n"))
@@ -96,7 +96,7 @@ class InstallTest(unittest.TestCase):
         for event, items in self.load()["hooks"].items():
             self.assertTrue(items[0]["hooks"][0]["command"].endswith(f"http://example:9999/hooks/{event}"))
         sess = self.load()["hooks"]["SessionStart"]
-        tc = next(k for item in sess for k in item["hooks"] if ih.is_team_context(k))
+        tc = next(k for item in sess for k in item["hooks"] if ih.is_forest_context(k))
         self.assertIn('http://example:9999"', tc["command"])
 
     def test_command_form(self):
@@ -135,7 +135,7 @@ class InstallTest(unittest.TestCase):
         for e, items in self.load()["hooks"].items():
             if e == "SessionStart":
                 self.assertEqual(items[0], ih.entry("http://localhost:8790", e))
-                self.assertEqual(items[1], {"hooks": [ih.team_context_child("http://localhost:8790")]})
+                self.assertEqual(items[1], {"hooks": [ih.forest_context_child("http://localhost:8790")]})
             else:
                 self.assertEqual(items, [ih.entry("http://localhost:8790", e)])
 
@@ -275,14 +275,14 @@ class CheckRepairTest(unittest.TestCase):
 
 
 class TeamContextTest(unittest.TestCase):
-    def test_team_context_child_idempotent(self):
+    def test_forest_context_child_idempotent(self):
         data = {"hooks": {}}
         self.assertTrue(ih.apply(data, "http://localhost:8790", False))
         first = json.loads(json.dumps(data))
         self.assertEqual(ih.apply(data, "http://localhost:8790", False), [])
         self.assertEqual(data, first)
 
-    def test_remove_strips_team_context(self):
+    def test_remove_strips_forest_context(self):
         data = {"hooks": {}}
         ih.apply(data, "http://localhost:8790", False)
         ih.apply(data, "http://localhost:8790", True)

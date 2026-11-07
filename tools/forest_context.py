@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print team context from the local Canopy server for SessionStart hooks."""
+"""Print Forest context from the local Canopy server for SessionStart hooks."""
 import argparse
 import os
 import sys
@@ -16,7 +16,7 @@ def canopy_base(argv=None):
 
 
 def main(argv=None):
-    url = f"{canopy_base(argv)}/api/team/context"
+    url = f"{canopy_base(argv)}/api/forest/context"
     try:
         with urllib.request.urlopen(url, timeout=2) as res:
             if res.status != 200:

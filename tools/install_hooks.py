@@ -11,7 +11,7 @@ from pathlib import Path
 
 EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
           "SubagentStart", "SubagentStop", "Stop", "SessionEnd", "Notification"]
-TEAM_CONTEXT = Path(__file__).resolve().parent / "team_context.py"
+FOREST_CONTEXT = Path(__file__).resolve().parent / "forest_context.py"
 
 
 def target(url, event):
@@ -72,35 +72,35 @@ def entry(url, event, **ctx):
     return {"hooks": [child(url, event, **ctx)]}
 
 
-def team_context_child(url="http://localhost:8790", platform=None):
+def forest_context_child(url="http://localhost:8790", platform=None):
     platform = platform or sys.platform
     py = "python.exe" if platform == "win32" else "python"
-    script = str(TEAM_CONTEXT).replace("\\", "/")
+    script = str(FOREST_CONTEXT).replace("\\", "/")
     base = url.rstrip("/")
     return {"type": "command", "command": f'{py} -I "{script}" "{base}"', "async": False, "timeout": 5}
 
 
-def is_team_context(c):
-    return isinstance(c, dict) and c.get("type") == "command" and "team_context.py" in str(c.get("command", ""))
+def is_forest_context(c):
+    return isinstance(c, dict) and c.get("type") == "command" and "forest_context.py" in str(c.get("command", ""))
 
 
-def ensure_team_context(hooks, remove, url="http://localhost:8790"):
+def ensure_forest_context(hooks, remove, url="http://localhost:8790"):
     items = hooks.get("SessionStart", []) if isinstance(hooks.get("SessionStart"), list) else []
-    want = None if remove else team_context_child(url)
+    want = None if remove else forest_context_child(url)
     if not remove:
         for item in items:
             for k in item.get("hooks") or []:
-                if is_team_context(k) and (want is None or k.get("command") == want.get("command")):
+                if is_forest_context(k) and (want is None or k.get("command") == want.get("command")):
                     return False
     out, placed = [], False
     for item in items:
         kids = item.get("hooks") if isinstance(item, dict) else None
-        if not isinstance(kids, list) or not any(is_team_context(k) for k in kids):
+        if not isinstance(kids, list) or not any(is_forest_context(k) for k in kids):
             out.append(item)
             continue
         new_kids = []
         for k in kids:
-            if not is_team_context(k):
+            if not is_forest_context(k):
                 new_kids.append(k)
             elif want is not None and not placed:
                 new_kids.append(want)
@@ -174,8 +174,8 @@ def apply(data, url, remove, **ctx):
                 hooks[event] = new
                 changes.append(f"{'updated' if found else 'added'} {event}")
     if isinstance(data.get("hooks"), dict):
-        if ensure_team_context(data["hooks"], remove, url):
-            changes.append("removed team context" if remove else "added team context")
+        if ensure_forest_context(data["hooks"], remove, url):
+            changes.append("removed Forest context" if remove else "added Forest context")
     if remove and isinstance(data.get("hooks"), dict) and not data["hooks"]:
         del data["hooks"]
     return changes

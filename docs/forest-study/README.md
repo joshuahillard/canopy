@@ -1,6 +1,6 @@
 # Team view study
 
-Two static variants of the Team view (docs/team-host.md, section Surface). The sample data is made up. `gen.py` writes the HTML, and `shoot.mjs` takes the screenshots headless in WSL (`STUDY_PORT` picks the port of a local server rooted at the repo).
+Two static variants of the Team view (docs/forest.md, section Surface). The sample data is made up. `gen.py` writes the HTML, and `shoot.mjs` takes the screenshots headless in WSL (`STUDY_PORT` picks the port of a local server rooted at the repo).
 
 ## Variant A, people and plans side by side
 

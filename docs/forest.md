@@ -1,13 +1,13 @@
-# Team host
+# Forest
 
-Goal: a team or org runs one Canopy Team Host. The host owner sets the team's instructions. Members join with an invite, see who is working on what, plan together, comment and share context. Every member's agents load the team context. Full multiplayer (shared chats, steering each other's agents) comes later on the same host.
+Goal: a team or org runs one Forest. The host owner sets the team's instructions. Members join with an invite, see who is working on what, plan together, comment and share context. Every member's agents load the team context. Full multiplayer (shared chats, steering each other's agents) comes later on the same host.
 
 Everything here is Canopy's own code. No Tailscale, no third-party relay, no new npm dependency.
 
 ## Shape
 
-- Host: a separate Node process, `node server/team/host.mjs`, default port 8791. Its own data folder (`CANOPY_TEAM_DATA`, default `<dataRoot>/team-host`). It never runs agents and never reads a member's files.
-- Member link: the member's own Canopy server talks to the host. The browser only talks to the local Canopy (`/api/team/*`), so the member token never reaches the page.
+- Host: a separate Node process, `node server/forest/host.mjs`, default port 8791. Its own data folder (`CANOPY_FOREST_DATA`, default `<dataRoot>/forest`). It never runs agents and never reads a member's files.
+- Member link: the member's own Canopy server talks to the host. The browser only talks to the local Canopy (`/api/forest/*`), so the member token never reaches the page.
 - Network: members always connect outbound to the host over HTTP(S). The host needs one reachable address (LAN name for testing, a public address later). A Canopy relay for hosts behind NAT is a later phase.
 
 ## Host data (JSON files, atomic writes with a .bak, Node built-ins only)
@@ -46,27 +46,27 @@ Everything here is Canopy's own code. No Tailscale, no third-party relay, no new
 
 Limits: body max 256 KB, 120 writes per member per minute (429), constant-time token compare, no CORS (server-to-server only).
 
-CLI: `node server/team/host.mjs init --name "<org>" --owner "<name>"` creates the org and prints the owner token and a first admin invite code. `node server/team/host.mjs invite --role member` prints a code. Plain `node server/team/host.mjs` serves.
+CLI: `node server/forest/host.mjs init --name "<org>" --owner "<name>"` creates the org and prints the owner token and a first admin invite code. `node server/forest/host.mjs invite --role member` prints a code. Plain `node server/forest/host.mjs` serves.
 
 ## Member side (in the local Canopy)
 
-- `team.json` beside `projects.json`: `{ hostUrl, token, memberId, orgName, shareProjects: [] }`. Mode 0600. Nothing is shared until a project is in `shareProjects`.
-- Local routes under `/api/team`, behind the normal Canopy access check:
-  - `GET /api/team` -> link status plus the last host state (or `{ linked: false }`).
-  - `POST /api/team/join` `{ hostUrl, code, name }`, `DELETE /api/team` (leave: deletes `team.json` after a .bak).
-  - `PUT /api/team/share` `{ projects }`.
+- `forest.json` beside `projects.json`: `{ hostUrl, token, memberId, orgName, shareProjects: [] }`. Mode 0600. Nothing is shared until a project is in `shareProjects`.
+- Local routes under `/api/forest`, behind the normal Canopy access check:
+  - `GET /api/forest` -> link status plus the last host state (or `{ linked: false }`).
+  - `POST /api/forest/join` `{ hostUrl, code, name }`, `DELETE /api/forest` (leave: deletes `forest.json` after a .bak).
+  - `PUT /api/forest/share` `{ projects }`.
   - Pass-through for plans, comments, org and invites to the host with the stored token.
-  - `GET /api/team/context` -> the host's `/v1/context` text, cached 60 s, last good copy kept on disk for offline.
+  - `GET /api/forest/context` -> the host's `/v1/context` text, cached 60 s, last good copy kept on disk for offline.
 - Activity push: on hook events for sessions whose project is in `shareProjects`, send the slim session list to `PUT /v1/activity`, debounced to once per 5 s. Only title, status, current tool name, the first 300 chars of the last prompt, agent and project leave the machine. No tool input, no replies, no file contents.
-- Host stream: one SSE connection to `/v1/stream` with backoff (1 s to 60 s). The local UI polls `GET /api/team` every 3 s in v1.
+- Host stream: one SSE connection to `/v1/stream` with backoff (1 s to 60 s). The local UI polls `GET /api/forest` every 3 s in v1.
 
 ## Agents load the team context
 
-`tools/team_context.py` prints `/api/team/context` from the local Canopy. `tools/install_hooks.py` adds it as a SessionStart command hook for Claude Code, so every new session starts with the team instructions and open plans. It prints nothing and exits 0 when Canopy is down or no team is linked. Codex and Cursor hook support for SessionStart context is not checked yet.
+`tools/forest_context.py` prints `/api/forest/context` from the local Canopy. `tools/install_hooks.py` adds it as a SessionStart command hook for Claude Code, so every new session starts with the team instructions and open plans. It prints nothing and exits 0 when Canopy is down or no team is linked. Codex and Cursor hook support for SessionStart context is not checked yet.
 
 ## Surface
 
-The Team view starts as two static variants (screenshots at 1712x1000 and 2560x1440) in `docs/team-study/`. Josh picks one before the real build. Both must look like Canopy's own surface, not MonoCode's: see `docs/surface-study` on the docs/own-surface-study lane.
+The Forest view starts as two static variants (screenshots at 1712x1000 and 2560x1440) in `docs/forest-study/`. Josh picks one before the real build. Both must look like Canopy's own surface, not MonoCode's: see `docs/surface-study` on the docs/own-surface-study lane.
 
 The view shows two things first: what each person (and their agents) is doing now, and the team's plans with status. Instructions, invites and members sit in a side sheet for owners and admins.
 

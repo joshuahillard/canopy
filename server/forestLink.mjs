@@ -1,4 +1,4 @@
-// Member link to a Canopy Team Host: local /api/team routes, activity push, and context cache.
+// Member link to a Forest: local /api/forest routes, activity push, and context cache.
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -12,11 +12,11 @@ const BACKOFF_MIN = 1000;
 const BACKOFF_MAX = 60_000;
 const CLIP = 300;
 const MAX_BODY = 256 * 1024;
-const PROXY = /^\/api\/team\/(plans(?:\/.*)?|org|invites(?:\/.*)?|members(?:\/[^/]+)?)$/;
+const PROXY = /^\/api\/forest\/(plans(?:\/.*)?|org|invites(?:\/.*)?|members(?:\/[^/]+)?)$/;
 
-export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
   const dir = path.dirname(file);
-  const contextFile = path.join(dir, "team-context.md");
+  const contextFile = path.join(dir, "forest-context.md");
   let link = null;
   let diskStale = true;
 
@@ -78,7 +78,7 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
 
   function hostBase() {
     const lk = linked();
-    if (!lk?.hostUrl) throw fail(409, "No team link.");
+    if (!lk?.hostUrl) throw fail(409, "Not linked to a Forest.");
     return lk.hostUrl.replace(/\/$/, "") + "/";
   }
 
@@ -283,15 +283,15 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
 
   async function handle(req, res, url, { json, readBody }) {
     const { pathname } = url;
-    if (!pathname.startsWith("/api/team")) return false;
+    if (!pathname.startsWith("/api/forest")) return false;
     const done = (p) => p.catch((err) => json(res, err.status ?? 500, { error: err.message }));
 
-    if (pathname === "/api/team" && req.method === "GET") {
+    if (pathname === "/api/forest" && req.method === "GET") {
       done(Promise.resolve(statusView()).then((v) => json(res, 200, v)));
       return true;
     }
 
-    if (pathname === "/api/team/context" && req.method === "GET") {
+    if (pathname === "/api/forest/context" && req.method === "GET") {
       done(context().then((text) => {
         if (!text) { res.writeHead(204); res.end(); return; }
         res.writeHead(200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "no-store" });
@@ -300,7 +300,7 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
       return true;
     }
 
-    if (pathname === "/api/team/join" && req.method === "POST") {
+    if (pathname === "/api/forest/join" && req.method === "POST") {
       done((async () => {
         const body = await readJsonBody(req, res, readBody);
         if (body === undefined) return;
@@ -336,7 +336,7 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
       return true;
     }
 
-    if (pathname === "/api/team" && req.method === "DELETE") {
+    if (pathname === "/api/forest" && req.method === "DELETE") {
       done(Promise.resolve().then(() => {
         close();
         resetHostCaches();
@@ -346,10 +346,10 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
       return true;
     }
 
-    if (pathname === "/api/team/share" && req.method === "PUT") {
+    if (pathname === "/api/forest/share" && req.method === "PUT") {
       done((async () => {
         const lk = linked();
-        if (!lk) throw fail(409, "No team link.");
+        if (!lk) throw fail(409, "Not linked to a Forest.");
         const body = await readJsonBody(req, res, readBody);
         if (body === undefined) return;
         const projects = body.projects;
@@ -377,8 +377,8 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
       return true;
     }
 
-    if (pathname.startsWith("/api/team") && proxied && !linked()) {
-      done(Promise.reject(fail(409, "No team link.")));
+    if (pathname.startsWith("/api/forest") && proxied && !linked()) {
+      done(Promise.reject(fail(409, "Not linked to a Forest.")));
       return true;
     }
 
