@@ -88,6 +88,10 @@ export function FieldSettings({ cfg, lists, onChange, onClose }: FieldSettingsPr
           <input id={`${id}-ceil`} type="number" min={1} className="st-input" style={num} value={cfg.ownerCeiling}
             onChange={(e) => patch({ ownerCeiling: Math.max(1, Math.floor(Number(e.target.value)) || 1) })} />
         </label>
+        <label style={{ ...row, fontSize: 13, color: 'var(--text)' }}>
+          <input type="checkbox" checked={cfg.pull} onChange={(e) => patch({ pull: e.target.checked })} />
+          Start a chat for each card moved to Next, up to the Active list's WIP limit (2 if unset)
+        </label>
         <fieldset style={group}>
           <legend className="bd-detail-label" style={{ padding: 0, marginBottom: 8 }}>Lists</legend>
           {lists.map((l) => (

@@ -21,6 +21,7 @@ import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler, runClaude } from "./titles.mjs";
 import { createTopicClassifier } from "./topicClassifier.mjs";
 import { knownProjects, createOverrides, detectProject } from "./topic.mjs";
+import { runSessions } from "./autoBoards.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
 import { findProblems } from "./healthChecks.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
@@ -209,6 +210,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const checkedTails = new Set();
   let stateMemo = null;
   let projMemo = null;
+  let projCtx = null;
   let usageMod = null;
   let eventVersion = 0;
   let queryVersion = 0;
@@ -242,7 +244,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       const vaultRoot = vaultView?.ok ? vaultView.path : null;
       const known = knownProjects({ projects: projects.view().projects.map((p) => ({ name: p.name, folder: p.folder, host: p.host })), vaultRoot, names });
       const titles = titler?.titles() ?? {};
-      const ctx = { names, known, vaultRoot, overrides: overrides(), cached: (k, t, a) => topicClassifier.get(k, t, a) };
+      const ctx = projCtx = { names, known, vaultRoot, overrides: overrides(), cached: (k, t, a) => topicClassifier.get(k, t, a) };
       const proj = {};
       // Projects are worked out once the usage module has loaded (it holds the touched folders).
       if (usageMod) for (const s of Object.values(next.sessions)) {
@@ -962,7 +964,25 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   }, 15_000);
   const usageTimer = setInterval(scanAgentUsage, 10_000);
   // Auto boards: a card per chat on its project's board, kept in step with chat status every 10 s.
-  vault?.setAutoSource?.(() => ({ state: stateBody().next, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}` }));
+  // A project board's folder: the sidebar project with that name, else the folder of its latest chat on this machine.
+  const projectFolder = (name) => {
+    const n = (t) => String(t ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+    const p = projects.view().projects.find((x) => x.isLocal && n(x.name) === n(name));
+    if (p) return p.folder;
+    const here = setup.view().localMachine;
+    const chats = Object.values(stateBody().next.sessions).filter((s) => n(s.content_project) === n(name) && (!s.host || sameHost(s.host, here))).sort((a, b) => String(b.last_seen).localeCompare(String(a.last_seen)));
+    return chats.flatMap((s) => [s.content_root, s.cwd]).find((f) => typeof f === "string" && path.isAbsolute(f) && fs.existsSync(f)) ?? null;
+  };
+  const pull = {
+    sessions: () => sessions.list(),
+    start(project, { prompt, title }) {
+      const cwd = projectFolder(project);
+      if (!cwd) throw new Error(`no folder on this machine for ${project}`);
+      return sessions.create({ cwd, prompt, title }).id;
+    },
+  };
+  vault?.setAutoSource?.(() => ({ state: stateBody().next, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}`, pull,
+    runs: runSessions(automations.allRuns(200), automations.list(), (id) => sessions.list().find((x) => x.id === id), (a) => projCtx && detectProject({ key: a.id, cwd: a.cwd, ask: a.prompt, title: a.name, iterations: 2, touch: {} }, projCtx).name) }));
   const autoTimer = setInterval(() => { try { vault?.autoSync?.(); } catch (e) { console.error("auto boards:", e.message); } }, 10_000);
   autoTimer.unref();
   scanAgentUsage();

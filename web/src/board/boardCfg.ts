@@ -8,7 +8,7 @@ export type GroupKey = 'status' | 'owner' | 'client' | 'type' | 'priority';
 export type SortKey = 'manual' | 'due' | 'priority' | 'updated';
 export interface Filters { owner: string[]; client: string[]; type: string[]; priority: string[]; health: string[]; blocked: boolean; overdue: boolean; gaps: boolean }
 export interface View { name: string; groupBy: GroupKey; swimlane: GroupKey | null; filters: Filters; sort: SortKey; shown: ShownKey[]; me: boolean }
-export interface BoardCfg { options: Record<OptField, Opt[]>; people: Opt[]; me: string; wip: Record<string, number>; listColors: Record<string, Color>; nextUp: string[]; active: string[]; ownerCeiling: number; views: View[]; view: string; collapsedGroups: string[] }
+export interface BoardCfg { options: Record<OptField, Opt[]>; people: Opt[]; me: string; wip: Record<string, number>; listColors: Record<string, Color>; nextUp: string[]; active: string[]; pull: boolean; ownerCeiling: number; views: View[]; view: string; collapsedGroups: string[] }
 
 export const defaultView = (name = 'Board'): View => ({
   name, groupBy: 'status', swimlane: null, sort: 'manual', shown: [...SHOWN_KEYS], me: false,
@@ -21,7 +21,7 @@ export const defaultCfg = (): BoardCfg => ({
     priority: [{ name: 'Urgent', color: 'red' }, { name: 'High', color: 'orange' }, { name: 'Normal', color: 'blue' }, { name: 'Low', color: 'gray' }],
     health: [{ name: 'On track', color: 'green' }, { name: 'At risk', color: 'amber' }, { name: 'Off track', color: 'red' }],
   },
-  people: [], me: '', wip: {}, listColors: {}, nextUp: [], active: [], ownerCeiling: 3, views: [defaultView()], view: 'Board', collapsedGroups: [],
+  people: [], me: '', wip: {}, listColors: {}, nextUp: [], active: [], pull: true, ownerCeiling: 3, views: [defaultView()], view: 'Board', collapsedGroups: [],
 });
 
 const parse = (s: string | null): Record<string, unknown> => {

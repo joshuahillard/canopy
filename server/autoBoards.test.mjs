@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_AUTO, PRESETS, chatKeyOf, chatKeysOf, groupOf, normalizeAuto, planBoard, newAutoBoard, syncAutoBoards } from "./autoBoards.mjs";
+import { DEFAULT_AUTO, PRESETS, runSessions, chatKeyOf, chatKeysOf, groupOf, normalizeAuto, planBoard, newAutoBoard, syncAutoBoards } from "./autoBoards.mjs";
 import { parseBoard, serializeBoard } from "./board.mjs";
 import { createVault } from "./vault.mjs";
 
@@ -733,3 +733,40 @@ test("R7: a note with canopy-auto only in its body is Josh's note, not an auto b
   assert.equal(fs.readFileSync(path.join(dir, A, "canopy.md"), "utf8"), note);
   assert.deepEqual(mdIn(dir, A), ["canopy 2.md", "canopy.md"]);
 }));
+
+const mkRun = (id, automationId, status, at, extra = {}) => ({ id, automationId, status, startedAt: at, endedAt: status === "running" ? null : at, sessionId: `s${id}`, ...extra });
+const AUTOS = [{ id: "a1", name: "Nightly check" }];
+
+test("automation runs become cards on the owning project's board, newest three kept", () => {
+  const runs = [4, 3, 2, 1].map((n) => mkRun(`r${n}`, "a1", "done", `2026-11-02T2${n}:00:00Z`));
+  const per = runSessions(runs, AUTOS, (id) => ({ host: "PC", claudeSessionId: id }), () => "canopy", { now: NOW });
+  assert.equal(Object.keys(per).length, 3);
+  assert.ok(!("live:sr1" in per));
+  const cfg = normalizeAuto({});
+  const r = planBoard(newAutoBoard("canopy", cfg), Object.values(per), cfg, {}, opts);
+  const done = r.board.lists.find((l) => l.title === "Done");
+  assert.equal(done.cards.length, 3);
+  assert.match(done.cards[0].text, /^Nightly check \d{4}-\d\d-\d\d \d\d:\d\d\n\[.*\]\(http:\/\/localhost:8790\/\?chat=/);
+});
+
+test("a failed run stays open and marked, a waiting run goes to the waiting column", () => {
+  const runs = [mkRun("f", "a1", "failed", "2026-11-02T21:00:00Z"), mkRun("w", "a1", "waiting", "2026-11-02T20:00:00Z", { endedAt: null })];
+  const sess = Object.values(runSessions(runs, AUTOS, () => null, () => "canopy", { now: NOW }));
+  const cfg = normalizeAuto({});
+  const r = planBoard(newAutoBoard("canopy", cfg), sess, cfg, {}, opts);
+  const f = r.board.lists.find((l) => l.cards.some((c) => /\(failed\)/.test(c.text)));
+  assert.equal(f.title, "To do");
+  assert.equal(r.board.lists.find((l) => l.cards.some((c) => /\(waiting\)/.test(c.text))).title, "Waiting on you");
+});
+
+test("a run card is linked, so pull work never starts it", async () => {
+  const { pullBoard } = await import("./pullWork.mjs");
+  const cfg = normalizeAuto({});
+  const sess = Object.values(runSessions([mkRun("r", "a1", "done", "2026-11-02T21:00:00Z")], AUTOS, () => null, () => "canopy", { now: NOW }));
+  const b = planBoard(newAutoBoard("canopy", cfg), sess, cfg, {}, opts).board;
+  b.lists.find((l) => l.title === "Done").cards.forEach((c) => (c.checked = false));
+  b.lists.splice(1, 0, { id: "n", title: "Next", complete: false, cards: b.lists.splice(3, 1)[0].cards, extra: [], extraAt: [] });
+  const calls = [];
+  pullBoard(b, [], (o) => { calls.push(o); return "x"; }, "http://localhost:8790");
+  assert.equal(calls.length, 0);
+});
