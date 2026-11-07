@@ -59,6 +59,16 @@ export function makePlatform({ platform = process.platform, env = process.env, h
       if (parts.some((a) => /["%^&|<>\r\n]/.test(a))) throw new Error("unsafe characters in command");
       return ["cmd.exe", ["/d", "/s", "/c", `"${parts.map((a) => `"${a}"`).join(" ")}"`], { windowsVerbatimArguments: true }];
     },
+    // [file, args, spawn options] to open a path (view) or show it selected in its folder. Windows paths cannot hold
+    // quotes, so explorer gets them verbatim; a trailing backslash would escape the closing quote, so it is dropped.
+    openPathCommand: (target, view) => {
+      if (win) {
+        const t = target.replace(/\\+$/, "").replace(/^([A-Za-z]:)$/, "$1\\.");
+        return ["explorer.exe", [view ? `"${t}"` : `/select,"${t}"`], { windowsVerbatimArguments: true }];
+      }
+      if (mac) return ["open", view ? [target] : ["-R", target], {}];
+      return ["xdg-open", [view ? target : p.dirname(target)], {}];
+    },
     // The Tailscale CLI: the Windows and Mac installers do not put it on PATH.
     tailscale: win ? p.join(env.ProgramFiles || "C:/Program Files", "Tailscale", "tailscale.exe")
       : mac && exists("/Applications/Tailscale.app/Contents/MacOS/Tailscale") ? "/Applications/Tailscale.app/Contents/MacOS/Tailscale" : "tailscale",
