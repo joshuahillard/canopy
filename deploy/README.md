@@ -1,6 +1,6 @@
 # Canopy deploy
 
-The app is Canopy. Scheduled tasks are "Canopy Server", "Canopy Tailer" and "Canopy Watch"; the firewall rule is "Canopy 8790". Installing again removes tasks and the rule that exist under the old "Agent Watch" names.
+The app is Canopy. Scheduled tasks are "Canopy Server" and "Canopy Tailer"; the retired "Canopy Watch" task is removed on install; the firewall rule is "Canopy 8790". Installing again removes tasks and the rule that exist under the old "Agent Watch" names.
 
 Windows PowerShell 5.1 scripts. Each task starts at logon through `conhost.exe --headless`, restarts up to 3 times at 1 minute intervals on failure, and has no time limit. Existing tasks are exported to `~/Backups-local/canopy-<yyyyMMdd-HHmmss>/task.xml` before replacement. Re-running a script is safe.
 
@@ -10,7 +10,7 @@ Windows PowerShell 5.1 scripts. Each task starts at logon through `conhost.exe -
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install.ps1
 ```
 
-Checks node, npm and python, builds `web/`, runs `install-server.ps1`, and installs the Claude hooks pointed at `http://localhost:8790`.
+Requires the installed Canopy app. Checks node, npm and python, builds `web/`, runs `install-server.ps1`, and installs the Claude hooks pointed at `http://localhost:8790`.
 
 ## Server machine (server and tailer)
 
@@ -22,6 +22,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1
 The server script also adds the inbound firewall rule "Canopy 8790" (TCP 8790, remote LocalSubnet only, Private profile). That step needs an elevated PowerShell. Without elevation the script skips it and prints the exact command to run elevated. The rule is only needed when other machines send events to this one.
 
 ## Other machines (tailer only)
+
+Install the Canopy app first; the tailer script fails without it.
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-tailer.ps1 -Server http://<SERVER-NAME>:8790
@@ -49,31 +51,17 @@ Removes the Canopy tasks and firewall rule, plus any old "Agent Watch" ones. Rul
 Register-ScheduledTask -TaskName "Canopy Server" -Xml (Get-Content -Raw <backup>\task.xml | Out-String)
 ```
 
-## Live reload watcher (server machine)
+## Releases only
 
-`npm run watch` in `web/` rebuilds `web/dist` when the source changes. The open page reloads when `/api/version` changes.
+Every machine runs the installed Canopy app and the server bundled in it. A release tag updates every machine through the app's updater. The app checks for an update at start and installs it without a click. After an update, the app restarts the local server when its `/healthz` "version" differs from the app version. On Windows it runs `schtasks /End` then `/Run` on "Canopy Server". On macOS it runs `launchctl kickstart -k gui/<uid>/com.canopy.server`. Otherwise it respawns the bundled server. The app never restarts a remote server on another PC.
 
-Start it by hand:
+The Windows tasks run `%LOCALAPPDATA%\Canopy\server\server.mjs` and `%LOCALAPPDATA%\Canopy	ailer	ailer.py` (the tailer is bundled). Data stays where it was (`platform.dataPath`).
 
-```
-cd web
-npm run watch
-```
+`install.ps1`, `install-server.ps1` and `install-tailer.ps1` fail when the app is not installed. `-DryRun` prints what they would register. `-Source <checkout>` points the tasks at a checkout and is for development only.
 
-Install the logon task (`Canopy Watch`, same restart and backup rules as above):
+## Development
 
-```
-powershell -NoProfile -ExecutionPolicy Bypass -File deploy\install-watch.ps1
-```
-
-Output is appended to `%LOCALAPPDATA%\CanopyData\watch.log`.
-
-Stop it by PID. Find the node process whose command line contains `build.mjs --watch`, then stop that PID. Do not stop node by image name:
-
-```
-Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" | Where-Object { $_.CommandLine -like '*build.mjs --watch*' } | Select-Object ProcessId, CommandLine
-Stop-Process -Id <ProcessId>
-```
+Lanes test on a dev server from their worktree: `PORT=8792 node server/server.mjs` with a scratch `CANOPY_DATA_ROOT`. Never use port 8790; it belongs to the installed release. The dev server on 8792 replaces the old live reload watcher (`install-watch.ps1` is retired).
 
 ## LAN token
 

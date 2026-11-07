@@ -92,6 +92,9 @@ function parseLessons(text) {
   return lessons;
 }
 
+// stage-bundle.mjs writes version.json next to the bundled server; a checkout has none and reports "dev".
+const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version || "dev"; } catch { return "dev"; } })();
+
 export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes"), packDir: () => setup.get().themeDir }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
@@ -852,7 +855,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (req.method === "GET" && pathname.startsWith("/api/shell-update/")) return shellUpdate.handle(req, res, pathname);
     if (pathname === "/healthz") {
-      return json(res, 200, { ok: true, sessions: Object.keys(settle().sessions).length, uptime: Math.round((Date.now() - started) / 1000) });
+      return json(res, 200, { ok: true, version: APP_VERSION, sessions: Object.keys(settle().sessions).length, uptime: Math.round((Date.now() - started) / 1000) });
     }
     if (pathname === "/api/events") {
       const limit = Math.min(2000, Math.max(1, parseInt(url.searchParams.get("limit") ?? "500", 10) || 500));

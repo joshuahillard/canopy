@@ -11,3 +11,6 @@ for (const dir of ['server', 'shared', 'web/src']) {
 }
 // Breeze's whisper-cli is built by deploy/build-whisper.mjs; the folder must exist for the bundle even when it was not built.
 fs.mkdirSync(path.join(root, 'build', 'whisper'), { recursive: true });
+// The server reports this version on /healthz so the app can restart a server left over from an older release.
+const version = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8')).version;
+fs.writeFileSync(path.join(root, 'build', 'server', 'version.json'), JSON.stringify({ version }));
