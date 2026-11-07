@@ -57,7 +57,7 @@ Every machine runs the installed Canopy app and the server bundled in it. A rele
 
 The Windows tasks run `%LOCALAPPDATA%\Canopy\server\server.mjs` and `%LOCALAPPDATA%\Canopy	ailer	ailer.py` (the tailer is bundled). Data stays where it was (`platform.dataPath`).
 
-`install.ps1`, `install-server.ps1` and `install-tailer.ps1` fail when the app is not installed. `-DryRun` prints what they would register. `-Source <checkout>` points the tasks at a checkout and is for development only.
+`install.ps1`, `install-server.ps1` and `install-tailer.ps1` fail when the app is not installed. `-DryRun` prints what they would register.
 
 ## Development
 

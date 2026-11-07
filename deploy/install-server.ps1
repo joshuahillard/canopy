@@ -1,7 +1,7 @@
 # Registers the "Canopy Server" scheduled task and the inbound firewall rule. Idempotent.
 # Runs the installed app's bundled server (%LOCALAPPDATA%\Canopy\server\server.mjs), never a git checkout.
-# Run: powershell -NoProfile -ExecutionPolicy Bypass -File install-server.ps1 [-DryRun] [-Source <dev checkout>]
-param([string]$Source, [switch]$DryRun)
+# Run: powershell -NoProfile -ExecutionPolicy Bypass -File install-server.ps1 [-DryRun]
+param([switch]$DryRun)
 $ErrorActionPreference = 'Stop'
 $taskName = 'Canopy Server'
 $ruleName = 'Canopy 8790'
@@ -15,15 +15,9 @@ function New-BackupDir {
     return $dir
 }
 
-# Releases only: run the installed app's copy. -Source is for a dev checkout on another port (not the 8790 production
-# server); never use it on the machine's production install.
-$app = Join-Path $env:LOCALAPPDATA 'Canopy'
-if ($Source) {
-    $root = (Resolve-Path $Source).Path
-} else {
-    $root = $app
-    if (-not (Test-Path $app)) { throw "Canopy is not installed at $app. Install the latest release, then run this again." }
-}
+# Releases only: the task runs the installed app's copy, never a checkout.
+$root = Join-Path $env:LOCALAPPDATA 'Canopy'
+if (-not (Test-Path $root)) { throw "Canopy is not installed at $root. Install the latest release, then run this again." }
 $script = Join-Path $root 'server\server.mjs'
 if (-not (Test-Path $script)) { throw "Missing $script" }
 
@@ -51,8 +45,7 @@ if ($existing) {
     Write-Host "Backed up existing task to $dir"
 }
 
-# Releases only: the watcher is retired. Back up its task XML, then unregister it.
-# A running watcher process is not killed here; it ends at the next logon or log off.
+# Releases only: the watcher is retired. Back up its task XML, stop it and unregister it.
 $watch = Get-ScheduledTask -TaskName 'Canopy Watch' -ErrorAction SilentlyContinue
 if ($watch) {
     $dir = New-BackupDir
@@ -60,7 +53,7 @@ if ($watch) {
     Write-Host "Backed up task 'Canopy Watch' to $dir"
     if ($watch.State -eq 'Running') { Stop-ScheduledTask -TaskName 'Canopy Watch' }
     Unregister-ScheduledTask -TaskName 'Canopy Watch' -Confirm:$false
-    Write-Host "Removed task 'Canopy Watch'. A watcher process that is still running ends at the next logon or log off."
+    Write-Host "Stopped and removed task 'Canopy Watch'."
 }
 $user      = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action    = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ('--headless node "' + $script + '"') -WorkingDirectory $root

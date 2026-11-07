@@ -181,9 +181,44 @@ fn body_version(body: &str) -> Option<String> {
     serde_json::from_str::<serde_json::Value>(body).ok()?["version"].as_str().map(String::from)
 }
 
-/// A server that reports no version, or another one than this app, runs files from another release.
-fn version_differs(server: Option<&str>, app: &str) -> bool {
-    server != Some(app)
+/// A server from another release restarts so it runs this app's files. No version means a release from before the
+/// handshake. A checkout reports "dev" and is left alone, since a restart would bring back the same checkout.
+fn needs_restart(server: Option<&str>, app: &str) -> bool {
+    server != Some("dev") && server != Some(app)
+}
+
+fn port_of(url: &str) -> u16 {
+    hostport(url).rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).unwrap_or(8790)
+}
+
+/// "Agent Watch Server" is the task name on old installs.
+#[cfg(windows)]
+const TASKS: [&str; 2] = ["Canopy Server", "Agent Watch Server"];
+
+/// Windows: ends the server task and the process listening on the port, by PID, so its files under the install
+/// folder are free for the installer. Never stops node by image name.
+#[cfg(windows)]
+fn stop_task_server(url: &str) {
+    for t in TASKS {
+        let _ = quiet(Command::new("schtasks").args(["/End", "/TN", t])).output();
+    }
+    let ps = format!(
+        "Get-NetTCPConnection -LocalPort {} -State Listen -ErrorAction SilentlyContinue | ForEach-Object {{ Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }}",
+        port_of(url)
+    );
+    let _ = quiet(Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &ps])).output();
+}
+
+/// Waits until the server answers with this app's version.
+fn wait_version(url: &str, version: &str, secs: u64) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(secs);
+    while Instant::now() < deadline {
+        if health_body(url).and_then(|b| body_version(&b)).as_deref() == Some(version) {
+            return true;
+        }
+        sleep(Duration::from_millis(500));
+    }
+    false
 }
 
 fn wait_healthy(url: &str, secs: u64) -> bool {
@@ -260,7 +295,7 @@ fn spawn_server(app: &AppHandle, url: &str) -> Result<Child, String> {
     let script = res.join("server").join("server.mjs");
     let script = PathBuf::from(script.to_string_lossy().trim_start_matches(r"\\?\").to_string());
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let port = hostport(url).rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).unwrap_or(8790);
+    let port = port_of(url);
     let mut cmd = Command::new(find_node());
     cmd.arg(&script)
         .env("PORT", port.to_string())
@@ -286,12 +321,13 @@ fn spawn_server(app: &AppHandle, url: &str) -> Result<Child, String> {
 
 /// Restarts the local server so it runs the files this app installed. Never stops node by image name.
 fn restart_local_server(app: &AppHandle, url: &str) {
+    let version = app.package_info().version.to_string();
     #[cfg(windows)]
     {
-        let _ = quiet(Command::new("schtasks").args(["/End", "/TN", "Canopy Server"])).output();
-        std::thread::sleep(Duration::from_secs(2));
-        let started = quiet(Command::new("schtasks").args(["/Run", "/TN", "Canopy Server"])).status().map(|s| s.success()).unwrap_or(false);
-        if started && wait_healthy(url, 20) {
+        stop_task_server(url);
+        if TASKS.iter().any(|t| quiet(Command::new("schtasks").args(["/Run", "/TN", t])).status().map(|s| s.success()).unwrap_or(false))
+            && wait_version(url, &version, 20)
+        {
             return;
         }
     }
@@ -299,7 +335,7 @@ fn restart_local_server(app: &AppHandle, url: &str) {
     {
         let uid = String::from_utf8_lossy(&Command::new("id").arg("-u").output().map(|o| o.stdout).unwrap_or_default()).trim().to_string();
         let ok = Command::new("launchctl").args(["kickstart", "-k", &format!("gui/{uid}/com.canopy.server")]).status().map(|s| s.success()).unwrap_or(false);
-        if ok && wait_healthy(url, 20) {
+        if ok && wait_version(url, &version, 20) {
             return;
         }
     }
@@ -315,21 +351,15 @@ fn restart_local_server(app: &AppHandle, url: &str) {
 }
 
 fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
-    if let Some(body) = health_body(url) {
-        if is_loopback(url) && version_differs(body_version(&body).as_deref(), &app.package_info().version.to_string()) {
-            restart_local_server(app, url);
-        }
+    if healthy(url) {
         return Ok(());
     }
     if !is_loopback(url) {
         return if wait_healthy(url, 30) { Ok(()) } else { Err(format!("Canopy server at {url} is not answering.")) };
     }
-    if cfg!(windows) {
-        let started = quiet(Command::new("schtasks").args(["/Run", "/TN", "Canopy Server"])).status().map(|s| s.success()).unwrap_or(false);
-        if !started {
-            // "Agent Watch Server" is the task name on old installs.
-            let _ = quiet(Command::new("schtasks").args(["/Run", "/TN", "Agent Watch Server"])).output();
-        }
+    #[cfg(windows)]
+    {
+        let _ = TASKS.iter().any(|t| quiet(Command::new("schtasks").args(["/Run", "/TN", t])).status().map(|s| s.success()).unwrap_or(false));
         if wait_healthy(url, 15) {
             return Ok(());
         }
@@ -358,16 +388,38 @@ fn ensure_server(app: &AppHandle, url: &str) -> Result<(), String> {
 /// Where the server lives and its LAN token, kept for the in-app Update button.
 struct Shell(Mutex<Option<(String, Option<String>)>>);
 
-/// Downloads and installs a newer release if the updater endpoint has one. True when it installed.
-fn apply_update(app: &AppHandle) -> bool {
-    let Some((url, token)) = app.state::<Shell>().0.lock().unwrap().clone() else { return false };
-    let Ok(endpoint) = format!("{url}/api/shell-update/latest.json").parse() else { return false };
+fn loading_message(app: &AppHandle, text: &str) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.eval(&format!("document.getElementById('err').textContent={}", serde_json::to_string(text).unwrap()));
+    }
+}
+
+/// Downloads and installs a newer release if the updater endpoint has one, then restarts into it. Runs at app start
+/// (no click) and when the page's update bubble navigates to /__canopy/update. True when the new version is starting.
+fn update(app: &AppHandle) -> bool {
+    if UPDATING.swap(true, SeqCst) {
+        return true;
+    }
+    let Some((url, token)) = app.state::<Shell>().0.lock().unwrap().clone() else {
+        UPDATING.store(false, SeqCst);
+        return false;
+    };
+    let Ok(endpoint) = format!("{url}/api/shell-update/latest.json").parse() else {
+        UPDATING.store(false, SeqCst);
+        return false;
+    };
     let found = tauri::async_runtime::block_on(async {
-        // Windows: the plugin starts the installer and exits the process itself; clean up first so the
-        // tray icon goes away. The installer starts the new version when it finishes.
+        // Windows: the plugin starts the installer and exits the process itself. Stop our server and the task's
+        // server first so no file in the install folder is held open, and so the tray icon goes away.
         let before_exit = app.clone();
+        #[cfg_attr(not(windows), allow(unused_variables))]
+        let server = url.clone();
         let mut builder = app.updater_builder().endpoints(vec![endpoint])?.timeout(Duration::from_secs(15)).on_before_exit(move || {
             stop_server(&before_exit);
+            #[cfg(windows)]
+            if is_loopback(&server) {
+                stop_task_server(&server);
+            }
             before_exit.cleanup_before_exit();
         });
         if let Some(t) = &token {
@@ -375,43 +427,29 @@ fn apply_update(app: &AppHandle) -> bool {
         }
         builder.build()?.check().await
     });
-    match found {
-        Ok(Some(update)) => tauri::async_runtime::block_on(update.download_and_install(|_, _| {}, || {})).is_ok(),
-        _ => false,
+    if let Ok(Some(update)) = found {
+        loading_message(app, &format!("Installing Canopy {}", update.version));
+        if tauri::async_runtime::block_on(update.download_and_install(|_, _| {}, || {})).is_ok() {
+            // macOS: the new bundle is in place. Stop the old server so the new one serves the new pages,
+            // then restart on the main thread, where the tray and windows can be torn down.
+            let handle = app.clone();
+            if app.run_on_main_thread(move || { stop_server(&handle); handle.restart() }).is_ok() {
+                return true;
+            }
+        }
+        loading_message(app, "");
     }
+    UPDATING.store(false, SeqCst);
+    false
 }
 
-/// macOS: the new bundle is in place. Stop the old server so the new one serves the new pages,
-/// then restart on the main thread, where the tray and windows can be torn down.
-fn restart_after_install(app: &AppHandle) -> bool {
-    let handle = app.clone();
-    app.run_on_main_thread(move || { stop_server(&handle); handle.restart() }).is_ok()
-}
-
-/// Runs when the page's update bubble navigates to /__canopy/update: download, install, restart.
+/// Runs when the page's update bubble navigates to /__canopy/update.
 fn install_update(app: &AppHandle) {
-    if UPDATING.swap(true, SeqCst) {
-        return;
+    if !update(app) {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.eval("window.dispatchEvent(new CustomEvent('canopy:update-failed'))");
+        }
     }
-    if apply_update(app) && restart_after_install(app) {
-        return;
-    }
-    UPDATING.store(false, SeqCst);
-    if let Some(w) = app.get_webview_window("main") {
-        let _ = w.eval("window.dispatchEvent(new CustomEvent('canopy:update-failed'))");
-    }
-}
-
-/// At app start, before the page loads: a newer release installs without a click.
-/// A failed check or install changes nothing; the page's bubble still offers the update.
-fn auto_update(app: &AppHandle) {
-    if UPDATING.swap(true, SeqCst) {
-        return;
-    }
-    if apply_update(app) && restart_after_install(app) {
-        return;
-    }
-    UPDATING.store(false, SeqCst);
 }
 
 fn start(app: AppHandle) {
@@ -424,7 +462,16 @@ fn start(app: AppHandle) {
     match ensure_server(&app, &url) {
         Ok(()) => {
             *app.state::<Shell>().0.lock().unwrap() = Some((url.clone(), lan_key.clone()));
-            auto_update(&app);
+            // A newer release installs first, so the server restarts at most once.
+            if update(&app) {
+                return;
+            }
+            if is_loopback(&url) {
+                let version = app.package_info().version.to_string();
+                if needs_restart(health_body(&url).and_then(|b| body_version(&b)).as_deref(), &version) {
+                    restart_local_server(&app, &url);
+                }
+            }
             if !is_loopback(&url) {
                 // A retry adds it again; the second add fails and changes nothing.
                 let _ = app.add_capability(titlebar_capability(&url));
@@ -641,10 +688,10 @@ mod tests {
 
     #[test]
     fn version_handshake() {
-        assert!(!version_differs(Some("0.3.14"), "0.3.14"));
-        assert!(version_differs(Some("0.3.13"), "0.3.14"));
-        assert!(version_differs(Some("dev"), "0.3.14"));
-        assert!(version_differs(None, "0.3.14"));
+        assert!(!needs_restart(Some("0.3.14"), "0.3.14"));
+        assert!(needs_restart(Some("0.3.13"), "0.3.14"));
+        assert!(!needs_restart(Some("dev"), "0.3.14"));
+        assert!(needs_restart(None, "0.3.14"));
         assert_eq!(body_version(r#"{"ok":true,"version":"0.3.14","sessions":2}"#).as_deref(), Some("0.3.14"));
         assert_eq!(body_version(r#"{"ok":true,"sessions":2}"#), None);
         assert_eq!(body_version("not json"), None);
