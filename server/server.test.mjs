@@ -6,6 +6,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { createServer } from "./server.mjs";
+import { createThemes } from "./themes.mjs";
 import { createAuth } from "./auth.mjs";
 import { createSetup, localName } from "./setup.mjs";
 
@@ -763,27 +764,24 @@ test("sessions a Canopy started stay off the chat lists; typed chats stay on", a
   } finally { await close(server); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test("a theme pack serves its images under /theme/ and nothing outside its folder", async () => {
+
+test("the server serves an installed theme pack under /theme/<id>/ and the old themeDir key does nothing", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
-  const pack = path.join(dir, "pack");
-  fs.mkdirSync(path.join(pack, "art"), { recursive: true });
-  fs.writeFileSync(path.join(pack, "art", "hero.png"), "png");
-  fs.writeFileSync(path.join(pack, "drift.svg"), "<svg/>");
-  fs.writeFileSync(path.join(dir, "secret.png"), "no");
   const setup = createSetup({ file: path.join(dir, "canopy.json") });
-  setup.put({ themeDir: pack });
-  const server = createServer({ dataDir: dir, setup });
+  setup.put({ themeDir: path.join(dir, "old") });
+  fs.mkdirSync(path.join(dir, "old"));
+  fs.writeFileSync(path.join(dir, "old", "theme.css"), "old");
+  const packs = path.join(dir, "themes", "packs", "srv-test-theme");
+  fs.mkdirSync(packs, { recursive: true });
+  fs.writeFileSync(path.join(packs, "theme.css"), ".a{}");
+  const server = createServer({ dataDir: dir, setup, themes: createThemes({ dir: path.join(dir, "themes") }) });
   const port = await listen(server);
   try {
-    const get = (p) => fetch(`http://127.0.0.1:${port}${p}`);
-    const hero = await get("/theme/art/hero.png");
-    assert.equal(hero.status, 200);
-    assert.equal(hero.headers.get("content-type"), "image/png");
-    assert.equal(await hero.text(), "png");
-    assert.equal((await get("/theme/drift.svg")).headers.get("content-type"), "image/svg+xml");
-    assert.equal((await get("/theme/missing.png")).status, 204);
-    for (const bad of ["/theme/../secret.png", "/theme/%2e%2e/secret.png", "/theme/art/../../secret.png", "/theme/a/b/hero.png", "/theme/hero.js"]) {
-      assert.notEqual(await (await get(bad)).text(), "no", bad);
-    }
+    const css = await fetch(`http://127.0.0.1:${port}/theme/srv-test-theme/theme.css`);
+    assert.equal(css.status, 200);
+    assert.equal(css.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(await css.text(), ".a{}");
+    assert.equal((await fetch(`http://127.0.0.1:${port}/theme/other/theme.css`)).status, 404);
+    assert.notEqual(await (await fetch(`http://127.0.0.1:${port}/theme.css`)).text(), "old");
   } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });
