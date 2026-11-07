@@ -1,81 +1,90 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LoaderCircle, Clock, Github, Hand } from 'lucide-react';
+import { ExternalLink, Github, Hand, LoaderCircle, MessageSquare, Clock, X } from 'lucide-react';
 import { liveKey } from '../api';
 import { Button } from '../ui';
 import { cancelRun, listAllRuns, listRuns } from './api';
 import { formatRunAt, formatRunDuration, runChatShown, runStatus, runTriggerLabel, type Run, type RunStatusView } from './model';
 
-const GRID = 'grid grid-cols-[minmax(0,1.4fr)_9.5rem_6.75rem_3.5rem] items-center gap-4 px-4';
-const LABEL: Record<RunStatusView, string> = {
-  pending: 'Pending', running: 'Running', waiting: 'Waiting', succeeded: 'Succeeded', failed: 'Failed', skipped: 'Skipped', cancelled: 'Cancelled',
-};
 const TONE: Record<RunStatusView, string> = {
-  pending: 'text-accent-text border-accent-text', running: 'text-accent-text border-accent-text', waiting: 'text-accent-text border-accent-text',
-  succeeded: 'text-text border-border-strong', failed: 'text-[var(--stale)] border-[var(--stale)]',
-  skipped: 'text-text-2 border-border', cancelled: 'text-text-2 border-border',
+  pending: 'border-accent-text text-accent-text',
+  running: 'border-accent-text text-accent-text',
+  waiting: 'border-accent-text text-accent-text',
+  succeeded: 'border-[var(--border-strong,var(--border))] text-text',
+  failed: 'border-[var(--stale)] text-[var(--stale)]',
+  skipped: 'border-border text-text-2',
+  cancelled: 'border-border text-text-2',
 };
-const ACTIVE: RunStatusView[] = ['pending', 'running', 'waiting'];
+const ACTIVE = new Set<RunStatusView>(['pending', 'running', 'waiting']);
+const COLUMNS = 'grid grid-cols-[minmax(0,1fr)_9.5rem_6.75rem_3.5rem] items-start gap-3';
 
 function StatusPill({ status }: { status: RunStatusView }) {
   return (
-    <span className={`inline-flex h-5 max-w-full items-center gap-1 rounded-full border px-2 text-[length:var(--fs-chip)] font-medium ${TONE[status]}`}>
-      {status === 'running' && <LoaderCircle size={11} className="shrink-0 animate-spin" aria-hidden />}
-      {LABEL[status]}
+    <span className={`inline-flex w-fit items-center gap-1 rounded-full border px-2 text-[length:var(--fs-chip)] ${TONE[status]}`}>
+      {status === 'running' && <LoaderCircle size={11} className="animate-spin" aria-hidden />}
+      {status[0].toUpperCase() + status.slice(1)}
     </span>
   );
 }
 
-function TriggerMark({ run }: { run: Run }) {
-  const Icon = run.trigger === 'manual' ? Hand : run.source ? Github : Clock;
-  return <Icon size={14} className="shrink-0 text-text-3" aria-hidden />;
+function Row({ run, onOpenChat, onCancel }: { run: Run; onOpenChat: (key: string) => void; onCancel: (id: string) => void }) {
+  const status = runStatus(run);
+  const Mark = run.trigger === 'manual' ? Hand : run.source ? Github : Clock;
+  const detail = run.error || (run.skipped ? 'Nothing to report.' : run.summary);
+  const chat = runChatShown(run);
+  const active = ACTIVE.has(status);
+  return (
+    <div className={`${COLUMNS} border-b border-border px-4 py-2.5 text-[length:var(--fs-body)] text-text last:border-b-0`}>
+      <div className="min-w-0">
+        <div className="flex items-center gap-2"><Mark size={13} aria-hidden className="shrink-0 text-text-2" /><span className="truncate">{runTriggerLabel(run)}</span></div>
+        {(detail || run.url || chat || active) && (
+          <div className="mt-1 flex min-w-0 items-center gap-2 text-[length:var(--fs-meta)] text-text-2">
+            {detail && <span className="min-w-0 truncate" title={detail}>{detail}</span>}
+            {run.url && <a href={run.url} target="_blank" rel="noreferrer" title={run.account} className="inline-flex shrink-0 items-center gap-1 hover:text-text"><ExternalLink size={12} aria-hidden />Open</a>}
+            {chat && <Button variant="ghost" icon={MessageSquare} onClick={() => onOpenChat(liveKey(run.sessionId!))}>Open chat</Button>}
+            {active && <Button variant="ghost" icon={X} onClick={() => onCancel(run.id)}>Cancel</Button>}
+          </div>
+        )}
+      </div>
+      <span className="text-text-2">{formatRunAt(run.startedAt)}</span>
+      <StatusPill status={status} />
+      <span className="text-right tabular-nums text-text-2">{formatRunDuration(run)}</span>
+    </div>
+  );
 }
 
 export function RunHistory({ automationId, onOpenChat }: { automationId?: string; onOpenChat: (key: string) => void }) {
   const [runs, setRuns] = useState<Run[] | null>(null);
-  const [err, setErr] = useState('');
+  const [error, setError] = useState('');
+
   const load = useCallback(async () => {
     const r = await (automationId ? listRuns(automationId) : listAllRuns());
-    if (r.ok) { setRuns(r.data?.runs ?? []); setErr(''); } else setErr(r.error ?? 'Could not load runs');
+    if (r.ok && r.data) { setRuns(r.data.runs); setError(''); } else setError(r.error || 'Could not load the runs.');
   }, [automationId]);
-  useEffect(() => { setRuns(null); void load(); const t = setInterval(load, 10_000); return () => clearInterval(t); }, [load]);
 
-  if (err) return <p className="text-[length:var(--fs-meta)] text-text" role="alert">{err}</p>;
-  if (!runs) return <p className="text-[length:var(--fs-meta)] text-text-2">Loading runs</p>;
+  useEffect(() => {
+    setRuns(null);
+    setError('');
+    void load();
+    const timer = setInterval(load, 10_000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  const cancel = async (id: string) => {
+    const r = await cancelRun(id);
+    if (r.ok) void load(); else setError(r.error || 'Could not cancel the run.');
+  };
+
+  if (error) return <p role="alert" className="text-[length:var(--fs-meta)] text-[var(--stale)]">{error}</p>;
+  if (!runs) return <p className="text-[length:var(--fs-meta)] text-text-3">Loading runs...</p>;
   if (!runs.length) {
-    return <div className="glass rounded-[var(--r-card)] px-4 py-16 text-center text-[length:var(--fs-meta)] text-text-2">
-      {automationId ? 'This automation has not run yet.' : 'No automation runs yet.'}
-    </div>;
+    return <div className="glass rounded-[var(--r-card)] border border-border px-4 py-10 text-center text-[length:var(--fs-body)] text-text-2">{automationId ? 'No runs for this automation yet.' : 'No automation has run yet.'}</div>;
   }
   return (
-    <div className="glass overflow-hidden rounded-[var(--r-card)]">
-      <div className={`${GRID} h-10 text-[length:var(--fs-meta)] text-text-2`}>
-        <span>Trigger</span><span>Started</span><span>Status</span><span className="text-right">Duration</span>
+    <div className="glass overflow-hidden rounded-[var(--r-card)] border border-border">
+      <div className={`${COLUMNS} border-b border-border px-4 py-2 text-[length:var(--fs-meta)] text-text-2`}>
+        <span>Trigger</span><span>Started</span><span>Status</span><span className="text-right">Time</span>
       </div>
-      <ul className="divide-y divide-[var(--border)] border-t border-border">
-        {runs.slice(0, 100).map((r) => {
-          const status = runStatus(r);
-          const active = ACTIVE.includes(status);
-          const detail = r.error ?? (r.skipped ? 'Nothing to report' : r.summary);
-          return (
-            <li key={r.id} className={`${GRID} min-h-11 py-1 text-[length:var(--fs-body)]`}>
-              <span className="flex min-w-0 flex-col">
-                <span className="flex min-w-0 items-center gap-2 text-text"><TriggerMark run={r} /><span className="min-w-0 truncate">{runTriggerLabel(r)}</span></span>
-                {(detail || runChatShown(r) || r.url || active) && (
-                  <span className="flex min-w-0 items-center gap-3 pl-[var(--icon-col)] text-[length:var(--fs-meta)] text-text-2">
-                    {detail && <span className="min-w-0 truncate" title={detail}>{detail}</span>}
-                    {r.url && <a className="nk-btn nk-btn-ghost shrink-0 !text-accent-text" href={r.url} target="_blank" rel="noreferrer" title={r.account ?? undefined}>Open on claude.ai</a>}
-                    {runChatShown(r) && <Button variant="ghost" className="shrink-0 !text-accent-text" onClick={() => onOpenChat(liveKey(r.sessionId!))}>Open chat</Button>}
-                    {active && <Button variant="ghost" className="shrink-0" onClick={() => void cancelRun(r.id).then((c) => (c.ok ? load() : setErr(c.error ?? 'Cancel failed')))}>Cancel</Button>}
-                  </span>
-                )}
-              </span>
-              <span className="truncate text-text-2">{formatRunAt(r.startedAt)}</span>
-              <span><StatusPill status={status} /></span>
-              <span className="text-right tabular-nums text-text-2">{formatRunDuration(r)}</span>
-            </li>
-          );
-        })}
-      </ul>
+      {runs.slice(0, 100).map((r) => <Row key={r.id} run={r} onOpenChat={onOpenChat} onCancel={cancel} />)}
     </div>
   );
 }

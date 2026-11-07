@@ -3,7 +3,7 @@ import * as impl from '../../../shared/theme.mjs';
 import { useSyncExternalStore } from 'react';
 import type { Theme, ThemeMode } from '../../../shared/theme';
 
-export type StoredTheme = { id: string; name: string; bird?: string; pack?: boolean; only?: boolean; vars: Record<ThemeMode, Record<string, string>> };
+export type StoredTheme = { id: string; name: string; bird?: string; pack?: boolean; only?: boolean; rev?: number; vars: Record<ThemeMode, Record<string, string>> };
 
 const KEY = 'canopy.theme';
 const SAFE = /^[#\w(),.%" /-]+$/;
@@ -31,11 +31,19 @@ export function clearCustomTheme(el: HTMLElement = document.documentElement): vo
   applied = [];
 }
 
+/** The active pack as "id:rev", or null. The rev changes on every apply, so a reinstalled pack reloads. */
+const packKey = (): string | null => { const t = readStored(); return t?.pack && /^[a-z0-9-]{1,40}$/.test(t.id) ? `${t.id}:${t.rev ?? 0}` : null; };
+/** The URL of a file in the active pack. */
+export const packHref = (key: string, name: string): string => { const [id, rev] = key.split(':'); return `/theme/${id}/${name}?v=${rev}`; };
+
 /** Loads the theme pack's stylesheet (art, motion, token overrides) only while the pack is the picked theme. */
 export function syncPackCss(): void {
-  const link = document.getElementById('theme-pack');
-  if (!readStored()?.pack) link?.remove();
-  else if (!link) document.head.append(Object.assign(document.createElement('link'), { id: 'theme-pack', rel: 'stylesheet', href: '/theme.css' }));
+  const link = document.getElementById('theme-pack') as HTMLLinkElement | null;
+  const key = packKey();
+  if (!key) { link?.remove(); return; }
+  const href = packHref(key, 'theme.css');
+  if (!link) document.head.append(Object.assign(document.createElement('link'), { id: 'theme-pack', rel: 'stylesheet', href }));
+  else if (link.getAttribute('href') !== href) link.setAttribute('href', href);
 }
 
 export function applyCustomTheme(mode: ThemeMode, el: HTMLElement = document.documentElement): void {
@@ -53,7 +61,7 @@ export function setActiveTheme(theme: { id: string; theme: Theme; pack?: boolean
   try {
     if (!theme) localStorage.removeItem(KEY);
     else {
-      const stored: StoredTheme = { id: theme.id, name: theme.theme.name, bird: theme.theme.mascot?.bird, pack: theme.pack === true, only: theme.only === true, vars: { dark: previewVars(theme.theme, 'dark'), light: previewVars(theme.theme, 'light') } };
+      const stored: StoredTheme = { id: theme.id, name: theme.theme.name, bird: theme.theme.mascot?.bird, pack: theme.pack === true, only: theme.only === true, rev: Date.now(), vars: { dark: previewVars(theme.theme, 'dark'), light: previewVars(theme.theme, 'light') } };
       localStorage.setItem(KEY, JSON.stringify(stored));
     }
   } catch { /* storage blocked */ }
@@ -63,6 +71,9 @@ export function setActiveTheme(theme: { id: string; theme: Theme; pack?: boolean
 const onThemeChange = (fn: () => void) => { addEventListener(KEY, fn); return () => removeEventListener(KEY, fn); };
 /** The bird the active theme draws Carl as: duck, magpie, or pack for the theme pack's mascot.svg. */
 export const useBird = (): string => useSyncExternalStore(onThemeChange, () => (readStored()?.pack ? 'pack' : readStored()?.bird ?? 'duck'));
+
+/** "id:rev" of the active theme's pack, or null when the picked theme has none. */
+export const usePackKey = (): string | null => useSyncExternalStore(onThemeChange, packKey);
 
 export const activeTheme = (): { id: string; name: string; only?: boolean } | null => {
   const t = readStored();

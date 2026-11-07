@@ -2,7 +2,7 @@ import { RotateCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { maskEmail } from '../connectors/accounts';
-import { meterWindows } from '../settings/mc/accountUsage';
+import { meterWindows } from '../settings/accountUsage';
 
 export interface Limits {
   status: 'ok' | 'expired' | 'unavailable' | 'rate-limited' | 'failed' | 'signed-out';

@@ -69,6 +69,9 @@ export function makePlatform({ platform = process.platform, env = process.env, h
       if (mac) return ["open", view ? [target] : ["-R", target], {}];
       return ["xdg-open", [view ? target : p.dirname(target)], {}];
     },
+    // The Tailscale CLI: the Windows and Mac installers do not put it on PATH.
+    tailscale: win ? p.join(env.ProgramFiles || "C:/Program Files", "Tailscale", "tailscale.exe")
+      : mac && exists("/Applications/Tailscale.app/Contents/MacOS/Tailscale") ? "/Applications/Tailscale.app/Contents/MacOS/Tailscale" : "tailscale",
     openUrlCommand: (url) => win ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : mac ? ["open", [url]] : ["xdg-open", [url]],
     // Cursor ships agent.ps1 on Windows and a cursor-agent binary elsewhere.
     cursorCommand: () => win ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", p.join(appDataBase, "cursor-agent", "agent.ps1")] : ["cursor-agent"],

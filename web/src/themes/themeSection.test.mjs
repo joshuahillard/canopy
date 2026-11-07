@@ -14,3 +14,14 @@ test('themes are cards that apply on click and show pressed state', () => {
   assert.match(src, /aria-pressed=\{!active\} onClick=\{\(\) => apply\(null\)\}/);
   assert.doesNotMatch(src, /<select/);
 });
+
+test('Add theme file posts the file text and shares the Replace and Keep flow', () => {
+  assert.match(src, /'\/api\/themes\/file', 'POST', \{ text, \.\.\.\(choice && \{ \[choice\]: true \}\) \}/);
+  assert.match(src, /type="file" accept="\.json,application\/json"/);
+  assert.match(src, /addFile\(fileText, 'replace'\)/);
+  assert.match(src, /Could not download: \$\{missing\.join/);
+});
+
+test('a Maven install (only "default") shows no theme controls', () => {
+  assert.match(src, /if \(only === 'default'\) return null;/);
+});

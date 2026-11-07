@@ -20,7 +20,7 @@ test('github and linear are not rail buttons; the Inbox nav opens the Inbox page
 });
 
 test('settings rail is grouped App, Agents, Workspace and has Inbox and Archive', () => {
-  const src = readFileSync(new URL('./settings/mc/settingsSections.ts', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('./settings/settingsSections.ts', import.meta.url), 'utf8');
   assert.match(src, /label: 'App'.*label: 'Agents'.*label: 'Workspace'/s);
   assert.match(src, /'inbox', 'archive', 'vault', 'board'/);
   const settings = readFileSync(new URL('./Settings.tsx', import.meta.url), 'utf8');
