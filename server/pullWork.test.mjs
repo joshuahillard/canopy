@@ -75,3 +75,22 @@ test("the vault's auto sync starts a Next card once and writes the board", async
     assert.match(md, /## Doing\n\n- \[ \] Write the release notes\n\s*\[Write the release notes\]\(http:\/\/localhost:8790\/\?chat=live%3As1\)/);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+test("a board that cannot be read is skipped and the rest still pull", async () => {
+  const fs = await import("node:fs"), path = await import("node:path"), os = await import("node:os");
+  const { createVault } = await import("./vault.mjs");
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "pull-"));
+  try {
+    const vdir = path.join(d, "vault"), folder = path.join(vdir, "Canopy/Boards/Auto"), cfgFile = path.join(d, "cfg", "vault.json");
+    fs.mkdirSync(folder, { recursive: true }); fs.mkdirSync(path.dirname(cfgFile));
+    fs.writeFileSync(cfgFile, JSON.stringify({ path: vdir, autoBoards: { enabled: true } }));
+    fs.writeFileSync(path.join(folder, "A.md"), "x");
+    fs.chmodSync(path.join(folder, "A.md"), 0o000);
+    fs.writeFileSync(path.join(folder, "B.md"), "---\ncanopy-auto: project\ncanopy-auto-v: 2\n---\n\n## Next\n\n- [ ] go\n\n## Doing\n");
+    const calls = [];
+    const v = createVault({ configFile: cfgFile });
+    v.setAutoSource(() => ({ state: { sessions: {} }, titles: {}, visible: () => true, origin: O, pull: { sessions: () => [], start: (p) => { calls.push(p); return "s1"; } } }));
+    v.autoSync();
+    assert.deepEqual(calls, ["B"]);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});

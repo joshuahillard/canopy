@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { boardRoute, isKanban, parseBoard, serializeBoard, sha1 } from "./board.mjs";
 import { pullBoard } from "./pullWork.mjs";
-import { normalizeAuto, syncAutoBoards, safeFolder } from "./autoBoards.mjs";
+import { chatKeysOf, normalizeAuto, syncAutoBoards, safeFolder } from "./autoBoards.mjs";
 import { crossSite } from "./httpGuard.mjs";
 
 const NO_VAULT = "No vault linked. Pick one in Settings.";
@@ -379,29 +379,31 @@ export function createVault({ configFile, obsidianConfig } = {}) {
     return syncAutoBoards(state, cfg, { resolve, writeAtomic, invalidate, memFile, root: path.resolve(config.path) }, { origin, titles, visible, rebuild });
   }
 
-  // Cards a pull already started, so a failed board write never starts the same card twice.
-  const started = new Map();
+  // Cards a pull already started, kept while the card is still unlinked on its board, so a failed write never starts it twice.
+  const started = new Set();
   /** Starts chats for cards in each project board's Next column. pull: { sessions(), start(project, { prompt, title }) -> id }. */
   function pullBoards(cfg, pull, origin) {
     const live = pull.sessions();
-    const now = Date.now();
-    for (const [k, t] of started) if (now - t > 10 * 60_000) started.delete(k);
     for (const f of allMarkdown()) {
       const rest = f.path.startsWith(`${cfg.folder}/`) ? f.path.slice(cfg.folder.length + 1) : null;
       if (!rest || rest.includes("/")) continue;
-      const abs = resolve(f.path);
-      const buf = fs.readFileSync(abs);
-      const board = parseBoard(buf.toString("utf8"));
-      if (!/^canopy-auto\s*:/m.test(board.frontmatter ?? "")) continue;
-      const project = rest.slice(0, -3);
-      const start = (o) => {
-        const key = `${f.path}\n${o.prompt}`;
-        if (started.has(key)) throw new Error("already started");
-        const id = pull.start(project, o);
-        started.set(key, now);
-        return id;
-      };
-      if (pullBoard(board, live, start, origin) && writeAtomic(abs, serializeBoard(board), sha1(buf))) invalidate();
+      try {
+        const abs = resolve(f.path);
+        const buf = fs.readFileSync(abs);
+        const board = parseBoard(buf.toString("utf8"));
+        if (!/^canopy-auto\s*:/m.test(board.frontmatter ?? "")) continue;
+        const project = rest.slice(0, -3);
+        const start = (o) => {
+          const key = `${f.path}\n${o.prompt}`;
+          if (started.has(key)) throw new Error("already started");
+          const id = pull.start(project, o);
+          started.add(key);
+          return id;
+        };
+        if (pullBoard(board, live, start, origin) && writeAtomic(abs, serializeBoard(board), sha1(buf))) invalidate();
+        const waiting = new Set(board.lists.flatMap((l) => l.cards).filter((c) => !chatKeysOf(c.text).length).map((c) => `${f.path}\n${c.text.trim()}`));
+        for (const k of started) if (k.startsWith(`${f.path}\n`) && !waiting.has(k)) started.delete(k);
+      } catch (e) { console.error(`pull work: ${f.path}:`, e.message); }
     }
   }
 
