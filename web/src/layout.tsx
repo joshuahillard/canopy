@@ -13,6 +13,8 @@ export interface Layout {
 }
 export const LIMITS = { nav: [260, 480], list: [280, 520], panel: [280, 720] } as const;
 export const BP_NAV = 1000;
+/** Below this width Canopy uses the phone layout: a bottom bar and the sidebar as a drawer. */
+export const BP_PHONE = 600;
 /** Below this window width the Canopy panel opens as an overlay sheet so the chat keeps its room. */
 export const BP_PANEL = 1800;
 export const BP_LIST = 900;

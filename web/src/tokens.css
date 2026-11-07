@@ -23,12 +23,16 @@
  --dg-name-col     Dashboard Commits name column, shared by the repo strips and the All repos row
  --fs-display      40 px, a number read across the room: the pairing number in Settings > Phone access
  --fs-phone-*      iPhone reading sizes for the pair and unlock pages: body 16, meta 14, small 13, button 17 px
+ --phone-bar-h     56 px, a bottom bar button on the phone layout (Apple's 44 px touch floor plus its label)
+ --phone-drawer-w  the sidebar drawer on the phone layout: most of the screen, never wider than the desktop nav
+ --fs-phone-figure 30 px, a dashboard slab number on the phone, so $23.41 fits beside its icon in half the screen
 
  --row-pad-y / --row-h-chat / --row-h-proj / --row-h-bubble  row heights: Chats column tiles, project rows, Working and Needs-you bubble rows (MonoCode session card is py-2 around two text lines, about 52 px; dense rail rows 32 px)
 */
 :root {
   --fs-page: 24px; --fs-title: 14px; --fs-row-title: 13px; --fs-body: 13px; --fs-meta: 12.5px; --fs-quiet: 11.5px; --fs-floor: 11.5px; --fs-display: 40px;
   --fs-phone-body: 16px; --fs-phone-meta: 14px; --fs-phone-small: 13px; --fs-phone-button: 17px;
+  --phone-bar-h: 56px; --phone-drawer-w: min(86vw, 336px); --fs-phone-figure: 30px;
   --fw-regular: 400; --fw-medium: 450; --fw-semibold: 450; --fw-bold: 500;
   --text-primary: var(--text); --text-quiet: var(--text-3);
   --space-r-1: 0.25rem; --space-r-2: 0.5rem; --space-r-3: 0.75rem; --space-r-4: 1rem; --space-r-5: 1.5rem; --space-r-6: 2rem;

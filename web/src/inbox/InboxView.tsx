@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCheck, ExternalLink, RefreshCw, Search } from 'lucide-react';
+import { CheckCheck, ChevronLeft, ExternalLink, RefreshCw, Search } from 'lucide-react';
 import { fetchInboxDetails, fetchInboxItems, githubPrAction, githubRepos, linearTeams, useConnectors } from '../connectors/api';
 import { applyInboxFilters, hasActiveInboxFilters, inboxFetchState, inboxItemRef, inboxItemStatus, loadInboxFilters, saveInboxFilters } from '../connectors/inboxFilters';
 import type { InboxFilters } from '../connectors/inboxFilters';
@@ -210,8 +210,8 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
   return (
     <main id="main" tabIndex={-1} aria-label="Inbox" className="flex h-full flex-col gap-4 p-6">
       <h1 className="nk-page-title">Inbox</h1>
-      <div className="flex min-h-0 flex-1 gap-4">
-        <Panel glass padded={false} className="flex w-96 shrink-0 flex-col">
+      <div className="ib-split flex min-h-0 flex-1 gap-4" data-reading={selected && current ? '' : undefined}>
+        <Panel glass padded={false} className="ib-list flex w-96 shrink-0 flex-col">
           <div className="flex flex-col gap-2 p-3">
             <div className="flex items-center justify-between gap-2">
               <Segmented label="Inbox source" value={id} onChange={onTab} options={[{ value: 'github', label: 'GitHub' }, { value: 'linear', label: 'Linear' }]} />
@@ -229,7 +229,8 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
           </div>
           <div aria-label={`${name} items`} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">{body}</div>
         </Panel>
-        <Panel glass padded={false} className="min-w-0 flex-1">
+        <Panel glass padded={false} className="ib-read min-w-0 flex-1">
+          <button type="button" className="ib-back pv-ghost" onClick={() => setSelected('')}><ChevronLeft size={16} aria-hidden />Inbox</button>
           {current
             ? <Detail item={current} onChanged={() => setReload((n) => n + 1)} />
             : <div className="grid h-full place-items-center text-[var(--text-2)]">Pick an item to read it.</div>}
