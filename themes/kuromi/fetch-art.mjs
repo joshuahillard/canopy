@@ -10,7 +10,7 @@ const ART = {
   'kuromi-glow.png': `${KS}kv_krm.png`, // dark corner: the official 3D key visual
   'kuromi.png': `${SJ}list-kuromi.png`, // light corner and the mascot: the classic character art
   'kuromi-screens.png': `${KS}illust_4.png`, // new chat: Kuromi on her beanbag with screens
-  'badge.png': `${KS}kuromies_icon04.png`, // the Canopy mark: the official orbit emblem
+  'kuromi-rock.png': `${KS}pj/kuromi.png`, // the Canopy mark: her punk pose, holding guitar.svg
   'skulls.png': `${SJ}mvbg-kuromi.png`, // light shell field pattern
 };
 

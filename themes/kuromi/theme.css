@@ -85,12 +85,12 @@
   transform-origin: 50% 100%; animation: km-bob 4.8s ease-in-out infinite;
 }
 
-/* The mark: the official orbit emblem replaces the plant (.cm-mark is both forms of CanopyMark). It pops in when it appears
-   and wobbles with a magenta glow while a chat works. */
-.cm-mark { background: url(/theme/art/badge.png) center / contain no-repeat; border-radius: 50%; }
+/* The mark: Kuromi in her official punk pose playing guitar.svg (.cm-mark is both forms of CanopyMark). She pops in when
+   she appears, and rocks and strums while a chat works. */
+.cm-mark { background: url(/theme/guitar.svg) 86% 100% / 64% no-repeat, url(/theme/art/kuromi-rock.png) center / contain no-repeat; transform-origin: 50% 90%; }
 .cm-mark > * { display: none; }
 .cm-mark:not(.cm-bloom) { animation: km-pop 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1 both; }
-.cm-mark.cm-bloom { animation: km-wobble 2.6s ease-in-out infinite, km-glow 2.6s ease-in-out infinite; }
+.cm-mark.cm-bloom { animation: km-rock 0.9s ease-in-out infinite, km-strum 0.45s ease-in-out infinite; }
 
 /* Drifting shapes: skulls, hearts, sparkles and her hood drift where Canopy's leaves drifted (drift/*.svg as masks). */
 :is([data-drifting-leaf], [data-breeze-leaf]) > div { mask: url(/theme/drift/skull.svg) center / contain no-repeat; background: var(--accent-fill); }
@@ -101,8 +101,8 @@
 
 @keyframes km-peek { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-1.2%) rotate(-1.2deg); } }
 @keyframes km-bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-4px) rotate(1.5deg); } }
-@keyframes km-wobble { 0%, 100% { transform: rotate(0deg) scale(1); } 25% { transform: rotate(-9deg) scale(1.04); } 50% { transform: rotate(0deg) scale(1); } 75% { transform: rotate(9deg) scale(1.04); } }
-@keyframes km-glow { 0%, 100% { filter: drop-shadow(0 0 0 transparent); } 50% { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--km-magenta) 80%, transparent)); } }
+@keyframes km-rock { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+@keyframes km-strum { 0%, 100% { background-position: 86% 100%, center; } 50% { background-position: 84% 94%, center; } }
 @keyframes km-pop { 0% { transform: scale(0) rotate(-40deg); } 70% { transform: scale(1.12) rotate(6deg); } 100% { transform: scale(1) rotate(0deg); } }
 
 @media (prefers-reduced-motion: reduce) {
