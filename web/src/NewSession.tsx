@@ -20,6 +20,7 @@ import { useMachines } from './useMachines';
 import { composing } from './shortcuts';
 import { useProjects } from './projects/projects';
 import { useAccounts } from './connectors/api';
+import { maskEmail } from './connectors/accounts';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
@@ -35,7 +36,7 @@ export function SessionPickers({ model, mode, account, disabled, host, cwd, onMo
   return <div className="flex flex-wrap items-center gap-2">
     <ModelPicker value={model} disabled={disabled} host={host} cwd={cwd} onSelect={onModel} />
     {onAccount && accounts.length > 1 && acct && <Menu label={`${acct.name}, account`} title="Account this chat runs on" disabled={disabled} value={acct.id}
-      entries={accounts.map((a) => ({ value: a.id, label: a.name, secondary: a.status.signedIn ? a.status.detail : 'Not signed in', disabled: !a.status.signedIn }))}
+      entries={accounts.map((a) => ({ value: a.id, label: a.name, secondary: !a.status.signedIn ? 'Not signed in' : readSettings().providers?.maskEmails ? maskEmail(a.status.detail) : a.status.detail, disabled: !a.status.signedIn }))}
       onSelect={onAccount} trigger={<><UserRound size={13} className="text-text-3" aria-hidden /><span>{acct.name}</span></>} />}
     <Menu label={`${pm?.label ?? 'Default permissions'}, permissions`} title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
       trigger={<><Shield size={13} className="text-text-3" aria-hidden /><span>{pm?.label ?? 'Default permissions'}</span></>} />

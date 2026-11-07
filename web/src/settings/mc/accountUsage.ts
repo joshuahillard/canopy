@@ -1,11 +1,14 @@
-// Account status and usage meters on Settings > Providers, from the Claude limits the server already serves (GET /api/limits).
+// Account status and usage meters on Settings > Providers, from the limits the server already serves (GET /api/limits).
 import type { Limits } from '../../statusbar/UsageMeter';
 
 type Win = NonNullable<Limits['weekly']>;
 
-export const LIMITS_STATUS: Record<Limits['status'], string> = {
-  ok: 'Ready', expired: 'Claude sign-in expired', 'signed-out': 'Signed out', 'rate-limited': 'Usage check rate limited', unavailable: 'Usage unavailable', failed: 'Usage check failed',
+const LIMITS_STATUS: Record<Limits['status'], string> = {
+  ok: 'Ready', expired: 'Sign-in expired', 'signed-out': 'Signed out', 'rate-limited': 'Usage check rate limited', unavailable: 'Usage unavailable', failed: 'Usage check failed',
 };
+
+/** The status line: the auth method when the server reports one ("Signed in with ChatGPT"), else the limits state. */
+export const limitsStatus = (l: Limits) => (l.auth && l.status !== 'signed-out' ? `Signed in with ${l.auth}` : LIMITS_STATUS[l.status]);
 
 export const planLabel = (plan: string | null | undefined) => (plan ? plan[0].toUpperCase() + plan.slice(1) : null);
 
