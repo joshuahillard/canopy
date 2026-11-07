@@ -265,3 +265,80 @@ test("server: pairing starts only at the PC, then the phone pairs and reaches th
     assert.equal((await req(port, "POST", "/phone/claim", { headers: serve({ origin: "https://evil.example" }), body: { code: "x" } })).status, 403);
   });
 });
+
+// ---- Review fixes ----
+import { unlockPage } from "./phonePages.mjs";
+
+test("cbor refuses lengths past the end instead of looping", () => {
+  const huge = Buffer.from([0xbb, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+  assert.throws(() => cbor(huge), /truncated/);
+  assert.throws(() => cbor(Buffer.from([0x5a, 0, 0, 0, 9, 1])), /truncated/);
+  assert.throws(() => cbor(Buffer.alloc(0)), /truncated/);
+});
+
+test("an unlock reply with a key flag and a giant map is refused without parsing it", () => {
+  const t = paired();
+  try {
+    const { challenge } = t.phone.challenge(LOGIN);
+    const good = t.device.get(challenge);
+    const authData = Buffer.concat([sha(HOST), Buffer.from([0x45]), Buffer.alloc(4), Buffer.alloc(16), Buffer.from([0, 1, 0]), Buffer.from([0xbb, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])]);
+    const started = Date.now();
+    assert.throws(() => t.phone.unlock({ ...good, authenticatorData: b64u(authData) }, ctx), /Face ID check failed/);
+    assert.ok(Date.now() - started < 1000);
+  } finally { t.done(); }
+});
+
+test("ending a session tells the server, for remove, lock, sign out and idle", () => {
+  const t = paired();
+  try {
+    const ended = [];
+    t.phone.onEnd((token) => ended.push(token));
+    const unlock = () => t.phone.unlock(t.device.get(t.phone.challenge(LOGIN).challenge), ctx).token;
+    const a = unlock();
+    t.phone.lock(a);
+    const b = unlock();
+    t.phone.signOutAll();
+    const c = unlock();
+    t.now.add(15 * 60_000 + 1);
+    t.phone.session(null, LOGIN);
+    const d = unlock();
+    t.phone.touch(d);
+    t.phone.remove(t.phone.list()[0].id);
+    for (const x of [a, b, c, d]) assert.ok(ended.includes(x), "every session end is reported");
+  } finally { t.done(); }
+});
+
+test("a phone that is not remembered is forgotten after a restart and when its session idles out", () => {
+  const t = paired({ remember: false });
+  try {
+    assert.equal(createPhone({ dir: t.dir, now: t.now }).list().length, 0, "a restart forgets it");
+    t.now.add(15 * 60_000 + 1);
+    t.phone.session(null, LOGIN);
+    assert.equal(t.phone.list().length, 0, "an idle timeout forgets it");
+  } finally { t.done(); }
+});
+
+test("wrong codes count only while a pairing is open", () => {
+  const dir = scratch(), now = clock();
+  try {
+    const phone = createPhone({ dir, now });
+    for (let i = 0; i < 10; i++) assert.throws(() => phone.claim("junk", LOGIN), { status: 403 });
+    assert.ok(phone.start().code, "junk with no pairing open does not lock Add phone");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the unlock page only follows a path on this site after Face ID", () => {
+  const h = unlockPage("MAIN-PC");
+  const js = h.slice(h.indexOf("<script>") + 8, h.lastIndexOf("</script>"));
+  const line = js.split("\n").find((l) => l.includes("next.indexOf"));
+  const check = new Function("next", `${line} return next;`);
+  assert.equal(check("/?chat=1"), "/?chat=1");
+  for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "evil"]) assert.equal(check(bad), "/", bad);
+});
+
+test("server: before Face ID a tailnet device gets only the pages' font, icon and stylesheet", async () => {
+  await withServer(async ({ port }) => {
+    for (const p of ["/fonts/x", "/fonts/..%2Findex.html", "/app.js"]) assert.equal((await req(port, "GET", p, { headers: serve() })).status, 401, p);
+    for (const p of ["/fonts/ibm-plex-sans.woff2", "/phone-icon.png", "/app.css"]) assert.notEqual((await req(port, "GET", p, { headers: serve() })).status, 401, p);
+  });
+});

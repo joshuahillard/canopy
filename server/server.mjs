@@ -63,6 +63,9 @@ const MIME = {
   ".ico": "image/x-icon", ".woff2": "font/woff2", ".map": "application/json",
 };
 
+// Files a phone may load before Face ID: the pages' font, icon and stylesheet.
+const PHONE_PUBLIC = new Set(["/fonts/ibm-plex-sans.woff2", "/phone-icon.png", "/app.css"]);
+
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
@@ -106,9 +109,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   let ownAddrs = { at: 0, set: new Set() };
   // Phone access through Tailscale Serve: tailscaled proxies from loopback and names the signed-in Tailscale user.
   let tsHost = "";
-  const refreshTailscale = () => lookupTailscale().then((h) => { tsHost = h; return h; }, () => tsHost);
+  // A failed lookup keeps the last good name. Until one is found, retry each minute only if a phone is paired (Tailscale may start after Canopy).
+  const refreshTailscale = () => lookupTailscale().then((h) => { if (h) tsHost = h; return tsHost; }, () => tsHost);
   void refreshTailscale();
-  setInterval(refreshTailscale, 60_000).unref();
+  const tsTimer = setInterval(() => { if (!tsHost && phone.list().length) void refreshTailscale(); }, 60_000);
+  tsTimer.unref();
   const viaTailnet = (req) => !!tsHost && hostOf(req.headers.host) === tsHost && isLocal(req.socket.remoteAddress ?? "") && proxied(req);
   const tsLogin = (req) => String(req.headers["tailscale-user-login"] ?? "");
   const phoneToken = (req) => /(?:^|;\s*)canopy_phone=([A-Za-z0-9_-]{43})(?:;|$)/.exec(req.headers.cookie ?? "")?.[1];
@@ -512,7 +517,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   // The pages and calls a phone uses before it is signed in. Returns true when it answered.
   function phoneRoute(req, res, pathname, url) {
     const m = req.method;
-    if (m === "GET" && (pathname === "/phone-icon.png" || pathname.startsWith("/fonts/"))) { serveStatic(req, res, pathname); return true; }
+    if (m === "GET" && PHONE_PUBLIC.has(pathname)) { serveStatic(req, res, pathname); return true; }
     if (pathname !== "/pair" && pathname !== "/unlock" && !pathname.startsWith("/phone/")) return false;
     if (fromBrowserElsewhere(req) || (m !== "GET" && crossSite(req))) { res.writeHead(403); res.end(); return true; }
     const ctx = { origin: `https://${tsHost}`, rpId: tsHost, login: tsLogin(req) };
@@ -1056,11 +1061,22 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   pingTimer.unref();
   usageTimer.unref();
 
+  const phoneSockets = new Map(); // phone session token -> open upgraded sockets
+  phone.onEnd((token) => { for (const s of phoneSockets.get(token) ?? []) s.destroy(); phoneSockets.delete(token); });
+  const socketTimer = setInterval(() => { for (const token of phoneSockets.keys()) phone.touch(token); }, 60_000);
+  socketTimer.unref();
+  server.on("close", () => { clearInterval(tsTimer); clearInterval(socketTimer); });
   server.on("upgrade", (req, socket) => {
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
     if (!knownHost(req) || fromBrowserElsewhere(req)) return deny("403 Forbidden");
     const tailnet = viaTailnet(req);
     if (tailnet ? !phoneOf(req) : (!isLocal(req.socket.remoteAddress ?? "") || proxied(req)) && !auth.hasAccess(req)) return deny("401 Unauthorized");
+    if (tailnet) {
+      const token = phoneToken(req);
+      if (!phoneSockets.has(token)) phoneSockets.set(token, new Set());
+      phoneSockets.get(token).add(socket);
+      socket.once("close", () => { phoneSockets.get(token)?.delete(socket); if (!phoneSockets.get(token)?.size) phoneSockets.delete(token); });
+    }
     if (!allow(req.socket.remoteAddress ?? "")) return deny("403 Forbidden");
     if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty, isLocal, authed: tailnet || auth.hasAccess(req) });
     if (crossSite(req)) return deny("403 Forbidden");

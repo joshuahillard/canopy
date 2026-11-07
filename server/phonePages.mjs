@@ -13,34 +13,24 @@ export function phoneManifest(machine) {
 }
 
 const CSS = `
-:root { color-scheme: dark; }
-* { box-sizing: border-box; }
-@font-face { font-family: "Plex"; src: url(/fonts/ibm-plex-sans.woff2) format("woff2"); font-weight: 100 700; }
 html, body { margin: 0; min-height: 100%; }
 body { min-height: 100dvh; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
-  font: 16px/1.55 "Plex", system-ui, sans-serif; color: #eaefeb; -webkit-font-smoothing: antialiased;
-  background: radial-gradient(120% 70% at 20% 0%, rgba(61,122,90,0.38), transparent 60%), radial-gradient(90% 60% at 100% 100%, rgba(52,92,140,0.30), transparent 60%), #131714; }
-.card { width: min(420px, 100%); padding: 28px 24px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.08);
-  background: rgba(255,255,255,0.055); box-shadow: inset 0 1px 0 rgba(255,255,255,0.08), 0 16px 40px rgba(0,0,0,0.35);
-  -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); }
-.mark { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #b7c2bb; letter-spacing: 0.02em; }
-.mark img { width: 28px; height: 28px; border-radius: 7px; }
-h1 { margin: 18px 0 6px; font-size: 24px; line-height: 1.25; font-weight: 600; }
-p { margin: 0 0 14px; color: #e0e6e2; }
-.muted { color: #b7c2bb; font-size: 14px; }
-.number { margin: 18px 0; font: 600 44px/1 "Plex", system-ui; letter-spacing: 0.08em; text-align: center; font-variant-numeric: tabular-nums; }
-button { width: 100%; min-height: 50px; margin-top: 8px; border-radius: 12px; font: 600 17px "Plex", system-ui; color: #fff; cursor: pointer;
-  border: 1px solid rgba(140,196,164,0.45); background: rgba(61,122,90,0.85); box-shadow: inset 0 1px 0 rgba(255,255,255,0.12); }
-button:active { transform: translateY(1px); }
-button[disabled] { opacity: 0.55; }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid rgba(255,255,255,0.08); }
-.row span { font-size: 15px; }
-.row small { display: block; font-size: 13px; color: #b7c2bb; }
-input[type=checkbox] { appearance: none; width: 51px; height: 31px; border-radius: 16px; background: rgba(255,255,255,0.16); position: relative; flex: none; transition: background .2s; }
-input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; transition: transform .2s; }
-input[type=checkbox]:checked { background: #3d7a5a; }
+  font-size: 16px; line-height: 1.55; color: var(--text); background: var(--bg); }
+.card { width: min(420px, 100%); padding: 28px 24px; border-radius: var(--radius-m); }
+.mark { display: flex; align-items: center; gap: 10px; font-size: var(--fs-body); color: var(--text-2); }
+.mark img { width: 28px; height: 28px; border-radius: var(--radius-s); }
+h1 { margin: 18px 0 6px; font-size: var(--fs-page); line-height: 1.25; font-weight: var(--fw-bold); }
+p { margin: 0 0 14px; }
+.muted { color: var(--text-2); font-size: 14px; }
+.number { margin: 18px 0; font-size: var(--fs-display); line-height: 1; font-weight: var(--fw-bold); letter-spacing: 0.08em; text-align: center; font-variant-numeric: tabular-nums; }
+.card .nk-btn { width: 100%; height: auto; min-height: 50px; margin-top: 8px; font-size: 17px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--glass-edge); }
+.row small { display: block; font-size: 13px; color: var(--text-2); }
+input[type=checkbox] { appearance: none; width: 51px; height: 31px; margin: 0; border-radius: 16px; background: var(--glass-fill-hover); position: relative; flex: none; transition: background .2s; }
+input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--on-accent); transition: transform .2s; }
+input[type=checkbox]:checked { background: var(--accent-fill); }
 input[type=checkbox]:checked::after { transform: translateX(20px); }
-.error { color: #ffb4a8; }
+.error { color: var(--stale); }
 [hidden] { display: none !important; }
 `;
 
@@ -81,7 +71,7 @@ document.getElementById('retry').addEventListener('click', function () { if (win
 
 const UNLOCK_JS = `
 var next = new URLSearchParams(location.search).get('next') || '/';
-if (next.charAt(0) !== '/' || next.charAt(1) === '/') next = '/';
+if (next.charAt(0) !== '/' || next.charAt(1) === '/' || next.indexOf('\\\\') !== -1) next = '/';
 var go = function () {
   var btn = document.getElementById('unlock'); btn.disabled = true;
   post('/phone/challenge').then(function (c) {
@@ -99,17 +89,17 @@ go();
 function page({ machine, title, body, script }) {
   const app = appName(machine);
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en" data-theme="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="${esc(app)}"><meta name="theme-color" content="#131714">
 <link rel="manifest" href="/phone/manifest.webmanifest"><link rel="apple-touch-icon" href="/phone-icon.png">
-<title>${esc(title)}</title><style>${CSS}</style></head>
-<body data-app="${esc(app)}" data-pc="${esc(machine)}"><main class="card">
+<title>${esc(title)}</title><link rel="stylesheet" href="/app.css"><style>${CSS}</style></head>
+<body data-app="${esc(app)}" data-pc="${esc(machine)}"><main class="card cg-glass">
 <div class="mark"><img src="/phone-icon.png" alt="">${esc(app)}</div>
 ${body}
-<section id="err" data-step hidden><h1>That didn't work</h1><p id="err-text" class="error"></p><button id="retry" type="button">Try again</button></section>
+<section id="err" data-step hidden><h1>That didn't work</h1><p id="err-text" class="error"></p><button id="retry" type="button" class="nk-btn nk-btn-primary">Try again</button></section>
 </main><script>${HELPERS}${script}</script></body></html>`;
 }
 
@@ -119,10 +109,10 @@ export const pairPage = (machine) => page({ machine, title: `Pair with ${machine
 <div class="number" id="number" aria-live="polite"></div><p class="muted">Waiting for the PC.</p></section>
 <section id="faceid" data-step hidden><h1>Set up Face ID</h1><p>Canopy will ask for Face ID every time it opens on this phone.</p>
 <label class="row" for="remember"><span>Remember this phone<small>Off: it signs out when Canopy closes, and pairing starts over.</small></span><input type="checkbox" id="remember" checked></label>
-<button id="setup" type="button">Set up Face ID</button></section>
+<button id="setup" type="button" class="nk-btn nk-btn-primary">Set up Face ID</button></section>
 <section id="done" data-step hidden><h1>Paired</h1><p>To open Canopy like an app, tap Share, then Add to Home Screen. It will be called ${esc(appName(machine))}.</p>
-<button id="open" type="button">Open Canopy</button></section>` });
+<button id="open" type="button" class="nk-btn nk-btn-primary">Open Canopy</button></section>` });
 
 export const unlockPage = (machine) => page({ machine, title: `Unlock ${appName(machine)}`, script: UNLOCK_JS, body: `
 <section id="lock" data-step><h1>${esc(machine)}</h1><p class="muted">Canopy on this PC is locked.</p>
-<button id="unlock" type="button">Unlock with Face ID</button></section>` });
+<button id="unlock" type="button" class="nk-btn nk-btn-primary">Unlock with Face ID</button></section>` });

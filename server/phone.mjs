@@ -14,6 +14,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 
 /** Minimal CBOR reader for WebAuthn: integers, byte and text strings, arrays, maps, and true/false/null. */
 export function cbor(buf, at = 0) {
+  if (at >= buf.length) throw fail(400, "truncated CBOR");
   const head = buf[at++], major = head >> 5, info = head & 31;
   let n = info;
   if (info === 24) n = buf[at++];
@@ -21,6 +22,8 @@ export function cbor(buf, at = 0) {
   else if (info === 26) { n = buf.readUInt32BE(at); at += 4; }
   else if (info === 27) { n = Number(buf.readBigUInt64BE(at)); at += 8; }
   else if (info > 27) throw fail(400, "unsupported CBOR");
+  // Every string byte and every array or map item needs at least one byte, so a length past the end is a bad message.
+  if (major >= 2 && major <= 5 && n > buf.length - at) throw fail(400, "truncated CBOR");
   if (major === 0) return { value: n, at };
   if (major === 1) return { value: -1 - n, at };
   if (major === 2) return { value: buf.subarray(at, at + n), at: at + n };
@@ -40,12 +43,13 @@ export function cbor(buf, at = 0) {
 }
 
 /** Parse authenticator data and check it is for this site with the user present and verified (Face ID). */
-function readAuthData(authData, rpId) {
+function readAuthData(authData, rpId, withKey = false) {
   if (authData.length < 37 || !sha256(rpId).equals(authData.subarray(0, 32))) throw fail(400, "passkey is for another site");
   const flags = authData[32];
   if (!(flags & 0x01) || !(flags & 0x04)) throw fail(400, "Face ID was not confirmed");
   const out = { signCount: authData.readUInt32BE(33) };
-  if (flags & 0x40) {
+  if (withKey) {
+    if (!(flags & 0x40) || authData.length < 55) throw fail(400, "no passkey in the reply");
     const len = authData.readUInt16BE(53);
     out.credentialId = b64u(authData.subarray(55, 55 + len));
     const key = cbor(authData, 55 + len).value;
@@ -83,13 +87,25 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     fs.renameSync(file + ".tmp", file);
   };
   const sessions = new Map(); // token -> { phoneId, created, seen }
+  const ended = []; // listeners told the token of every session that ends, so open sockets close with it
   const challenges = new Map(); // challenge -> expires
   let pairing = null, fails = 0, lockedUntil = 0;
 
+  const end = (token) => { sessions.delete(token); for (const fn of ended) fn(token); };
   const drop = (id) => {
     phones = load().filter((p) => p.id !== id);
-    for (const [t, s] of sessions) if (s.phoneId === id) sessions.delete(t);
+    for (const [t, s] of sessions) if (s.phoneId === id) end(t);
     save();
+  };
+  // Sessions live in memory, so after a restart a phone that is not remembered can never be signed in again: forget it.
+  const forgetUnremembered = () => {
+    const live = new Set([...sessions.values()].map((s) => s.phoneId));
+    if (load().some((p) => !p.remember && !live.has(p.id))) { phones = phones.filter((p) => p.remember || live.has(p.id)); save(); }
+  };
+  forgetUnremembered();
+  const sweep = () => {
+    for (const [t, s] of sessions) if (now() - s.seen > IDLE_MS || now() - s.created > MAX_MS) end(t);
+    forgetUnremembered();
   };
   const strike = () => {
     if (++fails >= MAX_FAILS) { lockedUntil = now() + LOCK_MS; fails = 0; pairing = null; }
@@ -128,7 +144,10 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     claim(code, login) {
       const p = livePairing();
       if (!login) throw fail(403, "Open this from a device signed in to your Tailscale.");
-      if (!p || p.state !== "waiting" || !same(code, p.code)) { strike(); throw fail(403, "This code has expired or was already used. Make a new one on the PC."); }
+      if (!p || p.state !== "waiting" || !same(code, p.code)) {
+        if (p) strike();
+        throw fail(403, "This code has expired or was already used. Make a new one on the PC.");
+      }
       Object.assign(p, { state: "claimed", number: newNumber(), ticket: newSecret(), login, expires: now() + PAIR_MS });
       return { ticket: p.ticket, number: p.number };
     },
@@ -144,8 +163,9 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       if (!p || p.state !== "approved" || !same(ticket, p.ticket) || p.login !== login) throw fail(403, "This pairing is no longer open.");
       readClientData(body.clientDataJSON, "webauthn.create", p.challenge, origin);
       const att = cbor(Buffer.from(String(body.attestationObject), "base64url")).value;
-      const auth = readAuthData(att.get("authData"), rpId);
-      if (!auth.jwk) throw fail(400, "no passkey in the reply");
+      const authData = att.get("authData");
+      if (!Buffer.isBuffer(authData)) throw fail(400, "no passkey in the reply");
+      const auth = readAuthData(authData, rpId, true);
       pairing = null; fails = 0;
       const phone = { id: b64u(randomBytes(9)), name: String(body.name || "iPhone").slice(0, 40), login, credentialId: auth.credentialId, jwk: auth.jwk, signCount: auth.signCount, remember: body.remember !== false, created: new Date(now()).toISOString(), lastUsed: null };
       load().push(phone);
@@ -179,26 +199,24 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     },
     /** The signed-in phone behind a session token, or null. Ends idle and old sessions. */
     session(token, login) {
+      sweep();
       const s = token && sessions.get(token);
       if (!s) return null;
       const phone = load().find((p) => p.id === s.phoneId);
-      if (!phone || phone.login !== login || now() - s.seen > IDLE_MS || now() - s.created > MAX_MS) {
-        sessions.delete(token);
-        if (phone && !phone.remember) drop(phone.id);
-        return null;
-      }
+      if (!phone || phone.login !== login) { end(token); forgetUnremembered(); return null; }
       s.seen = now();
       return phone;
     },
+    /** An open socket counts as use, so a phone working only over WebSockets is not timed out. */
+    touch(token) { const s = sessions.get(token); if (s) s.seen = now(); },
+    onEnd(fn) { ended.push(fn); },
     /** End one session; a phone that is not remembered is forgotten with it. */
     lock(token) {
-      const s = sessions.get(token);
-      sessions.delete(token);
-      const phone = s && load().find((p) => p.id === s.phoneId);
-      if (phone && !phone.remember) drop(phone.id);
+      if (sessions.has(token)) end(token);
+      forgetUnremembered();
     },
     list: () => load().map(({ id, name, login, remember, created, lastUsed }) => ({ id, name, login, remember, created, lastUsed, signedIn: [...sessions.values()].some((s) => s.phoneId === id) })),
     remove(id) { if (!load().some((p) => p.id === id)) throw fail(404, "No such phone."); drop(id); },
-    signOutAll() { sessions.clear(); phones = load().filter((p) => p.remember); save(); },
+    signOutAll() { for (const t of [...sessions.keys()]) end(t); forgetUnremembered(); },
   };
 }

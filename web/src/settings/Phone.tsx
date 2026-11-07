@@ -23,7 +23,9 @@ export function PhoneSection() {
 
   const load = useCallback(async () => {
     const r = await call<{ host: string; phones: PhoneRow[] }>('/api/phones');
-    if (r.ok && r.data) { setHost(r.data.host); setPhones(r.data.phones); } else setError(r.error ?? 'Could not load phones.');
+    if (r.ok && r.data) { setHost(r.data.host); setPhones(r.data.phones); return r.data.phones.length; }
+    setError(r.error ?? 'Could not load phones.');
+    return null;
   }, []);
   useEffect(() => { void load(); }, [load]);
 
@@ -31,21 +33,22 @@ export function PhoneSection() {
   useEffect(() => {
     if (!qr) return;
     let seen: Pending['state'] = 'waiting';
+    const before = phones?.length ?? 0;
     const t = setInterval(async () => {
       tick((n) => n + 1);
       const r = await call<Pending>('/api/phone/pair');
       if (!r.ok || !r.data) return;
       if (r.data.state === 'none') {
         setQr(''); setPending({ state: 'none' });
-        setNotice(seen === 'approved' ? 'Phone paired.' : 'The code expired or was cancelled.');
-        void load();
+        const count = await load();
+        setNotice(count !== null && count > before ? 'Phone paired.' : seen === 'approved' ? 'Face ID setup did not finish on the phone. Add the phone again.' : 'The code expired or was cancelled.');
         return;
       }
       seen = r.data.state;
       setPending(r.data);
     }, 1000);
     return () => clearInterval(t);
-  }, [qr, load]);
+  }, [qr, load]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async () => {
     setError(''); setNotice('');
