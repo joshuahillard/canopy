@@ -1,6 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -158,7 +159,7 @@ test("an item links to the chat and Board card it started, and chats return thei
     sort: async () => '{"items":[{"kind":"task","text":"Call the dentist"}]}' });
   const entry = await breeze.record(wav(1));
   await new Promise((r) => setTimeout(r, 20));
-  const sessions = { has: (id) => id === "s1", get: () => ({ session: { title: "Dentist", status: "idle" }, transcript: [{ type: "user", text: "Call the dentist", ts: "t" }, { type: "assistant_text", text: "Done.", ts: "u" }] }) };
+  const sessions = { has: (id) => id === "s1", info: () => ({ title: "Dentist", status: "idle" }), transcript: () => [{ type: "user", text: "Call the dentist", ts: "t" }, { type: "assistant_text", text: "Done.", ts: "u" }] };
   const call = (method, pathname, body) => new Promise((resolve) => breeze.handle({ method }, null, new URL(`http://x${pathname}`),
     { device: "local", sessions, readBody: (_q, _r, cb) => cb(body), json: (_r, code, out) => resolve({ code, out }) }));
   assert.equal((await call("PATCH", `/api/breeze/entries/${entry.id}/items/0`, { chat: "s1", card: "Boards/Canopy Board.md", kind: "idea" })).code, 200);
@@ -169,4 +170,20 @@ test("an item links to the chat and Board card it started, and chats return thei
     { id: "s1", title: "Dentist", status: "idle", messages: [{ role: "you", text: "Call the dentist", ts: "t" }, { role: "agent", text: "Done.", ts: "u" }] },
     { id: "gone", missing: true },
   ]);
+});
+
+test("a recording over the size cap gets a 413 reply after the body is read", async () => {
+  const dir = scratch();
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "m.bin"), "x");
+  const breeze = createBreeze({ dir, bin: () => "w", mic: async () => "allowed", model: { name: "m.bin" } });
+  const req = Object.assign(new EventEmitter(), { method: "POST" });
+  const done = new Promise((resolve) => breeze.handle(req, null, new URL("http://x/api/breeze/entries"), { json: (_r, code, out) => resolve({ code, out }) }));
+  await new Promise((r) => setTimeout(r, 10)); // the route reads the body after a tick, as with a real request
+  req.emit("data", Buffer.alloc(40 * 1024 * 1024));
+  req.emit("data", Buffer.alloc(30 * 1024 * 1024));
+  req.emit("end");
+  const { code, out } = await done;
+  assert.equal(code, 413);
+  assert.match(out.error, /too long/);
 });

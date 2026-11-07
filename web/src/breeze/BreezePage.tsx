@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronRight, MessageSquare } from 'lucide-react';
 import { Button } from '../ui';
 import { liveKey } from '../api';
@@ -19,21 +19,27 @@ export function BreezePage({ onStartChat, onOpenChat }: { onStartChat: (prompt: 
   const onDone = useCallback((e: Entry) => setPicked(e.id), []);
   const rec = useRecorder(b.status?.os, b.upload, onDone);
   // The Windows mic switch may change while Canopy is in the background.
-  useEffect(() => { const f = () => void b.reload(); window.addEventListener('focus', f); return () => window.removeEventListener('focus', f); }, [b.reload]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.repeat || (e.target as HTMLElement)?.closest('input, textarea, button, [contenteditable="true"]')) return;
-      e.preventDefault();
-      void rec.toggle();
-    };
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [rec]);
+  useEffect(() => { const f = () => void b.reload(true); window.addEventListener('focus', f); return () => window.removeEventListener('focus', f); }, [b.reload]);
 
   const s = b.status;
   const entries = s?.entries ?? [];
   const open = entries.find((e) => e.id === picked) ?? entries[0];
   const ready = !!s && s.engine.ready && s.model.ready && s.mic !== 'blocked';
+  // Space records only on the page itself (not in Settings or on a control) and only when the record button would work.
+  const toggle = useRef(rec.toggle);
+  toggle.current = ready || rec.phase === 'recording' ? rec.toggle : () => undefined;
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      const page = document.querySelector('.bz-page');
+      if (e.code !== 'Space' || e.repeat || !page || !(page.contains(t) || t.contains(page))) return;
+      if (t.closest?.('input, textarea, select, button, a, summary, [role="button"], [contenteditable="true"]')) return;
+      e.preventDefault();
+      void toggle.current();
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
   const errors = [b.error, rec.micError].filter(Boolean);
 
   const actions: ItemActions | null = open ? {
@@ -86,6 +92,7 @@ export function BreezePage({ onStartChat, onOpenChat }: { onStartChat: (prompt: 
         <main className="bz-main glass">
           {s && <SetupNotice status={s} onDownload={() => void b.download()} onMicSettings={() => void b.micSettings()} />}
           {errors.length > 0 && <div className="bz-alerts">{errors.map((e) => <p key={e} role="alert" className="bz-alert">{e}</p>)}</div>}
+          {rec.kept && <Kept wav={rec.kept} onRetry={rec.retry} onDiscard={rec.discard} />}
           {open && actions ? (
             <article className="bz-open">
               <header className="bz-open-head">
@@ -173,6 +180,20 @@ function ChatCard({ text, preview, onOpen }: { text: string; preview?: ChatPrevi
         </ul>
       ) : <p className="bz-chats-hint">{preview?.missing ? 'This chat was deleted.' : 'No messages yet.'}</p>}
     </article>
+  );
+}
+
+/** A recording the server did not take: send it again, save it, or let it go. */
+function Kept({ wav, onRetry, onDiscard }: { wav: Blob; onRetry: () => void; onDiscard: () => void }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => { const u = URL.createObjectURL(wav); setUrl(u); return () => URL.revokeObjectURL(u); }, [wav]);
+  return (
+    <div className="bz-kept cg-glass-sm" role="status">
+      <p className="bz-kept-text">Breeze kept that recording.</p>
+      <Button variant="primary" onClick={onRetry}>Try again</Button>
+      <a className="nk-btn nk-btn-default" href={url} download={`breeze-${new Date().toISOString().slice(0, 16).replace(':', '')}.wav`}>Save the audio</a>
+      <Button variant="ghost" onClick={onDiscard}>Discard</Button>
+    </div>
   );
 }
 

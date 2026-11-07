@@ -17,7 +17,7 @@ export const KINDS = ["task", "idea", "note", "question"];
 const MAX_AUDIO = 64 * 1024 * 1024; // about 34 minutes of 16 kHz mono 16-bit audio
 const WHISPER_MS = 10 * 60_000;
 
-/** whisper-cli inside the desktop bundle (resources/whisper), then a local build (build/whisper), then CANOPY_WHISPER_CLI. */
+/** CANOPY_WHISPER_CLI, then whisper-cli inside the desktop bundle (resources/whisper), then a local build (build/whisper). */
 export function findWhisper({ env = process.env, plat = platform, serverDir = import.meta.dirname, exists = fs.existsSync } = {}) {
   const exe = plat.win ? "whisper-cli.exe" : "whisper-cli";
   const tries = [env.CANOPY_WHISPER_CLI, path.join(serverDir, "..", "whisper", exe), path.join(serverDir, "..", "build", "whisper", exe)];
@@ -37,7 +37,6 @@ export function pickGpu(devices) {
 
 /** Windows privacy switches for the mic: "blocked" when any of them is off, else "allowed". Other OSes ask in the page. */
 export function micFromRegistry(outputs) {
-  if (outputs.some((o) => o == null)) return "unknown";
   return outputs.some((o) => /\bValue\s+REG_SZ\s+Deny\b/i.test(o)) ? "blocked" : "allowed";
 }
 const MIC_KEYS = [
@@ -84,6 +83,8 @@ ${transcript}`;
 export function transcribe({ bin, model, wav, env = process.env, threads = Math.min(8, os.availableParallelism()), timeoutMs = WHISPER_MS }) {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, ["-m", model, "-f", wav, "-t", String(threads), "-np", "-nt"], { windowsHide: true, env, stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
     let out = "";
     let err = "";
     const timer = setTimeout(() => { killTree(child); reject(new Error("transcription timed out")); }, timeoutMs);
@@ -126,6 +127,7 @@ export function createBreeze({
   let download = null; // { got, total, error }
   let gpu; // undefined until the first run shows the devices
   let busy = false;
+  let micState = null; // read on first load and when the page asks again (window focus), not on every poll
 
   const save = () => {
     fs.mkdirSync(dir, { recursive: true });
@@ -135,13 +137,14 @@ export function createBreeze({
   };
   const fail = (status, message) => Object.assign(new Error(message), { status });
 
-  async function status() {
+  async function status(freshMic = false) {
+    if (freshMic || micState === null) micState = await mic();
     const have = fs.existsSync(modelFile);
     return {
       os: plat.win ? "windows" : plat.mac ? "mac" : "other",
       engine: { ready: !!bin() },
       model: { name: model.name, size: model.size, ready: have && !download, download, folder: dir },
-      mic: await mic(),
+      mic: micState,
       busy,
       entries: list(),
     };
@@ -152,13 +155,14 @@ export function createBreeze({
     if (fs.existsSync(modelFile)) return;
     download = { got: 0, total: model.size, error: null };
     const part = `${modelFile}.part`;
+    let out;
     void (async () => {
       try {
         fs.mkdirSync(dir, { recursive: true });
         const res = await fetchImpl(model.url);
         if (!res.ok || !res.body) throw new Error(`download failed: HTTP ${res.status}`);
         const hash = crypto.createHash("sha256");
-        const out = fs.createWriteStream(part);
+        out = fs.createWriteStream(part);
         for await (const chunk of res.body) {
           hash.update(chunk);
           download.got += chunk.length;
@@ -169,6 +173,7 @@ export function createBreeze({
         fs.renameSync(part, modelFile);
         download = null;
       } catch (e) {
+        if (out && !out.closed) await new Promise((r) => out.destroy().once("close", r));
         fs.rmSync(part, { force: true });
         download = { got: 0, total: model.size, error: e.message };
       }
@@ -177,6 +182,7 @@ export function createBreeze({
 
   function removeModel() {
     if (download && !download.error) throw fail(409, "the model is downloading");
+    if (busy) throw fail(409, "a recording is being transcribed");
     fs.rmSync(modelFile, { force: true });
     download = null;
   }
@@ -225,12 +231,12 @@ export function createBreeze({
     return new Promise((resolve, reject) => {
       const chunks = [];
       let size = 0;
+      // Past the cap, keep reading and dropping the body so the 413 reply reaches the page.
       req.on("data", (c) => {
         size += c.length;
-        if (size > MAX_AUDIO) { req.destroy(); reject(fail(413, "the recording is too long")); return; }
-        chunks.push(c);
+        if (size <= MAX_AUDIO) chunks.push(c);
       });
-      req.on("end", () => resolve(Buffer.concat(chunks)));
+      req.on("end", () => (size > MAX_AUDIO ? reject(fail(413, "the recording is too long (over 30 minutes)")) : resolve(Buffer.concat(chunks))));
       req.on("error", reject);
     });
   }
@@ -244,7 +250,7 @@ export function createBreeze({
       const reply = (code, fn) => Promise.resolve().then(fn).then((v) => json(res, code, v ?? { ok: true }), (err) => json(res, err.status ?? 500, { error: err.message }));
       const find = () => list().find((e) => e.id === id) ?? (() => { throw fail(404, "no such recording"); })();
       const M = req.method;
-      if (!what && M === "GET") reply(200, status);
+      if (!what && M === "GET") reply(200, () => status(url.searchParams.has("mic")));
       else if (what === "mic-settings" && M === "POST") reply(200, () => {
         if (device !== "local") throw fail(403, "open the microphone settings on the computer running Canopy");
         const target = MIC_SETTINGS[plat.os];
@@ -265,8 +271,8 @@ export function createBreeze({
       else if (what === "chats" && M === "GET") reply(200, () => ({
         chats: (url.searchParams.get("ids") ?? "").split(",").filter(Boolean).slice(0, 50).map((cid) => {
           if (!sessions?.has(cid)) return { id: cid, missing: true };
-          const { session, transcript } = sessions.get(cid);
-          return { id: cid, title: session.title ?? null, status: session.status, messages: chatHistory(transcript) };
+          const session = sessions.info(cid);
+          return { id: cid, title: session.title ?? null, status: session.status, messages: chatHistory(sessions.transcript(cid)) };
         }),
       }));
       else return false;

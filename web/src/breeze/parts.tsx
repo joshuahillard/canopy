@@ -8,40 +8,28 @@ export const KIND_ICON: Record<Kind, typeof Mic> = { task: ListTodo, idea: Light
 
 type Phase = 'idle' | 'starting' | 'recording' | 'working';
 
-/** Record, stop, upload. The page owns where the result shows. */
+const MAX_SECONDS = 30 * 60; // the server takes about 34 minutes of audio; stop before that
+
+/** Record, stop, upload. A recording the server did not take is kept for another try or to save. */
 export function useRecorder(os: BreezeStatus['os'] | undefined, upload: (wav: Blob) => Promise<Entry | null>, onDone: (e: Entry) => void) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [elapsed, setElapsed] = useState(0);
   const [level, setLevel] = useState(0);
   const [micError, setMicError] = useState('');
+  const [kept, setKept] = useState<Blob | null>(null);
   const rec = useRef<Recording | null>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; rec.current?.cancel(); rec.current = null; }; }, []);
 
-  useEffect(() => {
-    if (phase !== 'recording') return;
-    const t0 = performance.now();
-    let raf = 0;
-    const tick = () => {
-      setElapsed((performance.now() - t0) / 1000);
-      setLevel(rec.current?.level() ?? 0);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [phase]);
-  useEffect(() => () => rec.current?.cancel(), []);
-
-  const start = useCallback(async () => {
-    setMicError('');
-    setPhase('starting');
-    try {
-      rec.current = await startRecording();
-      setElapsed(0);
-      setPhase('recording');
-    } catch (e) {
-      setMicError(micErrorText(e instanceof DOMException ? e.name : '', os ?? 'other'));
-      setPhase('idle');
-    }
-  }, [os]);
+  const send = useCallback(async (wav: Blob) => {
+    setPhase('working');
+    const entry = await upload(wav);
+    if (!alive.current) return;
+    setPhase('idle');
+    setLevel(0);
+    setKept(entry ? null : wav);
+    if (entry) onDone(entry);
+  }, [upload, onDone]);
 
   const stop = useCallback(async () => {
     const r = rec.current;
@@ -50,13 +38,48 @@ export function useRecorder(os: BreezeStatus['os'] | undefined, upload: (wav: Bl
     setPhase('working');
     const { wav, seconds } = await r.stop();
     if (seconds < 0.5) { setPhase('idle'); setMicError('That recording was too short. Hold on a moment longer before you stop.'); return; }
-    const entry = await upload(wav);
-    setPhase('idle');
-    setLevel(0);
-    if (entry) onDone(entry);
-  }, [upload, onDone]);
+    await send(wav);
+  }, [send]);
+  const stopRef = useRef(stop);
+  stopRef.current = stop;
 
-  return { phase, elapsed, level, micError, toggle: () => (phase === 'recording' ? stop() : phase === 'idle' ? start() : undefined) };
+  useEffect(() => {
+    if (phase !== 'recording') return;
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = () => {
+      const s = (performance.now() - t0) / 1000;
+      setElapsed(s);
+      setLevel(rec.current?.level() ?? 0);
+      if (s >= MAX_SECONDS) { void stopRef.current(); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [phase]);
+
+  const start = useCallback(async () => {
+    setMicError('');
+    setPhase('starting');
+    try {
+      const r = await startRecording();
+      // The page closed while the mic was starting: release it.
+      if (!alive.current) { r.cancel(); return; }
+      rec.current = r;
+      setElapsed(0);
+      setPhase('recording');
+    } catch (e) {
+      setMicError(micErrorText(e instanceof DOMException ? e.name : '', os ?? 'other'));
+      setPhase('idle');
+    }
+  }, [os]);
+
+  return {
+    phase, elapsed, level, micError, kept,
+    retry: () => { if (kept) void send(kept); },
+    discard: () => setKept(null),
+    toggle: () => (phase === 'recording' ? stop() : phase === 'idle' ? start() : undefined),
+  };
 }
 
 /** The round record control. Its ring follows the input level while recording. */

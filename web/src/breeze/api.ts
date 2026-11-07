@@ -21,15 +21,16 @@ export const KINDS: Kind[] = ['task', 'idea', 'note', 'question'];
 export function useBreeze() {
   const [status, setStatus] = useState<BreezeStatus | null>(null);
   const [error, setError] = useState('');
-  const load = useCallback(async () => {
-    const r = await call<BreezeStatus>('api/breeze');
+  // mic=1 asks the server to read the OS mic switch again; plain polls reuse its last reading.
+  const load = useCallback(async (freshMic = false) => {
+    const r = await call<BreezeStatus>(freshMic ? 'api/breeze?mic=1' : 'api/breeze');
     if (r.ok && r.data) { setStatus(r.data); setError(''); } else setError(r.error ?? 'Could not reach the Canopy server');
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(true); }, [load]);
   const pending = !!status && ((!!status.model.download && !status.model.download.error) || status.entries.some((e) => e.items === null && !e.sortError));
   useEffect(() => {
     if (!pending) return;
-    const t = setInterval(load, 1000);
+    const t = setInterval(() => void load(), 1000);
     return () => clearInterval(t);
   }, [pending, load]);
 

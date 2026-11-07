@@ -11,7 +11,9 @@ const out = path.join(root, 'build', 'whisper');
 const win = process.platform === 'win32';
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: 'inherit' });
 
-if (!fs.existsSync(path.join(src, '.git'))) {
+// A checkout of another version (WHISPER_REF changed) is replaced, not rebuilt under the new name.
+const tag = () => { try { return execFileSync('git', ['describe', '--tags', '--exact-match'], { cwd: src, encoding: 'utf8' }).trim(); } catch { return null; } };
+if (!fs.existsSync(path.join(src, '.git')) || tag() !== WHISPER_REF) {
   fs.rmSync(src, { recursive: true, force: true });
   run('git', ['clone', '--quiet', '--depth', '1', '--branch', WHISPER_REF, 'https://github.com/ggml-org/whisper.cpp', src]);
 }
