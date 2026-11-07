@@ -8,7 +8,7 @@ import { activeTheme, keepBoth, previewVars, setActiveTheme } from './applyTheme
 import { applyAppearance, readSettings } from '../Settings';
 
 const slugOf = slugImpl as (name: string) => string;
-type Saved = { id: string; theme: Theme; source?: string };
+type Saved = { id: string; theme: Theme; source?: string; bundled?: boolean; preview?: boolean };
 type Gen = { theme?: Theme; error?: string; errors?: string[] };
 
 const currentMode = (): ThemeMode => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
@@ -78,16 +78,23 @@ export function ThemeSection({ onApply }: { onApply?: () => void }) {
   return (
     <>
       <Field label="Custom theme">
-        <label className="flex items-center justify-between gap-3 text-[13px] text-text">
-          Theme
-          <select className="st-input" style={{ width: 'auto', minWidth: 180 }} value={active?.id ?? ''}
-            onChange={(e) => apply(saved.find((x) => x.id === e.target.value) ?? null)}>
-            <option value="">Default</option>
-            {active && !saved.some((s) => s.id === active.id) && <option value={active.id}>{active.name} (not saved)</option>}
-            {saved.map((s) => <option key={s.id} value={s.id}>{s.theme.name}</option>)}
-          </select>
-        </label>
-        {saved.map((s) => (
+        <div className="th-grid">
+          <button type="button" className="cg-glass-sm th-card" aria-pressed={!active} onClick={() => apply(null)}>
+            <span className="th-thumb" /><span>Default</span>
+          </button>
+          {active && !saved.some((s) => s.id === active.id) && (
+            <button type="button" className="cg-glass-sm th-card" aria-pressed><span className="th-thumb" /><span>{active.name} (not saved)</span></button>
+          )}
+          {saved.map((s) => (
+            <button key={s.id} type="button" className="cg-glass-sm th-card" aria-pressed={active?.id === s.id} onClick={() => apply(s)}>
+              {s.preview
+                ? <img className="th-thumb" src={`/api/themes/${encodeURIComponent(s.id)}/preview.png`} alt="" />
+                : <span className="th-thumb th-swatches">{['bg', 'surface', 'accent-fill', 'text'].map((k) => <i key={k} style={{ background: s.theme.dark[k as keyof typeof s.theme.dark] }} />)}</span>}
+              <span>{s.theme.name}</span>
+            </button>
+          ))}
+        </div>
+        {saved.filter((s) => !s.bundled).map((s) => (
           <Row key={s.id} label={s.theme.name} hint={s.source ? `From ${s.source}` : s.theme.description}>
             <Button variant="ghost" disabled={!!busy} aria-label={`Delete theme ${s.theme.name}`} onClick={() => void remove(s)}>Delete</Button>
           </Row>

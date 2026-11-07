@@ -44,6 +44,9 @@ import { closeInbox, keepInboxUrl, openInbox, useInboxPage } from './inbox/route
 import { openSettingsSection } from './connectors/route';
 import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRoute } from './automationsRoute';
 import { closeCanopy, keepCanopyUrl, useCanopyRoute } from './canopies/route';
+import { closeBreeze, keepBreezeUrl, openBreeze, useBreezeRoute } from './breeze/route';
+import { linkItem } from './breeze/api';
+import type { BreezeLink } from './breeze/BreezePage';
 import { useCanopies } from './canopies/api';
 import { CanopyView } from './canopies/CanopyView';
 import { hostNames } from './machines';
@@ -58,6 +61,7 @@ import TitleBar, { inDesktopApp, isMac } from './TitleBar';
 const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
 const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
+const BreezePage = lazy(() => import('./breeze/BreezePage').then((m) => ({ default: m.BreezePage })));
 const AutomationsPage = lazy(() => import('./automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })));
 const InboxPage = lazy(() => import('./inbox/InboxView').then((m) => ({ default: m.InboxPage })));
 const Board = lazy(() => import('./board/Board').then((m) => ({ default: m.Board }))); // board lane
@@ -213,7 +217,7 @@ function App() {
   const [palette, setPalette] = useState(false);
   const [termOpen, setTermOpen] = useState(false);
   // With no chat, view or settings page in the URL, the app opens on the new-chat view; Home stays in the sidebar.
-  const [newChat, setNewChatPage] = useState<{ cwd?: string; prompt?: string } | null>(() => {
+  const [newChat, setNewChatPage] = useState<{ cwd?: string; prompt?: string; breeze?: BreezeLink } | null>(() => {
     const p = new URLSearchParams(location.search);
     return MOCK || p.has('chat') || p.has('view') ? null : {};
   });
@@ -279,14 +283,16 @@ function App() {
   const inbox = useInboxPage();
   useEffect(() => { if (board.open) closeInbox(); }, [board.open]);
   const autoOpen = useAutomationsRoute();
+  const breezeOpen = useBreezeRoute();
   const canopyId = useCanopyRoute();
   const [canopyList] = useCanopies();
   const openCanopyRow = canopyId ? canopyList?.canopies.find((c) => c.id === canopyId) ?? null : null;
-  useEffect(() => { if (board.open || inbox.open || autoOpen) closeCanopy(); }, [board.open, inbox.open, autoOpen]);
-  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen); // Settings is an overlay, not a page
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen) closeCanopy(); }, [board.open, inbox.open, autoOpen, breezeOpen]);
+  const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen || breezeOpen); // Settings is an overlay, not a page
   useEffect(() => { if (board.open || inbox.open) closeAutomations(); }, [board.open, inbox.open]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || canopyId) closeBreeze(); }, [board.open, inbox.open, autoOpen, canopyId]);
   // A page opened from the nav replaces the new-chat screen; it is the default on a bare load and otherwise wins over pages.
-  useEffect(() => { if (board.open || inbox.open || autoOpen || canopyId) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || canopyId) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, canopyId]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -343,11 +349,11 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeCanopy(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeCanopy(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
-    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepCanopyUrl(); } // board lane
+    if (!next.settingsOpen) { keepBoardUrl(); keepInboxUrl(); keepAutomationsUrl(); keepBreezeUrl(); keepCanopyUrl(); } // board lane
   }, []);
 
   const home = active === 'home';
@@ -452,7 +458,7 @@ function App() {
   // While Follow workers holds the screen, the Canopy toggle leaves it instead.
   const leaveFollowRef = useRef<(() => void) | null>(null);
   const togglePanel = useCallback(() => leaveFollowRef.current ? leaveFollowRef.current() : (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
-  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeCanopy(); setNewChatPage({}); }, []);
+  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeCanopy(); setNewChatPage({}); }, []);
   const openSettings = useCallback(() => {
     setPalette(false);
     setSettingsOpen(true);
@@ -520,7 +526,7 @@ function App() {
 
   const clock = MOCK || !live ? t : Math.max(wall, dataAt);
   const session = home ? null : state.sessions[rowKeyOf(active, lives, state.sessions)] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !canopyId && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !canopyId && !settingsOpen;
   chatShownRef.current = chatRoute && !home;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
@@ -543,6 +549,7 @@ function App() {
     { id: 'github', label: 'Open GitHub', run: () => openInbox('github') },
     { id: 'linear', label: 'Open Linear', run: () => openInbox('linear') },
     { id: 'automations', label: 'Open automations', run: openAutomations },
+    { id: 'breeze', label: 'Open Breeze', run: openBreeze },
     { id: 'settings', label: 'Settings', keys: formatKeys(keys['app.settings']), run: openSettings },
     { id: 'panel', label: panelLabel, keys: formatKeys(keys['app.toggleCanopy']), run: togglePanel },
     { id: 'nav', label: navLabel, run: () => setLayout({ navOpen: !layout.navOpen, ...(layout.navOpen ? {} : { navPinned: vw < BP_NAV }) }) },
@@ -664,7 +671,7 @@ function App() {
           {newChat ? (
             <Suspense fallback={pageFallback}>
               <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} initialPrompt={newChat.prompt} initialHost={newChatInitialHost} state={state}
-                onStarted={(key) => openChat(key, true)} onCancel={() => setNewChatPage(null)} />
+                onStarted={(key) => { if (newChat.breeze) void linkItem(newChat.breeze.entry, newChat.breeze.item, { chat: key.replace(/^live:/, '') }); openChat(key, true); }} onCancel={() => { const back = newChat.breeze; setNewChatPage(null); if (back) openBreeze(); }} />
             </Suspense>
           ) : board.open ? (
             <Suspense fallback={pageFallback}>
@@ -681,6 +688,10 @@ function App() {
                 <button type="button" className="mt-3 rounded-[var(--radius-s)] border border-border px-3 py-1.5 text-[13px] text-text hover:bg-hover" onClick={() => { closeCanopy(); goHome(); }}>Back to chats</button>
               </div>
             ) : pageFallback
+          ) : breezeOpen ? (
+            <Suspense fallback={pageFallback}>
+              <BreezePage onOpenChat={openChat} onStartChat={(prompt, breeze) => { closeBreeze(); setNewChatPage({ prompt, breeze }); }} />
+            </Suspense>
           ) : autoOpen ? (
             <Suspense fallback={pageFallback}>
               <AutomationsPage onOpenChat={openChat} />

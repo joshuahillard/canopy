@@ -16,6 +16,7 @@ import { createLimits } from "./limits.mjs";
 import { createCloudAgents } from "./cloudAgents.mjs";
 import { createRemoteAgents } from "./remoteAgents.mjs";
 import { createCanopies } from "./canopies.mjs";
+import { createBreeze } from "./breeze.mjs";
 import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler, runClaude } from "./titles.mjs";
 import { createTopicClassifier } from "./topicClassifier.mjs";
@@ -54,6 +55,7 @@ const LESSONS = path.join(HERE, "..", "lessons.md");
 const MIME = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
+  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
   ".ico": "image/x-icon", ".woff2": "font/woff2", ".map": "application/json",
 };
 
@@ -89,7 +91,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 } } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -564,7 +566,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       } else if (method === "PATCH") readBody(req, res, (b) => run(200, () => sessions.update(id, b)));
       else return false;
     } else if (method !== "POST") return false;
-    else if (action === "send") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(202, () => sessions.send(id, b.text))));
+    else if (action === "send") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(202, () => sessions.send(id, b.text, { steer: b.steer === true }))));
     else if (action === "transfer") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(201, () => sessions.transfer(id, b))));
     else if (action === "permission") readBody(req, res, (b) => run(200, () => { sessions.permission(id, b.requestId, !!b.allow, b.message); return { ok: true }; }));
     else run(200, () => (action === "stop" ? sessions.stop(id) : action === "unarchive" ? sessions.unarchive(id) : sessions.archive(id)));
@@ -691,10 +693,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
     }
 
-    // A theme pack (canopy.json themeDir) restyles the app: theme.css overrides tokens, mascot.svg replaces the duck.
-    if ((pathname === "/theme.css" || pathname === "/mascot.svg") && req.method === "GET") {
+    // A theme pack (canopy.json themeDir) restyles the app: theme.css overrides tokens, mascot.svg replaces the duck,
+    // and /theme/<file> serves the pack's images plus drift.svg (the drifting leaves) and mark.svg (the Canopy mark).
+    const packAsset = /^\/theme\/((?:[\w-]+\/)?[\w-]+\.(?:png|jpe?g|webp|gif|svg))$/.exec(pathname)?.[1];
+    if ((pathname === "/theme.css" || pathname === "/mascot.svg" || packAsset) && req.method === "GET") {
       const dir = setup.get().themeDir;
-      return fs.readFile(dir ? path.join(dir, pathname.slice(1)) : "", (err, buf) => {
+      return fs.readFile(dir ? path.join(dir, packAsset ?? pathname.slice(1)) : "", (err, buf) => {
         res.writeHead(err ? 204 : 200, { "content-type": MIME[path.extname(pathname)], "cache-control": "no-cache" });
         res.end(err ? undefined : buf);
       });
@@ -713,6 +717,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname.startsWith("/api/canopies")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
       if (canopies.handle(req, res, url, { json, readBody })) return;
+    }
+
+    if (pathname.startsWith("/api/breeze")) {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      if (breeze.handle(req, res, url, { json, readBody, device: deviceOf(req, res), sessions })) return;
     }
 
     if (pathname.startsWith("/api/automation")) {

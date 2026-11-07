@@ -907,3 +907,29 @@ test("messages sent after the Claude process closed its input are delivered in o
     fs.rmSync(t.root, { recursive: true, force: true });
   }
 });
+
+test("steer writes to the running Claude process; effort and fast restart it with flags on the next turn", async () => {
+  const t = await setup();
+  const call = t.api(t.port);
+  try {
+    const id = (await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "hello" })).body.id;
+    await waitStatus(call, id, "idle");
+    await call("POST", `/api/sessions/${id}/send`, { text: "slow one" });
+    const b = await call("POST", `/api/sessions/${id}/send`, { text: "now", steer: true });
+    assert.deepEqual(b.body, { queued: false, steered: true });
+    await waitStatus(call, id, "idle");
+    const tr = (await call("GET", `/api/sessions/${id}`)).body.transcript;
+    const lastResult = tr.findLastIndex((e) => e.type === "result");
+    assert.ok(tr.slice(tr.findLastIndex((e, i) => i < lastResult && e.type === "result"), lastResult).some((e) => e.type === "status" && e.status === "running"), "steered reply shows as running");
+    assert.equal((await call("GET", `/api/sessions/${id}`)).body.session.queued, 0);
+    assert.equal((await call("PATCH", `/api/sessions/${id}`, { effort: "xhigh", fast: true })).status, 200);
+    assert.equal((await call("PATCH", `/api/sessions/${id}`, { effort: "huge" })).status, 400);
+    await call("POST", `/api/sessions/${id}/send`, { text: "again" });
+    await waitStatus(call, id, "idle");
+    const argv = JSON.parse(fs.readFileSync(t.argvFile, "utf8"));
+    assert.equal(argv[argv.indexOf("--effort") + 1], "xhigh");
+    assert.equal(argv[argv.indexOf("--settings") + 1], '{"fastMode":true}');
+  } finally {
+    await cleanup(t, t.server);
+  }
+});

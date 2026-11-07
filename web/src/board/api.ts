@@ -105,3 +105,12 @@ export async function appendCard(path: string, text: string, listIndex = 0): Pro
     }
   }
 }
+
+/** Adds a card to the first list of the default board (else the first board, else a new Canopy Board) and says where it went. */
+export async function addToDefaultBoard(text: string, defaultBoard: string | null | undefined): Promise<{ path: string; title: string }> {
+  const boards = await listBoards();
+  let target = boards.find((b) => b.path === defaultBoard) ?? boards[0];
+  if (!target) { const f = await createBoard('Canopy Board'); target = { path: f.path, title: 'Canopy Board', lists: f.board.lists.length, cards: 0, mtime: f.mtime }; }
+  await appendCard(target.path, text, 0);
+  return { path: target.path, title: target.title };
+}

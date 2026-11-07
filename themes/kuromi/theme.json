@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "name": "Kuromi",
+  "author": "Josh Hillard",
+  "description": "Kuromi colors from Sanrio's official art: violet, skull pink and lavender on gothic black, and lilac paper in light.",
+  "dark": {
+    "bg": "#120d16", "surface": "#1a1220", "surface-2": "#231829", "raised": "#231829", "hover": "#2d2035",
+    "border": "#3a2a44", "border-strong": "#8f7d9c",
+    "text": "#f6eff9", "text-2": "#d4c6de", "text-3": "#b3a3c0",
+    "working": "#c9b6ff", "waiting": "#f5c46b", "done": "#8fe0d2", "idle": "#a597b1", "stale": "#ff8fae", "ended": "#6f617a",
+    "main": "#c9b6ff", "stream": "#8fd1fb",
+    "accent-fill": "#6b51d4", "accent-text": "#f7a8e2", "on-accent": "#ffffff", "focus-ring": "#f245d1"
+  },
+  "light": {
+    "bg": "#efe6f5", "surface": "#f8f1fb", "surface-2": "#fffbff", "raised": "#fffbff", "hover": "#e7dbef",
+    "border": "#dccbe6", "border-strong": "#7b6789",
+    "text": "#1d1422", "text-2": "#47394f", "text-3": "#5b4b65",
+    "working": "#5a3fc0", "waiting": "#855300", "done": "#136660", "idle": "#5b4b65", "stale": "#b0204f", "ended": "#6b5d74",
+    "main": "#5a3fc0", "stream": "#24618f",
+    "accent-fill": "#6b51d4", "accent-text": "#a3168a", "on-accent": "#ffffff", "focus-ring": "#a3168a"
+  },
+  "mascot": { "vine": "#f5b5e3", "leaf": "#6b51d4", "carl": "#bbabff" }
+}
