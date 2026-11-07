@@ -4,7 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import { motion } from 'motion/react';
 import { leafFade, useReducedMotionLive } from './ui/motion';
 import { useLinkVault } from './vault/links'; // board lane
-import { fileHref, openFileLink, safeHref } from './safeHref';
+import { fileHref, fileTitle, openFileLink, safeHref } from './safeHref';
 
 export function markdownToPlainText(text: string): string {
   const plain = (tokens: Token[]): string => tokens.map(token => {
@@ -98,7 +98,7 @@ function renderTokens(tokens: Token[], streaming: boolean): ReactNode[] {
       case 'blockquote': return <blockquote key={key}>{children}</blockquote>;
       case 'link': {
         const file = fileHref(token.href);
-        if (file) return <a key={key} href={file} title={token.title || decodeURI(file.replace(/^file:\/\/\//, ''))} onClick={(e) => { e.preventDefault(); const a = e.currentTarget; void openFileLink(file).then((err) => { if (err) a.title = err; }); }}>{children}</a>;
+        if (file) return <a key={key} href={file} title={token.title || fileTitle(file)} onClick={(e) => { e.preventDefault(); void openFileLink(file).then((err) => { if (err) window.dispatchEvent(new CustomEvent('canopy:toast', { detail: err })); }); }}>{children}</a>;
         const href = safeHref(token.href);
         return href ? <a key={key} href={href} title={token.title || undefined} {...(href.startsWith('obsidian:') ? {} : { target: '_blank', rel: 'noopener noreferrer' })}>{children}</a> : <span key={key}>{children}</span>;
       }

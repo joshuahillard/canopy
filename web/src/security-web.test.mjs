@@ -95,3 +95,9 @@ test('file links are opened by the server, never followed by the page', async ()
   const m = read(join(root, 'markdown.tsx'));
   assert.match(m, /if \(file\) return <a [^\n]*onClick=\{\(e\) => \{ e\.preventDefault\(\); [^\n]*openFileLink\(file\)/);
 });
+
+test('a malformed file link shows as written instead of breaking the chat', async () => {
+  const { fileTitle } = await import('./safeHref.ts');
+  assert.equal(fileTitle('file:///C:/a%20b/c.png'), 'C:/a b/c.png');
+  assert.equal(fileTitle('file:///C:/a%zz.png'), 'C:/a%zz.png');
+});

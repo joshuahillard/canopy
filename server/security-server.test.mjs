@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import { pathToFileURL } from "node:url";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -143,8 +145,14 @@ test("the system folder window only opens for a caller on the Canopy PC", async 
 
 test("file links open only for a caller on the Canopy PC, from this site", async () => {
   const opened = [];
-  const openSpawn = (cmd, args) => { opened.push([cmd, args]); return { unref() {} }; };
-  const body = JSON.stringify({ href: new URL(`file:///${process.cwd().replace(/\\/g, "/")}`).href });
+  const openSpawn = (cmd, args) => {
+    opened.push([cmd, args]);
+    const child = new EventEmitter();
+    child.unref = () => {};
+    setImmediate(() => child.emit("spawn"));
+    return child;
+  };
+  const body = JSON.stringify({ href: pathToFileURL(process.cwd()).href });
   await withServer({ isLocal: () => false, openSpawn }, async ({ port, access }) => {
     const r = await req(port, "POST", "/api/open-path", { headers: { "x-canopy-token": access, "content-type": "application/json" }, body });
     assert.equal(r.status, 403);

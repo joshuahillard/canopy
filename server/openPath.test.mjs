@@ -1,34 +1,43 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { openCommand, openPath } from "./openPath.mjs";
+import { openPath, pathFromHref } from "./openPath.mjs";
+import { makePlatform } from "./platform.mjs";
 
-const win = { win: true, mac: false }, mac = { win: false, mac: true };
+const win = makePlatform({ platform: "win32", env: {} }), mac = makePlatform({ platform: "darwin", env: {} });
 
 test("a folder or a viewed file opens; anything else is only shown in its folder", () => {
-  assert.deepEqual(openCommand("C:\\a b\\shots", true, win), ["explorer.exe", ['"C:\\a b\\shots"'], "folder"]);
-  assert.deepEqual(openCommand("C:\\a b\\pc.PNG", false, win), ["explorer.exe", ['"C:\\a b\\pc.PNG"'], "file"]);
-  assert.deepEqual(openCommand("C:\\a b\\setup.exe", false, win), ["explorer.exe", ['/select,"C:\\a b\\setup.exe"'], "revealed"]);
-  assert.deepEqual(openCommand("/Users/j/run.sh", false, mac), ["open", ["-R", "/Users/j/run.sh"], "revealed"]);
-  assert.deepEqual(openCommand("/Users/j/notes.md", false, mac), ["open", ["/Users/j/notes.md"], "file"]);
+  assert.deepEqual(win.openPathCommand("C:\\a b\\shots", true), ["explorer.exe", ['"C:\\a b\\shots"'], { windowsVerbatimArguments: true }]);
+  assert.deepEqual(win.openPathCommand("C:\\a b\\shots\\", true)[1], ['"C:\\a b\\shots"'], "a trailing backslash cannot escape the quote");
+  assert.deepEqual(win.openPathCommand("C:\\", true)[1], ['"C:\\."']);
+  assert.deepEqual(win.openPathCommand("C:\\a b\\setup.exe", false)[1], ['/select,"C:\\a b\\setup.exe"']);
+  assert.deepEqual(mac.openPathCommand("/Users/j/run.sh", false), ["open", ["-R", "/Users/j/run.sh"], {}]);
+  assert.deepEqual(mac.openPathCommand("/Users/j/notes.md", true), ["open", ["/Users/j/notes.md"], {}]);
 });
 
-test("openPath checks the link and the file before opening anything", () => {
+test("links that are not a plain path on this PC are refused with 400", () => {
+  for (const h of ["https://a.b/x.png", "file://evil.example/share/x.png", "not a link"]) assert.throws(() => pathFromHref(h, win), { status: 400 }, h);
+  if (process.platform === "win32") {
+    for (const h of ["file:////evil.example/share/x.png", "file:///C:/x/evil.exe:.png", "file:///C:/a%2Fb"]) assert.throws(() => pathFromHref(h, win), { status: 400 }, h);
+  }
+});
+
+test("openPath opens what exists, and a missing opener is an error, not a crash", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-openpath-"));
   try {
     const calls = [];
-    const spawn = (cmd, args, opts) => { calls.push([cmd, args, opts.windowsVerbatimArguments]); return { unref() {} }; };
+    const child = (event) => { const c = new EventEmitter(); c.unref = () => {}; setImmediate(() => c.emit(event, new Error("ENOENT"))); return c; };
+    const spawn = (cmd, args) => { calls.push([cmd, args]); return child("spawn"); };
     const shot = path.join(dir, "a shot.png");
     fs.writeFileSync(shot, "x");
-    assert.equal(openPath(pathToFileURL(shot).href, { spawn }).opened, "file");
-    assert.equal(openPath(pathToFileURL(dir).href, { spawn }).opened, "folder");
+    assert.equal((await openPath(pathToFileURL(shot).href, { spawn })).opened, "file");
+    assert.equal((await openPath(pathToFileURL(dir).href, { spawn })).opened, "folder");
     assert.equal(calls.length, 2);
     assert.throws(() => openPath(pathToFileURL(path.join(dir, "missing.png")).href, { spawn }), { status: 404 });
-    assert.throws(() => openPath("file://evil.example/share/x.png", { spawn }), { status: 400 });
-    assert.throws(() => openPath("https://a.b/x.png", { spawn }), { status: 400 });
-    assert.equal(calls.length, 2, "nothing else was opened");
+    await assert.rejects(openPath(pathToFileURL(shot).href, { spawn: () => child("error") }), { status: 500 });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

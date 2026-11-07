@@ -7,6 +7,12 @@ export async function openFileLink(href: string): Promise<string | null> {
   } catch { return 'Could not reach Canopy.'; }
 }
 
+/** The path a file link points at, for its tooltip; a malformed escape shows the link as written. */
+export function fileTitle(href: string): string {
+  const raw = href.replace(/^file:\/\/\//, '');
+  try { return decodeURI(raw); } catch { return raw; }
+}
+
 /** A file:/// link in a chat, for openFileLink only. Never use it as a page href that navigates. */
 export function fileHref(href: string): string | undefined {
   try { const url = new URL(href); return url.protocol === 'file:' && (!url.host || url.host === 'localhost') ? url.href : undefined; } catch { return undefined; }
