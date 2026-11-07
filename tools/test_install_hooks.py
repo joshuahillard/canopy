@@ -42,6 +42,7 @@ class InstallTest(unittest.TestCase):
         hooks = self.load()["hooks"]
         self.assertEqual(list(hooks), ih.EVENTS)
         self.assertEqual(hooks["Stop"], [ih.entry("http://localhost:8790", "Stop")])
+        self.assertTrue(any(ih.is_team_context(k) for item in hooks["SessionStart"] for k in item["hooks"]))
         raw = self.settings.read_bytes()
         self.assertFalse(raw.startswith(b"\xef\xbb\xbf"))
         self.assertTrue(raw.endswith(b"\n"))
@@ -129,7 +130,11 @@ class InstallTest(unittest.TestCase):
         self.write(old)
         self.run_cli()
         for e, items in self.load()["hooks"].items():
-            self.assertEqual(items, [ih.entry("http://localhost:8790", e)])
+            if e == "SessionStart":
+                self.assertEqual(items[0], ih.entry("http://localhost:8790", e))
+                self.assertEqual(items[1], {"hooks": [ih.team_context_child()]})
+            else:
+                self.assertEqual(items, [ih.entry("http://localhost:8790", e)])
 
     def test_old_header_path_entry_replaced(self):
         # Old installs: entries pointing at the AgentWatch header file are replaced by URL.
@@ -243,7 +248,7 @@ class CheckRepairTest(unittest.TestCase):
         self.settings.write_text(json.dumps(EXISTING), encoding="utf-8")
         code, out = self.run_cli("--repair")
         self.assertEqual(code, 0)
-        self.assertEqual(len(json.loads(out)["changed"]), 9)
+        self.assertEqual(len(json.loads(out)["changed"]), 10)
         self.assertTrue(list((self.dir / "bk").glob("*/settings.json")))
         self.assertEqual(self.run_cli("--check")[0], 0)
         self.assertEqual(json.loads(self.run_cli("--repair")[1]), {"ok": True, "changed": []})
@@ -264,6 +269,21 @@ class CheckRepairTest(unittest.TestCase):
         self.assertEqual((code, json.loads(out)["stale"]), (1, ["Stop"]))
         self.assertEqual(json.loads(self.run_cli("--repair")[1])["changed"], ["updated Stop"])
         self.assertEqual(self.run_cli("--check")[0], 0)
+
+
+class TeamContextTest(unittest.TestCase):
+    def test_team_context_child_idempotent(self):
+        data = {"hooks": {}}
+        self.assertTrue(ih.apply(data, "http://localhost:8790", False))
+        first = json.loads(json.dumps(data))
+        self.assertEqual(ih.apply(data, "http://localhost:8790", False), [])
+        self.assertEqual(data, first)
+
+    def test_remove_strips_team_context(self):
+        data = {"hooks": {}}
+        ih.apply(data, "http://localhost:8790", False)
+        ih.apply(data, "http://localhost:8790", True)
+        self.assertEqual(data, {})
 
 
 if __name__ == "__main__":

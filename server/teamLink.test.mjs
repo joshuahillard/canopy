@@ -1,0 +1,247 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { createTeamLink } from "./teamLink.mjs";
+
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "team-link-"));
+
+const json = (res, code, obj) => {
+  res.writeHead(code, { "content-type": "application/json; charset=utf-8" });
+  res.end(JSON.stringify(obj));
+};
+
+function createFakeHost() {
+  const calls = { join: 0, activity: [], activityAuth: [], context: 0, proxy: [], state: 0 };
+  const state = { org: { name: "Acme", instructions: "Ship." }, plans: [], members: [], comments: [], activity: [] };
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, "http://x");
+    const auth = req.headers.authorization ?? "";
+    if (url.pathname === "/v1/join" && req.method === "POST") {
+      calls.join++;
+      let body = "";
+      req.on("data", (c) => { body += c; });
+      req.on("end", () => {
+        const j = JSON.parse(body);
+        json(res, 200, {
+          token: "mem-tok",
+          member: { id: "m1", name: j.name },
+          org: { id: "o1", name: "Acme" },
+        });
+      });
+      return;
+    }
+    if (url.pathname === "/v1/state" && req.method === "GET") {
+      calls.state++;
+      if (!auth.startsWith("Bearer ")) return json(res, 401, { error: "auth" });
+      json(res, 200, state);
+      return;
+    }
+    if (url.pathname === "/v1/activity" && req.method === "PUT") {
+      calls.activityAuth.push(auth);
+      let body = "";
+      req.on("data", (c) => { body += c; });
+      req.on("end", () => {
+        calls.activity.push(JSON.parse(body));
+        res.writeHead(204);
+        res.end();
+      });
+      return;
+    }
+    if (url.pathname === "/v1/context" && req.method === "GET") {
+      calls.context++;
+      if (!auth.startsWith("Bearer ")) return json(res, 401, { error: "auth" });
+      res.writeHead(200, { "content-type": "text/markdown" });
+      res.end("# Team\n\nDo the thing.");
+      return;
+    }
+    if (url.pathname === "/v1/stream" && req.method === "GET") {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
+      req.on("close", () => res.destroy());
+      return;
+    }
+    if (url.pathname.startsWith("/v1/plans") || url.pathname === "/v1/org") {
+      calls.proxy.push({ path: url.pathname, method: req.method, auth });
+      json(res, 200, { ok: true, path: url.pathname });
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  const listen = () => new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => resolve(`http://127.0.0.1:${server.address().port}`));
+  });
+  const close = () => new Promise((resolve) => server.close(resolve));
+  return { listen, close, calls, state, server };
+}
+
+const readBody = (req, res, cb) => {
+  const chunks = [];
+  req.on("data", (c) => chunks.push(c));
+  req.on("end", () => {
+    const text = Buffer.concat(chunks).toString("utf8");
+    let body = {};
+    if (text.trim()) {
+      try { body = JSON.parse(text); } catch { return json(res, 400, { error: "bad JSON" }); }
+    }
+    cb(body);
+  });
+};
+
+const request = (link, method, pathname, body) => new Promise((resolve, reject) => {
+  const payload = body ? JSON.stringify(body) : "";
+  const req = http.request({
+    host: "127.0.0.1",
+    port: 0,
+    path: pathname,
+    method,
+    headers: body ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } : {},
+  }, (res) => {
+    const chunks = [];
+    res.on("data", (c) => chunks.push(c));
+    res.on("end", () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString("utf8"), type: res.headers["content-type"] }));
+  });
+  req.on("error", reject);
+  if (payload) req.write(payload);
+  req.end();
+});
+
+const flush = () => new Promise((r) => setImmediate(r));
+
+function handleWait(link, req, res, url, ctx) {
+  return new Promise((resolve, reject) => {
+    const stub = {
+      ...res,
+      writeHead: res.writeHead ?? (() => {}),
+      end: (b) => { try { resolve(b); } catch (e) { reject(e); } },
+    };
+    if (!link.handle(req, stub, url, ctx)) reject(new Error("unhandled"));
+  });
+}
+
+async function withHarness(hostBase, fn) {
+  const dir = tmp();
+  const file = path.join(dir, "team.json");
+  let time = 1_000_000;
+  const link = createTeamLink({ file, now: () => time, fetchImpl: globalThis.fetch });
+  const j = (res, code, obj) => json(res, code, obj);
+  try {
+    await fn({ dir, file, link, j, readBody, hostBase, bump: (ms) => { time += ms; } });
+  } finally {
+    link.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("join, leave, and share update team.json with mode 0600", async () => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  try {
+    await withHarness(hostBase, async ({ file, link, j, readBody, hostBase: base }) => {
+      let out;
+      const joinBody = await handleWait(link, {
+        method: "POST",
+        headers: {},
+        on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify({ hostUrl: base, code: "abc", name: "Jo" }))); if (ev === "end") fn(); },
+      }, {}, new URL("http://x/api/team/join"), { json: j, readBody });
+      out = JSON.parse(joinBody);
+
+      assert.equal(host.calls.join, 1);
+      assert.equal(fs.existsSync(file), true);
+      if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+      const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+      assert.equal(saved.orgName, "Acme");
+      assert.ok(out.linked);
+
+      out = JSON.parse(await handleWait(link, { method: "PUT", headers: {}, on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify({ projects: ["canopy", "other"] }))); if (ev === "end") fn(); } },
+        {}, new URL("http://x/api/team/share"), { json: j, readBody }));
+      assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).shareProjects, ["canopy", "other"]);
+
+      out = JSON.parse(await handleWait(link, { method: "DELETE", headers: {}, on: () => {} }, {}, new URL("http://x/api/team"), { json: j, readBody }));
+      assert.equal(fs.existsSync(file), false);
+      assert.ok(fs.existsSync(`${file}.bak`));
+      assert.equal(out.linked, false);
+    });
+  } finally {
+    await host.close();
+  }
+});
+
+test("activity share filter, field allowlist, debounce, and auth header", async (t) => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await withHarness(hostBase, async ({ file, link }) => {
+      fs.writeFileSync(file, JSON.stringify({
+        hostUrl: hostBase, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: ["canopy"],
+      }, null, 2));
+      const summaries = {
+        a: {
+          session_id: "s1", project: "canopy", status: "working", ask: "Fix team host",
+          model: "opus", last_seen: "2026-01-01T00:00:00Z",
+          current_tool: { name: "Read" },
+          tool_input: "secret", last_message: "nope", trail: [{ kind: "ask", text: "x" }],
+        },
+        b: { session_id: "s2", project: "private", status: "idle", ask: "hidden", model: "x", last_seen: "2026-01-01T00:01:00Z" },
+      };
+      link.noteEvent({ session_id: "s1" }, summaries);
+      link.noteEvent({ session_id: "s1" }, summaries);
+      assert.equal(host.calls.activity.length, 0);
+      t.mock.timers.tick(4999);
+      assert.equal(host.calls.activity.length, 0);
+      t.mock.timers.tick(1);
+      for (let i = 0; i < 30 && host.calls.activity.length < 1; i++) await flush();
+      assert.equal(host.calls.activity.length, 1);
+      const sess = host.calls.activity[0].sessions;
+      assert.equal(sess.length, 1);
+      assert.equal(sess[0].sessionId, "s1");
+      assert.equal(sess[0].prompt, "Fix team host");
+      assert.equal(sess[0].tool, "Read");
+      assert.equal(sess[0].title, "Fix team host");
+      assert.equal("tool_input" in sess[0], false);
+      assert.equal("last_message" in sess[0], false);
+      assert.equal("trail" in sess[0], false);
+      assert.deepEqual(host.calls.activityAuth, ["Bearer mem-tok"]);
+    });
+  } finally {
+    t.mock.timers.reset();
+    await host.close();
+  }
+});
+
+test("context cache, offline fallback, and pass-through auth", async () => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  try {
+    await withHarness(hostBase, async ({ file, link, j, readBody, bump }) => {
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
+      const text1 = await link.context();
+      assert.match(text1, /Do the thing/);
+      assert.equal(host.calls.context, 1);
+      bump(30_000);
+      const text2 = await link.context();
+      assert.equal(text2, text1);
+      assert.equal(host.calls.context, 1);
+      bump(31_000);
+      await host.close();
+      const text3 = await link.context();
+      assert.equal(text3, text1);
+      assert.ok(fs.existsSync(path.join(path.dirname(file), "team-context.md")));
+
+      const hostBase2 = await host.listen();
+      link.close();
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase2, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
+      await handleWait(link, { method: "PATCH", headers: {}, on: (ev, fn) => { if (ev === "data") fn(Buffer.from("{}")); if (ev === "end") fn(); } },
+        {}, new URL("http://x/api/team/plans/p1"), { json: j, readBody });
+      assert.equal(host.calls.proxy.length, 1);
+      assert.equal(host.calls.proxy[0].auth, "Bearer mem-tok");
+      assert.equal(host.calls.proxy[0].path, "/v1/plans/p1");
+    });
+  } finally {
+    await host.close();
+  }
+});
