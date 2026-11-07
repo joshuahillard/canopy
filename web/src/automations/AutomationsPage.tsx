@@ -25,7 +25,7 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   const canopies = canopyData?.canopies ?? [];
   const folderOf = useCallback((id: string) => projects.projects.find((p) => p.id === id)?.folder ?? undefined, [projects.projects]);
   const cwd = (canopy ? canopies.find((c) => c.id === canopy)?.cwd : undefined)
-    ?? projects.projects.find((p) => p.isLocal && p.folder && !p.archived)?.folder ?? undefined;
+    || (projects.projects.find((p) => p.isLocal && p.folder && !p.archived)?.folder ?? undefined);
   const names = useMemo(() => new Map(projects.projects.filter((p) => p.folder).map((p) => [p.folder!, p.name])), [projects.projects]);
   const projectName = useCallback((dir: string) => names.get(dir) ?? dir.split(/[\\/]/).filter(Boolean).pop() ?? dir, [names]);
 

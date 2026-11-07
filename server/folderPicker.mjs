@@ -36,7 +36,7 @@ let open = false;
 export async function pickFolder(start, { platform = process.platform, exec = execFile } = {}) {
   if (platform !== "darwin" && platform !== "win32") throw bad(501, "No system folder window on this PC.");
   if (open) throw bad(409, "A folder window is already open.");
-  const dir = (d) => fs.statSync(d, { throwIfNoEntry: false })?.isDirectory();
+  const dir = (d) => { try { return fs.statSync(d, { throwIfNoEntry: false })?.isDirectory(); } catch { return false; } };
   const dev = path.join(os.homedir(), "Developer");
   const from = typeof start === "string" && start && dir(start) ? start : dir(dev) ? dev : os.homedir();
   open = true;

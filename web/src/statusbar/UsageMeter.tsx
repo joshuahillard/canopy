@@ -18,17 +18,21 @@ const FAILED: Limits = { status: 'failed', plan: null, account: null, session: n
 export function useLimits(account?: string | null) {
   const [limits, setLimits] = useState<Limits | null>(null);
   const [busy, setBusy] = useState(false);
+  const current = useRef(account);
+  current.current = account;
   const load = useCallback(async (refresh = false) => {
     if (account === null) { setLimits({ ...FAILED, status: 'unavailable' }); return; }
     if (refresh) setBusy(true);
     try {
       const q = [refresh && 'refresh=1', account && `account=${encodeURIComponent(account)}`].filter(Boolean).join('&');
       const res = await fetch(q ? `api/limits?${q}` : 'api/limits');
+      if (current.current !== account) return;
       setLimits(res.ok ? await res.json() as Limits : l => l ?? FAILED);
-    } catch { setLimits(l => l ?? FAILED); }
+    } catch { if (current.current === account) setLimits(l => l ?? FAILED); }
     finally { if (refresh) setBusy(false); }
   }, [account]);
   useEffect(() => {
+    setLimits(null);
     void load();
     const timer = setInterval(() => { if (!document.hidden) void load(); }, 60_000);
     return () => clearInterval(timer);

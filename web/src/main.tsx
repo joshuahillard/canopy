@@ -703,7 +703,7 @@ function App() {
           )}
         </main>
         </TerminalHost>
-        <StatusBar session={session} state={state} account={lives.find((s) => s.id === liveIdFromKey(active))?.account}
+        <StatusBar session={session} state={state} account={lives.find((s) => s.id === liveIdFromKey(active) || (!!session && s.host === session.host && s.claudeSessionId === session.session_id))?.account}
           mask={settings.providers?.maskEmails} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
       </div>
       {chatRoute && <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}

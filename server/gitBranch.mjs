@@ -9,8 +9,8 @@ const run = (folder, args) => new Promise((resolve, reject) => {
 
 export async function branches(folder, git = run) {
   try {
-    const list = await git(folder, ["branch", "--format=%(refname:short)"]);
-    const current = await git(folder, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    const list = await git(folder, ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads"]);
+    const current = await git(folder, ["symbolic-ref", "--short", "HEAD"]).catch(() => git(folder, ["rev-parse", "--abbrev-ref", "HEAD"]));
     return { current, branches: list.split(/\r?\n/).filter(Boolean) };
   } catch {
     throw fail(409, "This folder is not a git repository.");

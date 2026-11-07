@@ -26,6 +26,9 @@ test("lists branches, switches, refuses dirty or unknown, rejects non-repos", as
   assert.equal((await checkout(dir, "other")).current, "other");
   await assert.rejects(checkout(dir, "nope"), { status: 400 });
   await assert.rejects(checkout(dir, "--detach"), { status: 400 });
+  git(dir, "switch", "-q", "--detach");
+  assert.deepEqual(await branches(dir), { current: "HEAD", branches: ["main", "other"] });
+  git(dir, "switch", "-q", "other");
   fs.writeFileSync(path.join(dir, "a.txt"), "changed");
   await assert.rejects(checkout(dir, "main"), { status: 409, message: /uncommitted changes/ });
   const plain = fs.mkdtempSync(path.join(root, "plain-"));
