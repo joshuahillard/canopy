@@ -20,6 +20,7 @@
     "resources": {
       "../build/server/": "server/",
       "../build/shared/": "shared/",
+      "../themes/": "themes/",
       "../web/dist/": "web/dist/",
       "../build/web/src/": "web/src/",
       "../tools/install_hooks.py": "tools/install_hooks.py",

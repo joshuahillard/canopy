@@ -9,7 +9,8 @@ test('Save asks Replace or Keep both before overwriting a saved theme of the sam
   assert.match(src, /save\('replace'\)[\s\S]*save\('keep'\)/);
 });
 
-test('an applied unsaved theme shows in the Theme menu, so picking Default undoes it', () => {
-  assert.match(src, /\{active && !saved\.some\(\(s\) => s\.id === active\.id\) && <option value=\{active\.id\}>/);
-  assert.match(src, /value=\{active\?\.id \?\? ''\}/);
+test('themes are cards that apply on click and show pressed state', () => {
+  assert.match(src, /<button key=\{s\.id\} type="button" className="th-card" aria-pressed=\{active\?\.id === s\.id\} onClick=\{\(\) => apply\(s\)\}>/);
+  assert.match(src, /aria-pressed=\{!active\} onClick=\{\(\) => apply\(null\)\}/);
+  assert.doesNotMatch(src, /<select/);
 });

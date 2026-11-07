@@ -12,7 +12,8 @@ const SEG = /^[A-Za-z0-9._-]+$/;
 const ID = /^[a-z0-9-]{1,40}$/;
 // The name limit in shared/theme.mjs.
 const MAX_NAME = 80;
-const EXAMPLE = path.join(import.meta.dirname, "..", "themes", "canopy-default", "theme.json");
+const BUNDLED = path.join(import.meta.dirname, "..", "themes");
+const EXAMPLE = path.join(BUNDLED, "canopy-default", "theme.json");
 
 const json = (res, code, obj) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -106,7 +107,7 @@ function buildPrompt(description, base, errors) {
   ].filter(Boolean).join("\n\n");
 }
 
-export function createThemes({ dir, run, fetch: doFetch = globalThis.fetch } = {}) {
+export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = globalThis.fetch } = {}) {
   let busy = false;
 
   const fileOf = (id) => path.join(dir, `${id}.json`);
@@ -116,10 +117,24 @@ export function createThemes({ dir, run, fetch: doFetch = globalThis.fetch } = {
     writeAtomic(fileOf(id), JSON.stringify(source ? { theme, source } : { theme }, null, 2) + "\n");
   }
 
-  function list() {
-    let names = [];
-    try { names = fs.readdirSync(dir).filter((n) => n.endsWith(".json")); } catch { return []; }
+  // Packs shipped in the repo's themes/ folder (<id>/theme.json, optional preview.png). canopy-default is the Default card.
+  function listBundled() {
+    let ids = [];
+    try { ids = fs.readdirSync(bundled).filter((n) => ID.test(n) && n !== "canopy-default").sort(); } catch { return []; }
     const out = [];
+    for (const id of ids) {
+      try {
+        const v = validateTheme(JSON.parse(fs.readFileSync(path.join(bundled, id, "theme.json"), "utf8")));
+        if (v.ok) out.push({ id, theme: v.theme, bundled: true, preview: fs.existsSync(path.join(bundled, id, "preview.png")) });
+      } catch { /* skip unreadable packs */ }
+    }
+    return out;
+  }
+
+  function list() {
+    const out = [];
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((n) => n.endsWith(".json")); } catch { /* no saved themes yet */ }
     for (const n of names.sort()) {
       const id = n.slice(0, -5);
       if (!ID.test(id)) continue;
@@ -129,7 +144,7 @@ export function createThemes({ dir, run, fetch: doFetch = globalThis.fetch } = {
         if (v.ok) out.push(saved.source ? { id, theme: v.theme, source: String(saved.source) } : { id, theme: v.theme });
       } catch { /* skip unreadable files */ }
     }
-    return out;
+    return [...listBundled().filter((b) => !out.some((o) => o.id === b.id)), ...out];
   }
 
   async function install(url, { replace = false, keep = false } = {}) {
@@ -182,11 +197,18 @@ export function createThemes({ dir, run, fetch: doFetch = globalThis.fetch } = {
   }
 
   async function route(req, res, url) {
-    const m = /^\/api\/themes(?:\/([^/]+))?$/.exec(url.pathname);
+    const m = /^\/api\/themes(?:\/([^/]+))?(\/preview\.png)?$/.exec(url.pathname);
     if (!m) return false;
     let id = null;
     try {
       id = m[1] ? decodeURIComponent(m[1]) : null;
+      if (m[2]) {
+        const file = req.method === "GET" && ID.test(id) && path.join(bundled, id, "preview.png");
+        if (!file || !fs.existsSync(file)) { res.writeHead(404); res.end(); return true; }
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "no-cache" });
+        res.end(fs.readFileSync(file));
+        return true;
+      }
       if (req.method === "GET" && !id) { json(res, 200, { themes: list() }); return true; }
       if (req.method === "GET") { res.writeHead(404); res.end(); return true; }
       if (crossSite(req)) { res.writeHead(403); res.end(); return true; }
