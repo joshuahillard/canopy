@@ -45,6 +45,7 @@ import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
 import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
 import { createExplorer } from "./explorer.mjs";
+import { createTeamLink } from "./teamLink.mjs";
 const explorer = createExplorer();
 import { normIp, crossSite, proxied, hostOf, fromBrowserElsewhere, cspFor } from "./httpGuard.mjs";
 
@@ -92,7 +93,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes"), packDir: () => setup.get().themeDir }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes"), packDir: () => setup.get().themeDir }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), teamLink = createTeamLink({ file: path.join(dataDir, "..", "team.json") }) } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -186,6 +187,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       pending = [];
       state = reduceAll(state, batch);
       if (batch.some((ev) => ev.event === "UserPromptSubmit")) titler?.scan(state);
+      teamLink.noteEvent(null, state.sessions);
     }
     return state;
   };
@@ -721,6 +723,11 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       if (canopies.handle(req, res, url, { json, readBody })) return;
     }
 
+    if (pathname.startsWith("/api/team")) {
+      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
+      if (await teamLink.handle(req, res, url, { json, readBody })) return;
+    }
+
     if (pathname.startsWith("/api/breeze")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
       if (breeze.handle(req, res, url, { json, readBody, device: deviceOf(req, res), sessions })) return;
@@ -1010,7 +1017,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     ws.on("close", () => { unsubscribe(); wsClients.delete(ws); });
   });
 
+  teamLink.connect();
   server.on("close", () => {
+    teamLink.close();
     clearInterval(staleTimer);
     clearInterval(pingTimer);
     clearInterval(usageTimer);
