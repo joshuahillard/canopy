@@ -248,6 +248,7 @@ test("server: pairing starts only at the PC, then the phone pairs and reaches th
     assert.equal(reg.status, 200, reg.text);
     const cookie = cookieOf(reg);
     assert.match(reg.headers["set-cookie"][0], /HttpOnly; Secure; SameSite=Strict/);
+    assert.match(reg.headers["set-cookie"][1], /^canopy_phone_ui=1;/, "a remembered phone asks for Face ID again after time away");
     assert.equal((await req(port, "GET", "/api/sessions", { headers: serve({ cookie }) })).status, 200);
     assert.equal((await req(port, "POST", "/api/phone/pair", { headers: serve({ cookie }) })).status, 403, "a signed-in phone still cannot add phones");
     assert.equal((await req(port, "GET", "/api/sessions", { headers: serve({ cookie, "tailscale-user-login": "other@example.com" }) })).status, 401, "a different Tailscale login ends the session");
@@ -375,5 +376,42 @@ test("at most 20 Face ID challenges wait at once", () => {
     assert.throws(() => t.phone.challenge(LOGIN), { status: 429 });
     t.now.add(2 * 60_000);
     assert.ok(t.phone.challenge(LOGIN).challenge);
+  } finally { t.done(); }
+});
+
+// ---- Review fixes 2026-11-07 ----
+test("the sign-in log skips a torn line and trims itself to the last 200 entries", () => {
+  const t = paired();
+  try {
+    const file = path.join(t.dir, "phone-log.jsonl");
+    fs.appendFileSync(file, '{"at":"torn');
+    fs.appendFileSync(file, "\n");
+    t.phone.signOutAll();
+    assert.deepEqual(t.phone.log().map((e) => e.event), ["signed out all", "paired"]);
+    for (let i = 0; i < 400; i++) t.phone.signOutAll();
+    assert.ok(fs.readFileSync(file, "utf8").trim().split("\n").length <= 400);
+    assert.equal(t.phone.log(1000).length <= 400, true);
+    assert.equal(t.phone.log(1)[0].event, "signed out all");
+  } finally { t.done(); }
+});
+
+test("Face ID challenge and unlock need a Tailscale login and do not count a failure without one", () => {
+  const t = paired();
+  try {
+    assert.throws(() => t.phone.challenge(""), { status: 403 });
+    for (let i = 0; i < 12; i++) assert.throws(() => t.phone.unlock({ id: "nope" }, { ...ctx, login: "" }), { status: 403 });
+    const r = t.phone.unlock(t.device.get(t.phone.challenge(LOGIN).challenge), ctx);
+    assert.ok(r.token);
+    assert.equal(r.remember, true);
+  } finally { t.done(); }
+});
+
+test("sweep ends a session at 12 hours even while a socket keeps touching it", () => {
+  const t = paired();
+  try {
+    for (let h = 0; h < 12; h++) { t.now.add(3600_000); t.phone.touch(t.token); t.phone.sweep(); }
+    t.now.add(1);
+    t.phone.sweep();
+    assert.equal(t.phone.list()[0].signedIn, false);
   } finally { t.done(); }
 });

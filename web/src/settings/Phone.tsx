@@ -63,7 +63,7 @@ export function PhoneSection() {
   };
   const decide = async (approve: boolean) => {
     const r = await call<{ state: string }>('/api/phone/pair/decide', 'POST', { approve });
-    if (!r.ok) setError(r.error ?? 'Could not answer the phone.');
+    if (!r.ok) { setQr(''); setPending({ state: 'none' }); return setError(r.error ?? 'Could not answer the phone.'); }
     if (!approve) { setQr(''); setPending({ state: 'none' }); setNotice('Phone denied. That counts as a failed try.'); }
   };
   const cancel = async () => { await call('/api/phone/pair', 'DELETE'); setQr(''); setPending({ state: 'none' }); };

@@ -3,6 +3,7 @@
 import { createHash, createPublicKey, randomBytes, randomInt, timingSafeEqual, verify } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { writeAtomic } from "./vault.mjs";
 
 const PAIR_MS = 2 * 60_000, CHALLENGE_MS = 2 * 60_000, IDLE_MS = 15 * 60_000, MAX_MS = 12 * 3600_000;
 const LOCK_MS = 10 * 60_000, MAX_FAILS = 5, MAX_UNLOCK_FAILS = 10, MAX_CHALLENGES = 20, LOG_KEEP = 200;
@@ -83,21 +84,29 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
   };
   const save = () => {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(file + ".tmp", JSON.stringify({ phones }, null, 2), { mode: 0o600 });
-    fs.renameSync(file + ".tmp", file);
+    writeAtomic(file, JSON.stringify({ phones }, null, 2));
   };
   const sessions = new Map(); // token -> { phoneId, created, seen }
   const ended = []; // listeners told the token of every session that ends, so open sockets close with it
   const challenges = new Map(); // challenge -> expires
   let pairing = null, fails = 0, lockedUntil = 0;
   let unlockFails = [], unlockLockedUntil = 0;
-  // Sign-in log: one JSON line per pairing, unlock, failure and removal, kept to the last LOG_KEEP lines.
+  // Sign-in log: one JSON line per pairing, unlock, failure and removal. Appended; trimmed to LOG_KEEP lines once it doubles.
+  // A torn line (a crash mid-write) is skipped, so it never hides the rest.
   const logFile = path.join(dir, "phone-log.jsonl");
-  const readLog = () => { try { return fs.readFileSync(logFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const readLog = () => {
+    let text = "";
+    try { text = fs.readFileSync(logFile, "utf8"); } catch { return []; }
+    return text.split("\n").flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } });
+  };
+  let logLines = readLog().length;
   const record = (event, extra = {}) => {
-    const lines = [...readLog(), { at: new Date(now()).toISOString(), event, ...extra }].slice(-LOG_KEEP);
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(logFile, lines.map((l) => JSON.stringify(l)).join("\n") + "\n", { mode: 0o600 });
+    fs.appendFileSync(logFile, JSON.stringify({ at: new Date(now()).toISOString(), event, ...extra }) + "\n", { mode: 0o600 });
+    if (++logLines < 2 * LOG_KEEP) return;
+    const keep = readLog().slice(-LOG_KEEP);
+    writeAtomic(logFile, keep.map((l) => JSON.stringify(l)).join("\n") + "\n");
+    logLines = keep.length;
   };
 
   const end = (token) => { sessions.delete(token); for (const fn of ended) fn(token); };
@@ -200,10 +209,11 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       const phone = { id: b64u(randomBytes(9)), name: String(body.name || "iPhone").slice(0, 40), login, credentialId: auth.credentialId, jwk: auth.jwk, signCount: auth.signCount, remember: body.remember !== false, created: new Date(now()).toISOString(), lastUsed: null };
       load().push(phone);
       record("paired", { phone: phone.name, id: phone.id, login, remember: phone.remember });
-      return { token: openSession(phone), phone: { id: phone.id, name: phone.name } };
+      return { token: openSession(phone), remember: phone.remember, phone: { id: phone.id, name: phone.name } };
     },
     /** Phone: a fresh challenge for Face ID unlock, with the passkeys this PC knows for that Tailscale login. */
     challenge(login) {
+      if (!login) throw fail(403, "Open this from a device signed in to your Tailscale.");
       for (const [c, exp] of challenges) if (now() >= exp) challenges.delete(c);
       if (challenges.size >= MAX_CHALLENGES) throw fail(429, "Too many Face ID attempts. Wait two minutes.");
       const challenge = newSecret();
@@ -212,11 +222,12 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     },
     /** Phone: check the Face ID signature and sign it in. Ten failures in ten minutes stop unlocks for ten minutes. */
     unlock(body, ctx) {
+      if (!ctx.login) throw fail(403, "Open this from a device signed in to your Tailscale.");
       if (now() < unlockLockedUntil) throw fail(429, `Face ID unlock is paused for ${Math.ceil((unlockLockedUntil - now()) / 60_000)} min after failed tries.`);
       try {
         const phone = checkUnlock(body, ctx);
         record("unlocked", { phone: phone.name, id: phone.id, login: ctx.login });
-        return { token: openSession(phone) };
+        return { token: openSession(phone), remember: phone.remember };
       } catch (err) {
         unlockFails = [...unlockFails.filter((t) => now() - t < LOCK_MS), now()];
         record("unlock failed", { login: ctx.login, reason: err.message });
@@ -236,6 +247,8 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       s.seen = now();
       return phone;
     },
+    /** Ends idle and old sessions; the server runs it each minute so a phone on WebSockets alone still hits the 12-hour limit. */
+    sweep,
     /** An open socket counts as use, so a phone working only over WebSockets is not timed out. */
     touch(token) { const s = sessions.get(token); if (s) s.seen = now(); },
     onEnd(fn) { ended.push(fn); },

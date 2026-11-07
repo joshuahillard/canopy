@@ -15,17 +15,17 @@ export function phoneManifest(machine) {
 const CSS = `
 html, body { margin: 0; min-height: 100%; }
 body { min-height: 100dvh; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
-  font-size: 16px; line-height: 1.55; color: var(--text); background: var(--bg); }
+  font-size: var(--fs-phone-body); line-height: 1.55; color: var(--text); background: var(--bg); }
 .card { width: min(420px, 100%); padding: 28px 24px; border-radius: var(--radius-m); }
 .mark { display: flex; align-items: center; gap: 10px; font-size: var(--fs-body); color: var(--text-2); }
 .mark img { width: 28px; height: 28px; border-radius: var(--radius-s); }
 h1 { margin: 18px 0 6px; font-size: var(--fs-page); line-height: 1.25; font-weight: var(--fw-bold); }
 p { margin: 0 0 14px; }
-.muted { color: var(--text-2); font-size: 14px; }
+.muted { color: var(--text-2); font-size: var(--fs-phone-meta); }
 .number { margin: 18px 0; font-size: var(--fs-display); line-height: 1; font-weight: var(--fw-bold); letter-spacing: 0.08em; text-align: center; font-variant-numeric: tabular-nums; }
-.card .nk-btn { width: 100%; height: auto; min-height: 50px; margin-top: 8px; font-size: 17px; }
+.card .nk-btn { width: 100%; height: auto; min-height: 50px; margin-top: 8px; font-size: var(--fs-phone-button); }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0; border-top: 1px solid var(--glass-edge); }
-.row small { display: block; font-size: 13px; color: var(--text-2); }
+.row small { display: block; font-size: var(--fs-phone-small); color: var(--text-2); }
 input[type=checkbox] { appearance: none; width: 51px; height: 31px; margin: 0; border-radius: 16px; background: var(--glass-fill-hover); position: relative; flex: none; transition: background .2s; }
 input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--on-accent); transition: transform .2s; }
 input[type=checkbox]:checked { background: var(--accent-fill); }
@@ -72,18 +72,29 @@ document.getElementById('retry').addEventListener('click', function () { if (win
 const UNLOCK_JS = `
 var next = new URLSearchParams(location.search).get('next') || '/';
 if (next.charAt(0) !== '/' || next.charAt(1) === '/' || next.indexOf('\\\\') !== -1) next = '/';
-var go = function () {
-  var btn = document.getElementById('unlock'); btn.disabled = true;
-  post('/phone/challenge').then(function (c) {
+var btn = document.getElementById('unlock'), ready = null;
+// The challenge is fetched ahead, so a tap goes straight to Face ID: WebKit can drop the tap if a fetch runs first.
+var fetchChallenge = function () {
+  return post('/phone/challenge').then(function (c) {
     if (!c.allow.length) throw new Error('This phone is not paired with ' + document.body.dataset.pc + '. On the PC open Settings, Phone access, Add phone.');
-    return navigator.credentials.get({ publicKey: { challenge: bytes(c.challenge), rpId: location.hostname, userVerification: 'required', timeout: 60000,
-      allowCredentials: c.allow.map(function (id) { return { type: 'public-key', id: bytes(id) }; }) } });
-  }).then(function (a) { return post('/phone/unlock', { id: a.id, clientDataJSON: b64(a.response.clientDataJSON), authenticatorData: b64(a.response.authenticatorData), signature: b64(a.response.signature) }); })
-  .then(function () { sessionStorage.setItem('canopy.unlocked', '1'); location.replace(next); }, function (e) { btn.disabled = false; if (e && e.name === 'NotAllowedError') return; oops(e); });
+    ready = c; setTimeout(function () { if (ready === c) ready = null; }, 90000);
+    return c;
+  });
 };
-document.getElementById('unlock').addEventListener('click', go);
+var ask = function (c, tapped) {
+  ready = null; btn.disabled = true;
+  navigator.credentials.get({ publicKey: { challenge: bytes(c.challenge), rpId: location.hostname, userVerification: 'required', timeout: 60000,
+    allowCredentials: c.allow.map(function (id) { return { type: 'public-key', id: bytes(id) }; }) } })
+  .then(function (a) { return post('/phone/unlock', { id: a.id, clientDataJSON: b64(a.response.clientDataJSON), authenticatorData: b64(a.response.authenticatorData), signature: b64(a.response.signature) }); })
+  .then(function () { sessionStorage.setItem('canopy.unlocked', '1'); location.replace(next); }, function (e) {
+    btn.disabled = false; fetchChallenge().catch(function () {});
+    // Face ID on open can be refused before any tap; the button is the way in then, so only a tapped attempt reports it.
+    if (tapped || !e || e.name !== 'NotAllowedError') oops(e);
+  });
+};
+btn.addEventListener('click', function () { if (ready) ask(ready, true); else fetchChallenge().then(function (c) { ask(c, true); }, oops); });
 document.getElementById('retry').addEventListener('click', function () { show('lock'); });
-go();
+fetchChallenge().then(function (c) { ask(c, false); }, oops);
 `;
 
 function page({ machine, title, body, script }) {

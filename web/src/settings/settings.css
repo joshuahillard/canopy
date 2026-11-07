@@ -101,4 +101,4 @@ textarea.st-input { height: auto; padding-top: var(--space-2); padding-bottom: v
 select.st-input { height: var(--control-h-lg); }
 /* Settings > Phone access */
 .ph-qr { border-radius: var(--radius-m); flex: none; }
-.ph-number { font-size: var(--fs-display); line-height: 1; font-weight: 600; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; color: var(--text); }
+.ph-number { font-size: var(--fs-display); line-height: 1; font-weight: var(--fw-bold); letter-spacing: 0.08em; font-variant-numeric: tabular-nums; color: var(--text); }

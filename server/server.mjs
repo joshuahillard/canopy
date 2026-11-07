@@ -101,7 +101,7 @@ function parseLessons(text) {
 // stage-bundle.mjs writes version.json next to the bundled server; a checkout has none and reports "dev".
 const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version || "dev"; } catch { return "dev"; } })();
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? envVar("SECRETS_DIR") ?? platform.dataRoot }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -526,7 +526,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     const ctx = { origin: `https://${tsHost}`, rpId: tsHost, login: tsLogin(req) };
     const page = (html) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": cspFor(html) }); res.end(html); };
     const answer = (fn) => { try { json(res, 200, fn(), { "cache-control": "no-store" }); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } };
-    const signIn = ({ token }) => { res.setHeader("set-cookie", [`canopy_phone=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`, "canopy_phone_ui=1; Secure; SameSite=Strict; Path=/"]); return { ok: true }; };
+    const signIn = ({ token, remember }) => { res.setHeader("set-cookie", [`canopy_phone=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`, `canopy_phone_ui=${remember ? "1" : "s"}; Secure; SameSite=Strict; Path=/`]); return { ok: true }; };
     if (m === "GET" && pathname === "/pair") page(pairPage(localName()));
     else if (m === "GET" && pathname === "/unlock") page(unlockPage(localName()));
     else if (m === "GET" && pathname === "/phone/manifest.webmanifest") { res.writeHead(200, { "content-type": "application/manifest+json" }); res.end(phoneManifest(localName())); }
@@ -1059,7 +1059,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
   const phoneSockets = new Map(); // phone session token -> open upgraded sockets
   phone.onEnd((token) => { for (const s of phoneSockets.get(token) ?? []) s.destroy(); phoneSockets.delete(token); });
-  const socketTimer = setInterval(() => { for (const token of phoneSockets.keys()) phone.touch(token); }, 60_000);
+  const socketTimer = setInterval(() => { phone.sweep(); for (const token of phoneSockets.keys()) phone.touch(token); }, 60_000);
   socketTimer.unref();
   server.on("close", () => { clearInterval(tsTimer); clearInterval(socketTimer); });
   server.on("upgrade", (req, socket) => {
@@ -1127,8 +1127,9 @@ export function main() {
   auth.accessToken();
   const projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup, importer: importMonocode });
   const themes = createThemes({ dir: path.join(dataDir, "..", "themes"), run: (p) => runClaude(p, { timeoutMs: 60_000 }) });
+  const phone = createPhone({ dir: envVar("SECRETS_DIR") ?? platform.dataRoot });
   const lookupTailscale = () => tailscaleName((cb) => execFile(platform.tailscale, ["status", "--json"], { timeout: 5000, windowsHide: true }, cb));
-  const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, lookupTailscale, topicClassifier: createTopicClassifier({ file: path.join(dataDir, "..", "topic-cache.json") }), claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
+  const server = createServer({ dataDir, sessionsDir, setup, projects, themes, titler, engines, auth, phone, lookupTailscale, topicClassifier: createTopicClassifier({ file: path.join(dataDir, "..", "topic-cache.json") }), claudeConfig: createClaudeConfig(), vault: createVault({ configFile: path.join(dataDir, "..", "vault.json") }) });
   // The first probe starts once startup has finished; during the event replay its timeout fired before its output was read.
   installProcessHandlers(server);
   server.listen(port, process.env.HOST || "0.0.0.0", () => {
