@@ -1,57 +1,64 @@
 import { useState } from 'react';
-import { Button } from '../ui';
-import { Markdown } from '../markdown';
-import { ago } from '../sidebarRows';
 import { runAction } from '../connectors/api';
 import type { InboxComment, InboxItem } from '../connectors/inboxModel';
+import { Markdown } from '../markdown';
+import { ago } from '../sidebarRows';
+import { Button } from '../ui';
 
-const msg = (e: unknown) => (e instanceof Error ? e.message : 'Could not post the comment.');
+interface BoxProps { item: InboxItem; parent?: InboxComment; start?: string; onDone: () => void; onCancel?: () => void }
 
-const NL = String.fromCharCode(10);
-const quoteOf = (body: string) => '> ' + (body.split(NL)[0] ?? '').trim() + NL + NL;
-
-function post(item: InboxItem, body: string, parentId?: string) {
-  return item.provider === 'linear'
-    ? runAction('linear', 'comment', { issueId: item.id, body, ...(parentId && { parentId }), confirm: true })
-    : runAction('github', 'comment', { kind: item.kind, repo: item.repo, number: item.number, body, confirm: true });
-}
-
-function ReplyBox({ item, parentId, quote, onDone, onCancel, autoFocus }: { item: InboxItem; parentId?: string; quote?: string; onDone: () => void; onCancel?: () => void; autoFocus?: boolean }) {
-  const [text, setText] = useState(quote ?? '');
+function ReplyBox({ item, parent, start = '', onDone, onCancel }: BoxProps) {
+  const [text, setText] = useState(start);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const send = async () => {
-    setBusy(true); setError('');
-    try { await post(item, text, parentId); setText(''); onDone(); } catch (e) { setError(msg(e)); } finally { setBusy(false); }
+
+  const post = async () => {
+    const body = text.trim();
+    setBusy(true);
+    setError('');
+    try {
+      if (item.provider === 'linear') await runAction('linear', 'comment', { issueId: item.id, body, parentId: parent?.id, confirm: true });
+      else await runAction('github', 'comment', { kind: item.kind, repo: item.repo, number: item.number, body, confirm: true });
+      setText('');
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The reply was not posted.');
+    } finally { setBusy(false); }
   };
-  return <div className="mt-2 flex flex-col gap-2">
-    <textarea aria-label={parentId ? 'Reply to comment' : 'Write a reply'} autoFocus={autoFocus} rows={3} value={text} onChange={(e) => setText(e.target.value)} disabled={busy}
-      placeholder="Write a reply" className="st-input !min-h-0 resize-y py-2" />
-    {error && <p role="alert" className="text-[length:var(--fs-body)] text-[color:var(--text-primary)]">{error}</p>}
-    <div className="flex gap-2">
-      <Button variant="primary" disabled={busy || !text.trim()} onClick={() => void send()}>{busy ? 'Posting' : 'Reply'}</Button>
-      {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <textarea rows={3} className="st-input resize-y" aria-label={parent ? 'Reply to comment' : 'Write a reply'} placeholder="Write your reply" value={text} disabled={busy} autoFocus={!!parent} onChange={(e) => setText(e.target.value)} />
+      {error && <p role="alert" className="text-[length:var(--fs-meta)] text-[var(--text-2)]">{error}</p>}
+      <div className="flex gap-2">
+        <Button variant="primary" disabled={busy || !text.trim()} onClick={() => void post()}>{busy ? 'Posting' : 'Reply'}</Button>
+        {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+      </div>
     </div>
-  </div>;
+  );
 }
 
-function Comment({ c, item, depth, onPosted }: { c: InboxComment; item: InboxItem; depth: number; onPosted: () => void }) {
+function Entry({ item, c, depth, onPosted }: { item: InboxItem; c: InboxComment; depth: number; onPosted: () => void }) {
   const [replying, setReplying] = useState(false);
-  const canReply = depth === 0;
-  return <li className={depth ? 'ml-4 border-l border-[var(--border)] pl-3' : ''}>
-    <p className="text-[length:var(--fs-meta)] text-[color:var(--text-2)]"><span className="font-medium text-[color:var(--text-primary)]">{c.author}</span> · {ago(Date.parse(c.createdAt) || Date.now(), Date.now())}</p>
-    <div className="text-[length:var(--fs-body)] text-[color:var(--text-primary)]"><Markdown text={c.body} /></div>
-    {canReply && !replying && <button type="button" className="mt-1 text-[length:var(--fs-meta)] text-[color:var(--text-2)] underline" onClick={() => setReplying(true)}>Reply</button>}
-    {replying && <ReplyBox item={item} parentId={c.id} quote={item.provider === 'github' ? quoteOf(c.body) : undefined} autoFocus onCancel={() => setReplying(false)} onDone={() => { setReplying(false); onPosted(); }} />}
-    {c.replies?.length > 0 && <ul className="mt-2 flex flex-col gap-3">{c.replies.map((r) => <Comment key={r.id} c={r} item={item} depth={depth + 1} onPosted={onPosted} />)}</ul>}
-  </li>;
+  const quote = item.provider === 'github' ? `> ${c.body.trim().split('\n')[0]}\n\n` : '';
+  return (
+    <li className={depth ? 'ml-3 border-l border-[var(--border)] pl-3' : ''}>
+      <div className="text-[length:var(--fs-meta)] text-[var(--text-2)]"><strong className="text-[var(--text)]">{c.author}</strong> · {ago(Date.parse(c.createdAt) || Date.now(), Date.now())}</div>
+      <Markdown text={c.body} />
+      {depth === 0 && !replying && <button type="button" className="text-[length:var(--fs-meta)] text-[var(--text-2)] underline" onClick={() => setReplying(true)}>Reply</button>}
+      {replying && <ReplyBox item={item} parent={c} start={quote} onDone={() => { setReplying(false); onPosted(); }} onCancel={() => setReplying(false)} />}
+      {c.replies.length > 0 && <ul className="mt-2 flex flex-col gap-3">{c.replies.map((r) => <Entry key={r.id} item={item} c={r} depth={depth + 1} onPosted={onPosted} />)}</ul>}
+    </li>
+  );
 }
 
 export function InboxComments({ item, comments, onPosted }: { item: InboxItem; comments: InboxComment[]; onPosted: () => void }) {
-  const count = comments.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
-  return <section aria-label="Comments" className="mt-6">
-    <h3 className="text-[length:var(--fs-title)] font-semibold text-[color:var(--text-primary)]">{count} {count === 1 ? 'comment' : 'comments'}</h3>
-    <ul className="mt-3 flex flex-col gap-4">{comments.map((c) => <Comment key={c.id} c={c} item={item} depth={0} onPosted={onPosted} />)}</ul>
-    <ReplyBox item={item} onDone={onPosted} />
-  </section>;
+  const count = comments.reduce((n, c) => n + 1 + c.replies.length, 0);
+  return (
+    <section aria-label="Comments" className="mt-6 flex flex-col gap-3">
+      <h3 className="text-[length:var(--fs-title)] font-semibold">{count} {count === 1 ? 'comment' : 'comments'}</h3>
+      <ul className="flex flex-col gap-4">{comments.map((c) => <Entry key={c.id} item={item} c={c} depth={0} onPosted={onPosted} />)}</ul>
+      <ReplyBox item={item} onDone={onPosted} />
+    </section>
+  );
 }

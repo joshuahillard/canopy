@@ -94,7 +94,7 @@ test('Settings > Inbox holds the GitHub and Linear sign-in; Archive lists archiv
   await page.getByRole('tab', { name: 'Archive' }).click();
   await expect(page.getByRole('heading', { name: 'Archived projects' })).toBeVisible();
   await expect(page.getByText('No archived projects.')).toBeVisible();
-  await expect(page.getByRole('switch', { name: 'Show archived in the sidebar' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'List archived items in the sidebar' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Starred chats' })).toBeVisible();
 });
 

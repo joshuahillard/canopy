@@ -15,7 +15,7 @@ const { outputFiles } = await build({
   bundle: true, write: false, platform: 'node', format: 'esm', jsx: 'automatic', logLevel: 'silent',
   banner: { js: `import { createRequire } from 'node:module'; const require = createRequire(${JSON.stringify(import.meta.url)});` },
   define: { 'process.env.NODE_ENV': '"production"' },
-  nodePaths: [new URL('../../../node_modules', import.meta.url).pathname],
+  nodePaths: [new URL('../../node_modules', import.meta.url).pathname],
 });
 const { render } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`);
 

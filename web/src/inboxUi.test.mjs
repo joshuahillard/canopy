@@ -18,10 +18,10 @@ test('the app mounts InboxPage from inbox/InboxView when the route is open', () 
 });
 
 test('Settings > Archive and Inbox use the kit cards and the shared archive helper', () => {
-  const a = src('./settings/mc/ArchivePage.tsx');
-  assert.match(a, /Show archived in the sidebar/);
+  const a = src('./settings/ArchivePage.tsx');
+  assert.match(a, /List archived items in the sidebar/);
   assert.match(a, /No archived projects\./);
   assert.match(a, /Starred chats/);
   assert.match(src('./Sidebar.tsx'), /from '\.\/archive'/);
-  assert.match(src('./settings/mc/InboxSettings.tsx'), /CliConnector/);
+  assert.match(src('./settings/InboxSettings.tsx'), /CliConnector/);
 });

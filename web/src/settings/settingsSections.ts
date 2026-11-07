@@ -1,4 +1,3 @@
-/** The Settings rail, grouped like MonoCode's: App, Agents, Workspace. */
 export type SettingsSectionId =
   | 'appearance' | 'notifications' | 'shortcuts' | 'phone' | 'data' | 'health' | 'onboarding'
   | 'providers' | 'mcp' | 'plugins'
