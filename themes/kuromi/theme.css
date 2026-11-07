@@ -1,0 +1,112 @@
+/* Kuromi theme pack for Canopy. Set canopy.json "themeDir" to this folder, then run fetch-art.mjs once for the art.
+   Colors are sampled from Sanrio's official Kuromi art (sanrio.co.jp/characters/kuromi, kuromi.sanrio.co.jp):
+   magenta #f245d1, violet #6b51d4, lavender #bbabff, skull pink #f5b5e3, Baku lilac #b1a7d1, gothic black #231815.
+   Every text color keeps 4.5:1 on bg, surface, raised and hover in both modes; dark primary text is brighter than #e0e0e0.
+   The accent lines carry !important because Settings writes the accent inline; this pack owns the accent. */
+
+:root {
+  --km-magenta: #f245d1; --km-violet: #6b51d4; --km-lavender: #bbabff; --km-pink: #f5b5e3;
+  --bg: #120d16; --surface: #1a1220; --surface-2: #231829; --raised: #231829; --hover: #2d2035; --border: #3a2a44; --border-strong: #8f7d9c;
+  --text: #f6eff9; --text-2: #d4c6de; --text-3: #b3a3c0;
+  --working: #c9b6ff; --waiting: #f5c46b; --done: #8fe0d2; --idle: #a597b1; --stale: #ff8fae; --ended: #6f617a;
+  --main: #c9b6ff; --stream: #8fd1fb; --on-done: #120d16; --on-waiting: #120d16;
+  --vine: #f5b5e3; --leaf: #6b51d4; --carl: #bbabff; --mascot-default: #f5b5e3;
+  --glass-edge: rgba(201, 182, 255, 0.12); --scrollbar: rgba(201, 182, 255, 0.18);
+  --accent-fill: #6b51d4 !important; --accent-text: #f7a8e2 !important; --focus-ring: #f245d1 !important;
+  --color-accent: #6b51d4 !important; --color-accent-text: #f7a8e2 !important; --on-accent: #ffffff;
+  --color-bg: #120d16; --color-surface: #1a1220; --color-surface-2: #231829; --color-raised: #231829; --color-hover: #2d2035;
+  --color-border: #3a2a44; --color-border-strong: #8f7d9c;
+  --color-text: #f6eff9; --color-text-2: #d4c6de; --color-text-3: #b3a3c0;
+  --color-working: #c9b6ff; --color-waiting: #f5c46b; --color-done: #8fe0d2; --color-idle: #a597b1; --color-stale: #ff8fae; --color-ended: #6f617a;
+  --color-main: #c9b6ff; --color-stream: #8fd1fb;
+  --color-panel: #231829; --color-line: #3a2a44; --color-ink: #f6eff9; --color-dim: #d4c6de; --color-faint: #b3a3c0; --color-amber: #f5c46b;
+}
+:root[data-theme="light"] {
+  --bg: #efe6f5; --surface: #f8f1fb; --surface-2: #fffbff; --raised: #fffbff; --hover: #e7dbef; --border: #dccbe6; --border-strong: #7b6789;
+  --text: #1d1422; --text-2: #47394f; --text-3: #5b4b65;
+  --working: #5a3fc0; --waiting: #855300; --done: #136660; --idle: #5b4b65; --stale: #b0204f; --ended: #6b5d74;
+  --main: #5a3fc0; --stream: #24618f; --on-done: #ffffff; --on-waiting: #ffffff;
+  --vine: #c2409f; --leaf: #6b51d4; --carl: #7d68c9; --mascot-default: #c2409f;
+  --glass-edge: rgba(107, 81, 212, 0.14); --scrollbar: rgba(107, 81, 212, 0.22);
+  --accent-fill: #6b51d4 !important; --accent-text: #a3168a !important; --focus-ring: #a3168a !important;
+  --color-accent: #6b51d4 !important; --color-accent-text: #a3168a !important;
+  --color-bg: #efe6f5; --color-surface: #f8f1fb; --color-surface-2: #fffbff; --color-raised: #fffbff; --color-hover: #e7dbef;
+  --color-border: #dccbe6; --color-border-strong: #7b6789;
+  --color-text: #1d1422; --color-text-2: #47394f; --color-text-3: #5b4b65;
+  --color-working: #5a3fc0; --color-waiting: #855300; --color-done: #136660; --color-idle: #5b4b65; --color-stale: #b0204f; --color-ended: #6b5d74;
+  --color-main: #5a3fc0; --color-stream: #24618f;
+  --color-panel: #fffbff; --color-line: #dccbe6; --color-ink: #1d1422; --color-dim: #47394f; --color-faint: #5b4b65; --color-amber: #855300;
+}
+
+::selection { background: color-mix(in srgb, var(--km-magenta) 38%, transparent); }
+
+/* Glass: the amber corner hue turns skull pink, so every panel pools violet, pink, mint and lavender. */
+:is(.glass, .cg-glass, .cg-glass-sm, .aw-attention, .nk-overlay, .nk-panel, .hm-section, .hm-tile, .bd-col, .aw-nav, .aw-list) {
+  --cg-c: color-mix(in srgb, var(--km-pink) calc(26% * var(--cg-k)), transparent);
+}
+
+/* Dashboard glow: violet, skull pink, neon blue and magenta pools in place of Canopy's green and amber. */
+.dg-field {
+  background:
+    radial-gradient(55% 45% at 10% 6%, color-mix(in srgb, var(--km-violet) calc(70% * var(--cg-strength)), transparent), transparent 72%),
+    radial-gradient(48% 42% at 92% 20%, color-mix(in srgb, var(--km-pink) calc(36% * var(--cg-strength)), transparent), transparent 72%),
+    radial-gradient(52% 44% at 28% 66%, color-mix(in srgb, var(--stream) calc(40% * var(--cg-strength)), transparent), transparent 72%),
+    radial-gradient(50% 42% at 86% 92%, color-mix(in srgb, var(--km-magenta) calc(34% * var(--cg-strength)), transparent), transparent 72%);
+}
+
+/* Shell field behind the nav and chat list glass. Dark: the official neon city at night. Light: lilac to blush with her skulls. */
+.aw-shell-field {
+  background: linear-gradient(180deg, rgba(18, 13, 22, 0.42), rgba(18, 13, 22, 0.78)), url(/theme/art/city.jpg) 30% center / cover no-repeat;
+}
+:root[data-theme="light"] .aw-shell-field {
+  background: url(/theme/art/skulls.png) 0 0 / 132px repeat, linear-gradient(165deg, #e4d9ff 0%, #f6dcef 55%, #e2e9fd 100%);
+}
+
+/* The page: Kuromi peeks up from the bottom right corner behind the chat. Dark uses the 3D key visual, light the classic art. */
+.aw-center { isolation: isolate; }
+.aw-center section.bg-surface { background: transparent; }
+.aw-center::before {
+  content: ""; position: absolute; z-index: -1; right: 1.5%; bottom: 0; pointer-events: none;
+  width: min(34vw, 640px); aspect-ratio: 3 / 2;
+  background: url(/theme/art/kuromi-glow.png) center bottom / contain no-repeat;
+  opacity: 0.2; transform-origin: 50% 100%;
+  animation: km-peek 9s ease-in-out infinite;
+}
+:root[data-theme="light"] .aw-center::before {
+  width: min(22vw, 360px); aspect-ratio: 1; right: 2%; bottom: -1.5%;
+  background-image: url(/theme/art/kuromi.png); opacity: 0.16;
+}
+
+/* New chat: Kuromi lounges on the composer's top edge with her screens. */
+#new-chat-heading { position: relative; }
+#new-chat-heading::after {
+  content: ""; position: absolute; z-index: 1; right: 20px; bottom: -22px; width: 132px; height: 132px; pointer-events: none;
+  background: url(/theme/art/kuromi-screens.png) center bottom / contain no-repeat;
+  transform-origin: 50% 100%; animation: km-bob 4.8s ease-in-out infinite;
+}
+
+/* The mark: the official orbit emblem replaces the plant (.cm-mark is both forms of CanopyMark). It pops in when it appears
+   and wobbles with a magenta glow while a chat works. */
+.cm-mark { background: url(/theme/art/badge.png) center / contain no-repeat; border-radius: 50%; }
+.cm-mark > * { display: none; }
+.cm-mark:not(.cm-bloom) { animation: km-pop 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1 both; }
+.cm-mark.cm-bloom { animation: km-wobble 2.6s ease-in-out infinite, km-glow 2.6s ease-in-out infinite; }
+
+/* Drifting shapes: skulls, hearts, sparkles and her hood drift where Canopy's leaves drifted (drift/*.svg as masks). */
+:is([data-drifting-leaf], [data-breeze-leaf]) > div { mask: url(/theme/drift/skull.svg) center / contain no-repeat; background: var(--accent-fill); }
+:is([data-drifting-leaf], [data-breeze-leaf]) > div > svg { visibility: hidden; }
+:is([data-drifting-leaf], [data-breeze-leaf]):nth-child(4n+2) > div { mask-image: url(/theme/drift/heart.svg); background: var(--accent-text); }
+:is([data-drifting-leaf], [data-breeze-leaf]):nth-child(4n+3) > div { mask-image: url(/theme/drift/sparkle.svg); background: var(--done); }
+:is([data-drifting-leaf], [data-breeze-leaf]):nth-child(4n+4) > div { mask-image: url(/theme/drift/hood.svg); background: var(--km-magenta); }
+
+@keyframes km-peek { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-1.2%) rotate(-1.2deg); } }
+@keyframes km-bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-4px) rotate(1.5deg); } }
+@keyframes km-wobble { 0%, 100% { transform: rotate(0deg) scale(1); } 25% { transform: rotate(-9deg) scale(1.04); } 50% { transform: rotate(0deg) scale(1); } 75% { transform: rotate(9deg) scale(1.04); } }
+@keyframes km-glow { 0%, 100% { filter: drop-shadow(0 0 0 transparent); } 50% { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--km-magenta) 80%, transparent)); } }
+@keyframes km-pop { 0% { transform: scale(0) rotate(-40deg); } 70% { transform: scale(1.12) rotate(6deg); } 100% { transform: scale(1) rotate(0deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-center::before, #new-chat-heading::after, .cm-mark { animation: none; }
+}
+html.nk-reduce-motion .aw-center::before, html.nk-reduce-motion #new-chat-heading::after { animation: none; }
+html.nk-reduce-motion .cm-mark { animation: none; }

@@ -761,3 +761,28 @@ test("sessions a Canopy started stay off the chat lists; typed chats stay on", a
     assert.equal(sessions["MAIN-PC:review"].headless, false, "a typed chat that starts with a short season prompt");
   } finally { await close(server); fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test("a theme pack serves its images under /theme/ and nothing outside its folder", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const pack = path.join(dir, "pack");
+  fs.mkdirSync(path.join(pack, "art"), { recursive: true });
+  fs.writeFileSync(path.join(pack, "art", "hero.png"), "png");
+  fs.writeFileSync(path.join(pack, "drift.svg"), "<svg/>");
+  fs.writeFileSync(path.join(dir, "secret.png"), "no");
+  const setup = createSetup({ file: path.join(dir, "canopy.json") });
+  setup.put({ themeDir: pack });
+  const server = createServer({ dataDir: dir, setup });
+  const port = await listen(server);
+  try {
+    const get = (p) => fetch(`http://127.0.0.1:${port}${p}`);
+    const hero = await get("/theme/art/hero.png");
+    assert.equal(hero.status, 200);
+    assert.equal(hero.headers.get("content-type"), "image/png");
+    assert.equal(await hero.text(), "png");
+    assert.equal((await get("/theme/drift.svg")).headers.get("content-type"), "image/svg+xml");
+    assert.equal((await get("/theme/missing.png")).status, 204);
+    for (const bad of ["/theme/../secret.png", "/theme/%2e%2e/secret.png", "/theme/art/../../secret.png", "/theme/a/b/hero.png", "/theme/hero.js"]) {
+      assert.notEqual(await (await get(bad)).text(), "no", bad);
+    }
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});

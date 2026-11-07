@@ -4,6 +4,7 @@ import { usePageVisible } from './LeafDrift';
 
 // Sprout: the stem grows up, a leaf opens on each side, then the bud rises.
 // `blooming` loops it while a chat works; `sprout` plays it once (the wordmark on load).
+// Both forms carry .cm-mark so a theme pack's theme.css can swap the plant for its own mark.
 const EASE = [0.22, 1, 0.36, 1] as const;
 const CYCLE = 3.6;
 const T = [0, 0.18, 0.42, 0.62, 0.86, 1];
@@ -21,7 +22,7 @@ export function CanopyMark({ size = 20, className, blooming = false, sprout = fa
   // The loop runs as a CSS animation: a motion keyframe loop restarts whenever a parent re-renders (the sidebar clock
   // re-renders every second), which froze the plant mid-cycle.
   if (loop) return (
-    <svg width={size} height={size} viewBox="0 0 24 24" className={`cm-bloom${className ? ` ${className}` : ''}`} aria-hidden="true" focusable="false" style={{ overflow: 'visible' }}>
+    <svg width={size} height={size} viewBox="0 0 24 24" className={`cm-mark cm-bloom${className ? ` ${className}` : ''}`} aria-hidden="true" focusable="false" style={{ overflow: 'visible' }}>
       <path className="cm-leaf cm-leaf-l" d="M2.5 7.5C8.5 7 12 10.5 12 16.5C6 17 2.5 13.5 2.5 7.5Z" fill="var(--accent-fill)" />
       <path className="cm-leaf cm-leaf-r" d="M21.5 7.5C15.5 7 12 10.5 12 16.5C18 17 21.5 13.5 21.5 7.5Z" fill="var(--accent-fill)" />
       <path className="cm-bud" d="M12 1.5C16.2 5.5 16.2 11.5 12 16.5C7.8 11.5 7.8 5.5 12 1.5Z" fill="var(--accent-text)" />
@@ -46,7 +47,7 @@ export function CanopyMark({ size = 20, className, blooming = false, sprout = fa
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      className={className}
+      className={`cm-mark${className ? ` ${className}` : ''}`}
       aria-hidden="true"
       focusable="false"
       style={{ overflow: 'visible' }}
