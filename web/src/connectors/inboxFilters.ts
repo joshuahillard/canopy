@@ -1,10 +1,9 @@
-// Inbox filters, ported from MonoCode inboxFilters.ts and the matching parts of githubTasks.ts.
 import type { InboxItem, InboxKind, InboxProvider } from './inboxModel';
 
 export type InboxTime = 'all' | 'day' | 'week' | 'month';
+
 export interface InboxFilters {
   assignedToMe: boolean;
-  /** GitHub repos to hide. */
   hiddenProjects: string[];
   hiddenLinearProjects: string[];
   hiddenKinds: InboxKind[];
@@ -13,119 +12,204 @@ export interface InboxFilters {
   search: string;
 }
 
-/** Stands in for "issue belongs to no Linear project" so that bucket can be hidden too. */
 export const LINEAR_NO_PROJECT = '~none';
+
 export const DEFAULT_INBOX_FILTERS: InboxFilters = {
-  assignedToMe: false, hiddenProjects: [], hiddenLinearProjects: [], hiddenKinds: [], time: 'all',
-  status: { open: false, draft: false, closed: false, merged: false }, search: '',
+  assignedToMe: false,
+  hiddenProjects: [],
+  hiddenLinearProjects: [],
+  hiddenKinds: [],
+  time: 'all',
+  status: { open: false, draft: false, closed: false, merged: false },
+  search: '',
 };
 
-const DAY = 86_400_000;
-const WINDOW = { day: DAY, week: 7 * DAY, month: 30 * DAY };
-const strings = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && s.length > 0) : []);
-const storeKey = (p: InboxProvider) => `canopy.inboxFilters.${p}`;
+const STORAGE = (p: InboxProvider) => `canopy.inboxFilters.${p}`;
+const TIMES = new Set<InboxTime>(['all', 'day', 'week', 'month']);
+const KINDS = new Set<InboxKind>(['issue', 'pr']);
+
+function normStatus(raw: unknown): InboxFilters['status'] {
+  const d = DEFAULT_INBOX_FILTERS.status;
+  if (!raw || typeof raw !== 'object') return { ...d };
+  const s = raw as Record<string, unknown>;
+  return {
+    open: s.open === true,
+    draft: s.draft === true,
+    closed: s.closed === true,
+    merged: s.merged === true,
+  };
+}
+
+function normStrings(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x): x is string => typeof x === 'string' && x.length > 0);
+}
+
+function parseFilters(raw: unknown): InboxFilters {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_INBOX_FILTERS, status: { ...DEFAULT_INBOX_FILTERS.status } };
+  const o = raw as Record<string, unknown>;
+  const time = typeof o.time === 'string' && TIMES.has(o.time as InboxTime) ? (o.time as InboxTime) : 'all';
+  const hiddenKinds = normStrings(o.hiddenKinds).filter((k) => KINDS.has(k as InboxKind)) as InboxKind[];
+  return {
+    assignedToMe: o.assignedToMe === true,
+    hiddenProjects: normStrings(o.hiddenProjects),
+    hiddenLinearProjects: normStrings(o.hiddenLinearProjects),
+    hiddenKinds,
+    time,
+    status: normStatus(o.status),
+    search: typeof o.search === 'string' ? o.search : '',
+  };
+}
 
 export function loadInboxFilters(provider: InboxProvider): InboxFilters {
   try {
-    const p = JSON.parse(localStorage.getItem(storeKey(provider)) ?? 'null') as Partial<InboxFilters> | null;
-    if (!p || typeof p !== 'object') return DEFAULT_INBOX_FILTERS;
-    return {
-      assignedToMe: p.assignedToMe === true,
-      hiddenProjects: strings(p.hiddenProjects),
-      hiddenLinearProjects: strings(p.hiddenLinearProjects),
-      hiddenKinds: strings(p.hiddenKinds).filter((k): k is InboxKind => k === 'issue' || k === 'pr'),
-      time: p.time === 'day' || p.time === 'week' || p.time === 'month' ? p.time : 'all',
-      status: { open: p.status?.open === true, draft: p.status?.draft === true, closed: p.status?.closed === true, merged: p.status?.merged === true },
-      search: typeof p.search === 'string' ? p.search : '',
-    };
-  } catch { return DEFAULT_INBOX_FILTERS; }
-}
-export function saveInboxFilters(provider: InboxProvider, f: InboxFilters) {
-  try { localStorage.setItem(storeKey(provider), JSON.stringify(f)); } catch { /* quota */ }
+    const text = localStorage.getItem(STORAGE(provider));
+    if (!text) return { ...DEFAULT_INBOX_FILTERS, status: { ...DEFAULT_INBOX_FILTERS.status } };
+    return parseFilters(JSON.parse(text));
+  } catch {
+    return { ...DEFAULT_INBOX_FILTERS, status: { ...DEFAULT_INBOX_FILTERS.status } };
+  }
 }
 
-export function inboxItemStatus(item: Pick<InboxItem, 'kind' | 'state' | 'draft' | 'stateType'>): 'Open' | 'Draft' | 'Closed' | 'Merged' {
-  if (item.kind === 'linear') {
-    const t = item.stateType?.trim().toLowerCase();
-    return t === 'completed' || t === 'canceled' ? 'Closed' : 'Open';
-  }
+export function saveInboxFilters(provider: InboxProvider, f: InboxFilters): void {
+  try { localStorage.setItem(STORAGE(provider), JSON.stringify(f)); } catch { /* offline or private mode */ }
+}
+
+const linearDone = (t?: string) => {
+  if (!t) return false;
+  const n = t.toLowerCase().replace(/\s+/g, '');
+  return n === 'completed' || n === 'canceled';
+};
+
+export function inboxItemStatus(item: InboxItem): 'Open' | 'Draft' | 'Closed' | 'Merged' {
+  if (item.provider === 'linear') return linearDone(item.stateType) ? 'Closed' : 'Open';
   if (item.state === 'merged') return 'Merged';
   if (item.state === 'closed') return 'Closed';
-  return item.draft ? 'Draft' : 'Open';
-}
-export const inboxItemRef = (item: Pick<InboxItem, 'provider' | 'number' | 'identifier'>) =>
-  item.provider === 'linear' ? item.identifier?.trim() || `#${item.number}` : `#${item.number}`;
-
-function sortInboxItems(items: InboxItem[]): InboxItem[] {
-  return [...items].sort((a, b) =>
-    (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0) || a.repo.localeCompare(b.repo) || a.kind.localeCompare(b.kind) || b.number - a.number);
+  if (item.draft) return 'Draft';
+  return 'Open';
 }
 
-function matchesQuery(item: InboxItem, query: string): boolean {
-  const needle = query.trim().toLowerCase();
+export function inboxItemRef(item: InboxItem): string {
+  if (item.provider === 'linear') {
+    const id = item.identifier?.trim();
+    return id || `#${item.number}`;
+  }
+  return `#${item.number}`;
+}
+
+const MS = { day: 86_400_000, week: 7 * 86_400_000, month: 30 * 86_400_000 };
+
+function statusMatches(item: InboxItem, status: InboxFilters['status']): boolean {
+  const any = status.open || status.draft || status.closed || status.merged;
+  if (!any) return true;
+  const s = inboxItemStatus(item);
+  return (status.open && s === 'Open') || (status.draft && s === 'Draft') || (status.closed && s === 'Closed') || (status.merged && s === 'Merged');
+}
+
+const kindHay = (item: InboxItem) => {
+  if (item.kind === 'pr') return 'pull request pr';
+  if (item.provider === 'linear') return 'linear issue';
+  return 'issue';
+};
+
+function searchMatch(item: InboxItem, q: string): boolean {
+  const needle = q.trim().toLowerCase();
   if (!needle) return true;
-  const kind = item.kind === 'pr' ? 'pull request pr' : item.kind === 'linear' ? 'linear issue' : 'issue';
-  return [item.title, item.repo, item.identifier, item.teamName, item.projectName, kind, `#${item.number}`, String(item.number),
-    ...item.labels.map((l) => l.name), ...item.assignees.map((a) => a.login)].join(' ').toLowerCase().includes(needle);
+  const parts = [
+    item.title,
+    item.repo,
+    item.identifier ?? '',
+    item.teamName ?? '',
+    item.projectName ?? '',
+    kindHay(item),
+    `#${item.number}`,
+    String(item.number),
+    ...item.labels.map((l) => l.name),
+    ...item.assignees.map((a) => a.login),
+  ];
+  const hay = parts.join(' ').toLowerCase();
+  return hay.includes(needle);
 }
 
-/** `assignedToMe` is applied by the fetch (mine), so it is not re-checked here. */
 export function applyInboxFilters(items: InboxItem[], f: InboxFilters, now = Date.now()): InboxItem[] {
-  const repos = new Set(f.hiddenProjects), projects = new Set(f.hiddenLinearProjects), kinds = new Set(f.hiddenKinds);
-  const { open, draft, closed, merged } = f.status;
-  const anyStatus = open || draft || closed || merged;
-  const start = f.time === 'all' ? 0 : now - WINDOW[f.time];
-  return sortInboxItems(items.filter((i) => {
-    if (i.provider === 'linear' ? projects.has(i.projectId?.trim() || LINEAR_NO_PROJECT) : repos.has(i.repo) || kinds.has(i.kind)) return false;
-    if (start && !((Date.parse(i.updatedAt) || 0) >= start)) return false;
-    if (anyStatus) {
-      const s = inboxItemStatus(i);
-      if (!((open && s === 'Open') || (draft && s === 'Draft') || (closed && s === 'Closed') || (merged && s === 'Merged'))) return false;
+  const window = f.time === 'all' ? 0 : MS[f.time];
+  const out = items.filter((item) => {
+    if (item.provider === 'linear') {
+      const pid = item.projectId?.trim() || LINEAR_NO_PROJECT;
+      if (f.hiddenLinearProjects.includes(pid)) return false;
+    } else {
+      if (f.hiddenProjects.includes(item.repo)) return false;
+      if (f.hiddenKinds.includes(item.kind)) return false;
     }
-    return matchesQuery(i, f.search);
-  }));
+    if (window && now - Date.parse(item.updatedAt) > window) return false;
+    if (!statusMatches(item, f.status)) return false;
+    if (!searchMatch(item, f.search)) return false;
+    return true;
+  });
+  out.sort((a, b) => {
+    const dt = Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+    if (dt) return dt;
+    const dr = a.repo.localeCompare(b.repo);
+    if (dr) return dr;
+    const dk = a.kind.localeCompare(b.kind);
+    if (dk) return dk;
+    return b.number - a.number;
+  });
+  return out;
 }
 
-/** No status box checked means no restriction, so the fetch widens with it. */
 export function inboxFetchState(f: InboxFilters): 'open' | 'all' {
   const { open, draft, closed, merged } = f.status;
-  return closed || merged ? 'all' : open || draft ? 'open' : 'all';
+  if (closed || merged) return 'all';
+  if (open || draft) return 'open';
+  return 'all';
 }
 
-export function hasActiveInboxFilters(f: InboxFilters, provider?: InboxProvider, hiddenLinearTeams: string[] = []): boolean {
-  const tracker = provider === 'linear';
-  const { open, draft, closed, merged } = f.status;
-  return f.assignedToMe || f.time !== 'all' || f.search.trim() !== '' || (tracker && hiddenLinearTeams.length > 0) ||
-    (tracker ? f.hiddenLinearProjects.length > 0 : f.hiddenProjects.length > 0 || f.hiddenKinds.length > 0) ||
-    open || closed || (!tracker && (draft || merged));
+export function hasActiveInboxFilters(f: InboxFilters, provider?: InboxProvider, hiddenLinearTeams?: string[]): boolean {
+  if (f.assignedToMe || f.time !== 'all' || f.search.trim()) return true;
+  if (provider === 'github') {
+    if (f.hiddenProjects.length || f.hiddenKinds.length) return true;
+    if (f.status.open || f.status.draft || f.status.closed || f.status.merged) return true;
+  }
+  if (provider === 'linear') {
+    if (f.hiddenLinearProjects.length || (hiddenLinearTeams?.length ?? 0) > 0) return true;
+    if (f.status.open || f.status.closed) return true;
+  }
+  if (!provider) {
+    if (f.hiddenProjects.length || f.hiddenKinds.length || f.hiddenLinearProjects.length) return true;
+    if (f.status.open || f.status.draft || f.status.closed || f.status.merged) return true;
+  }
+  return false;
 }
 
-/** Every Linear project across items, name-sorted, plus a trailing "No project" when some issue has none. */
 export function linearProjectOptions(items: InboxItem[]): { id: string; name: string }[] {
   const byId = new Map<string, string>();
   let none = false;
-  for (const i of items) {
-    if (i.provider !== 'linear') continue;
-    const id = i.projectId?.trim() ?? '';
-    if (!id) none = true; else if (!byId.has(id)) byId.set(id, i.projectName?.trim() || id);
+  for (const item of items) {
+    if (item.provider !== 'linear') continue;
+    const id = item.projectId?.trim();
+    if (id) byId.set(id, item.projectName?.trim() || id);
+    else none = true;
   }
-  const out = [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  const out = [...byId].map(([id, name]) => ({ id, name: name || id })).sort((a, b) => a.name.localeCompare(b.name));
   if (none) out.push({ id: LINEAR_NO_PROJECT, name: 'No project' });
   return out;
 }
 
-/** GitHub groups by repo; Linear by team, then project. Groups keep first-seen order, so recent activity leads. */
-export function groupInboxItems(items: InboxItem[]): { key: string; label: string; items: InboxItem[] }[] {
-  const groups = new Map<string, { key: string; label: string; items: InboxItem[] }>();
-  for (const i of items) {
-    const linear = i.provider === 'linear';
-    const team = i.teamName || i.repo;
-    const project = i.projectName?.trim();
-    const key = linear ? `${team}|${i.projectId?.trim() ?? ''}` : i.repo;
-    const label = linear && project ? `${team} / ${project}` : linear ? team : i.repo;
-    const g = groups.get(key) ?? { key, label, items: [] };
-    g.items.push(i);
-    groups.set(key, g);
+export function groupInboxItems(items: InboxItem[]): { label: string; items: InboxItem[] }[] {
+  const groups: { label: string; items: InboxItem[] }[] = [];
+  const index = new Map<string, number>();
+  for (const item of items) {
+    const label = item.provider === 'linear'
+      ? (item.projectId?.trim() && item.projectName?.trim() ? `${item.teamName ?? item.repo} / ${item.projectName.trim()}` : (item.teamName ?? item.repo))
+      : item.repo;
+    let i = index.get(label);
+    if (i == null) {
+      i = groups.length;
+      index.set(label, i);
+      groups.push({ label, items: [] });
+    }
+    groups[i].items.push(item);
   }
-  return [...groups.values()];
+  return groups;
 }

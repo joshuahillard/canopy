@@ -1,18 +1,16 @@
 import type { AutomationTrigger } from './model';
 
 export const AUTOMATION_TEMPLATE_CATEGORIES = [
-  { id: "popular", label: "Popular" },
-  { id: "review", label: "Code Review" },
-  { id: "security", label: "Security" },
-  { id: "incidents", label: "Incidents & Triage" },
-  { id: "research", label: "Data & Research" },
-  { id: "environment", label: "Environment" },
+  { id: 'popular', label: 'Popular' },
+  { id: 'quality', label: 'Code quality' },
+  { id: 'security', label: 'Security' },
+  { id: 'review', label: 'Pull requests' },
+  { id: 'intake', label: 'Issue intake' },
+  { id: 'notes', label: 'Briefs & docs' },
 ] as const;
 
 export type TemplateCategoryId = (typeof AUTOMATION_TEMPLATE_CATEGORIES)[number]['id'];
-
-/** lucide-react icon component name. */
-export type TemplateIcon = "Search" | "TriangleAlert" | "FileText" | "CircleCheck" | "Lock" | "GitPullRequest" | "Inbox" | "Gauge" | "Terminal" | "NotebookPen";
+export type TemplateIcon = 'Search' | 'TriangleAlert' | 'FileText' | 'CircleCheck' | 'Lock' | 'GitPullRequest' | 'Inbox' | 'Gauge' | 'Terminal' | 'NotebookPen';
 
 export interface AutomationTemplate {
   id: string;
@@ -22,205 +20,107 @@ export interface AutomationTemplate {
   name: string;
   description: string;
   prompt: string;
-  /** Kinds Canopy has a connector for: time, github, linear. Every catalog entry uses one of them. */
-  trigger: Pick<AutomationTrigger, 'kind' | 'event'> & Partial<Pick<AutomationTrigger, 'scheduleKind' | 'time' | 'dayOfWeek' | 'minute'>>;
+  trigger: Partial<AutomationTrigger> & Pick<AutomationTrigger, 'kind' | 'event'>;
   triggerLabel: string;
 }
 
+const weekdays = (time: string): AutomationTemplate['trigger'] => ({ kind: 'time', event: 'schedule', scheduleKind: 'weekdays', time });
+const weekly = (dayOfWeek: number, time: string): AutomationTemplate['trigger'] => ({ kind: 'time', event: 'schedule', scheduleKind: 'weekly', dayOfWeek, time });
+
 export const AUTOMATION_TEMPLATES: AutomationTemplate[] = [
   {
-    id: "find-critical-bugs", category: "review", popular: true, icon: "TriangleAlert",
-    name: "Find critical bugs",
-    description: "Analyze recent commits for high-severity correctness bugs and submit safe fixes",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekdays', time: '09:00' },
-    triggerLabel: "Weekdays at 09:00",
-    prompt: `Review recent git history in this repo for high-severity correctness bugs.
-
-Focus on:
-- Logic errors, race conditions, and data loss
-- Broken error handling that can fail silently in production
-- Regressions introduced in the last few days of commits
-
-Only report issues you can validate from the current code. If a fix is clearly safe and local, implement it. Skip style nits and speculative issues.
-
-At the end, summarize what you found, what you changed, and anything that still needs a human.`,
+    id: 'hunt-regressions', category: 'quality', popular: true, icon: 'Search',
+    name: 'Hunt recent regressions',
+    description: 'Read the last day of commits and look for changes that likely broke something.',
+    prompt: 'Read the commits merged or pushed to the default branch in the last 24 hours. For each one, check whether it changes behavior that existing tests or callers rely on. Run the test suite and note any failures. Do not edit code. Report back the commits you judge risky, the file and line that worries you, and any failing tests.',
+    trigger: weekdays('08:30'), triggerLabel: 'Every weekday at 08:30',
   },
   {
-    id: "scan-vulnerabilities", category: "security", popular: true, icon: "Search",
-    name: "Scan codebase for vulnerabilities",
-    description: "Review the full repository on a schedule and alert on validated high-impact security issues",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekly', time: '10:00', dayOfWeek: 1 },
-    triggerLabel: "Monday at 10:00",
-    prompt: `Perform a security review of this repository.
-
-Look for:
-- Injection, XSS, SSRF, and auth/authz bypasses
-- Secrets, tokens, or credentials committed to the repo
-- Unsafe deserialization, path traversal, and command injection
-- Dependency or config issues that meaningfully increase risk
-
-Only report issues you can validate with concrete evidence. Do not invent CVEs. Rank findings by impact and include the file path, why it is exploitable, and a recommended fix. Implement safe, local remediations when the change is clearly correct.`,
+    id: 'fill-test-gaps', category: 'quality', icon: 'CircleCheck',
+    name: 'Fill test gaps',
+    description: 'Find code with no tests and write a few focused ones.',
+    prompt: 'Find the three modules with the weakest test coverage that also change often. Write small, focused tests for their main behavior and their edge cases. Run the full suite and make sure it passes. Report back which modules you chose, the tests you added, and anything you could not test.',
+    trigger: weekly(6, '10:00'), triggerLabel: 'Every Saturday at 10:00',
   },
   {
-    id: "generate-docs", category: "research", popular: true, icon: "FileText",
-    name: "Generate docs",
-    description: "Create and update developer documentation for recently changed or under-documented code",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekly', time: '09:00', dayOfWeek: 1 },
-    triggerLabel: "Monday at 09:00",
-    prompt: `Update developer documentation for this repo based on recent changes.
-
-- Find APIs, modules, and workflows that are new, renamed, or under-documented
-- Prefer editing existing docs over creating new files
-- Keep the writing concise and accurate; do not invent behavior
-- Include setup, how to run, and the main entry points if those are missing
-
-Open a concise summary of what docs you changed and why.`,
+    id: 'prune-dead-code', category: 'quality', icon: 'Terminal',
+    name: 'Prune dead code',
+    description: 'Look for unused files, exports and flags and list what is safe to remove.',
+    prompt: 'Search the repo for unused files, exports, functions, config flags and dependencies. Confirm each candidate has no callers, including dynamic imports and scripts. Do not delete anything. Report back a list of safe removals with the evidence for each, and a separate list of items you were unsure about.',
+    trigger: weekly(0, '18:00'), triggerLabel: 'Every Sunday at 18:00',
   },
   {
-    id: "add-test-coverage", category: "review", popular: true, icon: "CircleCheck",
-    name: "Add test coverage",
-    description: "Review recent changes and add tests for high-risk logic that lacks adequate coverage",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekdays', time: '11:00' },
-    triggerLabel: "Weekdays at 11:00",
-    prompt: `Look at recent commits and add tests for high-risk logic that is missing coverage.
-
-- Prefer the project's existing test runner and style
-- Target correctness, edge cases, and regressions — not coverage for its own sake
-- Do not rewrite production code unless a test reveals a clear bug
-- Run the relevant tests and fix anything you break
-
-Summarize which tests you added and which gaps remain.`,
+    id: 'hunt-credentials', category: 'security', icon: 'Lock',
+    name: 'Hunt hardcoded credentials',
+    description: 'Look for keys, tokens and passwords committed to the repo or its history.',
+    prompt: 'Search the working tree and the last 200 commits for API keys, tokens, passwords, private keys and connection strings. Check env example files and CI config as well. Do not print full secret values. Report back each finding with its file, commit and a masked sample, and say whether the secret needs to be rotated.',
+    trigger: weekly(1, '07:00'), triggerLabel: 'Every Monday at 07:00',
   },
   {
-    id: "review-pull-requests", category: "review", icon: "GitPullRequest",
-    name: "Review pull requests",
-    description: "When a pull request is opened, review the diff for bugs, regressions, and missing tests",
-    trigger: { kind: 'github', event: 'pull_request_opened' },
-    triggerLabel: "Pull request opened",
-    prompt: `Review the newly opened pull request.
-
-Check for:
-- Correctness bugs and regressions
-- Missing tests for the changed behavior
-- Security or data-loss risks
-- API / contract breakage
-
-Leave a structured review: blockers first, then suggestions. Do not nitpick formatting. If the change is good, say so briefly and note residual risk.`,
+    id: 'check-unsafe-input', category: 'security', icon: 'TriangleAlert',
+    name: 'Check unsafe input handling',
+    description: 'Trace user input to shell calls, queries, file paths and HTML output.',
+    prompt: 'Trace every place user or network input reaches a shell command, SQL query, file path, deserializer or HTML output. Check that each one is validated or escaped. Do not change code. Report back each unsafe path with the file, line, how input reaches it and a suggested fix, ordered by severity.',
+    trigger: weekly(3, '09:00'), triggerLabel: 'Every Wednesday at 09:00',
   },
   {
-    id: "review-draft-prs", category: "review", icon: "GitPullRequest",
-    name: "Review draft PRs",
-    description: "Give early feedback when a draft pull request is opened so issues are caught before review",
-    trigger: { kind: 'github', event: 'draft_opened' },
-    triggerLabel: "Draft opened",
-    prompt: `A draft pull request was opened. Give early, high-signal feedback.
-
-Focus on direction, missing tests, and likely bugs — not polish. Call out anything that will be expensive to change later. Keep the review short and specific to the diff.`,
+    id: 'second-look-prs', category: 'review', popular: true, icon: 'GitPullRequest',
+    name: 'Second look at new PRs',
+    description: 'Read each new pull request and leave notes before you do.',
+    prompt: 'Read the diff of the pull request that was just opened. Check it for logic errors, missing tests, unclear names and changes outside the stated goal. Run the tests on the branch if you can. Report back a short list of problems ordered by importance, then a one-line verdict on whether it is ready to merge.',
+    trigger: { kind: 'github', event: 'pull_request_opened' }, triggerLabel: 'When a pull request is opened',
   },
   {
-    id: "dependency-audit", category: "security", icon: "Lock",
-    name: "Audit dependencies",
-    description: "Check lockfiles and manifests for vulnerable, abandoned, or unexpectedly upgraded packages",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekly', time: '09:30', dayOfWeek: 1 },
-    triggerLabel: "Monday at 09:30",
-    prompt: `Audit this repo's dependencies.
-
-- Inspect lockfiles and package manifests for vulnerable, unused, or unexpectedly upgraded packages
-- Confirm findings against the project's current tooling (npm, cargo, etc.)
-- Only propose upgrades or removals you can justify
-- Do not bump majors unless the current version is unsafe and the upgrade is clearly required
-
-Report what is risky, what you changed, and what still needs a human.`,
+    id: 'early-draft-notes', category: 'review', icon: 'GitPullRequest',
+    name: 'Early notes on drafts',
+    description: 'Give quick direction on a draft before it grows too large.',
+    prompt: 'Read the draft pull request that was just opened. Judge whether the approach fits the codebase and whether the scope is too large for one PR. Skip style nitpicks. Report back the two or three decisions that matter most now, and any split you would suggest.',
+    trigger: { kind: 'github', event: 'draft_opened' }, triggerLabel: 'When a draft pull request is opened',
   },
   {
-    id: "secret-scan", category: "security", icon: "Lock",
-    name: "Scan for secrets",
-    description: "Search the working tree and recent history for committed credentials, tokens, and keys",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekly', time: '09:30', dayOfWeek: 1 },
-    triggerLabel: "Monday at 09:30",
-    prompt: `Scan the working tree and recent git history for secrets.
-
-Look for API keys, tokens, private keys, .env files, and credentials in config. If you find a real secret, do not echo the full value. Report the file and a redacted snippet, explain why it is sensitive, and recommend rotation plus a git-history cleanup if it was committed.`,
+    id: 'plan-new-issues', category: 'intake', popular: true, icon: 'Inbox',
+    name: 'Turn issues into task plans',
+    description: 'Read each new GitHub issue and outline how you would fix it.',
+    prompt: 'Read the issue that was just opened. Find the code it points at and try to reproduce the problem if it is a bug. Outline the smallest change that would fix it, list the files involved and rate the effort as small, medium or large. Do not edit code. Report back the outline, any questions the issue leaves open, and whether it is a duplicate of an earlier issue.',
+    trigger: { kind: 'github', event: 'issue_opened' }, triggerLabel: 'When an issue is opened',
   },
   {
-    id: "triage-github-issues", category: "incidents", icon: "Inbox",
-    name: "Triage GitHub issues",
-    description: "When a GitHub issue is opened, inspect the repo and add a concrete reproduction or next step",
-    trigger: { kind: 'github', event: 'issue_opened' },
-    triggerLabel: "Issue opened",
-    prompt: `A new GitHub issue was opened. Triage it against this repo.
-
-- Reproduce or locate the relevant code if the report is specific enough
-- Label the severity in your summary (blocker / bug / request / unclear)
-- Add a concrete next step: file paths, likely cause, or the missing information
-- Do not implement a large fix unless the issue is clearly a small, validated bug`,
+    id: 'plan-linear-tickets', category: 'intake', icon: 'Inbox',
+    name: 'Plan new Linear tickets',
+    description: 'Draft an approach for every ticket created in Linear.',
+    prompt: 'Read the Linear ticket that was just created. Find the parts of the repo it touches and write a short implementation plan with the steps in order. Flag anything that is vague or blocked by other work. Do not edit code. Report back the plan, the open questions and a size estimate.',
+    trigger: { kind: 'linear', event: 'issue_created' }, triggerLabel: 'When a Linear issue is created',
   },
   {
-    id: "triage-new-issues", category: "incidents", icon: "Inbox",
-    name: "Triage new issues",
-    description: "When a Linear issue is created, inspect the repo and add a concrete reproduction or next step",
-    trigger: { kind: 'linear', event: 'issue_created' },
-    triggerLabel: "Issue created",
-    prompt: `A new Linear issue was created. Triage it against this repo.
-
-- Reproduce or locate the relevant code if the report is specific enough
-- Label the severity in your summary (blocker / bug / request / unclear)
-- Add a concrete next step: file paths, likely cause, or the missing information
-- Do not implement a large fix unless the issue is clearly a small, validated bug`,
+    id: 'morning-brief', category: 'notes', popular: true, icon: 'NotebookPen',
+    name: 'Morning repo brief',
+    description: 'Start the day with what changed, what is open and what is red.',
+    prompt: 'Summarize the repo for the start of the day. Cover commits since yesterday, open pull requests and their check status, open issues added overnight and the state of the latest CI run. Do not change anything. Report back a brief of under 200 words that ends with the one thing I should look at first.',
+    trigger: weekdays('08:00'), triggerLabel: 'Every weekday at 08:00',
   },
   {
-    id: "failing-ci-watch", category: "incidents", icon: "TriangleAlert",
-    name: "Watch failing checks",
-    description: "On a weekday morning, run the project's tests and diagnose anything that is already red",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekdays', time: '08:30' },
-    triggerLabel: "Weekdays at 08:30",
-    prompt: `Run the project's existing test / lint / typecheck commands.
-
-If something fails:
-- Identify the first real failure, not the cascade
-- Fix it if the cause is local and obvious
-- Otherwise write a short diagnosis with the command, the error, and the suspected file
-
-Do not add new test infrastructure. Do not "fix" flakes by weakening assertions.`,
+    id: 'friday-ship-notes', category: 'notes', icon: 'FileText',
+    name: 'Friday ship notes',
+    description: 'Write up what shipped this week in plain language.',
+    prompt: 'Read the commits and merged pull requests from the last seven days. Group them by area and write short notes in plain language that a user would understand. Leave out internal refactors unless they change behavior. Report back the notes as a bulleted list, ready to paste into release notes.',
+    trigger: weekly(5, '16:00'), triggerLabel: 'Every Friday at 16:00',
   },
   {
-    id: "weekly-changelog", category: "research", icon: "NotebookPen",
-    name: "Weekly changelog",
-    description: "Summarize the week's commits into a changelog humans can actually read",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekly', time: '16:00', dayOfWeek: 5 },
-    triggerLabel: "Friday at 16:00",
-    prompt: `Write a concise changelog for this repo covering the last 7 days of commits.
-
-Group by user-facing changes, fixes, and internal work. Skip noise (formatting, lockfile-only, merge commits). Use the project's existing changelog or docs style if one exists; otherwise write a short markdown summary. Do not invent features that are not in the commits.`,
+    id: 'refresh-readme', category: 'notes', icon: 'FileText',
+    name: 'Refresh the README',
+    description: 'Check that setup steps and commands in the docs still work.',
+    prompt: 'Read the README and any setup docs. Run each documented install, build and test command in a clean checkout and compare the result to what the docs say. Fix wrong commands, stale paths and missing steps in the docs only. Report back what you changed and any step that failed for a reason you could not fix.',
+    trigger: weekly(0, '11:00'), triggerLabel: 'Every Sunday at 11:00',
   },
   {
-    id: "repo-health", category: "environment", icon: "Gauge",
-    name: "Repo health check",
-    description: "Inspect the working tree, stale branches, and obvious project-setup drift on a schedule",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekly', time: '09:00', dayOfWeek: 1 },
-    triggerLabel: "Monday at 09:00",
-    prompt: `Do a repo health check.
-
-- Working tree cleanliness and leftover build artifacts that should be gitignored
-- README / setup instructions that no longer match the project
-- Obvious CI, lint, or typecheck config drift
-- Stale or broken scripts in package.json / Makefile / justfile
-
-Fix the small, clearly correct issues. Report the rest with file paths. Do not do a broad refactor.`,
-  },
-  {
-    id: "install-doctor", category: "environment", icon: "Terminal",
-    name: "Environment doctor",
-    description: "Verify the project still installs and boots from a clean working copy",
-    trigger: { kind: 'time', event: 'schedule', scheduleKind: 'weekly', time: '10:00', dayOfWeek: 1 },
-    triggerLabel: "Monday at 10:00",
-    prompt: `Verify this project still sets up cleanly.
-
-Follow the README / documented install steps as closely as possible. Note any missing prerequisites, broken scripts, or docs that don't match reality. Fix small doc or script issues. Do not change application architecture.
-
-End with a pass/fail and the exact commands you ran.`,
+    id: 'slow-test-report', category: 'notes', icon: 'Gauge',
+    name: 'Slow test report',
+    description: 'Time the test suite and name the slowest tests.',
+    prompt: 'Run the full test suite with timing turned on. Find the ten slowest tests and the total run time. Look for the cause of each slow test, such as real network calls, sleeps or heavy setup. Do not edit code. Report back the timings, the likely cause for each, and the quickest win.',
+    trigger: weekly(2, '12:00'), triggerLabel: 'Every Tuesday at 12:00',
   },
 ];
 
-export const templatesForCategory = (id: TemplateCategoryId): AutomationTemplate[] =>
-  id === 'popular' ? AUTOMATION_TEMPLATES.filter((t) => t.popular) : AUTOMATION_TEMPLATES.filter((t) => t.category === id);
+export function templatesForCategory(id: TemplateCategoryId): AutomationTemplate[] {
+  return id === 'popular' ? AUTOMATION_TEMPLATES.filter((t) => t.popular) : AUTOMATION_TEMPLATES.filter((t) => t.category === id);
+}
