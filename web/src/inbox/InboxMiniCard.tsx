@@ -1,0 +1,50 @@
+import { Circle, CircleCheck, CircleDot, CircleX, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { inboxItemRef, inboxItemStatus } from '../connectors/inboxFilters';
+import type { InboxItem, InboxLabel } from '../connectors/inboxModel';
+import { ago } from '../sidebarRows';
+import { InboxProviderMark } from './InboxProviderMark';
+
+export function statusIcon(item: InboxItem): LucideIcon {
+  const s = inboxItemStatus(item);
+  if (item.provider === 'linear') return s === 'Closed' ? (item.stateType === 'canceled' ? CircleX : CircleCheck) : Circle;
+  if (item.kind === 'pr') return s === 'Merged' ? GitMerge : s === 'Closed' ? GitPullRequestClosed : s === 'Draft' ? GitPullRequestDraft : GitPullRequest;
+  return s === 'Closed' ? CircleCheck : CircleDot;
+}
+
+export const kindLabel = (item: InboxItem) => (item.kind === 'pr' ? 'PR' : 'Issue');
+
+export function InboxLabelChip({ label }: { label: InboxLabel }) {
+  const hex = /^#?[0-9a-f]{6}$/i.test(label.color) ? `#${label.color.replace('#', '')}` : '';
+  return (
+    <span className="inline-flex max-w-[10rem] items-center gap-1 rounded-[var(--r-chip)] bg-[var(--hover)] px-1.5 text-[length:var(--fs-chip)] text-[var(--text-2)]">
+      {hex && <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: hex }} />}
+      <span className="truncate">{label.name}</span>
+    </span>
+  );
+}
+
+interface CardProps { item: InboxItem; active: boolean; unseen: boolean; onSelect: () => void }
+
+export function InboxMiniCard({ item, active, unseen, onSelect }: CardProps) {
+  const Icon = statusIcon(item);
+  const where = item.provider === 'linear' ? item.teamName || item.repo : item.repo;
+  const time = Date.parse(item.updatedAt) || Date.now();
+  return (
+    <button type="button" onClick={onSelect} aria-current={active ? 'true' : undefined}
+      className={`flex w-full flex-col gap-1 rounded-[var(--r-control)] px-3 py-2 text-left hover:bg-[var(--hover)] ${active ? 'bg-[var(--hover)]' : ''}`}>
+      <span className="flex items-center gap-1.5 text-[length:var(--fs-meta)] text-[var(--text-2)]">
+        <InboxProviderMark provider={item.provider} size={13} />
+        <Icon size={13} aria-hidden />
+        <span className="min-w-0 flex-1 truncate">{kindLabel(item)} · {inboxItemRef(item)}</span>
+        <span className="shrink-0">{ago(time, Date.now())}</span>
+        {unseen && <span className="aw-unread-dot" role="img" aria-label="Unread" />}
+      </span>
+      <span className={`line-clamp-1 text-[length:var(--fs-body)] text-[var(--text)] ${unseen ? 'font-semibold' : ''}`}>{item.title}</span>
+      <span className="flex items-center gap-1.5 text-[length:var(--fs-meta)]">
+        <span className="min-w-0 truncate text-[var(--text-3)]">{where}</span>
+        {item.labels.slice(0, 2).map((l) => <InboxLabelChip key={l.name} label={l} />)}
+      </span>
+    </button>
+  );
+}
