@@ -1,4 +1,5 @@
 import { openTabFor } from './chatKeys';
+import { startPhoneLock } from './phone/lock';
 import { addTab, chatLabel, pruneTabs, rowKeyOf, tabsToClose } from './shell';
 import type { CloseMode } from './shell';
 import { STARRED_FILTER } from './qol/chatMarks';
@@ -766,4 +767,5 @@ function Desktop() {
 (window as { __canopyStarted?: boolean }).__canopyStarted = true;
 // Loaded last so a theme pack's token overrides win over the app's own CSS.
 syncPackCss();
+startPhoneLock();
 createRoot(document.getElementById('root')!).render(<Desktop />);
