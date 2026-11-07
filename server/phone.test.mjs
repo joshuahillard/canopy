@@ -389,8 +389,8 @@ test("the sign-in log skips a torn line and trims itself to the last 200 entries
     t.phone.signOutAll();
     assert.deepEqual(t.phone.log().map((e) => e.event), ["signed out all", "paired"]);
     for (let i = 0; i < 400; i++) t.phone.signOutAll();
-    assert.ok(fs.readFileSync(file, "utf8").trim().split("\n").length <= 400);
-    assert.equal(t.phone.log(1000).length <= 400, true);
+    const kept = fs.readFileSync(file, "utf8").trim().split("\n").length;
+    assert.ok(kept >= 200 && kept < 400, `kept ${kept} lines`);
     assert.equal(t.phone.log(1)[0].event, "signed out all");
   } finally { t.done(); }
 });
