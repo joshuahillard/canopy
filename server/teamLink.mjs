@@ -3,6 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
+import { writeAtomic } from "./vault.mjs";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const DEBOUNCE_MS = 5000;
@@ -17,19 +18,7 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
   const dir = path.dirname(file);
   const contextFile = path.join(dir, "team-context.md");
   let link = null;
-
-  function linked() {
-    link = readLink();
-    return link;
-  }
-  let hostState = null;
-  let streamReq = null;
-  let streamRes = null;
-  let backoff = BACKOFF_MIN;
-  let streamTimer = null;
-  let contextCache = { text: null, at: 0 };
-  let lastSummaries = null;
-  let pushTimer = null;
+  let diskStale = true;
 
   function readLink() {
     try {
@@ -40,22 +29,51 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
     }
   }
 
+  function linked() {
+    if (diskStale) {
+      link = fs.existsSync(file) ? readLink() : null;
+      diskStale = false;
+    }
+    return link;
+  }
+
+  let hostState = null;
+  let streamReq = null;
+  let streamRes = null;
+  let backoff = BACKOFF_MIN;
+  let streamTimer = null;
+  let contextCache = { text: null, at: 0 };
+  let lastSummaries = null;
+  let pushTimer = null;
+  let lastPushedNonEmpty = false;
+  let closed = false;
+
   function writeLink(obj) {
     fs.mkdirSync(dir, { recursive: true });
     if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak`);
-    const tmp = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + "\n", { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    writeAtomic(file, JSON.stringify(obj, null, 2) + "\n");
     try { fs.chmodSync(file, 0o600); } catch { /* Windows */ }
     link = obj;
+    diskStale = false;
   }
 
   function removeLink() {
-    if (!fs.existsSync(file)) { link = null; return; }
+    if (!fs.existsSync(file)) { link = null; diskStale = false; return; }
     fs.copyFileSync(file, `${file}.bak`);
     fs.unlinkSync(file);
     link = null;
     hostState = null;
+    diskStale = false;
+  }
+
+  function resetHostCaches() {
+    hostState = null;
+    contextCache = { text: null, at: 0 };
+    lastPushedNonEmpty = false;
+    try {
+      if (fs.existsSync(contextFile)) fs.unlinkSync(contextFile);
+      if (fs.existsSync(`${contextFile}.bak`)) fs.unlinkSync(`${contextFile}.bak`);
+    } catch { /* */ }
   }
 
   function hostBase() {
@@ -121,8 +139,9 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
   async function flushActivity() {
     if (!linked() || !lastSummaries) return;
     const body = activityBody(lastSummaries);
-    if (!body.sessions.length) return;
+    if (!body.sessions.length && !lastPushedNonEmpty) return;
     await hostFetch("/v1/activity", { method: "PUT", body });
+    lastPushedNonEmpty = body.sessions.length > 0;
   }
 
   function noteEvent(_ev, sessionSummaries) {
@@ -150,7 +169,7 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
   function scheduleReconnect() {
     streamReq = null;
     streamRes = null;
-    if (streamTimer || !linked()) return;
+    if (closed || streamTimer || !linked()) return;
     const wait = backoff;
     backoff = Math.min(backoff * 2, BACKOFF_MAX);
     streamTimer = setTimeout(() => {
@@ -162,7 +181,7 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
 
   function openStream() {
     const lk = linked();
-    if (!lk || streamReq) return;
+    if (!lk || streamReq || closed) return;
     const url = new URL("v1/stream", hostBase());
     const lib = url.protocol === "https:" ? https : http;
     const req = lib.request(url, { headers: { authorization: `Bearer ${lk.token}`, accept: "text/event-stream" } }, (res) => {
@@ -175,6 +194,12 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
       }
       backoff = BACKOFF_MIN;
       let pending = "";
+      const onStreamEnd = () => {
+        if (streamRes !== res) return;
+        streamRes = null;
+        streamReq = null;
+        scheduleReconnect();
+      };
       res.on("data", (chunk) => {
         pending += chunk.toString();
         pending = feedSse(pending, (event, data) => {
@@ -185,23 +210,28 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
           } catch { /* ignore */ }
         });
       });
-      res.on("end", () => {
-        streamRes = null;
-        scheduleReconnect();
-      });
+      for (const ev of ["end", "error", "close", "aborted"]) res.on(ev, onStreamEnd);
     });
-    req.on("error", () => scheduleReconnect());
+    const onReqEnd = () => {
+      if (streamReq !== req) return;
+      streamRes = null;
+      streamReq = null;
+      scheduleReconnect();
+    };
+    req.on("error", onReqEnd);
     streamReq = req;
     req.end();
   }
 
   function connect() {
+    closed = false;
     if (!linked()) return;
     refreshState().catch(() => {});
     openStream();
   }
 
   function close() {
+    closed = true;
     if (streamTimer) { clearTimeout(streamTimer); streamTimer = null; }
     if (pushTimer) { clearTimeout(pushTimer); pushTimer = null; }
     if (streamReq) { streamReq.destroy(); streamReq = null; }
@@ -291,6 +321,8 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
           throw fail(jr.status, msg);
         }
         const data = JSON.parse(jraw);
+        close();
+        resetHostCaches();
         writeLink({
           hostUrl,
           token: data.token,
@@ -307,6 +339,7 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
     if (pathname === "/api/team" && req.method === "DELETE") {
       done(Promise.resolve().then(() => {
         close();
+        resetHostCaches();
         removeLink();
         json(res, 200, { linked: false });
       }));
@@ -322,6 +355,7 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
         const projects = body.projects;
         if (!Array.isArray(projects) || !projects.every((p) => typeof p === "string")) throw fail(400, "projects must be a string array.");
         writeLink({ ...lk, shareProjects: [...new Set(projects.map((p) => p.trim()).filter(Boolean))] });
+        await flushActivity().catch(() => {});
         json(res, 200, statusView());
       })());
       return true;
@@ -351,5 +385,5 @@ export function createTeamLink({ file, fetchImpl = globalThis.fetch, now = Date.
     return false;
   }
 
-  return { handle, noteEvent, connect, close, context };
+  return { handle, noteEvent, connect, close, context, linked, flushActivity };
 }

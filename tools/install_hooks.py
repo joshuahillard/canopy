@@ -72,20 +72,21 @@ def entry(url, event, **ctx):
     return {"hooks": [child(url, event, **ctx)]}
 
 
-def team_context_child(platform=None):
+def team_context_child(url="http://localhost:8790", platform=None):
     platform = platform or sys.platform
     py = "python.exe" if platform == "win32" else "python"
     script = str(TEAM_CONTEXT).replace("\\", "/")
-    return {"type": "command", "command": f'{py} -I "{script}"', "async": False, "timeout": 5}
+    base = url.rstrip("/")
+    return {"type": "command", "command": f'{py} -I "{script}" "{base}"', "async": False, "timeout": 5}
 
 
 def is_team_context(c):
     return isinstance(c, dict) and c.get("type") == "command" and "team_context.py" in str(c.get("command", ""))
 
 
-def ensure_team_context(hooks, remove):
+def ensure_team_context(hooks, remove, url="http://localhost:8790"):
     items = hooks.get("SessionStart", []) if isinstance(hooks.get("SessionStart"), list) else []
-    want = None if remove else team_context_child()
+    want = None if remove else team_context_child(url)
     if not remove:
         for item in items:
             for k in item.get("hooks") or []:
@@ -173,7 +174,7 @@ def apply(data, url, remove, **ctx):
                 hooks[event] = new
                 changes.append(f"{'updated' if found else 'added'} {event}")
     if isinstance(data.get("hooks"), dict):
-        if ensure_team_context(data["hooks"], remove):
+        if ensure_team_context(data["hooks"], remove, url):
             changes.append("removed team context" if remove else "added team context")
     if remove and isinstance(data.get("hooks"), dict) and not data["hooks"]:
         del data["hooks"]

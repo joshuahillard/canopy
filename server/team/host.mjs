@@ -48,8 +48,46 @@ const send = (stream, event, data) => {
 export function createHost({ dataDir, now = () => Date.now(), port: defaultPort } = {}) {
   const root = dataDir ?? process.env.CANOPY_TEAM_DATA ?? platform.dataPath("team-host");
   const store = createStore(root, now);
-  const clients = new Set();
+  const streams = new Map();
   const writes = new Map();
+  const pendingLastSeen = new Map();
+  let lastMemberFlush = now();
+
+  const mergePendingLastSeen = (list) => {
+    for (const [id, seen] of pendingLastSeen) {
+      const i = list.findIndex((x) => x.id === id);
+      if (i >= 0) list[i] = { ...list[i], lastSeen: seen };
+    }
+    pendingLastSeen.clear();
+    lastMemberFlush = now();
+    return list;
+  };
+
+  const noteLastSeen = (memberId) => {
+    pendingLastSeen.set(memberId, new Date(now()).toISOString());
+    const t = now();
+    if (t - lastMemberFlush < 60_000) return;
+    const list = store.members();
+    let changed = false;
+    for (const [id, seen] of pendingLastSeen) {
+      const i = list.findIndex((x) => x.id === id);
+      if (i >= 0 && list[i].lastSeen !== seen) {
+        list[i] = { ...list[i], lastSeen: seen };
+        changed = true;
+      }
+    }
+    if (changed) store.saveMembers(list, { touchOrg: false });
+    pendingLastSeen.clear();
+    lastMemberFlush = t;
+  };
+
+  const endStreamsFor = (memberId) => {
+    for (const [stream, mid] of streams) {
+      if (mid !== memberId) continue;
+      stream.end();
+      streams.delete(stream);
+    }
+  };
 
   const canWrite = (memberId) => {
     const t = now();
@@ -72,7 +110,7 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
 
   const planAuth = (m, plan) => m.role === "owner" || m.role === "admin" || plan.ownerId === m.id;
 
-  const emit = (kind, item) => { for (const c of clients) send(c, "change", { kind, item }); };
+  const emit = (kind, item) => { for (const c of streams.keys()) send(c, "change", { kind, item }); };
 
   const guardWrite = (res, m) => {
     if (!canWrite(m.id)) { json(res, 429, { error: "Too many writes." }); return false; }
@@ -103,14 +141,7 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
     const m = auth(req, res);
     if (!m) return;
 
-    if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
-      const list = store.members();
-      const i = list.findIndex((x) => x.id === m.id);
-      if (i >= 0) {
-        list[i] = { ...list[i], lastSeen: new Date(now()).toISOString() };
-        store.saveMembers(list);
-      }
-    }
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) noteLastSeen(m.id);
 
     if (req.method === "GET" && p === "/v1/state") {
       const body = store.snapshot(m.id);
@@ -122,8 +153,8 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
     if (req.method === "GET" && p === "/v1/stream") {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
       send(res, "state", store.snapshot(m.id));
-      clients.add(res);
-      req.on("close", () => clients.delete(res));
+      streams.set(res, m.id);
+      req.on("close", () => streams.delete(res));
       return;
     }
 
@@ -183,7 +214,8 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
       if (target.role === "owner") return json(res, 403, { error: "Forbidden." });
       if (m.role === "admin" && target.role === "owner") return json(res, 403, { error: "Forbidden." });
       target.role = role;
-      store.saveMembers(list);
+      store.saveMembers(mergePendingLastSeen(list));
+      endStreamsFor(target.id);
       emit("members", store.memberPublic(target));
       return json(res, 200, { member: store.memberPublic(target) });
     }
@@ -196,7 +228,8 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
       if (!target) return json(res, 404, { error: "Not found." });
       if (target.role === "owner") return json(res, 403, { error: "Forbidden." });
       if (m.role === "admin" && target.role === "owner") return json(res, 403, { error: "Forbidden." });
-      store.saveMembers(list.filter((x) => x.id !== target.id));
+      store.saveMembers(mergePendingLastSeen(list.filter((x) => x.id !== target.id)));
+      endStreamsFor(target.id);
       emit("members", { id: target.id, deleted: true });
       return json(res, 200, { ok: true });
     }
@@ -229,26 +262,30 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
       return json(res, 200, { plan });
     }
 
-    const planRoute = /^\/v1\/plans\/([^/]+)(?:\/comments)?$/.exec(p);
-    if (planRoute) {
-      const planId = planRoute[1];
+    const planComments = /^\/v1\/plans\/([^/]+)\/comments$/.exec(p);
+    if (planComments) {
+      const planId = planComments[1];
+      if (req.method !== "POST") return json(res, 405, { error: "Method not allowed." });
       const list = store.plans();
       const plan = list.find((x) => x.id === planId);
-      if (!plan && req.method !== "POST") return json(res, 404, { error: "Not found." });
+      if (!plan) return json(res, 404, { error: "Not found." });
+      if (!roleOk(m, "owner", "admin", "member", "viewer")) return json(res, 403, { error: "Forbidden." });
+      if (!guardWrite(res, m)) return;
+      const body = await readBody(req, res);
+      if (!body) return;
+      const text = String(body.text ?? "").trim();
+      if (!text) return json(res, 400, { error: "text required." });
+      const row = { id: id(), planId, authorId: m.id, text, ts: new Date(now()).toISOString() };
+      store.appendComment(row);
+      emit("comments", row);
+      return json(res, 200, { comment: row });
+    }
 
-      if (p.endsWith("/comments") && req.method === "POST") {
-        if (!roleOk(m, "owner", "admin", "member", "viewer")) return json(res, 403, { error: "Forbidden." });
-        if (!guardWrite(res, m)) return;
-        if (!plan) return json(res, 404, { error: "Not found." });
-        const body = await readBody(req, res);
-        if (!body) return;
-        const text = String(body.text ?? "").trim();
-        if (!text) return json(res, 400, { error: "text required." });
-        const row = { id: id(), planId, authorId: m.id, text, ts: new Date(now()).toISOString() };
-        store.appendComment(row);
-        emit("comments", row);
-        return json(res, 200, { comment: row });
-      }
+    const planOnly = /^\/v1\/plans\/([^/]+)$/.exec(p);
+    if (planOnly) {
+      const planId = planOnly[1];
+      const list = store.plans();
+      const plan = list.find((x) => x.id === planId);
 
       if (req.method === "PATCH") {
         if (!plan) return json(res, 404, { error: "Not found." });
@@ -302,11 +339,11 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
   };
 
   const server = http.createServer((req, res) => { handler(req, res).catch((e) => json(res, e.status ?? 500, { error: e.message })); });
-  const ping = setInterval(() => { for (const c of clients) c.write(`: ping\n\n`); }, 25_000);
+  const ping = setInterval(() => { for (const c of streams.keys()) c.write(`: ping\n\n`); }, 25_000);
   const close = () => new Promise((r) => {
     clearInterval(ping);
-    for (const c of clients) c.end();
-    clients.clear();
+    for (const c of streams.keys()) c.end();
+    streams.clear();
     server.close(() => r());
   });
 

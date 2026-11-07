@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
 """Print team context from the local Canopy server for SessionStart hooks."""
+import argparse
 import os
 import sys
 import urllib.error
 import urllib.request
 
 
-def main():
-    port = os.environ.get("PORT", "8790")
-    url = f"http://127.0.0.1:{port}/api/team/context"
+def canopy_base(argv=None):
+    p = argparse.ArgumentParser(add_help=False)
+    p.add_argument("base_url", nargs="?", default=None)
+    args, _ = p.parse_known_args(argv if argv is not None else sys.argv[1:])
+    base = args.base_url or os.environ.get("CANOPY_URL") or "http://127.0.0.1:8790"
+    return base.rstrip("/")
+
+
+def main(argv=None):
+    url = f"{canopy_base(argv)}/api/team/context"
     try:
         with urllib.request.urlopen(url, timeout=2) as res:
             if res.status != 200:
+                return 0
+            ctype = (res.getheader("Content-Type") or "").lower()
+            if "text/markdown" not in ctype and "text/plain" not in ctype:
                 return 0
             body = res.read().decode("utf-8", errors="replace").strip()
             if body:

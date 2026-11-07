@@ -14,7 +14,7 @@ const json = (res, code, obj) => {
 };
 
 function createFakeHost() {
-  const calls = { join: 0, activity: [], activityAuth: [], context: 0, proxy: [], state: 0 };
+  const calls = { join: 0, activity: [], activityAuth: [], context: 0, proxy: [], state: 0, stream: 0 };
   const state = { org: { name: "Acme", instructions: "Ship." }, plans: [], members: [], comments: [], activity: [] };
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, "http://x");
@@ -58,6 +58,7 @@ function createFakeHost() {
       return;
     }
     if (url.pathname === "/v1/stream" && req.method === "GET") {
+      calls.stream++;
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
       req.on("close", () => res.destroy());
@@ -235,13 +236,133 @@ test("context cache, offline fallback, and pass-through auth", async () => {
       const hostBase2 = await host.listen();
       link.close();
       fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase2, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
-      await handleWait(link, { method: "PATCH", headers: {}, on: (ev, fn) => { if (ev === "data") fn(Buffer.from("{}")); if (ev === "end") fn(); } },
+      const link2 = createTeamLink({ file, now: () => time, fetchImpl: globalThis.fetch });
+      await handleWait(link2, { method: "PATCH", headers: {}, on: (ev, fn) => { if (ev === "data") fn(Buffer.from("{}")); if (ev === "end") fn(); } },
         {}, new URL("http://x/api/team/plans/p1"), { json: j, readBody });
+      link2.close();
       assert.equal(host.calls.proxy.length, 1);
       assert.equal(host.calls.proxy[0].auth, "Bearer mem-tok");
       assert.equal(host.calls.proxy[0].path, "/v1/plans/p1");
     });
   } finally {
+    await host.close();
+  }
+});
+
+test("close does not schedule stream reconnect", async (t) => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await withHarness(hostBase, async ({ file, link }) => {
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
+      link.connect();
+      for (let i = 0; i < 20; i++) await flush();
+      link.close();
+      t.mock.timers.tick(60_000);
+      const streamsBefore = host.calls.stream;
+      await flush();
+      assert.equal(host.calls.stream, streamsBefore);
+    });
+  } finally {
+    t.mock.timers.reset();
+    await host.close();
+  }
+});
+
+test("stream end schedules reconnect", async (t) => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await withHarness(hostBase, async ({ file, link }) => {
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
+      link.connect();
+      for (let i = 0; i < 20; i++) await flush();
+      host.server.closeAllConnections();
+      for (let i = 0; i < 20; i++) await flush();
+      t.mock.timers.tick(1000);
+      for (let i = 0; i < 20; i++) await flush();
+      assert.ok(host.calls.stream >= 2);
+    });
+  } finally {
+    t.mock.timers.reset();
+    await host.close();
+  }
+});
+
+test("join resets cached context and host state", async () => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  try {
+    await withHarness(hostBase, async ({ dir, file, link, j, readBody, hostBase: base }) => {
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: base, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
+      link.connect();
+      const ctxPath = path.join(dir, "team-context.md");
+      fs.writeFileSync(ctxPath, "stale");
+      await link.context();
+      const host2 = createFakeHost();
+      host2.state.org.name = "Other";
+      const base2 = await host2.listen();
+      await handleWait(link, {
+        method: "POST",
+        headers: {},
+        on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify({ hostUrl: base2, code: "abc", name: "Jo" }))); if (ev === "end") fn(); },
+      }, {}, new URL("http://x/api/team/join"), { json: j, readBody });
+      assert.equal(fs.existsSync(ctxPath), false);
+      assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).hostUrl, base2);
+      await host2.close();
+    });
+  } finally {
+    await host.close();
+  }
+});
+
+test("linked caches team.json across calls", async () => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  try {
+    await withHarness(hostBase, async ({ file, link }) => {
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: [] }));
+      assert.ok(link.linked());
+      const reads = fs.readFileSync;
+      let count = 0;
+      fs.readFileSync = (...args) => {
+        if (args[0] === file) count++;
+        return reads(...args);
+      };
+      try {
+        assert.ok(link.linked());
+        assert.ok(link.linked());
+        assert.equal(count, 0);
+      } finally {
+        fs.readFileSync = reads;
+      }
+    });
+  } finally {
+    await host.close();
+  }
+});
+
+test("clears host activity when share list becomes empty", async (t) => {
+  const host = createFakeHost();
+  const hostBase = await host.listen();
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    await withHarness(hostBase, async ({ file, link, j, readBody }) => {
+      fs.writeFileSync(file, JSON.stringify({ hostUrl: hostBase, token: "mem-tok", memberId: "m1", orgName: "Acme", shareProjects: ["canopy"] }));
+      link.noteEvent({}, { a: { session_id: "s1", project: "canopy", status: "working", ask: "x", last_seen: "t" } });
+      t.mock.timers.tick(5000);
+      for (let i = 0; i < 30; i++) await flush();
+      assert.equal(host.calls.activity.length, 1);
+      await handleWait(link, { method: "PUT", headers: {}, on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify({ projects: [] }))); if (ev === "end") fn(); } },
+        {}, new URL("http://x/api/team/share"), { json: j, readBody });
+      await link.flushActivity();
+      assert.equal(host.calls.activity.length, 2);
+      assert.deepEqual(host.calls.activity[1].sessions, []);
+    });
+  } finally {
+    t.mock.timers.reset();
     await host.close();
   }
 });

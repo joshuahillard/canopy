@@ -95,6 +95,9 @@ class InstallTest(unittest.TestCase):
         self.run_cli("--url", "http://example:9999")
         for event, items in self.load()["hooks"].items():
             self.assertTrue(items[0]["hooks"][0]["command"].endswith(f"http://example:9999/hooks/{event}"))
+        sess = self.load()["hooks"]["SessionStart"]
+        tc = next(k for item in sess for k in item["hooks"] if ih.is_team_context(k))
+        self.assertIn('http://example:9999"', tc["command"])
 
     def test_command_form(self):
         c = ih.child("http://localhost:8790", "Stop", platform="win32", env={"LOCALAPPDATA": "C:\L"}, exists=lambda p: True)
@@ -132,7 +135,7 @@ class InstallTest(unittest.TestCase):
         for e, items in self.load()["hooks"].items():
             if e == "SessionStart":
                 self.assertEqual(items[0], ih.entry("http://localhost:8790", e))
-                self.assertEqual(items[1], {"hooks": [ih.team_context_child()]})
+                self.assertEqual(items[1], {"hooks": [ih.team_context_child("http://localhost:8790")]})
             else:
                 self.assertEqual(items, [ih.entry("http://localhost:8790", e)])
 
