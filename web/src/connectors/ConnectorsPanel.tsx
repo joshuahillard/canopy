@@ -4,8 +4,12 @@ import { addAccount, removeAccount, renameAccount, signInConnector, signOutConne
 import type { Connector, ConnectorAccount } from './api';
 import { ConnectorIcon } from './ConnectorIcon';
 import { useEngines } from '../ModelPicker';
-import { showsSignedIn, visibleAccounts } from './accounts';
+import { maskEmail, showsSignedIn, visibleAccounts } from './accounts';
+import { readSettings } from '../Settings';
 import { SignInPanel, useSignIn } from './useSignIn';
+
+/** statusText with emails masked when Settings asks for it. */
+const shownStatus = (s: Connector['status']) => (readSettings().providers?.maskEmails ? maskEmail(statusText(s)) : statusText(s));
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
@@ -46,7 +50,7 @@ function AccountRow({ c, a, onChange }: { c: Connector; a: ConnectorAccount; onC
             onChange={(e) => setName(e.target.value)} onBlur={saveName}
             onKeyDown={(e) => { if (e.key === 'Enter') saveName(); if (e.key === 'Escape') setName(null); }} />
         )}
-        <p className="pv-sub" style={{ marginTop: 2 }}>{statusText(s)}</p>
+        <p className="pv-sub" style={{ marginTop: 2 }}>{shownStatus(s)}</p>
         {(err || s.error) && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{err || s.error}</p>}
       </div>
       <div className="pv-controls">
@@ -95,8 +99,8 @@ export function CliConnector({ c, onChange, lead, badge, testId }: { c: Connecto
     try { await signOutConnector(c.id, single?.id); await onChange(); } catch (e) { setErr(msg(e)); } finally { setBusy(false); }
   };
   const status = single?.status ?? c.status;
-  const sub = !c.status.installed ? statusText(c.status)
-    : [n > 0 && `${n} ${n === 1 ? 'model' : 'models'}`, single ? statusText(status) : `${visible.length} accounts`].filter(Boolean).join(' · ');
+  const sub = !c.status.installed ? shownStatus(c.status)
+    : [n > 0 && `${n} ${n === 1 ? 'model' : 'models'}`, single ? shownStatus(status) : `${visible.length} accounts`].filter(Boolean).join(' · ');
   const shownErr = err || (single ? status.error : '');
   const body = (
     <>
@@ -145,7 +149,7 @@ export function Row({ c, onChange, lead }: { c: Connector; onChange: () => Promi
         <span className="pv-tile"><ConnectorIcon id={c.id} icon={c.icon} /></span>
         <div className="min-w-0">
           <div className="text-[length:var(--fs-body)] font-semibold text-text">{c.name}</div>
-          <p className="pv-sub" style={{ marginTop: 0 }}>{n > 0 ? `${n} ${n === 1 ? 'model' : 'models'}` : statusText(s)}{c.perDevice && ' · this device only'}</p>
+          <p className="pv-sub" style={{ marginTop: 0 }}>{n > 0 ? `${n} ${n === 1 ? 'model' : 'models'}` : shownStatus(s)}{c.perDevice && ' · this device only'}</p>
           {shownErr && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{shownErr}</p>}
         </div>
       </div>

@@ -112,3 +112,83 @@ test("the account name comes from .claude.json in a custom Claude config folder"
     fs.rmSync(custom, { recursive: true, force: true });
   }
 });
+
+test("an extra Claude account reads its own home; an unknown account is unavailable", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "aw-limits-extra-"));
+  fs.writeFileSync(path.join(home, ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "extra-token", subscriptionType: "pro", expiresAt: 9e15 } }));
+  fs.writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: "extra@x.y" } }));
+  let sent;
+  const envOf = (id) => { if (id !== "claude-abc123") throw new Error("gone"); return { CLAUDE_CONFIG_DIR: home }; };
+  const { l } = make(async (_u, init) => { sent = init.headers.Authorization; return reply(200, usage); }, { envOf });
+  const r = await l.get({ account: "claude-abc123" });
+  assert.equal(sent, "Bearer extra-token");
+  assert.equal(r.account, "extra@x.y");
+  assert.equal(r.plan, "pro");
+  assert.equal(r.provider, "claude");
+  assert.equal(r.auth, null);
+  assert.equal((await l.get()).account, "a@b.c", "default account is cached separately");
+  assert.equal((await l.get({ account: "claude-ffffff" })).status, "unavailable");
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+test("an extra Claude account on a Mac falls back to its hashed Keychain service", async () => {
+  const home = path.join(dir, "no-such-home");
+  let service;
+  const keychain = (s) => { service = s; return null; };
+  const { l } = make(async () => reply(200, usage), { keychain, envOf: () => ({ CLAUDE_CONFIG_DIR: home }) });
+  assert.equal((await l.get({ account: "claude-abc123" })).status, "signed-out");
+  assert.match(service, /^Claude Code-credentials-[0-9a-f]{8}$/);
+});
+
+const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.s`;
+const codexHome = (auth, rollout) => {
+  const home = fs.mkdtempSync(path.join(SCRATCH, "codex-"));
+  if (auth) fs.writeFileSync(path.join(home, "auth.json"), JSON.stringify(auth));
+  if (rollout) {
+    const d = path.join(home, "sessions", "2026", "11", "05");
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "rollout-1.jsonl"), rollout.map((e) => JSON.stringify(e)).join("\n") + "\n");
+  }
+  return home;
+};
+const chatgpt = { tokens: { id_token: jwt({ email: "c@x.y", "https://api.openai.com/auth": { chatgpt_plan_type: "plus" } }) } };
+const SCRATCH = "/tmp/agent-scratch/canopy-batch/lane4-scratch";
+fs.mkdirSync(SCRATCH, { recursive: true });
+
+test("codex reads plan and email from auth.json and the windows from the newest rollout", async () => {
+  const home = codexHome(chatgpt, [
+    { timestamp: "2026-11-05T10:00:00Z", payload: { type: "token_count", rate_limits: { primary: { used_percent: 1, resets_at: 1 }, secondary: null } } },
+    { timestamp: "2026-11-05T10:01:00Z", payload: { type: "token_count", info: { rate_limits: { primary: { used_percent: 30, resets_at: 1790000000 }, secondary: { used_percent: 12.5, resets_in_seconds: 3600 } } } } },
+    { timestamp: "2026-11-05T10:02:00Z", payload: { type: "other" } },
+  ]);
+  try {
+    const r = await make(async () => { throw new Error("no network"); }, { codexHome: () => home, envOf: () => ({}) }).l.get({ account: "codex" });
+    assert.equal(r.status, "ok");
+    assert.equal(r.provider, "codex");
+    assert.equal(r.auth, "ChatGPT");
+    assert.equal(r.plan, "plus");
+    assert.equal(r.account, "c@x.y");
+    assert.deepEqual(r.session, { usedPercent: 30, resetsAt: 1790000000_000 });
+    assert.deepEqual(r.weekly, { usedPercent: 12.5, resetsAt: Date.parse("2026-11-05T10:01:00Z") + 3_600_000 });
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
+test("codex without rollouts is unavailable but keeps plan and email; no auth.json is signed-out; env home wins", async () => {
+  const home = codexHome(chatgpt);
+  const empty = codexHome(null);
+  try {
+    const r = await make(async () => reply(200, usage), { codexHome: () => empty, envOf: () => ({ CODEX_HOME: home }) }).l.get({ account: "codex-abc123" });
+    assert.deepEqual([r.status, r.plan, r.account, r.auth], ["unavailable", "plus", "c@x.y", "ChatGPT"]);
+    const s = await make(async () => reply(200, usage), { codexHome: () => empty, envOf: () => ({}) }).l.get({ account: "codex" });
+    assert.deepEqual([s.status, s.provider], ["signed-out", "codex"]);
+  } finally { fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(empty, { recursive: true, force: true }); }
+});
+
+test("codex API key login is labelled API key", async () => {
+  const home = codexHome({ OPENAI_API_KEY: "sk-fake" });
+  try {
+    const r = await make(async () => reply(200, usage), { codexHome: () => home, envOf: () => ({}) }).l.get({ account: "codex" });
+    assert.equal(r.auth, "API key");
+    assert.ok(!JSON.stringify(r).includes("sk-fake"));
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});

@@ -12,3 +12,6 @@ export const signInOutcome = (s: ConnectorStatus): { ok: boolean; error: string 
 
 /** Signed in, or just signed in to a CLI that cannot report it, so the row offers Sign out instead of a dead end. */
 export const showsSignedIn = (s: ConnectorStatus, phase: string) => s.signedIn || (phase === 'done' && signInOutcome(s).ok);
+
+/** Masks every email in a string: josh@gmail.com becomes j***@gmail.com. */
+export const maskEmail = (text: string) => text.replace(/([^\s@<>()]{1})[^\s@<>()]*@([^\s@<>()]+\.[^\s@<>()]+)/g, '$1***@$2');

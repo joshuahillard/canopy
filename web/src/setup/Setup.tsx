@@ -4,6 +4,8 @@ import { Button, IconButton, PageHeader, Panel } from '../ui';
 import { setMachines } from '../machines';
 import { useConnectors, signInConnector, statusText } from '../connectors/api';
 import { INSTALL_URL } from '../connectors/ConnectorIcon';
+import { maskEmail } from '../connectors/accounts';
+import { readSettings } from '../Settings';
 import { getDetect, getHealth, getSetup, putSetup, type Detect, type EngineId, type Health, type HealthProblem, type Machine, type SetupConfig } from './api';
 
 const ENGINE_LABEL: Record<EngineId, string> = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', grok: 'Grok' };
@@ -148,7 +150,7 @@ function SetupForm({ cfg, firstDetect, onNext, onSkip }: { cfg: SetupConfig; fir
                   <li key={c.id} data-testid={`setup-${c.id}`}>
                     <span className={`su-dot ${c.status.installed ? 'is-on' : ''}`} aria-hidden="true" />
                     <span className="text-text">{c.name}</span>
-                    <span className="su-ver">{statusText(c.status)}</span>
+                    <span className="su-ver">{readSettings().providers?.maskEmails ? maskEmail(statusText(c.status)) : statusText(c.status)}</span>
                     {!c.status.installed && INSTALL_URL[c.id] && <a className="text-[12px] underline" href={INSTALL_URL[c.id]} target="_blank" rel="noreferrer">How to install {c.name}</a>}
                     {c.status.installed && !c.status.signedIn && (
                       <Button disabled={!!c.status.pending} onClick={() => { void signInConnector(c.id).then(() => reloadConnectors(), (e) => setErr(message(e))); }}>{c.status.pending ? 'Signing in' : 'Sign in'}</Button>

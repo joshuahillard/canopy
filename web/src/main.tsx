@@ -703,7 +703,8 @@ function App() {
           )}
         </main>
         </TerminalHost>
-        <StatusBar session={session} state={state} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
+        <StatusBar session={session} state={state} account={lives.find((s) => s.id === liveIdFromKey(active))?.account}
+          mask={settings.providers?.maskEmails} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />
       </div>
       {chatRoute && <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}
         animate={{ width: showPanel ? geom.panelW : 0 }}
