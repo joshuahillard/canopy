@@ -388,7 +388,7 @@ export function Sidebar(p: {
     ...pinnedRows.map((r) => r.key),
     ...(grouped ? folders.filter((f) => f.open).flatMap((f) => insideOf(f).map((r) => r.key)) : []),
     ...groups.filter((g) => g.open).flatMap((g) => g.rs.map((r) => r.key)),
-    ...orphanRows.map((r) => r.key),
+    ...(chatsOpen || query ? orphanRows.map((r) => r.key) : []),
   ];
   navKeysRef.current = navKeys;
   const tabKey = rovingKey && navKeys.includes(rovingKey) ? rovingKey : activeKey && navKeys.includes(activeKey) ? activeKey : navKeys[0];
