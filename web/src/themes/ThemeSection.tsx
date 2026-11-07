@@ -43,6 +43,12 @@ export function ThemeSection() {
     applyAppearance(readSettings());
     setMsg(t ? `Applied ${t.theme.name}` : 'Back to the default theme');
   };
+  // A reinstalled or replaced theme that is the active one reloads at once: setting it again bumps the pack's rev.
+  const refreshActive = (t: { id: string; theme: Theme; pack?: boolean }) => {
+    if (active?.id !== t.id) return;
+    setActiveTheme(t);
+    applyAppearance(readSettings());
+  };
   const run = async (what: string, fn: () => Promise<void>) => {
     setBusy(what); setErr(''); setMsg('');
     try { await fn(); } finally { setBusy(''); }
@@ -58,8 +64,9 @@ export function ThemeSection() {
     const taken = saved.map((s) => s.id);
     if (!choice && taken.includes(id)) { setSaveClash(true); setErr('A theme with that name is already saved.'); return; }
     const t = choice === 'keep' ? keepBoth(draft, id, taken) : { id, theme: draft };
-    const r = await call('/api/themes/' + encodeURIComponent(t.id), 'PUT', { theme: t.theme });
+    const r = await call('/api/themes/' + encodeURIComponent(t.id), 'PUT', { theme: t.theme, ...(choice === 'replace' && { replace: true }) });
     if (!r.ok) { setErr(r.error ?? 'Could not save'); return; }
+    refreshActive({ id: t.id, theme: t.theme });
     setMsg(`Saved ${t.theme.name}`); await load();
   });
   const remove = (s: Saved) => run('del', async () => {
@@ -70,18 +77,20 @@ export function ThemeSection() {
   });
   const install = (choice?: 'replace' | 'keep') => run('install', async () => {
     setClash(false); setFileText('');
-    const r = await call<{ id: string; theme: Theme }>('/api/themes/install', 'POST', { url: url.trim(), ...(choice && { [choice]: true }) });
+    const r = await call<{ id: string; theme: Theme; pack?: boolean }>('/api/themes/install', 'POST', { url: url.trim(), ...(choice && { [choice]: true }) });
     if (r.status === 409) { setClash(true); setErr('A theme with that name is already installed.'); return; }
     if (!r.ok || !r.data) { setErr(r.error ?? 'Could not install'); return; }
+    refreshActive(r.data);
     setUrl(''); setMsg(`Installed ${r.data.theme.name}`); await load();
   });
 
   const addFile = (text: string, choice?: 'replace' | 'keep') => run('file', async () => {
     setClash(false);
-    const r = await call<{ id: string; theme: Theme; missing?: string[] }>('/api/themes/file', 'POST', { text, ...(choice && { [choice]: true }) });
+    const r = await call<{ id: string; theme: Theme; pack?: boolean; missing?: string[] }>('/api/themes/file', 'POST', { text, ...(choice && { [choice]: true }) });
     if (r.status === 409) { setFileText(text); setClash(true); setErr('A theme with that name is already installed.'); return; }
     if (!r.ok || !r.data) { setFileText(''); setErr(r.error ?? 'Could not add the theme file'); return; }
     setFileText('');
+    refreshActive(r.data);
     const missing = r.data.missing ?? [];
     setMsg(`Added ${r.data.theme.name}${missing.length ? `. Could not download: ${missing.join(', ')}` : ''}`); await load();
   });

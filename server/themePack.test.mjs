@@ -77,3 +77,21 @@ test("art URLs need an https named host", () => {
   bad({ art: { "../a.png": "https://example.com/a.png" } }, /not allowed/);
   bad({ files: { "a.png": PNG }, art: { "a.png": "https://example.com/a.png" } }, /both/);
 });
+
+test("art URLs strip a trailing dot before the localhost check", () => {
+  for (const u of ["https://localhost./a.png", "https://foo.localhost./a.png", "https://printer.local./a.png", "https://LOCALHOST/a.png"]) assert.ok(artUrlError(u), u);
+  assert.equal(artUrlError("https://example.com./a.png"), null);
+});
+
+test("SVG allowlist: only listed elements and attributes pass", () => {
+  const svg = (s) => ({ files: { "a.svg": s } });
+  const evil = [
+    "<svg><style>a{fill:red}</style></svg>", "<svg><image href='#a'/></svg>", "<svg><a href='#a'/></svg>", "<svg><animate/></svg>", "<svg><set/></svg>", "<svg><filter/></svg>", "<svg><text>x</text></svg>",
+    '<svg><rect filter="url(#f)"/></svg>', '<svg><rect data-x="1"/></svg>', '<svg><rect onclick="x()"/></svg>', '<svg><rect fill="red" fill="blue"/></svg>',
+    "<svg>&lt;&bogus;</svg>", "<svg>&#106;</svg>", '<svg><rect id="&#106;avascript:"/></svg>', "<svg><title>&xxe;</title></svg>",
+    "<svg><![CDATA[x]]></svg>", "<svg><?php x ?></svg>", "<svg><g></svg>", "<svg></g></svg>", "<svg/><svg/>", "<g/>", "text<svg/>", "<svg><svg:g/></svg>",
+    '<svg><use href="#a" xlink:href="http://x"/></svg>', '<svg><rect style="fill:url(//x)"/></svg>', '<svg><rect style="fill:red\\41"/></svg>',
+  ];
+  for (const s of evil) bad(svg(s));
+  ok(svg('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 8 8"><!-- c --><title>a &amp; b</title><desc/><defs><radialGradient id="r"><stop offset="0" stop-color="red"/></radialGradient><clipPath id="c"><rect width="4" height="4"/></clipPath><mask id="m"/></defs><symbol id="s"/><g clip-path="url(#c)" transform="rotate(4)"><ellipse cx="1" cy="1" rx="1" ry="1"/><line x1="0" y1="0" x2="1" y2="1" stroke="red"/><polyline points="0,0 1,1"/><polygon points="0,0 1,1 2,0"/><use href="#s"/></g></svg>'));
+});

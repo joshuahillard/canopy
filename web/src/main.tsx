@@ -329,14 +329,14 @@ function App() {
   useEffect(() => { void fetchEvents(); }, [fetchEvents]);
   useEffect(() => applyAppearance(settings), [settings]);
   // The active theme's colors are cached at apply time; reload them so an edited theme file takes effect on launch.
-  // A Maven install always runs the Maven theme, and a theme this install may not offer goes back to the default.
+  // A theme this install does not offer (deleted, or a Maven account, which gets none) goes back to the default.
   useEffect(() => {
     void call<{ themes: { id: string; theme: Theme; pack?: boolean }[]; only: string | null }>('/api/themes').then((r) => {
       if (!r.data) return;
       const id = activeTheme()?.id;
       const t = r.data.themes.find((x) => x.id === (r.data!.only ?? id));
       if (t) setActiveTheme({ ...t, only: r.data.only === t.id });
-      else if (r.data.only) setActiveTheme(null);
+      else if (id) setActiveTheme(null);
       else return;
       applyAppearance(settings);
     });

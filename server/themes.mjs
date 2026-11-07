@@ -6,7 +6,8 @@ import { writeAtomic } from "./vault.mjs";
 import { crossSite } from "./httpGuard.mjs";
 import { validateTheme, slugOf, MODE_KEYS, REQUIRED_MODE_KEYS, MAX_THEME_BYTES } from "../shared/theme.mjs";
 import { claudeJsonPath } from "./homes.mjs";
-import { validatePack, artUrlError } from "./themePack.mjs";
+import dns from "node:dns";
+import { validatePack, artUrlError, blockedAddress } from "./themePack.mjs";
 
 const MAX_JSON = 100_000;
 const MAX_PROMPT = 500;
@@ -16,12 +17,13 @@ const ID = /^[a-z0-9-]{1,40}$/;
 const MAX_NAME = 80;
 const BUNDLED = path.join(import.meta.dirname, "..", "themes");
 const EXAMPLE = path.join(BUNDLED, "canopy-default", "theme.json");
-// A Maven account gets no themes: the app runs the default look.
 const MAX_FILE = 2 * 1024 * 1024;
 const MAX_ART = 8 * 1024 * 1024;
 const MAX_ART_TOTAL = 40 * 1024 * 1024;
+const resolveHost = (host) => dns.promises.lookup(host, { all: true });
 const PACK_MIME = { ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 const PACK_URL = /^\/theme\/([a-z0-9-]{1,40})\/((?:[a-z0-9-]+\/)?[a-z0-9_-]+\.(?:svg|png|jpe?g|webp|gif)|theme\.css)$/;
+// A Maven account gets no themes: the app runs the default look.
 const MAVEN_ACCOUNT = /@mavenagi\.com$/i;
 const claudeAccount = () => { try { return JSON.parse(fs.readFileSync(claudeJsonPath(), "utf8")).oauthAccount?.emailAddress ?? null; } catch { return null; } };
 
@@ -76,7 +78,7 @@ export function githubRawUrl(input) {
   return { raw: `https://raw.githubusercontent.com/${o}/${r}/${ref}/${rest.join("/")}`, source: `github:${o}/${r}/${rest.slice(0, -1).join("/")}`.replace(/\/$/, "") };
 }
 
-async function readCapped(response, max, message = "The theme file is too large.") {
+async function readCapped(response, max, message = "The theme file is too large.", onChunk) {
   const reader = response.body.getReader();
   const chunks = [];
   let size = 0;
@@ -84,6 +86,7 @@ async function readCapped(response, max, message = "The theme file is too large.
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
+    try { onChunk?.(value.length); } catch (e) { await reader.cancel().catch(() => {}); throw e; }
     if (size > max) { await reader.cancel().catch(() => {}); throw fail(413, message); }
     chunks.push(value);
   }
@@ -118,7 +121,7 @@ function buildPrompt(description, base, errors) {
   ].filter(Boolean).join("\n\n");
 }
 
-export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = globalThis.fetch, account = claudeAccount } = {}) {
+export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = globalThis.fetch, account = claudeAccount, lookup = resolveHost } = {}) {
   let busy = false;
 
   const fileOf = (id) => path.join(dir, `${id}.json`);
@@ -160,8 +163,9 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
   }
 
   // What Settings offers this install. A Maven account gets no themes and runs the default look.
+  const isMaven = () => MAVEN_ACCOUNT.test(String(account() ?? ""));
   function view() {
-    if (MAVEN_ACCOUNT.test(String(account() ?? ""))) return { themes: [], only: "default" };
+    if (isMaven()) return { themes: [], only: "default" };
     return { themes: list(), only: null };
   }
 
@@ -181,18 +185,38 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
     return { id, theme };
   }
 
+  // The host must resolve only to public addresses. Checked before every request, redirects included.
+  async function publicHost(target) {
+    if (artUrlError(target)) throw new Error("host not allowed");
+    const hostname = new URL(target).hostname.replace(/[.]$/, "");
+    const found = await lookup(hostname);
+    if (!found?.length || found.some((f) => blockedAddress(f.address))) throw new Error("host not allowed");
+  }
+
   // Downloads one art image. Every hop must pass the same host rules, so redirects are followed by hand.
-  async function fetchArt(url, room) {
+  // `used` is the byte count shared by every download of one install; a failed download gives its bytes back.
+  async function fetchArt(url, used) {
     let target = url;
-    for (let hop = 0; hop < 4; hop++) {
-      if (artUrlError(target)) throw new Error("host not allowed");
-      const response = await doFetch(target, { redirect: "manual", signal: AbortSignal.timeout(20_000), headers: { accept: "image/*" } });
-      if (response.status >= 300 && response.status < 400 && response.headers.get("location")) { target = new URL(response.headers.get("location"), target).href; continue; }
-      if (!response.ok) throw new Error(`status ${response.status}`);
-      if (!/^image\//i.test(response.headers.get("content-type") ?? "")) throw new Error("not an image");
-      return readCapped(response, Math.min(MAX_ART, room), "The image is too large.");
+    let got = 0;
+    const count = (n) => { got += n; used.bytes += n; if (used.bytes > MAX_ART_TOTAL) throw new Error("art is over the total limit"); };
+    try {
+      for (let hop = 0; hop < 4; hop++) {
+        await publicHost(target);
+        const response = await doFetch(target, { redirect: "manual", signal: AbortSignal.timeout(20_000), headers: { accept: "image/*" } });
+        if (response.status >= 300 && response.status < 400 && response.headers.get("location")) {
+          await response.body?.cancel().catch(() => {});
+          target = new URL(response.headers.get("location"), target).href;
+          continue;
+        }
+        if (!response.ok) { await response.body?.cancel().catch(() => {}); throw new Error(`status ${response.status}`); }
+        if (!/^image[/]/i.test(response.headers.get("content-type") ?? "")) { await response.body?.cancel().catch(() => {}); throw new Error("not an image"); }
+        return await readCapped(response, MAX_ART, "The image is too large.", count);
+      }
+      throw new Error("too many redirects");
+    } catch (e) {
+      used.bytes -= got;
+      throw e;
     }
-    throw new Error("too many redirects");
   }
 
   // Writes packs/<id>/ from a validated pack. Returns the art names that could not be downloaded.
@@ -209,14 +233,10 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
       fs.mkdirSync(tmp, { recursive: true });
       if (pack.css !== undefined) put("theme.css", pack.css);
       for (const [name, content] of Object.entries(pack.files)) put(name, content.startsWith("data:") ? Buffer.from(content.slice(content.indexOf(",") + 1), "base64") : content);
-      let total = 0;
-      for (const [name, url] of Object.entries(pack.art)) {
-        try {
-          const buf = await fetchArt(url, MAX_ART_TOTAL - total);
-          total += buf.length;
-          put(name, buf);
-        } catch { missing.push(name); }
-      }
+      const used = { bytes: 0 };
+      const names = Object.keys(pack.art);
+      const done = await Promise.allSettled(names.map((name) => fetchArt(pack.art[name], used)));
+      done.forEach((d, i) => { if (d.status === "fulfilled") put(names[i], d.value); else missing.push(names[i]); });
       fs.rmSync(target, { recursive: true, force: true });
       fs.renameSync(tmp, target);
     } catch (e) {
@@ -267,6 +287,7 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
     const v = validateTheme(parsed);
     if (!v.ok) throw fail(422, "The theme is not valid.", { errors: v.errors });
     const { id, theme } = claim(v.theme, replace, keep);
+    fs.rmSync(packOf(id), { recursive: true, force: true });
     save(id, theme, source);
     return { id, theme };
   }
@@ -305,9 +326,9 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
       }
       if (req.method === "GET" && !id) { json(res, 200, view()); return true; }
       if (req.method === "GET") { res.writeHead(404); res.end(); return true; }
-      if (crossSite(req)) { res.writeHead(403); res.end(); return true; }
+      if (crossSite(req) || isMaven()) { res.writeHead(403); res.end(); return true; }
       const body = async () => {
-        const raw = await readBody(req, res, id === "file" ? MAX_FILE : MAX_JSON);
+        const raw = await readBody(req, res, id === "file" ? 3 * MAX_FILE : MAX_JSON);
         if (!raw) return null;
         try { const b = JSON.parse(raw.toString("utf8")); if (b && typeof b === "object" && !Array.isArray(b)) return b; } catch { /* fall through */ }
         throw fail(400, "The body must be a JSON object.");
@@ -340,6 +361,7 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
         const v = validateTheme(b.theme);
         if (!v.ok) throw fail(422, "The theme is not valid.", { errors: v.errors });
         const prior = list().find((t) => t.id === id);
+        if (b.replace === true) fs.rmSync(packOf(id), { recursive: true, force: true });
         save(id, v.theme, prior?.source);
         json(res, 200, { id, theme: v.theme });
         return true;
@@ -362,6 +384,7 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
   // GET /theme/<id>/<name>: a pack's CSS, SVGs and images. Returns false when the path is not under /theme/.
   function servePack(req, res, pathname) {
     if (!pathname.startsWith("/theme/") || req.method !== "GET") return false;
+    if (isMaven()) { res.writeHead(403); res.end(); return true; }
     const m = PACK_URL.exec(pathname);
     const file = m && path.join(packOf(m[1]), m[2]);
     if (!file || !fs.existsSync(file)) { res.writeHead(404, { "x-content-type-options": "nosniff" }); res.end(); return true; }

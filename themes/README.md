@@ -39,9 +39,9 @@ Value rules:
 
 - File names match `^(?:[a-z0-9-]+/)?[a-z0-9_-]+\.(svg|png|jpe?g|webp|gif)$`. No other paths. `mascot.svg` at the root replaces the mascot.
 - In `files`, `.svg` values are SVG text. Image values are `data:image/(png|jpeg|webp|gif);base64,...`.
-- In `art`, values are https URLs with a host name (no IP address, no localhost, no `.local`). Canopy downloads them when you install. Each download has a 20 second limit, 8 MB max, 40 MB total, and must answer with an image type. A failed download does not fail the install. The name is listed as missing.
+- In `art`, values are https URLs with a host name (no IP address, no localhost, no `.local`). Canopy looks up the host first and refuses any address on a private network. It downloads them when you install. Each download has a 20 second limit, 8 MB max, 40 MB total, and must answer with an image type. A failed download does not fail the install. The name is listed as missing.
 - CSS is at most 96 KB. It may not contain `@import`, `expression(`, `javascript:`, `behavior:`, `-moz-binding` or backslashes. Every `url(...)` is a relative name that exists in `files` or `art` (such as `url(drift/star.svg)`), or a `#fragment`.
-- Each SVG is at most 64 KB. It may not contain `<script`, `<foreignObject`, `<iframe`, `<embed`, `<object`, `<!ENTITY`, `<!DOCTYPE`, `on...=` attributes or `javascript:`. Every `href` and `xlink:href` starts with `#`, and every `url(` starts with `#`.
+- Each SVG is at most 64 KB and may only use these elements: svg, g, path, circle, ellipse, rect, line, polyline, polygon, defs, linearGradient, radialGradient, stop, clipPath, mask, use, title, desc, symbol. Attributes are limited to shape, paint, transform, gradient and id attributes (no `on...=`, no `filter`, no `style` element). Every `href` and `xlink:href` starts with `#`, and every `url(` starts with `#`. The only entities are `&amp;`, `&lt;`, `&gt;`, `&quot;` and `&apos;`.
 
 The example replaces the drifting leaves with stars using the `data-drifting-leaf` and `data-breeze-leaf` attributes.
 
@@ -72,7 +72,7 @@ pack is optional: { "css": "<css text>", "files": { "<name>": "<content>" }, "ar
 - art: https URLs with a host name only. No IP address, no localhost, no .local.
 - css: at most 96 KB. No @import, expression(, javascript:, behavior:, -moz-binding or backslashes. Every url() is a relative name from files or art, like url(drift/star.svg), or a #fragment.
 - To change the drifting leaves, style :is([data-drifting-leaf], [data-breeze-leaf]) > div, for example with mask: url(drift/star.svg) center / contain no-repeat; background: var(--accent-text); and hide the leaf with :is([data-drifting-leaf], [data-breeze-leaf]) > div > svg { visibility: hidden; }
-- Each SVG: at most 64 KB. No <script, <foreignObject, <iframe, <embed, <object, <!ENTITY, <!DOCTYPE, on...= attributes or javascript:. Every href and xlink:href starts with #, and every url( starts with #.
+- Each SVG: at most 64 KB. Only these elements: svg, g, path, circle, ellipse, rect, line, polyline, polygon, defs, linearGradient, radialGradient, stop, clipPath, mask, use, title, desc, symbol. Only shape, paint, transform, gradient and id attributes. No filter, no style element, no on...= attributes, no entities except &amp; &lt; &gt; &quot; &apos;. Every href and xlink:href starts with #, and every url( starts with #.
 - Whole file at most 2 MB.
 
 My theme idea: <describe it here>

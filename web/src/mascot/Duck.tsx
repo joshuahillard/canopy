@@ -3,23 +3,23 @@ import { DUCK_H, DUCK_W, INSET, SINK, flyIn, nextLeg, sample, takeoff, type Leg,
 import { colorOf, useProjects } from '../projects/projects';
 import { inFolder } from '../projects/folder';
 import { packHref, useBird, usePackKey } from '../themes/applyTheme';
+import { parseMascot, stampMascot } from './cleanSvg';
 import { MAGPIE } from './magpie';
 
 /** Rubber-duck yellow, for chats outside any colored project. A theme pack can change it with --mascot-default. */
 export const DUCK_YELLOW = 'var(--mascot-default, #ffd23f)';
 
-/** A theme pack's mascot.svg, drawn on the same 32 x 28 grid with the duck's part classes. `{id}` in it is made unique per copy. */
-const mascots = new Map<string, Promise<string | null>>();
+/** A theme pack's mascot.svg, drawn on the same 32 x 28 grid with the duck's part classes. `{id}` in it is made unique per copy.
+ *  It is parsed as XML and cut down to the shared allowlist before it is drawn. Only the latest key is kept. */
+let latest: { key: string; p: Promise<SVGSVGElement | null> } | null = null;
 const loadMascot = (key: string) => {
-  let p = mascots.get(key);
-  if (!p) {
-    p = fetch(packHref(key, 'mascot.svg'))
+  if (latest?.key !== key) {
+    latest = { key, p: fetch(packHref(key, 'mascot.svg'))
       .then((r) => (r.status === 200 ? r.text() : ''))
-      .then((t) => t.replace(/^[\s\S]*?<svg[^>]*>|<\/svg>\s*$/g, '') || null)
-      .catch(() => null);
-    mascots.set(key, p);
+      .then((t) => (t ? parseMascot(t) : null))
+      .catch(() => null) };
   }
-  return p;
+  return latest.p;
 };
 
 /** Orange and coral ducks get a yellow bill so it still shows. */
@@ -27,7 +27,7 @@ const billFor = (swatch: string | null | undefined) => (swatch === 'orange' || s
 
 function useThemeMascot() {
   const key = usePackKey();
-  const [loaded, setLoaded] = useState<{ key: string; svg: string | null } | null>(null);
+  const [loaded, setLoaded] = useState<{ key: string; svg: SVGSVGElement | null } | null>(null);
   useEffect(() => {
     if (!key) return;
     let stale = false;
@@ -43,10 +43,14 @@ export function DuckArt({ color, swatch, className, waddle = false }: { color: s
   const id = useId().replace(/:/g, '');
   const mascot = useThemeMascot();
   const bird = useBird();
-  const art = bird === 'pack' ? mascot : bird === 'magpie' ? MAGPIE : null;
+  const packArt = bird === 'pack' ? mascot : null;
+  const art = bird === 'magpie' ? MAGPIE : null;
+  const holder = useRef<SVGSVGElement>(null);
+  useLayoutEffect(() => { if (packArt && holder.current) holder.current.replaceChildren(...stampMascot(packArt, id)); }, [packArt, id]);
   // A magpie outside any colored project takes the theme's Carl color for its wing.
   const fill = art === MAGPIE && color === DUCK_YELLOW ? `var(--carl, ${color})` : color;
   const svgProps = { viewBox: '0 0 32 28', className: `duck-svg ${className ?? ''}${art === MAGPIE ? ' duck-magpie' : ''}${waddle ? ' duck-waddling' : ''}`, style: { '--duck': fill, '--bill': billFor(swatch) } as CSSProperties, 'aria-hidden': true };
+  if (packArt) return <svg {...svgProps} ref={holder} />;
   if (art) return <svg {...svgProps} dangerouslySetInnerHTML={{ __html: art.replaceAll('{id}', id) }} />;
   const body = `url(#${id}b)`;
   return (
