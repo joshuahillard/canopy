@@ -11,7 +11,7 @@ import { takeAutomationTarget } from '../automationsRoute';
 import { listAutomations, listRemoteAgents, setEnabled } from './api';
 import { draftFromAutomation, draftFromTemplate, newDraft, triggerLabel, type Automation, type Draft, ownerOf } from './model';
 
-type Pane = { kind: 'gallery' } | { kind: 'runs' } | { kind: 'agents' } | { kind: 'new'; draft: Draft; n: number } | { kind: 'edit'; id: string };
+type Pane = { kind: 'gallery'; cwd?: string } | { kind: 'runs' } | { kind: 'agents' } | { kind: 'new'; draft: Draft; n: number } | { kind: 'edit'; id: string };
 
 export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: string) => void; canopy?: string }) {
   const [list, setList] = useState<Automation[] | null>(null);
@@ -63,7 +63,7 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
     const take = () => {
       const t = takeAutomationTarget();
       if (t?.id) go({ kind: 'edit', id: t.id });
-      else if (t?.cwd) begin({ ...newDraft(t.cwd), canopy });
+      else if (t?.cwd) go({ kind: 'gallery', cwd: t.cwd });
     };
     take();
     window.addEventListener('canopy:automation-target', take);
@@ -81,7 +81,7 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
       <main className="glass relative z-[1] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[var(--r-card)]">
         {shownError && <p role="alert" className="m-4 shrink-0 rounded-[var(--r-control)] border border-[var(--stale)] px-3 py-2 text-[length:var(--fs-meta)] text-text">{shownError}</p>}
         {effective.kind === 'gallery' && (
-          <TemplateGallery onBlank={() => begin({ ...newDraft(cwd), canopy })} onPick={(t) => begin({ ...draftFromTemplate(t, cwd), canopy })} />
+          <TemplateGallery onBlank={() => begin({ ...newDraft(effective.cwd ?? cwd), canopy })} onPick={(t) => begin({ ...draftFromTemplate(t, effective.cwd ?? cwd), canopy })} />
         )}
         {effective.kind === 'runs' && (
           <div className="min-h-0 flex-1 overflow-y-auto p-6"><RunHistory onOpenChat={onOpenChat} /></div>
