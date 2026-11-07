@@ -43,7 +43,8 @@ import { closeBoard, keepBoardUrl, openBoard, useBoardPage } from './board/route
 import { closeInbox, keepInboxUrl, openInbox, useInboxPage } from './inbox/route';
 import { openSettingsSection } from './connectors/route';
 import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRoute } from './automationsRoute';
-import { closeCanopy, keepCanopyUrl, useCanopyRoute } from './canopies/route';
+import { closeCanopy, keepCanopyUrl, useCanopyRoute, useProjectRoute } from './canopies/route';
+import { ProjectPage } from './projects/ProjectPage';
 import { closeBreeze, keepBreezeUrl, openBreeze, useBreezeRoute } from './breeze/route';
 import { linkItem } from './breeze/api';
 import type { BreezeLink } from './breeze/BreezePage';
@@ -286,7 +287,8 @@ function App() {
   const breezeOpen = useBreezeRoute();
   const canopyId = useCanopyRoute();
   const [canopyList] = useCanopies();
-  const openCanopyRow = canopyId ? canopyList?.canopies.find((c) => c.id === canopyId) ?? null : null;
+  const projectFolder = useProjectRoute();
+  const openCanopyRow = canopyId && !projectFolder ? canopyList?.canopies.find((c) => c.id === canopyId) ?? null : null;
   useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen) closeCanopy(); }, [board.open, inbox.open, autoOpen, breezeOpen]);
   const [layout, setLayout] = usePageLayout(savedLayout, setSavedLayout, board.open || inbox.open || !!autoOpen || breezeOpen); // Settings is an overlay, not a page
   useEffect(() => { if (board.open || inbox.open) closeAutomations(); }, [board.open, inbox.open]);
@@ -681,6 +683,8 @@ function App() {
             <Suspense fallback={pageFallback}>
               <InboxPage tab={inbox.tab} onTab={openInbox} />
             </Suspense>
+          ) : projectFolder ? (
+            <ProjectPage key={projectFolder} folder={projectFolder} onOpenChat={openChat} />
           ) : canopyId ? (
             openCanopyRow && canopyList ? <CanopyView canopy={openCanopyRow} all={canopyList.canopies} /> : canopyList ? (
               <div className="aw-boot-home" role="status">

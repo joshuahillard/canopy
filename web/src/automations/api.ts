@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { call } from '../settings/ui';
 import { normalize, toPayload, type Automation, type Draft, type Run } from './model';
 
@@ -26,3 +27,15 @@ export interface RemoteAgents {
 }
 export const listRemoteAgents = () => call<RemoteAgents>('api/remote-agents');
 export const startRemoteAgent = (id: string) => call(`api/remote-agents/${id}/start`, 'POST', {});
+
+/** The automation list, refreshed every 30 s while mounted. */
+export function useAutomationList() {
+  const [list, setList] = useState<Automation[]>([]);
+  useEffect(() => {
+    const load = () => void listAutomations().then((r) => r.data && setList(r.data.automations));
+    load();
+    const t = setInterval(load, 30_000);
+    return () => clearInterval(t);
+  }, []);
+  return list;
+}

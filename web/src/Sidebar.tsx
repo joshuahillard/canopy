@@ -2,7 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Wind, Workflow } from 'lucide-react';
-import { IconButton } from './ui';
+import { IconButton, Segmented } from './ui';
+import { useAutomationList } from './automations/api';
+import { ProjectAutomations } from './projects/ProjectAutomations';
+import { inFolder } from './projects/folder';
+import { publishProjectPage } from './projects/pageData';
+import { openProjectPage, useProjectRoute } from './canopies/route';
 import { leafFade, leafSpring, leafStagger } from './ui/motion';
 import { CanopyMark } from './CanopyMark';
 import { trayStep } from './workingTray';
@@ -120,6 +125,8 @@ export function Sidebar(p: {
   useEffect(() => { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed)); }, [collapsed]);
   const [projectsOpen, toggleProjects] = useFold('canopy.projectsSectionFolded');
   const toggleProject = (id: string) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
+  const [autoTab, setAutoTab] = useState<Record<string, boolean>>({});
+  const automations = useAutomationList();
   // A Canopy chat is keyed live:<id> until its first hook arrives; carry marks over to the hook key.
   useEffect(() => {
     for (const live of lives) {
@@ -363,6 +370,17 @@ export function Sidebar(p: {
     for (const r of rs) claimed.add(r.key);
     return { x, rs, open: !!query.trim() || !collapsed[x.id] };
   }).filter((g) => !query.trim() || g.rs.length) : [];
+  // Automations run on this machine, so each sits under the project with the deepest local folder holding its cwd.
+  const localFolder = (x: (typeof allProjects)[number]) => x.sp?.folders?.[localHost()] ?? (x.sp?.isLocal ? x.sp.folder : null) ?? null;
+  const autosOf = (x: (typeof allProjects)[number]) => automations.filter((a) =>
+    allProjects.filter((p) => localFolder(p) && inFolder(a.cwd, localFolder(p))).sort((p, q) => localFolder(q)!.length - localFolder(p)!.length)[0] === x);
+  const slash = (f: string) => f.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '');
+  const pageFolder = useProjectRoute();
+  const pageOwner = pageFolder ? allProjects.find((x) => localFolder(x) === pageFolder) : undefined;
+  useEffect(() => {
+    publishProjectPage(pageOwner ? { folder: pageFolder!, name: pageOwner.name, rows: rows.filter((r) => inClosestProject(r, pageOwner, allProjects)), automations: autosOf(pageOwner),
+      nested: allProjects.flatMap((y) => { const f = localFolder(y); return f && y !== pageOwner && inFolder(f, pageFolder!) ? [slash(f).slice(slash(pageFolder!).length + 1)].filter(Boolean) : []; }) } : null);
+  });
   const orphanRows = treeOn ? looseRows.filter((r) => !claimed.has(r.key)) : looseRows;
   // Every chat row in the order it is drawn: pinned, open folders, open projects, then chats with no project.
   const navKeys = [
@@ -777,7 +795,7 @@ ${projectTip(r)}` : r.title}
                             className={navCls}
                             expanded={open}
                             onToggle={() => toggleProject(x.id)}
-                            onSelect={() => { setFilter(x.id); if (collapsed[x.id]) toggleProject(x.id); }}
+                            onSelect={() => { setFilter(x.id); if (collapsed[x.id]) toggleProject(x.id); const f = localFolder(x); if (f) openProjectPage(f); }}
                           />
                         ) : (
                           <div className="group relative" onContextMenu={(e) => { e.preventDefault(); setProjectMenu(x.id); }}>
@@ -802,11 +820,22 @@ ${projectTip(r)}` : r.title}
                             )}
                           </div>
                         )}
-                        {open && (
-                          <div className="aw-tree">
-                            {rs.length ? flat(rs) : <p className="aw-tree-empty">No chats yet.</p>}
-                          </div>
-                        )}
+                        {open && (() => {
+                          const folder = localFolder(x);
+                          const autos = autosOf(x);
+                          const onAutos = !!folder && autoTab[x.id];
+                          return (
+                            <div className="aw-tree">
+                              {folder && (
+                                <Segmented label={`${x.name} view`} className="aw-tree-seg" value={onAutos ? 'autos' : 'chats'}
+                                  options={[{ value: 'chats', label: `Chats ${rs.length}` }, { value: 'autos', label: `Automations ${autos.length}` }]}
+                                  onChange={(v) => setAutoTab((t) => ({ ...t, [x.id]: v === 'autos' }))} />
+                              )}
+                              {onAutos ? <ProjectAutomations automations={autos} folder={folder} onOpenChat={(k) => p.onOpen(k)} />
+                                : rs.length ? flat(rs) : <p className="aw-tree-empty">No chats yet.</p>}
+                            </div>
+                          );
+                        })()}
                       </div>
                     );
                   })}
