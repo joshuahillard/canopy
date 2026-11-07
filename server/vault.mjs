@@ -374,9 +374,10 @@ export function createVault({ configFile, obsidianConfig } = {}) {
   function autoSync({ rebuild = false, force = false } = {}) {
     const cfg = auto();
     if (!source || !vaultOk() || (!cfg.enabled && !force)) return { boards: [] };
-    const { state, titles, visible, origin, pull } = source();
+    const { state, titles, visible, origin, pull, runs } = source();
     if (pull && cfg.groupBy === "project") pullBoards(cfg, pull, origin);
-    return syncAutoBoards(state, cfg, { resolve, writeAtomic, invalidate, memFile, root: path.resolve(config.path) }, { origin, titles, visible, rebuild });
+    const withRuns = runs ? { ...state, sessions: { ...state.sessions, ...runs } } : state;
+    return syncAutoBoards(withRuns, cfg, { resolve, writeAtomic, invalidate, memFile, root: path.resolve(config.path) }, { origin, titles, visible, rebuild });
   }
 
   // Cards a pull already started, kept while the card is still unlinked on its board, so a failed write never starts it twice.

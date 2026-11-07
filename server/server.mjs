@@ -21,6 +21,7 @@ import { upgradeTerminal } from "./terminal.mjs";
 import { createTitler, runClaude } from "./titles.mjs";
 import { createTopicClassifier } from "./topicClassifier.mjs";
 import { knownProjects, createOverrides, detectProject } from "./topic.mjs";
+import { runSessions } from "./autoBoards.mjs";
 import { createEngines, hostsFrom } from "./engines.mjs";
 import { findProblems } from "./healthChecks.mjs";
 import { createShellUpdate } from "./shellUpdate.mjs";
@@ -209,6 +210,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const checkedTails = new Set();
   let stateMemo = null;
   let projMemo = null;
+  let projCtx = null;
   let usageMod = null;
   let eventVersion = 0;
   let queryVersion = 0;
@@ -242,7 +244,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       const vaultRoot = vaultView?.ok ? vaultView.path : null;
       const known = knownProjects({ projects: projects.view().projects.map((p) => ({ name: p.name, folder: p.folder, host: p.host })), vaultRoot, names });
       const titles = titler?.titles() ?? {};
-      const ctx = { names, known, vaultRoot, overrides: overrides(), cached: (k, t, a) => topicClassifier.get(k, t, a) };
+      const ctx = projCtx = { names, known, vaultRoot, overrides: overrides(), cached: (k, t, a) => topicClassifier.get(k, t, a) };
       const proj = {};
       // Projects are worked out once the usage module has loaded (it holds the touched folders).
       if (usageMod) for (const s of Object.values(next.sessions)) {
@@ -979,7 +981,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return sessions.create({ cwd, prompt, title }).id;
     },
   };
-  vault?.setAutoSource?.(() => ({ state: stateBody().next, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}`, pull }));
+  vault?.setAutoSource?.(() => ({ state: stateBody().next, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}`, pull,
+    runs: runSessions(automations.allRuns(200), automations.list(), (id) => sessions.list().find((x) => x.id === id), (a) => projCtx && detectProject({ key: a.id, cwd: a.cwd, ask: a.prompt, title: a.name, iterations: 2, touch: {} }, projCtx).name) }));
   const autoTimer = setInterval(() => { try { vault?.autoSync?.(); } catch (e) { console.error("auto boards:", e.message); } }, 10_000);
   autoTimer.unref();
   scanAgentUsage();

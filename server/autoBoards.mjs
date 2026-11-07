@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { engineOf } from "./claudeAdapter.mjs";
 import { frontLines, parseBoard, serializeBoard, sha1 } from "./board.mjs";
 
 // Auto boards: one Kanban board per project (or machine, model, or one for everything), with a card per chat.
@@ -353,6 +354,37 @@ function autoSessions(state, cfg, { now = Date.now(), visible = () => true, titl
     if (cfg.hideScheduled && /^scheduled\b/i.test(titleOf(s, titles))) return false;
     return true;
   });
+}
+
+export const RUN_KEEP = 3;
+const RUN_STATUS = { pending: "idle", running: "working", waiting: "waiting", done: "ended", cancelled: "ended", failed: "stale" };
+const p2 = (n) => String(n).padStart(2, "0");
+
+/**
+ * Chat-shaped sessions for automation runs, so each run is a card on its project's board. Runs run in temp
+ * folders and the chat pipeline drops those, so they come in here instead. A done run lands in Done; a failed
+ * one stays in an open column marked "(failed)"; a waiting one in the waiting column. Only the newest `keep` runs
+ * per automation stay; older cards retire to Done like any card whose chat aged out.
+ * runs: newest first, { id, automationId, status, startedAt, endedAt, sessionId }. sessionOf(id) -> chat view or null.
+ * projectOf(automation) -> project name. Returns { [key]: session } to merge into the state's sessions.
+ */
+export function runSessions(runs, automations, sessionOf, projectOf, { keep = RUN_KEEP, now = Date.now() } = {}) {
+  const names = new Map(automations.map((a) => [a.id, a]));
+  const seen = new Map();
+  const out = {};
+  for (const r of runs) {
+    const a = names.get(r.automationId);
+    const n = seen.get(r.automationId) ?? 0;
+    if (!a || !r.sessionId || n >= keep) continue;
+    seen.set(r.automationId, n + 1);
+    const v = sessionOf(r.sessionId) ?? {};
+    const key = engineOf(v.model) === "claude" && v.claudeSessionId ? `${v.host}:${v.claudeSessionId}` : `live:${r.sessionId}`;
+    const d = new Date(r.startedAt);
+    const mark = r.status === "failed" ? " (failed)" : r.status === "waiting" ? " (waiting)" : "";
+    const title = `${a.name} ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}${mark}`;
+    out[key] = { key, host: v.host ?? "", model: v.model ?? null, status: RUN_STATUS[r.status] ?? "idle", ask: title, iterations: 1, content_project: projectOf(a) || UNSORTED, topic_feature: title, started: r.startedAt, last_seen: r.endedAt ?? new Date(now).toISOString() };
+  }
+  return out;
 }
 
 const ARCHIVE = "Archive";
