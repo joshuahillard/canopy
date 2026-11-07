@@ -822,7 +822,7 @@ ${projectTip(r)}` : r.title}
                                   options={[{ value: 'chats', label: `Chats ${rs.length}` }, { value: 'autos', label: `Automations ${autos.length}` }]}
                                   onChange={(v) => setAutoTab((t) => ({ ...t, [x.id]: v === 'autos' }))} />
                               )}
-                              {onAutos ? <ProjectAutomations automations={autos} folder={folder} />
+                              {onAutos ? <ProjectAutomations automations={autos} folder={folder} onOpenChat={(k) => p.onOpen(k)} />
                                 : rs.length ? flat(rs) : <p className="aw-tree-empty">No chats yet.</p>}
                             </div>
                           );
