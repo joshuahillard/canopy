@@ -6,8 +6,6 @@ import { closeCanopy } from '../canopies/route';
 
 /** Breeze page open state. The URL is ?view=breeze; Settings opens over it. */
 const PAGE_URL = '?view=breeze';
-/** Layout under review, read at boot before the app rewrites the URL. Removed once Josh picks one. */
-export const LAYOUT = typeof window !== 'undefined' && new URLSearchParams(location.search).get('bz') === 'stream' ? 'stream' : 'studio';
 const read = (prev: boolean) => {
   const view = new URLSearchParams(location.search).get('view');
   return view === 'breeze' || (view === 'settings' && prev);

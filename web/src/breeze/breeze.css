@@ -74,7 +74,7 @@
 .bz-empty-title { margin: 0; font-size: var(--fs-title); font-weight: var(--fw-medium); color: var(--text); }
 .bz-empty-body { margin: var(--space-2) 0 0; font-size: var(--fs-body); line-height: 1.5; color: var(--text-2); }
 
-/* Variant A: Studio */
+/* Layout: recordings rail and the open recording */
 .bz-studio { position: relative; z-index: 1; display: flex; gap: var(--space-2); flex: 1; min-height: 0; min-width: 0; }
 .bz-rail { display: flex; flex-direction: column; width: 320px; flex: none; min-height: 0; border-radius: var(--r-card); overflow: hidden; }
 .bz-rail-head { padding: var(--space-4); border-bottom: 1px solid var(--border); }
@@ -89,10 +89,3 @@
 .bz-empty-rail { padding: var(--space-3); font-size: var(--fs-body); color: var(--text-2); }
 .bz-main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6); border-radius: var(--r-card); display: flex; flex-direction: column; }
 .bz-open { max-width: 1400px; }
-
-/* Variant B: Stream */
-.bz-stream { position: relative; z-index: 1; flex: 1; min-height: 0; overflow-y: auto; padding: var(--space-6) var(--space-4); }
-.bz-stream > * { max-width: 820px; margin-left: auto; margin-right: auto; }
-.bz-stream-bar { padding: var(--space-4) var(--space-5); border-radius: var(--r-card); margin-bottom: var(--space-5); }
-.bz-card { padding: var(--space-4) var(--space-5); border-radius: var(--r-card); margin-bottom: var(--space-3); }
-.bz-items-flat { margin-top: var(--space-3); }

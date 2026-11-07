@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
-import { PageHeader } from '../ui';
 import { KIND_LABEL, KINDS, useBreeze, type Entry } from './api';
-import { LAYOUT } from './route';
 import { CopyAll, DeleteButton, ItemRow, KIND_ICON, meta, phaseText, RecordButton, SetupNotice, SortState, useRecorder, when } from './parts';
 
 
@@ -35,9 +33,7 @@ export function BreezePage() {
   return (
     <div className="bz-page relative flex min-h-0 min-w-0 flex-1 text-text">
       <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
-      {LAYOUT === 'stream'
-        ? <Stream entries={entries} notice={notice} alerts={alerts} control={control} b={b} loading={!s} />
-        : <Studio entries={entries} notice={notice} alerts={alerts} control={control} b={b} loading={!s} picked={picked} onPick={setPicked} />}
+      <Studio entries={entries} notice={notice} alerts={alerts} control={control} b={b} loading={!s} picked={picked} onPick={setPicked} />
     </div>
   );
 }
@@ -94,7 +90,7 @@ function Transcript({ entry, open }: { entry: Entry; open?: boolean }) {
   );
 }
 
-/** Variant A: recordings on the left, the open recording's items grouped by kind on the right. */
+/** Recordings on the left, the open recording's items grouped by kind on the right. */
 function Studio({ entries, notice, alerts, control, b, loading, picked, onPick }: ViewProps & { picked: string | null; onPick: (id: string) => void }) {
   const open = entries.find((e) => e.id === picked) ?? entries[0];
   return (
@@ -135,33 +131,6 @@ function Studio({ entries, notice, alerts, control, b, loading, picked, onPick }
           </article>
         ) : !loading && <Empty />}
       </main>
-    </div>
-  );
-}
-
-/** Variant B: one column, the record bar on top and a feed of recordings under it. */
-function Stream({ entries, notice, alerts, control, b, loading }: ViewProps) {
-  return (
-    <div className="bz-stream">
-      <PageHeader title="Breeze" subtitle="Talk it out. Breeze writes it down on this computer and sorts it." />
-      <div className="bz-stream-bar glass"><RecordBar control={control} /></div>
-      {notice}
-      {alerts}
-      {entries.map((e) => (
-        <article key={e.id} className="bz-card glass">
-          <header className="bz-open-head">
-            <div className="min-w-0">
-              <h2 className="bz-open-title">{when(e.at)}</h2>
-              <p className="bz-meta">{meta(e)}</p>
-            </div>
-            <span className="flex gap-1"><CopyAll entry={e} /><DeleteButton onDelete={() => void b.remove(e.id)} /></span>
-          </header>
-          <SortState entry={e} onRetry={() => void b.resort(e.id)} />
-          {e.items && e.items.length > 0 && <ul className="bz-items bz-items-flat">{e.items.map((i, n) => <ItemRow key={n} item={i} />)}</ul>}
-          <Transcript entry={e} />
-        </article>
-      ))}
-      {!loading && !entries.length && <Empty />}
     </div>
   );
 }
