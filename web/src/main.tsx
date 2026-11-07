@@ -45,6 +45,8 @@ import { openSettingsSection } from './connectors/route';
 import { closeAutomations, keepAutomationsUrl, openAutomations, useAutomationsRoute } from './automationsRoute';
 import { closeCanopy, keepCanopyUrl, useCanopyRoute } from './canopies/route';
 import { closeBreeze, keepBreezeUrl, openBreeze, useBreezeRoute } from './breeze/route';
+import { linkItem } from './breeze/api';
+import type { BreezeLink } from './breeze/BreezePage';
 import { useCanopies } from './canopies/api';
 import { CanopyView } from './canopies/CanopyView';
 import { hostNames } from './machines';
@@ -215,7 +217,7 @@ function App() {
   const [palette, setPalette] = useState(false);
   const [termOpen, setTermOpen] = useState(false);
   // With no chat, view or settings page in the URL, the app opens on the new-chat view; Home stays in the sidebar.
-  const [newChat, setNewChatPage] = useState<{ cwd?: string; prompt?: string } | null>(() => {
+  const [newChat, setNewChatPage] = useState<{ cwd?: string; prompt?: string; breeze?: BreezeLink } | null>(() => {
     const p = new URLSearchParams(location.search);
     return MOCK || p.has('chat') || p.has('view') ? null : {};
   });
@@ -669,7 +671,7 @@ function App() {
           {newChat ? (
             <Suspense fallback={pageFallback}>
               <NewChatPage key={newChat.cwd ?? 'default'} initialCwd={newChat.cwd} initialPrompt={newChat.prompt} initialHost={newChatInitialHost} state={state}
-                onStarted={(key) => openChat(key, true)} onCancel={() => setNewChatPage(null)} />
+                onStarted={(key) => { if (newChat.breeze) void linkItem(newChat.breeze.entry, newChat.breeze.item, { chat: key.replace(/^live:/, '') }); openChat(key, true); }} onCancel={() => setNewChatPage(null)} />
             </Suspense>
           ) : board.open ? (
             <Suspense fallback={pageFallback}>
@@ -688,7 +690,7 @@ function App() {
             ) : pageFallback
           ) : breezeOpen ? (
             <Suspense fallback={pageFallback}>
-              <BreezePage />
+              <BreezePage onOpenChat={openChat} onStartChat={(prompt, breeze) => { closeBreeze(); setNewChatPage({ prompt, breeze }); }} />
             </Suspense>
           ) : autoOpen ? (
             <Suspense fallback={pageFallback}>

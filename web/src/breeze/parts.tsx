@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Copy, HardDriveDownload, HelpCircle, Lightbulb, ListTodo, Loader2, Mic, MicOff, Square, StickyNote, Trash2 } from 'lucide-react';
+import { Copy, HardDriveDownload, HelpCircle, KanbanSquare, Lightbulb, ListTodo, Loader2, MessageSquare, MessageSquarePlus, Mic, MicOff, Square, SquareCheck, StickyNote, Trash2 } from 'lucide-react';
 import { Button, IconButton } from '../ui';
 import { clock, KIND_LABEL, mb, type BreezeStatus, type Entry, type Item, type Kind } from './api';
 import { micErrorText, startRecording, type Recording } from './recorder';
@@ -119,13 +119,28 @@ export function Notice({ icon: Icon, title, children, action, tone }: { icon: ty
   );
 }
 
-export function ItemRow({ item }: { item: Item }) {
+/** What an item row can do. Board actions are left out when no vault is set up. */
+export interface ItemActions { startChat: (n: number) => void; openChat: (id: string) => void; addToBoard?: (n: number) => void; openCard: (path: string) => void }
+
+export function ItemRow({ item, n, actions }: { item: Item; n: number; actions: ItemActions }) {
   const Icon = KIND_ICON[item.kind];
   return (
     <li className={`bz-item bz-kind-${item.kind}`}>
       <Icon size={16} className="bz-item-icon" aria-label={KIND_LABEL[item.kind]} />
-      <span className="bz-item-text">{item.text}</span>
-      <IconButton icon={Copy} label="Copy" className="bz-item-copy" onClick={() => void navigator.clipboard?.writeText(item.text)} />
+      <span className="bz-item-body">
+        <span className="bz-item-text">{item.text}</span>
+        {(item.chat || item.card) && (
+          <span className="bz-links">
+            {item.chat && <button type="button" className="bz-chip" onClick={() => actions.openChat(item.chat!)}><MessageSquare size={12} /> Chat</button>}
+            {item.card && <button type="button" className="bz-chip" onClick={() => actions.openCard(item.card!)}><SquareCheck size={12} /> On the Board</button>}
+          </span>
+        )}
+      </span>
+      <span className="bz-item-actions cg-glass-sm">
+        <IconButton icon={Copy} label="Copy" onClick={() => void navigator.clipboard?.writeText(item.text)} />
+        {!item.chat && <IconButton icon={MessageSquarePlus} label="Start a chat for this" onClick={() => actions.startChat(n)} />}
+        {!item.card && actions.addToBoard && <IconButton icon={KanbanSquare} label="Add to Board" onClick={() => actions.addToBoard!(n)} />}
+      </span>
     </li>
   );
 }

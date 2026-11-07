@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { KanbanSquare } from 'lucide-react';
 import { IconButton } from '../ui/buttons';
 import { useVault } from '../vault/store';
-import { appendCard, createBoard, listBoards } from './api';
+import { addToDefaultBoard } from './api';
 import { chatCardText } from './cardText';
 import { openBoard } from './route';
 
@@ -22,11 +22,7 @@ export function ChatBoardButton({ sessionKey, title }: { sessionKey: string; tit
   const add = async () => {
     setBusy(true); setError(null); setDone(null);
     try {
-      const boards = await listBoards();
-      let target = boards.find((b) => b.path === vault.defaultBoard) ?? boards[0];
-      if (!target) { const f = await createBoard('Canopy Board'); target = { path: f.path, title: 'Canopy Board', lists: f.board.lists.length, cards: 0, mtime: f.mtime }; }
-      await appendCard(target.path, chatCardText(title, sessionKey, location.origin), 0);
-      setDone({ path: target.path, title: target.title });
+      setDone(await addToDefaultBoard(chatCardText(title, sessionKey, location.origin), vault.defaultBoard));
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };

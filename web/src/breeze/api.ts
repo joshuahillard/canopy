@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { call } from '../settings/ui';
 
 export type Kind = 'task' | 'idea' | 'note' | 'question';
-export interface Item { kind: Kind; text: string }
+/** chat: the Canopy chat started from this item. card: the board file it was added to. */
+export interface Item { kind: Kind; text: string; chat?: string; card?: string }
 export interface Entry { id: string; at: string; seconds: number; tookMs: number; transcript: string; items: Item[] | null; sortError: string | null }
 export interface BreezeStatus {
   os: 'windows' | 'mac' | 'other';
@@ -61,6 +62,29 @@ export function useBreeze() {
     resort: (id: string) => act(`api/breeze/entries/${id}/sort`, 'POST'),
     micSettings: () => act('api/breeze/mic-settings', 'POST'),
   };
+}
+
+export interface ChatPreview { id: string; missing?: boolean; title?: string | null; status?: string; messages?: { role: 'you' | 'agent'; text: string; ts: string }[] }
+
+export const linkItem = (entry: string, n: number, patch: { chat?: string; card?: string }) => call<Item>(`api/breeze/entries/${entry}/items/${n}`, 'PATCH', patch);
+
+/** Recent messages of the chats started from a recording. Polls every five seconds while one is working. */
+export function useChatPreviews(ids: string[]) {
+  const [chats, setChats] = useState<ChatPreview[]>([]);
+  const key = ids.join(',');
+  const load = useCallback(async () => {
+    if (!key) { setChats([]); return; }
+    const r = await call<{ chats: ChatPreview[] }>(`api/breeze/chats?ids=${encodeURIComponent(key)}`);
+    if (r.ok && r.data) setChats(r.data.chats);
+  }, [key]);
+  useEffect(() => { void load(); }, [load]);
+  const busy = chats.some((c) => c.status === 'running' || c.status === 'starting');
+  useEffect(() => {
+    if (!key) return;
+    const t = setInterval(load, busy ? 2000 : 5000);
+    return () => clearInterval(t);
+  }, [key, busy, load]);
+  return chats;
 }
 
 export const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;

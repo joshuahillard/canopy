@@ -41,10 +41,18 @@
 .bz-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .bz-item { display: flex; align-items: flex-start; gap: var(--space-3); padding: var(--space-2) 0; min-height: var(--control-h-lg); border-bottom: 1px solid var(--border); }
 .bz-item:last-child { border-bottom: 0; }
+.bz-item { position: relative; }
+.bz-item-body { flex: 1; min-width: 0; }
+.bz-item-actions { position: absolute; top: var(--space-1); right: 0; display: flex; gap: calc(var(--space-1) / 2); padding: calc(var(--space-1) / 2); border-radius: var(--r-control);
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease-out); }
+.bz-item:hover .bz-item-actions, .bz-item:focus-within .bz-item-actions { opacity: 1; pointer-events: auto; }
+.bz-links { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.bz-chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: calc(var(--space-1) / 2) var(--space-2); border: 1px solid var(--border); border-radius: var(--r-chip);
+  font-size: var(--fs-chip); color: var(--text); background: var(--hover); }
+.bz-chip:hover { border-color: var(--accent-text); }
+.bz-chip svg { color: var(--accent-text); }
 .bz-item-icon { flex: none; margin-top: calc(var(--space-1) / 2); }
-.bz-item-text { flex: 1; min-width: 0; font-size: var(--fs-body); line-height: 1.5; color: var(--text); }
-.bz-item-copy { opacity: 0; margin-top: calc(var(--space-half) * -1); transition: opacity var(--dur-fast) var(--ease-out); }
-.bz-item:hover .bz-item-copy, .bz-item-copy:focus-visible { opacity: 1; }
+.bz-item-text { display: block; font-size: var(--fs-body); line-height: 1.5; color: var(--text); }
 .bz-kind-task .bz-item-icon, .bz-kind-task .bz-group-title svg { color: var(--accent-text); }
 .bz-kind-idea .bz-item-icon, .bz-kind-idea .bz-group-title svg { color: var(--waiting); }
 .bz-kind-note .bz-item-icon, .bz-kind-note .bz-group-title svg { color: var(--text-2); }
@@ -88,4 +96,20 @@
 .bz-rail-line { grid-column: 1 / -1; font-size: var(--fs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bz-empty-rail { padding: var(--space-3); font-size: var(--fs-body); color: var(--text-2); }
 .bz-main { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; padding: var(--space-5) var(--space-6); border-radius: var(--r-card); display: flex; flex-direction: column; }
-.bz-open { max-width: 1400px; }
+.bz-open { width: 100%; }
+
+/* Chats started from this recording's items */
+.bz-chats { margin-top: var(--space-5); }
+.bz-chats-title { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-3); font-size: var(--fs-title); font-weight: var(--fw-medium); color: var(--text); }
+.bz-chats-hint { margin: 0; font-size: var(--fs-body); color: var(--text-2); }
+.bz-chat-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: var(--space-3); }
+.bz-chat { display: flex; flex-direction: column; min-width: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--r-card); }
+.bz-chat-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.bz-chat-name { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bz-chat-state { flex: none; font-size: var(--fs-meta); color: var(--text-2); }
+.bz-chat-state.is-working { color: var(--working); }
+.bz-chat-state.is-waiting { color: var(--waiting); }
+.bz-msgs { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.bz-msg { display: grid; grid-template-columns: 3.5rem 1fr; gap: var(--space-2); font-size: var(--fs-body); line-height: 1.5; color: var(--text); }
+.bz-msg-who { font-size: var(--fs-meta); color: var(--text-2); padding-top: calc(var(--space-1) / 4); }
+.bz-msg-text { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; white-space: pre-wrap; overflow-wrap: anywhere; }

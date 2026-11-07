@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
-import { KIND_LABEL, KINDS, useBreeze, type Entry } from './api';
-import { CopyAll, DeleteButton, ItemRow, KIND_ICON, meta, phaseText, RecordButton, SetupNotice, SortState, useRecorder, when } from './parts';
+import { ChevronRight, MessageSquare } from 'lucide-react';
+import { Button } from '../ui';
+import { liveKey } from '../api';
+import { addToDefaultBoard } from '../board/api';
+import { chatCardText } from '../board/cardText';
+import { openBoard } from '../board/route';
+import { useVault } from '../vault/store';
+import { KIND_LABEL, KINDS, linkItem, useBreeze, useChatPreviews, type ChatPreview, type Entry } from './api';
+import { CopyAll, DeleteButton, ItemRow, KIND_ICON, meta, phaseText, RecordButton, SetupNotice, SortState, useRecorder, when, type ItemActions } from './parts';
 
+/** Where a chat started from Breeze links back to: the recording and the item's index in it. */
+export interface BreezeLink { entry: string; item: number }
 
-export function BreezePage() {
+export function BreezePage({ onStartChat, onOpenChat }: { onStartChat: (prompt: string, link: BreezeLink) => void; onOpenChat: (key: string) => void }) {
   const b = useBreeze();
+  const vault = useVault();
   const [picked, setPicked] = useState<string | null>(null);
   const onDone = useCallback((e: Entry) => setPicked(e.id), []);
   const rec = useRecorder(b.status?.os, b.upload, onDone);
@@ -22,36 +31,78 @@ export function BreezePage() {
   }, [rec]);
 
   const s = b.status;
-  const ready = !!s && s.engine.ready && s.model.ready;
-  const blocked = s?.mic === 'blocked';
-  const notice = s && <SetupNotice status={s} onDownload={() => void b.download()} onMicSettings={() => void b.micSettings()} />;
-  const errors = [b.error, rec.micError].filter(Boolean);
-  const alerts = errors.length > 0 && <div className="bz-alerts">{errors.map((e) => <p key={e} role="alert" className="bz-alert">{e}</p>)}</div>;
   const entries = s?.entries ?? [];
-  const control = { rec, disabled: !ready || blocked };
+  const open = entries.find((e) => e.id === picked) ?? entries[0];
+  const ready = !!s && s.engine.ready && s.model.ready && s.mic !== 'blocked';
+  const errors = [b.error, rec.micError].filter(Boolean);
+
+  const actions: ItemActions | null = open ? {
+    startChat: (n) => {
+      const item = open.items![n];
+      onStartChat(`${item.text}\n\nFrom my Breeze voice note (${when(open.at)}):\n${open.transcript}`, { entry: open.id, item: n });
+    },
+    openChat: (id) => onOpenChat(liveKey(id)),
+    addToBoard: vault.path && vault.ok ? async (n) => {
+      const item = open.items![n];
+      try {
+        const text = item.chat ? chatCardText(item.text, liveKey(item.chat), location.origin) : item.text;
+        const { path } = await addToDefaultBoard(text, vault.defaultBoard);
+        await linkItem(open.id, n, { card: path });
+        await b.reload();
+      } catch (e) { b.setError(e instanceof Error ? e.message : 'Could not add the card'); }
+    } : undefined,
+    openCard: (path) => openBoard(path),
+  } : null;
 
   return (
     <div className="bz-page relative flex min-h-0 min-w-0 flex-1 text-text">
       <div className="dg-field-pin !absolute inset-x-0 top-0" aria-hidden><div className="dg-field" /></div>
-      <Studio entries={entries} notice={notice} alerts={alerts} control={control} b={b} loading={!s} picked={picked} onPick={setPicked} />
-    </div>
-  );
-}
-
-type Rec = ReturnType<typeof useRecorder>;
-type B = ReturnType<typeof useBreeze>;
-interface ViewProps { entries: Entry[]; notice: React.ReactNode; alerts: React.ReactNode; control: { rec: Rec; disabled: boolean }; b: B; loading: boolean }
-
-function RecordBar({ control, hint }: { control: ViewProps['control']; hint?: string }) {
-  const { rec, disabled } = control;
-  return (
-    <div className="bz-recbar">
-      <RecordButton phase={rec.phase} level={rec.level} disabled={disabled} onClick={() => void rec.toggle()} />
-      <div className="min-w-0">
-        <p className="bz-recbar-state" aria-live="polite">{phaseText(rec.phase, rec.elapsed)}</p>
-        <p className="bz-recbar-hint">{hint ?? 'Space starts and stops. Breeze sorts what you said into to-dos, ideas, notes and questions.'}</p>
+      <div className="bz-studio">
+        <aside className="bz-rail glass" aria-label="Recordings">
+          <div className="bz-rail-head">
+            <h1 className="bz-title">Breeze</h1>
+            <div className="bz-recbar">
+              <RecordButton phase={rec.phase} level={rec.level} disabled={!ready} onClick={() => void rec.toggle()} />
+              <div className="min-w-0">
+                <p className="bz-recbar-state" aria-live="polite">{phaseText(rec.phase, rec.elapsed)}</p>
+                <p className="bz-recbar-hint">Space starts and stops.</p>
+              </div>
+              {rec.phase === 'recording' && <Meter level={rec.level} />}
+            </div>
+          </div>
+          <ul className="bz-rail-list">
+            {entries.map((e) => (
+              <li key={e.id}>
+                <button type="button" className={`bz-rail-row${e.id === open?.id ? ' is-active' : ''}`} aria-current={e.id === open?.id ? 'true' : undefined} onClick={() => setPicked(e.id)}>
+                  <span className="bz-rail-when">{when(e.at)}</span>
+                  <span className="bz-rail-line">{(e.items?.[0]?.text ?? e.transcript) || 'No speech'}</span>
+                  <span className="bz-rail-kinds">{e.items === null ? 'Sorting' : `${e.items.length} items`}</span>
+                </button>
+              </li>
+            ))}
+            {s && !entries.length && <li className="bz-empty-rail">Recordings show here.</li>}
+          </ul>
+        </aside>
+        <main className="bz-main glass">
+          {s && <SetupNotice status={s} onDownload={() => void b.download()} onMicSettings={() => void b.micSettings()} />}
+          {errors.length > 0 && <div className="bz-alerts">{errors.map((e) => <p key={e} role="alert" className="bz-alert">{e}</p>)}</div>}
+          {open && actions ? (
+            <article className="bz-open">
+              <header className="bz-open-head">
+                <div className="min-w-0">
+                  <h2 className="bz-open-title">{when(open.at)}</h2>
+                  <p className="bz-meta">{meta(open)}</p>
+                </div>
+                <span className="flex gap-1"><CopyAll entry={open} /><DeleteButton onDelete={() => void b.remove(open.id)} /></span>
+              </header>
+              <SortState entry={open} onRetry={() => void b.resort(open.id)} />
+              <Grouped entry={open} actions={actions} />
+              <Transcript entry={open} />
+              {open.items && open.items.length > 0 && <Chats entry={open} actions={actions} />}
+            </article>
+          ) : s && <Empty />}
+        </main>
       </div>
-      {rec.phase === 'recording' && <Meter level={rec.level} />}
     </div>
   );
 }
@@ -63,17 +114,17 @@ function Meter({ level }: { level: number }) {
   return <div className="bz-meter" aria-hidden>{trail.map((v, i) => <span key={i} style={{ transform: `scaleY(${Math.max(0.08, v)})` }} />)}</div>;
 }
 
-function Grouped({ entry }: { entry: Entry }) {
-  const items = entry.items ?? [];
+function Grouped({ entry, actions }: { entry: Entry; actions: ItemActions }) {
+  const items = (entry.items ?? []).map((item, n) => ({ item, n }));
   return (
     <div className="bz-groups">
-      {KINDS.filter((k) => items.some((i) => i.kind === k)).map((k) => {
+      {KINDS.filter((k) => items.some(({ item }) => item.kind === k)).map((k) => {
         const Icon = KIND_ICON[k];
-        const list = items.filter((i) => i.kind === k);
+        const list = items.filter(({ item }) => item.kind === k);
         return (
           <section key={k} className={`bz-group bz-kind-${k}`}>
             <h3 className="bz-group-title"><Icon size={16} /> {KIND_LABEL[k]}s <span className="bz-count">{list.length}</span></h3>
-            <ul className="bz-items">{list.map((i, n) => <ItemRow key={n} item={i} />)}</ul>
+            <ul className="bz-items">{list.map(({ item, n }) => <ItemRow key={n} item={item} n={n} actions={actions} />)}</ul>
           </section>
         );
       })}
@@ -81,57 +132,47 @@ function Grouped({ entry }: { entry: Entry }) {
   );
 }
 
-function Transcript({ entry, open }: { entry: Entry; open?: boolean }) {
+function Transcript({ entry }: { entry: Entry }) {
   return (
-    <details className="bz-transcript" open={open}>
+    <details className="bz-transcript">
       <summary><ChevronRight size={14} className="bz-chev" /> Transcript</summary>
       <p>{entry.transcript || 'No speech was heard.'}</p>
     </details>
   );
 }
 
-/** Recordings on the left, the open recording's items grouped by kind on the right. */
-function Studio({ entries, notice, alerts, control, b, loading, picked, onPick }: ViewProps & { picked: string | null; onPick: (id: string) => void }) {
-  const open = entries.find((e) => e.id === picked) ?? entries[0];
+const STATE: Record<string, [string, string]> = { running: ['Working', 'is-working'], starting: ['Starting', 'is-working'], waiting: ['Needs you', 'is-waiting'] };
+
+/** The chats started from this recording's items, with their latest messages. */
+function Chats({ entry, actions }: { entry: Entry; actions: ItemActions }) {
+  const linked = (entry.items ?? []).filter((i) => i.chat);
+  const previews = useChatPreviews(linked.map((i) => i.chat!));
+  const byId = new Map(previews.map((c) => [c.id, c]));
   return (
-    <div className="bz-studio">
-      <aside className="bz-rail glass" aria-label="Recordings">
-        <div className="bz-rail-head">
-          <h1 className="bz-title">Breeze</h1>
-          <RecordBar control={control} hint="Space starts and stops." />
-        </div>
-        <ul className="bz-rail-list">
-          {entries.map((e) => (
-            <li key={e.id}>
-              <button type="button" className={`bz-rail-row${e.id === open?.id ? ' is-active' : ''}`} aria-current={e.id === open?.id ? 'true' : undefined} onClick={() => onPick(e.id)}>
-                <span className="bz-rail-when">{when(e.at)}</span>
-                <span className="bz-rail-line">{(e.items?.[0]?.text ?? e.transcript) || 'No speech'}</span>
-                <span className="bz-rail-kinds">{e.items === null ? 'Sorting' : `${e.items.length} items`}</span>
-              </button>
-            </li>
-          ))}
-          {!loading && !entries.length && <li className="bz-empty-rail">Recordings show here.</li>}
+    <section className="bz-chats" aria-label="Chats from this recording">
+      <h3 className="bz-chats-title"><MessageSquare size={16} /> Chats</h3>
+      {linked.length === 0
+        ? <p className="bz-chats-hint">Start a chat from any item with its chat button. Its latest messages show here.</p>
+        : <div className="bz-chat-list">{linked.map((i) => <ChatCard key={i.chat} text={i.text} preview={byId.get(i.chat!)} onOpen={() => actions.openChat(i.chat!)} />)}</div>}
+    </section>
+  );
+}
+
+function ChatCard({ text, preview, onOpen }: { text: string; preview?: ChatPreview; onOpen: () => void }) {
+  const [label, cls] = STATE[preview?.status ?? ''] ?? [preview?.missing ? 'Deleted' : 'Idle', ''];
+  return (
+    <article className="bz-chat">
+      <header className="bz-chat-head">
+        <p className="bz-chat-name" title={preview?.title ?? text}>{preview?.title || text}</p>
+        <span className={`bz-chat-state ${cls}`}>{label}</span>
+        {!preview?.missing && <Button variant="ghost" onClick={onOpen}>Open</Button>}
+      </header>
+      {preview?.messages?.length ? (
+        <ul className="bz-msgs">
+          {preview.messages.map((m) => <li key={m.ts + m.role} className="bz-msg"><span className="bz-msg-who">{m.role === 'you' ? 'You' : 'Agent'}</span><span className="bz-msg-text">{m.text}</span></li>)}
         </ul>
-      </aside>
-      <main className="bz-main glass">
-        {notice}
-        {alerts}
-        {open ? (
-          <article className="bz-open">
-            <header className="bz-open-head">
-              <div className="min-w-0">
-                <h2 className="bz-open-title">{when(open.at)}</h2>
-                <p className="bz-meta">{meta(open)}</p>
-              </div>
-              <span className="flex gap-1"><CopyAll entry={open} /><DeleteButton onDelete={() => void b.remove(open.id)} /></span>
-            </header>
-            <SortState entry={open} onRetry={() => void b.resort(open.id)} />
-            <Grouped entry={open} />
-            <Transcript entry={open} />
-          </article>
-        ) : !loading && <Empty />}
-      </main>
-    </div>
+      ) : <p className="bz-chats-hint">{preview?.missing ? 'This chat was deleted.' : 'No messages yet.'}</p>}
+    </article>
   );
 }
 

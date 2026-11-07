@@ -718,7 +718,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
     if (pathname.startsWith("/api/breeze")) {
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (breeze.handle(req, res, url, { json, device: deviceOf(req, res) })) return;
+      if (breeze.handle(req, res, url, { json, readBody, device: deviceOf(req, res), sessions })) return;
     }
 
     if (pathname.startsWith("/api/automation")) {

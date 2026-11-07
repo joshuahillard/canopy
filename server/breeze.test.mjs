@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createBreeze, findWhisper, micFromRegistry, parseItems, pickGpu, vulkanDevices, wavSeconds } from "./breeze.mjs";
+import { chatHistory, createBreeze, findWhisper, micFromRegistry, parseItems, pickGpu, vulkanDevices, wavSeconds } from "./breeze.mjs";
 import { makePlatform } from "./platform.mjs";
 
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), "breeze-test-"));
@@ -142,4 +142,31 @@ test("mic-settings opens the OS page only for the person at this computer", asyn
   assert.equal((await call("local")).code, 200);
   assert.deepEqual(opened, ["ms-settings:privacy-microphone"]);
   assert.equal((await breeze.status()).os, "windows");
+});
+
+test("chatHistory keeps the last typed messages and replies, oldest first", () => {
+  const log = [{ type: "user", text: "a", ts: "1" }, { type: "tool_use" }, { type: "assistant_text", text: " b ", ts: "2" }, { type: "assistant_text", text: "  " }, { type: "user", text: "c", ts: "3" }];
+  assert.deepEqual(chatHistory(log), [{ role: "you", text: "a", ts: "1" }, { role: "agent", text: "b", ts: "2" }, { role: "you", text: "c", ts: "3" }]);
+  assert.deepEqual(chatHistory(log, 1), [{ role: "you", text: "c", ts: "3" }]);
+});
+
+test("an item links to the chat and Board card it started, and chats return their recent messages", async () => {
+  const dir = scratch();
+  after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "m.bin"), "x");
+  const breeze = createBreeze({ dir, bin: () => "w", mic: async () => "allowed", model: { name: "m.bin" }, run: async () => ({ text: "Call the dentist", stderr: "" }),
+    sort: async () => '{"items":[{"kind":"task","text":"Call the dentist"}]}' });
+  const entry = await breeze.record(wav(1));
+  await new Promise((r) => setTimeout(r, 20));
+  const sessions = { has: (id) => id === "s1", get: () => ({ session: { title: "Dentist", status: "idle" }, transcript: [{ type: "user", text: "Call the dentist", ts: "t" }, { type: "assistant_text", text: "Done.", ts: "u" }] }) };
+  const call = (method, pathname, body) => new Promise((resolve) => breeze.handle({ method }, null, new URL(`http://x${pathname}`),
+    { device: "local", sessions, readBody: (_q, _r, cb) => cb(body), json: (_r, code, out) => resolve({ code, out }) }));
+  assert.equal((await call("PATCH", `/api/breeze/entries/${entry.id}/items/0`, { chat: "s1", card: "Boards/Canopy Board.md", kind: "idea" })).code, 200);
+  assert.deepEqual((await breeze.status()).entries[0].items[0], { kind: "task", text: "Call the dentist", chat: "s1", card: "Boards/Canopy Board.md" });
+  assert.equal((await call("PATCH", `/api/breeze/entries/${entry.id}/items/5`, { chat: "x" })).code, 404);
+  const { out } = await call("GET", "/api/breeze/chats?ids=s1,gone");
+  assert.deepEqual(out.chats, [
+    { id: "s1", title: "Dentist", status: "idle", messages: [{ role: "you", text: "Call the dentist", ts: "t" }, { role: "agent", text: "Done.", ts: "u" }] },
+    { id: "gone", missing: true },
+  ]);
 });

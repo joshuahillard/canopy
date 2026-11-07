@@ -54,6 +54,12 @@ const openUrlNow = (plat, target) => {
   spawn(cmd, args, { windowsHide: true, stdio: "ignore", detached: !plat.win }).on("error", () => {}).unref();
 };
 
+/** The last few typed messages and replies of a chat's transcript, oldest first. */
+export function chatHistory(log, max = 6) {
+  return log.filter((e) => (e.type === "user" || e.type === "assistant_text") && e.text?.trim())
+    .slice(-max).map((e) => ({ role: e.type === "user" ? "you" : "agent", text: e.text.trim(), ts: e.ts }));
+}
+
 /** Pulls the items out of the model's reply. Throws when there are none. */
 export function parseItems(reply) {
   const s = reply.indexOf("{");
@@ -232,10 +238,10 @@ export function createBreeze({
 
   return {
     status, startDownload, removeModel, record, sortEntry,
-    handle(req, res, url, { json, device }) {
-      const m = /^\/api\/breeze(?:\/(model|entries|mic-settings)(?:\/([\w-]+)(?:\/(sort))?)?)?$/.exec(url.pathname);
+    handle(req, res, url, { json, readBody, device, sessions }) {
+      const m = /^\/api\/breeze(?:\/(model|entries|mic-settings|chats)(?:\/([\w-]+)(?:\/(sort|items)(?:\/(\d+))?)?)?)?$/.exec(url.pathname);
       if (!m) return false;
-      const [, what, id, action] = m;
+      const [, what, id, action, n] = m;
       const reply = (code, fn) => Promise.resolve().then(fn).then((v) => json(res, code, v ?? { ok: true }), (err) => json(res, err.status ?? 500, { error: err.message }));
       const find = () => list().find((e) => e.id === id) ?? (() => { throw fail(404, "no such recording"); })();
       const M = req.method;
@@ -251,6 +257,19 @@ export function createBreeze({
       else if (what === "entries" && !id && M === "POST") reply(201, async () => record(await readAudio(req)));
       else if (what === "entries" && id && !action && M === "DELETE") reply(200, () => { find(); entries = list().filter((e) => e.id !== id); save(); });
       else if (what === "entries" && id && action === "sort" && M === "POST") reply(202, () => { void sortEntry(find()); });
+      else if (what === "entries" && id && action === "items" && n && M === "PATCH") readBody(req, res, (b) => reply(200, () => {
+        const item = find().items?.[Number(n)] ?? (() => { throw fail(404, "no such item"); })();
+        for (const k of ["chat", "card"]) if (typeof b[k] === "string") item[k] = b[k];
+        save();
+        return item;
+      }));
+      else if (what === "chats" && M === "GET") reply(200, () => ({
+        chats: (url.searchParams.get("ids") ?? "").split(",").filter(Boolean).slice(0, 50).map((cid) => {
+          if (!sessions?.has(cid)) return { id: cid, missing: true };
+          const { session, transcript } = sessions.get(cid);
+          return { id: cid, title: session.title ?? null, status: session.status, messages: chatHistory(transcript) };
+        }),
+      }));
       else return false;
       return true;
     },
