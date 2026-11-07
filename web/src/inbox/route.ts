@@ -42,18 +42,6 @@ export function openInbox(tab: InboxTab = route.tab) {
   emit();
 }
 
-let pending: string | null = null;
-export function openWorkItem(provider: InboxTab, key: string) {
-  pending = key;
-  openInbox(provider);
-  window.dispatchEvent(new CustomEvent('canopy:work-item'));
-}
-export function takePendingWorkItem(): string | null {
-  const k = pending;
-  pending = null;
-  return k;
-}
-
 export function closeInbox() {
   if (!route.open) return;
   route = { ...route, open: false };

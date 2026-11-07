@@ -1,7 +1,7 @@
 import type { AppSettings } from '../Settings';
 import type { LogoKind } from '../logos';
 
-export interface CliModel { id: string; name: string }
+interface CliModel { id: string; name: string }
 export interface CliInfo { id: string; name: string; logo?: LogoKind; models: CliModel[]; install?: string }
 
 const WINDOWS = typeof navigator !== 'undefined' && /Windows/.test(navigator.userAgent);
@@ -35,7 +35,7 @@ export const unavailableHint = (cli: CliInfo) =>
   `${cli.name} CLI not found${cli.install ? ` (\`${cli.install}\`)` : ''}. Install it, or restart Canopy if it is already installed.`;
 
 export type Providers = NonNullable<AppSettings['providers']>;
-export type ScopePrefs = { hidden?: string[]; model?: Record<string, string> };
+type ScopePrefs = { hidden?: string[]; model?: Record<string, string> };
 
 export const scopePrefs = (p: AppSettings['providers'], folder: string | null): ScopePrefs =>
   folder ? p?.projects?.[folder] ?? {} : p ?? {};

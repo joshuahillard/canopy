@@ -12,7 +12,7 @@ export function TriggerMark({ kind, size = 14, className = '' }: { kind: Trigger
 }
 
 /** The server's current GMT offset, such as "GMT-5". Schedules follow the server clock. */
-export function zoneLabel(zone?: string, at = new Date()): string {
+function zoneLabel(zone?: string, at = new Date()): string {
   if (zone) {
     try {
       const part = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' }).formatToParts(at).find((p) => p.type === 'timeZoneName');

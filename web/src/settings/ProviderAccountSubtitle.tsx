@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { maskEmail } from '../connectors/accounts';
 
-export function PrivateEmail({ email, mask }: { email: string; mask: boolean }) {
+function PrivateEmail({ email, mask }: { email: string; mask: boolean }) {
   const [shown, setShown] = useState(false);
   const hidden = mask && !shown;
   return (

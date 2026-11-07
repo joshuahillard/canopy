@@ -5,7 +5,7 @@ import { MODELS } from '../models';
 import { TriggerMark } from './TemplateGallery';
 import { formatRunAt, triggerLabel, type Automation } from './model';
 
-export interface AutomationListProps {
+interface AutomationListProps {
   automations: Automation[];
   loading: boolean;
   query: string;

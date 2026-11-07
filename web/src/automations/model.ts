@@ -73,7 +73,7 @@ export interface Draft {
   enabled: boolean;
 }
 
-export interface TemplateLike {
+interface TemplateLike {
   name: string;
   description: string;
   prompt: string;
