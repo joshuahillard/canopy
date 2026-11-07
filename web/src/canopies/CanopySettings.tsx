@@ -42,7 +42,7 @@ export function CanopySettings({ detail, onClose }: { detail: CanopyDetail; onCl
   return (
     <GlassOverlay open onClose={onClose} labelledBy="cn-st-title" className="st-shell">
       <div className="st-rail">
-        <h2 id="cn-st-title" className="cn-rail-title cn-title"><CanopyLogo color={detail.color} size={24} /><span className="truncate">{detail.name}</span></h2>
+        <h2 id="cn-st-title" className="cn-rail-title cn-title"><CanopyLogo id={detail.id} color={detail.color} size={24} /><span className="truncate">{detail.name}</span></h2>
         <div role="tablist" aria-orientation="vertical" aria-label="Canopy settings" onKeyDown={onKey}>
           <div className="st-group" role="presentation">
             <div className="st-group-label" role="presentation">Settings</div>
@@ -93,7 +93,7 @@ function General({ detail }: { detail: CanopyDetail }) {
       <Group label="Look">
         <Row label="Logo and color" hint="Shown in the sidebar and on this Canopy's page.">
           <div className="cn-look">
-            <CanopyLogo color={color} size={32} />
+            <CanopyLogo id={detail.id} color={color} size={32} />
             <div className="cn-swatches" role="radiogroup" aria-label="Color">
               {PALETTE.map((s) => <button key={s.id} type="button" role="radio" aria-checked={color?.toLowerCase() === s.value} aria-label={s.label} title={s.label} className="st-swatch" style={{ background: s.hex }} onClick={() => { setColor(s.value); void save({ color: s.value }); }} />)}
             </div>

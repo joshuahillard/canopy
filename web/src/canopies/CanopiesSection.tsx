@@ -24,7 +24,7 @@ export function FoldTitle({ open, onToggle, label, title }: { open: boolean; onT
 function Row({ c, selected }: { c: CanopySummary; selected: boolean }) {
   return (
     <button type="button" data-nav aria-current={selected ? 'page' : undefined} title={c.name} className={`cn-side-row${selected ? ' is-on' : ''}`} onClick={() => openCanopy(c.id)}>
-      <CanopyLogo color={c.color} size={20} />
+      <CanopyLogo id={c.id} color={c.color} size={20} />
       <span className="cn-side-name truncate">{c.name}</span>
       <span className={`cn-dot${c.busy ? ' is-busy' : ''}`} aria-hidden />
     </button>

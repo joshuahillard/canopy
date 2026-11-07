@@ -119,7 +119,7 @@
 
 /* The tool step rail is a string of pink beads that runs downward while the chat works, and each step hangs a tiny
    animated Kuromi head off it, heart-eyed or peeking. The Working sparks are skulls, hearts and her hood blowing past, like
-   the new chat page. Canopy logos and the onboarding sprout are a thin bolt. */
+   the new chat page. The onboarding sprout is a thin bolt. */
 svg[data-tool-rail] > g, svg[data-vine-leaf] > *, [data-vine-node] > span, [data-working-leaves] > svg > *, .cn-logo > *, .lucide-sprout > * { display: none; }
 :root { --km-bead: var(--km-pink); }
 svg[data-tool-rail] { background: url(/theme/bolt/rail-dark.svg) 0 0 / 20px 120px repeat-y; }
@@ -133,9 +133,18 @@ svg[data-vine-leaf] {
 [data-working-leaves] > svg { background: var(--km-bead); mask: url(/theme/drift/skull.svg) center / contain no-repeat; }
 [data-working-leaves] > svg:nth-child(2) { mask-image: url(/theme/drift/heart.svg); background: var(--accent-text); }
 [data-working-leaves] > svg:nth-child(3) { mask-image: url(/theme/drift/hood.svg); background: var(--km-magenta); }
-.cn-logo, .lucide-sprout { background: url(/theme/bolt/bolt-dark.svg) center / contain no-repeat; }
+.lucide-sprout { background: url(/theme/bolt/bolt-dark.svg) center / contain no-repeat; }
+/* Each Canopy logo is a Kuromi head, picked from the Canopy id so a Canopy keeps the same one everywhere. */
+.cn-logo { border-radius: var(--radius-s); background: url(/theme/art/kuromi.png) 50% 0% / 121.7% auto no-repeat; }
+.cn-logo[data-pick="1"] { background: url(/theme/art/kuromi-rock.png) 34% 14.9% / 148.2% auto no-repeat; }
+.cn-logo[data-pick="2"] { background: url(/theme/art/kuromi-glow.png) 51.6% 50% / auto 100% no-repeat; }
+.cn-logo[data-pick="3"] { background: url(/theme/art/kuromi-screens.png) 84.6% 3.8% / 157.8% auto no-repeat; }
+.cn-logo[data-pick="4"] { background: url(/theme/art/kuromi-sit.webp) 49.4% 24.7% / 120.2% auto no-repeat; }
+.cn-logo[data-pick="5"] { background: url(/theme/art/kuromi-laugh.webp) 80.6% 0% / 154.7% auto no-repeat; }
+.cn-logo[data-pick="6"] { background: url(/theme/art/kuromi-hearts.webp) 46.7% 26.7% / 145.5% auto no-repeat; }
+.cn-logo[data-pick="7"] { background: url(/theme/art/kuromi-run.webp) 58.3% 22.2% / 160% auto no-repeat; }
 :root[data-theme="light"] { --km-bead: #c2409f; }
-:root[data-theme="light"] :is(.cn-logo, .lucide-sprout) { background-image: url(/theme/bolt/bolt-light.svg); }
+:root[data-theme="light"] .lucide-sprout { background-image: url(/theme/bolt/bolt-light.svg); }
 
 @keyframes km-peek { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-1.2%) rotate(-1.2deg); } }
 @keyframes km-bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-4px) rotate(1.5deg); } }
@@ -149,9 +158,11 @@ svg[data-vine-leaf] {
 @media (prefers-reduced-motion: reduce) {
   .aw-center::before, #new-chat-heading::after, .cm-mark, .duck .duck-svg, .duck-svg.duck-waddling, svg[data-tool-rail], svg[data-vine-leaf] { animation: none !important; }
   :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-vine-leaf]) { background-image: url(/theme/art/kuromi.png) !important; }
+  .cn-logo:is([data-pick="4"], [data-pick="5"], [data-pick="6"], [data-pick="7"]) { background: url(/theme/art/kuromi.png) 50% 0% / 121.7% auto no-repeat !important; }
 }
 html.nk-reduce-motion .aw-center::before, html.nk-reduce-motion #new-chat-heading::after { animation: none; }
 html.nk-reduce-motion .cm-mark { animation: none; }
 html.nk-reduce-motion :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-tool-rail], svg[data-vine-leaf]) { animation: none !important; }
 /* The stickers animate on their own, so reduced motion shows her still art instead. */
 html.nk-reduce-motion :is(.duck .duck-svg, .duck-svg.duck-waddling, svg[data-vine-leaf]) { background-image: url(/theme/art/kuromi.png) !important; }
+html.nk-reduce-motion .cn-logo:is([data-pick="4"], [data-pick="5"], [data-pick="6"], [data-pick="7"]) { background: url(/theme/art/kuromi.png) 50% 0% / 121.7% auto no-repeat !important; }
