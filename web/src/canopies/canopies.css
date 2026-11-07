@@ -67,7 +67,6 @@ button.cn-item:hover { background: var(--glass-fill-hover); }
 .cn-actions-start { justify-content: flex-start; }
 .cn-dialog { width: min(26rem, calc(100% - 2rem)); }
 .cn-form { display: flex; flex-direction: column; gap: var(--space-r-3); padding: var(--space-r-4); }
-.cn-field { display: flex; flex-direction: column; gap: var(--space-r-1); }
 .cn-swatches { display: flex; align-items: center; gap: var(--space-r-2); flex-wrap: wrap; }
 .cn-picker { width: 2.5rem; height: 2rem; padding: 0; border: 1px solid var(--glass-edge); border-radius: var(--r-control); background: none; }
 .cn-hex { width: 7rem; }

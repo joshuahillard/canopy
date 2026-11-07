@@ -137,7 +137,7 @@ export function useFacts(): Facts | null {
   return useMemo(() => facts && inCanopyProjects(facts, projects, local), [facts, projects, local]);
 }
 
-export const NO_PROJECT = 'No project';
+const NO_PROJECT = 'No project';
 
 /** Names every chat by the Canopy project whose folder it ran in, so each project widget, filter and chart lists Canopy's projects. */
 export function inCanopyProjects(f: Facts, projects: ProjectRef[], local: string): Facts {

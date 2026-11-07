@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { LucideIcon } from 'lucide-react';
 import { leafIn } from '../ui/motion';
 
-export interface ActionEntry { label: string; icon?: LucideIcon; danger?: boolean; divider?: boolean; hint?: string; onSelect: () => void }
+interface ActionEntry { label: string; icon?: LucideIcon; danger?: boolean; divider?: boolean; hint?: string; onSelect: () => void }
 
 /** Small "..." style action menu: trigger is any node, items run a callback. */
 export function ActionMenu({ label, trigger, entries, className = '' }: { label: string; trigger: ReactNode; entries: ActionEntry[]; className?: string }) {

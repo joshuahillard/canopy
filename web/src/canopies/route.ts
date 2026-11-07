@@ -4,7 +4,7 @@ import { closeInbox } from '../inbox/route';
 import { closeAutomations } from '../automationsRoute';
 
 /** Canopy view open state. The URL is ?view=canopy&id=<canopy id>; Settings opens over it like it does over Board. */
-export type CanopyMode = 'chat' | 'automations';
+type CanopyMode = 'chat' | 'automations';
 interface CanopyRoute { id: string | null; mode: CanopyMode }
 const read = (prev: CanopyRoute): CanopyRoute => {
   const p = new URLSearchParams(location.search);
