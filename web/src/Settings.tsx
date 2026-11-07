@@ -22,7 +22,7 @@ import { DataSection } from './settings/Data';
 import { HealthPage } from './setup/Setup';
 import { NotifySettings } from './qol/NotifySettings';
 import { ThemeSection } from './themes/ThemeSection';
-import { activeTheme, applyCustomTheme, clearCustomTheme } from './themes/applyTheme';
+import { activeTheme, useActiveThemeId, applyCustomTheme, clearCustomTheme } from './themes/applyTheme';
 
 export type TextSize = 'small' | 'default' | 'large';
 /** 'system' follows prefers-color-scheme. index.html reads the same key before first paint and sets html[data-theme]. */
@@ -214,12 +214,13 @@ const ALIASES: Record<string, Section> = { models: 'providers', connections: 'pr
 function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (p: Partial<AppSettings>) => void }) {
   const accent = ACCENT_ALIASES[settings.accent ?? ''] ?? settings.accent ?? ACCENTS[0].fill;
   const set = (p: Partial<AppSettings>) => { onChange(p); applyAppearance({ ...settings, ...p }); };
-  const [themed, setThemed] = useState(activeTheme);
+  useActiveThemeId();
+  const themed = activeTheme();
   return (
     <>
       <Row label="Theme" hint={THEME_HINTS[settings.theme ?? 'system']}><Segmented label="Theme" value={settings.theme ?? 'system'} options={THEMES} onChange={(theme) => set({ theme })} /></Row>
       <Field label="Accent color">
-        {themed ? <Hint>{themed.name} sets the accent. Pick Default under Custom theme to choose one here.</Hint> : <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
+        {themed ? <Hint>{themed.name} sets the accent.{themed.only ? '' : ' Pick Default under Custom theme to choose one here.'}</Hint> : <div role="radiogroup" aria-label="Accent color" className="flex gap-2">
           {ACCENTS.map((a) => (
             <button key={a.fill} type="button" role="radio" aria-checked={accent === a.fill} aria-label={a.name} title={a.name} className="st-swatch" style={{ background: a.fill }} onClick={() => set({ accent: a.fill })} />
           ))}
@@ -232,7 +233,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
       <Row label="Follow workers" hint="The agent tree takes the screen while workers run."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
       <Row label="Composer duck" hint="A duck rides the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
       <Row label="When a chat is working, a new message" hint="Steer goes into the running turn now; Queue waits for it to finish."><Segmented label="When a chat is working, a new message" value={settings.busySend ?? 'queue'} options={[{ value: 'queue', label: 'Queue' }, { value: 'steer', label: 'Steer' }]} onChange={(busySend) => set({ busySend })} /></Row>
-      <ThemeSection onApply={() => setThemed(activeTheme())} />
+      <ThemeSection />
       <Row label="Chat tile titles"><Segmented label="Chat tile titles" value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
     </>
   );

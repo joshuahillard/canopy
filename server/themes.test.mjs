@@ -12,7 +12,7 @@ const respond = (body, init) => new Response(body, init);
 
 async function start(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "themes-test-"));
-  const themes = createThemes({ dir: path.join(dir, "themes"), bundled: path.join(dir, "none"), ...opts });
+  const themes = createThemes({ dir: path.join(dir, "themes"), bundled: path.join(dir, "none"), account: () => null, ...opts });
   const server = http.createServer(async (req, res) => {
     if (!(await themes.route(req, res, new URL(req.url, "http://x")))) { res.writeHead(404); res.end(); }
   });
@@ -223,7 +223,7 @@ test("GET /api/themes lists bundled packs and serves their preview", async () =>
     fs.writeFileSync(path.join(root, id, "theme.json"), JSON.stringify({ ...GOOD, name: id }));
   }
   fs.writeFileSync(path.join(root, "kuromi", "preview.png"), "png");
-  const t = await start({ bundled: root });
+  const t = await start({ bundled: root, account: () => "joshua.hillard4@gmail.com" });
   try {
     const { body } = await t.call("GET", "/api/themes");
     assert.deepEqual(body.themes.map((x) => [x.id, x.bundled, x.preview]), [["kuromi", true, true]]);
@@ -231,4 +231,28 @@ test("GET /api/themes lists bundled packs and serves their preview", async () =>
     assert.equal(r.status, 200);
     assert.equal((await fetch(t.base + "/api/themes/nope/preview.png")).status, 404);
   } finally { t.close(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("GET /api/themes offers Kuromi to Josh only, Maven alone to a Maven account, and marks the themeDir pack", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "themes-policy-"));
+  for (const id of ["canopy-default", "kuromi", "maven"]) {
+    fs.mkdirSync(path.join(root, id));
+    fs.writeFileSync(path.join(root, id, "theme.json"), JSON.stringify({ ...GOOD, name: id }));
+  }
+  const ask = async (email, packDir = () => null) => {
+    const t = await start({ bundled: root, account: () => email, packDir });
+    try { const { body } = await t.call("GET", "/api/themes"); return { ids: body.themes.map((x) => x.id + (x.pack ? "*" : "")), only: body.only, hidden: body.hidden }; } finally { t.close(); }
+  };
+  try {
+    assert.deepEqual(await ask("joshua.hillard4@gmail.com", () => path.join(root, "kuromi")), { ids: ["kuromi*", "maven"], only: null, hidden: [] });
+    assert.deepEqual(await ask("Joshua.Hillard4@gmail.com"), { ids: ["kuromi", "maven"], only: null, hidden: [] });
+    assert.deepEqual(await ask("someone@example.com", () => path.join(root, "kuromi")), { ids: ["maven"], only: null, hidden: ["kuromi"] });
+    assert.deepEqual(await ask(null), { ids: ["maven"], only: null, hidden: ["kuromi"] });
+    assert.deepEqual(await ask("jhillard@mavenagi.com", () => path.join(root, "kuromi")), { ids: ["maven"], only: "maven", hidden: [] });
+    // A pack outside the bundled folder is offered from its own theme.json.
+    const pack = path.join(root, "packs", "night-pond");
+    fs.mkdirSync(pack, { recursive: true });
+    fs.writeFileSync(path.join(pack, "theme.json"), JSON.stringify({ ...GOOD, name: "Night Pond" }));
+    assert.deepEqual((await ask("joshua.hillard4@gmail.com", () => pack)).ids, ["kuromi", "maven", "night-pond*"]);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

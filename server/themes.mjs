@@ -5,6 +5,7 @@ import path from "node:path";
 import { writeAtomic } from "./vault.mjs";
 import { crossSite } from "./httpGuard.mjs";
 import { validateTheme, slugOf, MODE_KEYS, REQUIRED_MODE_KEYS, MAX_THEME_BYTES } from "../shared/theme.mjs";
+import { claudeJsonPath } from "./homes.mjs";
 
 const MAX_JSON = 100_000;
 const MAX_PROMPT = 500;
@@ -14,6 +15,11 @@ const ID = /^[a-z0-9-]{1,40}$/;
 const MAX_NAME = 80;
 const BUNDLED = path.join(import.meta.dirname, "..", "themes");
 const EXAMPLE = path.join(BUNDLED, "canopy-default", "theme.json");
+// Kuromi is Josh's own: only his Claude account sees it. A Maven account sees the Maven theme and nothing else.
+const OWNER = "joshua.hillard4@gmail.com";
+const PRIVATE = ["kuromi"];
+const MAVEN_ACCOUNT = /@mavenagi\.com$/i;
+const claudeAccount = () => { try { return JSON.parse(fs.readFileSync(claudeJsonPath(), "utf8")).oauthAccount?.emailAddress ?? null; } catch { return null; } };
 
 const json = (res, code, obj) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -107,7 +113,7 @@ function buildPrompt(description, base, errors) {
   ].filter(Boolean).join("\n\n");
 }
 
-export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = globalThis.fetch } = {}) {
+export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = globalThis.fetch, packDir = () => null, account = claudeAccount } = {}) {
   let busy = false;
 
   const fileOf = (id) => path.join(dir, `${id}.json`);
@@ -145,6 +151,25 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
       } catch { /* skip unreadable files */ }
     }
     return [...listBundled().filter((b) => !out.some((o) => o.id === b.id)), ...out];
+  }
+
+  // What Settings offers this install. pack is the canopy.json themeDir pack, whose theme.css, mascot and art load only while it is the picked theme.
+  function view() {
+    const email = String(account() ?? "").toLowerCase();
+    if (MAVEN_ACCOUNT.test(email)) return { themes: listBundled().filter((t) => t.id === "maven"), only: "maven", hidden: [] };
+    const themes = list();
+    const folder = packDir();
+    if (folder) {
+      const id = slugOf(path.basename(folder));
+      const i = themes.findIndex((t) => t.id === id);
+      if (i >= 0) themes[i] = { ...themes[i], pack: true };
+      else try {
+        const v = validateTheme(JSON.parse(fs.readFileSync(path.join(folder, "theme.json"), "utf8")));
+        if (v.ok) themes.push({ id, theme: v.theme, bundled: true, pack: true, preview: false });
+      } catch { /* a pack without a usable theme.json is not offered */ }
+    }
+    const owner = email === OWNER;
+    return { themes: themes.filter((t) => owner || !PRIVATE.includes(t.id)), only: null, hidden: owner ? [] : PRIVATE };
   }
 
   async function install(url, { replace = false, keep = false } = {}) {
@@ -209,7 +234,7 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
         res.end(fs.readFileSync(file));
         return true;
       }
-      if (req.method === "GET" && !id) { json(res, 200, { themes: list() }); return true; }
+      if (req.method === "GET" && !id) { json(res, 200, view()); return true; }
       if (req.method === "GET") { res.writeHead(404); res.end(); return true; }
       if (crossSite(req)) { res.writeHead(403); res.end(); return true; }
       const body = async () => {

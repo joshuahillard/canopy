@@ -3,7 +3,7 @@ import * as impl from '../../../shared/theme.mjs';
 import { useSyncExternalStore } from 'react';
 import type { Theme, ThemeMode } from '../../../shared/theme';
 
-export type StoredTheme = { id: string; name: string; bird?: string; vars: Record<ThemeMode, Record<string, string>> };
+export type StoredTheme = { id: string; name: string; bird?: string; pack?: boolean; only?: boolean; vars: Record<ThemeMode, Record<string, string>> };
 
 const KEY = 'canopy.theme';
 const SAFE = /^[#\w(),.%" /-]+$/;
@@ -31,7 +31,15 @@ export function clearCustomTheme(el: HTMLElement = document.documentElement): vo
   applied = [];
 }
 
+/** Loads the theme pack's stylesheet (art, motion, token overrides) only while the pack is the picked theme. */
+export function syncPackCss(): void {
+  const link = document.getElementById('theme-pack');
+  if (!readStored()?.pack) link?.remove();
+  else if (!link) document.head.append(Object.assign(document.createElement('link'), { id: 'theme-pack', rel: 'stylesheet', href: '/theme.css' }));
+}
+
 export function applyCustomTheme(mode: ThemeMode, el: HTMLElement = document.documentElement): void {
+  syncPackCss();
   const vars = readStored()?.vars?.[mode];
   if (!vars || typeof vars !== 'object') return;
   for (const [k, v] of Object.entries(vars)) {
@@ -41,11 +49,11 @@ export function applyCustomTheme(mode: ThemeMode, el: HTMLElement = document.doc
   }
 }
 
-export function setActiveTheme(theme: { id: string; theme: Theme } | null): void {
+export function setActiveTheme(theme: { id: string; theme: Theme; pack?: boolean; only?: boolean } | null): void {
   try {
     if (!theme) localStorage.removeItem(KEY);
     else {
-      const stored: StoredTheme = { id: theme.id, name: theme.theme.name, bird: theme.theme.mascot?.bird, vars: { dark: previewVars(theme.theme, 'dark'), light: previewVars(theme.theme, 'light') } };
+      const stored: StoredTheme = { id: theme.id, name: theme.theme.name, bird: theme.theme.mascot?.bird, pack: theme.pack === true, only: theme.only === true, vars: { dark: previewVars(theme.theme, 'dark'), light: previewVars(theme.theme, 'light') } };
       localStorage.setItem(KEY, JSON.stringify(stored));
     }
   } catch { /* storage blocked */ }
@@ -53,13 +61,15 @@ export function setActiveTheme(theme: { id: string; theme: Theme } | null): void
 }
 
 const onThemeChange = (fn: () => void) => { addEventListener(KEY, fn); return () => removeEventListener(KEY, fn); };
-/** The bird the active theme draws Carl as. */
-export const useBird = (): string => useSyncExternalStore(onThemeChange, () => readStored()?.bird ?? 'duck');
+/** The bird the active theme draws Carl as: duck, magpie, or pack for the theme pack's mascot.svg. */
+export const useBird = (): string => useSyncExternalStore(onThemeChange, () => (readStored()?.pack ? 'pack' : readStored()?.bird ?? 'duck'));
 
-export const activeTheme = (): { id: string; name: string } | null => {
+export const activeTheme = (): { id: string; name: string; only?: boolean } | null => {
   const t = readStored();
-  return t ? { id: t.id, name: t.name } : null;
+  return t ? { id: t.id, name: t.name, only: t.only } : null;
 };
+/** The picked theme's id, kept current when the launch check or Settings changes it. */
+export const useActiveThemeId = (): string | null => useSyncExternalStore(onThemeChange, () => readStored()?.id ?? null);
 
 /** The theme renamed "Name 2", "Name 3" and so on until its id is free, the way install keeps both. */
 export function keepBoth(theme: Theme, base: string, taken: string[]): { id: string; theme: Theme } {

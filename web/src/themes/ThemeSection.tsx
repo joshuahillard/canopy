@@ -4,18 +4,21 @@ import { slugOf as slugImpl } from '../../../shared/theme.mjs';
 import type { Theme, ThemeMode } from '../../../shared/theme';
 import { Button } from '../ui';
 import { Field, Hint, Row, call } from '../settings/ui';
-import { activeTheme, keepBoth, previewVars, setActiveTheme } from './applyTheme';
+import { activeTheme, useActiveThemeId, keepBoth, previewVars, setActiveTheme } from './applyTheme';
 import { applyAppearance, readSettings } from '../Settings';
 
 const slugOf = slugImpl as (name: string) => string;
-type Saved = { id: string; theme: Theme; source?: string; bundled?: boolean; preview?: boolean };
+type Saved = { id: string; theme: Theme; source?: string; bundled?: boolean; preview?: boolean; pack?: boolean };
 type Gen = { theme?: Theme; error?: string; errors?: string[] };
 
 const currentMode = (): ThemeMode => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 
-export function ThemeSection({ onApply }: { onApply?: () => void }) {
+export function ThemeSection() {
   const [saved, setSaved] = useState<Saved[]>([]);
-  const [active, setActive] = useState(activeTheme);
+  const [only, setOnly] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useActiveThemeId();
+  const active = activeTheme();
   const [prompt, setPrompt] = useState('');
   const [tweak, setTweak] = useState('');
   const [url, setUrl] = useState('');
@@ -27,17 +30,15 @@ export function ThemeSection({ onApply }: { onApply?: () => void }) {
   const [saveClash, setSaveClash] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await call<{ themes: Saved[] }>('/api/themes');
-    if (r.ok && r.data) setSaved(r.data.themes);
+    const r = await call<{ themes: Saved[]; only: string | null }>('/api/themes');
+    if (r.ok && r.data) { setSaved(r.data.themes); setOnly(r.data.only); setLoaded(true); }
     else setErr(r.error ?? 'Could not load themes');
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const apply = (t: { id: string; theme: Theme } | null) => {
+  const apply = (t: { id: string; theme: Theme; pack?: boolean } | null) => {
     setActiveTheme(t);
-    setActive(t && { id: t.id, name: t.theme.name });
     applyAppearance(readSettings());
-    onApply?.();
     setMsg(t ? `Applied ${t.theme.name}` : 'Back to the default theme');
   };
   const run = async (what: string, fn: () => Promise<void>) => {
@@ -75,6 +76,8 @@ export function ThemeSection({ onApply }: { onApply?: () => void }) {
 
   const mode = currentMode();
   const working = busy === 'make' || busy === 'tweak';
+  const fixed = only && saved.find((s) => s.id === only);
+  if (fixed) return <Field label="Custom theme"><Hint>This install uses the {fixed.theme.name} theme.</Hint></Field>;
   return (
     <>
       <Field label="Custom theme">
@@ -82,7 +85,7 @@ export function ThemeSection({ onApply }: { onApply?: () => void }) {
           <button type="button" className="cg-glass-sm th-card" aria-pressed={!active} onClick={() => apply(null)}>
             <span className="th-thumb" /><span>Default</span>
           </button>
-          {active && !saved.some((s) => s.id === active.id) && (
+          {loaded && active && !saved.some((s) => s.id === active.id) && (
             <button type="button" className="cg-glass-sm th-card" aria-pressed><span className="th-thumb" /><span>{active.name} (not saved)</span></button>
           )}
           {saved.map((s) => (
