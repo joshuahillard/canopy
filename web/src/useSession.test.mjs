@@ -341,3 +341,13 @@ test('an ended or failed status during a send still applies; a plain idle does n
     assert.equal(h.ended, status === 'ended');
   }
 });
+
+test('steer while busy posts steer:true at once; context percent rounds and caps', async () => {
+  const s = open('steer1');
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().steer('now');
+  assert.equal(posts[posts.length - 1].body.steer, true);
+  const { contextPercent } = await import('./models.ts');
+  assert.equal(contextPercent(84000, 200000), 42);
+  assert.equal(contextPercent(300000, 200000), 100);
+});

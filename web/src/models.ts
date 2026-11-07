@@ -1,6 +1,6 @@
 // One list of models and permission modes for every picker and the Settings screen.
 // Server copy of the ids: server/claudeAdapter.mjs MODELS.
-import type { PermissionMode } from './api';
+import type { Effort, PermissionMode } from './api';
 
 export type Engine = 'claude' | 'codex' | 'cursor';
 
@@ -46,3 +46,14 @@ export const choosableModel = (id: unknown): id is string =>
   typeof id === 'string' && !!id && (MODELS.some((m) => m.id === id) || engineOf(id) !== 'claude');
 
 export const engineColor =(engine: Engine) => ENGINES.find((e) => e.id === engine)!.color;
+
+
+export const EFFORTS: { id: Effort; label: string }[] = [
+  { id: 'low', label: 'Low' }, { id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }, { id: 'xhigh', label: 'Extra high' }, { id: 'max', label: 'Max' },
+];
+
+/** Context window by family, used when a result reports none; a [1m] model id has one million. */
+export const contextWindowOf = (model: string | null | undefined) =>
+  /\[1m\]/i.test(model ?? '') ? 1_000_000 : 200_000;
+
+export const contextPercent = (used: number, window: number) => window > 0 ? Math.min(100, Math.round((used / window) * 100)) : 0;

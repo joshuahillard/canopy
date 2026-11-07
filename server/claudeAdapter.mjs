@@ -21,13 +21,17 @@ export function validModel(model) {
 
 export const SESSION_MODES = ["bypassPermissions", "default", "acceptEdits", "plan", "auto"];
 
-export function buildSpawnArgs({ model, mode = "default", resume } = {}) {
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+export function buildSpawnArgs({ model, mode = "default", resume, effort, fast } = {}) {
   return [
     "--output-format", "stream-json", "--verbose", "--input-format", "stream-json",
     "--permission-prompt-tool", "stdio", "--include-partial-messages",
     "--permission-mode", mode,
     ...(mode === "bypassPermissions" ? ["--allow-dangerously-skip-permissions"] : []),
     ...(model ? ["--model", model] : []),
+    ...(effort ? ["--effort", effort] : []),
+    ...(fast ? ["--settings", JSON.stringify({ fastMode: true })] : []),
     ...(resume ? ["--resume", resume] : []),
   ];
 }
@@ -92,6 +96,8 @@ function convert(rec) {
         else if (b.type === "tool_use") out.push({ type: "tool_use", messageId, id: b.id, name: b.name, input: b.input });
         else if (b.type === "thinking") out.push({ type: "thinking", messageId, text: b.thinking });
       }
+      const u = rec.message?.usage;
+      if (isObj(u)) out.push({ type: "context", parentToolUseId: rec.parent_tool_use_id ?? null, tokens: (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) });
       return out;
     }
     case "user": {
@@ -115,6 +121,7 @@ function convert(rec) {
         costUsd: rec.total_cost_usd ?? null,
         total_cost_usd: rec.total_cost_usd ?? null,
         usage: rec.usage ?? null,
+        contextWindow: Object.values(isObj(rec.modelUsage) ? rec.modelUsage : {}).find((m) => isObj(m) && m.contextWindow)?.contextWindow ?? null,
         durationMs: rec.duration_ms ?? null,
         numTurns: rec.num_turns ?? null,
         claudeSessionId: rec.session_id ?? null,

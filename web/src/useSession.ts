@@ -81,7 +81,7 @@ export type ChatItem =
   | { kind: 'user'; key: string; ts: string; text: string }
   | { kind: 'assistant'; key: string; ts: string; text: string; streaming: boolean }
   | { kind: 'tool'; key: string; ts: string; id: string; name: string; input: unknown; result: { content: string; isError: boolean } | null; permission?: ToolPermission }
-  | { kind: 'result'; key: string; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string }
+  | { kind: 'result'; key: string; ts: string; isError: boolean; text?: string; costUsd?: number; durationMs?: number; tokens?: SessionTokens; model?: string; contextTokens?: number; contextWindow?: number }
   | { kind: 'error'; key: string; ts: string; message: string };
 
 export type ToolPermission = { requestId: string; toolName: string; input: unknown; reason?: string; state: 'pending' | 'allowed' | 'denied' | 'cancelled' };
@@ -130,6 +130,8 @@ export interface SessionHandle {
   queue: string[];
   error: string | null;
   send: (text: string) => void;
+  /** Puts the message into the running turn now; sends it as usual when idle. */
+  steer: (text: string) => void;
   answer: (allow: boolean, message?: string, requestId?: string) => Promise<void>;
   stop: () => Promise<void>;
   /** Remove a queued message by index. */
@@ -173,6 +175,7 @@ const EMPTY: Store = { loading: false, hasEarlier: false, loadingEarlier: false,
 const INERT: SessionHandle = {
   ...EMPTY,
   send: () => {},
+  steer: () => {},
   answer: async () => {},
   stop: async () => {},
   unqueue: () => {},
@@ -393,7 +396,7 @@ export function useSession(id: string | null): SessionHandle {
           if (results.has(signature)) return;
           results.add(signature);
           stopStreaming(items);
-          items.push({ kind: 'result', key: nextKey(), ts: ev.ts, isError: ev.isError, text: ev.text, costUsd: ev.costUsd, durationMs: ev.durationMs, tokens: ev.tokens, model: ev.model ?? observedModel });
+          items.push({ kind: 'result', key: nextKey(), ts: ev.ts, isError: ev.isError, text: ev.text, costUsd: ev.costUsd, durationMs: ev.durationMs, tokens: ev.tokens, contextTokens: ev.contextTokens, contextWindow: ev.contextWindow, model: ev.model ?? observedModel });
           st.busy = false;
           applyPermission(items, ev);
           st.pending = null;
@@ -527,6 +530,24 @@ export function useSession(id: string | null): SessionHandle {
     publish();
   }, [id, publish, flush]);
 
+  const steer = useCallback((raw: string) => {
+    const text = raw.trim();
+    const st = store.current;
+    if (!id || !text) return;
+    if (!st.busy) return send(text);
+    const sent = { key: nextKey(), ts: new Date().toISOString(), text, after: lastSeq.current, echoed: false };
+    optimistic.current.push(sent);
+    st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text }];
+    sendMessage(id, text, true).catch((e) => {
+      if (sent.echoed) return;
+      optimistic.current = optimistic.current.filter((o) => o !== sent);
+      store.current.items = store.current.items.filter((it) => it.key !== sent.key);
+      store.current.error = `Not sent: ${errMsg(e)}`;
+      publish();
+    });
+    publish();
+  }, [id, publish, send]);
+
   const answer = useCallback(async (allow: boolean, message?: string, requestId = store.current.pending?.requestId) => {
     const epoch = generation.current;
     if (!id || !requestId) return;
@@ -570,7 +591,7 @@ export function useSession(id: string | null): SessionHandle {
   }, [id, publish]);
 
   if (!id) return INERT;
-  return { ...snap, send, answer, stop, unqueue, loadEarlier: () => earlier.current() };
+  return { ...snap, send, steer, answer, stop, unqueue, loadEarlier: () => earlier.current() };
 }
 
 const liveSessionsStore = sharedPollStore('api/sessions', 5000, listSessions);

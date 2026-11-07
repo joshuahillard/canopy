@@ -31,6 +31,8 @@ export interface AppSettings {
   textSize: TextSize; sound: boolean; bindings: Overrides;
   sessions: { model: string; permissionMode: string; cwd: string };
   accent?: string; density?: 'comfortable' | 'compact'; motion?: 'full' | 'reduced'; titleLines?: 1 | 2; theme?: Theme;
+  /** What Enter does with a message typed while a chat is working. */
+  busySend?: 'queue' | 'steer';
   /** How solid surfaces are: 0 is full glass (the default), 100 is solid with no blur or tint. */
   solid?: number;
   /** While workers run, the agent tree takes the screen and the chat shrinks. */
@@ -229,6 +231,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
       <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
       <Row label="Follow workers" hint="The agent tree takes the screen while workers run."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
       <Row label="Composer duck" hint="A duck rides the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
+      <Row label="When a chat is working, a new message" hint="Steer goes into the running turn now; Queue waits for it to finish."><Segmented label="When a chat is working, a new message" value={settings.busySend ?? 'queue'} options={[{ value: 'queue', label: 'Queue' }, { value: 'steer', label: 'Steer' }]} onChange={(busySend) => set({ busySend })} /></Row>
       <ThemeSection onApply={() => setThemed(activeTheme())} />
       <Row label="Chat tile titles"><Segmented label="Chat tile titles" value={String(settings.titleLines ?? 2) as '1' | '2'} options={[{ value: '1', label: '1 line' }, { value: '2', label: '2 lines' }]} onChange={(v) => set({ titleLines: v === '1' ? 1 : 2 })} /></Row>
     </>

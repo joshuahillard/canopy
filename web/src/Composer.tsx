@@ -8,8 +8,10 @@ import { SessionPickers } from './NewSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
 import { ComposerDuck, useDuckColor } from './mascot/Duck';
-import { liveKey, transferSession, updateSession, type LiveSessionInfo, type PermissionMode } from './api';
-import { engineOf } from './models';
+import { liveKey, transferSession, updateSession, type Effort, type LiveSessionInfo, type PermissionMode } from './api';
+import { contextWindowOf, engineOf } from './models';
+import { ContextMeter } from './ContextMeter';
+import { readSettings } from './Settings';
 import { confirmHandOff } from './qol/keys';
 import type { SessionHandle } from './useSession';
 
@@ -38,11 +40,14 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   useEffect(() => { if (busy && mascot) setDuckLive(true); }, [busy, mascot]);
   const duckEl = duckLive && mascot && !handle.pending && <ComposerDuck busy={busy} color={duck.color} swatch={duck.swatch} reduced={reduced || document.documentElement.classList.contains('nk-reduce-motion')} onGone={() => setDuckLive(false)} />;
   const mentions = useFileMentions(text, setText, textarea, info?.cwd ?? cwd);
-  const submit = () => {
+  const steerDefault = readSettings().busySend === 'steer';
+  // While busy, Enter does the default from Settings and the second button does the other.
+  const submit = (other = false) => {
     if (!liveId || !text.trim() || saving) return;
-    handle.send(text);
+    if (handle.busy && steerDefault !== other) handle.steer(text); else handle.send(text);
     setText('');
   };
+  const lastResult = [...handle.items].reverse().find((i) => i.kind === 'result' && i.contextTokens);
   const actions = useRef({ submit, handle });
   actions.current = { submit, handle };
   useEffect(() => {
@@ -67,13 +72,13 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
     } catch (e) { setError(`Could not hand off: ${errorText(e)}`); }
     finally { setSaving(false); }
   };
-  const choose = async (patch: { mode: PermissionMode }) => {
+  const choose = async (patch: { mode?: PermissionMode; effort?: Effort; fast?: boolean }) => {
     if (!liveId || saving) return;
     setSaving(true); setError(''); setSaved(false);
     try {
       await updateSession(liveId, patch);
       refresh();
-      setMode(patch.mode);
+      if (patch.mode) setMode(patch.mode);
       setSaved(true);
     } catch (e) { setError(`Could not save choice: ${errorText(e)}`); }
     finally { setSaving(false); }
@@ -89,11 +94,12 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
   return <div className="pointer-events-none -mt-[120px] min-h-0 overflow-y-auto px-6 pb-4 pt-[132px]">
     <div className="pointer-events-auto mx-auto max-w-[760px] text-[14px]">
       {handle.queue.length > 0 && <div aria-label="Queued messages" className="mb-2 text-[13px] text-text-2">
-        {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
+        {handle.queue.map((q, i) => <div key={i} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate">Queued: {q}</span><Button variant="ghost" onClick={() => { handle.unqueue(i); handle.steer(q); }}>Steer now</Button><IconButton icon={X} label={`Remove queued message ${i + 1}`} onClick={() => handle.unqueue(i)} /></div>)}
       </div>}
       <div className="cg-glass cg-composer relative rounded-[var(--radius-m)] p-3 transition-[border-color]">
         {slash.menu}{mentions.menu}
         {duckEl}
+        <div className="absolute right-2 top-2"><ContextMeter used={lastResult?.kind === 'result' ? lastResult.contextTokens ?? 0 : 0} window={(lastResult?.kind === 'result' && lastResult.contextWindow) || contextWindowOf(model)} /></div>
         <textarea ref={textarea} data-composer {...mentions.props} {...mentions.aria} rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Message Canopy" placeholder="Message Canopy. / prompts, @ files" {...slash.aria}
           onKeyDown={(e) => {
             if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return;
@@ -104,14 +110,15 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
               const last = [...handle.items].reverse().find((i) => i.kind === 'user');
               if (last?.kind === 'user' && last.text) { e.preventDefault(); setText(last.text); return; }
             } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
-          className="block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
+          className="block min-h-12 w-full resize-none pr-10 overflow-hidden border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <SessionPickers model={model} mode={mode} account={info?.account} disabled={saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value !== model) void handOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })}
+          <SessionPickers model={model} mode={mode} account={info?.account} disabled={saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value !== model) void handOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })} effort={info?.effort} fast={info?.fast} onEffort={(effort) => void choose({ effort })} onFast={(fast) => void choose({ fast })}
             onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) void handOff({ model, account }); }} />
           <div className="ml-auto flex items-center gap-2">
             {slash.saveButton}
             {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>Stop</Button>}
-            <Button icon={Send} variant="primary" disabled={!text.trim() || saving} onClick={submit}>Send</Button>
+            {handle.busy && <Button disabled={!text.trim() || saving} onClick={() => submit(true)}>{steerDefault ? 'Queue' : 'Steer'}</Button>}
+            <Button icon={Send} variant="primary" disabled={!text.trim() || saving} onClick={() => submit()}>{handle.busy ? (steerDefault ? 'Steer' : 'Queue') : 'Send'}</Button>
           </div>
         </div>
       </div>

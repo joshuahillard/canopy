@@ -1,17 +1,16 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, GitBranch, Shield, UserRound } from 'lucide-react';
-import { BranchPicker } from './BranchPicker';
+import { ArrowUp, Gauge, Shield, UserRound, Zap } from 'lucide-react';
 import { FolderPickButton } from './FolderBrowser';
 import { Menu } from './ui';
 import { CanopyMark } from './CanopyMark';
 import { WorkingDuck } from './mascot/Duck';
 import { LeafBreeze } from './LeafBreeze';
 import type { MenuEntry } from './ui';
-import { MODELS, PERMISSION_MODES, choosableModel, engineOf } from './models';
+import { EFFORTS, MODELS, PERMISSION_MODES, choosableModel, engineOf } from './models';
 import { ModelPicker, projectPrefs } from './ModelPicker';
 import type { State } from './shared';
 import { createSession, liveKey } from './api';
-import type { PermissionMode } from './api';
+import type { Effort, PermissionMode } from './api';
 import { REMEMBERED, readSettings, type AppSettings } from './Settings';
 import { useLiveSessions } from './useSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
@@ -25,9 +24,11 @@ import { maskEmail } from './connectors/accounts';
 
 const modeEntries: MenuEntry[] = PERMISSION_MODES.map((m) => ({ value: m.id, label: m.label, secondary: m.blurb }));
 
-export function SessionPickers({ model, mode, account, disabled, host, cwd, onModel, onMode, onAccount }: {
-  model: string; mode: PermissionMode | ''; account?: string | null; disabled?: boolean; host?: string; cwd?: string;
+export function SessionPickers({ model, mode, effort, fast, account, disabled, host, cwd, onModel, onMode, onEffort, onFast, onAccount }: {
+  model: string; mode: PermissionMode | ''; effort?: Effort | null; fast?: boolean; account?: string | null; disabled?: boolean; host?: string; cwd?: string;
   onModel: (model: string) => void; onMode: (mode: PermissionMode) => void;
+  /** Claude models only. */
+  onEffort?: (effort: Effort) => void; onFast?: (fast: boolean) => void;
   /** Shown only when the model's CLI has more than one account. */
   onAccount?: (account: string) => void;
 }) {
@@ -39,6 +40,12 @@ export function SessionPickers({ model, mode, account, disabled, host, cwd, onMo
     {onAccount && accounts.length > 1 && acct && <Menu label={`${acct.name}, account`} title="Account this chat runs on" disabled={disabled} value={acct.id}
       entries={accounts.map((a) => ({ value: a.id, label: a.name, secondary: !a.status.signedIn ? 'Not signed in' : readSettings().providers?.maskEmails ? maskEmail(a.status.detail) : a.status.detail, disabled: !a.status.signedIn }))}
       onSelect={onAccount} trigger={<><UserRound size={13} className="text-text-3" aria-hidden /><span>{acct.name}</span></>} />}
+    {engineOf(model) === 'claude' && onEffort && <Menu label={`${EFFORTS.find((e) => e.id === effort)?.label ?? 'Default'} effort`} title="Effort for the next turn" disabled={disabled} value={effort ?? undefined}
+      entries={EFFORTS.map((e) => ({ value: e.id, label: e.label }))} onSelect={(v) => onEffort(v as Effort)}
+      trigger={<><Gauge size={13} className="text-text-3" aria-hidden /><span>{EFFORTS.find((e) => e.id === effort)?.label ?? 'Effort'}</span></>} />}
+    {engineOf(model) === 'claude' && onFast && <Menu label={`${fast ? 'Fast' : 'Standard'} speed`} title="Speed for the next turn" disabled={disabled} value={fast ? 'fast' : 'standard'}
+      entries={[{ value: 'standard', label: 'Standard' }, { value: 'fast', label: 'Fast', secondary: 'Faster output, higher cost' }]} onSelect={(v) => onFast(v === 'fast')}
+      trigger={<><Zap size={13} className="text-text-3" aria-hidden /><span>{fast ? 'Fast' : 'Standard'}</span></>} />}
     <Menu label={`${pm?.label ?? 'Default permissions'}, permissions`} title="Permissions for the next turn" disabled={disabled} value={pm?.id} entries={modeEntries} onSelect={(v) => onMode(v as PermissionMode)}
       trigger={<><Shield size={13} className="text-text-3" aria-hidden /><span>{pm?.label ?? 'Default permissions'}</span></>} />
   </div>;
@@ -105,6 +112,8 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const [model, setModel] = useState(first.model);
   const [mode, setMode] = useState<PermissionMode>(first.mode);
   const [account, setAccount] = useState<string | null>(null);
+  const [effort, setEffort] = useState<Effort | null>(null);
+  const [fast, setFast] = useState(false);
   const [prompt, setPrompt] = useState(initialPrompt ?? '');
   const promptBox = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -119,8 +128,6 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   useEffect(() => { if (initialCwd !== undefined) setCwd(initialCwd); }, [initialCwd]);
   // With no remembered folder (first run or after Start fresh), use this PC's project folder, skipping archived ones.
   const { projects } = useProjects();
-  const norm = (p: string) => p.replace(/[\\/]+/g, '/').replace(/\/$/, '').toLowerCase();
-  const cwdProject = cwd.trim() ? projects.find(p => p.isLocal && !p.archived && p.folder && norm(p.folder) === norm(cwd.trim())) : undefined;
   const projectFolder = projects.find(p => p.isLocal && p.folder && !p.archived)?.folder ?? '';
   useEffect(() => { if (projectFolder) setCwd(c => c || projectFolder); }, [projectFolder]);
   // The chosen folder's project can set its own model for this engine in Settings > Providers; other folders get the model chosen here.
@@ -129,7 +136,6 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   const observed = useMemo(() => Object.values(state?.sessions ?? {}).sort((a, b) => b.last_seen.localeCompare(a.last_seen)), [state]);
   const [recent] = useState(readRecent);
   const cwds = useMemo(() => [...new Set([...recent, ...[...observed, ...sessions].filter(s => s.host === host && s.cwd).map(s => s.cwd!)])], [recent, observed, sessions, host]);
-  const branch = observed.find(s => s.host === host && s.cwd === cwd.trim())?.git_branch;
   const canStart = cwd.trim() !== '' && prompt.trim() !== '' && !busy;
   const start = async () => {
     if (!canStart || starting.current) return;
@@ -137,7 +143,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
     setBusy(true);
     setError('');
     try {
-      const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim(), ...(account ? { account } : {}) });
+      const { id } = await createSession({ cwd: cwd.trim(), model, mode, prompt: prompt.trim(), ...(engineOf(model) === 'claude' ? { ...(effort ? { effort } : {}), ...(fast ? { fast } : {}) } : {}), ...(account ? { account } : {}) });
       save(REMEMBERED.cwd, cwd.trim());
       save(RECENT_KEY, JSON.stringify([cwd.trim(), ...readRecent().filter(p => p !== cwd.trim())].slice(0, 8)));
       save(REMEMBERED.model, model);
@@ -166,15 +172,12 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
             </label>
             <FolderPickButton start={cwd} disabled={busy} onChoose={setCwd} />
           </div>
-          {cwdProject ? <BranchPicker projectId={cwdProject.id} /> : <span title={branch ? `Last observed branch: ${branch}` : "Uses the folder's current branch."} className="inline-flex min-w-0 items-center gap-1.5 px-1">
-            <GitBranch size={13} aria-hidden className="shrink-0" /><span className="truncate">{branch || 'current branch'}</span>
-          </span>}
         </div>
         <textarea ref={promptBox} {...mentions.props} {...mentions.aria} aria-label="First prompt" autoFocus rows={2} value={prompt} disabled={busy} onChange={e => setPrompt(e.target.value)} placeholder="Ask or build. / prompts, @ files" {...slash.aria}
           onKeyDown={e => { if (composing(e.nativeEvent) || slash.onKeyDown(e) || mentions.onKeyDown(e)) return; if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void start(); } }}
           className="my-2 block min-h-12 w-full resize-none overflow-hidden border-0 bg-transparent px-1 text-[14.5px] leading-[1.6] text-text placeholder:text-text-3 focus:outline-none focus-visible:outline-none" />
         <div className="flex flex-wrap items-center gap-1.5">
-          <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); chosen.current = m; setModel(m); }} onMode={setMode} onAccount={setAccount} />
+          <SessionPickers model={model} mode={mode} account={account} disabled={busy} host={host} cwd={cwd.trim()} onModel={(m) => { if (engineOf(m) !== engineOf(model)) setAccount(null); chosen.current = m; setModel(m); }} onMode={setMode} effort={effort} fast={fast} onEffort={setEffort} onFast={setFast} onAccount={setAccount} />
           <span className="ml-auto">{slash.saveButton}</span>
           <button type="submit" disabled={!canStart} aria-label={busy ? 'Starting' : 'Send'} title="Send (Enter)"
             className="grid size-8 place-items-center rounded-[var(--radius-s)] bg-[var(--accent-fill)] text-white disabled:opacity-40">
