@@ -35,7 +35,7 @@ const bad = (m) => Object.assign(new Error(m), { status: 400 });
 const checkRepo = (r) => { if (typeof r !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(r)) throw bad("repo must be owner/name"); return r; };
 const checkNumber = (n) => { if (!Number.isInteger(n) || n <= 0) throw bad("number must be a positive integer"); return String(n); };
 const checkKind = (k) => { if (k !== "pr" && k !== "issue") throw bad("kind must be pr or issue"); return k; };
-// Same mapping as MonoCode's github_pr_action_args.
+// gh subcommand and flags for each PR action.
 const PR_ACTIONS = { merge: ["merge", "--merge"], squash: ["merge", "--squash"], rebase: ["merge", "--rebase"], draft: ["ready", "--undo"], ready: ["ready"], close: ["close"], reopen: ["reopen"] };
 const SIGN_IN_ARGS = ["auth", "login", "--web", "--hostname", "github.com"];
 

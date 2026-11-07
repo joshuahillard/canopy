@@ -37,4 +37,4 @@ Canopy is a page of Library Nook, visually. Same black, same frosted glass, same
 
 ## Reference apps
 
-When Josh asks to match another app whose source is on disk (MonoCode: ~/Documents/Personal/monocode-ref), read its source first and reuse its behavior: data flow, state and features. The layout, look, motion and wording come from this file and Canopy's tokens, never from the reference app. MonoCode is MIT licensed; keep its notice in THIRD_PARTY_NOTICES.md when code is copied.
+When Josh asks to match another app whose source is on disk (MonoCode: ~/Documents/Personal/monocode-ref), read its source to learn its features and behavior, then write a behavior spec and build from the spec. Canopy's code is all Josh's: never copy code, prompts or other text from a reference app. The layout, look, motion and wording come from this file and Canopy's tokens, never from the reference app.
