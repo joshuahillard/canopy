@@ -17,6 +17,8 @@ const ART = {
   'kuromi-sit.webp': `${GIPHY}l2FSi4zPU5dnLyd7Q4/giphy.webp`, // stops for a rest: sitting
   'kuromi-laugh.webp': `${GIPHY}gkLG3Ki3OTXDwVb4rY/giphy.webp`, // hops: laughing
   'kuromi-fly.webp': `${GIPHY}WVEw43BibLgfjj5caR/giphy.webp`, // flies in and off: with wings and a bow
+  'kuromi-hearts.webp': `${GIPHY}vWogB2TzWRruIQzRBt/giphy.webp`, // tool rail steps: her head, heart eyes
+  'kuromi-peek.webp': `${GIPHY}olr5oi9bxPVeV30Yye/giphy.webp`, // tool rail steps: her head, peeking
 };
 
 const dir = path.join(import.meta.dirname, 'art');
