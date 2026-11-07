@@ -40,7 +40,7 @@
 /* One column: the chats of each project nest under it, as rows of status dot, title and time (Variant A, Grove). */
 .aw-nav-section-actions { display: flex; align-items: center; gap: var(--space-1); }
 .aw-nav-section-actions .nk-icon-btn { width: var(--icon-btn); height: var(--icon-btn); }
-.aw-tree { margin-left: 1.25rem; padding-left: var(--space-2); border-left: 1px solid var(--glass-edge); }
+.aw-tree { margin-left: 1.25rem; padding-left: var(--space-2); }
 .aw-tree-label { padding: var(--space-2) var(--space-2) var(--space-1); font-size: var(--fs-floor); color: var(--text-2); }
 .aw-tree-empty { margin: 0; padding: var(--space-2); font-size: var(--fs-meta); color: var(--text-2); }
 .aw-nav [data-chat] { min-height: var(--icon-btn); }

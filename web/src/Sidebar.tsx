@@ -124,6 +124,7 @@ export function Sidebar(p: {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => readJson(COLLAPSED_KEY, {}));
   useEffect(() => { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(collapsed)); }, [collapsed]);
   const [projectsOpen, toggleProjects] = useFold('canopy.projectsSectionFolded');
+  const [chatsOpen, toggleChats] = useFold('canopy.chatsSectionFolded');
   const toggleProject = (id: string) => setCollapsed((c) => ({ ...c, [id]: !c[id] }));
   const [autoTab, setAutoTab] = useState<Record<string, boolean>>({});
   const automations = useAutomationList();
@@ -387,7 +388,7 @@ export function Sidebar(p: {
     ...pinnedRows.map((r) => r.key),
     ...(grouped ? folders.filter((f) => f.open).flatMap((f) => insideOf(f).map((r) => r.key)) : []),
     ...groups.filter((g) => g.open).flatMap((g) => g.rs.map((r) => r.key)),
-    ...orphanRows.map((r) => r.key),
+    ...(chatsOpen || query ? orphanRows.map((r) => r.key) : []),
   ];
   navKeysRef.current = navKeys;
   const tabKey = rovingKey && navKeys.includes(rovingKey) ? rovingKey : activeKey && navKeys.includes(activeKey) ? activeKey : navKeys[0];
@@ -840,11 +841,17 @@ ${projectTip(r)}` : r.title}
                     );
                   })}
                   {adding && <div className={navCls}>{projectInput}</div>}
-                  {orphanRows.length > 0 && (groups.length > 0 || pinnedRows.length > 0) && <div className="aw-tree-label">Chats</div>}
-                  <div className="aw-flat">{flat(orphanRows)}</div>
                 </>
               )}
             </div>}
+            {!navCompact && orphanRows.length > 0 && (
+              <>
+                <div className="aw-nav-section relative mt-4 flex items-center justify-between px-5 pb-1">
+                  <FoldTitle open={chatsOpen} onToggle={toggleChats} label="Chats" />
+                </div>
+                {(chatsOpen || !!query) && <div className="aw-flat px-3">{flat(orphanRows)}</div>}
+              </>
+            )}
           </>
         )}
         </div>

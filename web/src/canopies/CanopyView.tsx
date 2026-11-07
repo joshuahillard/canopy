@@ -62,7 +62,7 @@ export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: Canopy
           {others.length > 0 && (
             <Menu label="Hand to another Canopy" title="Hand to" width={220} className="nk-btn nk-btn-default cn-trigger"
               trigger={<><ArrowRight size={16} />Hand to</>}
-              entries={[{ heading: 'Hand to' }, ...others.map((c) => ({ value: c.id, label: c.name, icon: <CanopyLogo color={c.color} size={16} /> }))]}
+              entries={[{ heading: 'Hand to' }, ...others.map((c) => ({ value: c.id, label: c.name, icon: <CanopyLogo id={c.id} color={c.color} size={16} /> }))]}
               onSelect={setHandTo} />
           )}
           <Menu label={`${canopy.name} menu`} title="Canopy menu" width={200} className="nk-btn nk-btn-default cn-trigger" trigger={<MoreHorizontal size={16} />}
@@ -92,7 +92,7 @@ export function CanopyView({ canopy, all }: { canopy: CanopySummary; all: Canopy
 function CanopyHeader({ canopy, detail, status, greeting }: { canopy: CanopySummary; detail: CanopyDetail; status: Status; greeting: boolean }) {
   return (
     <header className={`cn-hero${greeting ? ' is-greeting' : ''}`}>
-      <CanopyLogo color={canopy.color} size={greeting ? 56 : 36} />
+      <CanopyLogo id={canopy.id} color={canopy.color} size={greeting ? 56 : 36} />
       <div className="cn-pill"><h1 className="cn-pill-name">{canopy.name}</h1></div>
       {greeting
         ? <p className="cn-greet">{detail.job ? `I handle this: ${detail.job}. Ask what is going on, or hand me work.` : 'Ask me something, or hand me work.'}</p>
@@ -173,7 +173,7 @@ function HandTo({ from, to, onClose }: { from: CanopySummary; to: CanopySummary;
   return (
     <GlassOverlay open onClose={onClose} label={`Hand to ${to.name}`} className="cn-dialog">
       <form className="cn-form" onSubmit={(e) => { e.preventDefault(); void go(); }}>
-        <div className="cn-pane-head"><CanopyLogo color={to.color} size={20} /><span className="cn-title">Hand to {to.name}</span></div>
+        <div className="cn-pane-head"><CanopyLogo id={to.id} color={to.color} size={20} /><span className="cn-title">Hand to {to.name}</span></div>
         <textarea autoFocus className="st-input cn-task" rows={4} placeholder={`What should ${to.name} do?`} aria-label="Task" value={task} onChange={(e) => setTask(e.target.value)} />
         {err && <p role="alert" className="cn-error cn-error-in">{err}</p>}
         <div className="cn-actions"><Button onClick={onClose}>Cancel</Button><Button variant="primary" type="submit" disabled={busy || !task.trim()}>Hand over</Button></div>
