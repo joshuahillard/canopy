@@ -30,7 +30,7 @@ export function DuckArt({ color, swatch, className, waddle = false }: { color: s
   const id = useId().replace(/:/g, '');
   const mascot = useThemeMascot();
   const bird = useBird();
-  const art = mascot ?? (bird === 'magpie' ? MAGPIE : null);
+  const art = bird === 'pack' ? mascot : bird === 'magpie' ? MAGPIE : null;
   // A magpie outside any colored project takes the theme's Carl color for its wing.
   const fill = art === MAGPIE && color === DUCK_YELLOW ? `var(--carl, ${color})` : color;
   const svgProps = { viewBox: '0 0 32 28', className: `duck-svg ${className ?? ''}${art === MAGPIE ? ' duck-magpie' : ''}${waddle ? ' duck-waddling' : ''}`, style: { '--duck': fill, '--bill': billFor(swatch) } as CSSProperties, 'aria-hidden': true };
@@ -116,8 +116,9 @@ function splash(stage: HTMLElement, x: number) {
 /** The duck playing along the composer's top edge while a turn runs. When the turn ends it flies off, then calls onGone. */
 export function ComposerDuck({ busy, color, swatch, reduced, onGone }: { busy: boolean; color: string; swatch: string | null; reduced: boolean; onGone: () => void }) {
   // Only the duck swims. A magpie or a theme pack's mascot never floats or splashes: it stays on the bar.
-  const pack = useThemeMascot() !== null;
-  const land = useBird() === 'magpie' || pack;
+  const bird = useBird();
+  const mascot = useThemeMascot();
+  const land = bird === 'magpie' || (bird === 'pack' && mascot !== null);
   const stageRef = useRef<HTMLDivElement>(null);
   const duckRef = useRef<HTMLDivElement>(null);
   const busyRef = useRef(busy);

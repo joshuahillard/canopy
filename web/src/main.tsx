@@ -14,7 +14,7 @@ import { listenForNewChat } from './NewSession';
 import { StatusStrip } from './StatusStrip';
 import { applyAppearance, useSettings } from './Settings';
 import { call } from './settings/ui';
-import { activeTheme, setActiveTheme } from './themes/applyTheme';
+import { activeTheme, setActiveTheme, syncPackCss } from './themes/applyTheme';
 import type { Theme } from '../../shared/theme';
 import { formatKeys, resolveBindings } from './shortcuts';
 import { useShortcuts } from './useShortcuts';
@@ -329,12 +329,16 @@ function App() {
   useEffect(() => { void fetchEvents(); }, [fetchEvents]);
   useEffect(() => applyAppearance(settings), [settings]);
   // The active theme's colors are cached at apply time; reload them so an edited theme file takes effect on launch.
+  // A Maven install always runs the Maven theme, and a theme this install may not offer goes back to the default.
   useEffect(() => {
-    const id = activeTheme()?.id;
-    if (!id) return;
-    void call<{ themes: { id: string; theme: Theme }[] }>('/api/themes').then((r) => {
-      const t = r.data?.themes.find((x) => x.id === id);
-      if (t) { setActiveTheme(t); applyAppearance(settings); }
+    void call<{ themes: { id: string; theme: Theme; pack?: boolean }[]; only: string | null; hidden: string[] }>('/api/themes').then((r) => {
+      if (!r.data) return;
+      const id = activeTheme()?.id;
+      const t = r.data.themes.find((x) => x.id === (r.data!.only ?? id));
+      if (t) setActiveTheme({ ...t, only: r.data.only === t.id });
+      else if (id && r.data.hidden.includes(id)) setActiveTheme(null);
+      else return;
+      applyAppearance(settings);
     });
   }, []);
   useEffect(() => {
@@ -761,5 +765,5 @@ function Desktop() {
 
 (window as { __canopyStarted?: boolean }).__canopyStarted = true;
 // Loaded last so a theme pack's token overrides win over the app's own CSS.
-document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/theme.css' }));
+syncPackCss();
 createRoot(document.getElementById('root')!).render(<Desktop />);
