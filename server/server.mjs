@@ -962,7 +962,24 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   }, 15_000);
   const usageTimer = setInterval(scanAgentUsage, 10_000);
   // Auto boards: a card per chat on its project's board, kept in step with chat status every 10 s.
-  vault?.setAutoSource?.(() => ({ state: stateBody().next, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}` }));
+  // A project board's folder: the sidebar project with that name, else the folder of its latest chat on this machine.
+  const projectFolder = (name) => {
+    const n = (t) => String(t ?? "").toLowerCase().replace(/[\s_-]+/g, "");
+    const p = projects.view().projects.find((x) => x.isLocal && n(x.name) === n(name));
+    if (p) return p.folder;
+    const here = setup.view().localMachine;
+    const chats = Object.values(stateBody().next.sessions).filter((s) => n(s.content_project) === n(name) && (!s.host || sameHost(s.host, here))).sort((a, b) => String(b.last_seen).localeCompare(String(a.last_seen)));
+    return chats.flatMap((s) => [s.content_root, s.cwd]).find((f) => typeof f === "string" && path.isAbsolute(f) && fs.existsSync(f)) ?? null;
+  };
+  const pull = {
+    sessions: () => sessions.list(),
+    start(project, { prompt, title }) {
+      const cwd = projectFolder(project);
+      if (!cwd) throw new Error(`no folder on this machine for ${project}`);
+      return sessions.create({ cwd, prompt, title }).id;
+    },
+  };
+  vault?.setAutoSource?.(() => ({ state: stateBody().next, titles: titler?.titles() ?? {}, visible: history.visibleKey, origin: `http://localhost:${server.address()?.port ?? 8790}`, pull }));
   const autoTimer = setInterval(() => { try { vault?.autoSync?.(); } catch (e) { console.error("auto boards:", e.message); } }, 10_000);
   autoTimer.unref();
   scanAgentUsage();

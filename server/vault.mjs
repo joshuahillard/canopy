@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { boardRoute, isKanban, parseBoard, sha1 } from "./board.mjs";
+import { boardRoute, isKanban, parseBoard, serializeBoard, sha1 } from "./board.mjs";
+import { pullBoard } from "./pullWork.mjs";
 import { normalizeAuto, syncAutoBoards, safeFolder } from "./autoBoards.mjs";
 import { crossSite } from "./httpGuard.mjs";
 
@@ -373,8 +374,35 @@ export function createVault({ configFile, obsidianConfig } = {}) {
   function autoSync({ rebuild = false, force = false } = {}) {
     const cfg = auto();
     if (!source || !vaultOk() || (!cfg.enabled && !force)) return { boards: [] };
-    const { state, titles, visible, origin } = source();
+    const { state, titles, visible, origin, pull } = source();
+    if (pull && cfg.groupBy === "project") pullBoards(cfg, pull, origin);
     return syncAutoBoards(state, cfg, { resolve, writeAtomic, invalidate, memFile, root: path.resolve(config.path) }, { origin, titles, visible, rebuild });
+  }
+
+  // Cards a pull already started, so a failed board write never starts the same card twice.
+  const started = new Map();
+  /** Starts chats for cards in each project board's Next column. pull: { sessions(), start(project, { prompt, title }) -> id }. */
+  function pullBoards(cfg, pull, origin) {
+    const live = pull.sessions();
+    const now = Date.now();
+    for (const [k, t] of started) if (now - t > 10 * 60_000) started.delete(k);
+    for (const f of allMarkdown()) {
+      const rest = f.path.startsWith(`${cfg.folder}/`) ? f.path.slice(cfg.folder.length + 1) : null;
+      if (!rest || rest.includes("/")) continue;
+      const abs = resolve(f.path);
+      const buf = fs.readFileSync(abs);
+      const board = parseBoard(buf.toString("utf8"));
+      if (!/^canopy-auto\s*:/m.test(board.frontmatter ?? "")) continue;
+      const project = rest.slice(0, -3);
+      const start = (o) => {
+        const key = `${f.path}\n${o.prompt}`;
+        if (started.has(key)) throw new Error("already started");
+        const id = pull.start(project, o);
+        started.set(key, now);
+        return id;
+      };
+      if (pullBoard(board, live, start, origin) && writeAtomic(abs, serializeBoard(board), sha1(buf))) invalidate();
+    }
   }
 
   return {
