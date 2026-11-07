@@ -1,3 +1,17 @@
+/** Opens a file:/// link on the PC that runs Canopy: the folder, a picture or text file, or the file shown in its folder. */
+export async function openFileLink(href: string): Promise<string | null> {
+  try {
+    const r = await fetch('/api/open-path', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ href }) });
+    if (r.ok) return null;
+    return ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Could not open the file.';
+  } catch { return 'Could not reach Canopy.'; }
+}
+
+/** A file:/// link in a chat, for openFileLink only. Never use it as a page href that navigates. */
+export function fileHref(href: string): string | undefined {
+  try { const url = new URL(href); return url.protocol === 'file:' && (!url.host || url.host === 'localhost') ? url.href : undefined; } catch { return undefined; }
+}
+
 export function safeHref(href: string): string | undefined {
   try {
     const url = new URL(href, window.location.href);

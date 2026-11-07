@@ -34,6 +34,8 @@ import { MODELS, engineOf } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
 import { pickFolder } from "./folderPicker.mjs";
+import { openPath } from "./openPath.mjs";
+import { spawn as spawnProcess } from "node:child_process";
 import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault, scaffoldPlan, writeAtomic, writeScaffold } from "./vault.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
@@ -92,7 +94,7 @@ function parseLessons(text) {
   return lessons;
 }
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes"), packDir: () => setup.get().themeDir }), isLocal = isLoopback, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes"), packDir: () => setup.get().themeDir }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze() } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -681,6 +683,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
 
     // The system folder window opens on the PC that runs Canopy, so only a caller on that PC may open it.
+    // A file link clicked in a chat opens on the PC that runs Canopy, so only a caller on that PC may open one.
+    if (pathname === "/api/open-path" && req.method === "POST") {
+      if (!isLocal(remote) || proxied(req) || crossSite(req)) return json(res, 403, { error: "File links open on the PC that runs Canopy." });
+      return readBody(req, res, (b) => { try { json(res, 200, openPath(b.href, { spawn: openSpawn })); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
+    }
+
     if (pathname === "/api/fs/pick" && req.method === "POST") {
       if (!isLocal(remote) || proxied(req)) return json(res, 403, { error: "The folder window opens on the PC that runs Canopy." });
       return readBody(req, res, (b) => pickFolder(b.start).then((r) => json(res, 200, r), (err) => json(res, err.status ?? 500, { error: err.message })));
