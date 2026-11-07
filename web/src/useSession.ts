@@ -340,11 +340,14 @@ export function useSession(id: string | null): SessionHandle {
           break;
         }
         case 'text': {
-          const last = items[items.length - 1];
+          // A message steered in mid-reply lands below the reply, which keeps streaming above it.
+          let at = items.length - 1;
+          while (at > 0 && items[at].kind === 'user') at--;
+          const last = items[at];
           const cur = last && last.kind === 'assistant' && last.streaming ? last : null;
           const sameMsg = !ev.messageId || !streamMid.current || streamMid.current === ev.messageId;
           if (cur && sameMsg) {
-            items[items.length - 1] = { ...cur, text: ev.delta ? cur.text + ev.text : ev.text, streaming: ev.delta };
+            items[at] = { ...cur, text: ev.delta ? cur.text + ev.text : ev.text, streaming: ev.delta };
             if (ev.messageId) streamMid.current = ev.messageId;
           } else {
             if (cur) stopStreaming(items);

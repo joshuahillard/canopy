@@ -201,6 +201,20 @@ test("a worker's text and tool calls stay out of the main conversation", () => {
   assert.deepEqual(h.items.map((i) => i.kind === 'assistant' ? i.text : i.kind), ['main says']);
 });
 
+test('a message steered in mid-reply sits below that reply instead of splitting it in two', () => {
+  const s = open();
+  const h = s.frame({ type: 'replay', events: [
+    ev({ type: 'message_start', messageId: 'm1' }),
+    ev({ type: 'text_delta', text: 'one ', messageId: 'm1' }),
+    ev({ type: 'user', text: 'steer' }),
+    ev({ type: 'text_delta', text: 'two', messageId: 'm1' }),
+    ev({ type: 'assistant_text', text: 'one two', messageId: 'm1' }),
+    ev({ type: 'message_start', messageId: 'm2' }),
+    ev({ type: 'assistant_text', text: 'STEERED', messageId: 'm2' }),
+  ] });
+  assert.deepEqual(h.items.map((i) => i.text ?? i.kind), ['one two', 'steer', 'STEERED']);
+});
+
 test('a replay frame that carries busy keeps Stop showing after a long turn', () => {
   const s = open();
   const h = s.frame({ type: 'replay', busy: true, events: [ev({ type: 'assistant_text', text: 'partway' })] });
