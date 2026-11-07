@@ -554,6 +554,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     else if (m === "DELETE" && pathname === "/api/phone/pair") answer(() => { phone.cancel(); return { ok: true }; });
     else if (m === "POST" && pathname === "/api/phone/pair/decide") readBody(req, res, (b) => answer(() => phone.decide(b.approve === true)));
     else if (m === "POST" && pathname === "/api/phones/signout") answer(() => { phone.signOutAll(); return { ok: true }; });
+    else if (m === "GET" && pathname === "/api/phones/log") answer(() => ({ entries: phone.log() }));
     else if (m === "DELETE" && /^\/api\/phones\/[\w-]+$/.test(pathname)) answer(() => { phone.remove(pathname.slice(12)); return { ok: true }; });
     else json(res, 404, { error: "not found" });
     return true;

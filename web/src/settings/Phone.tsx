@@ -6,6 +6,7 @@ import { Button } from '../ui';
 import { call, Hint } from './ui';
 
 type PhoneRow = { id: string; name: string; remember: boolean; created: string; lastUsed: string | null; signedIn: boolean };
+type LogEntry = { at: string; event: string; phone?: string; reason?: string };
 type Pending = { state: 'none' | 'waiting' | 'claimed' | 'approved'; number?: string | null; expires?: string };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Never');
@@ -20,9 +21,12 @@ export function PhoneSection() {
   const [notice, setNotice] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
   const [, tick] = useState(0);
+  const [log, setLog] = useState<LogEntry[]>([]);
 
   const load = useCallback(async () => {
     const r = await call<{ host: string; phones: PhoneRow[] }>('/api/phones');
+    const l = await call<{ entries: LogEntry[] }>('/api/phones/log');
+    if (l.ok && l.data) setLog(l.data.entries.slice(0, 10));
     if (r.ok && r.data) { setHost(r.data.host); setPhones(r.data.phones); return r.data.phones.length; }
     setError(r.error ?? 'Could not load phones.');
     return null;
@@ -151,6 +155,22 @@ export function PhoneSection() {
           {!phones && !error && <div className="pv-row text-[var(--fs-meta)] text-text-2">Loading</div>}
         </div>
         <Hint>Lost a phone? Remove it here, and remove it in Tailscale to cut it off from every PC.</Hint>
+      </section>
+
+      <section className="flex flex-col gap-2">
+        <h4 className="text-[var(--fs-body)] font-semibold text-text">Recent sign-ins</h4>
+        <div className="pv-card" data-testid="phone-log">
+          {log.map((e, i) => (
+            <div key={`${e.at}-${i}`} className="pv-row">
+              <div className="min-w-0">
+                <div className="text-[var(--fs-body)] text-text" style={/fail|paused|denied/.test(e.event) ? { color: 'var(--stale)' } : undefined}>{e.event[0].toUpperCase() + e.event.slice(1)}{e.phone ? ` · ${e.phone}` : ''}</div>
+                {e.reason && <p className="pv-sub" style={{ marginTop: 0 }}>{e.reason}</p>}
+              </div>
+              <span className="text-[var(--fs-meta)] text-text-2">{when(e.at)}</span>
+            </div>
+          ))}
+          {!log.length && <div className="pv-row text-[var(--fs-meta)] text-text-2">No sign-ins yet.</div>}
+        </div>
       </section>
     </>
   );

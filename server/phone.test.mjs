@@ -342,3 +342,38 @@ test("server: before Face ID a tailnet device gets only the pages' font, icon an
     for (const p of ["/fonts/ibm-plex-sans.woff2", "/phone-icon.png", "/app.css"]) assert.notEqual((await req(port, "GET", p, { headers: serve() })).status, 401, p);
   });
 });
+
+// ---- Sign-in log and unlock limits ----
+test("the sign-in log records pairing, unlocks, failures and removal, newest first", () => {
+  const t = paired();
+  try {
+    t.phone.unlock(t.device.get(t.phone.challenge(LOGIN).challenge), ctx);
+    assert.throws(() => t.phone.unlock(fakePhone().get(t.phone.challenge(LOGIN).challenge), { ...ctx }), { status: 403 });
+    t.phone.remove(t.phone.list()[0].id);
+    assert.deepEqual(t.phone.log().map((e) => e.event), ["removed", "unlock failed", "unlocked", "paired"]);
+    assert.equal(t.phone.log()[1].reason, "Face ID check failed.");
+    assert.equal(fs.statSync(path.join(t.dir, "phone-log.jsonl")).isFile(), true);
+  } finally { t.done(); }
+});
+
+test("ten failed unlocks in ten minutes pause Face ID unlock for ten minutes", () => {
+  const t = paired();
+  try {
+    for (let i = 0; i < 10; i++) assert.throws(() => t.phone.unlock({ id: "nope" }, ctx), { status: 403 });
+    const c = t.phone.challenge(LOGIN).challenge;
+    assert.throws(() => t.phone.unlock(t.device.get(c), ctx), { status: 429 });
+    t.now.add(10 * 60_000);
+    assert.ok(t.phone.unlock(t.device.get(t.phone.challenge(LOGIN).challenge), ctx).token);
+    assert.ok(t.phone.log().some((e) => e.event === "unlock paused"));
+  } finally { t.done(); }
+});
+
+test("at most 20 Face ID challenges wait at once", () => {
+  const t = paired();
+  try {
+    for (let i = 0; i < 20; i++) t.phone.challenge(LOGIN);
+    assert.throws(() => t.phone.challenge(LOGIN), { status: 429 });
+    t.now.add(2 * 60_000);
+    assert.ok(t.phone.challenge(LOGIN).challenge);
+  } finally { t.done(); }
+});

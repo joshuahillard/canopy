@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const PAIR_MS = 2 * 60_000, CHALLENGE_MS = 2 * 60_000, IDLE_MS = 15 * 60_000, MAX_MS = 12 * 3600_000;
-const LOCK_MS = 10 * 60_000, MAX_FAILS = 5;
+const LOCK_MS = 10 * 60_000, MAX_FAILS = 5, MAX_UNLOCK_FAILS = 10, MAX_CHALLENGES = 20, LOG_KEEP = 200;
 
 const b64u = (buf) => Buffer.from(buf).toString("base64url");
 const sha256 = (buf) => createHash("sha256").update(buf).digest();
@@ -90,6 +90,15 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
   const ended = []; // listeners told the token of every session that ends, so open sockets close with it
   const challenges = new Map(); // challenge -> expires
   let pairing = null, fails = 0, lockedUntil = 0;
+  let unlockFails = [], unlockLockedUntil = 0;
+  // Sign-in log: one JSON line per pairing, unlock, failure and removal, kept to the last LOG_KEEP lines.
+  const logFile = path.join(dir, "phone-log.jsonl");
+  const readLog = () => { try { return fs.readFileSync(logFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const record = (event, extra = {}) => {
+    const lines = [...readLog(), { at: new Date(now()).toISOString(), event, ...extra }].slice(-LOG_KEEP);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(logFile, lines.map((l) => JSON.stringify(l)).join("\n") + "\n", { mode: 0o600 });
+  };
 
   const end = (token) => { sessions.delete(token); for (const fn of ended) fn(token); };
   const drop = (id) => {
@@ -119,6 +128,26 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     return token;
   };
 
+  /** Check a Face ID unlock reply against the phone's passkey. Returns the phone. */
+  const checkUnlock = (body, { origin, rpId, login }) => {
+    const phone = load().find((p) => p.credentialId === body.id && p.login === login);
+    if (!phone) throw fail(403, "This phone is not paired with this PC.");
+    const clientData = Buffer.from(String(body.clientDataJSON), "base64url");
+    let challenge;
+    try { challenge = JSON.parse(clientData.toString("utf8")).challenge; } catch { throw fail(400, "bad client data"); }
+    if (!challenges.has(challenge) || now() >= challenges.get(challenge)) throw fail(403, "Face ID took too long. Try again.");
+    challenges.delete(challenge);
+    readClientData(body.clientDataJSON, "webauthn.get", challenge, origin);
+    const authData = Buffer.from(String(body.authenticatorData), "base64url");
+    const { signCount } = readAuthData(authData, rpId);
+    const ok = verify("sha256", Buffer.concat([authData, sha256(clientData)]), { key: createPublicKey({ key: phone.jwk, format: "jwk" }), dsaEncoding: "der" }, Buffer.from(String(body.signature), "base64url"));
+    if (!ok) throw fail(403, "Face ID check failed.");
+    // iPhone passkeys report 0; a counter that moves backwards means a copied key.
+    if ((signCount || phone.signCount) && signCount <= phone.signCount) throw fail(403, "This passkey looks copied. Remove the phone and pair again.");
+    phone.signCount = signCount;
+    return phone;
+  };
+
   return {
     /** At the PC: start a pairing. One at a time; refused while locked after failed tries. */
     start() {
@@ -136,6 +165,7 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       const p = livePairing();
       if (!p || p.state !== "claimed") throw fail(409, "No phone is waiting.");
       if (approve) { p.state = "approved"; p.challenge = newSecret(); p.expires = now() + PAIR_MS; return { state: p.state }; }
+      record("denied", { login: p.login });
       pairing = null; strike();
       return { state: "denied" };
     },
@@ -169,34 +199,33 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       pairing = null; fails = 0;
       const phone = { id: b64u(randomBytes(9)), name: String(body.name || "iPhone").slice(0, 40), login, credentialId: auth.credentialId, jwk: auth.jwk, signCount: auth.signCount, remember: body.remember !== false, created: new Date(now()).toISOString(), lastUsed: null };
       load().push(phone);
+      record("paired", { phone: phone.name, id: phone.id, login, remember: phone.remember });
       return { token: openSession(phone), phone: { id: phone.id, name: phone.name } };
     },
     /** Phone: a fresh challenge for Face ID unlock, with the passkeys this PC knows for that Tailscale login. */
     challenge(login) {
       for (const [c, exp] of challenges) if (now() >= exp) challenges.delete(c);
+      if (challenges.size >= MAX_CHALLENGES) throw fail(429, "Too many Face ID attempts. Wait two minutes.");
       const challenge = newSecret();
       challenges.set(challenge, now() + CHALLENGE_MS);
       return { challenge, allow: load().filter((p) => p.login === login).map((p) => p.credentialId) };
     },
-    /** Phone: check the Face ID signature and sign it in. */
-    unlock(body, { origin, rpId, login }) {
-      const phone = load().find((p) => p.credentialId === body.id && p.login === login);
-      if (!phone) throw fail(403, "This phone is not paired with this PC.");
-      const clientData = Buffer.from(String(body.clientDataJSON), "base64url");
-      let challenge;
-      try { challenge = JSON.parse(clientData.toString("utf8")).challenge; } catch { throw fail(400, "bad client data"); }
-      if (!challenges.has(challenge) || now() >= challenges.get(challenge)) throw fail(403, "Face ID took too long. Try again.");
-      challenges.delete(challenge);
-      readClientData(body.clientDataJSON, "webauthn.get", challenge, origin);
-      const authData = Buffer.from(String(body.authenticatorData), "base64url");
-      const { signCount } = readAuthData(authData, rpId);
-      const ok = verify("sha256", Buffer.concat([authData, sha256(clientData)]), { key: createPublicKey({ key: phone.jwk, format: "jwk" }), dsaEncoding: "der" }, Buffer.from(String(body.signature), "base64url"));
-      if (!ok) throw fail(403, "Face ID check failed.");
-      // iPhone passkeys report 0; a counter that moves backwards means a copied key.
-      if ((signCount || phone.signCount) && signCount <= phone.signCount) throw fail(403, "This passkey looks copied. Remove the phone and pair again.");
-      phone.signCount = signCount;
-      return { token: openSession(phone) };
+    /** Phone: check the Face ID signature and sign it in. Ten failures in ten minutes stop unlocks for ten minutes. */
+    unlock(body, ctx) {
+      if (now() < unlockLockedUntil) throw fail(429, `Face ID unlock is paused for ${Math.ceil((unlockLockedUntil - now()) / 60_000)} min after failed tries.`);
+      try {
+        const phone = checkUnlock(body, ctx);
+        record("unlocked", { phone: phone.name, id: phone.id, login: ctx.login });
+        return { token: openSession(phone) };
+      } catch (err) {
+        unlockFails = [...unlockFails.filter((t) => now() - t < LOCK_MS), now()];
+        record("unlock failed", { login: ctx.login, reason: err.message });
+        if (unlockFails.length >= MAX_UNLOCK_FAILS) { unlockLockedUntil = now() + LOCK_MS; unlockFails = []; record("unlock paused", { login: ctx.login }); }
+        throw err;
+      }
     },
+    /** The sign-in log, newest first. */
+    log: (limit = 50) => readLog().slice(-limit).reverse(),
     /** The signed-in phone behind a session token, or null. Ends idle and old sessions. */
     session(token, login) {
       sweep();
@@ -216,7 +245,12 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       forgetUnremembered();
     },
     list: () => load().map(({ id, name, login, remember, created, lastUsed }) => ({ id, name, login, remember, created, lastUsed, signedIn: [...sessions.values()].some((s) => s.phoneId === id) })),
-    remove(id) { if (!load().some((p) => p.id === id)) throw fail(404, "No such phone."); drop(id); },
-    signOutAll() { for (const t of [...sessions.keys()]) end(t); forgetUnremembered(); },
+    remove(id) {
+      const phone = load().find((p) => p.id === id);
+      if (!phone) throw fail(404, "No such phone.");
+      drop(id);
+      record("removed", { phone: phone.name, id });
+    },
+    signOutAll() { for (const t of [...sessions.keys()]) end(t); forgetUnremembered(); record("signed out all"); },
   };
 }
