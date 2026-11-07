@@ -136,11 +136,10 @@ export function createBreeze({
   const fail = (status, message) => Object.assign(new Error(message), { status });
 
   async function status() {
-    const path_ = bin();
     const have = fs.existsSync(modelFile);
     return {
       os: plat.win ? "windows" : plat.mac ? "mac" : "other",
-      engine: { ready: !!path_ },
+      engine: { ready: !!bin() },
       model: { name: model.name, size: model.size, ready: have && !download, download, folder: dir },
       mic: await mic(),
       busy,

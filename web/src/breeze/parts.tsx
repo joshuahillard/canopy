@@ -6,7 +6,7 @@ import { micErrorText, startRecording, type Recording } from './recorder';
 
 export const KIND_ICON: Record<Kind, typeof Mic> = { task: ListTodo, idea: Lightbulb, note: StickyNote, question: HelpCircle };
 
-export type Phase = 'idle' | 'starting' | 'recording' | 'working';
+type Phase = 'idle' | 'starting' | 'recording' | 'working';
 
 /** Record, stop, upload. The page owns where the result shows. */
 export function useRecorder(os: BreezeStatus['os'] | undefined, upload: (wav: Blob) => Promise<Entry | null>, onDone: (e: Entry) => void) {
@@ -56,18 +56,18 @@ export function useRecorder(os: BreezeStatus['os'] | undefined, upload: (wav: Bl
     if (entry) onDone(entry);
   }, [upload, onDone]);
 
-  return { phase, elapsed, level, micError, start, stop, toggle: () => (phase === 'recording' ? stop() : phase === 'idle' ? start() : undefined) };
+  return { phase, elapsed, level, micError, toggle: () => (phase === 'recording' ? stop() : phase === 'idle' ? start() : undefined) };
 }
 
 /** The round record control. Its ring follows the input level while recording. */
-export function RecordButton({ phase, level, disabled, onClick, size = 'lg' }: { phase: Phase; level: number; disabled?: boolean; onClick: () => void; size?: 'lg' | 'md' }) {
+export function RecordButton({ phase, level, disabled, onClick }: { phase: Phase; level: number; disabled?: boolean; onClick: () => void }) {
   const label = phase === 'recording' ? 'Stop and transcribe' : phase === 'working' ? 'Transcribing' : phase === 'starting' ? 'Starting the microphone' : 'Start recording';
   const Icon = phase === 'recording' ? Square : phase === 'working' || phase === 'starting' ? Loader2 : Mic;
   return (
-    <button type="button" className={`bz-rec bz-rec-${size}${phase === 'recording' ? ' is-live' : ''}`} aria-label={label} title={label}
+    <button type="button" className={`bz-rec${phase === 'recording' ? ' is-live' : ''}`} aria-label={label} title={label}
       disabled={disabled || phase === 'working' || phase === 'starting'} onClick={onClick} style={{ ['--bz-level' as string]: level.toFixed(3) }}>
       <span className="bz-rec-ring" aria-hidden />
-      <Icon size={size === 'lg' ? 26 : 20} className={phase === 'working' || phase === 'starting' ? 'bz-spin' : undefined} />
+      <Icon size={26} className={phase === 'working' || phase === 'starting' ? 'bz-spin' : undefined} />
     </button>
   );
 }
@@ -106,7 +106,7 @@ export function SetupNotice({ status, onDownload, onMicSettings }: { status: Bre
   return null;
 }
 
-export function Notice({ icon: Icon, title, children, action, tone }: { icon: typeof Mic; title: string; children: React.ReactNode; action?: React.ReactNode; tone?: 'warn' }) {
+function Notice({ icon: Icon, title, children, action, tone }: { icon: typeof Mic; title: string; children: React.ReactNode; action?: React.ReactNode; tone?: 'warn' }) {
   return (
     <div className={`bz-notice cg-glass-sm${tone === 'warn' ? ' is-warn' : ''}`} role={tone === 'warn' ? 'alert' : 'status'}>
       <Icon size={18} className="bz-notice-icon" />

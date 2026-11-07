@@ -1,5 +1,5 @@
 /** Mic capture for Breeze: records mono audio and returns a 16 kHz 16-bit WAV, the format whisper-cli reads. */
-export const RATE = 16000;
+const RATE = 16000;
 
 /** Averages input samples into 16 kHz frames. */
 export function downsample(input: Float32Array, from: number, to = RATE): Float32Array {
