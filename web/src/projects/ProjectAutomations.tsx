@@ -23,7 +23,8 @@ export function ProjectAutomations({ automations, folder, onOpenChat }: { automa
   const [started, setStarted] = useState<Record<string, boolean>>({});
   const [confirm, setConfirm] = useState<string | null>(null);
   // The 30 s list refresh is the truth; local flips only bridge the gap until it lands.
-  useEffect(() => { setPaused({}); setStarted({}); }, [automations]);
+  const sig = automations.map((a) => `${a.id}|${a.enabled}|${a.lastRun?.id ?? ''}|${a.lastRun?.status ?? ''}`).join(',');
+  useEffect(() => { setPaused({}); setStarted({}); }, [sig]);
   return (
     <>
       {automations.map((a0) => {

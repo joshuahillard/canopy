@@ -381,7 +381,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
   }
 
   // Cards a pull already started, kept while the card is still unlinked on its board, so a failed write never starts it twice.
-  const started = new Set();
+  const started = new Map();
   /** Starts chats for cards in each project board's Next column. pull: { sessions(), start(project, { prompt, title }) -> id }. */
   function pullBoards(cfg, pull, origin) {
     const live = pull.sessions();
@@ -396,14 +396,14 @@ export function createVault({ configFile, obsidianConfig } = {}) {
         const project = rest.slice(0, -3);
         const start = (o) => {
           const key = `${f.path}\n${o.prompt}`;
-          if (started.has(key)) throw new Error("already started");
+          if (started.has(key)) return started.get(key);
           const id = pull.start(project, o);
-          started.add(key);
+          started.set(key, id);
           return id;
         };
         if (pullBoard(board, live, start, origin) && writeAtomic(abs, serializeBoard(board), sha1(buf))) invalidate();
         const waiting = new Set(board.lists.flatMap((l) => l.cards).filter((c) => !chatKeysOf(c.text).length).map((c) => `${f.path}\n${c.text.trim()}`));
-        for (const k of started) if (k.startsWith(`${f.path}\n`) && !waiting.has(k)) started.delete(k);
+        for (const k of started.keys()) if (k.startsWith(`${f.path}\n`) && !waiting.has(k)) started.delete(k);
       } catch (e) { console.error(`pull work: ${f.path}:`, e.message); }
     }
   }
