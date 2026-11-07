@@ -7,11 +7,10 @@ const KS = 'https://kuromi.sanrio.co.jp/admin/wp-content/themes/kuromi/assets/im
 const SJ = 'https://www.sanrio.co.jp/wp-content/uploads/2022/06/';
 const ART = {
   'city.jpg': `${KS}kv_bg_pink.jpg`, // dark shell field: the neon city from the official site
-  'kuromi-glow.png': `${KS}kv_krm.png`, // dark corner: the official 3D key visual
-  'kuromi.png': `${SJ}list-kuromi.png`, // light corner and the mascot: the classic character art
+  'kuromi-glow.png': `${KS}kv_krm.png`, // the page corner in both modes: the official 3D key visual
+  'kuromi.png': `${SJ}list-kuromi.png`, // the mascot: the classic character art
   'kuromi-screens.png': `${KS}illust_4.png`, // new chat: Kuromi on her beanbag with screens
   'kuromi-rock.png': `${KS}pj/kuromi.png`, // the Canopy mark: her punk pose, holding guitar.svg
-  'skulls.png': `${SJ}mvbg-kuromi.png`, // light shell field pattern
 };
 
 const dir = path.join(import.meta.dirname, 'art');

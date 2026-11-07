@@ -4,7 +4,7 @@ A Kuromi look for Canopy in dark and light, built from Sanrio's official Kuromi 
 
 `theme.json` holds the colors. The rest of the folder is a theme pack that also swaps the art and motion:
 
-- `theme.css`: the colors for both modes, pink glass tints, the neon city behind the nav in dark, lilac paper with Kuromi's skulls in light, Kuromi peeking up from the bottom right of every page, and Kuromi on her beanbag on the new chat box.
+- `theme.css`: the colors for both modes, pink glass tints, the official neon city behind the nav (washed pastel in light mode), a lavender to blush page in light mode, Kuromi peeking up from the bottom right of every page, and Kuromi on her beanbag on the new chat box.
 - `mascot.svg`: Kuromi walks where the duck walked.
 - `guitar.svg`: the Canopy mark is Kuromi in her official punk pose playing this guitar. She pops in, then rocks and strums while a chat works. Sanrio has no official guitar art, so the guitar is drawn for this pack.
 - `drift/`: skulls, hearts, lightning and her hood drift where the leaves drifted.

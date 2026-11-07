@@ -54,15 +54,16 @@
     radial-gradient(50% 42% at 86% 92%, color-mix(in srgb, var(--km-magenta) calc(34% * var(--cg-strength)), transparent), transparent 72%);
 }
 
-/* Shell field behind the nav and chat list glass. Dark: the official neon city at night. Light: lilac to blush with her skulls. */
+/* Shell field behind the nav and chat list glass. Dark: the official neon city at night. Light: the same city washed pastel (pastel neon, Josh's pick 2026-11-06). */
 .aw-shell-field {
   background: linear-gradient(180deg, rgba(18, 13, 22, 0.42), rgba(18, 13, 22, 0.78)), url(/theme/art/city.jpg) 30% center / cover no-repeat;
 }
 :root[data-theme="light"] .aw-shell-field {
-  background: url(/theme/art/skulls.png) 0 0 / 132px repeat, linear-gradient(165deg, #e4d9ff 0%, #f6dcef 55%, #e2e9fd 100%);
+  background: linear-gradient(180deg, rgba(255, 244, 252, 0.30), rgba(252, 236, 250, 0.52)), url(/theme/art/city.jpg) 30% center / cover no-repeat;
 }
+:root[data-theme="light"] :is(.aw-nav, .aw-list) { --cg-pt: 44; }
 
-/* The page: Kuromi peeks up from the bottom right corner behind the chat. Dark uses the 3D key visual, light the classic art. */
+/* The page: Kuromi peeks up from the bottom right corner behind the chat. Both modes use the 3D key visual; light shows it stronger so it reads pastel. */
 .aw-center { isolation: isolate; }
 .aw-center section.bg-surface { background: transparent; }
 .aw-center::before {
@@ -72,10 +73,8 @@
   opacity: 0.2; transform-origin: 50% 100%;
   animation: km-peek 9s ease-in-out infinite;
 }
-:root[data-theme="light"] .aw-center::before {
-  width: min(22vw, 360px); aspect-ratio: 1; right: 2%; bottom: -1.5%;
-  background-image: url(/theme/art/kuromi.png); opacity: 0.16;
-}
+:root[data-theme="light"] .aw-center { background: linear-gradient(168deg, #fbf7ff 0%, #f6edfd 48%, #fde8f4 100%); }
+:root[data-theme="light"] .aw-center::before { opacity: 0.34; }
 
 /* New chat: Kuromi lounges on the composer's top edge with her screens. */
 #new-chat-heading { position: relative; }
@@ -92,7 +91,7 @@
 .cm-mark:not(.cm-bloom) { animation: km-pop 0.9s cubic-bezier(0.22, 1, 0.36, 1) 1 both; }
 .cm-mark.cm-bloom { animation: km-rock 0.9s ease-in-out infinite, km-strum 0.45s ease-in-out infinite; }
 
-/* Drifting shapes: skulls, hearts, sparkles and her hood drift where Canopy's leaves drifted (drift/*.svg as masks). */
+/* Drifting shapes: skulls, hearts, lightning and her hood drift where Canopy's leaves drifted (drift/*.svg as masks). */
 :is([data-drifting-leaf], [data-breeze-leaf]) > div { mask: url(/theme/drift/skull.svg) center / contain no-repeat; background: var(--accent-fill); }
 :is([data-drifting-leaf], [data-breeze-leaf]) > div > svg { visibility: hidden; }
 :is([data-drifting-leaf], [data-breeze-leaf]):nth-child(4n+2) > div { mask-image: url(/theme/drift/heart.svg); background: var(--accent-text); }
