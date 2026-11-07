@@ -918,6 +918,9 @@ test("steer writes to the running Claude process; effort and fast restart it wit
     const b = await call("POST", `/api/sessions/${id}/send`, { text: "now", steer: true });
     assert.deepEqual(b.body, { queued: false, steered: true });
     await waitStatus(call, id, "idle");
+    const tr = (await call("GET", `/api/sessions/${id}`)).body.transcript;
+    const lastResult = tr.findLastIndex((e) => e.type === "result");
+    assert.ok(tr.slice(tr.findLastIndex((e, i) => i < lastResult && e.type === "result"), lastResult).some((e) => e.type === "status" && e.status === "running"), "steered reply shows as running");
     assert.equal((await call("GET", `/api/sessions/${id}`)).body.session.queued, 0);
     assert.equal((await call("PATCH", `/api/sessions/${id}`, { effort: "xhigh", fast: true })).status, 200);
     assert.equal((await call("PATCH", `/api/sessions/${id}`, { effort: "huge" })).status, 400);

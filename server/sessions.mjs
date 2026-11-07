@@ -145,6 +145,9 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         s.activeModel = ev.model ?? s.activeModel;
         if (ev.claudeSessionId) s.meta.claudeSessionId = ev.claudeSessionId;
         setStatus(s, s.busy ? "running" : "idle");
+      } else if (ev.type === "message_start" && !s.busy && !s.stopping) {
+        // A steered message the CLI runs after the turn ends starts a reply of its own.
+        setStatus(s, "running", true);
       } else if (ev.type === "permission_request") {
         s.pending.set(ev.requestId, { requestId: ev.requestId, toolName: ev.toolName, input: ev.input, toolUseId: ev.toolUseId });
         setStatus(s, "waiting");
