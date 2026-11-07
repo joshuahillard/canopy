@@ -7,6 +7,7 @@ import { CloudAgents } from './CloudAgents';
 import { AutomationList } from './AutomationList';
 import { RunHistory } from './RunHistory';
 import { TemplateGallery } from './TemplateGallery';
+import { takeAutomationTarget } from '../automationsRoute';
 import { listAutomations, listRemoteAgents, setEnabled } from './api';
 import { draftFromAutomation, draftFromTemplate, newDraft, triggerLabel, type Automation, type Draft, ownerOf } from './model';
 
@@ -58,6 +59,16 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   };
   const begin = (draft: Draft) => setPane({ kind: 'new', draft, n: Date.now() });
   const shownError = toggleError || error;
+  useEffect(() => {
+    const take = () => {
+      const t = takeAutomationTarget();
+      if (t?.id) go({ kind: 'edit', id: t.id });
+      else if (t?.cwd) begin({ ...newDraft(t.cwd), canopy });
+    };
+    take();
+    window.addEventListener('canopy:automation-target', take);
+    return () => window.removeEventListener('canopy:automation-target', take);
+  }, [canopy]);
 
   return (
     <div className="relative flex min-h-0 min-w-0 flex-1 gap-2 p-2 text-text">

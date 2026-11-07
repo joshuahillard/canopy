@@ -29,6 +29,15 @@ export async function openAutomations() {
   set(true);
 }
 
+/** What the sidebar asked the page to open: an automation, or a new one in a project folder. */
+let target: { id?: string; cwd?: string } | null = null;
+export const takeAutomationTarget = () => { const t = target; target = null; return t; };
+export function openAutomation(t: { id?: string; cwd?: string }) {
+  target = t;
+  window.dispatchEvent(new Event('canopy:automation-target'));
+  return openAutomations();
+}
+
 /** Called by app navigation. The caller owns the URL. */
 export function closeAutomations() {
   if (open) set(false);
