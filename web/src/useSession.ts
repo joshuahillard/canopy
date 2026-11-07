@@ -240,9 +240,16 @@ export function useSession(id: string | null): SessionHandle {
   }, [id]);
   const nextKey = () => `i${++counter.current}`;
 
+  // A message steered in mid-reply lands below the reply, which keeps streaming above it.
+  const replyAt = (items: ChatItem[]) => {
+    let at = items.length - 1;
+    while (at > 0 && items[at].kind === 'user') at--;
+    return at;
+  };
   const stopStreaming = (items: ChatItem[]) => {
-    const last = items[items.length - 1];
-    if (last && last.kind === 'assistant' && last.streaming) items[items.length - 1] = { ...last, streaming: false };
+    const at = replyAt(items);
+    const it = items[at];
+    if (it && it.kind === 'assistant' && it.streaming) items[at] = { ...it, streaming: false };
   };
 
   /** Sends the oldest queued message once the chat is free and no earlier send is waiting for its answer. */
@@ -340,9 +347,7 @@ export function useSession(id: string | null): SessionHandle {
           break;
         }
         case 'text': {
-          // A message steered in mid-reply lands below the reply, which keeps streaming above it.
-          let at = items.length - 1;
-          while (at > 0 && items[at].kind === 'user') at--;
+          const at = replyAt(items);
           const last = items[at];
           const cur = last && last.kind === 'assistant' && last.streaming ? last : null;
           const sameMsg = !ev.messageId || !streamMid.current || streamMid.current === ev.messageId;
@@ -541,11 +546,14 @@ export function useSession(id: string | null): SessionHandle {
     const sent = { key: nextKey(), ts: new Date().toISOString(), text, after: lastSeq.current, echoed: false };
     optimistic.current.push(sent);
     st.items = [...st.items, { kind: 'user', key: sent.key, ts: sent.ts, text }];
+    const epoch = generation.current;
     sendMessage(id, text, true).catch((e) => {
-      if (sent.echoed) return;
+      if (sent.echoed || generation.current !== epoch) return;
       optimistic.current = optimistic.current.filter((o) => o !== sent);
       store.current.items = store.current.items.filter((it) => it.key !== sent.key);
-      store.current.error = `Not sent: ${errMsg(e)}`;
+      // Kept in the queue so a failed steer still goes out when the turn ends.
+      writeQueue(store.current, id, [text, ...store.current.queue]);
+      store.current.error = `Not steered, queued instead: ${errMsg(e)}`;
       publish();
     });
     publish();

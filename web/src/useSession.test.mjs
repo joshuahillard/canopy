@@ -215,6 +215,19 @@ test('a message steered in mid-reply sits below that reply instead of splitting 
   assert.deepEqual(h.items.map((i) => i.text ?? i.kind), ['one two', 'steer', 'STEERED']);
 });
 
+test('a reply cut off below a steered message ends there and the next reply starts its own bubble', () => {
+  const s = open();
+  const h = s.frame({ type: 'replay', events: [
+    ev({ type: 'message_start', messageId: 'm1' }),
+    ev({ type: 'text_delta', text: 'one', messageId: 'm1' }),
+    ev({ type: 'user', text: 'steer' }),
+    ev({ type: 'message_start', messageId: 'm2' }),
+    ev({ type: 'text_delta', text: 'STEERED', messageId: 'm2' }),
+  ] });
+  assert.deepEqual(h.items.map((i) => i.text ?? i.kind), ['one', 'steer', 'STEERED']);
+  assert.equal(h.items[0].streaming, false);
+});
+
 test('a replay frame that carries busy keeps Stop showing after a long turn', () => {
   const s = open();
   const h = s.frame({ type: 'replay', busy: true, events: [ev({ type: 'assistant_text', text: 'partway' })] });
@@ -364,4 +377,16 @@ test('steer while busy posts steer:true at once; context percent rounds and caps
   const { contextPercent } = await import('./models.ts');
   assert.equal(contextPercent(84000, 200000), 42);
   assert.equal(contextPercent(300000, 200000), 100);
+});
+
+test('a steer the server refuses goes back to the front of the queue', async () => {
+  const s = open('steer2');
+  s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+  s.render().steer('now');
+  sends()[sends().length - 1].fail('offline');
+  await tick();
+  const h = s.render();
+  assert.deepEqual(h.queue, ['now']);
+  assert.match(h.error, /queued instead/);
+  assert.equal(h.items.some((i) => i.text === 'now'), false);
 });
