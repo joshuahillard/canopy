@@ -80,11 +80,6 @@ details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1)
 .aw-app :is(input, textarea, select):focus-visible { outline: none; }
 .aw-app :is(input, textarea, select):focus-visible:not([type="checkbox"], [type="radio"], [type="range"]) { border-color: var(--accent-text); }
 .aw-app :is(div, label, span):has(> :is(input, textarea, select):focus-visible) { border-color: var(--accent-text); }
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .spin-slow, .animate-spin, .animate-pulse, details[open] > :not(summary) { animation: none; }
-  .aw-app, .aw-app.is-phone .aw-nav, .aw-tab::before, .aw-splitter::after, .aw-tb-btn, .ph-bar-btn, details summary svg { transition: none; }
-}
 
 .aw-sheet-title { display: none; }
 [data-sheet] .aw-sheet-title { display: block; }
@@ -157,3 +152,10 @@ html.tb-mac .aw-center:has(> .aw-reopen-rail > :nth-child(2)) .aw-tabbar { paddi
 .aw-app.is-phone .ib-read > :last-child { flex: 1; min-height: 0; }
 .aw-app.is-phone .ib-split:not([data-reading]) > .ib-read, .aw-app.is-phone .ib-split[data-reading] > .ib-list { display: none; }
 .aw-app.is-phone .ib-back { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; margin: var(--space-2); }
+
+/* Last in the file, so it beats every transition declared above with the same specificity. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .spin-slow, .animate-spin, .animate-pulse, details[open] > :not(summary) { animation: none; }
+  .aw-app, .aw-app.is-phone .aw-nav, .aw-tab::before, .aw-splitter::after, .aw-tb-btn, .ph-bar-btn, details summary svg { transition: none; }
+}

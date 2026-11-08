@@ -204,6 +204,16 @@ test('animated shell, qol and sidebar css honor prefers-reduced-motion', () => {
   for (const s of ['.aw-tab::before', '.aw-splitter::after', '.aw-tb-btn', '.ph-bar-btn', 'details summary svg']) assert.ok(shell.includes(s), s);
 });
 
+test('each reduced-motion block comes after every rule it overrides', () => {
+  for (const f of ['qol/qol.css', 'sidebar.css', 'ui/shell.css']) {
+    const css = readFileSync(join(SRC, f), 'utf8');
+    const at = css.lastIndexOf('@media (prefers-reduced-motion: reduce)');
+    let depth = 0, end = at;
+    for (; end < css.length; end++) { if (css[end] === '{') depth++; else if (css[end] === '}' && --depth === 0) break; }
+    assert.doesNotMatch(css.slice(end + 1), /\b(transition|animation)\s*:/, `${f} animates after its reduced-motion block`);
+  }
+});
+
 test('Explorer guards double submit and clears the error after a successful load', () => {
   const src = readFileSync(join(SRC, 'Explorer.tsx'), 'utf8');
   assert.match(src, /busy\.current\) return;\s*busy\.current = true;[\s\S]*finally \{ busy\.current = false; \}/);
