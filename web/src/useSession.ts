@@ -173,6 +173,13 @@ function errMsg(e: unknown): string {
 const posting = new Map<string, Promise<boolean>>();
 // The stop requested for each chat and not answered yet. A failed stop puts the queue back, so a chat opened again waits for it.
 const stopping = new Map<string, Promise<void>>();
+// Posts that failed and were restored while a Stop was pending: sent before the queue Stop kept, so they go back first.
+const restoredDuringStop = new Map<string, string[]>();
+const putBack = (ahead: string[], kept: string[], rest: string[]) => {
+  const left = [...rest];
+  for (const t of ahead) { const i = left.indexOf(t); if (i >= 0) left.splice(i, 1); }
+  return [...ahead, ...kept, ...left];
+};
 
 /** A worker's own messages and tool calls carry the dispatching tool's id; the main conversation leaves them out. */
 const seqOf = (raw: unknown) => {
@@ -239,6 +246,7 @@ export function useSession(id: string | null): SessionHandle {
       const rest = mounted ? store.current.queue : readQueues()[sid] ?? [];
       const queue = dropped ? rest : [text, ...rest];
       saveQueue(sid, queue);
+      if (!dropped && stopping.has(sid)) restoredDuringStop.set(sid, [...(restoredDuringStop.get(sid) ?? []), text]);
       if (mounted) {
         const cur = store.current;
         optimistic.current = optimistic.current.filter((o) => o !== sent);
@@ -555,8 +563,11 @@ export function useSession(id: string | null): SessionHandle {
     const kept = store.current.queue;
     writeQueue(store.current, id, []);
     // Settles after an unmounted chat's queue is back in storage, so a chat opened meanwhile reads it afterward.
+    let ahead: string[] = [];
     const stopped = stopSession(id).then(() => null, (e: unknown) => ({ e })).then((failure) => {
-      if (failure && generation.current !== epoch) saveQueue(id, [...kept, ...(readQueues()[id] ?? [])]);
+      ahead = restoredDuringStop.get(id) ?? [];
+      restoredDuringStop.delete(id);
+      if (failure && generation.current !== epoch) saveQueue(id, putBack(ahead, kept, readQueues()[id] ?? []));
       return failure;
     });
     const settled = stopped.then(() => {});
@@ -565,7 +576,7 @@ export function useSession(id: string | null): SessionHandle {
     if (stopping.get(id) === settled) stopping.delete(id);
     if (generation.current !== epoch) return;
     if (failure) {
-      writeQueue(store.current, id, [...kept, ...store.current.queue]);
+      writeQueue(store.current, id, putBack(ahead, kept, store.current.queue));
       store.current.error = errMsg(failure.e);
     } else store.current.error = null;
     publish();

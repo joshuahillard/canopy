@@ -415,6 +415,19 @@ test('Stop that fails after leaving the chat puts the queue back', async () => {
   assert.deepEqual(open('s1').render().queue, ['keep me']);
 });
 
+test('Stop failing after a post failed restores the in-flight message ahead of the kept queue', async () => {
+  const a = openSwitchable('s1');
+  a.render().send('A');
+  a.render().send('B');
+  const stopping = a.render().stop();
+  a.go(null);
+  sends()[sends().length - 1].fail('down');
+  await tick();
+  posts.find((p) => p.url.endsWith('/stop')).fail('no');
+  await stopping;
+  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, ['A', 'B']);
+});
+
 test('useSessionHistory keeps loaded events when live changes', async () => {
   const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout, realFetch = globalThis.fetch;
   globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
