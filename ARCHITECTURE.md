@@ -78,7 +78,7 @@ The data root comes from `server/platform.mjs`. Windows: `%LOCALAPPDATA%\CanopyD
 - `npm run test:web`: web unit tests, `node --test` over `web/src/**/*.test.mjs`.
 - `npm run test:py`: Python unit tests in `tools/` and `tailer/`.
 - `cd web && npm run build` (typecheck, then `build.mjs`).
-- The `loop.yaml` gate runs all of these plus typecheck and check:tokens; CI runs the same line.
+- The `loop.yaml` gate runs root, web and Python tests plus typecheck and check:tokens; CI runs the same line. It does not run the web build, so build `web/dist` separately before e2e.
 - `e2e/`: Playwright specs, configured by `playwright.config.mjs` at the repo root. Run them from WSL with the command in `CLAUDE.md`.
 
 ## Conventions
