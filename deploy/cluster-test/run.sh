@@ -14,6 +14,7 @@ done
 [ -n "$REPO" ] || REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CT="$REPO/deploy/cluster-test"
 NS=canopy-test
+SB=canopy-sandboxes
 CLUSTER=canopy-test
 LOGDIR=/tmp/agent-scratch/canopy-cluster-test
 mkdir -p "$LOGDIR"
@@ -25,6 +26,7 @@ pass() { PASS=$((PASS + 1)); echo "PASS $1"; }
 fail() { FAIL=$((FAIL + 1)); echo "FAIL $1: $2"; }
 step() { echo "== $*"; }
 k() { kubectl -n "$NS" "$@"; }
+ks() { kubectl -n "$SB" "$@"; }
 
 finish() {
   rc=$?
@@ -75,7 +77,8 @@ k create secret generic canopy-env \
   --from-literal=BUS_URL="redis://redis.canopy-test.svc.cluster.local:6379" \
   --from-literal=SESSION_SECRET="$SESSION_SECRET" >/dev/null
 k create secret generic canopy-oidc --from-literal=client-secret="$DEX_CLIENT_SECRET" >/dev/null
-k create secret generic canopy-claude-creds --from-literal=FAKE_AGENT_KEY="$FAKE_AGENT_KEY" >/dev/null
+kubectl create namespace "$SB" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+ks create secret generic canopy-claude-creds --from-literal=FAKE_AGENT_KEY="$FAKE_AGENT_KEY" >/dev/null
 
 step "infra"
 kubectl apply -f "$CT/infra.yaml"
@@ -92,7 +95,14 @@ run_e2e() { # name mode
   k delete pod "$1" --ignore-not-found >/dev/null 2>&1 || true
   k create configmap e2e-script --from-file=e2e.mjs="$CT/e2e.mjs" --dry-run=client -o yaml | k apply -f - >/dev/null
   local ov='{"spec":{"containers":[{"name":"'"$1"'","image":"node:24-slim","imagePullPolicy":"IfNotPresent","command":["node","/e2e/e2e.mjs","'"$2"'"],"env":[{"name":"CANOPY_URL","value":"http://canopy.canopy-test.svc.cluster.local"}],"volumeMounts":[{"name":"s","mountPath":"/e2e"}]}],"volumes":[{"name":"s","configMap":{"name":"e2e-script"}}]}}'
-  k run "$1" --image=node:24-slim --image-pull-policy=IfNotPresent --restart=Never --rm --attach -i --overrides="$ov" 2>&1 || true
+  # --attach drops lines printed before it connects, so wait for the pod to finish and read its log.
+  k run "$1" --image=node:24-slim --image-pull-policy=IfNotPresent --restart=Never --overrides="$ov" >/dev/null
+  for _ in $(seq 1 120); do
+    case "$(k get pod "$1" -o jsonpath='{.status.phase}')" in Succeeded|Failed) break ;; esac
+    sleep 2
+  done
+  k logs "$1" 2>&1 || true
+  k delete pod "$1" --wait=false >/dev/null 2>&1 || true
 }
 
 step "e2e main"
@@ -104,7 +114,7 @@ grep -q '^RESULT ' "$LOGDIR/e2e-main.log" || fail e2e-completed "no RESULT line 
 POD1="$(sed -n 's/^INFO session=.* pod=\(.*\)$/\1/p' "$LOGDIR/e2e-main.log" | head -1 | tr -d '\r')"
 
 # Run curl inside the sandbox pod. Args: pod, then shell snippet.
-in_pod() { k exec "$1" -- sh -c "$2"; }
+in_pod() { ks exec "$1" -- sh -c "$2"; }
 DIRECT='curl -sS -m 5 --noproxy "*" -o /dev/null -w "%{http_code}" http://outside.canopy-outside.svc.cluster.local'
 VIA='curl -sS -m 8 -x "$HTTP_PROXY" -o /tmp/body -w "%{http_code}" http://outside.canopy-outside.svc.cluster.local'
 
@@ -126,7 +136,7 @@ POD2="$(sed -n 's/^INFO session=.* pod=\(.*\)$/\1/p' "$LOGDIR/e2e-session.log" |
 if [ -z "$POD2" ]; then
   fail egress-pod2 "no session pod after upgrade"
 else
-  k wait --for=condition=Ready "pod/$POD2" --timeout=120s >/dev/null 2>&1 || true
+  ks wait --for=condition=Ready "pod/$POD2" --timeout=120s >/dev/null 2>&1 || true
   code="$(in_pod "$POD2" "$VIA" 2>/dev/null || true)"
   body="$(in_pod "$POD2" 'cat /tmp/body' 2>/dev/null || true)"
   if [ "$code" = 200 ] && [ "$body" = "outside-ok" ]; then pass egress-proxy-allowed; else fail egress-proxy-allowed "status '$code' body '$body'"; fi
@@ -154,4 +164,4 @@ for a in auth.sign_in session.start session.prompt session.tool; do
 done
 
 step "disabled agent"
-if [ -z "$(k get pods -l canopy.dev/agent=codex -o name)" ]; then pass no-codex-pod; else fail no-codex-pod "codex pod exists"; fi
+if [ -z "$(ks get pods -l canopy.dev/agent=codex -o name)" ]; then pass no-codex-pod; else fail no-codex-pod "codex pod exists"; fi

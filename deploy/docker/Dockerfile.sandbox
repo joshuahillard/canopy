@@ -14,7 +14,7 @@ RUN set -eu; \
         codex) npm i -g @openai/codex ;; \
         cursor) \
           HOME=/home/agent curl -fsSL https://cursor.com/install | HOME=/home/agent bash; \
-          install -m 0755 "$(readlink -f /home/agent/.local/bin/cursor-agent)" /usr/local/bin/cursor-agent; \
+          cp -r "$(dirname "$(readlink -f /home/agent/.local/bin/cursor-agent)")" /opt/cursor-agent; ln -s /opt/cursor-agent/cursor-agent /usr/local/bin/cursor-agent; \
           rm -rf /home/agent/.local /home/agent/.cursor ;; \
         *) echo "unknown agent CLI: $cli" >&2; exit 1 ;; \
       esac; \

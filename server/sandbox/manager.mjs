@@ -3,6 +3,7 @@ import { buildSessionPod, podNameFor } from "./podSpec.mjs";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const isReady = (pod) => pod?.status?.phase === "Running" && (pod.status.conditions || []).some((c) => c.type === "Ready" && c.status === "True");
+const live = (pod) => pod && !["Failed", "Succeeded"].includes(pod.status?.phase);
 const tokenOf = (pod) => pod.spec.containers[0].env.find((e) => e.name === "CANOPY_RUNNER_TOKEN")?.value;
 
 export function createSandboxManager({ config, namespace, k8s, fetch = globalThis.fetch, onEvent, log = console, readyTimeoutMs = 120000, pollMs = 1000, backoffMs = 500 }) {
@@ -12,7 +13,7 @@ export function createSandboxManager({ config, namespace, k8s, fetch = globalThi
 
   async function target(sessionId) {
     const pod = await k8s.getPod(ns, podNameFor(sessionId));
-    if (!pod) return null;
+    if (!live(pod)) return null;
     return { pod, base: `http://${pod.status?.podIP}:${port}`, headers: { authorization: `Bearer ${tokenOf(pod)}` } };
   }
 
@@ -40,7 +41,7 @@ export function createSandboxManager({ config, namespace, k8s, fetch = globalThi
         let ev;
         try { ev = JSON.parse(line); } catch { continue; }
         if (typeof ev.seq === "number") f.after = Math.max(f.after, ev.seq);
-        onEvent(sessionId, ev);
+        await onEvent(sessionId, ev);
       }
     }
     return true;
@@ -59,11 +60,12 @@ export function createSandboxManager({ config, namespace, k8s, fetch = globalThi
       if (f.abort.signal.aborted) return;
       await sleep(delay);
       delay = Math.min(delay * 2, 10000);
-      try { if (!(await k8s.getPod(ns, podNameFor(sessionId)))) break; } catch {}
+      try { if (!live(await k8s.getPod(ns, podNameFor(sessionId)))) break; } catch {}
     }
     if (!f.abort.signal.aborted) {
       followers.delete(sessionId);
-      onEvent(sessionId, { kind: "status", status: "ended" });
+      await k8s.deletePod(ns, podNameFor(sessionId)).catch(() => {});
+      await onEvent(sessionId, { seq: f.after + 1, ts: new Date().toISOString(), kind: "status", status: "ended" });
     }
   }
 
@@ -99,7 +101,6 @@ export function createSandboxManager({ config, namespace, k8s, fetch = globalThi
       await k8s.deletePod(ns, podName).catch(() => {});
       throw err;
     }
-    follow(sessionId, 0);
     return { podName };
   }
 

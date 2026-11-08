@@ -59,3 +59,11 @@ test("invalid values are all listed in one error", () => {
 test("unreadable config file is reported", () => {
   assert.throws(() => loadConfig({ env, readFile: () => { throw new Error("ENOENT"); } }), /unreadable/);
 });
+
+test("sandbox namespace, issuer and model rules", () => {
+  assert.equal(load(env, { ...file, sandbox: { namespace: "boxes" } }).sandbox.namespace, "boxes");
+  assert.equal(load(env, { ...file, oidc: { ...file.oidc, issuer: "https://idp.example.test/" } }).oidc.issuer, "https://idp.example.test/");
+  const codex = { enabled: true, image: "img", credentialsSecret: "sec" };
+  assert.throws(() => load(env, { ...file, agents: { ...file.agents, codex } }), /agents\.codex\.model is required/);
+  assert.equal(load(env, { ...file, agents: { ...file.agents, codex: { ...codex, model: "m" } } }).agents.codex.model, "m");
+});

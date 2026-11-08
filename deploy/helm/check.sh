@@ -32,6 +32,7 @@ expect_fail "missing oidc.existingSecret" --set oidc.existingSecret=
 expect_fail "empty roleMap" --set auth.roleMap=null
 expect_fail "roleMap value not a role" --set auth.roleMap.canopy-admins=superuser
 expect_fail "enabled agent without credentials secret" --set agents.codex.enabled=true
+expect_fail "enabled codex without a model" --set agents.codex.enabled=true --set agents.codex.credentials.existingSecret=canopy-codex
 expect_fail "otel enabled without endpoint" --set otel.endpoint=
 expect_fail "unknown top-level key" --set bogusKey=1
 expect_fail "duplicate agent egress ports" --set agents.codex.egress.port=3128

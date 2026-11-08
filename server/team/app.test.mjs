@@ -259,7 +259,7 @@ test("stop is audited and members stop only their own sessions", async () => {
 test("bad next is replaced by /", async () => {
   const ctx = setup();
   await serve(ctx, async ({ login }) => {
-    for (const bad of ["//evil.test", "https://evil.test/x", "/\\evil.test", "evil", "/ok\r\nx: y"]) {
+    for (const bad of ["//evil.test", "https://evil.test/x", "/\\evil.test", "evil", "/ok\r\nx: y", "/\t/evil.test", "/x\u0001"]) {
       assert.equal((await login("bob", bad)).r2.headers.get("location"), "/", bad);
     }
     assert.equal((await login("bob", "/sessions?x=1")).r2.headers.get("location"), "/sessions?x=1");

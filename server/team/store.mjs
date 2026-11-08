@@ -88,7 +88,7 @@ export function createStore(databaseUrl) {
       await q("UPDATE agent_sessions SET status='ended', ended_at=now() WHERE id=$1 AND status<>'ended'", [id]);
     },
     async listActive() {
-      const { rows } = await q(`SELECT * FROM agent_sessions WHERE status IN ${ACTIVE}`);
+      const { rows } = await q(`SELECT * FROM agent_sessions WHERE status = 'running'`);
       return rows.map(sessionRow);
     },
 

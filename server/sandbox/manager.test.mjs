@@ -31,7 +31,7 @@ function fakeK8s({ readyAfter = 2, phase } = {}) {
 
 const ndjson = (events) => new Response(new ReadableStream({ start(c) { for (const e of events) c.enqueue(new TextEncoder().encode(JSON.stringify(e) + "\n")); c.close(); } }), { status: 200 });
 
-test("start waits for ready, posts the prompt, follows and ends when the pod is gone", async () => {
+test("start waits for ready and posts the prompt; follow ends when the pod is gone", async () => {
   const k8s = fakeK8s();
   const requests = [];
   const got = [];
@@ -48,8 +48,11 @@ test("start waits for ready, posts the prompt, follows and ends when the pod is 
   assert.equal(requests[0].url, "http://10.0.0.5:7070/prompt");
   assert.equal(JSON.parse(requests[0].init.body).text, "hello");
   assert.match(requests[0].init.headers.authorization, /^Bearer [0-9a-f]{64}$/);
+  assert.equal(m.following("S1"), false);
+  m.follow("S1", 0);
   await until(() => got.some(([, e]) => e.status === "ended"));
   assert.equal(got.filter(([, e]) => e.status === "ended").length, 1);
+  assert.equal(got.find(([, e]) => e.status === "ended")[1].seq, 2);
   assert.deepEqual(got[0], ["S1", { seq: 1, kind: "text", text: "hi" }]);
   assert.equal(m.following("S1"), false);
 });

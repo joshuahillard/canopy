@@ -39,6 +39,7 @@ export function loadConfig({ env = process.env, readFile = (p) => readFileSync(p
     if (a?.enabled) {
       if (!nonEmpty(a.credentialsSecret)) bad(`agents.${name}.credentialsSecret is required when enabled`);
       if (!nonEmpty(a.image)) bad(`agents.${name}.image is required when enabled`);
+      if (name !== "claude" && !nonEmpty(a.model)) bad(`agents.${name}.model is required when enabled`);
     }
   }
   const sandbox = raw.sandbox ?? {};
@@ -53,7 +54,7 @@ export function loadConfig({ env = process.env, readFile = (p) => readFileSync(p
   return {
     publicUrl: raw.publicUrl.replace(/\/+$/, ""),
     oidc: {
-      issuer: oidc.issuer.replace(/\/+$/, ""),
+      issuer: oidc.issuer,
       clientId: oidc.clientId,
       clientSecret: env.OIDC_CLIENT_SECRET,
       scopes: Array.isArray(oidc.scopes) && oidc.scopes.length ? oidc.scopes : ["openid", "profile", "email"],
@@ -61,7 +62,7 @@ export function loadConfig({ env = process.env, readFile = (p) => readFileSync(p
     },
     auth: { roleMap, noGroupFallback: auth.noGroupFallback === true, sessionHours: auth.sessionHours ?? 8 },
     agents,
-    sandbox: { ...sandbox, namespace: env.POD_NAMESPACE, maxSessionsPerUser: sandbox.maxSessionsPerUser ?? 3 },
+    sandbox: { ...sandbox, namespace: sandbox.namespace || env.POD_NAMESPACE, maxSessionsPerUser: sandbox.maxSessionsPerUser ?? 3 },
     audit: { retentionDays: audit.retentionDays, includePromptText: audit.includePromptText === true },
     events: { retentionDays: events.retentionDays },
     databaseUrl: env.DATABASE_URL,

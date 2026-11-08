@@ -20,6 +20,7 @@ agents:
   codex: {enabled: false}
   cursor: {enabled: false}
 sandbox:
+  namespace: canopy-sandboxes
   image: {repository: canopy-sandbox-test, tag: test}
   readOnlyRootFilesystem: true
   resources:

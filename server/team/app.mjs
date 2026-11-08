@@ -16,7 +16,7 @@ const parseCookies = (header = "") => Object.fromEntries(header.split(";").map((
   return i === -1 ? [p.trim(), ""] : [p.slice(0, i).trim(), p.slice(i + 1).trim()];
 }).filter(([k]) => k));
 
-const safeNext = (n) => typeof n === "string" && /^\/(?![/\\])[^\\\r\n]*$/.test(n) ? n : "/";
+const safeNext = (n) => typeof n === "string" && /^\/(?![/\\])[^\\\x00-\x20\x7f]*$/.test(n) ? n : "/";
 
 const ROUTES = [
   ["GET", "/healthz"], ["GET", "/readyz"], ["GET", "/auth/login"], ["GET", "/auth/callback"], ["POST", "/auth/logout"],
@@ -178,8 +178,9 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     try {
       ({ podName } = await sandbox.start({ sessionId: id, agent, model, prompt, repo }));
       await store.setStatus(id, "running", podName);
-      if (await store.tryFollowLock(id) && !sandbox.following(id)) await sandbox.follow(id, 0);
+      if (await store.tryFollowLock(id)) sandbox.follow(id, 0);
     } catch (e) {
+      if (podName) await sandbox.stop(id).catch(() => {});
       child.setStatus("error", e.message);
       child.end();
       await store.end(id);

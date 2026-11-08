@@ -21,6 +21,9 @@
 {{- if and $a.enabled (not $a.credentials.existingSecret) -}}
 {{- fail (printf "agents.%s is enabled, so agents.%s.credentials.existingSecret is required" $name $name) -}}
 {{- end -}}
+{{- if and $a.enabled (ne $name "claude") (not $a.model) -}}
+{{- fail (printf "agents.%s is enabled, so agents.%s.model is required" $name $name) -}}
+{{- end -}}
 {{- $ports = append $ports (toString $a.egress.port) -}}
 {{- end -}}
 {{- if ne (len $ports) (len ($ports | uniq)) -}}
