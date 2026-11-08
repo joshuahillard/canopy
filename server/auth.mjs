@@ -10,16 +10,15 @@ const defaultSecretsDir = () =>
 
 const secret = () => randomBytes(32).toString("base64url");
 
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-// Another process's "wx" create leaves the file empty for a moment, so re-read before refilling it.
+// The secret is written to a temp file and hard-linked into place, so the token file never exists empty
+// and two processes that race both end up reading the winner's secret.
 export function ensure(file, content, fsx = fs) {
-  try { fsx.writeFileSync(file, content, { mode: 0o600, flag: "wx" }); } catch (e) { if (e.code !== "EEXIST") throw e; }
-  for (let i = 0; i < 5; i++) {
-    if (fsx.readFileSync(file, "utf8").trim()) return;
-    sleep(10);
-  }
-  fsx.writeFileSync(file, content, { mode: 0o600 });
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  const put = () => fsx.writeFileSync(tmp, content, { mode: 0o600 });
+  put();
+  try { fsx.linkSync(tmp, file); } catch (e) { if (e.code !== "EEXIST") { fsx.unlinkSync(tmp); throw e; } }
+  if (fsx.readFileSync(file, "utf8").trim()) return fsx.unlinkSync(tmp);
+  fsx.renameSync(tmp, file); // empty file left by an older version
 }
 
 export function createAuth(dir = defaultSecretsDir()) {

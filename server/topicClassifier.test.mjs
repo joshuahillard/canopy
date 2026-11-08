@@ -83,3 +83,16 @@ test("a running worker classifies later items against the newest known list", as
   assert.equal(c.get("b", "B")?.project, "New");
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("a batch validates against the list it was offered, not one queued during its run", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "topic-"));
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const c = createTopicClassifier({ file: path.join(dir, "c.json"), run: async () => { await gate; return '[{"id":0,"project":"Old","feature":"X","drop":false}]'; } });
+  c.queue([item], ["Old"]);
+  c.queue([{ key: "b", title: "B", ask: "" }], ["New"]);
+  release();
+  while (!c.idle()) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(c.get("a", "T")?.project, "Old");
+  fs.rmSync(dir, { recursive: true, force: true });
+});

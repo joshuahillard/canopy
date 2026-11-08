@@ -25,7 +25,7 @@ export function openPath(href, { spawn, plat = platform }) {
   const p = pathFromHref(href, plat);
   let stat;
   try { stat = fs.statSync(p); } catch { throw fail(404, `Not found: ${p}`); }
-  const app = stat.isDirectory() && plat.mac && p.endsWith(".app");
+  const app = stat.isDirectory() && plat.mac && /\.app$/i.test(p.replace(/[\\/]+$/, ""));
   const view = (stat.isDirectory() && !app) || VIEW.has(path.extname(p).toLowerCase());
   const [cmd, args, opts] = plat.openPathCommand(p, view);
   const how = app ? "revealed" : stat.isDirectory() ? "folder" : view ? "file" : "revealed";

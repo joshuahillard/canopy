@@ -26,16 +26,29 @@ test("loopback check", () => {
   assert.ok(!isLoopback("10.0.0.5"));
 });
 
-test("ensure waits for a concurrent creator's empty file instead of overwriting it", () => {
-  let reads = 0;
-  const writes = [];
-  const fsx = {
-    writeFileSync: (f, c, o) => { if (o.flag === "wx") throw Object.assign(new Error("exists"), { code: "EEXIST" }); writes.push(c); },
-    readFileSync: () => (++reads < 3 ? "" : "theirs"),
-  };
-  ensure("f", "mine", fsx);
-  assert.deepEqual(writes, []);
-  reads = -100;
-  ensure("f", "mine", fsx);
-  assert.deepEqual(writes, ["mine"]);
+test("ensure: two creators end with the same secret and the file is never empty", () => {
+  const dir = scratch(), file = path.join(dir, "tok");
+  try {
+    const seen = [];
+    const racing = { ...fs, linkSync: (a, b) => {
+      // The other process wins the create between our temp write and our link.
+      ensure(file, "theirs");
+      seen.push(fs.readFileSync(file, "utf8"));
+      return fs.linkSync(a, b);
+    } };
+    ensure(file, "mine", racing);
+    assert.deepEqual(seen, ["theirs"]);
+    assert.equal(fs.readFileSync(file, "utf8"), "theirs");
+    assert.deepEqual(fs.readdirSync(dir), ["tok"]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("ensure refills an empty file left by an older version", () => {
+  const dir = scratch(), file = path.join(dir, "tok");
+  try {
+    fs.writeFileSync(file, "");
+    ensure(file, "fresh");
+    assert.equal(fs.readFileSync(file, "utf8"), "fresh");
+    assert.deepEqual(fs.readdirSync(dir), ["tok"]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
