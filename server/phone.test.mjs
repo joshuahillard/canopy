@@ -415,3 +415,67 @@ test("sweep ends a session at 12 hours even while a socket keeps touching it", (
     assert.equal(t.phone.list()[0].signedIn, false);
   } finally { t.done(); }
 });
+
+// ---- Bug bash: corrupt store, malformed replies, strike window ----
+test("a corrupt phones.json is kept aside, not overwritten", () => {
+  for (const bad of ["{not json", JSON.stringify({ phones: "x" })]) {
+    const dir = scratch(), now = clock();
+    try {
+      fs.writeFileSync(path.join(dir, "phones.json"), bad);
+      const phone = createPhone({ dir, now });
+      assert.deepEqual(phone.list(), []);
+      assert.equal(fs.readFileSync(path.join(dir, "phones.json.bad"), "utf8"), bad);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
+});
+
+test("malformed registration replies are 400", () => {
+  const badAtt = (authData) => b64u(enc(new Map([["fmt", "none"], ["attStmt", new Map()], ["authData", authData]])));
+  const keyed = (cose) => Buffer.concat([sha(HOST), Buffer.from([0x45]), Buffer.alloc(4), Buffer.alloc(16), Buffer.from([0, 1, 7]), cose]);
+  const good = fakePhone();
+  const cases = (challenge) => {
+    const ok = good.create(challenge);
+    return [
+      { ...ok, clientDataJSON: b64u("null") },
+      { ...ok, attestationObject: b64u(enc(5)) },
+      { ...ok, attestationObject: badAtt(keyed(enc(new Map([[1, 2], [3, -7], [-1, 1]])))) },
+      { ...ok, attestationObject: badAtt(keyed(Buffer.from([0xa1, 0x01, 0x19]))) },
+      { ...ok, attestationObject: b64u(Buffer.from([0xa1, 0x01, 0x19])) },
+    ];
+  };
+  const dir = scratch(), now = clock();
+  try {
+    const phone = createPhone({ dir, now });
+    const { ticket } = phone.claim(phone.start().code, LOGIN);
+    phone.decide(true);
+    const { challenge } = phone.status(ticket);
+    for (const body of cases(challenge)) assert.throws(() => phone.register(ticket, body, ctx), { status: 400 });
+    assert.ok(phone.register(ticket, good.create(challenge), ctx).token, "the pairing is still open after bad replies");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("an old strike does not count", () => {
+  const dir = scratch(), now = clock();
+  try {
+    const phone = createPhone({ dir, now });
+    phone.start();
+    for (let i = 0; i < 4; i++) assert.throws(() => phone.claim("wrong", LOGIN), { status: 403 });
+    now.add(10 * 60_000 + 1);
+    phone.start();
+    assert.throws(() => phone.claim("wrong", LOGIN), { status: 403 });
+    assert.ok(phone.start().code, "four old strikes plus one new is not a lock");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("re-claiming with the right code is not a strike", () => {
+  const dir = scratch(), now = clock();
+  try {
+    const phone = createPhone({ dir, now });
+    const { code } = phone.start();
+    phone.claim(code, LOGIN);
+    for (let i = 0; i < 6; i++) assert.throws(() => phone.claim(code, LOGIN), { status: 403 });
+    assert.equal(phone.pending().state, "claimed");
+    phone.cancel();
+    assert.ok(phone.start().code, "Add phone is not locked");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

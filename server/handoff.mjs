@@ -30,7 +30,7 @@ export const SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o",
 // A step that hangs (a stuck ssh connection was seen live) fails after five minutes.
 const exec = (file, args, opts) => new Promise((resolve) => {
   execFile(file, args, { windowsHide: true, maxBuffer: 16 * 1024 * 1024, timeout: 300_000, ...opts }, (err, stdout, stderr) => {
-    resolve({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr ?? err?.message ?? "") });
+    resolve({ code: err ? (typeof err.code === "number" ? err.code : 1) : 0, stdout: String(stdout ?? ""), stderr: String(stderr || err?.message || "") });
   });
 });
 
@@ -150,13 +150,26 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
     await step(["fetch", await remoteFor(to, cwd), `refs/heads/${staged.ref}`], "apply-failed", `Could not fetch from GitHub on ${to}`);
     const sha = (await g(["rev-parse", "FETCH_HEAD"])).stdout.trim();
     const base = (await step(["rev-parse", "FETCH_HEAD^"], "apply-failed", "Could not read the staged commit")).stdout.trim();
+    const prior = (await g(["rev-parse", "--abbrev-ref", "HEAD"])).stdout.trim();
+    const switched = staged.branch && staged.branch !== "HEAD" && staged.branch !== prior;
     if (staged.branch && staged.branch !== "HEAD") {
       const have = await g(["rev-parse", "--verify", "--quiet", `refs/heads/${staged.branch}`]);
       await step(have.code ? ["checkout", "-b", staged.branch, base] : ["checkout", staged.branch], "apply-failed", `Could not switch to ${staged.branch} on ${to}`);
     }
-    await step(["merge", "--ff-only", base], "diverged", `${staged.branch || "The branch"} on ${to} has diverged from the source`);
+    try {
+      await step(["merge", "--ff-only", base], "diverged", `${staged.branch || "The branch"} on ${to} has diverged from the source`);
+    } catch (err) {
+      if (switched && prior && prior !== "HEAD") await g(["checkout", prior]);
+      throw err;
+    }
     if (staged.dirty) {
-      await step(["cherry-pick", "--no-commit", sha], "apply-failed", `Could not apply the work on ${to}`);
+      try {
+        await step(["cherry-pick", "--no-commit", sha], "apply-failed", `Could not apply the work on ${to}`);
+      } catch (err) {
+        // checkTarget saw a clean tree, and --no-commit leaves nothing for cherry-pick --abort, so reset drops the half-applied work.
+        await g(["reset", "-q", "--hard", "HEAD"]);
+        throw err;
+      }
       await g(["reset", "-q"]);
     }
   }
@@ -192,6 +205,7 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
     }
 
     const toCwd = targetCwd(from, to, cwd);
+    for (const h of [from, to]) if (!home(h)) throw conflict("no-home", `${h} has no home folder in Canopy's setup. Add one in Settings, then move the chat.`);
     const jsonl = `${home(from)}/.claude/projects/${slugOf(cwd)}/${claudeId}.jsonl`;
     if (!(await exists(from, jsonl))) throw conflict("no-transcript", `The conversation file for this chat is not on ${from}, so it cannot move.`);
 

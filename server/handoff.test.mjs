@@ -211,3 +211,49 @@ test("sshGitHubUrl maps GitHub HTTPS URLs to SSH and ignores others", () => {
   assert.equal(sshGitHubUrl("git@github.com:joshuahillard/x.git"), null);
   assert.equal(sshGitHubUrl("https://example.com/a/b"), null);
 });
+
+/** Wraps the local runner: records every call and fails the ones `fail` matches. */
+const spyRunner = (fail = () => false) => {
+  const inner = localRunner();
+  const calls = [];
+  return { calls, remote: inner.remote, run(host, argv, o) {
+    calls.push(argv.join(" "));
+    // A matched step still runs, then reports failure, so a half-done step is left behind like a real one.
+    return fail(argv) ? inner.run(host, argv, o).then(() => ({ code: 1, stdout: "", stderr: "fatal: boom" })) : inner.run(host, argv, o);
+  } };
+};
+
+test("a spawn failure keeps its error text", async () => {
+  const r = await createRunner(() => machines.map((m) => ({ ...m, local: true }))).run("A", ["canopy-no-such-binary-xyz"]);
+  assert.notEqual(r.code, 0);
+  assert.match(r.stderr, /ENOENT|not found|spawn/i);
+});
+
+test("a remote machine with no home is refused before any runner call", async (t) => {
+  const r = rig(t);
+  const list = [machines[0], { name: "r", label: "r", local: false, ssh: "r" }];
+  const projects = [{ folders: { A: r.src, r: "/srv/proj" } }];
+  const spy = spyRunner();
+  const h = createHandoff({ sessions: r.sessions, machines: () => list, projects: { view: () => ({ projects }) }, homes: (x) => (x === "A" ? r.home.A : null), runner: spy });
+  await assert.rejects(h({ to: "r", source: { host: "A", cwd: r.src, session_id: CLAUDE_ID } }), { status: 409, code: "no-home" });
+  assert.deepEqual(spy.calls, []);
+});
+
+test("a failed cherry-pick leaves the target clean so it can be retried", async (t) => {
+  const r = rig(t);
+  fs.writeFileSync(`${r.src}/a.txt`, "two\n");
+  const spy = spyRunner((argv) => argv[1] === "cherry-pick" && argv[2] === "--no-commit");
+  const h = createHandoff({ sessions: r.sessions, machines: () => machines, projects: { view: () => ({ projects: [] }) }, homes: (x) => r.home[x], runner: spy });
+  await assert.rejects(h({ to: "B", id: r.chat().id }), { status: 409, code: "apply-failed", message: /boom/ });
+  assert.equal(git(r.dst, "status", "--porcelain"), "");
+});
+
+test("a failed fast-forward returns the target to the branch it was on", async (t) => {
+  const r = rig(t);
+  git(r.src, "checkout", "-q", "-b", "feat");
+  fs.writeFileSync(`${r.src}/a.txt`, "two\n");
+  const spy = spyRunner((argv) => argv[1] === "merge" && argv[2] === "--ff-only");
+  const h = createHandoff({ sessions: r.sessions, machines: () => machines, projects: { view: () => ({ projects: [] }) }, homes: (x) => r.home[x], runner: spy });
+  await assert.rejects(h({ to: "B", id: r.chat().id }), { status: 409, code: "diverged" });
+  assert.equal(git(r.dst, "rev-parse", "--abbrev-ref", "HEAD"), "main");
+});

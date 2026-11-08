@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { failed } from './live.ts';
+import { failed, cleanType } from './live.ts';
 
 const w = (last_message) => ({ last_message });
 
@@ -18,4 +18,10 @@ test('a finished report that only mentions failure words later is not a failure'
     'Shipped the model. Tests pass.',
     null,
   ]) assert.equal(failed(w(m)), false, String(m));
+});
+
+test('cleanType of punctuation only does not throw', () => {
+  assert.equal(cleanType('-'), 'Worker');
+  assert.equal(cleanType('  '), 'Worker');
+  assert.equal(cleanType('foreman-worker'), 'Foreman worker');
 });

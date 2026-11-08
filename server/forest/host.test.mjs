@@ -352,3 +352,59 @@ test("init CLI refuses an existing org without --force; invite CLI validates rol
     assert.equal(run("invite", "--role", "viewer").status, 0);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("removing a member clears their activity", async () => {
+  const { call, join, invite, token, done } = await boot();
+  try {
+    const m = await join(await invite(token, "member"), "Pat");
+    await call("PUT", "/v1/activity", { sessions: [{ sessionId: "s1", status: "working" }] }, m.body.token);
+    assert.equal(Object.keys((await call("GET", "/v1/state", undefined, token)).body.activity).length, 1);
+    assert.equal((await call("DELETE", `/v1/members/${m.body.member.id}`, undefined, token)).status, 200);
+    assert.deepEqual((await call("GET", "/v1/state", undefined, token)).body.activity, {});
+  } finally { await done(); }
+});
+
+test("a null activity entry is not a 500", async () => {
+  const { call, token, done } = await boot();
+  try {
+    const r = await call("PUT", "/v1/activity", { sessions: [null, "x", { sessionId: "s1" }] }, token);
+    assert.equal(r.status, 200);
+    assert.equal(r.body.sessions.length, 1);
+  } finally { await done(); }
+});
+
+test("bad invite days or uses is 400", async () => {
+  const { call, token, done } = await boot();
+  try {
+    for (const extra of [{ days: "x" }, { days: 1e9 }, { days: -1 }, { days: 0 }, { days: 1.5 }, { uses: 0 }, { uses: -2 }, { uses: 2.5 }, { uses: 1001 }, { uses: "x" }]) {
+      assert.equal((await call("POST", "/v1/invites", { role: "member", ...extra }, token)).status, 400, JSON.stringify(extra));
+    }
+    assert.equal((await call("POST", "/v1/invites", { role: "member" }, token)).status, 200);
+    assert.equal((await call("POST", "/v1/invites", { role: "member", days: 30, uses: 5 }, token)).status, 200);
+  } finally { await done(); }
+});
+
+test("PATCH plan with a blank title is 400", async () => {
+  const { call, token, done } = await boot();
+  try {
+    const p = (await call("POST", "/v1/plans", { title: "Ship" }, token)).body.plan;
+    assert.equal((await call("PATCH", `/v1/plans/${p.id}`, { title: "   " }, token)).status, 400);
+    assert.equal((await call("PATCH", `/v1/plans/${p.id}`, { title: "" }, token)).status, 400);
+    assert.equal((await call("PATCH", `/v1/plans/${p.id}`, { title: "New" }, token)).status, 200);
+  } finally { await done(); }
+});
+
+test("a corrupt plans.json is not overwritten by a create", async () => {
+  const { call, token, done, dir } = await boot();
+  try {
+    await call("POST", "/v1/plans", { title: "Keep" }, token);
+    await call("POST", "/v1/plans", { title: "Keep2" }, token);
+    const f = path.join(dir, "plans.json");
+    fs.writeFileSync(f, "{corrupt");
+    const bak = fs.readFileSync(`${f}.bak`, "utf8");
+    const r = await call("POST", "/v1/plans", { title: "New" }, token);
+    assert.ok(r.status >= 500);
+    assert.equal(fs.readFileSync(f, "utf8"), "{corrupt");
+    assert.equal(fs.readFileSync(`${f}.bak`, "utf8"), bak);
+  } finally { await done(); }
+});

@@ -56,7 +56,9 @@ function readAuthData(authData, rpId, withKey = false) {
     const key = cbor(authData, 55 + len).value;
     // Only ES256 on P-256 is requested, which is what iPhone passkeys use.
     if (key.get(1) !== 2 || key.get(3) !== -7 || key.get(-1) !== 1) throw fail(400, "unsupported passkey type");
-    out.jwk = { kty: "EC", crv: "P-256", x: b64u(key.get(-2)), y: b64u(key.get(-3)) };
+    const [x, y] = [key.get(-2), key.get(-3)];
+    if (!Buffer.isBuffer(x) || !Buffer.isBuffer(y)) throw fail(400, "unsupported passkey type");
+    out.jwk = { kty: "EC", crv: "P-256", x: b64u(x), y: b64u(y) };
   }
   return out;
 }
@@ -79,7 +81,21 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
   const file = path.join(dir, "phones.json");
   let phones;
   const load = () => {
-    if (!phones) { try { phones = JSON.parse(fs.readFileSync(file, "utf8")).phones ?? []; } catch { phones = []; } }
+    if (phones) return phones;
+    let text;
+    try { text = fs.readFileSync(file, "utf8"); } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+      return (phones = []);
+    }
+    try {
+      const parsed = JSON.parse(text).phones ?? [];
+      if (!Array.isArray(parsed)) throw new Error("phones is not a list");
+      phones = parsed;
+    } catch {
+      console.error(`phones.json is unreadable; kept as ${file}.bad`);
+      fs.renameSync(file, file + ".bad");
+      phones = [];
+    }
     return phones;
   };
   const save = () => {
@@ -89,7 +105,7 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
   const sessions = new Map(); // token -> { phoneId, created, seen }
   const ended = []; // listeners told the token of every session that ends, so open sockets close with it
   const challenges = new Map(); // challenge -> expires
-  let pairing = null, fails = 0, lockedUntil = 0;
+  let pairing = null, fails = [], lockedUntil = 0;
   let unlockFails = [], unlockLockedUntil = 0;
   // Sign-in log: one JSON line per pairing, unlock, failure and removal. Appended; trimmed to LOG_KEEP lines once it doubles.
   // A torn line (a crash mid-write) is skipped, so it never hides the rest.
@@ -126,7 +142,8 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     forgetUnremembered();
   };
   const strike = () => {
-    if (++fails >= MAX_FAILS) { lockedUntil = now() + LOCK_MS; fails = 0; pairing = null; }
+    fails = [...fails.filter((t) => now() - t < LOCK_MS), now()];
+    if (fails.length >= MAX_FAILS) { lockedUntil = now() + LOCK_MS; fails = []; pairing = null; }
   };
   const livePairing = () => (pairing && now() < pairing.expires ? pairing : (pairing = null));
   const openSession = (phone) => {
@@ -184,7 +201,7 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       const p = livePairing();
       if (!login) throw fail(403, "Open this from a device signed in to your Tailscale.");
       if (!p || p.state !== "waiting" || !same(code, p.code)) {
-        if (p) strike();
+        if (p && !same(code, p.code)) strike();
         throw fail(403, "This code has expired or was already used. Make a new one on the PC.");
       }
       Object.assign(p, { state: "claimed", number: newNumber(), ticket: newSecret(), login, expires: now() + PAIR_MS });
@@ -200,12 +217,17 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     register(ticket, body, { origin, rpId, login }) {
       const p = livePairing();
       if (!p || p.state !== "approved" || !same(ticket, p.ticket) || p.login !== login) throw fail(403, "This pairing is no longer open.");
-      readClientData(body.clientDataJSON, "webauthn.create", p.challenge, origin);
-      const att = cbor(Buffer.from(String(body.attestationObject), "base64url")).value;
-      const authData = att.get("authData");
-      if (!Buffer.isBuffer(authData)) throw fail(400, "no passkey in the reply");
-      const auth = readAuthData(authData, rpId, true);
-      pairing = null; fails = 0;
+      let auth;
+      try {
+        readClientData(body.clientDataJSON, "webauthn.create", p.challenge, origin);
+        const att = cbor(Buffer.from(String(body.attestationObject), "base64url")).value;
+        const authData = att instanceof Map && att.get("authData");
+        if (!Buffer.isBuffer(authData)) throw fail(400, "no passkey in the reply");
+        auth = readAuthData(authData, rpId, true);
+      } catch (err) {
+        throw err.status ? err : fail(400, "bad passkey reply");
+      }
+      pairing = null; fails = [];
       const phone = { id: b64u(randomBytes(9)), name: String(body.name || "iPhone").slice(0, 40), login, credentialId: auth.credentialId, jwk: auth.jwk, signCount: auth.signCount, remember: body.remember !== false, created: new Date(now()).toISOString(), lastUsed: null };
       load().push(phone);
       record("paired", { phone: phone.name, id: phone.id, login, remember: phone.remember });

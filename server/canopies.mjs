@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fail } from "./http.mjs";
-import { readJson } from "./jsonFile.mjs";
+import { readJson, writeAtomic } from "./jsonFile.mjs";
 const lines = (file) => { try { return fs.readFileSync(file, "utf8").split("\n").flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { return []; } };
 const REFRESH_MS = 3000;
 // How much of the chat so far goes with a follow-up message, newest kept. A start passes the prompt on the command line.
@@ -24,16 +24,17 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
   };
   // Writes one Canopy's entry back in the shape the file already has, after a timestamped .bak copy.
   const saveExtra = (id, patch) => {
-    const j = readJson(extraFile, {});
+    const j = readJson(extraFile, null) ?? {};
+    if (fs.existsSync(extraFile) && readJson(extraFile, null) === null) throw fail(500, "canopies.json could not be read, so nothing was saved.");
     const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
     if (fs.existsSync(extraFile)) fs.copyFileSync(extraFile, `${extraFile}.bak-${stamp}`);
     const next = { ...(extras().get(id) ?? { id }), ...patch };
     if (Array.isArray(j.canopies)) {
       const rest = j.canopies.filter((e) => e?.id !== id);
-      fs.writeFileSync(extraFile, JSON.stringify({ ...j, canopies: [...rest, next] }, null, 2));
+      writeAtomic(extraFile, JSON.stringify({ ...j, canopies: [...rest, next] }, null, 2));
     } else {
       const { id: _id, ...value } = next;
-      fs.writeFileSync(extraFile, JSON.stringify({ ...j, [id]: value }, null, 2));
+      writeAtomic(extraFile, JSON.stringify({ ...j, [id]: value }, null, 2));
     }
   };
   const canopy = (id) => {
@@ -69,7 +70,7 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
     // Cloud runs started from the Canopy chat: the answer was copied into the chat by sync().
     const cloud = remote.runs().filter((r) => r.agentId === id && !r.automationId).map((r) => {
       const answer = [...chatEvents].reverse().find((e) => e.runId === r.id && e.type === "assistant_text");
-      return { kind: "run", sessionId: r.id, title: `Run ${new Date(r.startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`, startedAt: r.startedAt, resultLine: answer?.text.split("\n")[0] ?? (r.state === "running" ? "Running" : ""), url: r.url ?? undefined };
+      return { kind: "run", sessionId: r.id, title: `Run ${new Date(r.startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`, startedAt: r.startedAt, resultLine: answer?.text?.split("\n")[0] ?? (r.state === "running" ? "Running" : ""), url: r.url ?? undefined };
     });
     return [...habits, ...cloud].sort((p, q) => String(q.startedAt).localeCompare(String(p.startedAt)));
   };
@@ -233,6 +234,7 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
     writeRoots(id, text) {
       const { a } = canopy(id);
       if (typeof text !== "string") throw fail(400, "text is required");
+      if (!a.soul) throw fail(404, "Roots could not be read.");
       if (fs.existsSync(a.soul)) fs.copyFileSync(a.soul, `${a.soul}.bak-${new Date(now()).toISOString().replace(/[:.]/g, "-")}`);
       fs.writeFileSync(a.soul, text);
       return { ok: true };

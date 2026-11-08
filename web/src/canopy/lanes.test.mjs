@@ -116,3 +116,10 @@ test('a waiting worker under a running dispatcher sits at the top of Needs you, 
   assert.deepEqual(splitPinned(tree, pinned, true).map(l => [l.branch.id, l.indent]), [['c', 0]]);
   assert.deepEqual(splitPinned(tree, pinned, false).map(l => [l.branch.id, l.indent]), [['p', 0], ['d', 1]]);
 });
+
+test('axisTicks never repeats a label and respects max', () => {
+  const before = axisTicks({ t0: 0, t1: 100000 }, 60000, 10);
+  const labels = before.map(t => t.label);
+  assert.equal(new Set(labels).size, labels.length, labels.join(','));
+  assert.ok(axisTicks({ t0: 0, t1: 10000 }, 0, 10).length <= 10 + 1);
+});

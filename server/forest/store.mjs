@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { writeAtomic, readJson } from "../jsonFile.mjs";
+import { writeAtomic, readJson as readJsonLoose } from "../jsonFile.mjs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const ROLES = new Set(["owner", "admin", "member", "viewer"]);
@@ -16,8 +16,17 @@ export const same = (a, b) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 
+// A missing file gives the fallback; a file that exists but does not parse throws, so a write never replaces it with defaults.
+const readJson = (file, fallback) => {
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch (e) { if (e.code === "ENOENT") return fallback; throw e; }
+  return JSON.parse(text);
+};
+
 function writeWithBackup(file, text) {
-  if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.bak`);
+  if (fs.existsSync(file)) {
+    try { JSON.parse(fs.readFileSync(file, "utf8")); fs.copyFileSync(file, `${file}.bak`); } catch {}
+  }
   writeAtomic(file, text);
 }
 
@@ -51,7 +60,7 @@ export function createStore(dataDir, now = () => Date.now()) {
     activity: path.join(dataDir, "activity.json"),
   };
 
-  let activity = readJson(file.activity, {});
+  let activity = readJsonLoose(file.activity, {});
 
   const save = (p, data) => writeWithBackup(p, JSON.stringify(data, null, 2) + "\n");
   const touch = () => {
@@ -109,8 +118,13 @@ export function createStore(dataDir, now = () => Date.now()) {
       touch();
     },
     activity: () => activity,
+    removeActivity(memberId) {
+      if (!(memberId in activity)) return;
+      delete activity[memberId];
+      persistActivity();
+    },
     setActivity(memberId, sessions) {
-      const slim = sessions.slice(0, 50).map((s) => {
+      const slim = sessions.filter((s) => s && typeof s === "object").slice(0, 50).map((s) => {
         const o = {};
         for (const k of ["sessionId", "project", "title", "status", "tool", "prompt", "agent", "updatedAt"]) {
           if (s[k] != null) o[k] = typeof s[k] === "string" ? clip(s[k]) : s[k];

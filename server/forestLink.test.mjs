@@ -446,3 +446,88 @@ test("a stream that goes silent for 60 s is dropped and reopened", async (t) => 
     await host.close();
   }
 });
+
+const okRes = (obj, status = 200) => ({ ok: status < 400, status, statusText: "", text: async () => (obj === undefined ? "" : JSON.stringify(obj)) });
+const writeLinkFile = (file) => fs.writeFileSync(file, JSON.stringify({ hostUrl: "http://host.invalid", token: "t", memberId: "m1", orgName: "Acme", shareProjects: ["canopy"] }));
+const sums = { a: { session_id: "s1", project: "canopy", status: "working", ask: "x", last_seen: "2026-01-01T00:00:00Z" } };
+
+function joinCall(link, payload) {
+  return new Promise((resolve) => {
+    const req = { method: "POST", headers: {}, on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify(payload))); if (ev === "end") fn(); } };
+    link.handle(req, {}, new URL("http://x/api/forest/join"), { json: (_r, code, obj) => resolve({ code, obj }), readBody });
+  });
+}
+
+test("a hung host times out", async () => {
+  const dir = tmp();
+  const file = path.join(dir, "forest.json");
+  writeLinkFile(file);
+  const fetchImpl = (_u, init) => new Promise((_res, rej) => {
+    init.signal.addEventListener("abort", () => rej(init.signal.reason));
+  });
+  const link = createForestLink({ file, fetchImpl, hostTimeoutMs: 50 });
+  try {
+    link.noteEvent({}, sums);
+    await assert.rejects(link.flushActivity(), (e) => e.status === 502);
+  } finally {
+    link.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a failed push is retried", async (t) => {
+  const dir = tmp();
+  const file = path.join(dir, "forest.json");
+  writeLinkFile(file);
+  let calls = 0;
+  const fetchImpl = async () => { calls++; if (calls === 1) throw new Error("down"); return okRes(undefined, 204); };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const link = createForestLink({ file, fetchImpl });
+  try {
+    link.noteEvent({}, sums);
+    t.mock.timers.tick(5000);
+    for (let i = 0; i < 20; i++) await flush();
+    assert.equal(calls, 1);
+    t.mock.timers.tick(5000);
+    for (let i = 0; i < 20; i++) await flush();
+    assert.equal(calls, 2);
+    link.close();
+    t.mock.timers.tick(60_000);
+    for (let i = 0; i < 20; i++) await flush();
+    assert.equal(calls, 2);
+  } finally {
+    t.mock.timers.reset();
+    link.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("join with a bad hostUrl is 400", async () => {
+  const dir = tmp();
+  const file = path.join(dir, "forest.json");
+  const link = createForestLink({ file, fetchImpl: async () => okRes({ token: "x" }) });
+  try {
+    for (const hostUrl of ["foo", "ftp://h.example"]) {
+      const { code } = await joinCall(link, { hostUrl, code: "abc", name: "Jo" });
+      assert.equal(code, 400);
+    }
+    assert.equal(fs.existsSync(file), false);
+  } finally {
+    link.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("join reply without a token saves nothing", async () => {
+  const dir = tmp();
+  const file = path.join(dir, "forest.json");
+  const link = createForestLink({ file, fetchImpl: async () => okRes({ member: { id: "m1" } }) });
+  try {
+    const { code } = await joinCall(link, { hostUrl: "http://h.example", code: "abc", name: "Jo" });
+    assert.equal(code, 502);
+    assert.equal(fs.existsSync(file), false);
+  } finally {
+    link.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

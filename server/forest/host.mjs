@@ -180,6 +180,8 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
         if (!ROLES.has(role) || role === "owner") return json(res, 400, { error: "Invalid role." });
         const days = Number(body.days ?? 7);
         const uses = Number(body.uses ?? 1);
+        if (!Number.isInteger(days) || days < 1 || days > 365) return json(res, 400, { error: "days must be a whole number from 1 to 365." });
+        if (!Number.isInteger(uses) || uses < 1 || uses > 1000) return json(res, 400, { error: "uses must be a whole number from 1 to 1000." });
         const { row, code } = store.createInvite({ role, days, uses, createdBy: m.id });
         emit("invites", { id: row.id, role: row.role });
         const host = `http://${req.headers.host ?? `127.0.0.1:${defaultPort ?? 8791}`}`;
@@ -227,6 +229,7 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
       if (target.role === "owner") return json(res, 403, { error: "Forbidden." });
       if (m.role === "admin" && target.role === "owner") return json(res, 403, { error: "Forbidden." });
       store.saveMembers(mergePendingLastSeen(list.filter((x) => x.id !== target.id)));
+      store.removeActivity(target.id);
       endStreamsFor(target.id);
       emit("members", { id: target.id, deleted: true });
       return json(res, 200, { ok: true });
@@ -294,7 +297,11 @@ export function createHost({ dataDir, now = () => Date.now(), port: defaultPort 
         list = store.plans();
         plan = list.find((x) => x.id === planId);
         if (!plan) return json(res, 404, { error: "Not found." });
-        if (body.title != null) plan.title = String(body.title);
+        if (body.title != null) {
+          const title = String(body.title).trim();
+          if (!title) return json(res, 400, { error: "title required." });
+          plan.title = title;
+        }
         if (body.body != null) plan.body = String(body.body);
         if (body.status != null) {
           if (!PLAN_STATUS.has(body.status)) return json(res, 400, { error: "Invalid status." });

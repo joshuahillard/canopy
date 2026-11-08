@@ -342,3 +342,28 @@ test("R6: a run started before startsRun existed still lands in the chat its mes
   await t.canopies.sync({ force: true });
   assert.equal(chatLines(t).filter((e) => e.runId === run.id).length, 4);
 });
+
+test("writing roots for an agent without a soul is 404", () => {
+  const t = setup();
+  const j = JSON.parse(fs.readFileSync(t.file, "utf8"));
+  delete j.agents[0].soul;
+  fs.writeFileSync(t.file, JSON.stringify(j));
+  assert.throws(() => t.canopies.writeRoots("desk", "x"), { status: 404 });
+  assert.throws(() => t.canopies.roots("desk"), { status: 404 });
+});
+
+test("a corrupt canopies.json is not overwritten", () => {
+  const t = setup();
+  const f = path.join(t.d, "canopies.json");
+  fs.writeFileSync(f, "{ not json");
+  assert.throws(() => t.canopies.update("desk", { color: "#112233" }), { status: 500 });
+  assert.equal(fs.readFileSync(f, "utf8"), "{ not json");
+});
+
+test("a run answer event without text is treated as no answer", async () => {
+  const t = setup();
+  const { run } = await t.canopies.send("desk", "go");
+  fs.appendFileSync(path.join(t.sessions, "chat-desk.jsonl"), JSON.stringify({ seq: 9, type: "assistant_text", runId: run.id }) + "\n");
+  const card = t.canopies.chat("desk").runs.find((r) => r.sessionId === run.id);
+  assert.equal(card.resultLine, "Running");
+});
