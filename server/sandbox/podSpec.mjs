@@ -38,8 +38,8 @@ export function buildSessionPod({ sessionId, agent, agentConfig, sandbox, runner
       securityContext: {
         runAsNonRoot: true,
         runAsUser: sandbox.runAsUser,
-        runAsGroup: sandbox.runAsUser,
-        fsGroup: sandbox.runAsUser,
+        runAsGroup: sandbox.runAsGroup ?? sandbox.runAsUser,
+        fsGroup: sandbox.fsGroup ?? sandbox.runAsUser,
         seccompProfile: { type: "RuntimeDefault" },
       },
       ...(set(sandbox.runtimeClassName) ? { runtimeClassName: sandbox.runtimeClassName } : {}),
