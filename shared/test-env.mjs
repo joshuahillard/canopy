@@ -6,13 +6,13 @@ import path from "node:path";
 for (const k of Object.keys(process.env)) if (/^(CANOPY|AGENT_WATCH)_/.test(k)) delete process.env[k];
 
 // Every env-overridable real-state root points into one scratch home, so a test that sets no
-// override of its own never reads user state or scans real transcript folders.
+// override of its own never reads user state or scans real transcript folders. CANOPY_CONFIG stays
+// unset: each test's config then sits beside its own dataDir (configPathFor), never shared.
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-test-"));
 const at = (...p) => path.join(home, ...p);
 Object.assign(process.env, {
   CANOPY_TEST_HOME: home,
   CANOPY_DATA_ROOT: at("data"),
-  CANOPY_CONFIG: at("canopy.json"),
   CANOPY_USAGE_CACHE: at("usage-cache.json"),
   CANOPY_ACCOUNTS: at("accounts.json"),
   CANOPY_MONOCODE_DB: at("monocode.db"),
