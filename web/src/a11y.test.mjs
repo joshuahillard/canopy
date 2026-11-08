@@ -232,3 +232,11 @@ test('ProjectFiles fetch handles rejection', () => {
   const src = readFileSync(join(SRC, 'projects/ProjectPage.tsx'), 'utf8');
   assert.match(src, /api\/files\?cwd=[^\n]*\.catch\(\(\) => \{ if \(live\) \{ setFiles\(null\); setFailed\(true\); \}/);
 });
+
+test('sidebar project, folder and Settings rows and the project menu use primary text (C-8)', () => {
+  const side = readFileSync(join(SRC, 'Sidebar.tsx'), 'utf8');
+  assert.doesNotMatch(side, /\$\{navCls\} text-text-2/);
+  assert.doesNotMatch(side, /aw-proj-btn has-chev \$\{sel \? 'bg-\[var\(--raised\)\] text-text' : 'text-text-2'\}/);
+  assert.doesNotMatch(side, /title="Settings"[^\n]*text-text-2/);
+  assert.doesNotMatch(readFileSync(join(SRC, 'projects/ProjectRow.tsx'), 'utf8'), /const itemCls = [^\n]*text-text-2/);
+});
