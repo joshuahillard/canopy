@@ -571,7 +571,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
 
     get(id, tail = Infinity) {
       const s = need(id);
-      return { session: view(s), transcript: loadLog(dir, s).slice(-tail) };
+      return { session: view(s), transcript: tail > 0 ? loadLog(dir, s).slice(-tail) : [] };
     },
 
     /** The session record without its transcript. */
