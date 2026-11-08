@@ -129,3 +129,9 @@ test('ownerOf picks canopy, then agent, then cwd or project folder, then the fir
   assert.equal(ownerOf({ cwd: '/nowhere' }, cs, folderOf), 'a');
   assert.equal(ownerOf({ cwd: '/a' }, []), null);
 });
+
+test('a run waiting for approval keeps its elapsed duration', () => {
+  const startedAt = '2026-11-08T05:00:00.000Z';
+  const now = Date.parse(startedAt) + 12 * 60_000;
+  assert.equal(formatRunDuration({ status: 'waiting', startedAt, endedAt: null }, now), '12m');
+});

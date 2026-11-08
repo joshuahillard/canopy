@@ -33,6 +33,9 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   const [agentNames, setAgentNames] = useState<Record<string, string>>({});
   const dirty = useRef(false);
   const counter = useRef(0);
+  const scope = useRef({ canopy, generation: 0 });
+  if (scope.current.canopy !== canopy) scope.current = { canopy, generation: scope.current.generation + 1 };
+  const generation = scope.current.generation;
   const projects = useProjects();
   const [canopies] = useCanopies();
 
@@ -70,6 +73,13 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   const begin = (draft: Draft) => go({ kind: 'new', draft: { ...draft, canopy: canopy ?? null }, n: ++counter.current });
 
   useEffect(() => {
+    dirty.current = false;
+    setPane(null);
+    setQuery('');
+    setToggleError('');
+  }, [canopy]);
+
+  useEffect(() => {
     const take = () => {
       const target = takeAutomationTarget();
       if (target?.id) go({ kind: 'edit', id: target.id });
@@ -88,12 +98,13 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
   }, [list, query, canopy, canopies, projects]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown: Pane | null = pane ?? (list ? (visible[0] ? { kind: 'edit', id: visible[0].id } : { kind: 'gallery' }) : null);
-  const selected = shown?.kind === 'edit' ? list?.find((a) => a.id === shown.id) ?? null : null;
+  const selected = shown?.kind === 'edit' ? list?.find((a) => a.id === shown.id
+    && (!canopy || ownerOf(a, canopies?.canopies ?? [], folderOf) === canopy)) ?? null : null;
   const content: Pane | null = shown?.kind === 'edit' && list && !selected ? { kind: 'gallery' } : shown;
 
   const toggle = async (a: Automation, on: boolean) => {
     const r = await setEnabled(a.id, on);
-    setToggleError(r.ok ? '' : r.error || 'Could not change the automation.');
+    if (scope.current.generation === generation) setToggleError(r.ok ? '' : r.error || 'Could not change the automation.');
     await load();
   };
 
@@ -108,12 +119,12 @@ export function AutomationsPage({ onOpenChat, canopy }: { onOpenChat: (key: stri
       case 'agents':
         return <CloudAgents projectName={projectName} />;
       case 'new':
-        return <AutomationEditor key={content.n} initial={content.draft} automation={null} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { dirty.current = d; }}
-          onSaved={(a) => { dirty.current = false; setPane({ kind: 'edit', id: a.id }); reload(); }} onDeleted={() => { dirty.current = false; setPane({ kind: 'gallery' }); reload(); }} />;
+        return <AutomationEditor key={content.n} initial={content.draft} automation={null} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { if (scope.current.generation === generation) dirty.current = d; }}
+          onSaved={(a) => { if (scope.current.generation === generation) { dirty.current = false; setPane({ kind: 'edit', id: a.id }); } reload(); }} onDeleted={() => { if (scope.current.generation === generation) { dirty.current = false; setPane({ kind: 'gallery' }); } reload(); }} />;
       case 'edit':
         if (!selected) return null;
-        return <AutomationEditor key={content.id} initial={draftFromAutomation(selected)} automation={selected} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { dirty.current = d; }}
-          onSaved={reload} onDeleted={() => { dirty.current = false; setPane(null); reload(); }} />;
+        return <AutomationEditor key={content.id} initial={draftFromAutomation(selected)} automation={selected} timeZone={zone} onOpenChat={onOpenChat} onDirty={(d) => { if (scope.current.generation === generation) dirty.current = d; }}
+          onSaved={reload} onDeleted={() => { if (scope.current.generation === generation) { dirty.current = false; setPane(null); } reload(); }} />;
     }
   };
 
