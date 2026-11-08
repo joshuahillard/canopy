@@ -75,8 +75,10 @@ The data root comes from `server/platform.mjs`. Windows: `%LOCALAPPDATA%\CanopyD
 ## How to test
 
 - `npm test` (root): `node --test` over `shared/*.test.mjs`, `server/*.test.mjs`, `server/connectors/*.test.mjs` and `deploy/*.test.mjs`.
-- `cd web && npm run build` (typecheck, then `build.mjs`); `node --test web/src/*.test.mjs` for web unit tests, which root `npm test` does not run.
-- `python -I -m unittest discover -s tools -p "test_*.py"` and the same for `tailer/`.
+- `npm run test:web`: web unit tests, `node --test` over `web/src/**/*.test.mjs`.
+- `npm run test:py`: Python unit tests in `tools/` and `tailer/`.
+- `cd web && npm run build` (typecheck, then `build.mjs`).
+- The `loop.yaml` gate runs root, web and Python tests plus typecheck and check:tokens; CI runs the same line. It does not run the web build, so build `web/dist` separately before e2e.
 - `e2e/`: Playwright specs, configured by `playwright.config.mjs` at the repo root. Run them from WSL with the command in `CLAUDE.md`.
 
 ## Conventions
