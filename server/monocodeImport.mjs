@@ -113,7 +113,7 @@ export function importChats({ dbFile = defaultFile(), sessionsDir, host, project
     const exists = fs.existsSync(metaFile);
     if (only ? !only.has(src.id) : exists) { out.skipped++; continue; }
     let row = blocksOf.has(src.id) ? { ...src, blocks_json: blocksOf.get(src.id) } : src;
-    try { JSON.parse(row.blocks_json || "[]"); } catch { out.badBlocks++; row = { ...row, blocks_json: "[]" }; }
+    try { if (!Array.isArray(JSON.parse(row.blocks_json || "[]"))) throw 0; } catch { out.badBlocks++; row = { ...row, blocks_json: "[]" }; }
     const { meta, events } = convertSession(row, { projects, dailyDesk, mavenAccount, host });
     const canopy = canopyOf(row, manifest, (id) => names.get(id));
     if (canopy) meta.canopy = canopy;

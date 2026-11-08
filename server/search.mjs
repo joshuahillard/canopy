@@ -17,7 +17,11 @@ function snippetOf(text, term) {
   const flatten = (x) => x.replace(/-{3,}|[`*#>|]+/g, " ").replace(/\s+/g, " ").trim();
   const flat = flatten(text);
   const shown = flatten(term);
-  const found = shown ? flat.toLowerCase().indexOf(shown) : -1;
+  const lower = flat.toLowerCase();
+  // Marks the flattening strips ("c#") leave a bare letter; prefer the standalone one over the same letters inside another word.
+  const word = (c) => c !== undefined && /[\p{L}\p{N}_]/u.test(c);
+  let found = shown ? lower.indexOf(shown) : -1;
+  for (let i = found; i >= 0; i = lower.indexOf(shown, i + 1)) if (!word(lower[i - 1]) && !word(lower[i + shown.length])) { found = i; break; }
   const at = Math.max(0, found);
   const start = Math.max(0, Math.min(at - 60, flat.length - 160));
   const end = Math.min(flat.length, start + 160);

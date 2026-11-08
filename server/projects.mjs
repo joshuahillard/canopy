@@ -211,8 +211,10 @@ export function mapHome(folder, fromHome, toHome) {
   const f = slashed(folder).replace(/[/]+$/, "");
   const win = /^[A-Za-z]:/.test(fromHome);
   const same = (a, b) => (win ? a.toLowerCase() === b.toLowerCase() : a === b);
-  if (same(f, fromHome)) return toHome;
-  return f.length > fromHome.length && f[fromHome.length] === "/" && same(f.slice(0, fromHome.length), fromHome) ? toHome + f.slice(fromHome.length) : null;
+  const from = fromHome.replace(/\/+$/, "");
+  const to = toHome.replace(/\/+$/, "");
+  if (same(f, from)) return toHome;
+  return f.length > from.length && f[from.length] === "/" && same(f.slice(0, from.length), from) ? to + f.slice(from.length) : null;
 }
 
 export function createProjects({ file, logosDir = path.join(path.dirname(file), "project-logos"), setup, importer, launch = launchDefault, platformEditor = editorExe }) {

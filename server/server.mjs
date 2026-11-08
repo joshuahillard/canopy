@@ -463,7 +463,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const serveStatic = createStatic(distDir);
   const { phoneRoute, phoneAdmin } = createPhoneRoutes({ phone, isLocal, tsHost: () => tsHost, refreshTailscale, tsLogin, phoneToken, serveStatic, localName });
   const dashboardRoutes = createDashboardRoutes({ loadModule, setup, titler, localFolder, settle, shownSessions, nextVersion: () => ++queryVersion, localName });
-  const { configRoute, sessionRoute, chatsRoute } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName });
+  const { configRoute, sessionRoute, chatsRoute } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName, connectors });
 
   const server = http.createServer(async (req, res) => {
     try { await handleRequest(req, res); } catch {

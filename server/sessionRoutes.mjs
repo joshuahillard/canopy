@@ -1,9 +1,8 @@
 import { deleteChat } from "./chatDelete.mjs";
-import { sharedConnectors } from "./connectors/index.mjs";
 import { json, readBody } from "./http.mjs";
 import { crossSite } from "./httpGuard.mjs";
 
-export function createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName }) {
+export function createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName, connectors }) {
   function configRoute(req, res, pathname) {
     if (!claudeConfig) return false;
     const reply = (p) => p.then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message }));
@@ -36,7 +35,7 @@ export function createSessionRoutes({ sessions, handoff, setup, deviceOf, shownS
       try { json(res, code, fn()); } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
     };
     // Another device's connector keys load on demand; a chat it starts waits for them so the child gets them.
-    const warm = (device) => (device && device !== "local" ? sharedConnectors({ extraDir: setup.get().connectorsDir }).ready(device).catch(() => {}) : Promise.resolve());
+    const warm = (device) => (device && device !== "local" ? connectors({ extraDir: setup.get().connectorsDir }).ready(device).catch(() => {}) : Promise.resolve());
     const deviceOfChat = () => { try { return sessions.info(id).device; } catch { return null; } };
     const { method } = req;
     if (id === "handoff" && !action && method === "POST") {

@@ -810,3 +810,21 @@ test("a request target the URL parser rejects gets 400, over HTTP and over an up
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("session send for a non-local device warms the injected connectors provider", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const sessionsDir = path.join(dir, "sessions");
+  fs.mkdirSync(sessionsDir);
+  const now = new Date().toISOString();
+  fs.writeFileSync(path.join(sessionsDir, "c1.json"), JSON.stringify({ id: "c1", cwd: dir, model: "claude-haiku-5-5", mode: "default", title: "t", status: "stopped", created: now, last: now, archived: false, device: "pc2" }));
+  const warmed = [];
+  const connectors = () => ({ ready: async (device) => { warmed.push(device); } });
+  const server = createServer({ dataDir: path.join(dir, "data"), sessionsDir, connectors });
+  const port = await listen(server);
+  server.sessions.send = () => ({ ok: true });
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/sessions/c1/send`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hi" }) });
+    assert.equal(r.status, 202);
+    assert.deepEqual(warmed, ["pc2"]);
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});

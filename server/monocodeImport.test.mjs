@@ -136,3 +136,17 @@ test("a corrupt blocks_json is counted and does not stop the import", () => {
   assert.equal(fs.readFileSync(path.join(sessionsDir, "bad.jsonl"), "utf8").trim().split("\n").length, 1);
   assert.equal(fs.readFileSync(path.join(sessionsDir, "good.jsonl"), "utf8").trim().split("\n").length, 7);
 });
+
+test("a blocks_json that parses to a non-array is counted and does not stop the import", () => {
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  const dbFile = path.join(tmp, "nonarray.db");
+  const db = new DatabaseSync(dbFile);
+  db.exec("CREATE TABLE sessions (id, cwd, harness, model, runtime_mode, title, provider_session_id, blocks_json, created_at, updated_at, archived, provider_account_id)");
+  const ins = db.prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
+  for (const r of [row({ id: "nul", blocks_json: "null" }), row({ id: "obj", blocks_json: "{}" }), row({ id: "good" })])
+    ins.run(r.id, r.cwd, r.harness, r.model, r.runtime_mode, r.title, r.provider_session_id, r.blocks_json, r.created_at, r.updated_at, r.archived, r.provider_account_id);
+  db.close();
+  const sum = importChats({ dbFile, sessionsDir: path.join(tmp, "nonarray-chats"), ...opts });
+  assert.equal(sum.imported, 3);
+  assert.equal(sum.badBlocks, 2);
+});
