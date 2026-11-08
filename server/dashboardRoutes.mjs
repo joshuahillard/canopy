@@ -13,10 +13,14 @@ export function createDashboardRoutes({ loadModule, setup, titler, localFolder, 
     if (pathname !== "/api/metrics" && pathname !== "/api/pulls" && pathname !== "/api/usage" && pathname !== "/api/usage/facts" && pathname !== "/api/repos" && pathname !== "/api/repos/day") return false;
     try {
       // night-dash: usage and repo block graphs
-      if (pathname === "/api/repos/day") return json(res, 200, await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") })), true;
+      if (pathname === "/api/repos/day") {
+        const out = await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") });
+        const code = { "day must be YYYY-MM-DD": 400, "no such day": 400, "unknown repo": 404, "git log failed": 500 }[out?.error] ?? 200;
+        return json(res, code, out), true;
+      }
       if (pathname === "/api/usage/facts") {
         const [from, to] = ["from", "to"].map((k) => url.searchParams.get(k));
-        for (const d of [from, to]) if (d !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)))) return json(res, 400, { error: "from and to must be YYYY-MM-DD" }), true;
+        for (const d of [from, to]) if (d !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d).toISOString().slice(0, 10) === d)) return json(res, 400, { error: "from and to must be YYYY-MM-DD" }), true;
         const titles = Object.fromEntries(Object.entries(titler?.titles() ?? {}).map(([k, v]) => [k.slice(k.indexOf(":") + 1), v]));
         const { contentNames, hiddenFolders, historySince } = setup.get();
         const facts = await (await loadModule("./usage.mjs")).getFacts({ from: from ?? undefined, to: to ?? undefined, hiddenFolders, historySince, names: contentNames, titles, host: localName() });
@@ -54,7 +58,7 @@ export function createDashboardRoutes({ loadModule, setup, titler, localFolder, 
       json(res, 200, await getPulls({ branch: url.searchParams.get("branch") ?? undefined, ...(repo && { repo }) }));
       return true;
     } catch (err) {
-      json(res, err.code === "ERR_MODULE_NOT_FOUND" ? 503 : 500, { error: err.code === "ERR_MODULE_NOT_FOUND" ? "dashboard module unavailable" : err.message });
+      json(res, err.code === "ERR_MODULE_NOT_FOUND" ? 503 : err.status ?? 500, { error: err.code === "ERR_MODULE_NOT_FOUND" ? "dashboard module unavailable" : err.message });
       return true;
     }
   }
