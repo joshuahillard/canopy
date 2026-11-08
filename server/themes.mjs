@@ -124,6 +124,12 @@ function buildPrompt(description, base, errors) {
 export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = globalThis.fetch, account = claudeAccount, lookup = resolveHost } = {}) {
   let busy = false;
 
+  // CanopyData may already hold themes while AgentWatch remains for older app data.
+  const installedDir = path.basename(dir) === "themes" && path.basename(path.dirname(dir)) === "AgentWatch"
+    ? path.join(path.dirname(path.dirname(dir)), "CanopyData", "themes")
+    : null;
+  if (installedDir && !fs.existsSync(dir) && fs.existsSync(installedDir)) dir = installedDir;
+
   const fileOf = (id) => path.join(dir, `${id}.json`);
   const packOf = (id) => path.join(dir, "packs", id);
 

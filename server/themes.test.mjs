@@ -12,6 +12,39 @@ const GOOD = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "th
 const PUBLIC = [{ address: "93.184.216.34", family: 4 }];
 const respond = (body, init) => new Response(body, init);
 
+test("uses the existing CanopyData themes when the legacy AgentWatch themes directory is absent", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "themes-root-test-"));
+  try {
+    const active = path.join(root, "AgentWatch", "themes");
+    const prior = path.join(root, "CanopyData", "themes");
+    fs.mkdirSync(path.join(prior, "packs", "kuromi"), { recursive: true });
+    fs.writeFileSync(path.join(prior, "kuromi.json"), JSON.stringify({ theme: GOOD, source: "file" }));
+    fs.writeFileSync(path.join(prior, "packs", "kuromi", "theme.css"), ".kuromi { color: pink; }");
+    const themes = createThemes({ dir: active, bundled: path.join(root, "bundled"), account: () => null });
+    assert.equal(themes.list().find((item) => item.id === "kuromi")?.pack, true);
+    const res = { writeHead(code) { this.status = code; }, end(body) { this.body = body; } };
+    assert.equal(themes.servePack({ method: "GET" }, res, "/theme/kuromi/theme.css"), true);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.toString(), ".kuromi { color: pink; }");
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test("keeps existing legacy themes and unrelated directory overrides authoritative", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "themes-root-test-"));
+  try {
+    const installed = path.join(root, "CanopyData", "themes");
+    fs.mkdirSync(installed, { recursive: true });
+    fs.writeFileSync(path.join(installed, "installed.json"), JSON.stringify({ theme: GOOD }));
+    const legacy = path.join(root, "AgentWatch", "themes");
+    fs.mkdirSync(legacy, { recursive: true });
+    fs.writeFileSync(path.join(legacy, "legacy.json"), JSON.stringify({ theme: GOOD }));
+    const opts = { bundled: path.join(root, "bundled"), account: () => null };
+    assert.deepEqual(createThemes({ ...opts, dir: legacy }).list().map(t => t.id), ["legacy"]);
+    assert.deepEqual(createThemes({ ...opts, dir: path.join(root, "custom", "themes") }).list(), []);
+    assert.deepEqual(createThemes({ ...opts, dir: path.join(root, "AgentWatch", "custom") }).list(), []);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 async function start(opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "themes-test-"));
   const themes = createThemes({ dir: path.join(dir, "themes"), bundled: path.join(dir, "none"), account: () => null, lookup: async () => PUBLIC, ...opts });
