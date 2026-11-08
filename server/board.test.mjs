@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setField } from "../web/src/board/fields.ts";
-import { parseBoard, serializeBoard, isKanban, plainCardText, boardRoute } from "./board.mjs";
+import { parseBoard, serializeBoard, isKanban, plainCardText, boardRoute, sha1 } from "./board.mjs";
 
 const strip = (b) => ({ ...b, lists: b.lists.map(({ id, ...l }) => ({ ...l, cards: l.cards.map(({ id, ...c }) => c) })) });
 
@@ -284,6 +284,42 @@ test("DELETE /api/boards/file removes a board file and refuses a plain note", as
 });
 
 const SETTINGS = ["%% kanban:settings", "```", "{\"kanban-plugin\":\"basic\"}", "```", "%%"];
+
+test("PUT /api/boards/file refuses to overwrite a plain note", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "board-put-"));
+  try {
+    const abs = path.join(dir, "note.md"), text = "A plain note worth keeping.\n";
+    fs.writeFileSync(abs, text);
+    const ctx = {
+      json: (res, status, body) => ({ status, body }), resolve: () => abs,
+      readBody: async () => ({ version: sha1(Buffer.from(text)), board: parseBoard("## Todo\n- [ ] overwrite") }),
+      writeAtomic: (file, content) => { fs.writeFileSync(file, content); return true; }, invalidate() {},
+    };
+    const r = await boardRoute({ method: "PUT" }, null, new URL("http://x/api/boards/file?path=note.md"), ctx);
+    assert.equal(r.status, 400);
+    assert.equal(fs.readFileSync(abs, "utf8"), text);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a malformed settings marker never consumes a later column and code fence", () => {
+  const src = ["---", "kanban-plugin: basic", "---", "", "## Todo", "- [ ] keep", "", "%% kanban:settings", "unfinished prose", "", "## Important", "- [ ] real task", "", "```js", "const x=1;", "```"].join("\n");
+  const b = parseBoard(src);
+  assert.equal(b.settings, null);
+  assert.deepEqual(b.lists.map((l) => [l.title, ...l.cards.map((c) => c.text)]), [["Todo", "keep"], ["Important", "real task"]]);
+  assert.match(serializeBoard(b), /unfinished prose/);
+  assert.match(serializeBoard(b), /const x=1;/);
+});
+
+test("settings fences indented by one to three spaces preserve collapse settings", () => {
+  for (const indent of [" ", "  ", "   "]) {
+    const src = ["---", "kanban-plugin: basic", "---", "", "## Todo", "", "- [ ] keep", "", "%% kanban:settings", `${indent}\`\`\`json`, '{"list-collapse":[true]}', `${indent}\`\`\``, "%%", ""].join("\n");
+    const b = parseBoard(src);
+    assert.deepEqual(JSON.parse(b.settings), { "list-collapse": [true] });
+    const again = parseBoard(serializeBoard(b));
+    assert.deepEqual(JSON.parse(again.settings), { "list-collapse": [true] });
+    assert.equal(again.lists[0].cards[0].text, "keep");
+  }
+});
 
 test("B002: text after the settings block survives a save", () => {
   const src = ["---", "kanban-plugin: basic", "---", "", "## A", "", "- [ ] one", "", "", ...SETTINGS, "", "Some footer note", ""].join("\n");

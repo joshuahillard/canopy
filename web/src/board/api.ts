@@ -94,13 +94,22 @@ export function boardTitle(path: string, frontmatter: string): string {
 /** Append a card to a list of a board file, retrying once when Obsidian wrote in between. */
 export async function appendCard(path: string, text: string, listIndex = 0): Promise<BoardFile> {
   let file = await getBoardFile(path);
+  if (!file.board.lists.length) throw new Error('This board has no lists.');
+  if (!Number.isInteger(listIndex) || listIndex < 0 || listIndex >= file.board.lists.length) throw new Error('That list does not exist.');
+  const title = file.board.lists[listIndex].title;
+  const unique = file.board.lists.filter((l) => l.title === title).length === 1;
   for (let attempt = 0; ; attempt++) {
     const lists = file.board.lists.map((l, i) => (i === listIndex ? { ...l, cards: [...l.cards, { id: newId(), text, checked: l.complete }] } : l));
-    if (!lists.length) throw new Error('This board has no lists.');
     try {
       return await putBoardFile(path, file.version, { ...file.board, lists });
     } catch (e) {
-      if (e instanceof BoardConflict && attempt === 0) { file = e.current; continue; }
+      if (e instanceof BoardConflict && attempt === 0) {
+        file = e.current;
+        const matches = file.board.lists.filter((l) => l.title === title);
+        if (!unique || matches.length !== 1) throw new Error('That list changed. Reload the board.');
+        listIndex = file.board.lists.indexOf(matches[0]);
+        continue;
+      }
       throw e;
     }
   }

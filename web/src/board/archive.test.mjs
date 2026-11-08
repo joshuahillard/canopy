@@ -37,3 +37,29 @@ test('removeArchived drops one item per text and keeps other lines', () => {
   assert.equal(removeArchived(a, ['z\nmore', 'y']), '***\n\n## Archive\n\n- [x] y');
   assert.equal(removeArchived(a, ['nope']), a);
 });
+
+test('archive ignores task examples in fenced prose when restoring or removing cards', () => {
+  for (const fence of ['```', '~~~~']) {
+    const prose = `***\n\n## Archive\n\n${fence}\n- [ ] example task\n${fence + fence[0]}`;
+    const b = board(`${prose}\n- [x] actual archived task`);
+    assert.deepEqual(archivedCards(b), [{ index: 0, text: 'actual archived task', checked: true }]);
+    assert.equal(restoreArchived(b, 0, 'l1').archive, prose);
+    assert.equal(removeArchived(b.archive, ['actual archived task']), prose);
+  }
+});
+
+test('indented fenced code remains part of its archived card', () => {
+  for (const indent of ['  ', '    ']) {
+    const b = board(`***\n\n## Archive\n\n- [ ] real\n${indent}\`\`\`\n${indent}- [ ] example\n${indent}\`\`\`\n- [x] next`);
+    assert.deepEqual(archivedCards(b).map((c) => c.text), ['real\n```\n- [ ] example\n```', 'next']);
+  }
+});
+
+test('a short-indented prose fence after a card keeps its task example outside the archive items', () => {
+  for (const fence of ['```', '~~~']) {
+    const prose = `  ${fence}\n- [ ] example\n  ${fence}`;
+    const b = board(`***\n\n## Archive\n\n- [x] real\n${prose}`);
+    assert.deepEqual(archivedCards(b), [{ index: 0, text: 'real', checked: true }]);
+    assert.equal(restoreArchived(b, 0, 'l1').archive, `***\n\n## Archive\n\n${prose}`);
+  }
+});

@@ -3,13 +3,37 @@ import { newId, type BoardJson } from './api.ts';
 export interface ArchivedCard { index: number; text: string; checked: boolean }
 
 const CARD = /^- \[([ xX])\] ?(.*)$/;
+const closes = (line: string, fence: string) => {
+  const close = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+  return !!close && close[1][0] === fence[0] && close[1].length >= fence.length;
+};
 
 /** Archive items with the archive line range each one covers, parsed like server parseBoard. */
 function items(archive: string) {
   const lines = archive.split('\n');
   const out: (ArchivedCard & { start: number; end: number })[] = [];
   let cur: (typeof out)[number] | null = null;
+  let fence: string | null = null;
+  let cardFence: string | null = null;
   lines.forEach((line, i) => {
+    if (fence) {
+      if (closes(line, fence)) fence = null;
+      return;
+    }
+    const inCardCode = cardFence !== null;
+    if (cardFence && closes(line, cardFence)) cardFence = null;
+    const open = inCardCode ? null : /^ {0,3}(?:(`{3,})[^`]*$|(~{3,}))/.exec(line);
+    if (open) {
+      const mark = open[1] ?? open[2];
+      let cardCode = false;
+      if (cur && /^\s/.test(line)) {
+        let j = i + 1;
+        while (j < lines.length && (lines[j].trim() === '' || /^\s/.test(lines[j])) && !closes(lines[j], mark)) j++;
+        cardCode = j === lines.length || (/^\s/.test(lines[j]) && closes(lines[j], mark));
+      }
+      if (!cardCode) { fence = mark; cur = null; return; }
+      cardFence = mark;
+    }
     const m = CARD.exec(line);
     if (m) {
       cur = { index: out.length, text: m[2], checked: m[1] !== ' ', start: i, end: i + 1 };

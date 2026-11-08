@@ -1,0 +1,6 @@
+- Board saves and archived cards
+  - Keep new cards in the selected list after concurrent edits and refuse ambiguous targets.
+  - Protect plain notes and preserve columns beside malformed settings blocks.
+  - Prevent duplicate chats after a board write conflict.
+  - Preserve fenced documentation when restoring archived cards.
+  - Use primary text color for the archive heading.

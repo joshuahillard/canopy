@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BoardRefused, leftoverSave, newId, saveBoardEdits } from './api.ts';
+import { appendCard, BoardRefused, leftoverSave, newId, saveBoardEdits } from './api.ts';
 
 let n = 0;
 const card = (text) => ({ id: `c${n++}`, text, checked: false });
@@ -86,4 +86,56 @@ test('what a left board still saves after its running save settles', () => {
   assert.deepEqual(leftoverSave('failed', { base, board: sent }, later), { base, board: later }, 'the later edits hold the failed ones too');
   assert.deepEqual(leftoverSave('failed', { base, board: sent }, null), { base, board: sent });
   assert.equal(leftoverSave('refused', { base, board: sent }, later), null);
+});
+
+test('appendCard rejects invalid list positions without writing', async () => {
+  for (const index of [-1, 2, 0.5]) {
+    const b = board([list('Todo', []), list('Done', [])]);
+    const calls = stub([() => json(200, { path: 'B.md', version: 'v1', board: b })]);
+    await assert.rejects(appendCard('B.md', 'new', index), /list/i);
+    assert.equal(calls.length, 1);
+  }
+});
+
+test('appendCard follows its selected list through a conflict reorder', async () => {
+  const first = board([list('Todo', []), list('Done', [])]);
+  const current = { path: 'B.md', version: 'v2', board: board([list('Done', []), list('Todo', [])]) };
+  const calls = stub([
+    () => json(200, { path: 'B.md', version: 'v1', board: first }),
+    () => json(409, { current }),
+    () => json(200, current),
+  ]);
+  await appendCard('B.md', 'new');
+  assert.deepEqual(texts(calls[2].body.board), [['Done'], ['Todo', 'new']]);
+});
+
+test('appendCard refuses a selected list removed during a conflict', async () => {
+  const current = { path: 'B.md', version: 'v2', board: board([list('Done', [])]) };
+  const calls = stub([
+    () => json(200, { path: 'B.md', version: 'v1', board: board([list('Todo', []), list('Done', [])]) }),
+    () => json(409, { current }),
+  ]);
+  await assert.rejects(appendCard('B.md', 'new'), /list/i);
+  assert.equal(calls.length, 2);
+});
+
+test('appendCard refuses duplicate-title targets reordered during a conflict', async () => {
+  const current = { path: 'B.md', version: 'v2', board: board([list('Next', ['B']), list('Next', ['A'])]) };
+  const calls = stub([
+    () => json(200, { path: 'B.md', version: 'v1', board: board([list('Next', ['A']), list('Next', ['B'])]) }),
+    () => json(409, { current }),
+    () => json(200, current),
+  ]);
+  await assert.rejects(appendCard('B.md', 'new', 1), /list/i);
+  assert.equal(calls.length, 2, 'an ambiguous target must not cause a second PUT');
+});
+
+test('appendCard refuses an ambiguous duplicate-title deletion', async () => {
+  const current = { path: 'B.md', version: 'v2', board: board([list('Todo', ['second'])]) };
+  const calls = stub([
+    () => json(200, { path: 'B.md', version: 'v1', board: board([list('Todo', ['first']), list('Todo', ['second'])]) }),
+    () => json(409, { current }),
+  ]);
+  await assert.rejects(appendCard('B.md', 'new'), /list/i);
+  assert.equal(calls.length, 2);
 });
