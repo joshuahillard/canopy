@@ -145,6 +145,7 @@ export function normalize(raw) {
 export function createEngines({ file, hosts = HOSTS, probe = (h) => probeHost(h) } = {}) {
   let data = { updated: null, hosts: {} };
   try { data = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
+  if (!data || typeof data.hosts !== "object" || !data.hosts) data = { updated: null, hosts: {} };
   let running = null;
   let again = null;
 

@@ -285,3 +285,15 @@ test("B051: fillRemoteHomes saves a Mac or Linux machine's $HOME and leaves Wind
 test("applySetup ignores the old themeDir key", () => {
   assert.equal(applySetup(defaultConfig(), { themeDir: "/packs/maven" }).themeDir, undefined);
 });
+
+test("put preserves unknown keys in canopy.json", () => {
+  const dir = tmp();
+  try {
+    const file = path.join(dir, "canopy.json");
+    fs.writeFileSync(file, JSON.stringify({ user: "a", futureKey: { x: 1 } }));
+    createSetup({ file }).put({ user: "b" });
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(saved.user, "b");
+    assert.deepEqual(saved.futureKey, { x: 1 });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

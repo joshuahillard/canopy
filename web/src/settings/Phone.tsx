@@ -27,7 +27,7 @@ export function PhoneSection() {
     const r = await call<{ host: string; phones: PhoneRow[] }>('/api/phones');
     const l = await call<{ entries: LogEntry[] }>('/api/phones/log');
     if (l.ok && l.data) setLog(l.data.entries.slice(0, 10));
-    if (r.ok && r.data) { setHost(r.data.host); setPhones(r.data.phones); return r.data.phones.length; }
+    if (r.ok && r.data) { setHost(r.data.host); setPhones(r.data.phones); setError(''); return r.data.phones.length; }
     setError(r.error ?? 'Could not load phones.');
     return null;
   }, []);

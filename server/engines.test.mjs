@@ -134,3 +134,16 @@ test("a refresh asked for during a probe runs its own probe after it", async () 
     assert.equal(probes, 2);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("refresh survives an engines file without hosts", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "engines-"));
+  try {
+    for (const text of ["{}", "null"]) {
+      const file = path.join(dir, "engines.json");
+      fs.writeFileSync(file, text);
+      const e = createEngines({ file, hosts: [{ name: "A" }], probe: async () => { throw new Error("down"); } });
+      const d = await e.refresh();
+      assert.equal(d.hosts.A.ok, false);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

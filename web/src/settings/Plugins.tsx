@@ -23,6 +23,7 @@ export function PluginsSection() {
   }, []);
 
   const act = async (id: string, verb: 'enable' | 'disable' | 'install' | 'update' | 'uninstall') => {
+    if (busy) return;
     setBusy(id); setErr('');
     const r = await call<Data>(`api/config/plugins/${encodeURIComponent(id)}/${verb}`, 'POST');
     setBusy('');
@@ -52,9 +53,9 @@ export function PluginsSection() {
                   {p.description && <div className="truncate text-[12px] text-text-2">{p.description}</div>}
                 </div>
                 <span className="flex items-center gap-2">
-                  <Switch on={p.enabled} label={`${p.enabled ? 'Disable' : 'Enable'} ${p.name}`} busy={busy === p.id} onChange={(v) => act(p.id, v ? 'enable' : 'disable')} />
-                  <Button variant="ghost" disabled={busy === p.id} onClick={() => act(p.id, 'update')}>{busy === p.id ? 'Working...' : 'Update'}</Button>
-                  <Button variant="ghost" disabled={busy === p.id} onClick={() => { if (window.confirm(`Uninstall ${p.name}?`)) void act(p.id, 'uninstall'); }}>Uninstall</Button>
+                  <Switch on={p.enabled} label={`${p.enabled ? 'Disable' : 'Enable'} ${p.name}`} busy={!!busy} onChange={(v) => act(p.id, v ? 'enable' : 'disable')} />
+                  <Button variant="ghost" disabled={!!busy} onClick={() => act(p.id, 'update')}>{busy === p.id ? 'Working...' : 'Update'}</Button>
+                  <Button variant="ghost" disabled={!!busy} onClick={() => { if (window.confirm(`Uninstall ${p.name}?`)) void act(p.id, 'uninstall'); }}>Uninstall</Button>
                 </span>
               </div>
             ))}
@@ -67,7 +68,7 @@ export function PluginsSection() {
                   <div className="text-[13px] text-text">{p.name} <span className="text-text-3">{p.marketplace}{p.installs ? ` / ${p.installs} installs` : ''}</span></div>
                   {p.description && <div className="truncate text-[12px] text-text-2">{p.description}</div>}
                 </div>
-                <Button disabled={busy === p.id} onClick={() => act(p.id, 'install')}>{busy === p.id ? 'Installing...' : 'Install'}</Button>
+                <Button disabled={!!busy} onClick={() => act(p.id, 'install')}>{busy === p.id ? 'Installing...' : 'Install'}</Button>
               </div>
             ))}
           </Field>

@@ -77,3 +77,13 @@ test("update runs npm via the per-OS path and wraps claude.cmd on Windows", asyn
   assert.equal(ran.at(-1)[0], "cmd.exe");
   assert.equal(ran.at(-1)[2].windowsVerbatimArguments, true);
 });
+
+test("list does not cache when a feed fetch failed", async () => {
+  let n = 0;
+  const h = createHarnessUpdates({
+    installed: async () => ({ claude: "1.0.0" }),
+    fetchImpl: async () => { if (n++ === 0) throw new Error("offline"); return new Response(JSON.stringify({ version: "2.0.0" })); },
+  });
+  assert.deepEqual((await h.list()).updates, []);
+  assert.deepEqual((await h.list()).updates.map((u) => u.id), ["claude"]);
+});

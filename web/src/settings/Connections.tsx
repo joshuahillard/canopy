@@ -34,7 +34,7 @@ export function MachinesSection() {
   const load = useCallback(async () => {
     try {
       const [s, h] = await Promise.all([getSetup(), getHealth()]);
-      setMachines(s.machines); setHealth(h);
+      setMachines(s.machines); setHealth(h); setError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load machines.'); }
   }, []);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 15_000); return () => clearInterval(t); }, [load]);
