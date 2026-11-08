@@ -12,9 +12,10 @@ export function readFirstPrompt(file) {
     const buf = Buffer.alloc(HEAD_BYTES);
     const n = fs.readSync(fd, buf, 0, HEAD_BYTES, 0);
     for (const line of buf.toString("utf8", 0, n).split("\n")) {
-      if (!line.includes('"type":"user"')) continue;
       try {
-        const c = JSON.parse(line).message?.content;
+        const record = JSON.parse(line);
+        if (record.type !== "user") continue;
+        const c = record.message?.content;
         const text = typeof c === "string" ? c : Array.isArray(c) ? c.find((p) => p?.type === "text")?.text : null;
         if (text) return text;
       } catch { /* a cut last line */ }

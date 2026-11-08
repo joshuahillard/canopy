@@ -84,3 +84,12 @@ test("MonoCode's record wins: an agent-opened chat stays hidden until someone ty
     assert.equal(out.sessions.b.headless, false);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("readFirstPrompt accepts JSON whitespace around the user type", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "headless-spaces-"));
+  try {
+    const file = path.join(dir, "session.jsonl");
+    fs.writeFileSync(file, '{ "type" : "user", "message": { "content": "Scheduled unattended check." } }\n');
+    assert.equal(readFirstPrompt(file), "Scheduled unattended check.");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

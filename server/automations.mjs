@@ -186,6 +186,7 @@ export function createAutomations({
         if (!remote) throw new Error("Cloud agents are not set up on this server.");
         const prev = data.runs.findLast((x) => x.automationId === a.id && x.cloudId && x.id !== r.id);
         if (prev) await Promise.resolve().then(() => remote.stop(prev.cloudId)).catch(() => {});
+        if (gone()) return;
         const cloud = await remote.start(a.agent, { prompt, cwd: a.cwd, automationId: a.id });
         r.cloudId = cloud.id;
         r.account = cloud.account;

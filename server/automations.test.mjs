@@ -372,7 +372,11 @@ test("headless: hidden claude ids are forced headless", () => {
 
 test("routes: create, list, patch, run, runs, cancel, delete", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-scratch-"));
-  const server = createServer({ dataDir: path.join(dir, "events") });
+  const server = createServer({
+    dataDir: path.join(dir, "events"), secretsDir: dir,
+    agentUsage: { version: 0, apply: (state) => state, refresh: async () => false },
+    loadModule: async () => ({ getUsage: async () => {} }),
+  });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, p, b) => {
@@ -398,6 +402,7 @@ test("routes: create, list, patch, run, runs, cancel, delete", async () => {
   } finally {
     server.closeClients(); server.closeAllConnections();
     await new Promise((r) => server.close(r));
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -559,6 +564,18 @@ test("create with a time trigger plus a github trigger; legacy fields derive fro
   assert.deepEqual(v.schedule, { kind: "daily", time: "09:30" });
   assert.equal(v.description, "d");
   assert.equal(v.nextDue, new Date(at("2026-11-04T09:30:00-05:00")).toISOString());
+});
+
+test("trigger validation: inherited kind names return 400 not TypeError", () => {
+  const r = rig();
+  const base = body({ schedule: undefined, triggers: [timeT()] });
+  for (const kind of ["constructor", "toString", "__proto__"]) {
+    assert.throws(() => r.a.create({ ...base, triggers: [{ kind }] }), (e) => e.status === 400 && e.message === "unknown trigger", kind);
+    const v = r.a.create(body());
+    assert.throws(() => r.a.update(v.id, { triggers: [timeT(), { kind }] }), (e) => e.status === 400, kind);
+  }
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "github", event: "issue_opened" }] }));
+  r.a.create(body({ schedule: undefined, triggers: [{ kind: "linear" }] }));
 });
 
 test("trigger validation: jira and friends, unknown events, counts, grace", () => {
@@ -818,4 +835,33 @@ test("B250: a due time skipped because the previous run is still going is record
   await r.a.tick();
   const [skipped] = r.a.runs(v.id);
   assert.deepEqual([skipped.status, skipped.error, skipped.trigger], ["cancelled", "previous run still going", "scheduled"]);
+});
+
+test("cancelling a cloud run while the previous session stops prevents a new start", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "auto-cancel-"));
+  const timers = [];
+  const starts = [];
+  let release;
+  const stopping = new Promise((resolve) => { release = resolve; });
+  const a = createAutomations({
+    file: path.join(dir, "automations.json"), sessions: {},
+    remote: {
+      start: async () => { const id = "cloud-" + (starts.length + 1); starts.push(id); return { id }; },
+      poll: async () => ({ state: "done", text: "Finished" }),
+      stop: () => stopping,
+    },
+    setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer() {},
+  });
+  try {
+    const automation = a.create(body({ agent: "desk" }));
+    await a.runNow(automation.id);
+    await timers.find((t) => t.ms === 30_000).fn();
+    const pending = a.runNow(automation.id);
+    const run = a.runs(automation.id).find((r) => r.status === "pending");
+    a.cancel(run.id);
+    release();
+    await pending;
+    assert.deepEqual(starts, ["cloud-1"]);
+    assert.equal(run.status, "cancelled");
+  } finally { release(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

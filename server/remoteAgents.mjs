@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { envVar, platform } from "./platform.mjs";
 import { cliCommand } from "./codexAdapter.mjs";
 import { fail } from "./http.mjs";
-import { readJson } from "./jsonFile.mjs";
+import { readJson, RENAME_RETRY } from "./jsonFile.mjs";
 
 const MAX_RUNS = 200;
 const GUARD = fileURLToPath(new URL("./cloud_write_guard.py", import.meta.url));
@@ -19,7 +19,12 @@ const AUTH_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUT
 const writePrivate = (file, value) => {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  for (let i = 0; ; i++) {
+    try { fs.renameSync(tmp, file); return; } catch (err) {
+      if (i >= 4 || !RENAME_RETRY.has(err.code)) { fs.rmSync(tmp, { force: true }); throw err; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 * 2 ** i);
+    }
+  }
 };
 
 export const accountEmail = (configDir) => readJson(path.join(configDir, ".claude.json"), {}).oauthAccount?.emailAddress ?? null;
