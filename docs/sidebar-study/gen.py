@@ -242,7 +242,83 @@ HB += '</div></div></div><div class="deskfoot">Opus 5.5<span class="grow"></span
 open("variant-home-a.html", "w", encoding="utf-8").write(HA)
 open("variant-home-b.html", "w", encoding="utf-8").write(HB)
 
+# Home X, From above: the canopy seen from the top. Crowns are projects sized by 7-day tokens, leaves are chats.
+import math
+def crown(cx, cy, r, col, name, meta, chats, faint=False):
+    out = f'<g style="--c:{col}"{" class=faint" if faint else ""}>'
+    # two offset discs read as a tree crown from above
+    out += f'<circle class="crown2" cx="{cx+r*0.18:.0f}" cy="{cy-r*0.12:.0f}" r="{r*1.08:.0f}"/><circle class="crown" cx="{cx}" cy="{cy}" r="{r}"/>'
+    n = len(chats)
+    for i, (title, st) in enumerate(chats):
+        a = -math.pi / 2 + i * (2 * math.pi / max(n, 1)) + 0.35
+        lx, ly = cx + math.cos(a) * r * 0.62, cy + math.sin(a) * r * 0.62
+        deg = math.degrees(a) + 90
+        if st == "busy":
+            out += f'<circle class="bud-ring" cx="{lx:.0f}" cy="{ly:.0f}" r="9"/><circle class="bud" cx="{lx:.0f}" cy="{ly:.0f}" r="5"/>'
+        elif st == "wait":
+            out += f'<circle class="amber-ring" cx="{lx:.0f}" cy="{ly:.0f}" r="9"/><circle class="amber" cx="{lx:.0f}" cy="{ly:.0f}" r="5"/>'
+        else:
+            out += f'<ellipse class="leaf{" done" if st == "done" else ""}" cx="{lx:.0f}" cy="{ly:.0f}" rx="4" ry="8" transform="rotate({deg:.0f} {lx:.0f} {ly:.0f})"/>'
+        # label the live ones
+        if st in ("busy", "wait"):
+            tx = lx + (14 if math.cos(a) >= 0 else -14); anchor = "start" if math.cos(a) >= 0 else "end"
+            out += f'<text x="{tx:.0f}" y="{ly+4:.0f}" text-anchor="{anchor}">{title[:34]}{"…" if len(title) > 34 else ""}</text>'
+    out += f'<text class="n" x="{cx}" y="{cy+r+22}" text-anchor="middle">{name}</text><text class="m" x="{cx}" y="{cy+r+38}" text-anchor="middle">{meta}</text></g>'
+    return out
+
+def home_x():
+    W, H = 1340, 560
+    svg = f'<svg viewBox="0 0 {W} {H}" preserveAspectRatio="xMidYMid meet">'
+    svg += f'<text class="lbl" x="24" y="22">YOUR GROVE</text><text class="lbl" x="{W-24}" y="22" text-anchor="end">THE TEAM, FAINT UNTIL YOU HOVER</text>'
+    svg += f'<line class="edge" x1="{W*0.66:.0f}" y1="36" x2="{W*0.66:.0f}" y2="{H-10}"/>'
+    svg += crown(300, 270, 150, P["canopy"], "canopy", "6 chats · 1.9M tokens · 2 working · 1 needs you",
+                 [("Build the full app: five pages, charts", "busy"), ("The boss alert tests are flaky", "busy"), ("Sidebar redesign: pick a variant", "wait"), ("Release v0.3.17", "done"), ("Phone layout on the desktop pages", "done"), ("Forest presence and context", "done")])
+    svg += crown(620, 160, 62, P["two-pc"], "two-pc", "1 chat · 120K", [("Hotspot script for the 3DS", "done")])
+    svg += crown(640, 400, 58, P["agent-rules"], "agent-rules", "1 chat · 80K", [("Signing key on STREAM-PC", "done")])
+    svg += crown(790, 270, 80, "#b49be8", "Library Nook", "3 chats · 310K", [("Nook journal cleanup", "done"), ("Reading list", "done"), ("Index repair", "done")])
+    # loose chats: a sapling with no crown
+    svg += f'<g style="--c:{P["two-pc"]}"><circle class="bud-ring" cx="430" cy="540" r="9"/><circle class="bud" cx="430" cy="540" r="5"/><text x="444" y="544">Check why the Drop hotkey task is not firing</text><text class="m" x="444" y="560">loose · Sonnet 5.5 · 0s</text></g>'
+    # the team, faint
+    svg += crown(1010, 180, 70, "#8b8bf5", "Maya · invite flow", "2 working", [("Invite email copy", "busy"), ("Join page", "done")], faint=True)
+    svg += crown(1180, 330, 64, "#e0a46a", "Dev · sync retry", "1 blocked", [("Backoff tests", "wait"), ("Postgres 17", "done")], faint=True)
+    svg += crown(1030, 440, 52, "#d98fb0", "Sofia · onboarding doc", "idle", [("Q1 doc", "done")], faint=True)
+    svg += '</svg>'
+    return svg
+
+HX = head("Home X, From above") + NAV_E + '<main class="home">'
+HX += ('<div class="hero"><h1>Good evening, Josh</h1><div class="say-big"><b class="w">Two chats are working</b> on canopy and <b class="w">one</b> loose. '
+       '<b class="a">Sidebar redesign has waited for you since 8:00.</b> <span class="q">Today you finished 7 chats in 4h 12m. Opus did 58% of 2.4M tokens.</span></div></div>')
+HX += f'<div class="map">{home_x()}</div>'
+HX += ('<div class="mapfoot"><span><i class="dot busy"></i>working</span><span><i class="dot wait"></i>needs you</span><span><i class="dot done"></i>done today</span><span>crown size is tokens, 7 days</span>'
+       + ib("more", title="Layout and edit") + '</div>')
+HX += '<div class="strip"><small>Today</small><div class="hrs">' + "".join(f'<i style="height:{h}%" class="{"now" if i == 20 else ""}"></i>' for i, h in enumerate([0,0,0,0,0,0,0,10,35,60,40,55,20,0,30,70,85,45,30,20,100,0,0,0])) + '</div></div>'
+HX += '<div class="deskfoot">Opus 5.5<span class="grow"></span>Usage 42%<span>08:02</span></div></main></div></body></html>'
+open("variant-home-x.html", "w", encoding="utf-8").write(HX)
+
+# Home Y, Briefing: the app talks. Every sentence is a fact with a link.
+def chip(txt, cls="", dot=True):
+    d = f'<span class="dot {"busy" if cls == "w" else "wait" if cls == "a" else "done"}"></span>' if dot else ""
+    return f'<span class="chip2 {cls}">{d}{txt}</span>'
+HY = head("Home Y, Briefing") + NAV_E + '<main class="home"><div class="banner" style="height:110px"></div>'
+HY += '<div class="brief" style="margin-top:-70px;position:relative">'
+HY += '<div class="date">Friday 7 November · 20:02 · MAIN-PC and STREAM-PC</div><h1>Good evening, Josh.</h1>'
+HY += f'<p>Two chats are working on canopy right now: {chip("Build the full app", "w")} and {chip("The boss alert tests are flaky", "w")}. A third, {chip("Check why the Drop hotkey task is not firing", "w")}, has no project yet.</p>'
+HY += f'<p>{chip("Sidebar redesign", "a")} has been waiting for you since 8:00. <span class="act">Reply</span></p>'
+HY += f'<p>Today you finished seven chats in 4 hours 12 minutes of active time. {chip("Release v0.3.17", "d")} shipped 20 minutes ago. Opus did 58 percent of the 2.4 million tokens this week, and canopy took most of them.</p>'
+HY += '<p class="q" style="color:var(--text-2);font-size:17px">On the team: Maya has two chats working on the invite flow. Dev is blocked on sync retry since 17:40. Sofia is idle.</p>'
+HY += '<div class="lede">Every sentence here is a live fact. Click a chat to open it. The numbers come from the same facts API as Usage.</div></div>'
+HY += '<div class="belowfold">'
+HY += '<div class="panel"><div class="h2">Usage, 7 days<span class="n">2.4M</span></div><div class="mini">' + "".join(f'<i style="height:{h}%" class="{c}"></i>' for h, c in [(30,""),(14,""),(55,"s"),(70,""),(62,""),(84,""),(100,"")]) + '</div><div class="axis" style="grid-template-columns:repeat(7,1fr)"><span>Sat</span><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span></div></div>'
+HY += '<div class="panel"><div class="h2">Projects this week</div>' + proj_cards().replace('class="pcards"', 'class="pcards" style="grid-template-columns:1fr 1fr;gap:var(--space-2)"').replace('<div class="art"></div>', '') + '</div>'
+HY += ('<div class="panel"><div class="h2">The team<span class="n">4 online</span></div><div class="people">'
+       '<span class="person" style="--c:#8cc4a4"><i>J</i>Josh<small>3 working</small></span><span class="person" style="--c:#8b8bf5"><i>M</i>Maya<small>2 working</small></span>'
+       '<span class="person" style="--c:#e0a46a"><i>D</i>Dev<small>blocked</small></span><span class="person" style="--c:#d98fb0"><i>S</i>Sofia<small>idle</small></span></div>'
+       '<div class="h2" style="margin-top:var(--space-3)">Plans<span class="n">9</span></div><div class="rows"><div class="ix"><span class="dot busy"></span><span class="grow ellip">Ship Forest to the team</span><span class="meta">Josh · doing</span></div><div class="ix"><span class="dot busy"></span><span class="grow ellip">Ship the invite flow</span><span class="meta">Maya · doing</span></div><div class="ix"><span class="dot wait"></span><span class="grow ellip">Migrate to Postgres 17</span><span class="meta">Dev · blocked</span></div></div></div>')
+HY += '</div><div class="deskfoot">Opus 5.5<span class="grow"></span>Usage 42%<span>08:02</span></div></main></div></body></html>'
+open("variant-home-y.html", "w", encoding="utf-8").write(HY)
+
+
 
 open("variant-a.html", "w", encoding="utf-8").write(A)
 open("variant-b.html", "w", encoding="utf-8").write(B)
-print("wrote variants a b c d e home-a home-b")
+print("wrote variants a b c d e home-a home-b home-x home-y")

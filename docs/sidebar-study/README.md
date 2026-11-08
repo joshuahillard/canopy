@@ -87,3 +87,8 @@ Home variants, drawn beside the picked sidebar (`variant-home-a.html`, `variant-
 - Home B, Journal: the same header, then the day as a timeline (hour marks on a rail, one glass row per chat with step, model, duration and cost, newest first) and a side column with the stat tiles, a usage donut by model and the project cards.
 
 Not drawn: the range control (Today, 7 days, 30 days, All time), the layout and edit menu, custom data sets and the Add widget tray. They keep their places in the header actions.
+
+## Round 4: bolder Home (Josh: the grids were boring)
+
+- Home X, From above: a plain-words status sentence in large type, then one living map. Each project is a tree crown seen from above, sized by 7-day tokens; chats are leaves, a working chat is a green bud with a ring, a waiting one is amber, done leaves fade. Loose chats are saplings. The team's groves sit faint on the right until hover. A thin Today strip of hours at the bottom.
+- Home Y, Briefing: the app talks. A dated briefing in sentences, every chat a chip you can click, the waiting one with its Reply button inline, the team in one line. Below the fold: usage bars, project cards, the team and plans.
