@@ -29,7 +29,7 @@ export function LayoutMenu({ names, active, onPick, onEdit, label }: MenuProps) 
     (items().find((b) => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { setOpen(false); root.current?.querySelector('button')?.focus(); return; }
-      if (e.key === 'Tab') { setOpen(false); return; }
+      if (e.key === 'Tab') { setOpen(false); root.current?.querySelector('button')?.focus(); return; }
       const list = items();
       const at = list.indexOf(document.activeElement as HTMLElement);
       const to = e.key === 'ArrowDown' ? (at + 1) % list.length : e.key === 'ArrowUp' ? (at <= 0 ? list.length - 1 : at - 1)
