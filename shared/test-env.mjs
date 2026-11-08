@@ -23,4 +23,5 @@ Object.assign(process.env, {
   CODEX_HOME: at("codex"),
   OBSIDIAN_CONFIG: at("obsidian.json"),
 });
-process.on("exit", () => fs.rmSync(home, { recursive: true, force: true }));
+// A child that is still exiting on Windows can hold the folder; a passing run must not fail on cleanup.
+process.on("exit", () => { try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 }); } catch {} });

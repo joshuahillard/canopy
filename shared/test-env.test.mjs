@@ -1,3 +1,5 @@
+// Loaded first so a direct `node --test shared/test-env.test.mjs` is isolated too, not only `npm test`.
+import "./test-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
