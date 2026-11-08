@@ -116,6 +116,7 @@ test('Enter on a focused engine tab selects the tab and leaves the model picker 
 
 test('Escape that ends an IME composition does not cancel the new chat', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
+  await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
   await page.keyboard.press('Control+n');
   const region = page.getByRole('region', { name: /What should we work on/ });
   const prompt = page.getByLabel('First prompt');
