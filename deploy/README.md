@@ -55,7 +55,7 @@ Register-ScheduledTask -TaskName "Canopy Server" -Xml (Get-Content -Raw <backup>
 
 Every machine runs the installed Canopy app and the server bundled in it. A release tag updates every machine through the app's updater. The app checks for an update at start and installs it without a click. After an update, the app restarts the local server when its `/healthz` "version" differs from the app version. On Windows it runs `schtasks /End` then `/Run` on "Canopy Server". On macOS it runs `launchctl kickstart -k gui/<uid>/com.canopy.server`. Otherwise it respawns the bundled server. The app never restarts a remote server on another PC.
 
-The Windows tasks run `%LOCALAPPDATA%\Canopy\server\server.mjs` and `%LOCALAPPDATA%\Canopy	ailer	ailer.py` (the tailer is bundled). Data stays where it was (`platform.dataPath`).
+The Windows tasks run `%LOCALAPPDATA%\Canopy\server\server.mjs` and `%LOCALAPPDATA%\Canopy\tailer\tailer.py` (the tailer is bundled). Data stays where it was (`platform.dataPath`).
 
 `install.ps1`, `install-server.ps1` and `install-tailer.ps1` fail when the app is not installed. `-DryRun` prints what they would register.
 

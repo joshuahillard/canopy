@@ -239,6 +239,15 @@ class TailerTest(unittest.TestCase):
         self.assertEqual([p[1]["text"] for p in self.posts], ["a"])
 
 
+class LoadStateTest(unittest.TestCase):
+    def test_null_value_is_corrupt_state(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "state.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"a/b.jsonl": None}, f)
+            self.assertEqual(tailer.load_state(path), ({}, False))
+
+
 class EntrypointTest(unittest.TestCase):
     def events(self, extra):
         obj = {"type": "assistant", "sessionId": "s1", "message": {"id": "m", "content": [{"type": "text", "text": "hi"}]}}

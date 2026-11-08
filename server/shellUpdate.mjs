@@ -3,8 +3,8 @@ import { Readable } from "node:stream";
 import github from "./connectors/github/index.mjs";
 import { defaultCtx } from "./connectors/cli.mjs";
 
-// Release versions are plain x.y.z; compare the numeric parts.
-const cmp = (a, b) => { const x = a.split(/[-+]/)[0].split(".").map(Number), y = b.split(/[-+]/)[0].split(".").map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+// Compare the numeric parts; at equal cores a release outranks its prerelease.
+const cmp = (a, b) => { const x = a.split(/[-+]/)[0].split(".").map(Number), y = b.split(/[-+]/)[0].split(".").map(Number); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2] || (a.includes("-") ? 0 : 1) - (b.includes("-") ? 0 : 1); };
 const REPO = () => process.env.CANOPY_UPDATE_REPO || "joshuahillard/canopy-releases";
 const CACHE_MS = 5 * 60_000;
 

@@ -2,7 +2,7 @@
   "identifier": "titlebar",
   "description": "Window controls for the Canopy page served by the Canopy server (loopback or LAN).",
   "windows": ["main"],
-  "remote": { "urls": ["http://127.0.0.1:*", "http://localhost:*", "http://MAIN-PC:*", "http://main-pc:*"] },
+  "remote": { "urls": ["http://127.0.0.1:*", "http://localhost:*", "http://[\\:\\:1]:*", "http://MAIN-PC:*", "http://main-pc:*"] },
   "permissions": [
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",

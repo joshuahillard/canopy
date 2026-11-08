@@ -5,6 +5,9 @@ $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Silentl
 if ($conn) { Stop-Process -Id $conn.OwningProcess -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 500 }
 # Old installs may still have the former task name.
 $task = if (Get-ScheduledTask -TaskName "Canopy Server" -ErrorAction SilentlyContinue) { "Canopy Server" } else { "Agent Watch Server" }
+schtasks /End /TN $task 2>&1 | Out-Null
+$until = (Get-Date).AddSeconds(5)
+while ((Get-ScheduledTask -TaskName $task).State -eq 'Running' -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 250 }
 schtasks /Run /TN $task | Out-Null
 Start-Sleep -Seconds 3
-try { (Invoke-WebRequest -UseBasicParsing "http://localhost:$port/healthz").Content } catch { "healthz failed: $($_.Exception.Message)" }
+try { (Invoke-WebRequest -UseBasicParsing "http://localhost:$port/healthz").Content } catch { "healthz failed: $($_.Exception.Message)"; exit 1 }
