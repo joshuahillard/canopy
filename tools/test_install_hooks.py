@@ -315,6 +315,14 @@ class RobustnessTest(unittest.TestCase):
         missing, _ = ih.check({"hooks": {"Stop": None}}, self.URL)
         self.assertIn("Stop", missing)
 
+    def test_malformed_event_value_is_left_unchanged(self):
+        data = {"hooks": {"Stop": "x", "SessionStart": {"a": 1}}}
+        ih.apply(data, self.URL, False)
+        self.assertEqual(data["hooks"]["Stop"], "x")
+        self.assertEqual(data["hooks"]["SessionStart"], {"a": 1})
+        self.assertIs(ih.ensure_forest_context(data["hooks"], False, self.URL), False)
+        self.assertEqual(data["hooks"]["SessionStart"], {"a": 1})
+
     def test_bad_settings_file_returns_2_and_stays_unchanged(self):
         with tempfile.TemporaryDirectory() as d:
             for name, text in (("root", "[]\n"), ("bad", "{not json")):

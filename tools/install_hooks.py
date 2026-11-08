@@ -85,7 +85,9 @@ def is_forest_context(c):
 
 
 def ensure_forest_context(hooks, remove, url="http://localhost:8790"):
-    items = hooks.get("SessionStart", []) if isinstance(hooks.get("SessionStart"), list) else []
+    items = hooks.get("SessionStart", [])
+    if not isinstance(items, list):
+        return False
     want = None if remove else forest_context_child(url)
     if not remove:
         for item in items:
@@ -159,7 +161,10 @@ def apply(data, url, remove, **ctx):
         hooks = data["hooks"] = {}
     for event in EVENTS:
         items = hooks.get(event)
-        if not isinstance(items, list):
+        if items is not None and not isinstance(items, list):
+            print(f"warning: hooks.{event} is not a list; left unchanged", file=sys.stderr)
+            continue
+        if items is None:
             if remove:
                 continue
             items = []

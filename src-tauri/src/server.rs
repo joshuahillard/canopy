@@ -135,8 +135,10 @@ fn semver_core(v: &str) -> Option<(u64, u64, u64)> {
 /// before the handshake (no version) are left alone: a restart would bring back the same files and end every running chat.
 /// deploy/install-server.ps1 does the one restart that moves a task onto the installed app.
 pub(crate) fn needs_restart(server: Option<&str>, app: &str) -> bool {
+    let pre = |v: &str| v.contains('-');
     match (server.and_then(semver_core), semver_core(app)) {
-        (Some(s), Some(a)) => s < a,
+        // At an equal core a prerelease server is older than the release app.
+        (Some(s), Some(a)) => s < a || (s == a && server.is_some_and(pre) && !pre(app)),
         _ => false,
     }
 }
@@ -342,6 +344,8 @@ mod tests {
         assert!(!needs_restart(Some("v0.3.18-rc.1"), "0.3.17"));
         assert!(needs_restart(Some("0.3.16+b5"), "0.3.17"));
         assert!(!needs_restart(Some("garbage"), "0.3.17"));
+        assert!(needs_restart(Some("0.3.17-rc.1"), "0.3.17"));
+        assert!(!needs_restart(Some("0.3.17"), "0.3.17"));
         assert_eq!(body_version(r#"{"ok":true,"version":"0.3.14","sessions":2}"#).as_deref(), Some("0.3.14"));
         assert_eq!(body_version(r#"{"ok":true,"sessions":2}"#), None);
         assert_eq!(body_version("not json"), None);
