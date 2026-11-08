@@ -76,3 +76,14 @@ Variant D. Pros: the furthest from MonoCode; the desk is a Nook page with a bann
 ## Not in the mock
 
 The duck is a stand-in drawing; the build uses `DuckArt` from `web/src/mascot/Duck.tsx`. Hover states, menus, the bulk bar, the compact rail and the phone drawer are not drawn.
+
+## Round 3: the pick, and Home
+
+Josh picked C's page tiles over A's project fold groups. `variant-e.html` is that combination and is the sidebar comp for the build.
+
+Home variants, drawn beside the picked sidebar (`variant-home-a.html`, `variant-home-b.html`). Today's Home is a greeting, a range control, a four-number slab with icons in circles, a commit heatmap, Busy hours, Agent time and Productivity tiles. Both variants keep the data and drop the dashboard slab.
+
+- Home A, Hub: a banner with the 80 px fade and a Nook page header (mark tile, greeting, date, hosts, counts), four Nook stat tiles, project cards with a 14-day token sparkline each, then Usage by model as stacked day bars beside a Now column and Recent chats, with the commit heatmap under Usage.
+- Home B, Journal: the same header, then the day as a timeline (hour marks on a rail, one glass row per chat with step, model, duration and cost, newest first) and a side column with the stat tiles, a usage donut by model and the project cards.
+
+Not drawn: the range control (Today, 7 days, 30 days, All time), the layout and edit menu, custom data sets and the Add widget tray. They keep their places in the header actions.

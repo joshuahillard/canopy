@@ -170,6 +170,79 @@ D += '</div><div class="deskfoot">Opus 5.5<span class="grow"></span>Usage 42%<sp
 open("variant-c.html", "w", encoding="utf-8").write(C)
 open("variant-d.html", "w", encoding="utf-8").write(D)
 
+
+# Variant E, the pick: C's page tiles over A's project fold groups
+NAV_E = '<nav class="nav aw-nav">'
+NAV_E += f'<div class="head"><span class="brand">{MARK}Canopy</span>{ib("search", title="Search")}{ib("plus", title="New chat")}{ib("collapse", title="Collapse")}</div>'
+NAV_E += '<div class="tiles">' + "".join(f'<div class="tile2{" on" if on else ""}">{svg(I[ic])}<b>{lab}</b><span>{n}</span>{f"<span class=badge>{bd}</span>" if bd else ""}</div>' for ic, lab, n, on, bd in tiles) + '</div>'
+NAV_E += '<div class="scroll">'
+NAV_E += f'<div class="lbl">Projects{ib("plus", title="New project")}</div>'
+NAV_E += a_group("canopy", [c for c in CHATS if c[1] == "canopy"], 2)
+NAV_E += a_group("two-pc", [c for c in CHATS if c[1] == "two-pc"], 0)
+NAV_E += a_group("agent-rules", [c for c in CHATS if c[1] == "agent-rules"], 1, open_=False)
+NAV_E += '<div class="lbl">Loose chats</div>' + "".join(a_child(c) for c in CHATS if c[1] == "")
+NAV_E += '</div>'
+NAV_E += f'<div class="foot"><span class="dot busy"></span><b>3 working</b><span class="dot wait"></span><b>1 needs you</b><span class="clock">08:02</span>{ib("gear", title="Settings")}</div>'
+NAV_E += '</nav>'
+E = head("Variant E, pick") + NAV_E + center() + '</div></body></html>'
+open("variant-e.html", "w", encoding="utf-8").write(E)
+
+# Home variants beside the picked sidebar
+import random
+random.seed(7)
+STATS = '<div class="stats"><div class="stat"><small>Working</small><strong>3</strong><span class="sub">2 on canopy, 1 loose</span></div><div class="stat wait"><small>Needs you</small><strong>1</strong><span class="sub">Sidebar redesign, 2 min</span></div><div class="stat"><small>Active today</small><strong>4h 12m</strong><span class="sub">agent time 9h 40m</span></div><div class="stat"><small>Chats finished</small><strong>7</strong><span class="sub">median first reply 41s</span></div></div>'
+def usage_panel():
+    labels = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"]
+    vals = [(22, 8, 6, 0), (10, 4, 2, 0), (40, 12, 9, 3), (55, 10, 14, 6), (48, 16, 7, 4), (62, 14, 10, 8), (70, 18, 12, 9)]
+    bars = "".join('<div class="bar">' + "".join(f'<i class="{k}" style="height:{v}%"></i>' for k, v in zip("fcso", reversed(vs))) + '</div>' for vs in vals)
+    return (f'<div class="panel"><div class="h2">Usage, 7 days<span class="n">2.4M tokens</span><span class="more">input, output and cache, by model</span></div><div class="bars">{bars}</div>'
+            f'<div class="axis">{"".join(f"<span>{l}</span>" for l in labels)}</div>'
+            '<div class="legend"><span><i style="background:var(--model-opus)"></i>Opus 5.5</span><span><i style="background:var(--model-sonnet)"></i>Sonnet 5.5</span><span><i style="background:var(--model-codex)"></i>Codex</span><span><i style="background:var(--model-fable)"></i>Fable 5.1</span></div></div>')
+def commits_panel():
+    cells = "".join(f'<i style="--v:{random.choice([0,0,0,.15,.3,.5,.8,1])}"></i>' for _ in range(26 * 5))
+    return f'<div class="panel"><div class="h2">Commits<span class="n">1,265</span><span class="more">canopy, two-pc, agent-rules</span></div><div class="heat">{cells}</div></div>'
+def proj_cards():
+    out = '<div class="pcards">'
+    for name, col, n, last in [("canopy", P["canopy"], "6 chats · 1.9M tokens", "now"), ("two-pc", P["two-pc"], "1 chat · 120K tokens", "Mon"), ("agent-rules", P["agent-rules"], "1 chat · 80K tokens", "Tue"), ("Library Nook", "#b49be8", "3 chats · 310K tokens", "yesterday")]:
+        spark = "".join(f'<i style="height:{random.randint(15,100)}%"></i>' for _ in range(14))
+        out += (f'<div class="pcard" style="--c:{col}"><div class="art"></div><div class="pb"><span class="logo">{duck(col)}</span><span class="pn">{name}</span><span class="pa"><span class="time">{last}</span></span><span class="pm">{n}</span></div>'
+                f'<div style="padding:0 var(--space-3) var(--space-3)"><div class="spark">{spark}</div></div></div>')
+    return out + '</div>'
+def recent_rows():
+    out = '<div class="rows">'
+    for c in CHATS[:7]:
+        dot = f'<span class="dot {c[2]}"></span>' if c[2] else '<span class="dot" style="background:transparent"></span>'
+        out += f'<div class="ix">{dot}<span class="grow ellip">{c[0]}</span><span class="meta">{c[1] or "no project"} · {c[3]}</span></div>'
+    return out + '</div>'
+def home_head(sub):
+    return (f'<div class="banner"></div><div class="ph"><span style="width:52px;height:52px;display:grid;place-items:center;border-radius:var(--r-card);background:var(--raised);border:1px solid var(--glass-edge)">{MARK.replace("18", "30")}</span>'
+            f'<div><h1>Good evening, Josh</h1><div class="sub">{sub}</div></div><div class="acts">{ib("search", title="Search")}{ib("plus", title="New chat")}{ib("more", title="Layout and edit")}</div></div>')
+
+HA = head("Home A, Hub") + NAV_E + '<main class="home">' + home_head("Friday 7 November · MAIN-PC and STREAM-PC · 3 working · 1 needs you")
+HA += '<div class="hbody">' + STATS
+HA += '<div class="h2">Projects<span class="n">4</span><span class="more" style="margin-left:auto;text-transform:none;letter-spacing:0">by tokens, 7 days</span></div>' + proj_cards()
+HA += '<div class="two"><div class="col">' + usage_panel() + commits_panel() + '</div><div class="col">'
+HA += '<div class="panel"><div class="h2">Now<span class="n">3</span></div>' + "".join(now_card(c) for c in CHATS if c[2] in ("busy", "wait")) + '</div>'
+HA += '<div class="panel"><div class="h2">Recent chats</div>' + recent_rows() + '</div></div></div>'
+HA += '</div><div class="deskfoot">Opus 5.5<span class="grow"></span>Usage 42%<span>08:02</span></div></main></div></body></html>'
+
+HB = head("Home B, Journal") + NAV_E + '<main class="home">' + home_head("Friday 7 November · the day so far")
+HB += '<div class="hbody"><div class="two" style="grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr)"><div class="col"><div class="panel" style="flex:1"><div class="h2">Today<span class="n">7 chats · 4h 12m active</span><span class="more">Activity, newest first</span></div><div class="day">'
+events = [("08:02", "live", [("busy", "Build the full app: five pages, charts, tree, lessons", "Searched *.tsx · Opus 5.5 · 1m 34s"), ("busy", "The boss alert tests are flaky. Find out why", "Read engine.py · Opus 5.5 · 1m 14s"), ("busy", "Check why the Drop hotkey task is not firing", "Thinking · Sonnet 5.5")]),
+          ("08:00", "", [("wait", "Sidebar redesign: pick a variant", "Waiting on you · Fable 5.1")]),
+          ("07:40", "", [("done", "Release v0.3.17", "done · 23 min · $1.12"), ("done", "Demo live session", "done · 4 min")]),
+          ("22:10", "", [("done", "Phone layout on the desktop pages", "done · 1h 50m · $4.80"), ("done", "Forest presence and context", "done · 2h 05m · $6.33")]),
+          ("18:30", "", [("done", "Refactor: split large modules", "done · 3h 10m · $9.70")])]
+for hr, live, evs in events:
+    HB += f'<div class="hr{" live" if live else ""}">{hr}</div><div class="ev">' + "".join(f'<div class="e {st}"><span class="dot {st}"></span><span class="ellip">{tt}</span><span class="meta">{m}</span></div>' for st, tt, m in evs) + '</div>'
+HB += '</div></div></div><div class="col">' + STATS.replace('class="stats"', 'class="stats" style="grid-template-columns:1fr 1fr"')
+HB += '<div class="panel"><div class="h2">Usage, 7 days<span class="n">2.4M tokens</span></div><div class="ring"><div class="donut"><b>$31</b></div><div class="lg"><span><i style="background:var(--model-opus)"></i>Opus 5.5<b>58%</b></span><span><i style="background:var(--model-sonnet)"></i>Sonnet 5.5<b>16%</b></span><span><i style="background:var(--model-codex)"></i>Codex<b>16%</b></span><span><i style="background:var(--model-fable)"></i>Fable 5.1<b>10%</b></span></div></div></div>'
+HB += '<div class="panel"><div class="h2">Projects<span class="n">4</span></div>' + proj_cards().replace('class="pcards"', 'class="pcards" style="grid-template-columns:1fr 1fr"') + '</div>'
+HB += '</div></div></div><div class="deskfoot">Opus 5.5<span class="grow"></span>Usage 42%<span>08:02</span></div></main></div></body></html>'
+open("variant-home-a.html", "w", encoding="utf-8").write(HA)
+open("variant-home-b.html", "w", encoding="utf-8").write(HB)
+
+
 open("variant-a.html", "w", encoding="utf-8").write(A)
 open("variant-b.html", "w", encoding="utf-8").write(B)
-print("wrote variants a b c d")
+print("wrote variants a b c d e home-a home-b")

@@ -148,3 +148,56 @@ svg.i{width:var(--icon);height:var(--icon);flex:none;fill:none;stroke:currentCol
 .pgrid .pcard{margin:0}
 .pgrid .pcard .art{height:64px}
 .deskfoot{display:flex;align-items:center;gap:var(--space-3);height:32px;padding:0 var(--space-6);border-top:1px solid var(--border);font-size:var(--fs-meta);color:var(--text-2);flex:none}
+
+/* Home variants: a Nook page in the center */
+.home{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface);box-shadow:-1px 0 0 var(--border),-10px 0 24px -14px rgba(0,0,0,.45)}
+.home .banner{height:150px}
+.home .ph{margin-top:-52px}
+.hbody{flex:1;min-height:0;overflow:hidden;padding:var(--space-3) var(--space-6) var(--space-4);display:flex;flex-direction:column;gap:var(--space-4)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-3)}
+.stat{display:flex;flex-direction:column;gap:2px;padding:var(--space-3) var(--space-4);border-radius:var(--r-card);border:1px solid var(--glass-edge);background:var(--glass-fill);box-shadow:var(--glass-highlight)}
+.stat small{font-size:var(--fs-floor);color:var(--text-2);text-transform:uppercase;letter-spacing:.06em}
+.stat strong{font-size:22px;font-weight:var(--fw-bold);color:var(--text-primary);letter-spacing:-.015em;font-variant-numeric:tabular-nums}
+.stat .sub{font-size:var(--fs-floor);color:var(--text-2)}
+.stat.wait strong{color:var(--waiting)}
+.two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:var(--space-4);min-height:0}
+.col{display:flex;flex-direction:column;gap:var(--space-4);min-width:0;min-height:0}
+.panel{border-radius:var(--r-card);border:1px solid var(--glass-edge);background:var(--glass-fill);box-shadow:var(--glass-highlight);padding:var(--space-3) var(--space-4);display:flex;flex-direction:column;gap:var(--space-2)}
+.panel .h2{margin-bottom:var(--space-1)}
+.panel .h2 .more{margin-left:auto;text-transform:none;letter-spacing:0;color:var(--text-2)}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--space-2);height:120px;align-items:end}
+.bar{display:flex;flex-direction:column;justify-content:flex-end;height:100%;gap:1px}
+.bar i{display:block;border-radius:2px}
+.bar .o{background:var(--model-opus)}.bar .s{background:var(--model-sonnet)}.bar .c{background:var(--model-codex)}.bar .f{background:var(--model-fable)}
+.axis{display:grid;grid-template-columns:repeat(7,1fr);gap:var(--space-2);font-size:var(--fs-floor);color:var(--text-2);text-align:center;font-variant-numeric:tabular-nums}
+.legend{display:flex;gap:var(--space-3);font-size:var(--fs-floor);color:var(--text-2);flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:var(--space-half)}
+.legend i{width:.5rem;height:.5rem;border-radius:2px;display:inline-block}
+.heat{display:grid;grid-template-columns:repeat(26,1fr);gap:3px}
+.heat i{aspect-ratio:1;border-radius:2px;background:color-mix(in srgb,var(--done) calc(var(--v) * 100%),var(--raised))}
+.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--space-3)}
+.pcards .pcard{margin:0}
+.pcards .pcard .art{height:52px}
+.spark{display:flex;align-items:flex-end;gap:2px;height:22px}
+.spark i{flex:1;border-radius:1px;background:color-mix(in srgb,var(--c) 70%,transparent)}
+.rows .ix{display:flex;align-items:center;gap:var(--space-2);min-height:28px;padding:0 var(--space-2);border-radius:var(--r-control);font-size:var(--fs-body);color:var(--text-primary)}
+.rows .ix:hover{background:var(--glass-fill-hover)}
+.rows .ix .meta{font-size:var(--fs-floor);color:var(--text-2);white-space:nowrap}
+/* Home B, Journal: the day as a timeline */
+.day{display:grid;grid-template-columns:48px 1fr;gap:0 var(--space-3);position:relative}
+.day .hr{grid-column:1;font-size:var(--fs-floor);color:var(--text-2);text-align:right;padding:var(--space-2) 0;font-variant-numeric:tabular-nums;border-right:1px solid var(--glass-edge);padding-right:var(--space-3);position:relative}
+.day .hr::after{content:"";position:absolute;right:-4px;top:calc(var(--space-2) + 4px);width:7px;height:7px;border-radius:50%;background:var(--border)}
+.day .hr.live::after{background:var(--working);box-shadow:0 0 0 3px var(--working-glow)}
+.day .ev{grid-column:2;display:flex;flex-direction:column;gap:var(--space-half);padding:var(--space-2) 0}
+.day .e{display:flex;align-items:center;gap:var(--space-2);min-height:28px;padding:0 var(--space-2);border-radius:var(--r-control);font-size:var(--fs-body);color:var(--text-primary);border:1px solid var(--glass-edge);background:var(--glass-fill)}
+.day .e .meta{margin-left:auto;font-size:var(--fs-floor);color:var(--text-2);white-space:nowrap}
+.day .e.busy{border-color:color-mix(in srgb,var(--working) 35%,var(--glass-edge))}
+.day .e.wait{border-color:color-mix(in srgb,var(--waiting) 45%,var(--glass-edge))}
+.ring{display:flex;align-items:center;gap:var(--space-4)}
+.ring .donut{width:96px;height:96px;border-radius:50%;flex:none;background:conic-gradient(var(--model-opus) 0 58%,var(--model-sonnet) 58% 74%,var(--model-codex) 74% 90%,var(--model-fable) 90% 100%);display:grid;place-items:center;position:relative}
+.ring .donut::after{content:"";width:62px;height:62px;border-radius:50%;background:var(--surface)}
+.ring .donut b{position:absolute;font-size:var(--fs-title);color:var(--text-primary);z-index:1}
+.ring .lg{display:flex;flex-direction:column;gap:var(--space-half);font-size:var(--fs-meta);color:var(--text-2);flex:1}
+.ring .lg span{display:flex;align-items:center;gap:var(--space-2)}
+.ring .lg i{width:.5rem;height:.5rem;border-radius:2px;display:inline-block}
+.ring .lg b{margin-left:auto;color:var(--text-primary);font-weight:var(--fw-medium);font-variant-numeric:tabular-nums}
