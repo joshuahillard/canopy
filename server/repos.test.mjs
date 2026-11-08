@@ -73,6 +73,8 @@ test("getRepos does not cache a result whose git log failed", async () => {
   const first = await getRepos({ folders: [repo], now });
   assert.equal(first.repos.find((r) => r.name === "flaky-repo").total, 0);
   fs.rmSync(bad);
-  const second = await getRepos({ folders: [repo], now });
+  const cached = await getRepos({ folders: [repo], now: now + 5_000 });
+  assert.equal(cached.repos.find((r) => r.name === "flaky-repo").total, 0);
+  const second = await getRepos({ folders: [repo], now: now + 20_000 });
   assert.equal(second.repos.find((r) => r.name === "flaky-repo").total, 1);
 });

@@ -58,7 +58,8 @@ export async function getRepos({ folders = [], now = Date.now() } = {}) {
   });
   repos.sort((a, b) => b.total - a.total);
   const value = { generatedAt: now, repos };
-  if (!failed) cache.set(key, { at: now, value });
+  // A failed git log is kept 15 s, so a broken repo cannot rerun every repo on each request.
+  cache.set(key, { at: failed ? now - CACHE_MS + 15_000 : now, value });
   return value;
 }
 

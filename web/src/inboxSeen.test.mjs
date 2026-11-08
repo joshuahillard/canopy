@@ -84,6 +84,16 @@ test('one failed POST does not keep the rest of the session offline', async () =
   assert.ok(calls.includes('POST'));
 });
 
+test('marks saved only locally during an outage reach the server with the next POST', async () => {
+  await markInboxSeen([item('z')]); // loads state
+  fail = true;
+  await markInboxSeen([item('a')]);
+  fail = false;
+  await markInboxSeen([item('b')]);
+  assert.equal(server.items['github:a'], T);
+  assert.equal(server.items['github:b'], T);
+});
+
 test('overlapping commits run in order, so an older reply cannot drop a newer entry', async () => {
   await markInboxSeen([item('z')]); // loads state
   const ok = globalThis.fetch;

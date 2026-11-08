@@ -46,14 +46,23 @@ async function ensureLoaded(): Promise<void> {
 
 // Commits run one at a time, so an older reply cannot replace a newer one.
 let committing: Promise<void> = Promise.resolve();
-const commit = (body: Parameters<typeof postInboxSeen>[0]): Promise<void> =>
+const commit = (body: SeenBody): Promise<void> =>
   (committing = committing.catch(() => {}).then(() => commitNow(body)));
 
-async function commitNow(body: Parameters<typeof postInboxSeen>[0]): Promise<void> {
+type SeenBody = Parameters<typeof postInboxSeen>[0];
+// Writes saved only locally during an outage, sent along with the next POST.
+let unsynced: SeenBody | null = null;
+const joinMaps = (a?: Record<string, number>, b?: Record<string, number>) => (a || b ? { ...a, ...b } : undefined);
+const joinBodies = (a: SeenBody, b: SeenBody): SeenBody => ({ ...a, ...b, seed: joinMaps(a.seed, b.seed), seen: joinMaps(a.seen, b.seen) });
+
+async function commitNow(body: SeenBody): Promise<void> {
   await ensureLoaded();
+  const send = unsynced ? joinBodies(unsynced, body) : body;
   try {
-    adopt(await postInboxSeen(body));
+    adopt(await postInboxSeen(send));
+    unsynced = null;
   } catch {
+    unsynced = send;
     const next = applyLocal(state!, body);
     adopt(next);
     writeLocal(next);
@@ -152,4 +161,5 @@ export function resetInboxSeen(): void {
   loadPromise = null;
   seeding = Promise.resolve();
   committing = Promise.resolve();
+  unsynced = null;
 }
