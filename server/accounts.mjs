@@ -59,7 +59,7 @@ function syncClaudeJson(home) {
   let before = null;
   try { before = fs.readFileSync(file, "utf8"); } catch {}
   let own, seen;
-  try { own = JSON.parse(before); } catch { if (before !== null) return; }
+  try { own = JSON.parse(before); } catch { if (before?.trim()) return; }
   try { seen = JSON.parse(fs.readFileSync(seenFile, "utf8")); } catch {}
   const projects = shared.projects ?? {};
   if (!own || typeof own !== "object") {
@@ -76,7 +76,12 @@ function syncClaudeJson(home) {
     }
   }
   const text = JSON.stringify(own, null, 2);
-  if (text !== before) { writeAtomic(file, text); try { fs.chmodSync(file, 0o600); } catch (err) { if (!platform.win) throw err; } }
+  if (text !== before) {
+    // The file holds sign-in tokens, so the temp copy is private before the rename.
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    try { fs.renameSync(tmp, file); } catch { fs.rmSync(tmp, { force: true }); fs.writeFileSync(file, text, { mode: 0o600 }); }
+  }
   const dirs = JSON.stringify(Object.keys(projects));
   if (dirs !== JSON.stringify(seen)) writeAtomic(seenFile, dirs);
 }

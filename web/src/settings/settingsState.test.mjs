@@ -23,5 +23,5 @@ test('Plugins disables every action while any action runs', () => {
 });
 
 test('Plugins act() returns early while another action runs', () => {
-  assert.match(src('./Plugins.tsx'), /const act = async [^\n]*\{\n\s+if \(busy\) return;/);
+  assert.match(src('./Plugins.tsx'), /const act = async [^\n]*\{\n\s+if \(running\.current\) return;\n\s+running\.current = true;/);
 });

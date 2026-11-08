@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '../ui';
 import { Field, Hint, Switch, call } from './ui';
 
@@ -12,6 +12,7 @@ export function PluginsSection() {
   const [missing, setMissing] = useState(false);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState('');
+  const running = useRef(false);
 
   useEffect(() => {
     void (async () => {
@@ -23,9 +24,11 @@ export function PluginsSection() {
   }, []);
 
   const act = async (id: string, verb: 'enable' | 'disable' | 'install' | 'update' | 'uninstall') => {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy(id); setErr('');
     const r = await call<Data>(`api/config/plugins/${encodeURIComponent(id)}/${verb}`, 'POST');
+    running.current = false;
     setBusy('');
     if (!r.ok || !r.data) { setErr(r.error ?? 'Action failed'); return; }
     setD({ installed: r.data.installed ?? [], available: r.data.available ?? [] });

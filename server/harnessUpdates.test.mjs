@@ -84,6 +84,10 @@ test("list does not cache when a feed fetch failed", async () => {
     installed: async () => ({ claude: "1.0.0" }),
     fetchImpl: async () => { if (n++ === 0) throw new Error("offline"); return new Response(JSON.stringify({ version: "2.0.0" })); },
   });
+  const t0 = Date.now();
   assert.deepEqual((await h.list()).updates, []);
-  assert.deepEqual((await h.list()).updates.map((u) => u.id), ["claude"]);
+  assert.deepEqual((await h.list()).updates, [], "a failure is cached for a minute");
+  const realNow = Date.now;
+  Date.now = () => t0 + 61_000;
+  try { assert.deepEqual((await h.list()).updates.map((u) => u.id), ["claude"]); } finally { Date.now = realNow; }
 });

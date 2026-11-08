@@ -44,7 +44,8 @@ export function createHarnessUpdates({ installed, fetchImpl = fetch, run = defau
     }));
     updates.sort((a, b) => a.id.localeCompare(b.id));
     const value = { updates };
-    if (!failed) cache = { at: Date.now(), value };
+    // A failed feed is retried after a minute instead of on every call.
+    cache = { at: failed ? Date.now() - TTL + 60_000 : Date.now(), value };
     return value;
   }
 

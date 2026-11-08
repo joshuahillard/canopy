@@ -168,6 +168,19 @@ test("syncClaudeJson leaves a cut-off .claude.json alone", () => {
   } finally { t.done(); }
 });
 
+test("syncClaudeJson rebuilds an empty .claude.json from the shared one", () => {
+  const t = scratch();
+  try {
+    fs.writeFileSync(path.join(t.base, ".claude.json"), JSON.stringify({ mcpServers: { a: {} } }));
+    const a = createAccounts({ file: path.join(t.root, "accounts.json") });
+    const acct = a.add("claude", "Empty");
+    const mine = path.join(a.env(acct.id).CLAUDE_CONFIG_DIR, ".claude.json");
+    fs.writeFileSync(mine, "");
+    a.env(acct.id);
+    assert.deepEqual(JSON.parse(fs.readFileSync(mine, "utf8")).mcpServers, { a: {} });
+  } finally { t.done(); }
+});
+
 test("syncClaudeJson writes through a temp file so a failed write keeps the old one", () => {
   const t = scratch();
   const real = fs.writeFileSync;
