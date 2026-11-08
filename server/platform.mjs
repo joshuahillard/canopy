@@ -14,9 +14,10 @@ export function makePlatform({ platform = process.platform, env = process.env, h
     : mac ? p.join(home, "Library", "Application Support")
     : (env.XDG_DATA_HOME || p.join(home, ".local", "share"));
 
-  // Installs from before the rename keep their data in AgentWatch; keep using it when it is there.
+  // An old folder must not displace an established CanopyData install.
+  const currentDir = p.join(appDataBase, "CanopyData");
   const legacyDir = p.join(appDataBase, "AgentWatch");
-  const dataRoot = env.CANOPY_DATA_ROOT || (exists(legacyDir) ? legacyDir : p.join(appDataBase, "CanopyData"));
+  const dataRoot = env.CANOPY_DATA_ROOT || (exists(currentDir) || !exists(legacyDir) ? currentDir : legacyDir);
 
   // Windows COMPUTERNAME is upper case and existing installs key events on it; match that everywhere.
   const machineName = (win && env.COMPUTERNAME ? env.COMPUTERNAME : hostname).replace(/\.local$/i, "").toUpperCase();
