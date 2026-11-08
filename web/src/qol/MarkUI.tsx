@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Hash, Pin, Plus, Star, Tag } from 'lucide-react';
-import { allTags, getMarks, normTag, setMark, STARRED_FILTER, TAG_FILTER, tagHue, toggleTag, useChatMarks } from './chatMarks';
+import { allTags, getMarks, normTag, setMark, tagHue, toggleTag, useChatMarks } from './chatMarks';
 
 const itemCls = 'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
 
@@ -105,23 +105,4 @@ export function TagEditor({ chatKey, onClose }: { chatKey: string; onClose: (ref
       <button type="button" className="rounded-[4px] px-2 py-1 text-[12px] text-text-2 hover:bg-hover hover:text-text" onClick={() => onClose()}>Done</button>
     </div>
   </div>, document.body)}</span>;
-}
-
-/** Starred and tag filters for the left menu. */
-export function MarksNav({ filter, setFilter, compact, navCls, starredCount }: {
-  filter: string; setFilter: (f: string) => void; compact: boolean; navCls: string; starredCount: number;
-}) {
-  const tags = allTags(useChatMarks());
-  const on = (f: string) => filter === f;
-  return <>
-    <button type="button" data-nav aria-pressed={on(STARRED_FILTER)} title="Starred" onClick={() => setFilter(STARRED_FILTER)}
-      className={`${navCls} ${on(STARRED_FILTER) ? 'bg-[var(--raised)] text-text' : 'text-text-2'}${compact ? ' aw-nav-icon' : ''}`}>
-      <Star size={16} />
-      {!compact && <>Starred{starredCount > 0 && <span className="ml-auto text-[12px] tabular-nums text-text-3">{starredCount}</span>}</>}
-    </button>
-    {!compact && tags.length > 0 && <div className="flex flex-wrap gap-1 px-2 pb-1 pt-1.5" aria-label="Tags" role="group">
-      {tags.slice(0, 12).map(({ tag, count }) => <TagChip key={tag} tag={tag} count={count} pressed={on(TAG_FILTER + tag)}
-        onClick={() => setFilter(on(TAG_FILTER + tag) ? 'all' : TAG_FILTER + tag)} />)}
-    </div>}
-  </>;
 }

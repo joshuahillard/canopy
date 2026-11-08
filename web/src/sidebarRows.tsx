@@ -141,7 +141,6 @@ export const readJson = <T,>(key: string, fallback: T): T => {
   try { return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback; } catch { return fallback; }
 };
 export const FILTER_KEY = 'canopy.filter';
-export const AGE_KEY = 'canopy.listAge';
 export const CHAT_FILTER_KEY = 'canopy.chatFilter';
 export const loadProjects = (): Project[] => {
   try { return JSON.parse(localStorage.getItem(PROJECTS_KEY) ?? '') as Project[]; } catch { return []; }
@@ -179,13 +178,5 @@ export function machineReachLabel(host: string, engines: { hosts?: Record<string
   const onHost = rows.filter((r) => r.host === host);
   if (onHost.some((r) => isWorking(rowWorker(r)))) return 'Online';
   return 'Idle';
-}
-
-export function machineReachDot(host: string, engines: { hosts?: Record<string, { ok: boolean }> } | null, rows: Row[]): string {
-  const label = machineReachLabel(host, engines, rows);
-  if (label === 'Online') return 'var(--done)';
-  if (label === 'Offline') return 'var(--stale)';
-  if (label === 'Idle') return 'var(--text-3)';
-  return 'var(--border)';
 }
 
