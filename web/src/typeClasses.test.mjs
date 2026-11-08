@@ -46,7 +46,7 @@ test('menu item labels use the primary text color', () => {
       }
     });
   }
-  assert.deepEqual(bad, [], `itemCls must use text-text-1:\n${bad.join('\n')}`);
+  assert.deepEqual(bad, [], `itemCls must use text-text:\n${bad.join('\n')}`);
 });
 
 test('Settings tabs and checkbox labels use the primary text color', () => {
