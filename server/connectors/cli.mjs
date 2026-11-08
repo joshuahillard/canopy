@@ -13,10 +13,13 @@ export function safeDetail(text) {
 }
 
 // Node cannot spawn .cmd/.bat directly on Windows; run those through the shell.
-// Arguments here are fixed strings from connector code, never user input.
-const launch = (file, args, opts) => /\.(cmd|bat)$/i.test(file)
-  ? spawn([`"${file}"`, ...args].join(" "), { ...opts, shell: true })
-  : spawn(file, args, opts);
+// cmd.exe would act on these characters even inside quotes, so an argument holding one is refused.
+export const CMD_UNSAFE = /[&|<>^%!"\r\n\0]/;
+const launch = (file, args, opts) => {
+  if (!/\.(cmd|bat)$/i.test(file)) return spawn(file, args, opts);
+  if (args.some((a) => CMD_UNSAFE.test(a))) throw new Error("argument has characters cmd.exe would run");
+  return spawn([`"${file}"`, ...args].join(" "), { ...opts, shell: true });
+};
 
 // CLI children still running, so a closing server can stop them.
 const running = new Set();

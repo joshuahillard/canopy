@@ -93,12 +93,19 @@ async function loadBranch(runner, branch, owner, repo) {
   return pulls.filter(Boolean).sort((a, b) => (b.state === 'open') - (a.state === 'open') || String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 
+const MAX_BRANCHES = 200;
+// git ref rules, plus a length cap: no empty, "..", control chars, spaces, ~^:?*[\, or leading "-".
+const BAD_BRANCH = /^-|\.\.|[\x00-\x20\x7f~^:?*[\\]/;
+export const validBranch = (b) => typeof b === 'string' && b.length > 0 && b.length <= 200 && !BAD_BRANCH.test(b);
+
 export async function getPulls({ branch, repo } = {}, runner = defaultRunner) {
+  if (branch && !validBranch(branch)) throw Object.assign(new Error('Invalid branch'), { status: 400 });
   if (!branch || !/^[\w.-]+\/[\w.-]+$/.test(repo ?? '')) repo = undefined;
   const key = `${repo ?? ''}|${branch ?? ''}`;
   let entry = branchCache.get(key);
   if (!entry) {
     entry = { pulls: [], owner: null, at: 0, failedAt: 0, pending: null };
+    if (branchCache.size >= MAX_BRANCHES) branchCache.delete(branchCache.keys().next().value);
     branchCache.set(key, entry);
   }
   const reply = () => ({ pulls: entry.pulls, owner: entry.owner });

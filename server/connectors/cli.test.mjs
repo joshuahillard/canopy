@@ -155,3 +155,17 @@ test("killRunning stops a command that is still running", async () => {
   assert.notEqual(r.code, 0);
   assert.ok(Date.now() - started < 20_000);
 });
+
+test("cmd shim arguments with shell metacharacters are refused, not run", { skip: process.platform !== "win32" }, async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cmd-inject-")), marker = path.join(dir, "pwned.txt");
+  const shim = path.join(dir, "stub.cmd");
+  fs.writeFileSync(shim, "@echo ok\r\n");
+  try {
+    const bad = await runCommand(shim, ["x", `& echo hi > "${marker}"`]);
+    assert.equal(fs.existsSync(marker), false);
+    assert.equal(bad.code, -1);
+    const good = await runCommand(shim, ["pr", "list", "--json", "number,title,url", "--repo", "a/b-c.d"]);
+    assert.equal(good.code, 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
