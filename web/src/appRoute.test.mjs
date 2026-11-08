@@ -12,11 +12,11 @@ globalThis.history = {
   pushState: (_s, _t, url) => { calls.push(['push', url]); location.search = url; },
 };
 const bundle = await build({
-  stdin: { contents: "export { parseRoute, buildSearch, syncUrl } from './appRoute.ts';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: "export { parseRoute, buildSearch, syncUrl } from './appRoute.ts'; export { openCanopy } from './canopies/route.ts';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, write: false, format: 'esm', platform: 'browser',
   define: { 'process.env.NODE_ENV': '"production"' }, loader: { '.css': 'empty' },
 });
-const { parseRoute, buildSearch, syncUrl } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
+const { parseRoute, buildSearch, syncUrl, openCanopy } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
 
 test('boot sync leaves a page deep link alone (Canopy with id and mode, Board, Inbox, Automations, Breeze, Forest)', () => {
   store.set('canopy.nav', 'MAIN-PC:s1');
@@ -41,4 +41,12 @@ test('a pushed shell route still replaces a page URL', () => {
   calls.length = 0;
   syncUrl({ active: 'MAIN-PC:s1', listFilter: 'all', settingsOpen: false, settingsSection: null }, true);
   assert.deepEqual(calls, [['push', '?chat=MAIN-PC%3As1']]);
+});
+
+test('migrating the legacy automations URL replaces it instead of pushing', () => {
+  location.search = '?view=automations';
+  calls.length = 0;
+  openCanopy('garden', 'automations', true);
+  assert.deepEqual(calls, [['replace', location.search]]);
+  assert.match(location.search, /view=canopy/);
 });
