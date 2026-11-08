@@ -133,8 +133,11 @@ export function createLimits({
   }
 
   return {
+    get size() { return states.size; },
     async get({ refresh = false, account = null } = {}) {
       const key = account || "claude";
+      // Only known accounts get a cache entry, so callers cannot grow the map with made-up ids.
+      if (account && !states.has(key)) { try { envOf(key); } catch { return result("unavailable", { provider: key.startsWith("codex") ? "codex" : "claude" }); } }
       const st = states.get(key) ?? states.set(key, { cached: null, cachedAt: 0, inflight: null }).get(key);
       if (st.inflight) return st.inflight;
       const age = now() - st.cachedAt;
