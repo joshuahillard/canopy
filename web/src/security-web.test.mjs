@@ -38,13 +38,16 @@ test('markdown renders html tokens and images as text', () => {
 });
 
 test('dangerouslySetInnerHTML only in allowlisted files', () => {
-  const allow = new Set(['logos.tsx', 'components/ui/chart.tsx']);
+  const allow = new Set(['logos.tsx', 'components/ui/chart.tsx', 'mascot/Duck.tsx']);
   const hits = tsx.filter((p) => read(p).includes('dangerouslySetInnerHTML')).map(rel);
   for (const h of hits) assert.ok(allow.has(h), `unreviewed dangerouslySetInnerHTML in ${h}`);
 });
-test('mascot/Duck.tsx has no innerHTML', () => {
-  const d = tsx.filter((p) => rel(p).endsWith('mascot/Duck.tsx'));
-  for (const p of d) assert.ok(!read(p).includes('dangerouslySetInnerHTML'));
+test('mascot/Duck.tsx sets innerHTML only from the bundled magpie art', () => {
+  const d = read(join(root, 'mascot', 'Duck.tsx'));
+  assert.equal(d.split('dangerouslySetInnerHTML').length - 1, 1);
+  assert.match(d, /const art = bird === 'magpie' \? MAGPIE : null;/);
+  assert.match(d, /dangerouslySetInnerHTML=\{\{ __html: art\.replaceAll\('\{id\}', id\) \}\}/);
+  assert.match(d, /import \{ MAGPIE \} from '\.\/magpie';/);
 });
 test('chart.tsx has no importers (its CSS cannot receive server data)', () => {
   const users = src.filter((p) => rel(p) !== 'components/ui/chart.tsx' && /ui\/chart['"]|\.\/chart['"]/.test(read(p)));
