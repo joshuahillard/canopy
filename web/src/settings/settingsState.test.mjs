@@ -25,3 +25,10 @@ test('Plugins disables every action while any action runs', () => {
 test('Plugins act() returns early while another action runs', () => {
   assert.match(src('./Plugins.tsx'), /const act = async [^\n]*\{\n\s+if \(running\.current\) return;\n\s+running\.current = true;/);
 });
+
+test('Motion follows the OS reduced-motion setting until a choice is saved', () => {
+  const p = src('../Settings.tsx');
+  assert.match(p, /const motionOf = \(m\?: 'full' \| 'reduced'\) => m \?\? \(.*prefers-reduced-motion: reduce.*\? 'reduced' : 'full'\);/);
+  assert.match(p, /toggle\('nk-reduce-motion', motionOf\(s\.motion\) === 'reduced'\)/);
+  assert.match(p, /value=\{motionOf\(settings\.motion\)\}/);
+});
