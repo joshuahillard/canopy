@@ -1,0 +1,148 @@
+import { createHash, randomBytes } from "node:crypto";
+import pg from "pg";
+
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS web_sessions (id_hash text PRIMARY KEY, sub text NOT NULL, email text, name text, groups jsonb NOT NULL DEFAULT '[]', created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS web_sessions_expires_idx ON web_sessions (expires_at);
+CREATE TABLE IF NOT EXISTS agent_sessions (id text PRIMARY KEY, owner_sub text NOT NULL, owner_email text, agent text NOT NULL, model text, status text NOT NULL, pod_name text, created_at timestamptz NOT NULL DEFAULT now(), ended_at timestamptz);
+CREATE INDEX IF NOT EXISTS agent_sessions_owner_idx ON agent_sessions (owner_sub, created_at DESC);
+CREATE INDEX IF NOT EXISTS agent_sessions_status_idx ON agent_sessions (status);
+CREATE TABLE IF NOT EXISTS session_events (id bigserial PRIMARY KEY, session_id text NOT NULL, seq int NOT NULL, ts timestamptz NOT NULL DEFAULT now(), kind text NOT NULL, data jsonb NOT NULL DEFAULT '{}');
+CREATE UNIQUE INDEX IF NOT EXISTS session_events_seq_idx ON session_events (session_id, seq);
+CREATE INDEX IF NOT EXISTS session_events_ts_idx ON session_events (ts);
+CREATE TABLE IF NOT EXISTS audit (id bigserial PRIMARY KEY, ts timestamptz NOT NULL DEFAULT now(), action text NOT NULL, sub text, email text, role text, target text, detail jsonb, trace_id text);
+CREATE INDEX IF NOT EXISTS audit_ts_idx ON audit (ts DESC);
+`;
+
+const ACTIVE = "('starting','running')";
+
+const sessionRow = (r) => r && ({
+  id: r.id, ownerSub: r.owner_sub, ownerEmail: r.owner_email, agent: r.agent, model: r.model,
+  status: r.status, podName: r.pod_name, createdAt: r.created_at, endedAt: r.ended_at,
+});
+
+export function createStore(databaseUrl) {
+  const pool = new pg.Pool({ connectionString: databaseUrl });
+  pool.on("error", () => {});
+  const q = (text, params) => pool.query(text, params);
+
+  let lockClient = null;
+  const held = new Set();
+  async function locker() {
+    if (lockClient) return lockClient;
+    const c = new pg.Client({ connectionString: databaseUrl });
+    const drop = () => { if (lockClient === c) { lockClient = null; held.clear(); } };
+    c.on("error", drop);
+    c.on("end", drop);
+    await c.connect();
+    lockClient = c;
+    return c;
+  }
+
+  return {
+    async migrate() { await q(SCHEMA); },
+    ping: async () => { await q("SELECT 1"); return true; },
+
+    async createWebSession({ sub, email, name, groups, expiresAt }) {
+      const token = randomBytes(32).toString("base64url");
+      await q("INSERT INTO web_sessions (id_hash, sub, email, name, groups, expires_at) VALUES ($1,$2,$3,$4,$5,$6)",
+        [sha(token), sub, email, name, JSON.stringify(groups), expiresAt]);
+      return token;
+    },
+    async getWebSession(token) {
+      if (!token) return null;
+      const { rows } = await q("SELECT sub, email, name, groups, expires_at FROM web_sessions WHERE id_hash=$1 AND expires_at > now()", [sha(token)]);
+      return rows[0] ? { sub: rows[0].sub, email: rows[0].email, name: rows[0].name, groups: rows[0].groups, expiresAt: rows[0].expires_at } : null;
+    },
+    async deleteWebSession(token) { if (token) await q("DELETE FROM web_sessions WHERE id_hash=$1", [sha(token)]); },
+
+    async latestGroups(sub) {
+      const { rows } = await q("SELECT groups FROM web_sessions WHERE sub=$1 ORDER BY created_at DESC LIMIT 1", [sub]);
+      return rows[0]?.groups ?? null;
+    },
+
+    async createSession({ id, ownerSub, ownerEmail, agent, model, status = "starting", podName = null }) {
+      await q("INSERT INTO agent_sessions (id, owner_sub, owner_email, agent, model, status, pod_name) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+        [id, ownerSub, ownerEmail, agent, model ?? null, status, podName]);
+    },
+    async getSession(id) {
+      const { rows } = await q("SELECT * FROM agent_sessions WHERE id=$1", [id]);
+      return sessionRow(rows[0]);
+    },
+    async listSessions({ ownerSub } = {}) {
+      const { rows } = ownerSub
+        ? await q("SELECT * FROM agent_sessions WHERE owner_sub=$1 ORDER BY created_at DESC LIMIT 500", [ownerSub])
+        : await q("SELECT * FROM agent_sessions ORDER BY created_at DESC LIMIT 500");
+      return rows.map(sessionRow);
+    },
+    async countActive(sub) {
+      const { rows } = await q(`SELECT count(*)::int AS n FROM agent_sessions WHERE owner_sub=$1 AND status IN ${ACTIVE}`, [sub]);
+      return rows[0].n;
+    },
+    async setStatus(id, status, podName) {
+      await q("UPDATE agent_sessions SET status=$2, pod_name=COALESCE($3, pod_name) WHERE id=$1", [id, status, podName ?? null]);
+    },
+    async end(id) {
+      await q("UPDATE agent_sessions SET status='ended', ended_at=now() WHERE id=$1 AND status<>'ended'", [id]);
+    },
+    async listActive() {
+      const { rows } = await q(`SELECT * FROM agent_sessions WHERE status IN ${ACTIVE}`);
+      return rows.map(sessionRow);
+    },
+
+    async appendEvent(sessionId, event) {
+      const { seq, ts, kind, ...data } = event;
+      await q("INSERT INTO session_events (session_id, seq, ts, kind, data) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (session_id, seq) DO NOTHING",
+        [sessionId, seq, ts ? new Date(ts) : new Date(), kind, JSON.stringify(data)]);
+    },
+    async events(sessionId, afterSeq = 0) {
+      const { rows } = await q("SELECT seq, ts, kind, data FROM session_events WHERE session_id=$1 AND seq>$2 ORDER BY seq", [sessionId, afterSeq]);
+      return rows.map((r) => ({ seq: r.seq, ts: r.ts, kind: r.kind, ...r.data }));
+    },
+    async lastSeq(sessionId) {
+      const { rows } = await q("SELECT COALESCE(max(seq),0)::int AS n FROM session_events WHERE session_id=$1", [sessionId]);
+      return rows[0].n;
+    },
+
+    async audit({ ts, action, sub, email, role, target, detail, traceId }) {
+      await q("INSERT INTO audit (ts, action, sub, email, role, target, detail, trace_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+        [ts ? new Date(ts) : new Date(), action, sub ?? null, email ?? null, role ?? null, target ?? null, JSON.stringify(detail ?? {}), traceId ?? null]);
+    },
+    async listAudit(limit = 100) {
+      const { rows } = await q("SELECT ts, action, sub, email, role, target, detail, trace_id FROM audit ORDER BY id DESC LIMIT $1", [limit]);
+      return rows.map((r) => ({ ts: r.ts, action: r.action, sub: r.sub, email: r.email, role: r.role, target: r.target, detail: r.detail, traceId: r.trace_id }));
+    },
+
+    async prune({ auditDays, eventDays }) {
+      await q("DELETE FROM audit WHERE ts < now() - make_interval(days => $1)", [auditDays]);
+      await q("DELETE FROM session_events WHERE ts < now() - make_interval(days => $1)", [eventDays]);
+      await q("DELETE FROM web_sessions WHERE expires_at < now()");
+    },
+
+    async tryFollowLock(sessionId) {
+      if (held.has(sessionId)) return false;
+      const c = await locker();
+      const { rows } = await c.query("SELECT pg_try_advisory_lock(hashtext($1)) AS ok", [`canopy-follow:${sessionId}`]);
+      if (rows[0].ok) held.add(sessionId);
+      return rows[0].ok;
+    },
+    async releaseFollowLock(sessionId) {
+      if (!held.delete(sessionId) || !lockClient) return;
+      await lockClient.query("SELECT pg_advisory_unlock(hashtext($1))", [`canopy-follow:${sessionId}`]);
+    },
+    async withPruneLock(fn) {
+      const c = await locker();
+      const { rows } = await c.query("SELECT pg_try_advisory_lock(hashtext('canopy-prune')) AS ok");
+      if (!rows[0].ok) return false;
+      try { await fn(); } finally { await c.query("SELECT pg_advisory_unlock(hashtext('canopy-prune'))").catch(() => {}); }
+      return true;
+    },
+
+    async close() {
+      await lockClient?.end().catch(() => {});
+      await pool.end();
+    },
+  };
+}

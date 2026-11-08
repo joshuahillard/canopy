@@ -1,0 +1,370 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { randomUUID } from "node:crypto";
+import { createTeamApp } from "./app.mjs";
+import { createAudit } from "./audit.mjs";
+
+const ORIGIN = "http://canopy.test";
+const USERS = {
+  alice: { sub: "s-alice", email: "alice@x.test", name: "Alice", groups: ["canopy-admins"] },
+  bob: { sub: "s-bob", email: "bob@x.test", name: "Bob", groups: ["canopy-devs"] },
+  carol: { sub: "s-carol", email: "carol@x.test", name: "Carol", groups: ["canopy-devs"] },
+  vic: { sub: "s-vic", email: "vic@x.test", name: "Vic", groups: ["canopy-viewers"] },
+  nobody: { sub: "s-nobody", email: "nobody@x.test", name: "Nobody", groups: ["unrelated"] },
+};
+
+function fakeStore() {
+  const s = { web: new Map(), sessions: new Map(), events: [], audit: [] };
+  return {
+    s,
+    async createWebSession(w) { const t = randomUUID(); s.web.set(t, { ...w }); return t; },
+    async getWebSession(t) { return s.web.get(t) ?? null; },
+    async deleteWebSession(t) { s.web.delete(t); },
+    async latestGroups(sub) { return [...s.web.values()].reverse().find((w) => w.sub === sub)?.groups ?? null; },
+    async createSession(r) { s.sessions.set(r.id, { ...r, podName: null }); },
+    async getSession(id) { return s.sessions.get(id) ?? null; },
+    async listSessions({ ownerSub } = {}) { return [...s.sessions.values()].filter((x) => !ownerSub || x.ownerSub === ownerSub); },
+    async countActive(sub) { return [...s.sessions.values()].filter((x) => x.ownerSub === sub && x.status !== "ended").length; },
+    async setStatus(id, status, podName) { Object.assign(s.sessions.get(id), { status, podName }); },
+    async end(id) { s.sessions.get(id).status = "ended"; },
+    async listActive() { return [...s.sessions.values()].filter((x) => x.status !== "ended"); },
+    async appendEvent(id, e) { s.events.push({ id, ...e }); },
+    async events(id, after = 0) { return s.events.filter((e) => e.id === id && e.seq > after).map(({ id: _i, ...e }) => e); },
+    async lastSeq(id) { return Math.max(0, ...s.events.filter((e) => e.id === id).map((e) => e.seq)); },
+    async audit(r) { s.audit.push(r); },
+    async listAudit(n) { return s.audit.slice(-n).reverse(); },
+    async ping() { return true; },
+    locks: new Set(),
+    async tryFollowLock(id) { if (this.locks.has(id)) return false; this.locks.add(id); return true; },
+  };
+}
+
+function fakeTelemetry() {
+  const span = () => ({ traceId: "t".repeat(32), spanId: "s".repeat(16), setAttribute() {}, setStatus() {}, end() {}, traceparent: () => "" });
+  return {
+    spans: [], logs: [],
+    startSpan(name, o) { this.spans.push({ name, o }); return span(); },
+    log(...a) { this.logs.push(a); },
+    counter: () => ({ add() {} }),
+    histogram: () => ({ record() {} }),
+  };
+}
+
+function setup({ fallback = false, maxPerUser = 3, codexEnabled = false } = {}) {
+  const config = {
+    publicUrl: ORIGIN, sessionSecret: "x".repeat(40),
+    auth: { roleMap: { "canopy-admins": "admin", "canopy-devs": "member", "canopy-viewers": "viewer" }, noGroupFallback: fallback, sessionHours: 8 },
+    agents: { claude: { enabled: true }, codex: { enabled: codexEnabled }, cursor: { enabled: false } },
+    sandbox: { maxSessionsPerUser: maxPerUser },
+  };
+  const store = fakeStore();
+  const telemetry = fakeTelemetry();
+  const lines = [];
+  const audit = createAudit({ store, telemetry, out: { write: (l) => lines.push(JSON.parse(l)) } });
+  const published = [];
+  const bus = { publish: async (c, m) => published.push([c, m]), subscribe: async () => () => {} };
+  const calls = { start: [], prompt: [], stop: [] };
+  const sandbox = {
+    async start(a) { calls.start.push(a); return { podName: `pod-${a.sessionId.slice(0, 4)}` }; },
+    async follow() {}, following: () => false,
+    async prompt(id, text) { calls.prompt.push([id, text]); },
+    async stop(id) { calls.stop.push(id); },
+  };
+  const oidc = {
+    authorizeUrl: async ({ state }) => `https://idp.test/auth?state=${state}`,
+    exchange: async (code) => ({ id_token: code }),
+    verifyIdToken: async (t) => { if (!USERS[t]) throw new Error("bad token"); return USERS[t]; },
+  };
+  const app = createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit });
+  return { app, config, store, telemetry, lines, published, calls, sandbox };
+}
+
+async function serve(ctx, fn) {
+  const server = http.createServer((req, res) => ctx.app.handler(req, res));
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const req = (path, { method = "GET", cookie, body, headers = {}, origin = ORIGIN } = {}) => fetch(base + path, {
+    method, redirect: "manual",
+    headers: { ...(origin ? { origin } : {}), ...(body !== undefined ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...headers },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  const cookieOf = (res, name) => res.headers.getSetCookie().map((c) => c.split(";")[0]).find((c) => c.startsWith(`${name}=`));
+  const login = async (user, next) => {
+    const r1 = await req(`/auth/login${next ? `?next=${encodeURIComponent(next)}` : ""}`);
+    const state = new URL(r1.headers.get("location")).searchParams.get("state");
+    const r2 = await req(`/auth/callback?code=${user}&state=${state}`, { cookie: cookieOf(r1, "canopy_oidc") });
+    return { r1, r2, cookie: cookieOf(r2, "canopy_session") };
+  };
+  try { await fn({ req, login, cookieOf }); } finally { server.closeAllConnections?.(); await new Promise((r) => server.close(r)); }
+}
+
+test("two users in two groups get two roles", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const alice = await login("alice");
+    const bob = await login("bob");
+    assert.equal(alice.r2.status, 302);
+    const a = await (await req("/api/me", { cookie: alice.cookie })).json();
+    const b = await (await req("/api/me", { cookie: bob.cookie })).json();
+    assert.equal(a.role, "admin");
+    assert.equal(b.role, "member");
+    assert.deepEqual(a.can, { startSession: true, readAllSessions: true, readAudit: true });
+    assert.deepEqual(b.can, { startSession: true, readAllSessions: false, readAudit: false });
+    assert.equal((await req("/api/me")).status, 401);
+  });
+});
+
+test("a user in no mapped group gets 403 and no session", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ login }) => {
+    const r = await login("nobody");
+    assert.equal(r.r2.status, 403);
+    assert.deepEqual(await r.r2.json(), { error: "no access" });
+    assert.equal(r.cookie, undefined);
+    assert.equal(ctx.store.s.web.size, 0);
+    const denied = ctx.lines.find((l) => l.action === "auth.sign_in_denied");
+    assert.equal(denied.user, "nobody@x.test");
+  });
+});
+
+test("noGroupFallback gives viewer", async () => {
+  const ctx = setup({ fallback: true });
+  await serve(ctx, async ({ req, login }) => {
+    const r = await login("nobody");
+    assert.equal(r.r2.status, 302);
+    assert.equal((await (await req("/api/me", { cookie: r.cookie })).json()).role, "viewer");
+  });
+});
+
+test("role headers and body fields change nothing; role follows the current role map", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const vic = await login("vic");
+    const me = await (await req("/api/me?role=admin", { cookie: bob.cookie, headers: { "x-canopy-role": "admin", "x-canopy-groups": "canopy-admins" } })).json();
+    assert.equal(me.role, "member");
+    assert.equal((await req("/api/audit", { cookie: bob.cookie, headers: { "x-canopy-role": "admin" } })).status, 403);
+    const start = await req("/api/sessions", { method: "POST", cookie: vic.cookie, body: { agent: "claude", prompt: "hi", role: "admin", groups: ["canopy-admins"] } });
+    assert.equal(start.status, 403);
+    ctx.config.auth.roleMap["canopy-devs"] = "viewer";
+    assert.equal((await (await req("/api/me", { cookie: bob.cookie })).json()).role, "viewer");
+  });
+});
+
+test("viewer cannot start a session and the denial is audited", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const vic = await login("vic");
+    const r = await req("/api/sessions", { method: "POST", cookie: vic.cookie, body: { agent: "claude", prompt: "hi" } });
+    assert.equal(r.status, 403);
+    assert.equal(ctx.calls.start.length, 0);
+    const line = ctx.lines.find((l) => l.action === "session.start_denied");
+    assert.equal(line.role, "viewer");
+    assert.equal(line.user, "vic@x.test");
+  });
+});
+
+test("disabled agent gets 403 and sandbox.start is never called", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const r = await req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { agent: "codex", prompt: "hi" } });
+    assert.equal(r.status, 403);
+    assert.deepEqual(await r.json(), { error: "agent disabled by policy" });
+    assert.equal(ctx.calls.start.length, 0);
+    assert.equal(ctx.store.s.sessions.size, 0);
+    assert.equal(ctx.lines.filter((l) => l.action === "session.start_denied").length, 1);
+  });
+});
+
+test("bad input gets 400", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const post = (body) => req("/api/sessions", { method: "POST", cookie: bob.cookie, body });
+    assert.equal((await post({ agent: "claude", prompt: "" })).status, 400);
+    assert.equal((await post({ agent: "nope", prompt: "x" })).status, 400);
+    assert.equal((await post({ agent: "claude", prompt: "x", repo: "git@host:a/b.git" })).status, 400);
+    assert.equal((await post({ agent: "claude", prompt: "x", repo: "http://host/a.git" })).status, 400);
+    assert.equal((await req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { prompt: "x".repeat(70_000) } })).status, 413);
+  });
+});
+
+test("per-user limit gives 429", async () => {
+  const ctx = setup({ maxPerUser: 1 });
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const carol = await login("carol");
+    const post = (c) => req("/api/sessions", { method: "POST", cookie: c, body: { agent: "claude", prompt: "hi" } });
+    assert.equal((await post(bob.cookie)).status, 201);
+    assert.equal((await post(bob.cookie)).status, 429);
+    assert.equal((await post(carol.cookie)).status, 201);
+    assert.equal(ctx.calls.start.length, 2);
+  });
+});
+
+test("audit lines for sign-in, start, prompt and tool carry user and role", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const start = await req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { agent: "claude", prompt: "secret prompt" } });
+    const { id, podName } = await start.json();
+    assert.ok(podName);
+    const p = await req(`/api/sessions/${id}/prompt`, { method: "POST", cookie: bob.cookie, body: { text: "more secret" } });
+    assert.equal(p.status, 202);
+    await ctx.app.onSandboxEvent(id, { seq: 1, ts: "2026-11-08T00:00:00Z", kind: "tool", name: "Bash" });
+    await ctx.app.onSandboxEvent(id, { seq: 2, ts: "2026-11-08T00:00:01Z", kind: "text", text: "hello" });
+
+    const by = (a) => ctx.lines.find((l) => l.action === a);
+    for (const a of ["auth.sign_in", "session.start", "session.prompt", "session.tool"]) {
+      assert.equal(by(a).user, "bob@x.test", a);
+      assert.equal(by(a).sub, "s-bob", a);
+      assert.equal(by(a).role, "member", a);
+      assert.equal(by(a).type, "audit");
+    }
+    assert.equal(by("session.start").target, id);
+    assert.deepEqual(by("session.tool").detail, { name: "Bash" });
+    assert.deepEqual(ctx.lines.filter((l) => l.action === "session.prompt").map((l) => l.detail.chars), [13, 11]);
+    assert.equal(by("session.prompt").detail.text, undefined);
+    assert.ok(!JSON.stringify(ctx.lines).includes("secret"));
+    assert.equal(ctx.store.s.audit.length, ctx.lines.length);
+    assert.equal(ctx.store.s.events.length, 2);
+    assert.equal(ctx.published.length, 2);
+    assert.equal(ctx.published[0][0], "canopy:events");
+    assert.equal(JSON.parse(ctx.published[0][1]).sessionId, id);
+
+    await ctx.app.onSandboxEvent(id, { seq: 3, ts: "2026-11-08T00:00:02Z", kind: "status", status: "ended" });
+    assert.equal(ctx.store.s.sessions.get(id).status, "ended");
+    assert.equal((await req(`/api/sessions/${id}/prompt`, { method: "POST", cookie: bob.cookie, body: { text: "x" } })).status, 409);
+  });
+});
+
+test("stop is audited and members stop only their own sessions", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const carol = await login("carol");
+    const alice = await login("alice");
+    const { id } = await (await req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { agent: "claude", prompt: "hi" } })).json();
+    assert.equal((await req(`/api/sessions/${id}`, { method: "DELETE", cookie: carol.cookie, body: {} })).status, 403);
+    assert.equal((await req(`/api/sessions/${id}`, { method: "DELETE", cookie: alice.cookie, body: {} })).status, 200);
+    assert.deepEqual(ctx.calls.stop, [id]);
+    const line = ctx.lines.find((l) => l.action === "session.stop");
+    assert.equal(line.user, "alice@x.test");
+    assert.equal(line.role, "admin");
+  });
+});
+
+test("bad next is replaced by /", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ login }) => {
+    for (const bad of ["//evil.test", "https://evil.test/x", "/\\evil.test", "evil", "/ok\r\nx: y"]) {
+      assert.equal((await login("bob", bad)).r2.headers.get("location"), "/", bad);
+    }
+    assert.equal((await login("bob", "/sessions?x=1")).r2.headers.get("location"), "/sessions?x=1");
+    assert.equal((await login("bob")).r2.headers.get("location"), "/");
+  });
+});
+
+test("callback rejects a missing, tampered or mismatched login cookie", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, cookieOf }) => {
+    const r1 = await req("/auth/login");
+    const state = new URL(r1.headers.get("location")).searchParams.get("state");
+    const c = cookieOf(r1, "canopy_oidc");
+    assert.equal((await req(`/auth/callback?code=bob&state=${state}`)).status, 400);
+    assert.equal((await req(`/auth/callback?code=bob&state=other`, { cookie: c })).status, 400);
+    assert.equal((await req(`/auth/callback?code=bob&state=${state}`, { cookie: `${c}x` })).status, 400);
+    assert.equal((await req(`/auth/callback?code=unknown&state=${state}`, { cookie: c })).status, 401);
+    assert.equal(ctx.store.s.web.size, 0);
+    assert.equal(ctx.lines.filter((l) => l.action === "auth.sign_in_denied").length, 4);
+  });
+});
+
+test("Origin mismatch is 403 and content type is enforced", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const body = { agent: "claude", prompt: "hi" };
+    assert.equal((await req("/api/sessions", { method: "POST", cookie: bob.cookie, body, origin: "http://evil.test" })).status, 403);
+    assert.equal((await req("/auth/logout", { method: "POST", cookie: bob.cookie, body: {}, origin: "http://evil.test" })).status, 403);
+    assert.equal((await req("/api/sessions", { method: "POST", cookie: bob.cookie, body: "x", headers: { "content-type": "text/plain" } })).status, 415);
+    assert.equal(ctx.calls.start.length, 0);
+    assert.equal((await req("/api/sessions", { method: "POST", cookie: bob.cookie, body })).status, 201);
+  });
+});
+
+test("members cannot read others' sessions or the audit log", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const carol = await login("carol");
+    const alice = await login("alice");
+    const { id } = await (await req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { agent: "claude", prompt: "hi" } })).json();
+    assert.equal((await req(`/api/sessions/${id}`, { cookie: carol.cookie })).status, 403);
+    assert.equal((await req(`/api/sessions/${id}/stream`, { cookie: carol.cookie })).status, 403);
+    assert.equal((await req(`/api/sessions/${id}/prompt`, { method: "POST", cookie: carol.cookie, body: { text: "x" } })).status, 403);
+    assert.equal((await req(`/api/sessions/${id}/prompt`, { method: "POST", cookie: alice.cookie, body: { text: "x" } })).status, 403);
+    assert.deepEqual(await (await req("/api/sessions", { cookie: carol.cookie })).json(), []);
+    assert.equal((await (await req("/api/sessions", { cookie: bob.cookie })).json()).length, 1);
+    assert.equal((await (await req("/api/sessions", { cookie: alice.cookie })).json()).length, 1);
+    assert.equal((await req(`/api/sessions/${id}`, { cookie: bob.cookie })).status, 200);
+    assert.equal((await req(`/api/sessions/${id}`, { cookie: alice.cookie })).status, 200);
+    assert.equal((await req("/api/audit", { cookie: carol.cookie })).status, 403);
+    const rows = await (await req("/api/audit?limit=2", { cookie: alice.cookie })).json();
+    assert.equal(rows.length, 2);
+  });
+});
+
+test("logout deletes the session; health routes need no auth; unknown routes 404", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    assert.equal((await req("/healthz")).status, 200);
+    assert.equal((await req("/readyz")).status, 200);
+    assert.equal((await req("/nope")).status, 404);
+    assert.equal((await req("/auth/logout", { method: "POST", cookie: bob.cookie, body: {} })).status, 200);
+    assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 401);
+  });
+});
+
+test("SSE streams replayed and live events for the owner only", async () => {
+  const ctx = setup();
+  let handler;
+  ctx.app = createTeamApp({
+    config: ctx.config, store: ctx.store, sandbox: ctx.sandbox, telemetry: ctx.telemetry,
+    oidc: { authorizeUrl: async ({ state }) => `https://idp.test/auth?state=${state}`, exchange: async (c) => ({ id_token: c }), verifyIdToken: async (t) => USERS[t] },
+    audit: createAudit({ store: ctx.store, telemetry: ctx.telemetry, out: { write() {} } }),
+    bus: { publish: async (c, m) => handler?.(m), subscribe: async (c, h) => { handler = h; return () => {}; } },
+  });
+  await serve(ctx, async ({ req, login }) => {
+    const bob = await login("bob");
+    const { id } = await (await req("/api/sessions", { method: "POST", cookie: bob.cookie, body: { agent: "claude", prompt: "hi" } })).json();
+    await ctx.app.onSandboxEvent(id, { seq: 1, ts: "t", kind: "text", text: "first" });
+    const res = await req(`/api/sessions/${id}/stream`, { cookie: bob.cookie });
+    assert.equal(res.headers.get("content-type"), "text/event-stream");
+    const reader = res.body.getReader();
+    let text = "";
+    const read = async (needle) => {
+      while (!text.includes(needle)) text += new TextDecoder().decode((await reader.read()).value);
+    };
+    await read('"first"');
+    await ctx.app.onSandboxEvent(id, { seq: 2, ts: "t", kind: "text", text: "second" });
+    await read('"second"');
+    assert.match(text, /event: event/);
+    await reader.cancel();
+  });
+});
+
+test("adopt follows only sessions this process can lock", async () => {
+  const ctx = setup();
+  const followed = [];
+  ctx.sandbox.follow = async (id, seq) => followed.push([id, seq]);
+  await ctx.store.createSession({ id: "a", ownerSub: "s", agent: "claude", status: "running" });
+  await ctx.store.createSession({ id: "b", ownerSub: "s", agent: "claude", status: "running" });
+  ctx.store.locks.add("b");
+  await ctx.store.appendEvent("a", { seq: 7, kind: "text" });
+  await ctx.app.adopt();
+  assert.deepEqual(followed, [["a", 7]]);
+});
