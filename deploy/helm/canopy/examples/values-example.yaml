@@ -30,7 +30,7 @@ agents:
     enabled: true
     credentials: {existingSecret: canopy-claude}
     egress:
-      allowHosts: [api.anthropic.com, console.anthropic.com, github.com, "*.githubusercontent.com", registry.npmjs.org]
+      allowHosts: [api.anthropic.com, git.example.internal, packages.example.internal]
       allowPorts: [443]
   codex:
     enabled: false

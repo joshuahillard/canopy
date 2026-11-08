@@ -70,6 +70,7 @@ Every value an organization must set or review. Everything else keeps the chart 
 | `agents.<agent>.egress.allowHosts` | Hosts that agent's pods may reach; `*.x` matches subdomains only | `[]` (deny everything) | `[api.example.com]` |
 | `agents.<agent>.egress.allowPorts`, `egress.port` | Allowed destination ports; proxy listener port (unique per agent) | `[443]`; 3128, 3129, 3130 | `[443]` |
 | `agents.<agent>.permissionMode` | Permission mode the agent runs in | `bypassPermissions` | `bypassPermissions` |
+| `agents.<agent>.model` | Default model when a session does not name one; empty uses the CLI default | empty | an approved model id |
 | `agents.<agent>.image`, `command` | Override the sandbox image or CLI command | Sandbox image; `claude`, `codex`, `cursor-agent` | default |
 | `sandbox.namespace` | Namespace for session pods | Release namespace | `canopy-sandboxes` |
 | `sandbox.image.repository`, `tag` | Sandbox image | `canopy-sandbox`; tag defaults to appVersion | `registry.example.internal/canopy-sandbox` |
@@ -89,21 +90,38 @@ Every value an organization must set or review. Everything else keeps the chart 
 | `otel.metricExportIntervalMs` | Metric export interval | `60000` | `60000` |
 | `service.*`, `ingress.*` | Service type and port; optional Ingress class, host, TLS Secret, annotations | ClusterIP 80; Ingress off | `canopy.example.internal` |
 | `resources`, `podAnnotations`, `nodeSelector`, `tolerations`, `affinity` | Team server pod settings | defaults | |
+| `nameOverride`, `fullnameOverride` | Resource name overrides | empty (release name) | `canopy` |
 
 ## Security review checklist
 
-**Which AI vendors get source code.** Only the vendors of the agents an organization turns on. Every agent is off by default (`agents.<agent>.enabled: false`). An enabled agent reaches its vendor only through its own egress proxy listener, and only to the hosts in that agent's `allowHosts`. An agent that is off cannot start a session (the API returns 403) and no pod is created.
+### Which AI vendors get source code
 
-**Egress allowlist.** Sandbox pods have no outbound network by default. Two layers enforce it. The egress proxy forwards only to hosts in the agent's `allowHosts` and ports in `allowPorts`, and logs one JSON line per allow or deny. A NetworkPolicy on sandbox pods denies all egress except DNS (selectors and ports from `networkPolicy.dns`) and the agent's own proxy port. Each agent has its own listener and its own list. An empty list denies everything. The policy only works when the cluster network plugin enforces NetworkPolicy; confirm that before go-live.
+Only the vendors of the agents an organization turns on. Every agent is off by default (`agents.<agent>.enabled: false`). An enabled agent reaches its vendor only through its own egress proxy listener, and only to the hosts in that agent's `allowHosts`. An agent that is off cannot start a session (the API returns 403) and no pod is created.
 
-**Where secrets live.** Only in existing Kubernetes Secrets that the organization creates. The chart reads these keys by name: `DATABASE_URL`, `BUS_URL` and `SESSION_SECRET` (names set by `secretKeys`) from `existingSecret`; the OIDC client secret from `oidc.existingSecret`; optional OTLP headers from `otel.headers.existingSecret`; agent credentials from each agent's `credentials.existingSecret`. Nothing secret is in values files or rendered manifests. The per-session runner token is random per session and sits in that pod's environment.
+### Egress allowlist
 
-**How roles map.** The server reads the groups claim (`oidc.groupsClaim`) from the verified ID token at sign-in and maps groups through `auth.roleMap`. The highest role among a user's groups wins (owner, admin, member, viewer). A user in no mapped group gets no access, unless `auth.noGroupFallback` is true, which gives viewer. The role is recomputed from the stored groups on every request with the current map. The client cannot send a role: role and group headers, query values and body fields are ignored.
+Sandbox pods have no outbound network by default. Two layers enforce it. The egress proxy forwards only to hosts in the agent's `allowHosts` and ports in `allowPorts`, and logs one JSON line per allow or deny. A NetworkPolicy on sandbox pods denies all egress except DNS (selectors and ports from `networkPolicy.dns`) and the agent's own proxy port. Each agent has its own listener and its own list. An empty list denies everything. The policy only works when the cluster network plugin enforces NetworkPolicy; confirm that before go-live.
 
-**Who approves.** The organization's own change approval process covers the overlay. Roles for who may edit `auth.roleMap` and `agents`: [placeholder for the organization's approver]. Review any change to those two blocks the same way as an access change.
+### Where secrets live
 
-**Data retention.** `audit.retentionDays` (default 90) and `events.retentionDays` (default 30) are enforced by an hourly job. An audit row holds the time, action, user, role, target, a small detail object and the trace id. Prompt text is off by default; the row holds the prompt length and its sha256. `audit.includePromptText: true` stores the text. The agent workspace is an emptyDir and is deleted with the pod. Telemetry retention belongs to the OpenTelemetry collector and its backend, not to Canopy.
+Only in existing Kubernetes Secrets that the organization creates. The chart reads these keys by name: `DATABASE_URL`, `BUS_URL` and `SESSION_SECRET` (names set by `secretKeys`) from `existingSecret`; the OIDC client secret from `oidc.existingSecret`; optional OTLP headers from `otel.headers.existingSecret`; agent credentials from each agent's `credentials.existingSecret`. Nothing secret is in values files or rendered manifests. The per-session runner token is random per session and sits in that pod's environment.
 
-**Sandbox isolation.** Each session runs in its own pod: non-root user, read-only root filesystem, all capabilities dropped, no privilege escalation, seccomp RuntimeDefault, no service account token, CPU, memory and disk limits, and an `activeDeadlineSeconds` set from `maxSessionMinutes`. Set `sandbox.runtimeClassName` for a stronger runtime boundary when the cluster offers one.
+### How roles map
 
-**Permission mode.** Sandbox sessions run in the mode set per agent (`permissionMode`, default `bypassPermissions`). The network allowlist, the limits and the pod boundary are the controls, because prompts cannot be answered from the team UI in this release.
+The server reads the groups claim (`oidc.groupsClaim`) from the verified ID token at sign-in and maps groups through `auth.roleMap`. The highest role among a user's groups wins (owner, admin, member, viewer). A user in no mapped group gets no access, unless `auth.noGroupFallback` is true, which gives viewer. The role is recomputed from the stored groups on every request with the current map. The client cannot send a role: role and group headers, query values and body fields are ignored.
+
+### Who approves
+
+The organization's own change approval process covers the overlay. Roles for who may edit `auth.roleMap` and `agents`: [placeholder for the organization's approver]. Review any change to those two blocks the same way as an access change.
+
+### Data retention
+
+`audit.retentionDays` (default 90) and `events.retentionDays` (default 30) are enforced by an hourly job. An audit row holds the time, action, user, role, target, a small detail object and the trace id. Prompt text is off by default; the row holds the prompt length and its sha256. `audit.includePromptText: true` stores the text. The agent workspace is an emptyDir and is deleted with the pod. Telemetry retention belongs to the OpenTelemetry collector and its backend, not to Canopy.
+
+### Sandbox isolation
+
+Each session runs in its own pod: non-root user, read-only root filesystem, all capabilities dropped, no privilege escalation, seccomp RuntimeDefault, no service account token, CPU, memory and disk limits, and an `activeDeadlineSeconds` set from `maxSessionMinutes`. Set `sandbox.runtimeClassName` for a stronger runtime boundary when the cluster offers one.
+
+### Permission mode
+
+Sandbox sessions run in the mode set per agent (`permissionMode`, default `bypassPermissions`). The network allowlist, the limits and the pod boundary are the controls, because prompts cannot be answered from the team UI in this release.
