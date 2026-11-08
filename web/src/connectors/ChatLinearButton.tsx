@@ -25,6 +25,7 @@ export function ChatLinearButton({ sessionKey, lastReply, branch, texts, title }
   const connected = !!sessionKey && !!list?.find((c) => c.id === 'linear')?.status.signedIn;
   const textKey = `${texts?.length ?? 0}:${texts?.[0]?.length ?? 0}`;
   useEffect(() => {
+    setPicked(picks.get(sessionKey) ?? null);
     if (!connected || linked || picks.has(sessionKey)) return;
     let live = true;
     let all: Promise<Issue[]> | undefined;

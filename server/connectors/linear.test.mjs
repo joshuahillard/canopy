@@ -140,3 +140,9 @@ test("a network failure during an identifier lookup is an error, not an empty li
   const notFound = fake(() => [200, { errors: [{ message: "Entity not found: Issue" }] }]);
   assert.deepEqual(await linearConnector({ fetch: notFound.fetch }).actions.issues.run(ctx(open), { query: "ENG-99" }), { issues: [] });
 });
+
+test("identifier lookup rethrows a rate limit", async () => {
+  const { fetch } = fake(() => [400, { errors: [{ message: "Rate limit exceeded", extensions: { code: "RATELIMITED" } }] }]);
+  const c = linearConnector({ fetch });
+  await assert.rejects(c.actions.issues.run(ctx(open), { query: "ENG-12" }), /Rate limit/);
+});

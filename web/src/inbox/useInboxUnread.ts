@@ -19,7 +19,7 @@ export function useInboxUnread(): number {
     const load = async () => {
       const loaded: InboxProvider[] = [];
       const results = await Promise.all(providers.map(async (p) => {
-        try { const r = await fetchInboxItems(p, { state: 'open' }); loaded.push(p); return r; } catch { return []; }
+        try { const r = await fetchInboxItems(p, { state: 'open', mine: false }); loaded.push(p); return r; } catch { return []; }
       }));
       if (stale) return;
       const all = results.flat();

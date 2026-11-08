@@ -69,7 +69,7 @@ test('B267: a failed detail keeps the search row', async () => {
 });
 
 test('B134: branch lookup is one search with --head as its own argv element, then a view per hit', async () => {
-  const br = 'feat/x y;rm';
+  const br = 'feat/x;rm';
   const heads = { [br]: [pr('joshuahillard/a', 7, { state: 'open' }), pr('evil/b', 8), pr('joshuahillard/c', 9)] };
   const views = { 7: { state: 'OPEN', headRefName: br, additions: 3, deletions: 1, statusCheckRollup: [{ conclusion: 'SUCCESS' }], reviewRequests: [] }, 9: { headRefName: 'feat/x' } };
   const { runner, calls } = fake({ heads, views });
@@ -151,4 +151,42 @@ test('failure gives empty list', async () => {
   const { pulls } = await getPulls({}, async () => { throw new Error('no gh'); });
   assert.deepEqual(pulls, []);
   assert.deepEqual((await getPulls({}, async () => 'not json')).pulls, []);
+});
+
+test('rollup counts skipped and neutral checks as passing', async () => {
+  const roll = ['SUCCESS', 'SKIPPED', 'NEUTRAL', 'FAILURE'].map((conclusion) => ({ conclusion }));
+  const { runner } = fake({ open: [pr('joshuahillard/a', 1)], views: { 1: { headRefName: 'b', statusCheckRollup: roll } } });
+  const { pulls } = await getPulls({}, runner);
+  assert.deepEqual(pulls[0].checks, { passed: 3, total: 4 });
+  _resetCache();
+  const f = fake({ heads: { b: [pr('joshuahillard/a', 1)] }, views: { 1: { state: 'OPEN', headRefName: 'b', statusCheckRollup: roll } } });
+  const r = await getPulls({ branch: 'b' }, f.runner);
+  assert.deepEqual(r.pulls[0].checks, { passed: 3, total: 4 });
+});
+
+test('branch lookup lists the open pull before a merged one', async () => {
+  const { runner } = fake({
+    heads: { b: [pr('joshuahillard/a', 1, { updatedAt: '2026-11-07' }), pr('joshuahillard/a', 2, { updatedAt: '2026-11-01' }), pr('joshuahillard/a', 3, { updatedAt: '2026-11-05' })] },
+    views: { 1: { state: 'MERGED', headRefName: 'b' }, 2: { state: 'OPEN', headRefName: 'b' }, 3: { state: 'OPEN', headRefName: 'b' } },
+  });
+  const { pulls } = await getPulls({ branch: 'b' }, runner);
+  assert.deepEqual(pulls.map((p) => p.number), [3, 2, 1]);
+});
+
+test('invalid branch names are rejected before any gh call', async () => {
+  const { runner, calls } = fake();
+  for (const b of ['a..b', 'a b', '-x', 'a~1', 'a:b', 'a\x01b', 'a[b', 'x'.repeat(201)]) {
+    await assert.rejects(getPulls({ branch: b }, runner), (e) => e.status === 400, JSON.stringify(b));
+  }
+  assert.equal(calls.length, 0);
+});
+
+test('branch cache is capped', async () => {
+  const { runner, calls } = fake();
+  for (let i = 0; i < 205; i++) await getPulls({ branch: `b${i}` }, runner);
+  const before = calls.length;
+  await getPulls({ branch: 'b204' }, runner);
+  assert.equal(calls.length, before, 'newest stays cached');
+  await getPulls({ branch: 'b0' }, runner);
+  assert.ok(calls.length > before, 'oldest was dropped');
 });

@@ -125,7 +125,7 @@ test("comment posts with gh, trims the body, rejects empty input", async () => {
   assert.equal(github.actions.comment.kind, "write");
   const r = await github.actions.comment.run(s.ctx, { kind: "pr", repo: "o/r", number: 4, body: " Hi " });
   assert.equal(typeof r.url, "string");
-  assert.deepEqual(s.gh()[0].slice(1), ["pr", "comment", "4", "--repo", "o/r", "--body", "Hi"]);
+  assert.deepEqual(s.gh()[0].slice(1), ["pr", "comment", "4", "--repo", "o/r", "--body-file", "-"]);
   await assert.rejects(github.actions.comment.run(s.ctx, { kind: "pr", repo: "o/r", number: 4, body: " " }), (e) => e.status === 400);
   assert.equal(s.gh().length, 1);
 });
@@ -140,4 +140,16 @@ test("B122: repoItems lists one repo's open issues or drafts by anyone", async (
   await github.actions.repoItems.run(s.ctx, { kind: "issue", path: "/w" });
   assert.ok(s.gh()[1].includes("issue") && !s.gh()[1].includes("--repo"));
   await assert.rejects(github.actions.repoItems.run(s.ctx, { kind: "issue", repo: "--bad" }), /owner\/name/);
+});
+
+test("comment sends the body over stdin, not argv", async () => {
+  const seen = [];
+  const s = setup(data);
+  const run = async (file, args, opts) => { seen.push({ args, opts }); return file === "/bin/sh" ? { code: 0, stdout: "gh\n", stderr: "" } : { code: 0, stdout: "u\n", stderr: "" }; };
+  const ctx = defaultCtx({ platform: mac, run, auth: async () => {} });
+  await github.actions.comment.run(ctx, { kind: "pr", repo: "o/r", number: 4, body: " a & b | c " });
+  const gh = seen.find((x) => x.args[0] === "pr");
+  assert.deepEqual(gh.args, ["pr", "comment", "4", "--repo", "o/r", "--body-file", "-"]);
+  assert.equal(gh.opts.stdin, "a & b | c");
+  void s;
 });

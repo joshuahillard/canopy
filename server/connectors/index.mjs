@@ -37,6 +37,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
   const failed = new Map();
   // Secrets a connector hands to chats as env vars (its `env` map), by slot, read at load, on status checks and after each sign-in or out.
   const envVals = new Map();
+  const envSeq = new Map();
 
   // A perDevice connector keeps one sign-in per device: "local" for this PC, else the id server.mjs gives each other browser.
   const slotOf = (c, acct, device) => (c.perDevice && device && device !== "local" ? `${acct}@${device}` : acct);
@@ -76,12 +77,16 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
 
   async function syncEnv(c, slot) {
     if (!c.env) return;
+    const seq = (envSeq.get(slot) ?? 0) + 1;
+    envSeq.set(slot, seq);
+    const prev = envVals.get(slot) ?? {};
     const vals = {};
     for (const [name, key] of Object.entries(c.env)) {
-      const v = await secrets.get("canopy", `${c.perDevice ? slot : c.id}/${key}`).catch(() => null);
+      let v;
+      try { v = await secrets.get("canopy", `${c.perDevice ? slot : c.id}/${key}`); } catch { v = prev[name]; }
       if (v) vals[name] = v;
     }
-    envVals.set(slot, vals);
+    if (envSeq.get(slot) === seq) envVals.set(slot, vals);
   }
 
   async function rawStatus(c, acct) {
@@ -99,7 +104,7 @@ export function createConnectors({ dirs = [HERE], extraDir, platform = realPlatf
     if (hit?.running) return hit.running;
     if (!refresh && hit && Date.now() - hit.at < STATUS_TTL) return Promise.resolve(hit.value);
     // A failed check (timeout, crash) is shown but not trusted: the next request checks again.
-    const running = rawStatus(c, acct).then(({ failed, ...value }) => { cache.set(acct, { at: failed ? 0 : Date.now(), value }); return value; });
+    const running = rawStatus(c, acct).then(({ failed, ...value }) => { if (cache.get(acct)?.running === running) cache.set(acct, { at: failed ? 0 : Date.now(), value }); return value; });
     cache.set(acct, { ...hit, running });
     return !refresh && hit && "value" in hit ? Promise.resolve(hit.value) : running;
   }
