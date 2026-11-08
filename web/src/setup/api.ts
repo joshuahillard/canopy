@@ -51,12 +51,7 @@ export interface HealthProblem {
   fix: { text: string; command?: string; settings?: string; action?: { label: string; method: string; url: string; body?: unknown } };
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init);
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((body as { error?: string }).error ?? `Request failed (${r.status})`);
-  return body as T;
-}
+import { request } from '../request.ts';
 
 export const getSetup = (signal?: AbortSignal) => request<SetupConfig>('/api/setup', { signal });
 export const putSetup = (patch: SetupPatch) =>
