@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 import { runClaude } from "./titles.mjs";
 
 const RETRY_MS = 10 * 60_000;

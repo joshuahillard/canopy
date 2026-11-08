@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 import { platform, envVar } from "./platform.mjs";
 import { execFile } from "node:child_process";
 

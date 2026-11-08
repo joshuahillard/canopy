@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { writeAtomic } from "../vault.mjs";
+import { writeAtomic } from "../jsonFile.mjs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const ROLES = new Set(["owner", "admin", "member", "viewer"]);

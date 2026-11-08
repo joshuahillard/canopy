@@ -3,7 +3,7 @@
 import { createHash, createPublicKey, randomBytes, randomInt, timingSafeEqual, verify } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 
 const PAIR_MS = 2 * 60_000, CHALLENGE_MS = 2 * 60_000, IDLE_MS = 15 * 60_000, MAX_MS = 12 * 3600_000;
 const LOCK_MS = 10 * 60_000, MAX_FAILS = 5, MAX_UNLOCK_FAILS = 10, MAX_CHALLENGES = 20, LOG_KEEP = 200;

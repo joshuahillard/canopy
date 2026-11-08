@@ -3,7 +3,7 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 import { repoRoot } from "./contentProject.mjs";
 
 const fail = (status, message) => Object.assign(new Error(message), { status });

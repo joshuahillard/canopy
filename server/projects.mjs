@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 import { crossSite } from "./httpGuard.mjs";
 import { platform } from "./platform.mjs";
 import { branches, checkout } from "./gitBranch.mjs";

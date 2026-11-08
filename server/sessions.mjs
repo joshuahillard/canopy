@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { platform, killTree } from "./platform.mjs";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";

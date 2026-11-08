@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { estimatedCost, tokenCount } from "../web/src/numbers.ts";
 import { pathsFromTool, contentProject, warmRoots } from "./contentProject.mjs";
-import { RENAME_RETRY } from "./vault.mjs";
+import { RENAME_RETRY } from "./jsonFile.mjs";
 
 export const CACHE_VERSION = 8;
 const DAY_MS = 86_400_000;

@@ -1,6 +1,6 @@
 import { cliCommand } from "./codexAdapter.mjs";
 import { platform, killTree } from "./platform.mjs";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 // Short chat titles ("synopsis") written by Haiku from the chat's asks and latest reply, like a desktop chat sidebar.
 // Runs headless with hooks off and no session file, so title calls never show up as chats.
 import fs from "node:fs";

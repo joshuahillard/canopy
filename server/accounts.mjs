@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { platform } from "./platform.mjs";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 import { claudeJsonPath } from "./homes.mjs";
 
 // Per CLI: the env var that moves its config folder, the default folder, and what stays per account.
