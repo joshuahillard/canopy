@@ -475,7 +475,7 @@ test("a hung host times out", async () => {
   }
 });
 
-test("a failed push is retried", async (t) => {
+test("a failed push is retried with a growing wait", async (t) => {
   const dir = tmp();
   const file = path.join(dir, "forest.json");
   writeLinkFile(file);
@@ -488,6 +488,9 @@ test("a failed push is retried", async (t) => {
     t.mock.timers.tick(5000);
     for (let i = 0; i < 20; i++) await flush();
     assert.equal(calls, 1);
+    t.mock.timers.tick(5000);
+    for (let i = 0; i < 20; i++) await flush();
+    assert.equal(calls, 1, "the retry waits longer than the first push");
     t.mock.timers.tick(5000);
     for (let i = 0; i < 20; i++) await flush();
     assert.equal(calls, 2);

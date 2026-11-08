@@ -424,7 +424,9 @@ test("a corrupt phones.json is kept aside, not overwritten", () => {
       fs.writeFileSync(path.join(dir, "phones.json"), bad);
       const phone = createPhone({ dir, now });
       assert.deepEqual(phone.list(), []);
-      assert.equal(fs.readFileSync(path.join(dir, "phones.json.bad"), "utf8"), bad);
+      const kept = fs.readdirSync(dir).filter((f) => f.startsWith("phones.json.bad-"));
+      assert.equal(kept.length, 1);
+      assert.equal(fs.readFileSync(path.join(dir, kept[0]), "utf8"), bad);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   }
 });

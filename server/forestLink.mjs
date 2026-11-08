@@ -143,12 +143,17 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
     return { sessions: sessions.slice(0, 50) };
   }
 
+  // A failed push retries after twice the last wait, up to BACKOFF_MAX.
+  let pushWait = DEBOUNCE_MS;
   function schedulePush() {
     if (pushTimer) return;
     pushTimer = setTimeout(() => {
       pushTimer = null;
-      flushActivity().catch(() => { if (!closed) schedulePush(); });
-    }, DEBOUNCE_MS);
+      flushActivity().then(() => { pushWait = DEBOUNCE_MS; }, () => {
+        pushWait = Math.min(pushWait * 2, BACKOFF_MAX);
+        if (!closed) schedulePush();
+      });
+    }, pushWait);
     pushTimer.unref?.();
   }
 

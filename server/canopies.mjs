@@ -24,10 +24,12 @@ export function createCanopies({ file, remote, automations, sessionsDir, now = D
   };
   // Writes one Canopy's entry back in the shape the file already has, after a timestamped .bak copy.
   const saveExtra = (id, patch) => {
-    const j = readJson(extraFile, null) ?? {};
-    if (fs.existsSync(extraFile) && readJson(extraFile, null) === null) throw fail(500, "canopies.json could not be read, so nothing was saved.");
+    const exists = fs.existsSync(extraFile);
+    const raw = readJson(extraFile, null);
+    if (exists && raw === null) throw fail(500, "canopies.json could not be read, so nothing was saved.");
     const stamp = new Date(now()).toISOString().replace(/[:.]/g, "-");
-    if (fs.existsSync(extraFile)) fs.copyFileSync(extraFile, `${extraFile}.bak-${stamp}`);
+    if (exists) fs.copyFileSync(extraFile, `${extraFile}.bak-${stamp}`);
+    const j = raw ?? {};
     const next = { ...(extras().get(id) ?? { id }), ...patch };
     if (Array.isArray(j.canopies)) {
       const rest = j.canopies.filter((e) => e?.id !== id);

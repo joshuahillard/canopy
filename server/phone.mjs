@@ -92,8 +92,9 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       if (!Array.isArray(parsed)) throw new Error("phones is not a list");
       phones = parsed;
     } catch {
-      console.error(`phones.json is unreadable; kept as ${file}.bad`);
-      fs.renameSync(file, file + ".bad");
+      const bad = `${file}.bad-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+      console.error(`phones.json is unreadable; kept as ${bad}`);
+      fs.renameSync(file, bad);
       phones = [];
     }
     return phones;
