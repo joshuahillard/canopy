@@ -2,7 +2,7 @@ import type { Session } from '../../../shared/types';
 import { isWorking, sessionCost, tokenCount } from '../numbers';
 import { inFolder } from '../projects/folder';
 import { breakdown, dataSetWindow, filterFacts, isSubscription, metricTotal, type BreakdownRow, type DataSet, type Facts, type Metric } from './facts';
-import { dayKey, type UsageRange } from './usageMath';
+import { dayKey, fmtMinutes, type UsageRange } from './usageMath';
 import type { UsageDay } from './usageTypes';
 
 /**
@@ -184,8 +184,7 @@ export function pctChange(cur: number, prev: number): number | null {
 }
 
 export function fmtDuration(ms: number): string {
-  const m = Math.round(ms / MINUTE);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
+  return fmtMinutes(ms / MINUTE);
 }
 
 // ---- From usage facts (content projects, wall-clock active time) ----
