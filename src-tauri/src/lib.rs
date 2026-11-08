@@ -21,7 +21,7 @@ use tauri_plugin_window_state::StateFlags;
 
 use server::{
     ensure_server, health_body, body_version, needs_restart, restart_local_server, server_token, server_url, stop_server,
-    quiet, stop_task_server, ServerChild, StartGuard, STARTING,
+    quiet, ServerChild, StartGuard, STARTING,
 };
 use url::{host, is_loopback, opens_outside, url_encode};
 
@@ -60,7 +60,7 @@ fn update(app: &AppHandle) -> bool {
             stop_server(&before_exit);
             #[cfg(windows)]
             if is_loopback(&server) {
-                stop_task_server(&server);
+                server::stop_task_server(&server);
             }
             before_exit.cleanup_before_exit();
         });
