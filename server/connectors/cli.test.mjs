@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePlatform } from "../platform.mjs";
-import { safeDetail, cliAuth, defaultCtx, resolveCli } from "./cli.mjs";
+import { safeDetail, cliAuth, defaultCtx, resolveCli, runCommand, killRunning } from "./cli.mjs";
 import claude from "./claude/index.mjs";
 import codex from "./codex/index.mjs";
 import cursor from "./cursor/index.mjs";
@@ -144,4 +144,14 @@ test("cursor on macOS falls back to cliDirs", async () => {
   const dir = mac.cliDirs("cursor-agent")[0];
   const { ctx } = fakeCtx([], {}, { exists: (f) => f === dir });
   assert.deepEqual(await resolveCli(ctx, "cursor"), [dir]);
+});
+
+test("killRunning stops a command that is still running", async () => {
+  const started = Date.now();
+  const p = runCommand(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { timeout: 60_000 });
+  await new Promise((r) => setTimeout(r, 300));
+  killRunning();
+  const r = await p;
+  assert.notEqual(r.code, 0);
+  assert.ok(Date.now() - started < 20_000);
 });
