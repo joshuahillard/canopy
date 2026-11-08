@@ -54,8 +54,10 @@ INFRA_IMAGES="ghcr.io/dexidp/dex:latest postgres:17-alpine redis:7-alpine otel/o
 for i in $INFRA_IMAGES; do
   docker image inspect "$i" >/dev/null 2>&1 || docker pull "$i"
 done
-# shellcheck disable=SC2086
-k3d image import -c "$CLUSTER" canopy-team:test canopy-sandbox:test canopy-sandbox-test:test $INFRA_IMAGES
+# docker save of a multi-platform image gives a tarball the node's ctr cannot import, so save one platform.
+for i in canopy-team:test canopy-sandbox:test canopy-sandbox-test:test $INFRA_IMAGES; do
+  docker save --platform linux/amd64 "$i" | docker exec -i "k3d-$CLUSTER-server-0" ctr -n k8s.io images import - >/dev/null
+done
 
 step "secrets"
 kubectl create namespace "$NS" --dry-run=client -o yaml | kubectl apply -f -
