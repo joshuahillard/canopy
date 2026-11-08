@@ -191,7 +191,7 @@ html[data-theme="light"] .bd-tag { --tag-c: oklch(from hsl(var(--tag-h) 60% 50%)
 @media (max-width: 767px) { .bd-detail { width: 100vw; border-left: 0; } }
 .bd-archive { display: flex; flex-direction: column; max-height: min(640px, calc(100vh - 24vh)); }
 .bd-detail-head { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; padding: 8px 8px 8px 20px; border-bottom: 1px solid var(--border); }
-.bd-detail-h { flex: 1; margin: 0; font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text-2); }
+.bd-detail-h { flex: 1; margin: 0; font-size: var(--fs-body); font-weight: var(--fw-medium); color: var(--text); }
 .bd-detail-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); padding: 16px 20px 20px; }
 .bd-detail-field { display: flex; flex-direction: column; gap: var(--space-1); }
 .bd-detail-label { font-size: var(--text-meta); font-weight: var(--fw-medium); color: var(--text-2); }

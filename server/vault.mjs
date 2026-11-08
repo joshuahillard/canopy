@@ -375,7 +375,10 @@ export function createVault({ configFile, obsidianConfig } = {}) {
           started.set(key, id);
           return id;
         };
-        if (pullBoard(board, live, start, origin) && writeAtomic(abs, serializeBoard(board), sha1(buf))) invalidate();
+        if (pullBoard(board, live, start, origin)) {
+          if (!writeAtomic(abs, serializeBoard(board), sha1(buf))) continue;
+          invalidate();
+        }
         const waiting = new Set(board.lists.flatMap((l) => l.cards).filter((c) => !chatKeysOf(c.text).length).map((c) => `${f.path}\n${c.text.trim()}`));
         for (const k of started.keys()) if (k.startsWith(`${f.path}\n`) && !waiting.has(k)) started.delete(k);
       } catch (e) { console.error(`pull work: ${f.path}:`, e.message); }

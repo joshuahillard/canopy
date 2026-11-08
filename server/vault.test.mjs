@@ -221,3 +221,28 @@ test("B125 B144: the vault is walked once per TTL and a rebuild reads only chang
     assert.equal(reads.mock.calls.filter((c) => String(c.arguments[0]).endsWith(".md")).length, 1);
   } finally { dirs.mock.restore(); reads.mock.restore(); }
 });
+
+test("a pull write conflict retries its started chat instead of starting another", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vault-pull-conflict-"));
+  try {
+    const vroot = path.join(dir, "vault"), file = path.join(vroot, "Canopy", "Boards", "Auto", "Demo.md");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const original = "---\nkanban-plugin: basic\ncanopy-auto: project\ncanopy-auto-v: 2\n---\n\n## Next\n\n- [ ] Run only once\n\n## Doing\n";
+    fs.writeFileSync(file, original);
+    const configFile = path.join(dir, "vault.json");
+    fs.writeFileSync(configFile, JSON.stringify({ path: vroot, autoBoards: { enabled: true } }));
+    const v = createVault({ configFile });
+    let calls = 0;
+    v.setAutoSource(() => ({ state: { sessions: {} }, titles: {}, visible: () => true, origin: "http://localhost", pull: {
+      sessions: () => [], start: () => { calls++; if (calls === 1) fs.appendFileSync(file, "\nObsidian edit\n"); return `s${calls}`; },
+    } }));
+    v.autoSync();
+    v.autoSync();
+    assert.equal(calls, 1);
+    assert.match(fs.readFileSync(file, "utf8"), /chat=live%3As1/);
+    assert.match(fs.readFileSync(file, "utf8"), /Obsidian edit/);
+    fs.writeFileSync(file, original);
+    v.autoSync();
+    assert.equal(calls, 2, "a later card with the same prompt may start after a successful save");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

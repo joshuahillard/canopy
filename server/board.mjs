@@ -76,8 +76,8 @@ export function parseBoard(text) {
   // Markers count only at the start of a line; an indented one belongs to a card.
   const s = body.findIndex((l, i) => !fenced[i] && l.trimEnd() === "%% kanban:settings");
   if (s >= 0) {
-    const open = body.findIndex((l, i) => i > s && l.trim().startsWith("```"));
-    const close = open < 0 ? -1 : body.findIndex((l, i) => i > open && l.trim().startsWith("```"));
+    const open = body.findIndex((l, i) => i > s && l.trim() !== "");
+    const close = open < 0 || !/^```(?:json)?\s*$/.test(body[open].trim()) ? -1 : body.findIndex((l, i) => i > open && /^```\s*$/.test(l.trim()));
     // A settings block without both fences stays in the body as prose, so a save never drops it.
     if (close > open) {
       end = s;
@@ -316,6 +316,7 @@ export async function boardRoute(req, res, url, ctx) {
       if (!body.board || !Array.isArray(body.board.lists)) return json(res, 400, { error: "The board is missing." });
       if (!fs.existsSync(abs)) return json(res, 404, { error: "That board file does not exist." });
       const cur = load(rel);
+      if (!isKanban(fs.readFileSync(abs, "utf8"))) return json(res, 400, { error: "That file is not a Kanban board." });
       if (cur.version !== body.version) return json(res, 409, { error: "The board changed on disk. Reload it.", current: cur });
       if (!ctx.writeAtomic(abs, serializeBoard(body.board), cur.version)) return json(res, 409, { error: "The board changed on disk. Reload it.", current: load(rel) });
       ctx.invalidate();
