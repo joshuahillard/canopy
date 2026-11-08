@@ -77,14 +77,14 @@ export function PhoneSection() {
   return (
     <>
       <Hint>Open Canopy on your iPhone from anywhere through Tailscale. A phone is added only here, on this PC, and asks for Face ID every time it opens Canopy.</Hint>
-      {error && <p role="alert" className="text-[var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{error}</p>}
-      {notice && <p role="status" className="text-[var(--fs-meta)] text-text">{notice}</p>}
+      {error && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--stale)' }}>{error}</p>}
+      {notice && <p role="status" className="text-[length:var(--fs-meta)] text-text">{notice}</p>}
 
       <section className="flex flex-col gap-2">
         <div className="pv-card">
           <div className="pv-row">
             <div className="min-w-0">
-              <div className="text-[var(--fs-body)] font-semibold text-text">Address</div>
+              <div className="text-[length:var(--fs-body)] font-semibold text-text">Address</div>
               <p className="pv-sub" style={{ marginTop: 0 }}>{host === null ? 'Checking Tailscale' : host ? `https://${host}` : 'Tailscale is not running or not signed in on this PC.'}</p>
             </div>
             <div className="pv-controls">
@@ -95,7 +95,7 @@ export function PhoneSection() {
             <div className="pv-row ph-pair" data-testid="phone-pairing">
               {pending.state === 'claimed' && pending.number ? (
                 <div className="flex flex-col gap-3">
-                  <div className="text-[var(--fs-body)] font-semibold text-text">Does your phone show this number?</div>
+                  <div className="text-[length:var(--fs-body)] font-semibold text-text">Does your phone show this number?</div>
                   <div className="ph-number" aria-live="polite">{pending.number.slice(0, 3)} {pending.number.slice(3)}</div>
                   <div className="flex gap-2">
                     <Button variant="primary" onClick={() => void decide(true)}>Approve</Button>
@@ -105,14 +105,14 @@ export function PhoneSection() {
                 </div>
               ) : pending.state === 'approved' ? (
                 <div className="flex flex-col gap-2">
-                  <div className="text-[var(--fs-body)] font-semibold text-text">Approved</div>
+                  <div className="text-[length:var(--fs-body)] font-semibold text-text">Approved</div>
                   <Hint>Finish on the phone: tap Set up Face ID.</Hint>
                 </div>
               ) : (
                 <div className="flex items-center gap-6">
                   <img src={qr} width={232} height={232} alt="QR code that opens the pairing page on your phone" className="ph-qr" />
                   <div className="flex flex-col gap-2">
-                    <div className="text-[var(--fs-body)] font-semibold text-text">Scan with your iPhone camera</div>
+                    <div className="text-[length:var(--fs-body)] font-semibold text-text">Scan with your iPhone camera</div>
                     <Hint>Turn on Tailscale on the phone first. The code works once and expires in {left(pending.expires)}.</Hint>
                     <div><Button variant="ghost" onClick={() => void cancel()}>Cancel</Button></div>
                   </div>
@@ -125,7 +125,7 @@ export function PhoneSection() {
 
       <section className="flex flex-col gap-2">
         <div className="flex items-end justify-between gap-4">
-          <h4 className="text-[var(--fs-body)] font-semibold text-text">Paired phones</h4>
+          <h4 className="text-[length:var(--fs-body)] font-semibold text-text">Paired phones</h4>
           {!!phones?.length && <button type="button" className="pv-ghost" onClick={() => void signOut()}>Sign out all phones</button>}
         </div>
         <div className="pv-card" data-testid="phones">
@@ -134,12 +134,12 @@ export function PhoneSection() {
               <div className="flex min-w-0 items-center gap-3">
                 <span className="pv-tile"><Smartphone size={15} aria-hidden /></span>
                 <div className="min-w-0">
-                  <div className="text-[var(--fs-body)] font-semibold text-text">{p.name}</div>
+                  <div className="text-[length:var(--fs-body)] font-semibold text-text">{p.name}</div>
                   <p className="pv-sub" style={{ marginTop: 0 }}>{p.remember ? 'Remembered' : 'This session only'} · Paired {when(p.created)} · Last used {when(p.lastUsed)}</p>
                 </div>
               </div>
               <div className="pv-controls">
-                <span className="flex items-center gap-2 text-[var(--fs-meta)] text-text-2"><span className={`pv-dot${p.signedIn ? ' is-ok' : ''}`} aria-hidden />{p.signedIn ? 'Signed in' : 'Locked'}</span>
+                <span className="flex items-center gap-2 text-[length:var(--fs-meta)] text-text-2"><span className={`pv-dot${p.signedIn ? ' is-ok' : ''}`} aria-hidden />{p.signedIn ? 'Signed in' : 'Locked'}</span>
                 {confirm === p.id ? (
                   <>
                     <button type="button" className="pv-ghost" onClick={() => void remove(p.id)}>Remove {p.name}?</button>
@@ -151,25 +151,25 @@ export function PhoneSection() {
               </div>
             </div>
           ))}
-          {phones && !phones.length && <div className="pv-row text-[var(--fs-meta)] text-text-2">No phones yet.</div>}
-          {!phones && !error && <div className="pv-row text-[var(--fs-meta)] text-text-2">Loading</div>}
+          {phones && !phones.length && <div className="pv-row text-[length:var(--fs-meta)] text-text-2">No phones yet.</div>}
+          {!phones && !error && <div className="pv-row text-[length:var(--fs-meta)] text-text-2">Loading</div>}
         </div>
         <Hint>Lost a phone? Remove it here, and remove it in Tailscale to cut it off from every PC.</Hint>
       </section>
 
       <section className="flex flex-col gap-2">
-        <h4 className="text-[var(--fs-body)] font-semibold text-text">Recent sign-ins</h4>
+        <h4 className="text-[length:var(--fs-body)] font-semibold text-text">Recent sign-ins</h4>
         <div className="pv-card" data-testid="phone-log">
           {log.map((e, i) => (
             <div key={`${e.at}-${i}`} className="pv-row">
               <div className="min-w-0">
-                <div className="text-[var(--fs-body)] text-text" style={/fail|paused|denied/.test(e.event) ? { color: 'var(--stale)' } : undefined}>{e.event[0].toUpperCase() + e.event.slice(1)}{e.phone ? ` · ${e.phone}` : ''}</div>
+                <div className="text-[length:var(--fs-body)] text-text" style={/fail|paused|denied/.test(e.event) ? { color: 'var(--stale)' } : undefined}>{e.event[0].toUpperCase() + e.event.slice(1)}{e.phone ? ` · ${e.phone}` : ''}</div>
                 {e.reason && <p className="pv-sub" style={{ marginTop: 0 }}>{e.reason}</p>}
               </div>
-              <span className="text-[var(--fs-meta)] text-text-2">{when(e.at)}</span>
+              <span className="text-[length:var(--fs-meta)] text-text-2">{when(e.at)}</span>
             </div>
           ))}
-          {!log.length && <div className="pv-row text-[var(--fs-meta)] text-text-2">No sign-ins yet.</div>}
+          {!log.length && <div className="pv-row text-[length:var(--fs-meta)] text-text-2">No sign-ins yet.</div>}
         </div>
       </section>
     </>

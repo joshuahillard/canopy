@@ -261,12 +261,12 @@ export function Settings({ open, onClose, settings, onChange, state, section: re
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={still ? { duration: 0.01 } : leafFade} className="flex h-full w-full">
         <FocusOnMount run={() => focusSelected.current()} />
         <div className="st-rail">
-          <h2 id="settings-title" className="px-2 pb-3 text-[var(--fs-title)] font-semibold text-text">Settings</h2>
+          <h2 id="settings-title" className="px-2 pb-3 text-[length:var(--fs-title)] font-semibold text-text">Settings</h2>
           <SettingsRail section={section} entries={SECTIONS} onSelect={onSection} />
         </div>
         <div className="st-body" role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${section}`}>
           <div className="flex items-center justify-between">
-            <h3 className="text-[var(--fs-title)] font-semibold text-text">{SECTIONS[section].label}</h3>
+            <h3 className="text-[length:var(--fs-title)] font-semibold text-text">{SECTIONS[section].label}</h3>
             <IconButton icon={X} label="Close settings" onClick={onClose} />
           </div>
           {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}
