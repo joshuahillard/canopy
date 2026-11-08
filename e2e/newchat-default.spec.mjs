@@ -125,3 +125,15 @@ test('Escape that ends an IME composition does not cancel the new chat', async (
   await page.keyboard.press('Escape');
   await expect(region).toHaveCount(0);
 });
+
+test('Escape that ends an IME composition in the model search does not close the picker', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Model:/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose a model' });
+  const search = picker.getByLabel('Search models');
+  await expect(search).toBeFocused();
+  await search.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+});

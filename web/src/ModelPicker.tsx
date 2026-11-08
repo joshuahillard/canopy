@@ -146,7 +146,7 @@ export function ModelPicker({ value, onSelect, disabled, host, cwd }: {
     close();
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    if (e.key === 'Escape' && !composing(e.nativeEvent)) { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((i) => (flat.length ? (i + (e.key === 'ArrowDown' ? 1 : flat.length - 1)) % flat.length : 0));

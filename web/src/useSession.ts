@@ -171,6 +171,8 @@ function errMsg(e: unknown): string {
 // The send posted for each chat and not answered yet, resolving to whether the server took it. It outlives leaving the chat,
 // so a chat opened again waits for that answer before it sends the next message.
 const posting = new Map<string, Promise<boolean>>();
+// The stop requested for each chat and not answered yet. A failed stop puts the queue back, so a chat opened again waits for it.
+const stopping = new Map<string, Promise<void>>();
 
 /** A worker's own messages and tool calls carry the dispatching tool's id; the main conversation leaves them out. */
 const seqOf = (raw: unknown) => {
@@ -232,9 +234,12 @@ export function useSession(id: string | null): SessionHandle {
       // Refused: dropped so it does not hold the messages after it. Otherwise back to the head of the saved queue,
       // even after leaving the chat, for the next try.
       dropped = refused(e);
-      const queue = dropped ? readQueues()[sid] ?? [] : [text, ...(readQueues()[sid] ?? [])];
+      // The live queue is the truth while the chat is mounted (storage may be full); storage only after leaving it.
+      const mounted = generation.current === epoch;
+      const rest = mounted ? store.current.queue : readQueues()[sid] ?? [];
+      const queue = dropped ? rest : [text, ...rest];
       saveQueue(sid, queue);
-      if (generation.current === epoch) {
+      if (mounted) {
         const cur = store.current;
         optimistic.current = optimistic.current.filter((o) => o !== sent);
         cur.items = cur.items.filter((it) => it.key !== sent.key);
@@ -270,9 +275,10 @@ export function useSession(id: string | null): SessionHandle {
     let replaying = false;
     // A send from an earlier visit is still waiting: hold the queue until it is answered, then pick up a message it put back.
     const earlierPost = posting.get(sid);
-    if (earlierPost) {
+    const earlierStop = stopping.get(sid);
+    if (earlierPost || earlierStop) {
       inFlight.current++;
-      void earlierPost.then((ok) => {
+      void Promise.all([earlierPost ?? true, earlierStop]).then(([ok]) => {
         if (closed) return;
         inFlight.current--;
         store.current.queue = readQueues()[sid] ?? [];
@@ -548,15 +554,20 @@ export function useSession(id: string | null): SessionHandle {
     // Cleared first so the end event Stop causes does not send them; put back if the stop fails.
     const kept = store.current.queue;
     writeQueue(store.current, id, []);
-    try {
-      await stopSession(id);
-      if (generation.current !== epoch) return;
-      store.current.error = null;
-    } catch (e) {
-      if (generation.current !== epoch) { saveQueue(id, [...kept, ...(readQueues()[id] ?? [])]); return; }
+    // Settles after an unmounted chat's queue is back in storage, so a chat opened meanwhile reads it afterward.
+    const stopped = stopSession(id).then(() => null, (e: unknown) => ({ e })).then((failure) => {
+      if (failure && generation.current !== epoch) saveQueue(id, [...kept, ...(readQueues()[id] ?? [])]);
+      return failure;
+    });
+    const settled = stopped.then(() => {});
+    stopping.set(id, settled);
+    const failure = await stopped;
+    if (stopping.get(id) === settled) stopping.delete(id);
+    if (generation.current !== epoch) return;
+    if (failure) {
       writeQueue(store.current, id, [...kept, ...store.current.queue]);
-      store.current.error = errMsg(e);
-    }
+      store.current.error = errMsg(failure.e);
+    } else store.current.error = null;
     publish();
   }, [id, publish]);
 

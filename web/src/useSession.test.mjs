@@ -450,3 +450,35 @@ test('useSessionHistory keeps loaded events when live changes', async () => {
     globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; globalThis.fetch = realFetch; delete globalThis.document;
   }
 });
+
+test('Stop that fails after leaving and re-entering the chat shows the queue again', async () => {
+  const a = openSwitchable('s1');
+  sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] }) });
+  a.render().send('keep me');
+  const stopping = a.render().stop();
+  a.go('s2');
+  const back = a.go('s1');
+  sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] }) });
+  assert.deepEqual(back.queue, []);
+  posts.find((p) => p.url.endsWith('/stop')).fail('no');
+  await stopping;
+  await tick();
+  assert.deepEqual(a.render().queue, ['keep me']);
+  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, ['keep me']);
+});
+
+test('with storage full, a transient send failure keeps the other queued messages', async () => {
+  const realSet = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  try {
+    const s = open();
+    s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+    s.render().send('A');
+    s.render().send('B');
+    s.event(ev({ type: 'end', code: 0 }));
+    assert.deepEqual(sends().map((p) => p.body.text), ['A']);
+    sends()[0].fail('offline');
+    await tick();
+    assert.deepEqual(s.render().queue, ['A', 'B']);
+  } finally { localStorage.setItem = realSet; }
+});
