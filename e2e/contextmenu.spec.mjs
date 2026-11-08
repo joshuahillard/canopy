@@ -39,7 +39,8 @@ test('right click a chat tab shows the menu; Escape closes it', async ({ page })
   await page.getByRole('tab').first().click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Context menu' });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole('menuitem', { name: 'Open', exact: true })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Close', exact: true })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Close all tabs' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
 });
