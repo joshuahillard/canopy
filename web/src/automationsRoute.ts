@@ -23,7 +23,9 @@ if (typeof window !== 'undefined') {
 export const openAutomations = () => showAutomations(false);
 
 async function showAutomations(replace: boolean) {
+  const from = location.href;
   const id = currentCanopyId() ?? (await call<{ canopies: { id: string }[] }>('api/canopies')).data?.canopies[0]?.id;
+  if (replace && location.href !== from) return;
   if (id) { set(false); return openCanopy(id, 'automations', replace); }
   closeBoard();
   closeWorkItems();

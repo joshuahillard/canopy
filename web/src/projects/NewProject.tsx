@@ -22,7 +22,7 @@ export function NewProject({ onClose, onCreated }: { onClose: () => void; onCrea
 
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('input')?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-overlay')) onClose(); };
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onClose(); };
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
   }, []);

@@ -191,7 +191,15 @@ test('label-in-name: New chat section is named by its visible heading; permissio
 
 test('StatusBadge font size is not a raw px under the 11.5px floor', () => {
   const src = readFileSync(join(SRC, 'StatusBadge.tsx'), 'utf8');
-  assert.doesNotMatch(src, /fontSize:[^,\n]*\b(?:[0-9]|10|11)\b(?!\.)/);
+  const tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8');
+  const px = (name) => Number(tokens.match(new RegExp(`--${name}:\\s*([\\d.]+)px`))?.[1]);
+  const sizes = [...src.matchAll(/fontSize:\s*([^,\n]+)/g)].flatMap((m) => m[1].match(/var\(--[a-z-]+\)|\d+(?:\.\d+)?/g) ?? []);
+  assert.ok(sizes.length > 0);
+  assert.ok(px('fs-floor') >= 11.5, 'token floor');
+  for (const s of sizes) {
+    const v = s.startsWith('var(') ? px(s.slice(6, -1)) : Number(s);
+    assert.ok(v >= 11.5, `fontSize ${s} resolves to ${v}`);
+  }
   assert.match(src, /var\(--fs-floor\)/);
 });
 
@@ -216,11 +224,11 @@ test('each reduced-motion block comes after every rule it overrides', () => {
 
 test('Explorer guards double submit and clears the error after a successful load', () => {
   const src = readFileSync(join(SRC, 'Explorer.tsx'), 'utf8');
-  assert.match(src, /busy\.current\) return;\s*busy\.current = true;[\s\S]*finally \{ busy\.current = false; \}/);
-  assert.match(src, /setEntries\(r\); setError\(''\)/);
+  assert.match(src, /pending\) return;\s*setPending\(true\);[\s\S]*finally \{ setPending\(false\); \}/);
+  assert.match(src, /setEntries\(r\); setListError\(''\)/);
 });
 
 test('ProjectFiles fetch handles rejection', () => {
   const src = readFileSync(join(SRC, 'projects/ProjectPage.tsx'), 'utf8');
-  assert.match(src, /api\/files\?cwd=[^\n]*\.catch\(\(\) => live && setFiles\(\[\]\)\)/);
+  assert.match(src, /api\/files\?cwd=[^\n]*\.catch\(\(\) => \{ if \(live\) \{ setFiles\(null\); setFailed\(true\); \}/);
 });

@@ -225,4 +225,7 @@ test('a click inside the in-app folder browser keeps the New project form open',
   await browser.getByRole('list', { name: 'Folders' }).click();
   await expect(browser).toBeVisible();
   await expect(form).toBeAttached();
+  await page.mouse.click(4, 4);
+  await expect(browser).toBeHidden();
+  await expect(form).toBeVisible();
 });

@@ -62,7 +62,10 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const gen = useRef(0);
   const close = useCallback((refocus: boolean) => {
+    gen.current++;
+    setBusy(false);
     setOpen(false);
     setConfirming(null);
     setError('');
@@ -77,9 +80,17 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
   }, [open, close, confirming]);
   async function run(action: NodeAction) {
     if (action.confirm && confirming !== action) { setConfirming(action); return; }
+    const mine = ++gen.current;
     setBusy(true);
     setError('');
-    try { await action.run(); } catch (e) { setBusy(false); setError(e instanceof Error ? e.message : String(e)); return; }
+    try { await action.run(); } catch (e) {
+      if (gen.current !== mine) return;
+      setBusy(false);
+      setError(e instanceof Error ? e.message : String(e));
+      requestAnimationFrame(() => { const a = document.activeElement; if (!a || a === document.body) items.current[0]?.focus(); });
+      return;
+    }
+    if (gen.current !== mine) return;
     setBusy(false);
     close(action.id !== 'steps');
   }
