@@ -154,7 +154,7 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
   async function startSession({ req, res, span }, a) {
     const body = await readJson(req);
     const { agent, prompt, repo } = body;
-    const model = body.model ?? config.agents[agent]?.model ?? undefined;
+    const model = body.model ?? (config.agents[agent]?.model || undefined);
     const denied = async (code, status, error, detail = {}) => {
       await audit.record({ action: "session.start_denied", user: a.user, role: a.role, detail: { agent: typeof agent === "string" ? agent : undefined, reason: code, ...detail }, span });
       throw httpError(status, error);
