@@ -5,7 +5,7 @@ import { COMMAND_EVENT } from '../useShortcuts';
 import { copyText } from './copyText';
 import { chatMarkdown, chatSummary, fileName, type ExportMeta, type ExportRow } from './exportChat';
 
-const itemCls = 'flex h-8 w-full items-center gap-2 whitespace-nowrap rounded-[4px] px-2 text-left text-[length:var(--fs-body)] text-text-2 hover:bg-hover hover:text-text focus-visible:bg-hover focus-visible:text-text';
+const itemCls = 'flex h-[var(--control-h-lg)] w-full items-center gap-2 whitespace-nowrap rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text hover:bg-hover focus-visible:bg-hover';
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));

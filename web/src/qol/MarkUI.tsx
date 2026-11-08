@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, Hash, Pin, Plus, Star, Tag } from 'lucide-react';
 import { allTags, getMarks, normTag, setMark, tagHue, toggleTag, useChatMarks } from './chatMarks';
 
-const itemCls = 'flex h-7 w-full items-center gap-2 rounded-[4px] px-2 text-left text-[13px] text-text-2 hover:bg-hover hover:text-text';
+const itemCls = 'flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text hover:bg-hover';
 
 /** Pin, star and tag entries for a chat's action menu. */
 export function MarkMenuItems({ chatKey, onClose, onTags }: { chatKey: string; onClose: (refocus?: boolean) => void; onTags: () => void }) {

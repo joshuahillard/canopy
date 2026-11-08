@@ -48,7 +48,7 @@ export function DataSection() {
             <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
           </div>
         )}
-        {err && <p role="alert" className="text-[var(--fs-meta)] text-stale">{err}</p>}
+        {err && <p role="alert" className="text-[length:var(--fs-meta)] text-stale">{err}</p>}
       </Field>
     </>
   );

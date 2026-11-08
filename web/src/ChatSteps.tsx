@@ -82,7 +82,7 @@ const BRANCH = 22;
 function Branch({ children, seed, busy, deps }: { children: ReactNode; seed: number; busy: boolean; deps: unknown[] }) {
   const container = useRef<HTMLDivElement>(null);
   const layout = useVineLayout(container, '', deps, true);
-  return <div ref={container} data-vine-branch className="relative pb-2 text-[var(--text-meta)] text-text-2" style={{ marginLeft: BRANCH }}>
+  return <div ref={container} data-vine-branch className="relative pb-2 text-[length:var(--text-meta)] text-text-2" style={{ marginLeft: BRANCH }}>
     {layout && <Vine layout={layout} seed={seed} busy={busy} branch={BRANCH} />}
     {children}
   </div>;
@@ -186,7 +186,7 @@ export const ToolRun = memo(function ToolRun({ rows, busy, enter, onAnswer }: { 
   const layout = useVineLayout(container, '[data-rail-anchor]', [rows]);
   const seed = useMemo(() => seedOf(rows[0]?.key ?? ''), [rows]);
   return <Settle enter={enter} className="my-4">
-    <div ref={container} className="relative ml-[20px] text-[var(--text-tool)] leading-[1.5] text-text">
+    <div ref={container} className="relative ml-[20px] text-[length:var(--text-tool)] leading-[1.5] text-text">
       {layout && <Vine layout={layout} seed={seed} busy={busy} />}
       {rows.map((row, i) => row.kind === 'tools' ? <ToolSteps key={row.key} steps={row.steps} busy={busy} index={i} /> : <DispatchLine key={row.key} row={row} index={i} busy={busy} />)}
       {rows.flatMap(permissionsOf).map(({ permission, label }) => <PermissionCard key={permission.requestId} permission={permission} label={label} onAnswer={answer} />)}

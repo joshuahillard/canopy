@@ -132,7 +132,7 @@ export function ThemeSection() {
         {err && <p role="alert" className="text-[12px]" style={{ color: 'var(--color-waiting)' }}>{err}</p>}
       </Field>
       <Field label="Make a theme">
-        <label className="flex flex-col gap-1 text-[12px] text-text-2">Describe the look
+        <label className="flex flex-col gap-1 text-[length:var(--fs-meta)] text-text">Describe the look
           <textarea className="st-input" rows={3} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Warm paper with a forest green accent" />
         </label>
         <div><Button variant="primary" disabled={!!busy || !prompt.trim()} onClick={() => void generate(prompt.trim())}>{busy === 'make' ? 'Making...' : 'Make'}</Button></div>
