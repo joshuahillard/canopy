@@ -1,6 +1,0 @@
-- Automations
-  - Keep cancelled runs from starting after a delayed stop.
-  - Keep each canopy's editor, drafts, filters and errors in its own context.
-  - Show elapsed time while a run waits for approval.
-  - Accept spaced JSON user records in headless transcripts.
-  - Reject invalid trigger names and retry transient private-state write failures.
