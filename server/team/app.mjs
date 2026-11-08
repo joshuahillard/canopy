@@ -210,7 +210,7 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     const s = await loadSession(a, id);
     await sandbox.stop(id);
     await store.end(id);
-    await store.releaseFollowLock?.(id);
+    await store.releaseFollowLock(id);
     await audit.record({ action: "session.stop", user: a.user, role: a.role, target: id, detail: { agent: s.agent, owner: s.ownerEmail }, span });
     json(res, 200, { ok: true });
   }
@@ -348,7 +348,7 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     }
     if (event.kind === "status" && event.status === "ended") {
       await store.end(sessionId);
-      await store.releaseFollowLock?.(sessionId);
+      await store.releaseFollowLock(sessionId);
     }
   }
 
@@ -356,7 +356,7 @@ export function createTeamApp({ config, store, bus, sandbox, telemetry, oidc, au
     for (const s of await store.listActive()) {
       try {
         if (sandbox.following(s.id) || !(await store.tryFollowLock(s.id))) continue;
-        await sandbox.follow(s.id, await store.lastSeq(s.id));
+        sandbox.follow(s.id, await store.lastSeq(s.id));
       } catch (e) {
         telemetry.log("ERROR", `adopt failed: ${e.message}`, { "canopy.session": s.id });
       }

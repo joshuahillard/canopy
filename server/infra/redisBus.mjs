@@ -3,7 +3,7 @@ import tls from "node:tls";
 
 const CRLF = Buffer.from("\r\n");
 
-export function encodeCommand(args) {
+function encodeCommand(args) {
   const parts = [Buffer.from(`*${args.length}\r\n`)];
   for (const a of args) {
     const b = Buffer.isBuffer(a) ? a : Buffer.from(String(a));

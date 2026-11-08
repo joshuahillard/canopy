@@ -9,7 +9,7 @@ import { buildCursorArgs, createCursorParser } from "../cursorAdapter.mjs";
 
 const MAX_EVENTS = 5000;
 
-export function normalizeEvents(evs) {
+function normalizeEvents(evs) {
   const out = [];
   for (const ev of evs) {
     switch (ev.type) {

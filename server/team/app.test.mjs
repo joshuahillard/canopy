@@ -37,6 +37,7 @@ function fakeStore() {
     async ping() { return true; },
     locks: new Set(),
     async tryFollowLock(id) { if (this.locks.has(id)) return false; this.locks.add(id); return true; },
+    async releaseFollowLock(id) { this.locks.delete(id); },
   };
 }
 
