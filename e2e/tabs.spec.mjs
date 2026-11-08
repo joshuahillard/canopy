@@ -151,7 +151,7 @@ for (const mac of [false, true]) {
   });
 }
 
-test('a working chat shows the Canopy mark in place of the model icon; idle keeps the icon', async ({ page }) => {
+test('a working chat shows the Canopy mark in place of the model icon; idle shows a still mark', async ({ page }) => {
   await hook('UserPromptSubmit', { session_id: 'tab-idle', cwd: 'C:/work/demo', prompt: 'Idle finished job' });
   await hook('Stop', { session_id: 'tab-idle', last_assistant_message: 'Done.' });
   await hook('UserPromptSubmit', { session_id: 'tab-work', cwd: 'C:/work/demo', prompt: 'Still running job' });

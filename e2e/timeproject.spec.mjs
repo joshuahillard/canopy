@@ -72,18 +72,6 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// Rows take the name of the Canopy project whose folder holds the chat; Loose is outside every project, so it reads "No project".
-const NAMES = { src: 'Alpha', Alpha: 'Alpha', Beta: 'Beta' };
-test.beforeEach(async ({ page }) => {
-  await page.route('**/api/usage/facts', async (route) => {
-    const f = await (await route.fetch()).json();
-    const name = (folder) => NAMES[folder.split(/[\/]/).filter(Boolean).pop()] ?? 'No project';
-    for (const r of f.rows) r.project = name(r.folder);
-    for (const v of Object.values(f.sessions)) v.project = name(v.folder);
-    await route.fulfill({ json: f });
-  });
-});
-
 const range = (page, name) => page.getByRole('radiogroup', { name: 'Range for all widgets' }).getByRole('radio', { name }).click();
 const shot = async (page, name) => { if (process.env.DASH_SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 
