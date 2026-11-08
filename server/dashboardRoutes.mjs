@@ -58,7 +58,7 @@ export function createDashboardRoutes({ loadModule, setup, titler, localFolder, 
       json(res, 200, await getPulls({ branch: url.searchParams.get("branch") ?? undefined, ...(repo && { repo }) }));
       return true;
     } catch (err) {
-      json(res, err.code === "ERR_MODULE_NOT_FOUND" ? 503 : 500, { error: err.code === "ERR_MODULE_NOT_FOUND" ? "dashboard module unavailable" : err.message });
+      json(res, err.code === "ERR_MODULE_NOT_FOUND" ? 503 : err.status ?? 500, { error: err.code === "ERR_MODULE_NOT_FOUND" ? "dashboard module unavailable" : err.message });
       return true;
     }
   }

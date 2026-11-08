@@ -31,3 +31,17 @@ test("repos/day maps errors to status codes and keeps the body", async () => {
   const ok = await call(make(async () => ({ commits: [1] })), "/api/repos/day", "path=p&day=d");
   assert.equal(ok.code, 200);
 });
+
+test("an error that carries a status keeps it, others are 500", async () => {
+  const routes = (err) => createDashboardRoutes({
+    loadModule: async () => ({ getPulls: async () => { throw err; }, originRepo: async () => null }),
+    localFolder: () => null,
+    setup: { get: () => ({ contentNames: {}, hiddenFolders: [], historySince: null }) },
+    localName: () => "test",
+  });
+  const bad = Object.assign(new Error("invalid branch"), { status: 400 });
+  const out = await call(routes(bad), "/api/pulls", "branch=..");
+  assert.equal(out.code, 400);
+  assert.equal(JSON.parse(out.text).error, "invalid branch");
+  assert.equal((await call(routes(new Error("boom")), "/api/pulls", "")).code, 500);
+});
