@@ -23,9 +23,24 @@ test('a failed teams request shows an error and Refresh asks again', () => {
 });
 
 test('with every Linear team hidden the list is empty instead of fetching all teams', () => {
-  assert.match(src('./InboxView.tsx'), /if \(teamIds && !teamIds\.length\) \{ setItems\(\[\]\); return; \}/);
+  assert.match(src('./InboxView.tsx'), /if \(teamIds && !teamIds\.length\) \{ setError\(''\); setItems\(\[\]\); return; \}/);
 });
 
 test('the list loads once the teams arrive, even when hiding every team leaves the team key unchanged', () => {
   assert.match(src('./InboxView.tsx'), /\}, \[id, signedIn, waitingTeams, fetchState, f\.assignedToMe, teamKey, reload\]\);/);
+});
+
+test('the unread badge asks for every issue, matching the page default (not only assigned)', () => {
+  assert.match(src('./useInboxUnread.ts'), /fetchInboxItems\(p, \{ state: 'open', mine: false \}\)/);
+});
+
+test('the Inbox page shows a connectors load error and Refresh reloads the list when it is missing', () => {
+  const v = src('./InboxView.tsx');
+  assert.match(v, /const \{ list, error: listError, reload: reloadList \} = useConnectors\(\);/);
+  assert.match(v, /else if \(!list && listError\) body = <p role="alert"/);
+  assert.match(v, /if \(!list\) void reloadList\(\);/);
+});
+
+test('hiding every team clears an old error', () => {
+  assert.match(src('./InboxView.tsx'), /if \(teamIds && !teamIds\.length\) \{ setError\(''\); setItems\(\[\]\); return; \}/);
 });

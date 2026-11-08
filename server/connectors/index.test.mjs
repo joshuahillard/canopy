@@ -230,3 +230,67 @@ test("status passes configured: false through so Health can skip a connector nob
   assert.equal(v.status.configured, false);
   t.cleanup();
 });
+
+test("status check started before signIn completes does not repopulate the cache", async () => {
+  const t = setup();
+  let release; const gate = new Promise((r) => { release = r; });
+  let first = true;
+  t.mk("s", "stat", good("stat", `async (ctx) => { const v = await ctx.secrets.get("t"); if (globalThis.__gate) { const g = globalThis.__gate; globalThis.__gate = null; await g; } return { installed: true, signedIn: !!v, detail: "d" }; }`));
+  const c = createConnectors({ dirs: [path.join(t.tmp, "s")], platform: linux, secrets });
+  await c.loaded;
+  store.delete("canopy/stat/t");
+  globalThis.__gate = gate;
+  const stale = call(c, "GET", "/api/connectors?refresh=1");
+  await new Promise((r) => setTimeout(r, 20));
+  c.signIn("stat", { t: "tok" });
+  await c.pending("stat");
+  await c.signOut("stat");
+  await c.signIn("stat", { t: "tok" });
+  await c.pending("stat");
+  release();
+  await stale;
+  await new Promise((r) => setTimeout(r, 20));
+  const r = await call(c, "GET", "/api/connectors");
+  assert.equal(r.body[0].status.signedIn, true);
+  t.cleanup();
+  void first;
+});
+
+test("env() is empty after signOut even if an earlier syncEnv resolves late", async () => {
+  const t = setup();
+  t.mk("d", "late", good("late").replace('auth: "token",', 'auth: "token", env: { LATE_KEY: "t" },'));
+  let hold = null;
+  let armed = 0;
+  const slow = { ...secrets, get: async (s, a) => { const v = store.get(`${s}/${a}`) ?? null; if (hold && armed++ === 1) await hold; return v; } };
+  const c = createConnectors({ dirs: [path.join(t.tmp, "d")], platform: linux, secrets: slow });
+  await c.loaded;
+  store.set("canopy/late/t", "k");
+  let release; hold = new Promise((r) => { release = r; }); armed = 0;
+  const older = call(c, "GET", "/api/connectors?refresh=1");
+  await new Promise((r) => setTimeout(r, 20));
+  const held = hold; hold = null;
+  await c.signOut("late");
+  release();
+  await older;
+  await held;
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(c.env(), {});
+  t.cleanup();
+});
+
+test("a failed keychain read keeps the previous env value", async () => {
+  const t = setup();
+  t.mk("d", "flaky", good("flaky").replace('auth: "token",', 'auth: "token", env: { FLAKY_KEY: "t" },'));
+  let fail = false, n = 0;
+  const flaky = { ...secrets, get: async (s, a) => { if (fail && a.endsWith("/t") && n++ === 1) throw new Error("locked"); return store.get(`${s}/${a}`) ?? null; } };
+  const c = createConnectors({ dirs: [path.join(t.tmp, "d")], platform: linux, secrets: flaky });
+  await c.loaded;
+  c.signIn("flaky", { t: "keep" });
+  await c.pending("flaky");
+  assert.deepEqual(c.env(), { FLAKY_KEY: "keep" });
+  fail = true; n = 0;
+  await call(c, "GET", "/api/connectors?refresh=1");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.deepEqual(c.env(), { FLAKY_KEY: "keep" });
+  t.cleanup();
+});

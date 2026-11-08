@@ -8,7 +8,6 @@ const empty = (): InboxSeenState => ({ seeded: false, items: {}, hiddenLinearTea
 
 let state: InboxSeenState | null = null;
 let loaded = false;
-let offline = false;
 let loadPromise: Promise<void> | null = null;
 const subs = new Set<() => void>();
 const notify = () => { subs.forEach((f) => f()); };
@@ -39,25 +38,22 @@ async function ensureLoaded(): Promise<void> {
   if (loaded) return;
   if (loadPromise) return loadPromise;
   loadPromise = getInboxSeen()
-    .then((s) => { adopt(s); loaded = true; offline = false; })
-    .catch(() => { adopt(readLocal()); loaded = true; offline = true; })
+    .then((s) => { adopt(s); loaded = true; })
+    .catch(() => { adopt(readLocal()); loaded = true; })
     .finally(() => { loadPromise = null; });
   return loadPromise;
 }
 
-async function commit(body: Parameters<typeof postInboxSeen>[0]): Promise<void> {
+// Commits run one at a time, so an older reply cannot replace a newer one.
+let committing: Promise<void> = Promise.resolve();
+const commit = (body: Parameters<typeof postInboxSeen>[0]): Promise<void> =>
+  (committing = committing.catch(() => {}).then(() => commitNow(body)));
+
+async function commitNow(body: Parameters<typeof postInboxSeen>[0]): Promise<void> {
   await ensureLoaded();
-  if (offline) {
-    const next = applyLocal(state!, body);
-    adopt(next);
-    writeLocal(next);
-    return;
-  }
   try {
-    const next = await postInboxSeen(body);
-    adopt(next);
+    adopt(await postInboxSeen(body));
   } catch {
-    offline = true;
     const next = applyLocal(state!, body);
     adopt(next);
     writeLocal(next);
@@ -153,7 +149,7 @@ export async function setHiddenLinear(patch: { teams?: string[]; projects?: stri
 export function resetInboxSeen(): void {
   state = null;
   loaded = false;
-  offline = false;
   loadPromise = null;
   seeding = Promise.resolve();
+  committing = Promise.resolve();
 }

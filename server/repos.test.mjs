@@ -61,3 +61,18 @@ test("B067: a commit rebased long after its author date is listed on its author 
   assert.deepEqual(r.days, { "2026-10-10": 1 });
   assert.deepEqual((await getRepoDay({ path: r.path, day: "2026-10-10" })).commits.map((c) => c.subject), ["picked"]);
 });
+
+test("getRepos does not cache a result whose git log failed", async () => {
+  const repo = path.join(SCRATCH, "flaky-repo");
+  fs.mkdirSync(repo, { recursive: true });
+  execFileSync("git", ["init", "-q", repo]);
+  const now = new Date(2026, 10, 1, 12).getTime();
+  commit(repo, new Date(2026, 10, 1, 9).toISOString(), "one");
+  const bad = path.join(repo, ".git", "refs", "heads", "bad");
+  fs.writeFileSync(bad, "0000000000000000000000000000000000000001\n");
+  const first = await getRepos({ folders: [repo], now });
+  assert.equal(first.repos.find((r) => r.name === "flaky-repo").total, 0);
+  fs.rmSync(bad);
+  const second = await getRepos({ folders: [repo], now });
+  assert.equal(second.repos.find((r) => r.name === "flaky-repo").total, 1);
+});

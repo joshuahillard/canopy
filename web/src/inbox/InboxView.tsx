@@ -135,7 +135,7 @@ function Detail({ item, onChanged }: { item: InboxItem; onChanged: () => void })
 
 export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) => void }) {
   const id = tab;
-  const { list } = useConnectors();
+  const { list, error: listError, reload: reloadList } = useConnectors();
   const seen = useInboxSeen();
   const [f, setF] = useState<InboxFilters>(() => loadInboxFilters(id));
   const [items, setItems] = useState<InboxItem[] | null>(null);
@@ -182,7 +182,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
 
   useEffect(() => {
     if (!signedIn || waitingTeams) return;
-    if (teamIds && !teamIds.length) { setItems([]); return; }
+    if (teamIds && !teamIds.length) { setError(''); setItems([]); return; }
     let stale = false;
     setError('');
     fetchInboxItems(id, { state: fetchState, mine: f.assignedToMe, teamIds }).then(
@@ -205,6 +205,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
 
   let body;
   if (connected === false) body = <p className="p-3 text-[var(--text-2)]">{name} is not connected. Use Add connector to set it up.</p>;
+  else if (!list && listError) body = <p role="alert" className="p-3 text-[var(--text-2)]">{listError}</p>;
   else if (shownError) body = <p role="alert" className="p-3 text-[var(--text-2)]">{shownError}</p>;
   else if (!items) body = <p role="status" className="p-3 text-[var(--text-2)]">Loading</p>;
   else if (!shown.length) body = <p className="p-3 text-[var(--text-2)]">No matching items.</p>;
@@ -227,7 +228,7 @@ export function InboxPage({ tab, onTab }: { tab: InboxTab; onTab: (t: InboxTab) 
               </div>
               <InboxFiltersMenu provider={id} f={filters} set={set} items={items ?? []} teams={teams ?? []} hiddenTeams={hiddenTeams} active={hasActiveInboxFilters(filters, id, hiddenTeams)} cloned={cloned} />
               <IconButton icon={CheckCheck} label="Mark all read" onClick={() => void markInboxSeen(shown)} />
-              <IconButton icon={RefreshCw} label="Refresh" onClick={() => setReload((n) => n + 1)} />
+              <IconButton icon={RefreshCw} label="Refresh" onClick={() => { if (!list) void reloadList(); setReload((n) => n + 1); }} />
             </div>
           </div>
           <div aria-label={`${name} items`} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">{body}</div>

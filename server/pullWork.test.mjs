@@ -94,3 +94,18 @@ test("a board that cannot be read is skipped and the rest still pull", async () 
     assert.deepEqual(calls, ["B"]);
   } finally { fs.rmSync(d, { recursive: true, force: true }); }
 });
+
+test("pullBoard creates the Next list once when nextUp names a missing list", () => {
+  const b = board([list("To do"), list("Doing")], { nextUp: ["Gone"] });
+  pullBoard(b, [], starter(), O);
+  pullBoard(b, [], starter(), O);
+  assert.deepEqual(b.lists.map((l) => l.title), ["To do", "Next", "Doing"]);
+});
+
+test("a blank Next card stays put while the next valid card starts", () => {
+  const b = board([list("Next", ["   \n ", "Real work"]), list("Doing")]);
+  const start = (o) => { if (!o.prompt) throw new Error("empty prompt"); return "s1"; };
+  assert.equal(pullBoard(b, [], start, O), true);
+  assert.deepEqual(b.lists[0].cards.map((c) => c.text), ["   \n "]);
+  assert.match(b.lists[1].cards[0].text, /^Real work\n/);
+});

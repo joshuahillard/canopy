@@ -73,7 +73,9 @@ export async function resolveCli(ctx, bin) {
     if (p.win) return ctx.exists(cmd[cmd.length - 1]) ? cmd : null;
     const [file, args] = p.whichCommand(cmd[0]);
     const r = await ctx.run(file, args, { timeout: 10_000 });
-    return r.code === 0 && r.stdout.trim() ? cmd : null;
+    if (r.code === 0 && r.stdout.trim()) return cmd;
+    const hit = p.cliDirs(cmd[0]).find((f) => ctx.exists(f));
+    return hit ? [hit] : null;
   }
   const [file, args] = p.whichCommand(bin);
   const r = await ctx.run(file, args, { timeout: 10_000 });

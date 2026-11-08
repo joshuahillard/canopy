@@ -59,14 +59,17 @@ export const connectorStore = () => store;
 const subscribeStore = (f: () => void) => { storeSubs.add(f); return () => { storeSubs.delete(f); }; };
 
 /** Loads the shared connector list. One request runs at a time; every hook sees the result. */
-export function loadConnectors(refresh = false): Promise<void> {
-  if (inflight) return inflight;
-  inflight = getConnectors(refresh)
-    .then((list) => setStore({ list, error: '' }), (e) => setStore({ ...store, error: e instanceof Error ? e.message : 'Could not load connectors.' }))
-    .finally(() => { inflight = null; });
-  return inflight;
+let loadGen = 0;
+export function loadConnectors(refresh = false, force = false): Promise<void> {
+  if (inflight && !force) return inflight;
+  const gen = ++loadGen;
+  const p: Promise<void> = getConnectors(refresh)
+    .then((list) => { if (gen === loadGen) setStore({ list, error: '' }); }, (e) => { if (gen === loadGen) setStore({ ...store, error: e instanceof Error ? e.message : 'Could not load connectors.' }); })
+    .finally(() => { if (inflight === p) inflight = null; });
+  inflight = p;
+  return p;
 }
-const refreshAfter = <T,>(p: Promise<T>) => p.then(async (r) => { inflight = null; await loadConnectors(true); return r; });
+const refreshAfter = <T,>(p: Promise<T>) => p.then(async (r) => { await loadConnectors(true, true); return r; });
 
 /** Shared by every caller; polls every 2 s while any connector is pending. */
 export function useConnectors() {

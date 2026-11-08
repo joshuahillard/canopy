@@ -36,6 +36,9 @@ async function getOwner(runner) {
   return ownerCache.login;
 }
 
+const PASSED = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED']);
+const rollup = (roll = []) => ({ passed: roll.filter((c) => PASSED.has(c.conclusion || c.state)).length, total: roll.length });
+
 async function load(runner, owner) {
   const since = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
   const base = ['search', 'prs', '--owner', owner, '--sort', 'updated', '--limit', '20', '--json', FIELDS];
@@ -60,13 +63,11 @@ async function load(runner, owner) {
       out.additions = v.additions || 0;
       out.deletions = v.deletions || 0;
       out.reviewRequested = (v.reviewRequests || []).length > 0;
-      out.checks = { passed: roll.filter((c) => (c.conclusion || c.state) === 'SUCCESS').length, total: roll.length };
+      out.checks = rollup(roll);
     } catch { /* keep the search row without its details */ }
     return out;
   }));
 }
-
-const rollup = (roll = []) => ({ passed: roll.filter((c) => (c.conclusion || c.state) === 'SUCCESS').length, total: roll.length });
 
 // One search finds the branch's pull requests, in the chat's repo when known, else across the owner's repos; each hit is then viewed.
 async function loadBranch(runner, branch, owner, repo) {
@@ -88,7 +89,8 @@ async function loadBranch(runner, branch, owner, repo) {
     } catch { /* keep the search row without its details */ }
     return out;
   }));
-  return pulls.filter(Boolean);
+  // A reused branch keeps its old merged pulls; the open one comes first, then the newest.
+  return pulls.filter(Boolean).sort((a, b) => (b.state === 'open') - (a.state === 'open') || String(b.updatedAt).localeCompare(String(a.updatedAt)));
 }
 
 export async function getPulls({ branch, repo } = {}, runner = defaultRunner) {

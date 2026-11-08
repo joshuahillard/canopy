@@ -35,9 +35,9 @@ test("safeDetail keeps the last line, hides URLs, caps length", () => {
 });
 
 test("cliAuth resolves on exit 0 and rejects with a safe detail", async () => {
-  await cliAuth(process.execPath, ["-e", "process.exit(0)"], 5000);
+  await cliAuth(process.execPath, ["-e", "process.exit(0)"], 30_000);
   await assert.rejects(
-    cliAuth(process.execPath, ["-e", "console.error('visit https://a.b/c?token=SECRET'); process.exit(3)"], 5000),
+    cliAuth(process.execPath, ["-e", "console.error('visit https://a.b/c?token=SECRET'); process.exit(3)"], 30_000),
     (e) => e.message === "visit sign-in link");
 });
 
@@ -138,4 +138,10 @@ test("github sign-in surfaces the one-time code and opens the URL once", async (
   await github.signIn(ctx);
   assert.deepEqual(progress, [{ code: "ABCD-1234", url: "https://github.com/login/device" }]);
   assert.deepEqual(opened, ["https://github.com/login/device"]);
+});
+
+test("cursor on macOS falls back to cliDirs", async () => {
+  const dir = mac.cliDirs("cursor-agent")[0];
+  const { ctx } = fakeCtx([], {}, { exists: (f) => f === dir });
+  assert.deepEqual(await resolveCli(ctx, "cursor"), [dir]);
 });

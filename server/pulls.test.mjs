@@ -152,3 +152,23 @@ test('failure gives empty list', async () => {
   assert.deepEqual(pulls, []);
   assert.deepEqual((await getPulls({}, async () => 'not json')).pulls, []);
 });
+
+test('rollup counts skipped and neutral checks as passing', async () => {
+  const roll = ['SUCCESS', 'SKIPPED', 'NEUTRAL', 'FAILURE'].map((conclusion) => ({ conclusion }));
+  const { runner } = fake({ open: [pr('joshuahillard/a', 1)], views: { 1: { headRefName: 'b', statusCheckRollup: roll } } });
+  const { pulls } = await getPulls({}, runner);
+  assert.deepEqual(pulls[0].checks, { passed: 3, total: 4 });
+  _resetCache();
+  const f = fake({ heads: { b: [pr('joshuahillard/a', 1)] }, views: { 1: { state: 'OPEN', headRefName: 'b', statusCheckRollup: roll } } });
+  const r = await getPulls({ branch: 'b' }, f.runner);
+  assert.deepEqual(r.pulls[0].checks, { passed: 3, total: 4 });
+});
+
+test('branch lookup lists the open pull before a merged one', async () => {
+  const { runner } = fake({
+    heads: { b: [pr('joshuahillard/a', 1, { updatedAt: '2026-11-07' }), pr('joshuahillard/a', 2, { updatedAt: '2026-11-01' }), pr('joshuahillard/a', 3, { updatedAt: '2026-11-05' })] },
+    views: { 1: { state: 'MERGED', headRefName: 'b' }, 2: { state: 'OPEN', headRefName: 'b' }, 3: { state: 'OPEN', headRefName: 'b' } },
+  });
+  const { pulls } = await getPulls({ branch: 'b' }, runner);
+  assert.deepEqual(pulls.map((p) => p.number), [3, 2, 1]);
+});

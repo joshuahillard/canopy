@@ -43,8 +43,10 @@ export async function getRepos({ folders = [], now = Date.now() } = {}) {
   for (const f of found) if (f && !unique.has(f.key)) unique.set(f.key, f.top);
 
   const since = sinceDate(now);
+  let failed = false;
   const repos = await mapLimit([...unique.values()], async (top) => {
     const out = await git(["-C", top, "log", "--all", `--since=${since}`, "--date=short-local", "--format=%ad"], 30_000);
+    if (out === null) failed = true;
     const days = {};
     let total = 0;
     for (const line of (out ?? "").split(/\r?\n/)) {
@@ -56,7 +58,7 @@ export async function getRepos({ folders = [], now = Date.now() } = {}) {
   });
   repos.sort((a, b) => b.total - a.total);
   const value = { generatedAt: now, repos };
-  cache.set(key, { at: now, value });
+  if (!failed) cache.set(key, { at: now, value });
   return value;
 }
 
