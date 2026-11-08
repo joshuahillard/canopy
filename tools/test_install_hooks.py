@@ -100,7 +100,7 @@ class InstallTest(unittest.TestCase):
         self.assertIn('http://example:9999"', tc["command"])
 
     def test_command_form(self):
-        c = ih.child("http://localhost:8790", "Stop", platform="win32", env={"LOCALAPPDATA": "C:\L"}, exists=lambda p: True)
+        c = ih.child("http://localhost:8790", "Stop", platform="win32", env={"LOCALAPPDATA": "C:\L"}, exists=lambda p: p.endswith("AgentWatch"))
         self.assertEqual(c, {"type": "command", "async": True, "timeout": 5, "command":
             'curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
             '-H "X-Agent-Host: $COMPUTERNAME" -H @"$LOCALAPPDATA/AgentWatch/hook-header" --data-binary @- http://localhost:8790/hooks/Stop'})
@@ -184,7 +184,7 @@ class PlatformTest(unittest.TestCase):
                home="C:\\Users\\j", hostname="x")
 
     def test_windows_legacy_command_unchanged(self):
-        c = ih.child(self.URL, "Stop", exists=lambda p: True, **self.WIN)["command"]
+        c = ih.child(self.URL, "Stop", exists=lambda p: p.endswith("AgentWatch"), **self.WIN)["command"]
         self.assertEqual(c, 'curl.exe -s -m 2 -o /dev/null -X POST -H "Content-Type: application/json" '
                             '-H "X-Agent-Host: $COMPUTERNAME" -H @"$LOCALAPPDATA/AgentWatch/hook-header" '
                             '--data-binary @- http://localhost:8790/hooks/Stop')
@@ -204,6 +204,11 @@ class PlatformTest(unittest.TestCase):
         c = ih.child(self.URL, "Stop", platform="darwin", env={}, home="/Users/j", hostname="m",
                      exists=lambda p: p.endswith("/AgentWatch"))["command"]
         self.assertIn("Application Support/AgentWatch/hook-header", c)
+
+    def test_existing_canopydata_wins_over_legacy_agentwatch(self):
+        c = ih.child(self.URL, "Stop", platform="win32", env={"LOCALAPPDATA": "C:\\L"}, home="C:\\h",
+                     hostname="m", exists=lambda p: p.endswith(("CanopyData", "AgentWatch")))["command"]
+        self.assertIn('@"$LOCALAPPDATA/CanopyData/hook-header"', c)
 
     def test_linux_xdg_and_default(self):
         kw = dict(platform="linux", hostname="box", exists=lambda p: False)
