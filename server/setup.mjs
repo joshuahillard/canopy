@@ -95,7 +95,8 @@ export function createSetup({ file }) {
   // A file that exists but does not load is kept as is; PUT refuses to write over it.
   let unreadable = null;
   try {
-    config = applySetup(config, JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")));
+    const parsed = JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, ""));
+    config = applySetup({ ...config, ...parsed }, parsed);
   } catch (err) {
     if (err.code !== "ENOENT") unreadable = err.message;
   }

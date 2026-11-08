@@ -21,12 +21,15 @@ const found = {
 };
 const engines = { get: () => found, busy: () => false, refresh: async () => found };
 const limits = {
-  get: async () => ({
-    status: 'ok', plan: 'max', account: 'test@example.com',
-    session: null,
-    weekly: { usedPercent: 43, resetsAt: new Date(Date.now() + 26 * 3600_000).toISOString() },
-    updatedAt: Date.now(),
-  }),
+  // The page asks per account (?account=<id>); only the default account has a usage reading.
+  get: async ({ account } = {}) => (account === 'claude-ab12'
+    ? { status: 'unavailable', plan: null, account: null, session: null, weekly: null, updatedAt: null }
+    : {
+      status: 'ok', plan: 'max', account: 'test@example.com',
+      session: null,
+      weekly: { usedPercent: 43, resetsAt: new Date(Date.now() + 26 * 3600_000).toISOString() },
+      updatedAt: Date.now(),
+    }),
 };
 
 const cn = (id, name, group, installed, signedIn, extra = {}) => {

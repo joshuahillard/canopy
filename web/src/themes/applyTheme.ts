@@ -11,7 +11,7 @@ const themeVars = impl.themeVars as (t: Theme, m: ThemeMode) => Record<string, s
 // Starts with what the index.html first-paint script set, so the first clear removes those too.
 let applied: string[] = Object.keys({ ...readStored()?.vars?.dark, ...readStored()?.vars?.light });
 
-export const isSafeValue = (v: unknown): v is string => typeof v === 'string' && SAFE.test(v) && !/url|expression/i.test(v);
+export const isSafeValue = (v: unknown): v is string => typeof v === 'string' && SAFE.test(v) && !/url\s*\(|expression\s*\(/i.test(v);
 
 /** The CSS variable map for a preview wrapper's style. */
 export function previewVars(theme: Theme, mode: ThemeMode): Record<string, string> {

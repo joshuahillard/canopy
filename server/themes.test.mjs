@@ -499,3 +499,25 @@ test("art downloads run together and share a 40 MB budget", async () => {
     assert.ok(r.body.missing.length >= 1);
   } finally { t.close(); }
 });
+
+test("a github blob URL with no file path is refused with 400, not a TypeError", () => {
+  assert.throws(() => githubRawUrl("https://github.com/o/r/blob/main"), (e) => e.status === 400);
+});
+
+test("PUT with replace drops the old source", async () => {
+  const t = await start({ fetch: async () => respond(JSON.stringify(GOOD)) });
+  try {
+    const r = await t.call("POST", "/api/themes/install", { url: "https://github.com/o/r" });
+    assert.equal((await t.call("PUT", `/api/themes/${r.body.id}`, { theme: GOOD })).status, 200);
+    assert.equal((await t.call("GET", "/api/themes")).body.themes[0].source, "github:o/r");
+    assert.equal((await t.call("PUT", `/api/themes/${r.body.id}`, { theme: GOOD, replace: true })).status, 200);
+    assert.equal((await t.call("GET", "/api/themes")).body.themes[0].source, undefined);
+  } finally { t.close(); }
+});
+
+test("a malformed percent escape in the id answers 400", async () => {
+  const t = await start();
+  try {
+    assert.equal((await t.call("PUT", "/api/themes/%E0%A4%A", { theme: GOOD })).status, 400);
+  } finally { t.close(); }
+});
