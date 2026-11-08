@@ -1,0 +1,57 @@
+# Example organization overlay. Every value is a placeholder.
+publicUrl: https://canopy.example.internal
+existingSecret: canopy-server
+imagePullSecrets:
+  - name: registry-pull
+image:
+  repository: registry.example.internal/canopy-team
+sandbox:
+  namespace: canopy-sandboxes
+  image:
+    repository: registry.example.internal/canopy-sandbox
+  runtimeClassName: ""
+  maxSessionsPerUser: 2
+oidc:
+  issuer: https://idp.example.internal
+  clientId: canopy
+  existingSecret: canopy-oidc
+  scopes: [openid, profile, email, groups]
+  groupsClaim: groups
+auth:
+  roleMap:
+    canopy-owners: owner
+    canopy-admins: admin
+    canopy-devs: member
+    canopy-readers: viewer
+  noGroupFallback: false
+  sessionHours: 8
+agents:
+  claude:
+    enabled: true
+    credentials: {existingSecret: canopy-claude}
+    egress:
+      allowHosts: [api.anthropic.com, console.anthropic.com, github.com, "*.githubusercontent.com", registry.npmjs.org]
+      allowPorts: [443]
+  codex:
+    enabled: false
+  cursor:
+    enabled: false
+networkPolicy:
+  dns:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: kube-system}
+    podSelector:
+      matchLabels: {k8s-app: kube-dns}
+audit: {retentionDays: 90, includePromptText: false}
+events: {retentionDays: 30}
+otel:
+  enabled: true
+  endpoint: http://collector.observability.svc.cluster.local:4318
+  resourceAttributes:
+    deployment.environment: example
+  headers: {existingSecret: "", key: ""}
+ingress:
+  enabled: true
+  className: example-class
+  host: canopy.example.internal
+  tlsSecretName: canopy-tls

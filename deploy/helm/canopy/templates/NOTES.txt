@@ -1,0 +1,13 @@
+Canopy team server installed as {{ include "canopy.fullname" . }} in namespace {{ .Release.Namespace }}.
+Agent sandboxes run in namespace {{ include "canopy.sandboxNamespace" . }}.
+Public URL: {{ .Values.publicUrl }}
+Enabled agents: {{ default "none" (include "canopy.enabledAgents" .) }}
+
+Check the rollout:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "canopy.fullname" . }}
+The pods read these existing Secrets: {{ .Values.existingSecret }}, {{ .Values.oidc.existingSecret }}.
+{{- if .Values.networkPolicy.enabled }}
+NetworkPolicies are rendered. They only take effect when the cluster network plugin enforces NetworkPolicy.
+{{- else }}
+networkPolicy.enabled is false: sandbox pods have no network restrictions from this chart.
+{{- end }}

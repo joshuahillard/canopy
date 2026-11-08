@@ -1,0 +1,148 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["publicUrl", "existingSecret", "oidc", "auth", "agents", "sandbox"],
+  "definitions": {
+    "req": {"type": "string", "minLength": 1},
+    "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+    "strlist": {"type": "array", "items": {"type": "string"}},
+    "imageRef": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"repository": {"type": "string"}, "tag": {"type": "string"}, "pullPolicy": {"type": "string", "enum": ["Always", "IfNotPresent", "Never"]}}
+    },
+    "agent": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "image": {"type": "object", "additionalProperties": false, "properties": {"repository": {"type": "string"}, "tag": {"type": "string"}}},
+        "command": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "credentials": {"type": "object", "additionalProperties": false, "properties": {"existingSecret": {"type": "string"}}},
+        "egress": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "port": {"$ref": "#/definitions/port"},
+            "allowHosts": {"$ref": "#/definitions/strlist"},
+            "allowPorts": {"type": "array", "items": {"$ref": "#/definitions/port"}}
+          }
+        },
+        "permissionMode": {"type": "string", "enum": ["default", "acceptEdits", "plan", "bypassPermissions"]},
+        "model": {"type": "string"}
+      }
+    }
+  },
+  "properties": {
+    "nameOverride": {"type": "string"},
+    "fullnameOverride": {"type": "string"},
+    "image": {"$ref": "#/definitions/imageRef"},
+    "imagePullSecrets": {"type": "array", "items": {"type": "object"}},
+    "replicaCount": {"type": "integer", "minimum": 1},
+    "publicUrl": {"$ref": "#/definitions/req"},
+    "existingSecret": {"$ref": "#/definitions/req"},
+    "secretKeys": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"databaseUrl": {"$ref": "#/definitions/req"}, "busUrl": {"$ref": "#/definitions/req"}, "sessionSecret": {"$ref": "#/definitions/req"}}
+    },
+    "oidc": {
+      "type": "object", "additionalProperties": false,
+      "required": ["issuer", "clientId", "existingSecret"],
+      "properties": {
+        "issuer": {"$ref": "#/definitions/req"},
+        "clientId": {"$ref": "#/definitions/req"},
+        "existingSecret": {"$ref": "#/definitions/req"},
+        "clientSecretKey": {"$ref": "#/definitions/req"},
+        "scopes": {"$ref": "#/definitions/strlist"},
+        "groupsClaim": {"$ref": "#/definitions/req"}
+      }
+    },
+    "auth": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "roleMap": {"type": "object", "additionalProperties": {"type": "string", "enum": ["owner", "admin", "member", "viewer"]}},
+        "noGroupFallback": {"type": "boolean"},
+        "sessionHours": {"type": "integer", "minimum": 1}
+      }
+    },
+    "agents": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "claude": {"$ref": "#/definitions/agent"},
+        "codex": {"$ref": "#/definitions/agent"},
+        "cursor": {"$ref": "#/definitions/agent"}
+      }
+    },
+    "sandbox": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "namespace": {"type": "string"},
+        "image": {"$ref": "#/definitions/imageRef"},
+        "runAsUser": {"type": "integer", "minimum": 1},
+        "readOnlyRootFilesystem": {"type": "boolean"},
+        "resources": {"type": "object"},
+        "workspaceSizeLimit": {"$ref": "#/definitions/req"},
+        "maxSessionMinutes": {"type": "integer", "minimum": 1},
+        "maxSessionsPerUser": {"type": "integer", "minimum": 1},
+        "runtimeClassName": {"type": "string"},
+        "nodeSelector": {"type": "object"},
+        "tolerations": {"type": "array", "items": {"type": "object"}},
+        "runnerPort": {"$ref": "#/definitions/port"}
+      }
+    },
+    "egressProxy": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"replicaCount": {"type": "integer", "minimum": 1}, "resources": {"type": "object"}}
+    },
+    "networkPolicy": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "dns": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "namespaceSelector": {"type": "object"},
+            "podSelector": {"type": "object"},
+            "ports": {"type": "array", "items": {"type": "object"}}
+          }
+        }
+      }
+    },
+    "audit": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"retentionDays": {"type": "integer", "minimum": 1}, "includePromptText": {"type": "boolean"}}
+    },
+    "events": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"retentionDays": {"type": "integer", "minimum": 1}}
+    },
+    "otel": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "endpoint": {"type": "string"},
+        "serviceName": {"$ref": "#/definitions/req"},
+        "resourceAttributes": {"type": "object", "additionalProperties": {"type": "string"}},
+        "headers": {
+          "type": "object", "additionalProperties": false,
+          "properties": {"existingSecret": {"type": "string"}, "key": {"type": "string"}}
+        },
+        "metricExportIntervalMs": {"type": "integer", "minimum": 1000}
+      }
+    },
+    "service": {
+      "type": "object", "additionalProperties": false,
+      "properties": {"type": {"type": "string"}, "port": {"$ref": "#/definitions/port"}}
+    },
+    "ingress": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"}, "className": {"type": "string"}, "host": {"type": "string"},
+        "annotations": {"type": "object"}, "tlsSecretName": {"type": "string"}
+      }
+    },
+    "resources": {"type": "object"},
+    "podAnnotations": {"type": "object"},
+    "nodeSelector": {"type": "object"},
+    "tolerations": {"type": "array", "items": {"type": "object"}},
+    "affinity": {"type": "object"}
+  }
+}
