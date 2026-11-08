@@ -14,3 +14,7 @@ test('LayoutMenu focuses an item on open and handles arrow, Home and End keys', 
   for (const k of ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Tab']) assert.ok(body.includes(`'${k}'`), `handles ${k}`);
   assert.match(body, /preventDefault\(\)/);
 });
+
+test('picking a layout returns focus to the menu button, not the page body', () => {
+  assert.match(body, /onPick\(n\); setOpen\(false\); root\.current\?\.querySelector\('button'\)\?\.focus\(\);/);
+});

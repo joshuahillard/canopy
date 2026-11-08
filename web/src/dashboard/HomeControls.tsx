@@ -52,7 +52,7 @@ export function LayoutMenu({ names, active, onPick, onEdit, label }: MenuProps) 
       {open && (
         <div className="hm-menu-pop" role="menu" aria-label="Layouts">
           {names.map((n) => (
-            <button key={n} type="button" role="menuitemradio" aria-checked={n === active} onClick={() => { onPick(n); setOpen(false); }}>
+            <button key={n} type="button" role="menuitemradio" aria-checked={n === active} onClick={() => { onPick(n); setOpen(false); root.current?.querySelector('button')?.focus(); }}>
               <span className="hm-menu-check">{n === active && <Check size={14} aria-hidden />}</span>{n}
             </button>
           ))}
