@@ -316,6 +316,9 @@ test("security: rebinding hosts, browser hooks, cross-site calls, bad paths and 
     assert.equal((await req("GET", "/", { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" })).statusCode, 200);
     assert.equal((await req("GET", "/%E0%A4%A")).statusCode, 400);
     assert.equal((await req("GET", "/healthz")).statusCode, 200);
+    fs.writeFileSync(path.join(dist, "..hidden.js"), "x");
+    assert.equal((await req("GET", "/..hidden.js")).statusCode, 200);
+    assert.equal((await req("GET", "/..%2fx")).statusCode, 403);
     const page = await req("GET", "/");
     assert.equal(page.headers["x-frame-options"], "DENY");
     const csp = page.headers["content-security-policy"];
@@ -783,5 +786,45 @@ test("the server serves an installed theme pack under /theme/<id>/ and the old t
     assert.equal(await css.text(), ".a{}");
     assert.equal((await fetch(`http://127.0.0.1:${port}/theme/other/theme.css`)).status, 404);
     assert.notEqual(await (await fetch(`http://127.0.0.1:${port}/theme.css`)).text(), "old");
+  } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a request target the URL parser rejects gets 400, over HTTP and over an upgrade", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-badurl-"));
+  const server = createServer({ dataDir: dir });
+  const port = await listen(server);
+  const raw = (head) => new Promise((resolve) => {
+    const s = net.connect(port, "127.0.0.1", () => s.write(head));
+    let buf = "";
+    s.on("data", (d) => { buf += d; });
+    s.on("close", () => resolve(buf));
+    s.on("error", () => resolve(buf));
+    setTimeout(() => s.destroy(), 1500);
+  });
+  const ws = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n";
+  try {
+    assert.match(await raw(`GET // HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`), /^HTTP\/1\.1 400/);
+    assert.match(await raw(`GET // HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n${ws}\r\n`), /^HTTP\/1\.1 400/);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("session send for a non-local device warms the injected connectors provider", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-"));
+  const sessionsDir = path.join(dir, "sessions");
+  fs.mkdirSync(sessionsDir);
+  const now = new Date().toISOString();
+  fs.writeFileSync(path.join(sessionsDir, "c1.json"), JSON.stringify({ id: "c1", cwd: dir, model: "claude-haiku-5-5", mode: "default", title: "t", status: "stopped", created: now, last: now, archived: false, device: "pc2" }));
+  const warmed = [];
+  const connectors = () => ({ ready: async (device) => { warmed.push(device); } });
+  const server = createServer({ dataDir: path.join(dir, "data"), sessionsDir, connectors });
+  const port = await listen(server);
+  server.sessions.send = () => ({ ok: true });
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/sessions/c1/send`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "hi" }) });
+    assert.equal(r.status, 202);
+    assert.deepEqual(warmed, ["pc2"]);
   } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });

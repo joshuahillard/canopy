@@ -15,6 +15,7 @@ export function createFsBrowse({ platform = realPlatform, readdir = fs.readdirSy
     const raw = typeof input === "string" ? input.trim() : "";
     const dev = p.join(platform.home, "Developer");
     const hasDev = () => { try { return stat(dev).isDirectory(); } catch { return false; } };
+    if (/^(\\|\/){2}/.test(raw)) return { status: 400, body: { error: "network and device paths are not allowed" } };
     const target = raw === "" ? (hasDev() ? dev : platform.home) : raw;
     if (!p.isAbsolute(target)) return { status: 400, body: { error: "path must be absolute" } };
     const dir = p.resolve(target);

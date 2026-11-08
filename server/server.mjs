@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFile } from "node:child_process";
 import { createGzip, constants as zlibConstants } from "node:zlib";
-import { emptyState, reduceAll, markStale, MAX_TRAIL } from "../shared/reduce.mjs";
+import { emptyState, reduceAll, markStale, badId, MAX_TRAIL } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { createAutomations } from "./automations.mjs";
 import { createHandoff } from "./handoff.mjs";
@@ -46,7 +46,7 @@ import { createThemes } from "./themes.mjs";
 import { configPathFor, createSetup, detect, detectHooks, fillRemoteHomes, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { sameHost } from "./chatDelete.mjs";
-import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
+import { sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
 import { dayFile, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
 import { createExplorer } from "./explorer.mjs";
@@ -99,7 +99,7 @@ function parseLessons(text) {
 // stage-bundle.mjs writes version.json next to the bundled server; a checkout has none and reports "dev".
 const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version || "dev"; } catch { return "dev"; } })();
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), forestLink = createForestLink({ file: path.join(dataDir, "..", "forest.json") }) } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), forestLink = createForestLink({ file: path.join(dataDir, "..", "forest.json") }), connectors = sharedConnectors, maxStreamClients = 64 } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -212,10 +212,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const wsClients = new Set();
   const listFiles = createFileLister();
   const sessions = createSessionManager({ dir: sessionsDir, command: claudeCommand, env: claudeEnv, machines: () => setup.get().machines,
-    connectorEnv: (device) => sharedConnectors({ extraDir: setup.get().connectorsDir }).env(device) });
+    connectorEnv: (device) => connectors({ extraDir: setup.get().connectorsDir }).env(device) });
   const remoteAgents = createRemoteAgents({ file: path.join(dataDir, "..", "cloud-agents.json"), overrides: (id) => canopies.runSettings(id) });
   const automations = createAutomations({ file: path.join(dataDir, "..", "automations.json"), sessions, remote: remoteAgents,
-    connectors: { action: (...a) => sharedConnectors({ extraDir: setup.get().connectorsDir }).action(...a) } });
+    connectors: { action: (...a) => connectors({ extraDir: setup.get().connectorsDir }).action(...a) } });
   const canopies = createCanopies({ file: path.join(dataDir, "..", "cloud-agents.json"), remote: remoteAgents, automations, sessionsDir });
   const handoff = createHandoff({ sessions, machines: () => setup.get().machines, projects });
   const localEngines = () => engines?.get().hosts[setup.view().localMachine]?.engines ?? {};
@@ -447,14 +447,14 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       })),
       unknownHosts: [...lastByHost].filter(([h, l]) => l.ts >= cut && !machines.some((m) => m.name === h)).map(([name, l]) => ({ name, lastEvent: l.ts })),
     };
-    let connectors = null;
-    try { connectors = await Promise.race([sharedConnectors({ extraDir: setup.get().connectorsDir }).list(false), new Promise((r) => setTimeout(r, 4000))]); } catch {}
+    let connectorList = null;
+    try { connectorList = await Promise.race([connectors({ extraDir: setup.get().connectorsDir }).list(false), new Promise((r) => setTimeout(r, 4000))]); } catch {}
     const vaultCfg = readJson(path.join(dataDir, "..", "vault.json"), null);
     const hosts = engines?.get().hosts ?? {};
     const { problems, ok } = findProblems({
       port, hooks: { installed: hooks.installed, url: hooks.url }, settingsPath: hooks.settingsPath, machines: body.machines, unknownHosts: body.unknownHosts,
       engines: { local: engines && Object.keys(hosts).length ? localEngines() : null, hosts: Object.fromEntries(Object.entries(hosts).map(([n, h]) => [n, { ok: h.ok, error: h.error, ssh: machines.find((m) => m.name === n)?.ssh }])) },
-      connectors: connectors?.map((c) => ({ id: c.id, name: c.name, auth: c.auth, status: c.status })) ?? null,
+      connectors: connectorList?.map((c) => ({ id: c.id, name: c.name, auth: c.auth, status: c.status })) ?? null,
       vault: vaultCfg?.path ? { path: vaultCfg.path, ok: fs.existsSync(vaultCfg.path) } : null,
     });
     return { ...body, problems, ok };
@@ -463,7 +463,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const serveStatic = createStatic(distDir);
   const { phoneRoute, phoneAdmin } = createPhoneRoutes({ phone, isLocal, tsHost: () => tsHost, refreshTailscale, tsLogin, phoneToken, serveStatic, localName });
   const dashboardRoutes = createDashboardRoutes({ loadModule, setup, titler, localFolder, settle, shownSessions, nextVersion: () => ++queryVersion, localName });
-  const { configRoute, sessionRoute, chatsRoute } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName });
+  const { configRoute, sessionRoute, chatsRoute } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName, connectors });
 
   const server = http.createServer(async (req, res) => {
     try { await handleRequest(req, res); } catch {
@@ -475,7 +475,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const fsBrowse = createFsBrowse();
   // Feature modules that answer a whole /api/<prefix>; each refuses a cross-site write first.
   const prefixRoutes = [
-    ["/api/connectors", (req, res, url) => handleConnectors(req, res, url, { json, readBody, device: deviceOf(req, res) }, { extraDir: setup.get().connectorsDir })],
+    ["/api/connectors", (req, res, url) => connectors({ extraDir: setup.get().connectorsDir }).handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
     ["/api/remote-agents", (req, res, url) => remoteAgents.handle(req, res, url, { json, readBody })],
     ["/api/canopies", (req, res, url) => canopies.handle(req, res, url, { json, readBody })],
     ["/api/forest", (req, res, url) => forestLink.handle(req, res, url, { json, readBody })],
@@ -487,7 +487,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const remote = req.socket.remoteAddress ?? "";
     if (!allow(remote) || !knownHost(req)) { res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }); return res.end("Forbidden"); }
-    const url = new URL(req.url, "http://x");
+    let url;
+    try { url = new URL(req.url, "http://x"); } catch { res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }); return res.end("Bad request"); }
     const { pathname } = url;
     if (viaTailnet(req)) {
       if (phoneRoute(req, res, pathname, url)) return;
@@ -534,6 +535,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         let body;
         try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { return reply(200); }
         if (!body || typeof body !== "object") return reply(200);
+        if (badId(body.session_id) || badId(body.agent_id)) return reply(400);
         const ip = normIp(remote);
         const ev = {
           ...body,
@@ -581,6 +583,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
     // Folder browser for the new-chat composer. Non-loopback callers already passed the access check above.
     if (pathname === "/api/fs/dirs" && req.method === "GET") {
+      if (crossSite(req) || !["same-origin", "none", undefined].includes(req.headers["sec-fetch-site"])) { res.writeHead(403); return res.end(); }
       const r = fsBrowse.dirs(url.searchParams.get("path") ?? "");
       return json(res, r.status, r.body, { "cache-control": "no-store" });
     }
@@ -716,7 +719,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (pathname === "/api/trail") {
       // state carries only the last entries of each worker's trail; this serves the whole of it.
-      const ses = settle().sessions[url.searchParams.get("key") ?? ""];
+      const sessions = settle().sessions, sesKey = url.searchParams.get("key") ?? "";
+      const ses = Object.hasOwn(sessions, sesKey) ? sessions[sesKey] : undefined;
       if (!ses) return json(res, 404, { error: "unknown session" });
       const id = url.searchParams.get("agent_id");
       if (id !== null && !Object.hasOwn(ses.subagents, id)) return json(res, 404, { error: "unknown agent" });
@@ -751,7 +755,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/search") {
       try {
         const { events, titles } = hostedSearch();
-        return json(res, 200, searchEvents([...await shownEvents(), ...events], url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: { ...shownTitles(), ...titles } }));
+        const wanted = parseInt(url.searchParams.get("limit") ?? "40", 10);
+        return json(res, 200, searchEvents([...await shownEvents(), ...events], url.searchParams.get("q") ?? "", { limit: wanted >= 1 ? Math.min(100, wanted) : 40, titles: { ...shownTitles(), ...titles } }));
       } catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/lessons") {
@@ -775,6 +780,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return json(res, 200, { from, to: to + 60000, minutes });
     }
     if (pathname === "/api/stream") {
+      if (clients.size >= maxStreamClients) return json(res, 503, { error: "too many open streams" });
       const compress = /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", vary: "Accept-Encoding", ...(compress ? { "content-encoding": "gzip" } : {}) });
       const stream = compress ? createGzip({ flush: zlibConstants.Z_SYNC_FLUSH }) : res;
@@ -834,6 +840,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   server.on("close", () => { clearInterval(tsTimer); clearInterval(socketTimer); });
   server.on("upgrade", (req, socket) => {
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
+    let wsPath;
+    try { wsPath = new URL(req.url, "http://x").pathname; } catch { return deny("400 Bad Request"); }
     if (!knownHost(req) || fromBrowserElsewhere(req)) return deny("403 Forbidden");
     const tailnet = viaTailnet(req);
     if (tailnet ? !phoneOf(req) : (!isLocal(req.socket.remoteAddress ?? "") || proxied(req)) && !auth.hasAccess(req)) return deny("401 Unauthorized");
@@ -844,9 +852,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       socket.once("close", () => { phoneSockets.get(token)?.delete(socket); if (!phoneSockets.get(token)?.size) phoneSockets.delete(token); });
     }
     if (!allow(req.socket.remoteAddress ?? "")) return deny("403 Forbidden");
-    if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty, isLocal, authed: tailnet || auth.hasAccess(req) });
+    if (wsPath === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty, isLocal, authed: tailnet || auth.hasAccess(req) });
     if (crossSite(req)) return deny("403 Forbidden");
-    const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
+    const m = /^\/ws\/sessions\/([^/]+)$/.exec(wsPath);
     let id = null;
     try { id = m && decodeURIComponent(m[1]); } catch {}
     if (!id || !sessions.has(id)) return deny("404 Not Found");

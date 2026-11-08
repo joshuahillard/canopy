@@ -17,13 +17,15 @@ export function createTopicClassifier({ file, run = (p) => runClaude(p, { model:
   try { cache = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
   const save = () => { try { writeAtomic(file, JSON.stringify(cache)); } catch {} };
 
-  async function work(known) {
+  let known = [];
+  async function work() {
     busy = true;
     try {
       while (pending.size) {
         const batch = [...pending.entries()].slice(0, BATCH);
         for (const [k] of batch) pending.delete(k);
-        const prompt = `Known projects: ${known.join(", ")}.\nFor each chat below, reply with JSON only, an array of {"id": number, "project": one of the known projects or "Other", "feature": a 2 to 5 word feature name, "drop": true for test, ping or trivial chats}.\n\n` +
+        const list = known;
+        const prompt = `Known projects: ${list.join(", ")}.\nFor each chat below, reply with JSON only, an array of {"id": number, "project": one of the known projects or "Other", "feature": a 2 to 5 word feature name, "drop": true for test, ping or trivial chats}.\n\n` +
           batch.map(([, j], i) => `id ${i}: title: ${j.title}; ask: ${(j.ask || "").slice(0, 200)}`).join("\n");
         let rows = null;
         try { rows = JSON.parse(String(await run(prompt)).match(/\[[\s\S]*\]/)?.[0]); } catch {}
@@ -33,7 +35,7 @@ export function createTopicClassifier({ file, run = (p) => runClaude(p, { model:
           const r = rows?.find((x) => x && x.id === i);
           if (!r) { cache[k] = { retryAt: now() + RETRY_MS }; return; }
           cache[k] = {
-            project: known.includes(r.project) ? r.project : "Other",
+            project: list.includes(r.project) ? r.project : "Other",
             feature: String(r.feature ?? "").slice(0, 60),
             drop: r.drop === true,
           };
@@ -49,14 +51,15 @@ export function createTopicClassifier({ file, run = (p) => runClaude(p, { model:
       const c = cache[keyOf(key, title)];
       return c?.project ? { project: c.project, feature: c.feature, drop: c.drop } : null;
     },
-    queue(items, known) {
+    queue(items, knownNow) {
       for (const { key, title, ask } of items) {
         const k = keyOf(key, title);
         const c = cache[k];
         if (c?.project || (c?.retryAt && now() < c.retryAt)) continue;
         pending.set(k, { key, title, ask });
       }
-      if (pending.size && !busy) work(known);
+      known = [...knownNow];
+      if (pending.size && !busy) work();
     },
     version: () => ver,
     idle: () => !busy && !pending.size,

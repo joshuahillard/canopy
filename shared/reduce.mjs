@@ -126,7 +126,7 @@ export function reduceAll(state, events, { maxTrail = MAX_TRAIL } = {}) {
   const s = { ...state, sessions: { ...state.sessions } };
   const copied = new Set();
   for (const ev of events) {
-    const key = ev?.session_id ? keyOf(ev) : null;
+    const key = ev?.session_id && !badId(ev.session_id) ? keyOf(ev) : null;
     if (key && !copied.has(key)) {
       copied.add(key);
       if (s.sessions[key]) s.sessions[key] = structuredClone(s.sessions[key]);
@@ -136,8 +136,12 @@ export function reduceAll(state, events, { maxTrail = MAX_TRAIL } = {}) {
   return s;
 }
 
+const RESERVED_IDS = new Set(["__proto__", "constructor", "prototype"]);
+/** True when an id from event data is not a plain string key; such events never reach a keyed map. */
+export const badId = (id) => id !== undefined && id !== null && (typeof id !== "string" || RESERVED_IDS.has(id));
+
 function applyEvent(s, ev, maxTrail) {
-  if (!ev || !ev.session_id) return s;
+  if (!ev || !ev.session_id || badId(ev.session_id) || badId(ev.agent_id)) return s;
   const host = ev.host || "unknown";
   const key = keyOf(ev);
   const ts = ev.ts || s.updated;
@@ -234,7 +238,7 @@ function applyEvent(s, ev, maxTrail) {
         };
         if (sub) d.agent_id = sub.agent_id;
         put(target.trail, d);
-        ses.pending_dispatches.push({
+        push(ses.pending_dispatches, {
           tool_use_id: ev.tool_use_id ?? null,
           // With no type the Agent tool runs general-purpose, and the worker's SubagentStart says so.
           agent_type: input?.subagent_type || "general-purpose",
@@ -242,7 +246,7 @@ function applyEvent(s, ev, maxTrail) {
           description: input?.description ?? null,
           reason: parseReason(prompt),
           by: sub ? sub.agent_id : null,
-        });
+        }, 50);
       }
       break;
     }

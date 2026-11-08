@@ -79,3 +79,16 @@ test("a Stop longer than its capped reply still matches words only it holds", ()
   assert.equal(searchEvents(events, "tailword").total, 1);
   assert.equal(searchEvents(events, "start").total, 1);
 });
+
+test("a term made of stripped marks still shows in the snippet and match range", () => {
+  const events = [ev("1", "UserPromptSubmit", { prompt: "I use c# daily" })];
+  const hit = searchEvents(events, "c#").chats[0].hits[0];
+  assert.equal(hit.snippet.slice(hit.match[0], hit.match[1]).toLowerCase(), "c");
+});
+
+test("the snippet centers on the standalone term, not the same letters inside another word", () => {
+  const events = [ev("1", "UserPromptSubmit", { prompt: "cat " + "x".repeat(200) + " c#" })];
+  const hit = searchEvents(events, "c#").chats[0].hits[0];
+  assert.equal(hit.snippet.slice(hit.match[0], hit.match[1]).toLowerCase(), "c");
+  assert.ok(hit.snippet.endsWith("c"));
+});

@@ -35,7 +35,9 @@ export async function endLine(file) {
   if (last[0] !== 0x0a) await fs.promises.appendFile(file, "\n");
 }
 
-export const parseLine = (l) => { try { return [JSON.parse(l)]; } catch { return []; } };
+export const parseLine = (l) => {
+  try { const v = JSON.parse(l); return v && typeof v === "object" && !Array.isArray(v) ? [v] : []; } catch { return []; }
+};
 
 export function readLinesSync(file) {
   try { return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).flatMap(parseLine); } catch { return []; }

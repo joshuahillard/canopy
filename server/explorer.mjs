@@ -4,7 +4,7 @@ import { fail } from "./http.mjs";
 const SKIP = new Set([".git", "node_modules"]);
 
 export function createExplorer({ fs = nodeFs } = {}) {
-  const inside = (base, target) => { const r = path.relative(base, target); return r === "" || (!r.startsWith("..") && !path.isAbsolute(r)); };
+  const inside = (base, target) => { const r = path.relative(base, target); return r === "" || (r !== ".." && !r.startsWith(".." + path.sep) && !path.isAbsolute(r)); };
 
   // Resolve rel under root; the nearest existing ancestor must stay inside root after symlinks.
   function resolve(root, rel) {

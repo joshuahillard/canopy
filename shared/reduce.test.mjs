@@ -617,3 +617,30 @@ test("SessionEnd also ends workers the quiet timeout marked done", () => {
   const late = reduce(ended, ev("PreToolUse", { ts: "2026-11-01T10:42:00.000Z", agent_id: "k", tool_name: "Read" }));
   assert.equal(late.sessions["H:w"].subagents.k.status, "done");
 });
+
+test("pending_dispatches keeps the newest 50 when no SubagentStart adopts them", () => {
+  const events = Array.from({ length: 120 }, (_, i) => ({
+    ts: `2026-01-01T00:00:${String(i % 60).padStart(2, "0")}Z`, host: "H", session_id: "s", hook_event_name: "PreToolUse",
+    tool_name: "Agent", tool_use_id: `t${i}`, tool_input: { prompt: "p" },
+  }));
+  const ses = Object.values(run(events).sessions)[0];
+  assert.equal(ses.pending_dispatches.length, 50);
+  assert.equal(ses.pending_dispatches[0].tool_use_id, "t70");
+  assert.ok(!ses.pending_dispatches.some((d) => d.tool_use_id === "t0"));
+});
+
+test("hostile ids never throw or pollute Object.prototype", async () => {
+  const { reduceAll, emptyState } = await import("./reduce.mjs");
+  const ts = "2026-11-08T00:00:00.000Z";
+  const events = [];
+  for (const id of ["__proto__", "constructor", "prototype", 5]) {
+    events.push({ session_id: id, event: "SessionStart", ts, host: "H" });
+    events.push({ session_id: "s", agent_id: id, event: "SubagentStart", ts, host: "H" });
+    events.push({ session_id: "s", agent_id: id, event: "PreToolUse", tool_name: "Bash", ts, host: "H" });
+  }
+  const s = reduceAll(emptyState(), [{ session_id: "s", event: "SessionStart", ts, host: "H" }, ...events]);
+  assert.equal(Object.getPrototypeOf(s.sessions["H:s"].subagents), Object.prototype);
+  assert.equal(Object.keys(s.sessions["H:s"].subagents).length, 0);
+  assert.equal(({}).tool_count, undefined);
+  assert.equal(({}).agent_id, undefined);
+});

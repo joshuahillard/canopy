@@ -10,8 +10,15 @@ const defaultSecretsDir = () =>
 
 const secret = () => randomBytes(32).toString("base64url");
 
-function ensure(file, content) {
-  try { fs.writeFileSync(file, content, { mode: 0o600, flag: "wx" }); } catch (e) { if (e.code !== "EEXIST") throw e; }
+// The secret is written to a temp file and hard-linked into place, so the token file never exists empty
+// and two processes that race both end up reading the winner's secret.
+export function ensure(file, content, fsx = fs) {
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  const put = () => fsx.writeFileSync(tmp, content, { mode: 0o600 });
+  put();
+  try { fsx.linkSync(tmp, file); } catch (e) { if (e.code !== "EEXIST") { fsx.unlinkSync(tmp); throw e; } }
+  if (fsx.readFileSync(file, "utf8").trim()) return fsx.unlinkSync(tmp);
+  fsx.renameSync(tmp, file); // empty file left by an older version
 }
 
 export function createAuth(dir = defaultSecretsDir()) {
@@ -30,7 +37,7 @@ export function createAuth(dir = defaultSecretsDir()) {
     return cached;
   };
   const same = (given, want) => {
-    if (typeof given !== "string") return false;
+    if (typeof given !== "string" || !want) return false;
     const a = Buffer.from(given), b = Buffer.from(want);
     return a.length === b.length && timingSafeEqual(a, b);
   };

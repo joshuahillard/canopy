@@ -9,7 +9,7 @@ import { claudeProjects, codexSessions } from "../server/homes.mjs";
 import { createServer } from "../server/server.mjs";
 import { configPathFor } from "../server/setup.mjs";
 
-const VARS = ["CANOPY_DATA_ROOT", "CANOPY_USAGE_CACHE", "CANOPY_ACCOUNTS", "CANOPY_MONOCODE_DB",
+const VARS = ["CANOPY_DATA_ROOT", "CANOPY_USAGE_CACHE", "CANOPY_ACCOUNTS", "CANOPY_MONOCODE_DB", "CANOPY_MONOCODE_DIR",
   "CANOPY_SECRETS_DIR", "CLAUDE_PROJECTS", "CODEX_SESSIONS", "CLAUDE_CONFIG_DIR", "CODEX_HOME", "OBSIDIAN_CONFIG"];
 const home = process.env.CANOPY_TEST_HOME;
 const under = (p) => path.relative(home, p) !== "" && !path.relative(home, p).startsWith("..") && !path.isAbsolute(path.relative(home, p));

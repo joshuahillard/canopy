@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { clipJson, endLine, readLinesSync } from "./eventLog.mjs";
+import { clipJson, endLine, readLines, readLinesSync } from "./eventLog.mjs";
 
 test("a long tool input keeps its keys and only its long strings are cut", () => {
   const input = { file_path: "C:/repo/a.js", old_string: "x".repeat(10_000), new_string: "y".repeat(10_000) };
@@ -33,4 +33,14 @@ test("endLine ends a torn last line so the next appended record parses", async (
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("readLines and readLinesSync keep only JSON objects", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "evlog-"));
+  try {
+    const file = path.join(dir, "a.jsonl");
+    fs.writeFileSync(file, ["null", "42", "[]", '{"host":"h","event":"Stop"}', '{"host":"h","ev'].join(String.fromCharCode(10)) + String.fromCharCode(10));
+    assert.deepEqual(readLinesSync(file), [{ host: "h", event: "Stop" }]);
+    assert.deepEqual(await readLines(file), [{ host: "h", event: "Stop" }]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -87,6 +87,16 @@ export function makePlatform({ platform = process.platform, env = process.env, h
       if (mac) return p.join(home, "Library", "Application Support", "com.monocode.desktop", "monocode.db");
       return p.join(home, ".local", "share", "com.monocode.desktop", "monocode.db");
     },
+    // MonoCode's project import sources. CANOPY_MONOCODE_DIR replaces its whole app folder; only Windows has a default.
+    monocodeImport: () => {
+      const tail = ["EBWebView", "Default", "Local Storage", "leveldb"];
+      if (env.CANOPY_MONOCODE_DIR) return { remoteFile: p.join(env.CANOPY_MONOCODE_DIR, "remote-machines.json"), storageDir: p.join(env.CANOPY_MONOCODE_DIR, ...tail) };
+      if (!win) return { remoteFile: null, storageDir: null };
+      return {
+        remoteFile: p.join(env.APPDATA ?? "", "com.monocode.desktop", "remote-machines.json"),
+        storageDir: p.join(appDataBase, "com.monocode.desktop", ...tail),
+      };
+    },
     fileManager: win ? "explorer.exe" : mac ? "open" : "xdg-open",
   };
 }

@@ -61,3 +61,12 @@ test("B260: a linked folder inside the root lists as a folder; one pointing outs
     assert.deepEqual(ex.list(d, "link").entries, []);
   } finally { rm(d); rm(outside); }
 });
+
+test("a name starting with two dots is inside the folder, a parent hop is not", () => {
+  const d = mk();
+  try {
+    ex.create(d, "..a", false);
+    assert.ok(fs.existsSync(path.join(d, "..a")));
+    assert.throws(() => ex.create(d, "../x", false), { status: 400 });
+  } finally { rm(d); }
+});

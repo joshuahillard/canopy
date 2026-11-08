@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { cleanFolder, createProjects, editorExe, importMonocode, sniffImage } from "./projects.mjs";
+import { cleanFolder, createProjects, machineHome, mapHome, editorExe, importMonocode, sniffImage } from "./projects.mjs";
 import { makePlatform } from "./platform.mjs";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
@@ -153,6 +153,18 @@ test("MonoCode import reads names, ssh and last folders, never the token, and re
   assert.equal(count(), before);
   assert.equal(importMonocode({ machines, remoteFile: path.join(dir, "none"), storageDir: path.join(dir, "none") }).source, "defaults");
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("MonoCode import with no paths reads only CANOPY_MONOCODE_DIR", () => {
+  const dir = process.env.CANOPY_MONOCODE_DIR;
+  assert.equal(importMonocode({ machines }).source, "defaults");
+  const store = path.join(dir, "EBWebView", "Default", "Local Storage", "leveldb");
+  fs.mkdirSync(store, { recursive: true });
+  const list = JSON.stringify([{ path: "C:/Scratch/only-here", openedAt: 1 }]);
+  fs.writeFileSync(path.join(store, "000001.log"), Buffer.concat([Buffer.from("monocode.recentProjects"), Buffer.from(list)]));
+  try {
+    assert.deepEqual(importMonocode({ machines }).entries, [{ host: "MAIN-PC", folder: "C:/Scratch/only-here" }]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 const post = (r, body, headers) => r.call("/api/projects", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -378,4 +390,31 @@ test("branches route: local projects only, non-git folders answer 409, POST need
   assert.equal((await post({})).status, 409);
   assert.equal((await post({ origin: "http://evil.example" })).status, 403);
   r.close();
+});
+
+test("a malformed percent id is a 400, and a logo whose file is gone is a 404", async () => {
+  const r = await rig();
+  assert.equal((await r.call("/api/projects/%E0%A4%A")).status, 400);
+  assert.equal((await r.call("/api/projects/MAIN-PC/logo", { method: "PUT", body: PNG })).status, 200);
+  fs.rmSync(path.join(r.dir, "project-logos", "MAIN-PC.png"));
+  assert.equal((await r.call("/api/projects/MAIN-PC/logo")).status, 404);
+  r.close();
+});
+
+test("machineHome drops a trailing separator so a folder under it still matches", () => {
+  assert.equal(machineHome({ home: "/Users/j/" }), "/Users/j");
+  assert.equal(machineHome({ home: "C:\\Users\\j\\" }), "C:/Users/j");
+  assert.equal(machineHome({ home: "/" }), "/");
+  assert.equal(machineHome({ home: "C:/" }), "C:/");
+  assert.equal(machineHome({ home: "C:\\" }), "C:/");
+  assert.equal(mapHome("/Users/j/code", machineHome({ home: "/Users/j/" }), "/h"), "/h/code");
+});
+
+test("mapHome maps children of a root home from both root forms", () => {
+  assert.equal(mapHome("C:/work", machineHome({ home: "C:/" }), "/h"), "/h/work");
+  assert.equal(mapHome("/work", machineHome({ home: "/" }), "C:/Users/j"), "C:/Users/j/work");
+  assert.equal(mapHome("/work", "/", "/"), "/work");
+  assert.equal(mapHome("C:/work", "C:/", "D:/"), "D:/work");
+  assert.equal(mapHome("/Users/j/code", "/Users/j", "/h"), "/h/code");
+  assert.equal(mapHome("/Users/jx/code", "/Users/j", "/h"), null);
 });

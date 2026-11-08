@@ -77,3 +77,13 @@ test("caps the list", () => {
   assert.equal(r.body.truncated, true);
   assert.equal(createFsBrowse().dirs(tmp).body.truncated, false);
 });
+
+test("UNC and device paths are refused before touching the disk", () => {
+  const touched = [];
+  const b = createFsBrowse({ platform: makePlatform({ home: tmp }), stat: (...a) => { touched.push(a); throw new Error("no"); } });
+  for (const bad of ["\\\\10.255.255.1\\x", "//10.255.255.1/x", "\\\\?\\C:\\", "\\\\.\\pipe\\x"]) {
+    touched.length = 0;
+    assert.equal(b.dirs(bad).status, 400, bad);
+    assert.equal(touched.length, 0, bad);
+  }
+});

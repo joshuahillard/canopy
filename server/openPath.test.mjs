@@ -41,3 +41,20 @@ test("openPath opens what exists, and a missing opener is an error, not a crash"
     await assert.rejects(openPath(pathToFileURL(shot).href, { spawn: () => child("error") }), { status: 500 });
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("on macOS a .app folder is revealed, never launched, whatever its case or trailing slash", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "canopy-openpath-"));
+  try {
+    const bundle = path.join(dir, "X.app"), upper = path.join(dir, "Y.APP"), plain = path.join(dir, "plain");
+    for (const d of [bundle, upper, plain]) fs.mkdirSync(d);
+    const calls = [];
+    const spawn = (cmd, args) => { calls.push(args); const c = new EventEmitter(); c.unref = () => {}; setImmediate(() => c.emit("spawn")); return c; };
+    const open = async (href) => (await openPath(href, { spawn, plat: mac })).opened;
+    assert.equal(await open(pathToFileURL(bundle).href), "revealed");
+    assert.equal(await open(pathToFileURL(upper).href), "revealed");
+    assert.equal(await open(pathToFileURL(bundle).href + "/"), "revealed");
+    assert.equal(await open(pathToFileURL(plain).href), "folder");
+    assert.deepEqual(calls.map((a) => a[0]), ["-R", "-R", "-R", calls[3][0]]);
+    assert.equal(calls[3].length, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

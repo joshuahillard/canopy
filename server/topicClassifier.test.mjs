@@ -64,3 +64,35 @@ test("a new message in a chat makes no new call, and a chat keeps one cache entr
   assert.equal(keys.filter((k) => k.startsWith("a|")).length, 1);
   fs.rmSync(s.dir, { recursive: true, force: true });
 });
+
+test("a running worker classifies later items against the newest known list", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "topic-"));
+  const prompts = [];
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const run = async (p) => {
+    prompts.push(p);
+    if (prompts.length === 1) await gate;
+    return '[{"id":0,"project":"New","feature":"F","drop":false}]';
+  };
+  const c = createTopicClassifier({ file: path.join(dir, "c.json"), run });
+  c.queue([{ key: "a", title: "A", ask: "" }], ["Old"]);
+  c.queue([{ key: "b", title: "B", ask: "" }], ["Old", "New"]);
+  release();
+  while (!c.idle()) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(c.get("b", "B")?.project, "New");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("a batch validates against the list it was offered, not one queued during its run", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "topic-"));
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const c = createTopicClassifier({ file: path.join(dir, "c.json"), run: async () => { await gate; return '[{"id":0,"project":"Old","feature":"X","drop":false}]'; } });
+  c.queue([item], ["Old"]);
+  c.queue([{ key: "b", title: "B", ask: "" }], ["New"]);
+  release();
+  while (!c.idle()) await new Promise((r) => setTimeout(r, 5));
+  assert.equal(c.get("a", "T")?.project, "Old");
+  fs.rmSync(dir, { recursive: true, force: true });
+});
