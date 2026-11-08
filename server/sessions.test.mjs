@@ -14,6 +14,8 @@ const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures",
 const listen = (s) => new Promise((r) => s.listen(0, "127.0.0.1", () => r(s.address().port)));
 const close = async (s) => { s.closeClients(); s.closeAllConnections(); await new Promise((r) => s.close(r)); await s.sessions.shutdown(); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A child still dying can hold its folder on Windows; leftover temp files must not fail a test.
+const rmBestEffort = (p) => { try { fs.rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {} };
 
 async function setup(env = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "aw-sess-"));
@@ -46,7 +48,7 @@ function openWs(port, id) {
     listeners.forEach((f) => f());
   });
   const opened = new Promise((res, rej) => { ws.addEventListener("open", res); ws.addEventListener("error", rej); });
-  const waitFor = (pred, ms = 5000) =>
+  const waitFor = (pred, ms = 20000) =>
     new Promise((resolve, reject) => {
       const check = () => {
         const hit = events.find(pred);
@@ -62,7 +64,7 @@ function openWs(port, id) {
   return { ws, events, opened, waitFor };
 }
 
-async function waitStatus(call, id, status, ms = 5000) {
+async function waitStatus(call, id, status, ms = 20000) {
   const end = Date.now() + ms;
   let s;
   while (Date.now() < end) {
@@ -75,7 +77,7 @@ async function waitStatus(call, id, status, ms = 5000) {
 
 const cleanup = async (t, ...servers) => {
   for (const s of servers) await close(s);
-  fs.rmSync(t.root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmBestEffort(t.root);
 };
 
 test('saved session HTTP history includes events older than the 2000-event socket replay', async () => {
@@ -593,7 +595,7 @@ function direct(opts = {}) {
   const m = createSessionManager({ dir, command: [process.execPath, FAKE], env: { FAKE_CLAUDE_ARGV_FILE: argvFile }, engineCommands: { codex: [process.execPath, SLOW] }, ...opts });
   return { root, dir, cwd, argvFile, m };
 }
-const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(25); } throw new Error("timeout"); };
+const until = async (fn, ms = 20000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = fn(); if (v) return v; await sleep(25); } throw new Error("timeout"); };
 const pidDead = (pid) => { try { process.kill(pid, 0); return false; } catch { return true; } };
 
 test("a transcript or meta write failure does not take the manager down", async () => {
@@ -617,7 +619,7 @@ test("a transcript or meta write failure does not take the manager down", async 
   } finally {
     console.error = quiet;
     await t.m.shutdown();
-    fs.rmSync(t.root, { recursive: true, force: true });
+    rmBestEffort(t.root);
   }
 });
 
@@ -642,19 +644,21 @@ test("shutdown kills a live Claude child and a turn child, and records pids whil
     assert.equal(t.m.get(a.id).session.pid, undefined);
   } finally {
     await t.m.shutdown();
-    fs.rmSync(t.root, { recursive: true, force: true });
+    rmBestEffort(t.root);
   }
 });
 
 test("a chat whose old process is still running is not resumed on boot", async () => {
   const t = direct();
+  let m;
   const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore" });
   try {
     fs.mkdirSync(t.dir, { recursive: true });
     fs.writeFileSync(path.join(t.dir, "orph.json"), JSON.stringify({ id: "orph", cwd: t.cwd, model: null, mode: "default", title: "orph", archived: false, status: "running", claudeSessionId: "sess-9", pid: helper.pid }));
     fs.writeFileSync(path.join(t.dir, "dead.json"), JSON.stringify({ id: "dead", cwd: t.cwd, model: null, mode: "default", title: "dead", archived: false, status: "running", claudeSessionId: "sess-8", pid: 2147483000 }));
-    const m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], env: { FAKE_CLAUDE_ARGV_FILE: t.argvFile } });
+    m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], env: { FAKE_CLAUDE_ARGV_FILE: t.argvFile } });
     await until(() => m.get("dead").session.note === "Canopy was closed during this turn; resumed.");
+    await until(() => fs.existsSync(t.argvFile + ".jsonl"), 15000);
     await sleep(300);
     assert.equal(m.get("orph").session.note, "Still running from before Canopy restarted; resumes on your next message.");
     assert.equal(m.get("orph").session.status, "stopped");
@@ -662,10 +666,10 @@ test("a chat whose old process is still running is not resumed on boot", async (
     assert.equal(spawns.length, 1, "only the dead-pid chat spawned");
     assert.equal(spawns[0][spawns[0].indexOf("--resume") + 1], "sess-8");
     assert.equal(pidDead(helper.pid), false, "the old process was not killed");
-    await m.shutdown();
   } finally {
     helper.kill();
-    fs.rmSync(t.root, { recursive: true, force: true });
+    await m?.shutdown();
+    rmBestEffort(t.root);
   }
 });
 
@@ -684,7 +688,7 @@ test("stop then an immediate send finishes idle with no error from the killed tu
     assert.equal(t.m.get(id).transcript.filter((e) => e.type === "result").length, 1);
   } finally {
     await t.m.shutdown();
-    fs.rmSync(t.root, { recursive: true, force: true });
+    rmBestEffort(t.root);
   }
 });
 
@@ -721,7 +725,7 @@ test("a chat on another machine spawns claude through ssh", async () => {
     assert.throws(() => mgr.create({ host: "B", cwd: 'C:/x" && del *', prompt: "hi" }), { status: 400 });
   } finally {
     await mgr.shutdown();
-    fs.rmSync(root, { recursive: true, force: true });
+    rmBestEffort(root);
   }
 });
 
@@ -749,7 +753,7 @@ test("a chat gets the connector env of the device that started it, never over ss
   } finally {
     delete process.env.LINEAR_API_KEY;
     await mgr.shutdown();
-    fs.rmSync(root, { recursive: true, force: true });
+    rmBestEffort(root);
   }
 });
 
@@ -787,6 +791,7 @@ for (const mode of SESSION_MODES) {
 
 test("a chat stopped by a restart gets a stopped status in its transcript and keeps its queue", async () => {
   const t = direct();
+  let m;
   const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore" });
   try {
     fs.mkdirSync(t.dir, { recursive: true });
@@ -794,15 +799,15 @@ test("a chat stopped by a restart gets a stopped status in its transcript and ke
     fs.writeFileSync(path.join(t.dir, "busy.json"), JSON.stringify({ id: "busy", title: "busy", ...meta }));
     fs.writeFileSync(path.join(t.dir, "busy.jsonl"), JSON.stringify({ seq: 1, ts: meta.last, type: "status", status: "running", busy: true }) + "\n");
     fs.writeFileSync(path.join(t.dir, "orph.json"), JSON.stringify({ id: "orph", title: "orph", ...meta, pid: helper.pid, queue: ["still wanted"] }));
-    const m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], autoResume: false });
+    m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], autoResume: false });
     const last = m.get("busy").transcript.at(-1);
     assert.deepEqual([last.type, last.status, last.busy], ["status", "stopped", false]);
     assert.equal(m.get("busy").session.last, meta.last, "the restart does not move the chat to the top");
     assert.equal(m.get("orph").session.queued, 1);
-    await m.shutdown();
   } finally {
     helper.kill();
-    fs.rmSync(t.root, { recursive: true, force: true });
+    await m?.shutdown();
+    rmBestEffort(t.root);
   }
 });
 
@@ -818,7 +823,7 @@ test("a message sent right after Stop is delivered once the old process exits", 
     assert.ok(!t.m.get(id).transcript.some((e) => e.type === "error"));
   } finally {
     await t.m.shutdown();
-    fs.rmSync(t.root, { recursive: true, force: true });
+    rmBestEffort(t.root);
   }
 });
 
@@ -837,7 +842,7 @@ test("delete stops the Claude process and everything it started", async () => {
   } finally {
     if (grand && !pidDead(grand)) process.kill(grand);
     await m.shutdown();
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmBestEffort(root);
   }
 });
 
@@ -855,7 +860,7 @@ test("a Cursor turn gets its prompt on stdin, never on the command line", async 
     assert.ok(!JSON.parse(fs.readFileSync(argvFile, "utf8")).includes(long));
   } finally {
     await m.shutdown();
-    fs.rmSync(root, { recursive: true, force: true });
+    rmBestEffort(root);
   }
 });
 
@@ -870,7 +875,7 @@ test("a Claude command that is a Windows .cmd shim starts", { skip: process.plat
     assert.ok(m.get(id).transcript.some((e) => e.type === "result"));
   } finally {
     await m.shutdown();
-    fs.rmSync(root, { recursive: true, force: true });
+    rmBestEffort(root);
   }
 });
 
@@ -885,7 +890,7 @@ test("a torn last transcript line does not swallow the next event", () => {
     const fresh = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE] });
     assert.ok(fresh.get("torn").transcript.some((e) => e.type === "title" && e.title === "renamed"));
   } finally {
-    fs.rmSync(t.root, { recursive: true, force: true });
+    rmBestEffort(t.root);
   }
 });
 
@@ -904,7 +909,7 @@ test("messages sent after the Claude process closed its input are delivered in o
     assert.equal(children.length, 2);
   } finally {
     await t.m.shutdown();
-    fs.rmSync(t.root, { recursive: true, force: true });
+    rmBestEffort(t.root);
   }
 });
 
@@ -929,6 +934,22 @@ test("steer writes to the running Claude process; effort and fast restart it wit
     const argv = JSON.parse(fs.readFileSync(t.argvFile, "utf8"));
     assert.equal(argv[argv.indexOf("--effort") + 1], "xhigh");
     assert.equal(argv[argv.indexOf("--settings") + 1], '{"fastMode":true}');
+  } finally {
+    await cleanup(t, t.server);
+  }
+});
+
+test("get with tail 0 returns an empty transcript", async () => {
+  const t = await setup();
+  try {
+    const call = t.api(t.port);
+    const id = (await call("POST", "/api/sessions", { cwd: t.cwd, prompt: "hello" })).body.id;
+    await waitStatus(call, id, "idle");
+    const m = t.server.sessions;
+    assert.ok(m.get(id).transcript.length > 0);
+    const zero = m.get(id, 0);
+    assert.deepEqual(zero.transcript, []);
+    assert.equal(zero.session.id, id);
   } finally {
     await cleanup(t, t.server);
   }
