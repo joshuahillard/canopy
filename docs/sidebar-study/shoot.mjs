@@ -2,7 +2,7 @@
 import { chromium } from "playwright";
 const out = process.argv[2];
 const b = await chromium.launch();
-for (const v of ["a", "b"]) for (const [w, h] of [[1712, 1000], [2560, 1440]]) {
+for (const v of (process.argv[3] ?? "a,b").split(",")) for (const [w, h] of [[1712, 1000], [2560, 1440]]) {
   const p = await b.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, colorScheme: "dark" });
   await p.goto(`http://127.0.0.1:8947/docs/sidebar-study/variant-${v}.html`, { waitUntil: "networkidle" });
   await p.evaluate(() => document.fonts.ready);

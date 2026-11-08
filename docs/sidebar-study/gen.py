@@ -114,6 +114,62 @@ for name, rows in groups:
     B += f'<div class="lbl">{name}<span class="n">{len(rows)}</span></div>' + "".join(b_tile(r, on=(r is CHATS[0])) for r in rows)
 B += '</div></nav>' + center() + '</div></body></html>'
 
+
+# Variant C, Hub cards
+def now_card(c):
+    t, proj, st, right, model, step = c
+    return (f'<div class="nowc{" wait" if st == "wait" else ""}"><div class="t">{t}</div>'
+            f'<div class="m">{duck(P[proj]) if proj else ""}<span class="ellip">{step or model}</span><span class="time">{right}</span></div></div>')
+def pcard(name, rows, autos, on_first=False, limit=3):
+    busy = sum(1 for r in rows if r[2] == "busy"); wait = sum(1 for r in rows if r[2] == "wait")
+    meta = f'{len(rows)} chats'
+    if busy: meta += f' <span class="dot busy"></span> {busy} working'
+    if wait: meta += f' <span class="dot wait"></span> {wait} needs you'
+    meta += f' · {autos} automations'
+    out = (f'<div class="pcard" style="--c:{P[name]}"><div class="art"></div><div class="pb"><span class="logo">{duck(P[name])}</span>'
+           f'<span class="pn">{name}</span><span class="pa">{ib("plus", title="New chat")}</span><span class="pm">{meta}</span></div><div class="idx">')
+    for i, r in enumerate(rows[:limit]):
+        dot = f'<span class="dot {r[2]}"></span>' if r[2] else '<span class="dot" style="background:transparent"></span>'
+        out += f'<div class="ix{" on" if on_first and i == 0 else ""}">{dot}<span class="grow ellip">{r[0]}</span><span class="time{" wait" if r[2]=="wait" else ""}">{r[3]}</span></div>'
+    if len(rows) > limit: out += f'<div class="more">{len(rows) - limit} more</div>'
+    return out + '</div></div>'
+
+C = head("Variant C, Hub cards") + '<nav class="nav aw-nav">'
+C += f'<div class="head"><span class="brand">{MARK}Canopy</span>{ib("plus", title="New chat")}{ib("collapse", title="Collapse")}</div>'
+C += f'<div class="srch">{svg(I["search"])}<span>Search chats and pages</span><span class="k">Ctrl+K</span></div>'
+tiles = [("chats", "Chats", "10", True, None), ("board", "Board", "7 cards", False, None), ("inbox", "Inbox", "3 new", False, 3), ("auto", "Automations", "3", False, None), ("breeze", "Breeze", "2 due", False, None), ("forest", "Forest", "4 online", False, None)]
+C += '<div class="tiles">' + "".join(f'<div class="tile2{" on" if on else ""}">{svg(I[ic])}<b>{lab}</b><span>{n}</span>{f"<span class=badge>{bd}</span>" if bd else ""}</div>' for ic, lab, n, on, bd in tiles) + '</div>'
+C += '<div class="scroll">'
+C += f'<div class="lbl">Now<span class="n">3</span><span class="n" style="margin-left:auto">1 needs you</span></div>'
+C += '<div class="now">' + "".join(now_card(c) for c in CHATS if c[2] == "busy") + '</div>'
+C += '<div class="lbl">Projects' + ib("plus", title="New project") + '</div>'
+C += pcard("canopy", [c for c in CHATS if c[1] == "canopy"], 2, on_first=True)
+C += pcard("two-pc", [c for c in CHATS if c[1] == "two-pc"], 0)
+C += pcard("agent-rules", [c for c in CHATS if c[1] == "agent-rules"], 1)
+C += '<div class="lbl">Loose chats</div>' + "".join(a_child(c) for c in CHATS if c[1] == "")
+C += '</div>'
+C += f'<div class="foot"><span class="clock" style="margin-left:0">08:02</span><span class="grow"></span>{ib("gear", title="Settings")}</div>'
+C += '</nav>' + center() + '</div></body></html>'
+
+# Variant D, Desk
+D = head("Variant D, Desk").replace('<div class="app">', '<div class="app rail">') + '<nav class="railc aw-nav">'
+D += f'<button class="ib" title="Home">{MARK}</button>{ib("search", title="Search")}{ib("plus", title="New chat")}<span class="hr"></span>'
+D += ib("chats", on=True, title="Chats") + ib("board", title="Board") + ib("inbox", badge=3, title="Inbox") + ib("auto", title="Automations") + ib("breeze", title="Breeze") + ib("forest", title="Forest") + '<span class="hr"></span>'
+D += f'<span class="av" title="canopy">{duck(P["canopy"])}<span class="pip"></span></span><span class="av" title="two-pc">{duck(P["two-pc"])}</span><span class="av" title="agent-rules">{duck(P["agent-rules"])}</span>'
+D += f'<span class="sp"></span>{ib("gear", title="Settings")}</nav>'
+D += '<main class="desk"><div class="banner"></div>'
+D += f'<div class="ph"><span style="width:56px;height:56px;display:grid;place-items:center;border-radius:var(--r-card);background:var(--raised);border:1px solid var(--glass-edge)">{MARK.replace("18", "32")}</span><div><h1>Canopy</h1><div class="sub">MAIN-PC · Friday 7 November · 3 working · 1 needs you · 10 chats</div></div><div class="acts">{ib("search")}{ib("plus")}</div></div>'
+D += '<div class="deskbody">'
+D += '<div class="h2">Now<span class="n">3</span></div><div class="nowrow">' + "".join(now_card(c) for c in CHATS if c[2] in ("busy", "wait")) + '</div>'
+D += '<div class="h2">Projects<span class="n">3</span></div><div class="pgrid">'
+D += pcard("canopy", [c for c in CHATS if c[1] == "canopy"], 2, on_first=True, limit=4) + pcard("two-pc", [c for c in CHATS if c[1] == "two-pc"], 0) + pcard("agent-rules", [c for c in CHATS if c[1] == "agent-rules"], 1)
+D += '</div>'
+D += '<div class="h2">Loose chats<span class="n">2</span></div><div class="pgrid"><div class="pcard" style="--c:var(--idle)"><div class="idx" style="padding-top:var(--space-1)">' + "".join(f'<div class="ix">{"<span class=\"dot busy\"></span>" if c[2] else "<span class=\"dot\" style=\"background:transparent\"></span>"}<span class="grow ellip">{c[0]}</span><span class="time">{c[3]}</span></div>' for c in CHATS if c[1] == "") + '</div></div></div>'
+D += '</div><div class="deskfoot">Opus 5.5<span class="grow"></span>Usage 42%<span>08:02</span></div></main></div></body></html>'
+
+open("variant-c.html", "w", encoding="utf-8").write(C)
+open("variant-d.html", "w", encoding="utf-8").write(D)
+
 open("variant-a.html", "w", encoding="utf-8").write(A)
 open("variant-b.html", "w", encoding="utf-8").write(B)
-print("wrote variant-a.html variant-b.html")
+print("wrote variants a b c d")
