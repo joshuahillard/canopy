@@ -123,7 +123,8 @@ test("download checks size and sha256 and keeps nothing on a mismatch", async ()
     assert.match((await wait(bad)).model.download.error, /did not match/);
     assert.deepEqual(fs.readdirSync(dir), []);
 
-    const ok = createBreeze({ dir, mic: async () => "unknown", bin: () => null, model: good, fetchImpl });
+    // A real fetch Response hands back a web ReadableStream body.
+    const ok = createBreeze({ dir, mic: async () => "unknown", bin: () => null, model: good, fetchImpl: async () => new Response(body) });
     ok.startDownload();
     const s = await wait(ok);
     assert.equal(s.model.ready, true);
@@ -211,6 +212,8 @@ test("sortEntry resolves when the entries cannot be saved", async () => {
     const file = path.join(dir, "file");
     fs.writeFileSync(file, "x");
     const breeze = createBreeze({ dir: path.join(file, "breeze"), mic: async () => "unknown", bin: () => null, sort: async () => '{"items":[{"kind":"task","text":"x"}]}' });
-    await breeze.sortEntry({ id: "a", transcript: "hi", items: null, sortError: null });
+    const entry = { id: "a", transcript: "hi", items: null, sortError: null };
+    await breeze.sortEntry(entry);
+    assert.ok(entry.items || entry.sortError, "the entry shows a result or the error");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
