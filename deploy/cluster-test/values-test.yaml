@@ -1,0 +1,33 @@
+image: {repository: canopy-team, tag: test, pullPolicy: Never}
+replicaCount: 2
+publicUrl: http://canopy.canopy-test.svc.cluster.local
+existingSecret: canopy-env
+oidc:
+  issuer: http://dex.canopy-test.svc.cluster.local:5556/dex
+  clientId: canopy
+  existingSecret: canopy-oidc
+  clientSecretKey: client-secret
+auth:
+  roleMap: {canopy-admins: admin, canopy-devs: member}
+  noGroupFallback: false
+agents:
+  claude:
+    enabled: true
+    image: {repository: canopy-sandbox-test, tag: test}
+    command: ["node", "/opt/fake-agent.mjs"]
+    credentials: {existingSecret: canopy-claude-creds}
+    egress: {allowHosts: [], allowPorts: [443, 80]}
+  codex: {enabled: false}
+  cursor: {enabled: false}
+sandbox:
+  image: {repository: canopy-sandbox-test, tag: test}
+  readOnlyRootFilesystem: true
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 512Mi, ephemeral-storage: 1Gi}
+otel:
+  enabled: true
+  endpoint: http://otel-collector.canopy-test.svc.cluster.local:4318
+  serviceName: canopy
+  metricExportIntervalMs: 5000
+audit: {retentionDays: 30}
