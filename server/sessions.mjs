@@ -1,40 +1,19 @@
 import { spawn } from "node:child_process";
 import { platform, killTree } from "./platform.mjs";
-import { writeAtomic } from "./jsonFile.mjs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, EFFORTS, engineOf,
+  buildSpawnArgs, userMessage, controlRequest, controlResponse, permissionResult, parseLine, validModel, SESSION_MODES, engineOf,
 } from "./claudeAdapter.mjs";
 import { buildCodexArgs, codexCommand, createCodexParser, cliCommand } from "./codexAdapter.mjs";
 import { buildCursorArgs, cursorCommand, createCursorParser } from "./cursorAdapter.mjs";
-import { sshCommand, SSH_OPTS } from "./handoff.mjs";
 import { accounts as sharedAccounts } from "./accounts.mjs";
+import { sshCommand, SSH_OPTS } from "./handoff.mjs";
 import { handoffBrief } from "./modelHandoff.mjs";
-
-const LIVE = new Set(["starting", "running", "waiting", "idle"]);
-
-function fail(status, message) {
-  return Object.assign(new Error(message), { status });
-}
-
-// [file, args, options] for spawn; a Windows .cmd command goes through cmd.exe.
-const launch = (command, args, options) => {
-  const [file, argv, extra] = platform.runCommand(command[0], [...command.slice(1), ...args]);
-  return [file, argv, { ...options, ...extra }];
-};
-
-function checkTuning({ effort, fast }) {
-  if (effort != null && effort !== "" && !EFFORTS.includes(effort)) throw fail(400, "invalid effort");
-  if (fast != null && typeof fast !== "boolean") throw fail(400, "invalid fast");
-}
-
-function defaultTitle(prompt) {
-  const stripped = prompt.replace(/^(\s*<[^>]*>)+/, "");
-  const line = stripped.split(/\r?\n/).map((l) => l.trim()).find(Boolean) || "Untitled";
-  return line.slice(0, 60);
-}
+import { fail } from "./http.mjs";
+import { LIVE, launch, checkTuning, defaultTitle } from "./sessionHelpers.mjs";
+import { save, readLog, loadLog, metaPath, logPath } from "./sessionLog.mjs";
 
 export function createSessionManager({ dir, command, env, engineCommands = {}, autoResume = true, machines = () => [], spawnFn = spawn, accounts = sharedAccounts(), connectorEnv = () => ({}) } = {}) {
   const cmd = command?.length ? command : cliCommand("claude");
@@ -45,53 +24,15 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   const localHost = () => machines().find((m) => m.local)?.name ?? platform.machineName;
   const hostOf = (s) => s.meta.host ?? localHost();
 
-  const metaPath = (id) => path.join(dir, `${id}.json`);
-  const logPath = (id) => path.join(dir, `${id}.jsonl`);
-
-  function save(s) {
-    if (s.removed) return;
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-      writeAtomic(metaPath(s.meta.id), JSON.stringify({ ...s.meta, queue: s.queue }, null, 2));
-    } catch (err) {
-      console.error(`canopy: could not save session ${s.meta.id}: ${err.message}`);
-    }
-  }
-
-  function readLog(id) {
-    const log = [];
-    let text = "";
-    try { text = fs.readFileSync(logPath(id), "utf8"); } catch { /* no transcript yet */ }
-    for (const line of text.split("\n")) {
-      if (!line) continue;
-      try { log.push(JSON.parse(line)); } catch { /* skip torn line */ }
-    }
-    return { log, text };
-  }
-
-  function loadLog(s) {
-    if (s.log) return s.log;
-    const { log, text } = readLog(s.meta.id);
-    s.log = log;
-    // A crash mid-write leaves a line with no newline; end it so the next event starts its own line.
-    try { if (text && !text.endsWith("\n")) fs.appendFileSync(logPath(s.meta.id), "\n"); } catch { /* read-only disk */ }
-    s.seq = s.log.length ? s.log[s.log.length - 1].seq : 0;
-    return s.log;
-  }
-
-  function newState(meta) {
-    return { meta, child: null, busy: false, queue: [], pending: new Map(), subs: new Set(), log: null, seq: 0, stopping: false, restarting: false, spawnOptions: null, activeModel: null, exited: Promise.resolve() };
-  }
-
   function emit(s, event) {
     if (s.removed) return;
-    const log = loadLog(s);
+    const log = loadLog(dir, s);
     const full = { seq: ++s.seq, ts: new Date().toISOString(), ...event };
     log.push(full);
     s.meta.last = full.ts;
     try {
       fs.mkdirSync(dir, { recursive: true });
-      fs.appendFileSync(logPath(s.meta.id), JSON.stringify(full) + "\n");
+      fs.appendFileSync(logPath(dir, s.meta.id), JSON.stringify(full) + "\n");
     } catch (err) {
       console.error(`canopy: could not write transcript for ${s.meta.id}: ${err.message}`);
     }
@@ -105,7 +46,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     s.meta.status = status;
     s.busy = busy;
     if (changed) emit(s, { type: "status", status, busy });
-    save(s);
+    save(dir, s);
   }
 
   function view(s) {
@@ -201,7 +142,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     }
     s.child = child;
     s.meta.pid = child.pid;
-    save(s);
+    save(dir, s);
     let finished = false;
     let done;
     s.exited = new Promise((r) => { done = r; });
@@ -221,7 +162,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         done();
         if (!s.meta.claudeSessionId) {
           s.meta.note = "started a new conversation after settings change because no Claude session ID was available";
-          save(s);
+          save(dir, s);
         }
         spawnChild(s, s.meta.claudeSessionId);
         const next = s.queue.shift();
@@ -276,7 +217,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       s.child.inputClosed = true;
       s.queue.unshift(text);
       emit(s, { type: "queued", text });
-      save(s);
+      save(dir, s);
       return true;
     }
     emit(s, { type: "user", text });
@@ -314,7 +255,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     }
     s.child = child;
     s.meta.pid = child.pid;
-    save(s);
+    save(dir, s);
     let buf = "";
     let sawResult = false;
     let finished = false;
@@ -396,6 +337,10 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     endInput(s, force);
   }
 
+  function newState(meta) {
+    return { meta, child: null, busy: false, queue: [], pending: new Map(), subs: new Set(), log: null, seq: 0, stopping: false, restarting: false, spawnOptions: null, activeModel: null, exited: Promise.resolve() };
+  }
+
   const resumes = [];
   for (const file of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
     if (!file.endsWith(".json")) continue;
@@ -423,7 +368,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         meta.note = "Canopy was closed during this turn; resumed.";
         resumes.push([s, queued]);
       }
-      save(s);
+      save(dir, s);
     }
   }
 
@@ -439,7 +384,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         continue;
       }
       s.meta.note = "Canopy was closed during this turn; resumed.";
-      save(s);
+      save(dir, s);
     }
   });
 
@@ -463,7 +408,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       });
       sessions.set(s.meta.id, s);
       s.log = [];
-      save(s);
+      save(dir, s);
       if (turnEngine(s)) { runTurn(s, prompt); return view(s); }
       spawnChild(s);
       if (alive(s)) sendTurn(s, prompt);
@@ -478,15 +423,15 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const from = s.meta.model || "Claude";
       const next = this.create({
         cwd: s.meta.cwd, model, account, mode: s.meta.mode, title: s.meta.title, device: s.meta.device,
-        prompt: handoffBrief(s.meta, loadLog(s), from),
+        prompt: handoffBrief(s.meta, loadLog(dir, s), from),
       });
       this.stop(id);
       const t = sessions.get(next.id);
       t.meta.handoffFrom = id;
-      save(t);
+      save(dir, t);
       s.meta.handoffTo = next.id;
       s.meta.note = `Handed off to ${model || "Claude"}.`;
-      save(s);
+      save(dir, s);
       return this.get(next.id, 0).session;
     },
 
@@ -501,14 +446,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       if (s.busy || s.restarting || (!turnEngine(s) && alive(s) && (s.child.stopped || s.child.inputClosed))) {
         s.queue.push(text);
         emit(s, { type: "queued", text });
-        save(s);
+        save(dir, s);
         return { queued: true };
       }
       if (turnEngine(s)) {
         if (s.busy) {
           s.queue.push(text);
           emit(s, { type: "queued", text });
-          save(s);
+          save(dir, s);
           return { queued: true };
         }
         s.meta.note = null;
@@ -556,7 +501,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const s = need(id);
       this.stop(id);
       Object.assign(s.meta, { host, cwd, note });
-      save(s);
+      save(dir, s);
       return view(s);
     },
 
@@ -569,7 +514,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       });
       sessions.set(s.meta.id, s);
       s.log = [];
-      save(s);
+      save(dir, s);
       return view(s);
     },
 
@@ -577,14 +522,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       const s = need(id);
       this.stop(id);
       s.meta.archived = true;
-      save(s);
+      save(dir, s);
       return view(s);
     },
 
     unarchive(id) {
       const s = need(id);
       s.meta.archived = false;
-      save(s);
+      save(dir, s);
       return view(s);
     },
 
@@ -595,8 +540,8 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       sessions.delete(id);
       removing.add(s.exited);
       s.exited.then(() => removing.delete(s.exited));
-      fs.rmSync(metaPath(id), { force: true });
-      fs.rmSync(logPath(id), { force: true });
+      fs.rmSync(metaPath(dir, id), { force: true });
+      fs.rmSync(logPath(dir, id), { force: true });
     },
 
     update(id, patch) {
@@ -616,7 +561,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         s.meta.renamed = true;
         emit(s, { type: "title", title: s.meta.title });
       }
-      save(s);
+      save(dir, s);
       return view(s);
     },
 
@@ -626,7 +571,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
 
     get(id, tail = Infinity) {
       const s = need(id);
-      return { session: view(s), transcript: loadLog(s).slice(-tail) };
+      return { session: view(s), transcript: loadLog(dir, s).slice(-tail) };
     },
 
     /** The session record without its transcript. */
@@ -635,7 +580,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     /** A copy of the transcript; one not open yet is read from disk and not kept in memory. */
     transcript(id) {
       const s = need(id);
-      return s.log ? [...s.log] : readLog(id).log;
+      return s.log ? [...s.log] : readLog(dir, s.meta.id).log;
     },
 
     has: (id) => sessions.has(id),
