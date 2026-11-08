@@ -69,6 +69,7 @@ import {
   syncUrl,
   chatKnown,
   readTabs,
+  windowTitle,
 } from './appRoute';
 import { FILTER_KEY } from './sidebarRows';
 import { Home, NewChatPage, Settings, ForestPage, BreezePage, AutomationsPage, InboxPage, Board, pageFallback, chatFallback } from './appPages';
@@ -498,18 +499,9 @@ function App() {
   }, [listDrawerOpen]);
 
   useEffect(() => {
-    const base = 'Canopy';
-    let title = base;
-    if (settingsOpen) title = `Settings - ${base}`;
-    else if (board.open) title = `Board - ${base}`;
-    else if (!home) {
-      const key = rowKeyOf(active, lives, state.sessions);
-      const row = mergeLive(state, lives, titles).find((r) => r.key === key);
-      title = `${chatLabel(row, state.sessions[key]?.ask)} - ${base}`;
-    } else if (inbox.open) title = `Inbox - ${base}`;
-    else if (listFilter === 'archived') title = `Archived - ${base}`;
-    else if (active === 'home') title = `Home - ${base}`;
-    document.title = title;
+    const key = rowKeyOf(active, lives, state.sessions);
+    const row = home ? undefined : mergeLive(state, lives, titles).find((r) => r.key === key);
+    document.title = windowTitle({ settingsOpen, boardOpen: board.open, inboxOpen: inbox.open, home, archived: listFilter === 'archived', chatLabel: home ? '' : chatLabel(row, state.sessions[key]?.ask) });
   }, [active, home, listFilter, settingsOpen, state, lives, titles, board.open, inbox.open]);
 
   const newChatInitialHost = hostNames().includes(listFilter) ? listFilter : undefined;

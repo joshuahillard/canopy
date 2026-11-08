@@ -73,6 +73,7 @@ test('rename and color from the right-click menu persist across reload', async (
   const menu = page.getByRole('dialog', { name: 'Project settings' });
   await expect(menu).toBeVisible();
   await expect(menu.getByText('Mascot')).toHaveCount(0);
+  await menu.getByRole('menuitem', { name: 'Edit project' }).click();
   await expect(menu.getByText('Optional, replaces folder icon')).toBeVisible();
   await shot(page, 'menu');
   const name = menu.getByLabel('Project name');
@@ -80,6 +81,7 @@ test('rename and color from the right-click menu persist across reload', async (
   await name.press('Enter');
   await expect(page.getByRole('button', { name: /^Home base/ })).toBeVisible();
   await page.getByRole('button', { name: /^Home base/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit project' }).click();
   await page.getByRole('radio', { name: 'Teal' }).click();
   await expect(page.getByRole('radio', { name: 'Teal' })).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
@@ -94,7 +96,7 @@ test('the more button opens the menu from the keyboard; remote reveal is disable
   const row = page.locator('.aw-proj', { hasText: 'Stream-PC' });
   await row.getByRole('button', { name: 'Project settings for Stream-PC' }).focus();
   await page.keyboard.press('Enter');
-  const reveal = page.getByRole('menuitem', { name: 'Reveal in File Explorer' });
+  const reveal = page.getByRole('menuitem', { name: 'Reveal in folder' });
   await expect(reveal).toHaveAttribute('aria-disabled', 'true');
   await expect(reveal).toHaveAttribute('title', /this PC/);
   await page.keyboard.press('Escape');
@@ -104,6 +106,7 @@ test('the more button opens the menu from the keyboard; remote reveal is disable
 test('logo upload replaces the folder icon', async ({ page }) => {
   await page.goto(base);
   await page.getByRole('button', { name: /^Home base/ }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Edit project' }).click();
   await page.getByLabel('Upload project logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.locator('.aw-proj', { hasText: 'Home base' }).locator('img')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -117,8 +120,9 @@ test('pin moves a project to the top; archive hides it and Restore brings it bac
   await page.getByRole('button', { name: /^Stream-PC/ }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Archive' }).click();
   await expect(page.getByRole('button', { name: /^Stream-PC/ })).toHaveCount(0);
-  await page.getByRole('button', { name: /^Archived projects/ }).click();
-  await page.getByRole('button', { name: 'Restore Stream-PC' }).click();
+  await page.goto(`${base}/?view=settings&section=archive`);
+  await page.getByRole('button', { name: 'Unarchive' }).click();
+  await page.goto(base);
   await expect(page.getByRole('button', { name: /^Stream-PC/ })).toBeVisible();
 });
 
@@ -207,4 +211,21 @@ test('a remote project takes a typed path and rejects shell characters; Escape c
   await page.getByRole('button', { name: 'New project' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'New project' })).toBeHidden();
+});
+
+test('a click inside the in-app folder browser keeps the New project form open', async ({ page }) => {
+  await page.route('**/api/fs/pick', (route) => route.fulfill({ status: 500, body: '{}' }));
+  await page.goto(base);
+  await page.getByRole('button', { name: 'New project' }).click();
+  const form = page.getByRole('dialog', { name: 'New project' });
+  await form.getByRole('button', { name: 'Choose a folder' }).click();
+  const browser = page.getByRole('dialog', { name: 'Choose a project folder' });
+  await expect(browser).toBeVisible();
+  await browser.getByRole('heading', { name: 'Choose a project folder' }).click();
+  await browser.getByRole('list', { name: 'Folders' }).click();
+  await expect(browser).toBeVisible();
+  await expect(form).toBeAttached();
+  await page.mouse.click(4, 4);
+  await expect(browser).toBeHidden();
+  await expect(form).toBeVisible();
 });

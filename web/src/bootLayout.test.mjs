@@ -53,3 +53,17 @@ test('a folded menu and the default layout match too', () => {
   assert.equal(bootColumns(1712, { 'canopy.layout.v4': JSON.stringify(folded) }), expected(folded, 1712, false));
   assert.equal(bootColumns(2560, {}, '?chat=MAIN-PC:s1'), expected(DEFAULT, 2560, true));
 });
+
+test('the first paint keeps theme fonts named like "Curlz MT" and still drops url() and expression()', () => {
+  const props = {};
+  const root = { dataset: {}, classList: { add() {} }, style: { setProperty: (k, v) => { props[k] = v; } } };
+  const vars = { '--font': '"Curlz MT", serif', '--bg': 'url(https://x.test/a.png)', '--fg': 'expression (alert(1))' };
+  vm.runInNewContext(script, {
+    document: { documentElement: root },
+    localStorage: { getItem: (k) => (k === 'canopy.theme' ? JSON.stringify({ vars: { dark: vars } }) : null) },
+    matchMedia: () => ({ matches: false }), innerWidth: 1712, location: { search: '' }, URLSearchParams, JSON, Math, String, isFinite,
+  });
+  assert.equal(props['--font'], '"Curlz MT", serif');
+  assert.equal(props['--bg'], undefined);
+  assert.equal(props['--fg'], undefined);
+});

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Send } from 'lucide-react';
 import { createSession, liveKey } from '../api';
-import { IconButton } from '../ui';
+import { Button, IconButton } from '../ui';
 import { composing } from '../shortcuts';
 import { readSettings } from '../Settings';
 import { newChatChoices } from '../NewSession';
@@ -122,14 +122,18 @@ function ProjectBoard({ name, folder }: { name: string; folder: string }) {
 function ProjectFiles({ folder, nested }: { folder: string; nested: string[] }) {
   const [q, setQ] = useState('');
   const [files, setFiles] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    void fetch(`api/files?cwd=${encodeURIComponent(folder)}&q=${encodeURIComponent(q)}`).then((r) => (r.ok ? r.json() : { files: [] })).then((j) => live && setFiles(j.files ?? []));
+    setFailed(false);
+    void fetch(`api/files?cwd=${encodeURIComponent(folder)}&q=${encodeURIComponent(q)}`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.json(); }).then((j) => live && setFiles(j.files ?? [])).catch(() => { if (live) { setFiles(null); setFailed(true); } });
     return () => { live = false; };
-  }, [folder, q]);
+  }, [folder, q, attempt]);
   return (
     <>
       <input className="st-input" value={q} aria-label="Filter files" placeholder="Filter files" onChange={(e) => setQ(e.target.value)} />
+      {failed && <p role="alert" className="cn-meta">Could not load files. <Button onClick={() => setAttempt(attempt + 1)}>Retry</Button></p>}
       {files?.length === 0 && <p className="cn-meta">No files match.</p>}
       {files?.filter((f) => !nested.some((n) => f.startsWith(`${n}/`))).map((f) => <div key={f} className="cn-item"><span className="cn-text truncate" title={f}>{f}</span></div>)}
     </>

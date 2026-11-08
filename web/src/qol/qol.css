@@ -79,3 +79,7 @@ fieldset:disabled .st-sw { filter: grayscale(1); opacity: 0.55; }
 .nk-overlay.aw-palette { width: min(720px, calc(100vw - 24px)); }
 .nk-overlay.aw-keys-sheet { width: min(800px, calc(100vw - 24px)); }
 .nk-overlay.aw-prompts-dialog { width: min(640px, calc(100vw - 24px)); }
+@media (prefers-reduced-motion: reduce) {
+  .aw-toast, .aw-reconnect, .aw-tour, .aw-findbar, .aw-away, .aw-bulkbar, .aw-jump-flash { animation: none; }
+  .aw-tour-ring, button.aw-tag { transition: none; }
+}

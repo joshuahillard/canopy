@@ -9,7 +9,7 @@ import { hostLabel, hostNames, localHost } from '../machines';
 import { FolderPickButton } from '../FolderBrowser';
 import { DUCK_YELLOW, DuckArt } from '../mascot/Duck';
 
-const itemCls = 'aw-proj-item flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text-2 hover:bg-hover hover:text-text';
+const itemCls = 'aw-proj-item flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text hover:bg-hover';
 const cwdOf = (p: ServerProject) => p.folders?.[p.host] ?? p.folder;
 const baseName = (p: string | null) => (p ? p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p : 'No folder');
 
@@ -53,7 +53,7 @@ function ProjectMenu({ project, editor, onClose }: { project: ServerProject; edi
 
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus();
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !(e.target as Element).closest?.('.nk-scrim')) onClose(); };
     document.addEventListener('mousedown', down);
     return () => document.removeEventListener('mousedown', down);
   }, []);

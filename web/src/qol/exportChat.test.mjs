@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatMarkdown, fileName } from './exportChat.ts';
+import { chatMarkdown, chatSummary, fileName } from './exportChat.ts';
 
 const next = (text) => chatMarkdown({ title: 't', host: 'h' }, [
   { kind: 'message', key: '1', text, mine: false },
@@ -41,4 +41,17 @@ test('a fence in a reply with Windows line endings is still closed', () => {
 test('B191: an export missing earlier messages says so', () => {
   assert.match(chatMarkdown({ title: 't', host: 'h', partial: true }, []), /Earlier messages were not loaded/);
   assert.doesNotMatch(chatMarkdown({ title: 't', host: 'h' }, []), /Earlier messages/);
+});
+
+test('inline code with backticks uses a longer fence, padded when it starts or ends with a backtick', () => {
+  const rows = [
+    { kind: 'tools', key: 't', steps: [
+      { name: 'Bash', input: { command: 'echo `date` ``x``' }, output: null },
+      { name: 'Write', input: { file_path: 'C:/r/`a`.md' }, output: null },
+    ] },
+  ];
+  const md = chatMarkdown({ title: 't', host: 'h' }, rows);
+  assert.match(md, /Ran ``` echo `date` ``x`` ```/);
+  assert.match(md, /Wrote ``C:\/r\/`a`\.md``/);
+  assert.match(chatSummary({ title: 't', host: 'h' }, rows), /Files changed: `` `a`\.md ``/);
 });

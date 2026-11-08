@@ -58,12 +58,17 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState<NodeAction | null>(null);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
+  const gen = useRef(0);
   const close = useCallback((refocus: boolean) => {
+    gen.current++;
+    setBusy(false);
     setOpen(false);
     setConfirming(null);
+    setError('');
     if (refocus) trigger.current?.focus();
   }, []);
   useEffect(() => {
@@ -75,8 +80,19 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
   }, [open, close, confirming]);
   async function run(action: NodeAction) {
     if (action.confirm && confirming !== action) { setConfirming(action); return; }
+    const mine = ++gen.current;
     setBusy(true);
-    try { await action.run(); } finally { setBusy(false); close(action.id !== 'steps'); }
+    setError('');
+    try { await action.run(); } catch (e) {
+      if (gen.current !== mine) return;
+      setBusy(false);
+      setError(e instanceof Error ? e.message : String(e));
+      requestAnimationFrame(() => { const a = document.activeElement; if (!a || a === document.body) items.current[0]?.focus(); });
+      return;
+    }
+    if (gen.current !== mine) return;
+    setBusy(false);
+    close(action.id !== 'steps');
   }
   function onKey(event: ReactKeyboardEvent) {
     const focusable = items.current.filter(Boolean) as HTMLButtonElement[];
@@ -96,6 +112,7 @@ function NodeActions({ name, actions }: { name: string; actions: NodeAction[] })
       <MoreHorizontal size={14} />
     </button>
     {open && <div role="menu" aria-label={`Actions for ${name}`} className="absolute right-0 top-7 [@media(pointer:coarse)]:top-[48px] glass w-44 rounded-lg p-1">
+      {error && <p role="alert" className="m-0 px-2 py-1 text-[length:var(--fs-meta)] leading-4 text-[var(--stale)]">{error}</p>}
       {confirming
         ? <div className="px-1 py-0.5">
           <p className="m-0 px-1 pb-1.5 text-[12.5px] leading-4 text-text-2">{confirming.confirm}</p>

@@ -114,4 +114,4 @@ export function lineDiff(a: string, b: string, context = 3): DiffLine[] {
 }
 
 /** An editor link that opens the file in VS Code on this machine. */
-export const editorUrl = (path: string) => `vscode://file/${encodeURI(normPath(path)).replace(/#/g, '%23')}`;
+export const editorUrl = (path: string) => `vscode://file/${encodeURI(normPath(path)).replace(/[#?]/g, (c) => (c === '#' ? '%23' : '%3F'))}`;
