@@ -192,3 +192,16 @@ test("codex API key login is labelled API key", async () => {
     assert.ok(!JSON.stringify(r).includes("sk-fake"));
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test("null resets_at gives resetsAt null, not 0", async () => {
+  const r = await make(async () => reply(200, { five_hour: { utilization: 0, resets_at: null }, seven_day: usage.seven_day })).l.get();
+  assert.equal(r.session.resetsAt, null);
+});
+
+test("credentials with expiresAt null still call the API", async () => {
+  let called = false;
+  const { l } = make(async () => { called = true; return reply(200, usage); }, { credsPath: creds({ expiresAt: null }) });
+  const r = await l.get();
+  assert.equal(r.status, "ok");
+  assert.ok(called);
+});
