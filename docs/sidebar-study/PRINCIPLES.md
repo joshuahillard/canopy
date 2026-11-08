@@ -59,3 +59,32 @@ The ducks, the leaf mark, the glass and the Nook rhythm are why people comment. 
 ## Open question before any spec
 
 Who uses it: Josh alone on two PCs, or the Hillard Labs team through Forest and the invite flow? Team changes items 1, 5 and 6 (shared Inbox, approval locks, per-person health).
+
+## Decision 2026-11-07: users are a whole company
+
+Josh: this is for the Maven build as well; an entire company has to be able to use it. Forest already holds the company layer (org, instructions, roles owner, admin, member, viewer, invites, plans, activity; `docs/forest.md`). The redesign builds on it.
+
+What company scale adds to the seven items above:
+
+1. Role shapes the surface. A viewer gets overviews only (Home and Forest). A member gets their chats, their projects and the team. An admin gets Settings, invites and the team instructions. The three questions hold for every role.
+2. The top of top-down is the company. Company, team, person, project, chat. The same cards at every level (item 3) make that one drill-down. Forest is the company Home; a member's Home opens on "your team today".
+3. Joining is one screen. Invite link, your name, which agent CLI you have (setup already detects it), done. No settings before the first chat.
+4. Inbox is shared where the work is shared. An approval on a shared project shows who handled it; a plan that is blocked shows who it waits on.
+5. Usage and cost by team and by person, as a Usage page for admins. Status stays words (item 4).
+6. Trust is visible. The host never reads a member's files (`docs/forest.md`); the UI says so on the join screen and in Team settings. Team instructions show as a card so everyone can read what the agents are told.
+7. Scale gotchas: hundreds of chats per person (windowed lists exist), many members on one SSE host, hosts behind NAT (the relay idea on the board), two people acting on one approval (lock or "handled by").
+
+## Plan order (proposed)
+
+Variant studies only where the pick is unclear; the rest from a spec written against this file.
+
+| Step | Surface | How |
+|---|---|---|
+| 1 | Sidebar | picked (variant E) |
+| 2 | Home, per role | two variants shown, pick pending |
+| 3 | Forest as the company overview | two variants |
+| 4 | Inbox as "what needs me", shared | spec |
+| 5 | Project page | spec, reuses the Home cards |
+| 6 | Chat view header and Now card | spec |
+| 7 | Join and first run | spec |
+| 8 | One build plan, then the build in lanes | after the picks |
