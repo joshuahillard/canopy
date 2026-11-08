@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { call } from '../settings/ui';
+import { forestReply } from './view';
 
 export type Role = 'owner' | 'admin' | 'member' | 'viewer';
 export type PlanStatus = 'idea' | 'planned' | 'doing' | 'blocked' | 'done';
@@ -17,9 +18,7 @@ export type ForestView = { linked: false } | { linked: true; hostUrl: string; me
 export const canManage = (me: Member | null | undefined) => me?.role === 'owner' || me?.role === 'admin';
 export const canWrite = (me: Member | null | undefined) => !!me && me.role !== 'viewer';
 
-/** One color per person, from the theme's status and model tokens, picked by their place in the member list. */
-const PERSON = ['--working', '--model-codex', '--stream', '--model-opus', '--model-fable', '--model-grok', '--waiting', '--done'];
-export const personColor = (members: Member[], id: string) => `var(${PERSON[Math.max(0, members.findIndex((m) => m.id === id)) % PERSON.length]})`;
+export { personColor } from './view';
 
 /** Forest link and host state. Polls every 3 s, as docs/forest.md says for v1. */
 export function useForest() {
@@ -27,7 +26,8 @@ export function useForest() {
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async () => {
     const r = await call<ForestView>('api/forest');
-    if (r.data) { setView(r.data); setError(null); } else setError(r.error ?? 'Could not reach Canopy.');
+    const n = forestReply(r);
+    if (n.view) { setView(n.view); setError(null); } else setError(n.error);
   }, []);
   useEffect(() => {
     void reload();

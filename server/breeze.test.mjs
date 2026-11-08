@@ -123,7 +123,8 @@ test("download checks size and sha256 and keeps nothing on a mismatch", async ()
     assert.match((await wait(bad)).model.download.error, /did not match/);
     assert.deepEqual(fs.readdirSync(dir), []);
 
-    const ok = createBreeze({ dir, mic: async () => "unknown", bin: () => null, model: good, fetchImpl });
+    // A real fetch Response hands back a web ReadableStream body.
+    const ok = createBreeze({ dir, mic: async () => "unknown", bin: () => null, model: good, fetchImpl: async () => new Response(body) });
     ok.startDownload();
     const s = await wait(ok);
     assert.equal(s.model.ready, true);
@@ -186,4 +187,33 @@ test("a recording over the size cap gets a 413 reply after the body is read", as
   const { code, out } = await done;
   assert.equal(code, 413);
   assert.match(out.error, /too long/);
+});
+
+test("a download write error is reported instead of crashing or hanging", async () => {
+  const dir = scratch();
+  try {
+    const body = Buffer.from("model bytes");
+    const model = { name: "m.bin", url: "u", size: body.length, sha256: "0" };
+    fs.mkdirSync(path.join(dir, "m.bin.part"));
+    const breeze = createBreeze({ dir, mic: async () => "unknown", bin: () => null, model, fetchImpl: async () => ({ ok: true, status: 200, body: [body] }) });
+    breeze.startDownload();
+    let error = null;
+    for (let i = 0; i < 40 && !error; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      error = (await breeze.status()).model.download?.error;
+    }
+    assert.equal(typeof error, "string");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("sortEntry resolves when the entries cannot be saved", async () => {
+  const dir = scratch();
+  try {
+    const file = path.join(dir, "file");
+    fs.writeFileSync(file, "x");
+    const breeze = createBreeze({ dir: path.join(file, "breeze"), mic: async () => "unknown", bin: () => null, sort: async () => '{"items":[{"kind":"task","text":"x"}]}' });
+    const entry = { id: "a", transcript: "hi", items: null, sortError: null };
+    await breeze.sortEntry(entry);
+    assert.ok(entry.items || entry.sortError, "the entry shows a result or the error");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

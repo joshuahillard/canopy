@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { downsample, encodeWav, micErrorText } from './recorder.ts';
+import { downsample, encodeWav, micErrorText, startRecording } from './recorder.ts';
 
 test('downsample averages 48 kHz input into 16 kHz frames', () => {
   const out = downsample(new Float32Array([0, 0.3, 0.6, 1, 1, 1]), 48000);
@@ -27,4 +27,19 @@ test('micErrorText names where to turn the mic back on for each OS', () => {
   assert.match(micErrorText('NotAllowedError', 'mac'), /System Settings > Privacy & Security > Microphone/);
   assert.match(micErrorText('NotFoundError', 'windows'), /No microphone was found/);
   assert.match(micErrorText('NotReadableError', 'mac'), /Another app may be holding it/);
+});
+
+test('startRecording stops the mic tracks when audio setup fails', async () => {
+  let stopped = 0;
+  const stream = { getTracks: () => [{ stop: () => { stopped++; } }] };
+  const saved = { navigator: globalThis.navigator, AudioContext: globalThis.AudioContext };
+  Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia: async () => stream } }, configurable: true });
+  globalThis.AudioContext = class { createMediaStreamSource() { throw new Error('no audio device'); } close() { return Promise.resolve(); } };
+  try {
+    await assert.rejects(startRecording(), /no audio device/);
+    assert.equal(stopped, 1);
+  } finally {
+    Object.defineProperty(globalThis, 'navigator', { value: saved.navigator, configurable: true });
+    globalThis.AudioContext = saved.AudioContext;
+  }
 });
