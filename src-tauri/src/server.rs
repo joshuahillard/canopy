@@ -58,11 +58,19 @@ pub(crate) fn stop_server(app: &AppHandle) {
     let _ = c.wait();
 }
 
+/// server.json may start with a UTF-8 BOM (Windows PowerShell 5.1 writes one); serde_json rejects it.
+fn parse_json(s: &str) -> Option<serde_json::Value> {
+    serde_json::from_str(s.trim_start_matches('\u{feff}')).ok()
+}
+
+fn read_json(p: &std::path::Path) -> Option<serde_json::Value> {
+    parse_json(&std::fs::read_to_string(p).ok()?)
+}
+
 pub(crate) fn server_url(app: &AppHandle) -> String {
     let cfg = app.path().app_config_dir().ok().map(|d| d.join("server.json"));
     let url = cfg
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|p| read_json(&p))
         .and_then(|v| v["url"].as_str().map(|s| s.trim_end_matches('/').to_string()));
     match url {
         Some(u) if !(cfg!(target_os = "macos") && !is_loopback(&u)) => u,
@@ -80,7 +88,7 @@ pub(crate) fn server_token(app: &AppHandle, url: &str) -> Option<String> {
         return None;
     }
     let p = app.path().app_config_dir().ok()?.join("server.json");
-    let v = serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(p).ok()?).ok()?;
+    let v = read_json(&p)?;
     v["token"].as_str().filter(|t| !t.is_empty()).map(String::from)
 }
 
@@ -116,11 +124,21 @@ pub(crate) fn body_version(body: &str) -> Option<String> {
     serde_json::from_str::<serde_json::Value>(body).ok()?["version"].as_str().map(String::from)
 }
 
-/// A server that reports another release restarts so it runs this app's files. A checkout ("dev") and a server from
+/// major.minor.patch of a version, ignoring a leading "v" and any -pre or +build suffix.
+fn semver_core(v: &str) -> Option<(u64, u64, u64)> {
+    let mut it = v.trim_start_matches('v').split(['-', '+']).next()?.split('.');
+    let mut n = || it.next()?.parse().ok();
+    Some((n()?, n()?, n()?))
+}
+
+/// A server that reports an older release restarts so it runs this app's files; a newer one is left alone. A checkout ("dev") and a server from
 /// before the handshake (no version) are left alone: a restart would bring back the same files and end every running chat.
 /// deploy/install-server.ps1 does the one restart that moves a task onto the installed app.
 pub(crate) fn needs_restart(server: Option<&str>, app: &str) -> bool {
-    matches!(server, Some(v) if v != "dev" && v != app)
+    match (server.and_then(semver_core), semver_core(app)) {
+        (Some(s), Some(a)) => s < a,
+        _ => false,
+    }
 }
 
 /// "Agent Watch Server" is the task name on old installs.
@@ -319,9 +337,21 @@ mod tests {
         assert!(needs_restart(Some("0.3.13"), "0.3.14"));
         assert!(!needs_restart(Some("dev"), "0.3.14"));
         assert!(!needs_restart(None, "0.3.14"));
+        assert!(!needs_restart(Some("0.3.18"), "0.3.17"));
+        assert!(needs_restart(Some("0.3.9"), "0.3.10"));
+        assert!(!needs_restart(Some("v0.3.18-rc.1"), "0.3.17"));
+        assert!(needs_restart(Some("0.3.16+b5"), "0.3.17"));
+        assert!(!needs_restart(Some("garbage"), "0.3.17"));
         assert_eq!(body_version(r#"{"ok":true,"version":"0.3.14","sessions":2}"#).as_deref(), Some("0.3.14"));
         assert_eq!(body_version(r#"{"ok":true,"sessions":2}"#), None);
         assert_eq!(body_version("not json"), None);
+    }
+
+    #[test]
+    fn server_json_with_bom_parses() {
+        let v = parse_json("\u{feff}{\"url\":\"http://MAIN-PC:8790\",\"token\":\"t\"}").unwrap();
+        assert_eq!(v["url"].as_str(), Some("http://MAIN-PC:8790"));
+        assert_eq!(v["token"].as_str(), Some("t"));
     }
 
     #[test]

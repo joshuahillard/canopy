@@ -39,3 +39,8 @@ test("a bundled terminal without its native binary fails the smoke", (t) => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /cannot start a shell/);
 });
+
+test("the smoke sends the server's data root into its own tmp dir", () => {
+  const src = fs.readFileSync(path.join(repo, "deploy", "smoke-packaged.mjs"), "utf8");
+  assert.match(src, /CANOPY_DATA_ROOT:\s*path\.join\(tmp,/);
+});

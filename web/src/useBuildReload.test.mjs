@@ -20,3 +20,11 @@ test('a new build waits while a dialog is open or a focused box has text', () =>
   assert.equal(unsentText(doc({ active: { tagName: 'DIV', isContentEditable: true, textContent: 'x' } })), true);
   assert.equal(unsentText(doc()), false);
 });
+
+test('a focused checkbox, radio or button input does not hold the reload; a text-like input does', () => {
+  for (const type of ['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image', 'hidden']) {
+    assert.equal(unsentText(doc({ active: { tagName: 'INPUT', type, value: 'on' } })), false, type);
+  }
+  assert.equal(unsentText(doc({ active: { tagName: 'INPUT', type: 'text', value: 'hi' } })), true);
+  assert.equal(unsentText(doc({ active: { tagName: 'INPUT', type: 'search', value: 'hi' } })), true);
+});

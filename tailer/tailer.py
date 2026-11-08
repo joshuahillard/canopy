@@ -53,7 +53,7 @@ def load_state(path):
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
         return {k: int(v) for k, v in data.items()}, True
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError, TypeError):
         return {}, False
 
 

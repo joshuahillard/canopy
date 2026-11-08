@@ -24,7 +24,12 @@ pub(crate) fn url_encode(s: &str) -> String {
 }
 
 pub(crate) fn port_of(url: &str) -> u16 {
-    hostport(url).rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).unwrap_or(8790)
+    let hp = hostport(url);
+    if hp.is_empty() {
+        return 8790;
+    }
+    let explicit = hp.rsplit_once(':').filter(|(h, _)| !h.contains(':') || h.ends_with(']')).and_then(|(_, p)| p.parse().ok());
+    explicit.unwrap_or(if url.starts_with("https://") { 443 } else { 80 })
 }
 
 /// The links the page may hand to the system browser or app: the set web/src/safeHref.ts lets through.
@@ -49,6 +54,31 @@ mod tests {
         }
         for u in ["http://localhost.example.com:8790", "http://127.0.0.1.example.com:8790", "http://MAIN-PC:8790", "http://[::2]:8790"] {
             assert!(!is_loopback(u), "{u}");
+        }
+    }
+
+    #[test]
+    fn port_follows_the_url() {
+        for (u, p) in [
+            ("http://127.0.0.1:8790", 8790),
+            ("http://127.0.0.1:9001/x", 9001),
+            ("http://127.0.0.1", 80),
+            ("https://host", 443),
+            ("https://host:8443", 8443),
+            ("http://[::1]:8790", 8790),
+            ("http://[::1]", 80),
+            ("https://[::1]", 443),
+            ("", 8790),
+        ] {
+            assert_eq!(port_of(u), p, "{u}");
+        }
+    }
+
+    #[test]
+    fn titlebar_allows_every_loopback_form() {
+        let cap = include_str!("../capabilities/titlebar.json");
+        for u in ["http://127.0.0.1:*", "http://localhost:*", "http://[\\\\:\\\\:1]:*"] {
+            assert!(cap.contains(u), "{u}");
         }
     }
 
