@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { platform, killTree } from "./platform.mjs";
 import { fail } from "./http.mjs";
 import { runClaude } from "./titles.mjs";
@@ -154,26 +155,24 @@ export function createBreeze({
     if (fs.existsSync(modelFile)) return;
     download = { got: 0, total: model.size, error: null };
     const part = `${modelFile}.part`;
-    let out;
     void (async () => {
       try {
         fs.mkdirSync(dir, { recursive: true });
         const res = await fetchImpl(model.url);
         if (!res.ok || !res.body) throw new Error(`download failed: HTTP ${res.status}`);
         const hash = crypto.createHash("sha256");
-        out = fs.createWriteStream(part);
-        for await (const chunk of res.body) {
-          hash.update(chunk);
-          download.got += chunk.length;
-          if (!out.write(chunk)) await new Promise((r) => out.once("drain", r));
-        }
-        await new Promise((r, j) => out.end((e) => (e ? j(e) : r())));
+        await pipeline(res.body, async function* (src) {
+          for await (const chunk of src) {
+            hash.update(chunk);
+            download.got += chunk.length;
+            yield chunk;
+          }
+        }, fs.createWriteStream(part));
         if (download.got !== model.size || hash.digest("hex") !== model.sha256) throw new Error("the downloaded model did not match; try again");
         fs.renameSync(part, modelFile);
         download = null;
       } catch (e) {
-        if (out && !out.closed) await new Promise((r) => out.destroy().once("close", r));
-        fs.rmSync(part, { force: true });
+        try { fs.rmSync(part, { force: true, recursive: true }); } catch {}
         download = { got: 0, total: model.size, error: e.message };
       }
     })();
@@ -187,15 +186,15 @@ export function createBreeze({
   }
 
   async function sortEntry(entry) {
-    entry.items = null;
-    entry.sortError = null;
-    save();
     try {
+      entry.items = null;
+      entry.sortError = null;
+      save();
       entry.items = entry.transcript ? parseItems(await sort(sortPrompt(entry.transcript))) : [];
     } catch (e) {
       entry.sortError = /ENOENT|not found|not recognized/i.test(e.message) ? "Sorting needs the Claude CLI on this machine." : `Sorting failed: ${e.message}`;
     }
-    save();
+    try { save(); } catch {}
   }
 
   async function record(buf) {

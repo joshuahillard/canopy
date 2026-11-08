@@ -46,20 +46,30 @@ export interface Recording { stop(): Promise<{ wav: Blob; seconds: number }>; ca
 
 export async function startRecording(): Promise<Recording> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-  const ctx = new AudioContext();
-  const source = ctx.createMediaStreamSource(stream);
-  const analyser = ctx.createAnalyser();
-  analyser.fftSize = 1024;
-  // ScriptProcessor is deprecated but runs in WebView2 and WKWebView without a separate worklet file.
-  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  let ctx: AudioContext | undefined;
+  let source: MediaStreamAudioSourceNode, analyser: AnalyserNode, proc: ScriptProcessorNode;
+  try {
+    ctx = new AudioContext();
+    source = ctx.createMediaStreamSource(stream);
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    // ScriptProcessor is deprecated but runs in WebView2 and WKWebView without a separate worklet file.
+    proc = ctx.createScriptProcessor(4096, 1, 1);
+  } catch (e) {
+    // Setup failed after the mic opened: release it so the OS mic light goes off.
+    stream.getTracks().forEach((t) => t.stop());
+    void ctx?.close();
+    throw e;
+  }
+  const audio = ctx;
   const chunks: Float32Array[] = [];
   // Downsampled as it arrives, so a 30-minute note holds 16 kHz audio instead of the device rate.
-  proc.onaudioprocess = (e) => { chunks.push(downsample(e.inputBuffer.getChannelData(0).slice(), ctx.sampleRate)); };
+  proc.onaudioprocess = (e) => { chunks.push(downsample(e.inputBuffer.getChannelData(0).slice(), audio.sampleRate)); };
   source.connect(analyser);
   source.connect(proc);
   proc.connect(ctx.destination);
   const wave = new Float32Array(analyser.fftSize);
-  const end = () => { proc.disconnect(); source.disconnect(); stream.getTracks().forEach((t) => t.stop()); void ctx.close(); };
+  const end = () => { proc.disconnect(); source.disconnect(); stream.getTracks().forEach((t) => t.stop()); void audio.close(); };
   return {
     level() {
       analyser.getFloatTimeDomainData(wave);

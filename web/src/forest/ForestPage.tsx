@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react';
 import { MessageSquare, Plus, Settings2, Trash2 } from 'lucide-react';
 import { Button, GlassOverlay, IconButton, PageHeader, Segmented } from '../ui';
+import { call } from '../settings/ui';
 import { CanopyMark } from '../CanopyMark';
 import { useProjects } from '../projects/projects';
 import { canManage, canWrite, personColor, STATUS_LABEL, STATUSES, useForest, type Activity, type HostState, type Invite, type Member, type Plan, type PlanStatus, type Role } from './api';
@@ -165,9 +166,13 @@ function NewPlan({ open, act, onClose }: { open: boolean; act: Act; onClose: () 
   const [status, setStatus] = useState<PlanStatus>('idea');
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (open) { setTitle(''); setBody(''); setStatus('idea'); setErr(null); } }, [open]);
+  const [busy, setBusy] = useState(false);
   const save = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     const r = await act('api/forest/plans', 'POST', { title, body, status });
+    setBusy(false);
     if (r) setErr(r); else onClose();
   };
   return (
@@ -180,7 +185,7 @@ function NewPlan({ open, act, onClose }: { open: boolean; act: Act; onClose: () 
         <Problem text={err} />
         <div className="fr-row fr-end">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" disabled={!title.trim()}>Add plan</Button>
+          <Button type="submit" variant="primary" disabled={busy || !title.trim()}>Add plan</Button>
         </div>
       </form>
     </GlassOverlay>
@@ -202,19 +207,18 @@ function TeamSettings({ open, s, shareProjects, act, onClose }: { open: boolean;
   useEffect(() => {
     if (!open) return;
     setInstructions(s.org?.instructions ?? ''); setNewCode(null); setErr(null);
-    if (manage) void fetch('api/forest/invites').then((r) => r.ok ? r.json() : null).then((d) => setInvites(live(d?.invites)));
+    if (manage) void call<{ invites: Invite[] }>('api/forest/invites').then((r) => { if (r.ok) setInvites(live(r.data?.invites)); });
     // Only the open moment seeds the form; later polls must not overwrite what Josh is typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   const folderOf = (p: { folder: string | null; name: string }) => (p.folder ? p.folder.split(/[\\/]/).filter(Boolean).pop() ?? p.name : p.name);
   const share = (name: string, on: boolean) => act('api/forest/share', 'PUT', { projects: on ? [...shareProjects, name] : shareProjects.filter((x) => x !== name) }).then(setErr);
   const invite = async () => {
-    const r = await fetch('api/forest/invites', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ role }) });
-    const d = await r.json().catch(() => null);
-    if (!r.ok) return setErr(d?.error ?? 'Could not make an invite.');
-    setNewCode(d.code);
-    const l = await fetch('api/forest/invites').then((x) => x.json()).catch(() => null);
-    setInvites(live(l?.invites));
+    const r = await call<{ code: string }>('api/forest/invites', 'POST', { role });
+    if (!r.ok || !r.data) return setErr(r.error ?? 'Could not make an invite.');
+    setNewCode(r.data.code);
+    const l = await call<{ invites: Invite[] }>('api/forest/invites');
+    if (l.ok) setInvites(live(l.data?.invites));
   };
   return (
     <GlassOverlay open={open} onClose={onClose} label="Team settings" className="fr-sheet fr-sheet-wide">
@@ -242,7 +246,7 @@ function TeamSettings({ open, s, shareProjects, act, onClose }: { open: boolean;
             <div key={i.id} className="st-row">
               <span className="fr-body">{i.role}</span>
               <span className="fr-quiet">{i.usesLeft} left · ends {new Date(i.expiresAt).toLocaleDateString()}</span>
-              <IconButton icon={Trash2} label="Remove invite" onClick={async () => { const r = await act(`api/forest/invites/${i.id}`, 'DELETE'); setErr(r); setInvites((l) => l.filter((x) => x.id !== i.id)); }} />
+              <IconButton icon={Trash2} label="Remove invite" onClick={async () => { const r = await act(`api/forest/invites/${i.id}`, 'DELETE'); setErr(r); if (!r) setInvites((l) => l.filter((x) => x.id !== i.id)); }} />
             </div>
           ))}
           <div className="fr-row">

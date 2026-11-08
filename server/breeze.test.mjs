@@ -187,3 +187,30 @@ test("a recording over the size cap gets a 413 reply after the body is read", as
   assert.equal(code, 413);
   assert.match(out.error, /too long/);
 });
+
+test("a download write error is reported instead of crashing or hanging", async () => {
+  const dir = scratch();
+  try {
+    const body = Buffer.from("model bytes");
+    const model = { name: "m.bin", url: "u", size: body.length, sha256: "0" };
+    fs.mkdirSync(path.join(dir, "m.bin.part"));
+    const breeze = createBreeze({ dir, mic: async () => "unknown", bin: () => null, model, fetchImpl: async () => ({ ok: true, status: 200, body: [body] }) });
+    breeze.startDownload();
+    let error = null;
+    for (let i = 0; i < 40 && !error; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      error = (await breeze.status()).model.download?.error;
+    }
+    assert.equal(typeof error, "string");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("sortEntry resolves when the entries cannot be saved", async () => {
+  const dir = scratch();
+  try {
+    const file = path.join(dir, "file");
+    fs.writeFileSync(file, "x");
+    const breeze = createBreeze({ dir: path.join(file, "breeze"), mic: async () => "unknown", bin: () => null, sort: async () => '{"items":[{"kind":"task","text":"x"}]}' });
+    await breeze.sortEntry({ id: "a", transcript: "hi", items: null, sortError: null });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
