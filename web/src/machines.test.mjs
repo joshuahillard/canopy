@@ -65,3 +65,21 @@ test('reload falls back on a 404 and applies a good one', async (t) => {
   await reload();
   assert.equal(localHost(), 'MAIN-PC');
 });
+
+test('overlapping reloads: the newest call wins even when the older response lands last', async () => {
+  const realFetch = globalThis.fetch;
+  const pending = [];
+  globalThis.fetch = () => new Promise((resolve) => pending.push(resolve));
+  const res = (body) => ({ status: 200, ok: true, json: async () => body });
+  try {
+    const older = reload();
+    const newer = reload();
+    pending[1](res({ user: 'new', setupDone: true, machines: [m('NEW', true)] }));
+    await newer;
+    pending[0](res({ user: 'old', setupDone: true, machines: [m('OLD', true)] }));
+    await older;
+    assert.equal(localHost(), 'NEW');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

@@ -188,3 +188,55 @@ test('label-in-name: New chat section is named by its visible heading; permissio
   assert.match(src, /<h1 id="new-chat-heading"/);
   assert.match(src, /<Menu label=\{`\$\{pm\?\.label \?\? 'Default permissions'\}, permissions`\}/);
 });
+
+test('StatusBadge font size is not a raw px under the 11.5px floor', () => {
+  const src = readFileSync(join(SRC, 'StatusBadge.tsx'), 'utf8');
+  const tokens = readFileSync(join(SRC, 'tokens.css'), 'utf8');
+  const px = (name) => Number(tokens.match(new RegExp(`--${name}:\\s*([\\d.]+)px`))?.[1]);
+  const sizes = [...src.matchAll(/fontSize:\s*([^,\n]+)/g)].flatMap((m) => m[1].match(/var\(--[a-z-]+\)|\d+(?:\.\d+)?/g) ?? []);
+  assert.ok(sizes.length > 0);
+  assert.ok(px('fs-floor') >= 11.5, 'token floor');
+  for (const s of sizes) {
+    const v = s.startsWith('var(') ? px(s.slice(6, -1)) : Number(s);
+    assert.ok(v >= 11.5, `fontSize ${s} resolves to ${v}`);
+  }
+  assert.match(src, /var\(--fs-floor\)/);
+});
+
+test('animated shell, qol and sidebar css honor prefers-reduced-motion', () => {
+  const block = (f) => readFileSync(join(SRC, f), 'utf8').split('@media (prefers-reduced-motion: reduce)').slice(1).join('\n');
+  const qol = block('qol/qol.css');
+  for (const s of ['.aw-toast', '.aw-reconnect', '.aw-tour', '.aw-findbar', '.aw-away', '.aw-bulkbar', '.aw-jump-flash', '.aw-tour-ring']) assert.ok(qol.includes(s), s);
+  assert.match(block('sidebar.css'), /\.aw-proj-chev svg \{ transition: none/);
+  const shell = block('ui/shell.css');
+  for (const s of ['.aw-tab::before', '.aw-splitter::after', '.aw-tb-btn', '.ph-bar-btn', 'details summary svg']) assert.ok(shell.includes(s), s);
+});
+
+test('each reduced-motion block comes after every rule it overrides', () => {
+  for (const f of ['qol/qol.css', 'sidebar.css', 'ui/shell.css']) {
+    const css = readFileSync(join(SRC, f), 'utf8');
+    const at = css.lastIndexOf('@media (prefers-reduced-motion: reduce)');
+    let depth = 0, end = at;
+    for (; end < css.length; end++) { if (css[end] === '{') depth++; else if (css[end] === '}' && --depth === 0) break; }
+    assert.doesNotMatch(css.slice(end + 1), /\b(transition|animation)\s*:/, `${f} animates after its reduced-motion block`);
+  }
+});
+
+test('Explorer guards double submit and clears the error after a successful load', () => {
+  const src = readFileSync(join(SRC, 'Explorer.tsx'), 'utf8');
+  assert.match(src, /pending\) return;\s*setPending\(true\);[\s\S]*finally \{ setPending\(false\); \}/);
+  assert.match(src, /setEntries\(r\); setListError\(''\)/);
+});
+
+test('ProjectFiles fetch handles rejection', () => {
+  const src = readFileSync(join(SRC, 'projects/ProjectPage.tsx'), 'utf8');
+  assert.match(src, /api\/files\?cwd=[^\n]*\.catch\(\(\) => \{ if \(live\) \{ setFiles\(null\); setFailed\(true\); \}/);
+});
+
+test('sidebar project, folder and Settings rows and the project menu use primary text (C-8)', () => {
+  const side = readFileSync(join(SRC, 'Sidebar.tsx'), 'utf8');
+  assert.doesNotMatch(side, /\$\{navCls\} text-text-2/);
+  assert.doesNotMatch(side, /aw-proj-btn has-chev \$\{sel \? 'bg-\[var\(--raised\)\] text-text' : 'text-text-2'\}/);
+  assert.doesNotMatch(side, /title="Settings"[^\n]*text-text-2/);
+  assert.doesNotMatch(readFileSync(join(SRC, 'projects/ProjectRow.tsx'), 'utf8'), /const itemCls = [^\n]*text-text-2/);
+});

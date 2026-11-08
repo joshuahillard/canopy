@@ -144,7 +144,7 @@ export function axisTicks(w: Window, start: number, max: number): { t: number; l
   const step = STEPS.find(s => span / s <= max) ?? STEPS.at(-1)!;
   const ticks: { t: number; label: string }[] = [];
   for (let e = Math.ceil((w.t0 - start) / step) * step; start + e <= w.t1; e += step) {
-    ticks.push({ t: start + e, label: e === 0 ? '0' : shortAge(e).replace(/ 0m$/, '') });
+    ticks.push({ t: start + e, label: e === 0 ? '0' : (e < 0 ? '-' + shortAge(-e) : shortAge(e)).replace(/ 0m$/, '') });
   }
   return ticks;
 }

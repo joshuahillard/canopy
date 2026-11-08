@@ -15,6 +15,7 @@ export const tokensLabel = (n: number) => `${formatTokens(n)} tokens`;
 export function cleanType(type: string | null | undefined): string {
   if (!type || type === 'general-purpose') return 'Worker';
   const words = (type ?? '').replace(/[-_]+/g, ' ').trim();
+  if (!words) return 'Worker';
   return words[0].toUpperCase() + words.slice(1);
 }
 const sentence = (text: string | null | undefined) => plainText(text).replace(/^Reason:\s*/i, '').replace(/[.\s]+$/, '');

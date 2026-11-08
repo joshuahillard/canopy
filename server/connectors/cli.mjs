@@ -13,10 +13,17 @@ export function safeDetail(text) {
 }
 
 // Node cannot spawn .cmd/.bat directly on Windows; run those through the shell.
-// Arguments here are fixed strings from connector code, never user input.
-const launch = (file, args, opts) => /\.(cmd|bat)$/i.test(file)
-  ? spawn([`"${file}"`, ...args].join(" "), { ...opts, shell: true })
-  : spawn(file, args, opts);
+// cmd.exe would act on these characters even inside quotes, so an argument holding one is refused.
+export const CMD_UNSAFE = /[&|<>^%!"\r\n\0]/;
+const launch = (file, args, opts) => {
+  if (!/\.(cmd|bat)$/i.test(file)) return spawn(file, args, opts);
+  if (args.some((a) => CMD_UNSAFE.test(a))) throw new Error("argument has characters cmd.exe would run");
+  return spawn([`"${file}"`, ...args].join(" "), { ...opts, shell: true });
+};
+
+// CLI children still running, so a closing server can stop them.
+const running = new Set();
+export function killRunning() { for (const c of running) killTree(c); running.clear(); }
 
 // Run a command and capture output.
 export function runCommand(file, args, { timeout = 30_000, cwd, stdin, env } = {}) {
@@ -24,8 +31,9 @@ export function runCommand(file, args, { timeout = 30_000, cwd, stdin, env } = {
     let child;
     try { child = launch(file, args, { cwd, windowsHide: true, stdio: ["pipe", "pipe", "pipe"], ...(env && { env: { ...process.env, ...env } }) }); }
     catch (err) { return resolve({ code: -1, stdout: "", stderr: err.message }); }
+    running.add(child);
     let stdout = "", stderr = "", done = false;
-    const finish = (code) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, stdout, stderr }); };
+    const finish = (code) => { if (done) return; done = true; running.delete(child); clearTimeout(timer); resolve({ code, stdout, stderr }); };
     const timer = setTimeout(() => { killTree(child); stderr += "\ntimed out"; finish(-1); }, timeout);
     child.stdout.on("data", (c) => { stdout = (stdout + c).slice(-1_000_000); });
     child.stderr.on("data", (c) => { stderr = (stderr + c).slice(-65_536); });
@@ -40,8 +48,9 @@ export function runCommand(file, args, { timeout = 30_000, cwd, stdin, env } = {
 export function cliAuth(file, args, timeoutMs, { onStderr, env } = {}) {
   return new Promise((resolve, reject) => {
     const child = launch(file, args, { cwd: realPlatform.home, windowsHide: true, stdio: ["ignore", "ignore", "pipe"], ...(env && { env: { ...process.env, ...env } }) });
+    running.add(child);
     let tail = "", done = false;
-    const end = (err) => { if (done) return; done = true; clearTimeout(timer); killTree(child); err ? reject(new Error(err)) : resolve(); };
+    const end = (err) => { if (done) return; done = true; running.delete(child); clearTimeout(timer); killTree(child); err ? reject(new Error(err)) : resolve(); };
     const timer = setTimeout(() => end("Sign-in timed out. Please try again."), timeoutMs);
     child.stderr.on("data", (c) => { tail = (tail + c).slice(-65_536); onStderr?.(tail); });
     child.on("error", (e) => end(`Could not start the CLI: ${e.code ?? "error"}`));
@@ -73,7 +82,9 @@ export async function resolveCli(ctx, bin) {
     if (p.win) return ctx.exists(cmd[cmd.length - 1]) ? cmd : null;
     const [file, args] = p.whichCommand(cmd[0]);
     const r = await ctx.run(file, args, { timeout: 10_000 });
-    return r.code === 0 && r.stdout.trim() ? cmd : null;
+    if (r.code === 0 && r.stdout.trim()) return cmd;
+    const hit = p.cliDirs(cmd[0]).find((f) => ctx.exists(f));
+    return hit ? [hit] : null;
   }
   const [file, args] = p.whichCommand(bin);
   const r = await ctx.run(file, args, { timeout: 10_000 });

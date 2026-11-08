@@ -294,5 +294,50 @@ class TeamContextTest(unittest.TestCase):
         self.assertEqual(data, {})
 
 
+class RobustnessTest(unittest.TestCase):
+    URL = "http://localhost:8790"
+
+    def test_non_dict_session_start_item_does_not_abort_forest_install(self):
+        data = {"hooks": {"SessionStart": ["x"]}}
+        ih.apply(data, self.URL, False)
+        items = data["hooks"]["SessionStart"]
+        self.assertIn("x", items)
+        self.assertTrue(any(isinstance(i, dict) and any(ih.is_forest_context(k) for k in i.get("hooks", []))
+                            for i in items))
+
+    def test_null_event_value_apply_and_check(self):
+        data = {"hooks": {"Stop": None}}
+        ih.apply(data, self.URL, False)
+        self.assertEqual(len(data["hooks"]["Stop"]), 1)
+        data = {"hooks": {"Stop": None}}
+        ih.apply(data, self.URL, True)
+        self.assertEqual(data, {"hooks": {"Stop": None}})
+        missing, _ = ih.check({"hooks": {"Stop": None}}, self.URL)
+        self.assertIn("Stop", missing)
+
+    def test_malformed_event_value_is_left_unchanged(self):
+        data = {"hooks": {"Stop": "x", "SessionStart": {"a": 1}}}
+        ih.apply(data, self.URL, False)
+        self.assertEqual(data["hooks"]["Stop"], "x")
+        self.assertEqual(data["hooks"]["SessionStart"], {"a": 1})
+        self.assertIs(ih.ensure_forest_context(data["hooks"], False, self.URL), False)
+        self.assertEqual(data["hooks"]["SessionStart"], {"a": 1})
+
+    def test_bad_settings_file_returns_2_and_stays_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in (("root", "[]\n"), ("bad", "{not json")):
+                path = Path(d) / f"{name}.json"
+                path.write_text(text, encoding="utf-8")
+                backups = Path(d) / "backups"
+                for extra in ([], ["--check"]):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+                        code = ih.main(["--settings", str(path), "--backup-dir", str(backups), *extra])
+                    self.assertEqual(code, 2)
+                    self.assertEqual(len(err.getvalue().strip().splitlines()), 1)
+                    self.assertEqual(path.read_text(encoding="utf-8"), text)
+                self.assertFalse(backups.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

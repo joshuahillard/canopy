@@ -192,3 +192,27 @@ test("codex API key login is labelled API key", async () => {
     assert.ok(!JSON.stringify(r).includes("sk-fake"));
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
+
+test("null resets_at gives resetsAt null, not 0", async () => {
+  const r = await make(async () => reply(200, { five_hour: { utilization: 0, resets_at: null }, seven_day: usage.seven_day })).l.get();
+  assert.equal(r.session.resetsAt, null);
+});
+
+test("credentials with expiresAt null still call the API", async () => {
+  let called = false;
+  const { l } = make(async () => { called = true; return reply(200, usage); }, { credsPath: creds({ expiresAt: null }) });
+  const r = await l.get();
+  assert.equal(r.status, "ok");
+  assert.ok(called);
+});
+
+test("unknown account values never add cache entries", async () => {
+  let calls = 0;
+  const envOf = (id) => { if (id !== "claude-abc123") throw new Error("gone"); return {}; };
+  const { l } = make(async () => { calls++; return reply(200, usage); }, { envOf });
+  for (let i = 0; i < 1000; i++) assert.equal((await l.get({ account: `claude-x${i}` })).status, "unavailable");
+  assert.equal(calls, 0);
+  assert.equal(l.size, 0);
+  await l.get({ account: "claude-abc123" });
+  assert.equal(l.size, 1);
+});

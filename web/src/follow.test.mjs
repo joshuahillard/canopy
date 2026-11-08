@@ -41,9 +41,11 @@ test('after leaving by hand, Follow workers returns only for a new worker', () =
 });
 
 test('viewportWidth converts window px to CSS px under page zoom', () => {
-  assert.equal(viewportWidth(1712, 1.125), 1522);
-  assert.equal(viewportWidth(2560, 1.125), 2276);
+  assert.equal(viewportWidth(1712, 1.125), 1521);
+  assert.equal(viewportWidth(2560, 1.125), 2275);
   assert.equal(viewportWidth(1712, 1), 1712);
-  const g = shellGeometry(layout, 1522, true, false, true);
-  assert.equal(g.navW + g.panelW + FOLLOW_CHAT, 1522);
+  // Rounding up would make the columns 0.2 px wider than the window, so the panel overflowed.
+  for (const [w, z] of [[1712, 1.125], [2560, 1.125], [1712, 1.25]]) assert.ok(viewportWidth(w, z) <= w / z);
+  const g = shellGeometry(layout, 1521, true, false, true);
+  assert.equal(g.navW + g.panelW + FOLLOW_CHAT, 1521);
 });

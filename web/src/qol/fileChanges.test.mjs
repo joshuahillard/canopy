@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { collectChanges } from './fileChanges.ts';
+import { collectChanges, editorUrl } from './fileChanges.ts';
 
 const post = (id, tool_name, tool_input, tool_response = {}) => ({ ts: id, event: 'PostToolUse', tool_name, tool_use_id: id, tool_input, tool_response });
 const big = 'x'.repeat(3000);
@@ -40,4 +40,8 @@ test('a new file whose content was clipped is marked new but not counted', () =>
   const lines = Array.from({ length: 1000 }, (_, i) => `line ${i}`).join('\n');
   const [f] = collectChanges([post('1', 'Write', { file_path: 'C:/r/e.md', content: lines.slice(0, 2000), _truncated: true }, { type: 'create', filePath: 'C:/r/e.md' })]);
   assert.deepEqual([f.created, f.edits[0].known, f.counted, f.added], [true, false, false, 0]);
+});
+
+test('editorUrl encodes # and ? so the vscode link keeps the whole path', () => {
+  assert.equal(editorUrl('C:\\r\\a b#c?d.ts'), 'vscode://file/C:/r/a%20b%23c%3Fd.ts');
 });

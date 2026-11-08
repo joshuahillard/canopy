@@ -104,7 +104,7 @@ export function useFollowWorkers(enabled: boolean, running: string[], chatKey: s
 }
 
 export const pageZoom = () => parseFloat(document.documentElement.style.zoom) || 1;
-export const viewportWidth = (inner: number, zoom: number) => Math.round(inner / zoom);
+export const viewportWidth = (inner: number, zoom: number) => Math.floor(inner / zoom);
 
 export function useViewportWidth(): number {
   const [w, setW] = useState(() => (typeof window !== 'undefined' ? viewportWidth(window.innerWidth, pageZoom()) : BP_NAV));

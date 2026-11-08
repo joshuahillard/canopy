@@ -33,3 +33,13 @@ test('a custom macOS Ctrl chord works inside a text box like Cmd and Alt chords 
   assert.equal(worksInTextBox('J'), false);
   assert.equal(worksInTextBox('Shift+/'), false);
 });
+
+test('Palette and Sidebar Enter handlers ignore the Enter that confirms an IME composition', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['./Palette.tsx', './Sidebar.tsx']) {
+    const text = readFileSync(new URL(f, import.meta.url), 'utf8');
+    const enters = text.match(/=== 'Enter'/g) ?? [];
+    const guarded = text.match(/=== 'Enter' && !composing\(/g) ?? [];
+    assert.ok(enters.length > 0 && guarded.length === enters.length, `${f}: ${guarded.length}/${enters.length} Enter handlers guarded`);
+  }
+});

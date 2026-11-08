@@ -63,7 +63,7 @@ export function githubRawUrl(input) {
   const seg = u.pathname.split("/").filter(Boolean);
   if (!seg.length || seg.some((s) => !SEG.test(s) || s === "." || s === "..")) throw fail(400, "The URL path has characters that are not allowed.");
   const bad = () => fail(400, "Use a link to a GitHub repo, folder, theme.json or .canopy-theme.json file.");
-  const isFile = (n) => n === "theme.json" || n.endsWith(".canopy-theme.json");
+  const isFile = (n) => typeof n === "string" && (n === "theme.json" || n.endsWith(".canopy-theme.json"));
   let o, r, ref, rest;
   if (host === "raw.githubusercontent.com") {
     if (seg.length < 4 || !isFile(seg.at(-1))) throw bad();
@@ -316,7 +316,7 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
     if (!m) return false;
     let id = null;
     try {
-      id = m[1] ? decodeURIComponent(m[1]) : null;
+      try { id = m[1] ? decodeURIComponent(m[1]) : null; } catch { throw fail(400, "That theme id is not allowed."); }
       if (m[2]) {
         const file = req.method === "GET" && ID.test(id) && path.join(bundled, id, "preview.png");
         if (!file || !fs.existsSync(file)) { res.writeHead(404); res.end(); return true; }
@@ -362,7 +362,7 @@ export function createThemes({ dir, bundled = BUNDLED, run, fetch: doFetch = glo
         if (!v.ok) throw fail(422, "The theme is not valid.", { errors: v.errors });
         const prior = list().find((t) => t.id === id);
         if (b.replace === true) fs.rmSync(packOf(id), { recursive: true, force: true });
-        save(id, v.theme, prior?.source);
+        save(id, v.theme, b.replace === true ? undefined : prior?.source);
         json(res, 200, { id, theme: v.theme });
         return true;
       }

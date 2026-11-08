@@ -13,6 +13,7 @@ const BACKOFF_MAX = 60_000;
 const CLIP = 300;
 const MAX_BODY = 256 * 1024;
 const IDLE_MS = 60_000;
+const HOST_TIMEOUT_MS = 15_000;
 const lastSegment = (p) => String(p).split(/[\/]/).filter(Boolean).pop() ?? null;
 // The shared project a chat belongs to: its repo folder (a worktree maps to its main repo), else its own folder name.
 const shareKey = (ses) => {
@@ -22,7 +23,7 @@ const shareKey = (ses) => {
 };
 const PROXY = /^\/api\/forest\/(plans(?:\/.*)?|org|invites(?:\/.*)?|members(?:\/[^/]+)?)$/;
 
-export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Date.now, hostTimeoutMs = HOST_TIMEOUT_MS } = {}) {
   const dir = path.dirname(file);
   const contextFile = path.join(dir, "forest-context.md");
   let link = null;
@@ -93,13 +94,19 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
   async function hostFetch(pathname, { method = "GET", body, accept = "application/json" } = {}) {
     const url = new URL(pathname.replace(/^\//, ""), hostBase());
     const headers = { authorization: `Bearer ${linked().token}`, accept };
-    const init = { method, headers };
+    const init = { method, headers, redirect: "error", signal: AbortSignal.timeout(hostTimeoutMs) };
     if (body !== undefined) {
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(body);
     }
-    const res = await fetchImpl(url, init);
-    const raw = await res.text();
+    let res;
+    let raw;
+    try {
+      res = await fetchImpl(url, init);
+      raw = await res.text();
+    } catch (err) {
+      throw fail(502, `Forest host unreachable: ${err?.message ?? err}`);
+    }
     if (!res.ok) {
       let msg = res.statusText;
       try { msg = JSON.parse(raw)?.error ?? msg; } catch { /* plain text */ }
@@ -136,12 +143,17 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
     return { sessions: sessions.slice(0, 50) };
   }
 
+  // A failed push retries after twice the last wait, up to BACKOFF_MAX.
+  let pushWait = DEBOUNCE_MS;
   function schedulePush() {
     if (pushTimer) return;
     pushTimer = setTimeout(() => {
       pushTimer = null;
-      flushActivity().catch(() => {});
-    }, DEBOUNCE_MS);
+      flushActivity().then(() => { pushWait = DEBOUNCE_MS; }, () => {
+        pushWait = Math.min(pushWait * 2, BACKOFF_MAX);
+        if (!closed) schedulePush();
+      });
+    }, pushWait);
     pushTimer.unref?.();
   }
 
@@ -290,6 +302,7 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
 
   async function readJsonBody(req, res, readBody) {
     return new Promise((resolve) => {
+      res.once?.("close", () => resolve(undefined));
       readBody(req, res, (b) => resolve(b));
     });
   }
@@ -328,19 +341,31 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
         const code = typeof body.code === "string" ? body.code.trim() : "";
         const name = typeof body.name === "string" ? body.name.trim() : "";
         if (!hostUrl || !code || !name) throw fail(400, "hostUrl, code and name are required.");
-        const joinUrl = new URL("v1/join", hostUrl + "/");
-        const jr = await fetchImpl(joinUrl, {
-          method: "POST",
-          headers: { "content-type": "application/json", accept: "application/json" },
-          body: JSON.stringify({ code, name }),
-        });
-        const jraw = await jr.text();
+        let joinUrl;
+        try { joinUrl = new URL("v1/join", hostUrl + "/"); } catch { /* */ }
+        if (!joinUrl || !/^https?:$/.test(joinUrl.protocol)) throw fail(400, "hostUrl must be an http(s) URL.");
+        let jr;
+        let jraw;
+        try {
+          jr = await fetchImpl(joinUrl, {
+            method: "POST",
+            headers: { "content-type": "application/json", accept: "application/json" },
+            body: JSON.stringify({ code, name }),
+            redirect: "error",
+            signal: AbortSignal.timeout(hostTimeoutMs),
+          });
+          jraw = await jr.text();
+        } catch (err) {
+          throw fail(502, `Forest host unreachable: ${err?.message ?? err}`);
+        }
         if (!jr.ok) {
           let msg = jr.statusText;
           try { msg = JSON.parse(jraw)?.error ?? msg; } catch { /* */ }
           throw fail(jr.status, msg);
         }
-        const data = JSON.parse(jraw);
+        let data = null;
+        try { data = JSON.parse(jraw); } catch { /* */ }
+        if (typeof data?.token !== "string" || !data.token) throw fail(502, "Forest host reply had no token.");
         close();
         resetHostCaches();
         writeLink({

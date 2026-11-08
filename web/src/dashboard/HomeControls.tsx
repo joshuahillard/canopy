@@ -25,7 +25,19 @@ export function LayoutMenu({ names, active, onPick, onEdit, label }: MenuProps) 
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); root.current?.querySelector('button')?.focus(); } };
+    const items = () => Array.from(root.current?.querySelectorAll<HTMLElement>('.hm-menu-pop button') ?? []);
+    (items().find((b) => b.getAttribute('aria-checked') === 'true') ?? items()[0])?.focus();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(false); root.current?.querySelector('button')?.focus(); return; }
+      if (e.key === 'Tab') { setOpen(false); root.current?.querySelector('button')?.focus(); return; }
+      const list = items();
+      const at = list.indexOf(document.activeElement as HTMLElement);
+      const to = e.key === 'ArrowDown' ? (at + 1) % list.length : e.key === 'ArrowUp' ? (at <= 0 ? list.length - 1 : at - 1)
+        : e.key === 'Home' ? 0 : e.key === 'End' ? list.length - 1 : -1;
+      if (to < 0) return;
+      e.preventDefault();
+      list[to]?.focus();
+    };
     document.addEventListener('mousedown', away);
     document.addEventListener('keydown', key);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); };
@@ -40,7 +52,7 @@ export function LayoutMenu({ names, active, onPick, onEdit, label }: MenuProps) 
       {open && (
         <div className="hm-menu-pop" role="menu" aria-label="Layouts">
           {names.map((n) => (
-            <button key={n} type="button" role="menuitemradio" aria-checked={n === active} onClick={() => { onPick(n); setOpen(false); }}>
+            <button key={n} type="button" role="menuitemradio" aria-checked={n === active} onClick={() => { onPick(n); setOpen(false); root.current?.querySelector('button')?.focus(); }}>
               <span className="hm-menu-check">{n === active && <Check size={14} aria-hidden />}</span>{n}
             </button>
           ))}

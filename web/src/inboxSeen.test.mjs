@@ -35,7 +35,8 @@ beforeEach(() => {
       if (b.seen) server = { ...server, items: { ...server.items, ...b.seen } };
       if (b.hiddenLinearTeams) server = { ...server, hiddenLinearTeams: b.hiddenLinearTeams };
     }
-    return { ok: true, json: async () => server };
+    const snap = server;
+    return { ok: true, json: async () => snap };
   };
 });
 
@@ -68,4 +69,47 @@ test('falls back to the local copy only when the server call fails', async () =>
 test('server success never writes the local copy', async () => {
   await seedInboxSeen([item('a')]);
   assert.equal(localStorage.getItem('canopy.inboxSeen'), null);
+});
+
+test('one failed POST does not keep the rest of the session offline', async () => {
+  await markInboxSeen([item('a')]); // loads state
+  calls.length = 0;
+  const ok = globalThis.fetch;
+  let first = true;
+  globalThis.fetch = async (url, init) => { if (init?.method === 'POST' && first) { first = false; throw new Error('blip'); } return ok(url, init); };
+  await markInboxSeen([item('b')]);
+  assert.equal(server.items['github:b'], undefined);
+  await markInboxSeen([item('c')]);
+  assert.equal(server.items['github:c'], T);
+  assert.ok(calls.includes('POST'));
+});
+
+test('marks saved only locally during an outage reach the server with the next POST', async () => {
+  await markInboxSeen([item('z')]); // loads state
+  fail = true;
+  await markInboxSeen([item('a')]);
+  fail = false;
+  await markInboxSeen([item('b')]);
+  assert.equal(server.items['github:a'], T);
+  assert.equal(server.items['github:b'], T);
+});
+
+test('overlapping commits run in order, so an older reply cannot drop a newer entry', async () => {
+  await markInboxSeen([item('z')]); // loads state
+  const ok = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = async (url, init) => {
+    if (init?.method !== 'POST') return ok(url, init);
+    const slow = n++ === 0;
+    const r = await ok(url, init);
+    const snap = await r.json();
+    if (slow) await new Promise((res) => setTimeout(res, 30));
+    return { ok: true, json: async () => snap };
+  };
+  await Promise.all([markInboxSeen([item('a')]), markInboxSeen([item('b')])]);
+  // A failing commit writes the client's own state to localStorage.
+  fail = true;
+  await markInboxSeen([item('y')]);
+  const saved = JSON.parse(localStorage.getItem('canopy.inboxSeen'));
+  assert.deepEqual(Object.keys(saved.items).sort(), ['github:a', 'github:b', 'github:y', 'github:z']);
 });

@@ -11,6 +11,21 @@ const ACTIONS = ["enable", "disable", "install", "uninstall", "update"];
 // A server URL can carry a key in its query or a user and password before the host; neither is shown.
 const shownUrl = (url) => url.split("?")[0].replace(/^([a-z][\w+.-]*:\/\/)[^/#]*@/i, "$1");
 
+// Secret-looking stdio args are masked in the list: the value of a --token/--api-key style flag, and bare known key formats.
+const SECRET_FLAG = /^(-{1,2}[\w-]*(?:token|key|secret|password|auth)[\w-]*)(=|$)/i;
+const SECRET_VALUE = /^(sk-|ghp_|gho_|github_pat_|xox[a-z]-|AKIA)/;
+export const MASK = "***";
+export function maskArgs(args) {
+  let after = false;
+  return args.map((a) => {
+    if (typeof a !== "string") { after = false; return a; }
+    if (after) { after = false; if (!a.startsWith("-")) return MASK; }
+    const m = SECRET_FLAG.exec(a);
+    if (m) { if (m[2]) return `${m[1]}=${MASK}`; after = true; return a; }
+    return SECRET_VALUE.test(a) ? MASK : a;
+  });
+}
+
 function defaultRun(args) {
   return new Promise((resolve) => {
     const [cmd, ...pre] = cliCommand("claude");
@@ -73,7 +88,7 @@ export function createClaudeConfig({
     return Object.entries(d.mcpServers ?? {}).map(([name, c]) => {
       const type = c.type === "http" || c.type === "sse" ? c.type : c.url ? "http" : "stdio";
       return type === "stdio"
-        ? { name, type, command: c.command ?? "", args: Array.isArray(c.args) ? c.args : [] }
+        ? { name, type, command: c.command ?? "", args: Array.isArray(c.args) ? maskArgs(c.args) : [] }
         : { name, type, url: shownUrl(c.url ?? ""), args: [] };
     });
   }

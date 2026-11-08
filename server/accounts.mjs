@@ -37,8 +37,9 @@ function linkShared(provider, home) {
     const d = fs.lstatSync(dest, { throwIfNoEntry: false });
     if (d && (d.isSymbolicLink() || d.isDirectory() || d.mtimeMs >= (fs.statSync(src, { throwIfNoEntry: false })?.mtimeMs ?? 0))) continue;
     if (d) fs.unlinkSync(dest);
-    try { fs.symlinkSync(src, dest, e.isDirectory() ? "junction" : "file"); }
-    catch { if (!e.isDirectory()) { try { fs.linkSync(src, dest); } catch { fs.copyFileSync(src, dest); } } }
+    const dir = fs.statSync(src, { throwIfNoEntry: false })?.isDirectory();
+    try { fs.symlinkSync(src, dest, dir ? "junction" : "file"); }
+    catch { if (!dir) { try { fs.linkSync(src, dest); } catch { fs.copyFileSync(src, dest); } } }
   }
   if (provider === "claude") syncClaudeJson(home);
 }
@@ -58,7 +59,7 @@ function syncClaudeJson(home) {
   let before = null;
   try { before = fs.readFileSync(file, "utf8"); } catch {}
   let own, seen;
-  try { own = JSON.parse(before); } catch {}
+  try { own = JSON.parse(before); } catch { if (before?.trim()) return; }
   try { seen = JSON.parse(fs.readFileSync(seenFile, "utf8")); } catch {}
   const projects = shared.projects ?? {};
   if (!own || typeof own !== "object") {
@@ -75,9 +76,14 @@ function syncClaudeJson(home) {
     }
   }
   const text = JSON.stringify(own, null, 2);
-  if (text !== before) fs.writeFileSync(file, text, { mode: 0o600 });
+  if (text !== before) {
+    // The file holds sign-in tokens, so the temp copy is private before the rename.
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    try { fs.renameSync(tmp, file); } catch { fs.rmSync(tmp, { force: true }); fs.writeFileSync(file, text, { mode: 0o600 }); }
+  }
   const dirs = JSON.stringify(Object.keys(projects));
-  if (dirs !== JSON.stringify(seen)) fs.writeFileSync(seenFile, dirs);
+  if (dirs !== JSON.stringify(seen)) writeAtomic(seenFile, dirs);
 }
 
 export function createAccounts({ file = process.env.CANOPY_ACCOUNTS ?? platform.dataPath("accounts.json") } = {}) {

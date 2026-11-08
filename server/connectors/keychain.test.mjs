@@ -45,7 +45,8 @@ test("get returns null and set throws when the tool fails", async () => {
   await assert.rejects(kc.set("a", "b", "c"), /keychain/);
 });
 
-test("live round trip in Credential Manager (Windows only)", { skip: process.platform !== "win32" }, async () => {
+// Writes a real credential, so a crash before finally leaves one behind; opt in with CANOPY_LIVE_KEYCHAIN=1.
+test("live round trip in Credential Manager (Windows only)", { skip: process.platform !== "win32" || process.env.CANOPY_LIVE_KEYCHAIN !== "1" }, async () => {
   const kc = createKeychain();
   const svc = `canopy-test-${crypto.randomBytes(4).toString("hex")}`;
   const secret = "pass word with 'quotes' and é";

@@ -25,8 +25,8 @@ python3 -I tools/install_hooks.py --url "$URL"
 if [ "$(uname)" != "Darwin" ]; then
   echo
   echo "Linux: start Canopy yourself, or add these to your session startup:"
-  echo "  cd $REPO && node server/server.mjs"
-  echo "  python3 $REPO/tailer/tailer.py --url $URL"
+  echo "  cd $(printf '%q' "$REPO") && node server/server.mjs"
+  echo "  python3 $(printf '%q' "$REPO/tailer/tailer.py") --url $URL"
   echo "Then open $URL"
   exit 0
 fi
@@ -65,7 +65,13 @@ $args  </array>
 </plist>
 PLIST
   launchctl bootout "gui/$UID/$label" >/dev/null 2>&1 || true
-  launchctl bootstrap "gui/$UID" "$plist"
+  # bootout is asynchronous, so the first bootstrap can fail with I/O error 5.
+  local ok=0
+  for _ in 1 2 3 4 5; do
+    launchctl bootstrap "gui/$UID" "$plist" && { ok=1; break; }
+    sleep 1
+  done
+  [ "$ok" = 1 ] || { echo "Could not start $label." >&2; exit 1; }
   echo "Started $label"
 }
 

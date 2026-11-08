@@ -85,11 +85,14 @@ def is_forest_context(c):
 
 
 def ensure_forest_context(hooks, remove, url="http://localhost:8790"):
-    items = hooks.get("SessionStart", []) if isinstance(hooks.get("SessionStart"), list) else []
+    items = hooks.get("SessionStart", [])
+    if not isinstance(items, list):
+        return False
     want = None if remove else forest_context_child(url)
     if not remove:
         for item in items:
-            for k in item.get("hooks") or []:
+            kids = item.get("hooks") if isinstance(item, dict) else None
+            for k in kids if isinstance(kids, list) else []:
                 if is_forest_context(k) and (want is None or k.get("command") == want.get("command")):
                     return False
     out, placed = [], False
@@ -157,7 +160,14 @@ def apply(data, url, remove, **ctx):
             return changes
         hooks = data["hooks"] = {}
     for event in EVENTS:
-        items = hooks.get(event, [])
+        items = hooks.get(event)
+        if items is not None and not isinstance(items, list):
+            print(f"warning: hooks.{event} is not a list; left unchanged", file=sys.stderr)
+            continue
+        if items is None:
+            if remove:
+                continue
+            items = []
         want = None if remove else child(url, event, **ctx)
         new, found = rebuild(items, event, want)
         if remove:
@@ -186,7 +196,7 @@ def check(data, url, **ctx):
     hooks = data.get("hooks") if isinstance(data.get("hooks"), dict) else {}
     for event in EVENTS:
         want = child(url, event, **ctx)
-        ours = [k for item in hooks.get(event, []) if isinstance(item, dict) and isinstance(item.get("hooks"), list)
+        ours = [k for item in (hooks.get(event) if isinstance(hooks.get(event), list) else []) if isinstance(item, dict) and isinstance(item.get("hooks"), list)
                 for k in item["hooks"] if is_ours(k, event)]
         if not ours:
             missing.append(event)
@@ -210,7 +220,14 @@ def main(argv=None, **ctx):
 
     path = Path(a.settings)
     text = path.read_text(encoding="utf-8-sig") if path.exists() else ""
-    data = json.loads(text) if text.strip() else {}
+    try:
+        data = json.loads(text) if text.strip() else {}
+    except ValueError as e:
+        print(f"error: {path} is not valid JSON: {e}", file=sys.stderr)
+        return 2
+    if not isinstance(data, dict):
+        print(f"error: {path} root is not a JSON object", file=sys.stderr)
+        return 2
     url = a.url.rstrip("/")
     if a.check:
         missing, stale = check(data, url, **ctx)

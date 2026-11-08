@@ -38,7 +38,7 @@ export function PrStrip({ branch, cwd }: { branch?: string | null; cwd?: string 
         if (controller.signal.aborted) return;
         setOwner(data.owner ?? '');
         setPull(pullFor(data.pulls, data.owner ?? '', branch, cwd));
-      } catch { if (!controller.signal.aborted) setPull(null); }
+      } catch { /* keep the last pull; the server keeps serving its cache */ }
     };
     void refresh();
     const timer = setInterval(() => void refresh(), 60_000);

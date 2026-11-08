@@ -65,7 +65,7 @@ function mount(hook) {
   return render;
 }
 
-const { useSession, dropQueue } = await import('./useSession.ts');
+const { useSession, useSessionHistory, dropQueue } = await import('./useSession.ts');
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 function open(id = 's1') {
@@ -401,4 +401,97 @@ test('a steer that fails after Stop is dropped, not queued to start a new turn',
   const h = s.render();
   assert.deepEqual(h.queue, []);
   assert.match(h.error, /Not sent/);
+});
+
+test('Stop that fails after leaving the chat puts the queue back', async () => {
+  const a = openSwitchable('s1');
+  sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] }) });
+  a.render().send('keep me');
+  const stopping = a.render().stop();
+  a.go(null);
+  posts.find((p) => p.url.endsWith('/stop')).fail('no');
+  await stopping;
+  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, ['keep me']);
+  assert.deepEqual(open('s1').render().queue, ['keep me']);
+});
+
+test('Stop failing after a post failed restores the in-flight message ahead of the kept queue', async () => {
+  const a = openSwitchable('s1');
+  a.render().send('A');
+  a.render().send('B');
+  const stopping = a.render().stop();
+  a.go(null);
+  sends()[sends().length - 1].fail('down');
+  await tick();
+  posts.find((p) => p.url.endsWith('/stop')).fail('no');
+  await stopping;
+  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, ['A', 'B']);
+});
+
+test('useSessionHistory keeps loaded events when live changes', async () => {
+  const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout, realFetch = globalThis.fetch;
+  globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
+  globalThis.setTimeout = (f, ms, ...a) => (ms === 10_000 ? { fake: true } : realSet(f, ms, ...a));
+  globalThis.clearTimeout = (h) => { if (!h?.fake) realClear(h); };
+  const urls = [];
+  const e1 = { host: 'h', session_id: 'x1', event: 'UserPromptSubmit', prompt: 'hi', ts: '2026-01-01T00:00:00.000Z' };
+  globalThis.fetch = async (url) => { urls.push(String(url)); return { ok: true, headers: { get: () => '0' }, json: async () => (urls.length === 1 ? [e1] : []) }; };
+  try {
+    const session = { key: 'h:x1', host: 'h', session_id: 'x1' };
+    let live = false;
+    const render = mount(() => useSessionHistory(session, live));
+    render();
+    await tick();
+    assert.equal(render().events.length, 1);
+    live = true;
+    render();
+    await tick();
+    assert.equal(urls.length, 2, 'polling resumes when live turns true');
+    assert.match(urls[1], /since=2026-01-01T00%3A00%3A00.000Z/);
+    live = false;
+    const h = render();
+    await tick();
+    assert.equal(h.events.length, 1);
+    assert.equal(h.loading, false);
+    assert.equal(urls.length, 2);
+    live = true;
+    render();
+    await tick();
+    assert.equal(urls.length, 3);
+    assert.equal(render().events.length, 1);
+  } finally {
+    globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; globalThis.fetch = realFetch; delete globalThis.document;
+  }
+});
+
+test('Stop that fails after leaving and re-entering the chat shows the queue again', async () => {
+  const a = openSwitchable('s1');
+  sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] }) });
+  a.render().send('keep me');
+  const stopping = a.render().stop();
+  a.go('s2');
+  const back = a.go('s1');
+  sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] }) });
+  assert.deepEqual(back.queue, []);
+  posts.find((p) => p.url.endsWith('/stop')).fail('no');
+  await stopping;
+  await tick();
+  assert.deepEqual(a.render().queue, ['keep me']);
+  assert.deepEqual(JSON.parse(storage.get('canopy.queues')).s1, ['keep me']);
+});
+
+test('with storage full, a transient send failure keeps the other queued messages', async () => {
+  const realSet = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+  try {
+    const s = open();
+    s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });
+    s.render().send('A');
+    s.render().send('B');
+    s.event(ev({ type: 'end', code: 0 }));
+    assert.deepEqual(sends().map((p) => p.body.text), ['A']);
+    sends()[0].fail('offline');
+    await tick();
+    assert.deepEqual(s.render().queue, ['A', 'B']);
+  } finally { localStorage.setItem = realSet; }
 });

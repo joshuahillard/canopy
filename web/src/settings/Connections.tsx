@@ -34,7 +34,7 @@ export function MachinesSection() {
   const load = useCallback(async () => {
     try {
       const [s, h] = await Promise.all([getSetup(), getHealth()]);
-      setMachines(s.machines); setHealth(h);
+      setMachines(s.machines); setHealth(h); setError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not load machines.'); }
   }, []);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 15_000); return () => clearInterval(t); }, [load]);
@@ -61,10 +61,10 @@ export function MachinesSection() {
     <>
       <section className="flex flex-col gap-2">
         <div className="flex items-end justify-between gap-4">
-          <h4 className="text-[var(--fs-body)] font-semibold text-text">Your machines</h4>
+          <h4 className="text-[length:var(--fs-body)] font-semibold text-text">Your machines</h4>
           <button type="button" className="pv-ghost" aria-expanded={adding} title="Add a machine Canopy should listen to" onClick={() => setAdding((v) => !v)}><Plus size={13} aria-hidden />Add machine</button>
         </div>
-        {error && <p role="alert" className="text-[var(--fs-meta)]" style={{ color: 'var(--danger, #e5484d)' }}>{error}</p>}
+        {error && <p role="alert" className="text-[length:var(--fs-meta)]" style={{ color: 'var(--danger, #e5484d)' }}>{error}</p>}
         <div className="pv-card" data-testid="machines">
           {adding && (
             <form className="pv-row cn-form" onSubmit={(e) => { e.preventDefault(); void add(); }}>
@@ -83,12 +83,12 @@ export function MachinesSection() {
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="pv-tile"><Globe size={15} aria-hidden /></span>
                   <div className="min-w-0">
-                    <div className="text-[var(--fs-body)] font-semibold text-text">{m.name}</div>
+                    <div className="text-[length:var(--fs-body)] font-semibold text-text">{m.name}</div>
                     <p className="pv-sub" style={{ marginTop: 0 }} title="How Canopy reaches this machine">{m.local ? 'This PC' : m.ssh ? `SSH · ${m.ssh}` : 'Sends events'} · {m.local ? 'Local' : ago(h?.lastEvent ?? null)}</p>
                   </div>
                 </div>
                 <div className="pv-controls">
-                  <span className="flex items-center gap-2 text-[var(--fs-meta)] text-text-2" title={up ? 'Reachable' : 'Not reachable'}>
+                  <span className="flex items-center gap-2 text-[length:var(--fs-meta)] text-text-2" title={up ? 'Reachable' : 'Not reachable'}>
                     <span className={`pv-dot${up ? ' is-ok' : ''}`} aria-hidden />{up ? 'Connected' : 'Offline'}
                   </span>
                   {!m.local && (confirm === m.name ? (
@@ -103,10 +103,10 @@ export function MachinesSection() {
               </div>
             );
           })}
-          {!machines && !error && <div className="pv-row text-[var(--fs-meta)] text-text-2">Loading</div>}
+          {!machines && !error && <div className="pv-row text-[length:var(--fs-meta)] text-text-2">Loading</div>}
           <div className="pv-row" data-testid="hooks-row">
             <div className="min-w-0">
-              <div className="text-[var(--fs-body)] font-semibold text-text">Hooks</div>
+              <div className="text-[length:var(--fs-body)] font-semibold text-text">Hooks</div>
               <p className="pv-sub" style={{ marginTop: 0 }} role="status">{hooks || 'Agent activity comes in through hooks.'}</p>
             </div>
             <div className="pv-controls">

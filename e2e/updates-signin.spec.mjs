@@ -73,10 +73,10 @@ test('update card: a failed sign-in shows the error and brings the button back',
   await expect(card(page).getByRole('button', { name: 'Sign in to GitHub' })).toBeVisible();
 });
 
-test('settings connections: GitHub row goes Sign in, Waiting for browser, Signed in', async ({ page }) => {
+test('settings inbox: GitHub row goes Sign in, Waiting for browser, Signed in', async ({ page }) => {
   const state = { gh: { pending: false, signedIn: false } };
   await stub(page, state);
-  await page.goto(`${base}/?view=settings&section=connections`);
+  await page.goto(`${base}/?view=settings&section=inbox`);
   const row = page.getByTestId('connector-github');
   await row.getByRole('button', { name: 'Sign in' }).click();
   state.gh = { pending: true, prompt: PROMPT };

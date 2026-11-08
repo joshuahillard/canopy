@@ -153,3 +153,64 @@ test("MCP servers and folder trust removed from the default Claude account leave
     assert.equal(after["C:/mine"].hasTrustDialogAccepted, true, "a folder only this account used keeps its trust");
   } finally { t.done(); }
 });
+
+test("syncClaudeJson leaves a cut-off .claude.json alone", () => {
+  const t = scratch();
+  try {
+    fs.writeFileSync(path.join(t.base, ".claude.json"), JSON.stringify({ mcpServers: { a: {} } }));
+    const a = createAccounts({ file: path.join(t.root, "accounts.json") });
+    const acct = a.add("claude", "Cut");
+    const mine = path.join(a.env(acct.id).CLAUDE_CONFIG_DIR, ".claude.json");
+    const cut = '{"oauthAccount":{"emailAddr';
+    fs.writeFileSync(mine, cut);
+    a.env(acct.id);
+    assert.equal(fs.readFileSync(mine, "utf8"), cut);
+  } finally { t.done(); }
+});
+
+test("syncClaudeJson rebuilds an empty .claude.json from the shared one", () => {
+  const t = scratch();
+  try {
+    fs.writeFileSync(path.join(t.base, ".claude.json"), JSON.stringify({ mcpServers: { a: {} } }));
+    const a = createAccounts({ file: path.join(t.root, "accounts.json") });
+    const acct = a.add("claude", "Empty");
+    const mine = path.join(a.env(acct.id).CLAUDE_CONFIG_DIR, ".claude.json");
+    fs.writeFileSync(mine, "");
+    a.env(acct.id);
+    assert.deepEqual(JSON.parse(fs.readFileSync(mine, "utf8")).mcpServers, { a: {} });
+  } finally { t.done(); }
+});
+
+test("syncClaudeJson writes through a temp file so a failed write keeps the old one", () => {
+  const t = scratch();
+  const real = fs.writeFileSync;
+  try {
+    fs.writeFileSync(path.join(t.base, ".claude.json"), JSON.stringify({ mcpServers: { a: {} } }));
+    const a = createAccounts({ file: path.join(t.root, "accounts.json") });
+    const acct = a.add("claude", "Atomic");
+    const mine = path.join(a.env(acct.id).CLAUDE_CONFIG_DIR, ".claude.json");
+    const old = fs.readFileSync(mine, "utf8");
+    fs.writeFileSync(path.join(t.base, ".claude.json"), JSON.stringify({ mcpServers: { b: {} } }));
+    fs.writeFileSync = (f, ...rest) => {
+      if (path.resolve(String(f)).startsWith(path.resolve(mine))) { real(f, "{", ...rest.slice(1)); throw new Error("disk full"); }
+      return real(f, ...rest);
+    };
+    try { a.env(acct.id); } catch {}
+    fs.writeFileSync = real;
+    assert.equal(fs.readFileSync(mine, "utf8"), old);
+  } finally { fs.writeFileSync = real; t.done(); }
+});
+
+test("a directory junction in the default folder is shared as a directory", () => {
+  const t = scratch();
+  try {
+    const target = path.join(t.root, "elsewhere");
+    fs.mkdirSync(target);
+    fs.writeFileSync(path.join(target, "note.txt"), "hi");
+    fs.symlinkSync(target, path.join(t.base, "linked"), "junction");
+    const a = createAccounts({ file: path.join(t.root, "accounts.json") });
+    const acct = a.add("claude", "Junction");
+    const home = a.env(acct.id).CLAUDE_CONFIG_DIR;
+    assert.equal(fs.readFileSync(path.join(home, "linked", "note.txt"), "utf8"), "hi");
+  } finally { t.done(); }
+});

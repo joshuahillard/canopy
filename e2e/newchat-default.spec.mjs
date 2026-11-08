@@ -98,3 +98,43 @@ test('screenshots for review', async ({ page }) => {
     await page.screenshot({ path: path.join(out, `${scheme}-b.png`) });
   }
 });
+
+test('Enter on a focused engine tab selects the tab and leaves the model picker open', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Model:/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose a model' });
+  const tabs = picker.getByRole('tab');
+  test.skip((await tabs.count()) < 2, 'needs two engine tabs');
+  const other = tabs.nth(1);
+  const before = await page.getByRole('button', { name: /^Model:/ }).getAttribute('aria-label');
+  await other.focus();
+  await page.keyboard.press('Enter');
+  await expect(other).toHaveAttribute('aria-selected', 'true');
+  await expect(picker).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Model:/ })).toHaveAttribute('aria-label', before);
+});
+
+test('Escape that ends an IME composition does not cancel the new chat', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await expect(page.getByRole('button', { name: 'Canopy home' }).first()).toBeVisible();
+  await page.keyboard.press('Control+n');
+  const region = page.getByRole('region', { name: /What should we work on/ });
+  const prompt = page.getByLabel('First prompt');
+  await expect(prompt).toBeFocused();
+  await prompt.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  await expect(region).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(region).toHaveCount(0);
+});
+
+test('Escape that ends an IME composition in the model search does not close the picker', async ({ page }) => {
+  await page.goto(base);
+  await page.getByRole('button', { name: /^Model:/ }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose a model' });
+  const search = picker.getByLabel('Search models');
+  await expect(search).toBeFocused();
+  await search.dispatchEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true });
+  await expect(picker).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+});

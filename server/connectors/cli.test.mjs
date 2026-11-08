@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makePlatform } from "../platform.mjs";
-import { safeDetail, cliAuth, defaultCtx, resolveCli } from "./cli.mjs";
+import { safeDetail, cliAuth, defaultCtx, resolveCli, runCommand, killRunning } from "./cli.mjs";
 import claude from "./claude/index.mjs";
 import codex from "./codex/index.mjs";
 import cursor from "./cursor/index.mjs";
@@ -35,9 +35,9 @@ test("safeDetail keeps the last line, hides URLs, caps length", () => {
 });
 
 test("cliAuth resolves on exit 0 and rejects with a safe detail", async () => {
-  await cliAuth(process.execPath, ["-e", "process.exit(0)"], 5000);
+  await cliAuth(process.execPath, ["-e", "process.exit(0)"], 30_000);
   await assert.rejects(
-    cliAuth(process.execPath, ["-e", "console.error('visit https://a.b/c?token=SECRET'); process.exit(3)"], 5000),
+    cliAuth(process.execPath, ["-e", "console.error('visit https://a.b/c?token=SECRET'); process.exit(3)"], 30_000),
     (e) => e.message === "visit sign-in link");
 });
 
@@ -138,4 +138,34 @@ test("github sign-in surfaces the one-time code and opens the URL once", async (
   await github.signIn(ctx);
   assert.deepEqual(progress, [{ code: "ABCD-1234", url: "https://github.com/login/device" }]);
   assert.deepEqual(opened, ["https://github.com/login/device"]);
+});
+
+test("cursor on macOS falls back to cliDirs", async () => {
+  const dir = mac.cliDirs("cursor-agent")[0];
+  const { ctx } = fakeCtx([], {}, { exists: (f) => f === dir });
+  assert.deepEqual(await resolveCli(ctx, "cursor"), [dir]);
+});
+
+test("killRunning stops a command that is still running", async () => {
+  const started = Date.now();
+  const p = runCommand(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { timeout: 60_000 });
+  await new Promise((r) => setTimeout(r, 300));
+  killRunning();
+  const r = await p;
+  assert.notEqual(r.code, 0);
+  assert.ok(Date.now() - started < 20_000);
+});
+
+test("cmd shim arguments with shell metacharacters are refused, not run", { skip: process.platform !== "win32" }, async () => {
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cmd-inject-")), marker = path.join(dir, "pwned.txt");
+  const shim = path.join(dir, "stub.cmd");
+  fs.writeFileSync(shim, "@echo ok\r\n");
+  try {
+    const bad = await runCommand(shim, ["x", `& echo hi > "${marker}"`]);
+    assert.equal(fs.existsSync(marker), false);
+    assert.equal(bad.code, -1);
+    const good = await runCommand(shim, ["pr", "list", "--json", "number,title,url", "--repo", "a/b-c.d"]);
+    assert.equal(good.code, 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

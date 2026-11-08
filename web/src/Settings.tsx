@@ -25,6 +25,9 @@ import { NotifySettings } from './qol/NotifySettings';
 import { ThemeSection } from './themes/ThemeSection';
 import { activeTheme, useActiveThemeId, applyCustomTheme, clearCustomTheme } from './themes/applyTheme';
 
+// With no Motion choice saved, the OS reduced-motion setting decides.
+const motionOf = (m?: 'full' | 'reduced') => m ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full');
+
 export type TextSize = 'small' | 'default' | 'large';
 /** 'system' follows prefers-color-scheme. index.html reads the same key before first paint and sets html[data-theme]. */
 export type Theme = 'system' | 'light' | 'dark';
@@ -185,7 +188,7 @@ export function applyAppearance(s: AppSettings): void {
   root.style.setProperty('--color-accent-text', text);
   root.style.setProperty('--focus-ring', text);
   root.classList.toggle('nk-compact', s.density === 'compact');
-  root.classList.toggle('nk-reduce-motion', s.motion === 'reduced');
+  root.classList.toggle('nk-reduce-motion', motionOf(s.motion) === 'reduced');
   const solid = solidPercent(s.solid);
   root.style.setProperty('--cg-strength', String((100 - solid) / 100));
   root.classList.toggle('cg-solid', solid === 100);
@@ -231,7 +234,7 @@ function Appearance({ settings, onChange }: { settings: AppSettings; onChange: (
       <Row label="Glass or solid" hint="Solid turns off blur and tint."><Slider label="Glass to solid" low="Glass" high="Solid" value={solidPercent(settings.solid)} onChange={(solid) => set({ solid })} /></Row>
       <Row label="Text size"><Segmented label="Text size" value={settings.textSize} options={SIZES} onChange={(textSize) => set({ textSize })} /></Row>
       <Row label="Density"><Segmented label="Density" value={settings.density ?? 'comfortable'} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} onChange={(density) => set({ density })} /></Row>
-      <Row label="Motion"><Segmented label="Motion" value={settings.motion ?? 'full'} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
+      <Row label="Motion"><Segmented label="Motion" value={motionOf(settings.motion)} options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} onChange={(motion) => set({ motion })} /></Row>
       <Row label="Follow workers" hint="The agent tree takes the screen while workers run."><Switch on={!!settings.followWorkers} label="Follow workers" onChange={(followWorkers) => set({ followWorkers })} /></Row>
       <Row label="Composer duck" hint="A duck rides the message box while Canopy works."><Switch on={settings.mascot !== false} label="Composer duck" onChange={(mascot) => set({ mascot })} /></Row>
       <Row label="When a chat is working, a new message" hint="Steer goes into the running turn now; Queue waits for it to finish."><Segmented label="When a chat is working, a new message" value={settings.busySend ?? 'queue'} options={[{ value: 'queue', label: 'Queue' }, { value: 'steer', label: 'Steer' }]} onChange={(busySend) => set({ busySend })} /></Row>
@@ -258,12 +261,12 @@ export function Settings({ open, onClose, settings, onChange, state, section: re
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={still ? { duration: 0.01 } : leafFade} className="flex h-full w-full">
         <FocusOnMount run={() => focusSelected.current()} />
         <div className="st-rail">
-          <h2 id="settings-title" className="px-2 pb-3 text-[var(--fs-title)] font-semibold text-text">Settings</h2>
+          <h2 id="settings-title" className="px-2 pb-3 text-[length:var(--fs-title)] font-semibold text-text">Settings</h2>
           <SettingsRail section={section} entries={SECTIONS} onSelect={onSection} />
         </div>
         <div className="st-body" role="tabpanel" id="st-panel" aria-labelledby={`st-tab-${section}`}>
           <div className="flex items-center justify-between">
-            <h3 className="text-[var(--fs-title)] font-semibold text-text">{SECTIONS[section].label}</h3>
+            <h3 className="text-[length:var(--fs-title)] font-semibold text-text">{SECTIONS[section].label}</h3>
             <IconButton icon={X} label="Close settings" onClick={onClose} />
           </div>
           {section === 'appearance' && <Appearance settings={settings} onChange={onChange} />}

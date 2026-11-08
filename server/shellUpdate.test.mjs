@@ -204,3 +204,11 @@ test("repeated update checks reuse the release answer instead of asking GitHub e
   assert.equal(calls.filter(([u]) => u.endsWith("/releases/latest")).length, 1);
   assert.equal(calls.filter(([u]) => u.endsWith("/a/1")).length, 1);
 });
+
+test("release notes since a prerelease include the final release of the same version", async () => {
+  const rels = [{ tag_name: "v0.4.0", body: "final" }, { tag_name: "v0.4.0-rc.1", body: "rc" }];
+  const fetchImpl = async (url) => (url.includes("/releases?per_page=") ? new Response(JSON.stringify(rels)) : new Response("", { status: 404 }));
+  const res = await run(createShellUpdate({ fetchImpl, getToken: async () => "t" }), "/api/shell-update/notes/0.4.0/since/0.4.0-rc.1");
+  assert.equal(res.code, 200);
+  assert.equal(JSON.parse(res.body).markdown, "final");
+});

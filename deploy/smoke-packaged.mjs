@@ -63,7 +63,7 @@ if (pty.status !== 0) fail("the bundled terminal cannot start a shell: " + (pty.
 const port = 20000 + Math.floor(Math.random() * 20000);
 const env = {
   ...process.env, PORT: String(port), HOST: "127.0.0.1",
-  CANOPY_DATA: path.join(tmp, "data"), CANOPY_SESSIONS: path.join(tmp, "sessions"), CANOPY_CONFIG: path.join(tmp, "config.json"),
+  CANOPY_DATA_ROOT: path.join(tmp, "root"), CANOPY_DATA: path.join(tmp, "data"), CANOPY_SESSIONS: path.join(tmp, "sessions"), CANOPY_CONFIG: path.join(tmp, "config.json"),
   ...(process.platform === "darwin" ? { CANOPY_STANDALONE: "1" } : {}),
 };
 // cwd is the process cwd of the app, not the bundle: run from an empty dir so only the resource layout is available.

@@ -16,6 +16,7 @@ import type { State } from './shared';
 import { fmtElapsed } from './sessions';
 import { deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff } from './api';
 import { dropQueue, useListSettled, useLiveSessions, useTitles } from './useSession';
+import { composing } from './shortcuts';
 import { rowKeyOf, unconfirmedPicks, type ProjectPick } from './shell';
 import { dashboardActivity, holdWorking, statusWorking } from './numbers';
 import { DUCK_YELLOW, DuckArt, WorkingDuck } from './mascot/Duck';
@@ -358,7 +359,7 @@ export function Sidebar(p: {
       onFocus={(e) => e.currentTarget.select()}
       onBlur={() => finishProject(true)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') finishProject(true);
+        if (e.key === 'Enter' && !composing(e.nativeEvent)) finishProject(true);
         else if (e.key === 'Escape') finishProject(false);
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
@@ -426,7 +427,7 @@ export function Sidebar(p: {
       onFocus={(e) => e.currentTarget.select()}
       onBlur={() => finishFolder(true)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') finishFolder(true);
+        if (e.key === 'Enter' && !composing(e.nativeEvent)) finishFolder(true);
         else if (e.key === 'Escape') finishFolder(false);
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
@@ -492,7 +493,7 @@ export function Sidebar(p: {
               onFocus={(e) => e.currentTarget.select()}
               onBlur={() => finishRename(r, true)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') finishRename(r, true);
+                if (e.key === 'Enter' && !composing(e.nativeEvent)) finishRename(r, true);
                 else if (e.key === 'Escape') finishRename(r, false);
               }}
               className="h-7 w-full rounded-[4px] border border-border bg-transparent px-2 text-[14px] text-text"
@@ -753,7 +754,7 @@ ${projectTip(r)}` : r.title}
                           {folderEdit === f.id ? (
                             <div className={navCls}>{folderInput(f)}</div>
                           ) : (
-                            <button type="button" data-nav aria-expanded={f.open} onClick={() => setFolders((fs) => fs.map((x) => (x.id === f.id ? { ...x, open: !x.open } : x)))} className={`${navCls} text-text-2`}>
+                            <button type="button" data-nav aria-expanded={f.open} onClick={() => setFolders((fs) => fs.map((x) => (x.id === f.id ? { ...x, open: !x.open } : x)))} className={`${navCls} text-text`}>
                               <motion.span animate={{ rotate: f.open ? 90 : 0 }} transition={reduce ? { duration: 0 } : leafSpring} className="flex"><ChevronRight size={14} aria-hidden /></motion.span>
                               {busy ? <CanopyMark size={16} blooming /> : <Folder size={16} aria-hidden />}
                               <span className="min-w-0 flex-1 truncate text-text">{busy ? <Shimmer>{f.name}</Shimmer> : f.name}</span>
@@ -815,7 +816,7 @@ ${projectTip(r)}` : r.title}
                             {renamingProject === x.id ? (
                               <div className={navCls}>{projectInput}</div>
                             ) : (
-                              <button type="button" data-nav aria-pressed={sel} aria-expanded={open} title={x.name} onClick={() => { setFilter(x.id); if (collapsed[x.id]) toggleProject(x.id); }} className={`${navCls} aw-proj-btn has-chev ${sel ? 'bg-[var(--raised)] text-text' : 'text-text-2'}`}>
+                              <button type="button" data-nav aria-pressed={sel} aria-expanded={open} title={x.name} onClick={() => { setFilter(x.id); if (collapsed[x.id]) toggleProject(x.id); }} className={`${navCls} aw-proj-btn has-chev text-text${sel ? ' bg-[var(--raised)]' : ''}`}>
                                 <DuckArt className="duck-icon" color={DUCK_YELLOW} waddle={busy > 0} />
                                 <span className="min-w-0 flex-1 truncate">{busy > 0 ? <Shimmer text={x.name}>{x.name}</Shimmer> : x.name}</span>
                                 {!busy && <Count n={mine.length} />}
@@ -885,7 +886,7 @@ ${projectTip(r)}` : r.title}
           </button>
         )}
         <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
-          <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text-2 hover:bg-hover hover:text-text${navCompact ? ' w-full justify-center' : ''}`}>
+          <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text hover:bg-hover${navCompact ? ' w-full justify-center' : ''}`}>
             <Settings size={16} />
             {!navCompact && 'Settings'}
           </button>

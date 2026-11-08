@@ -41,7 +41,7 @@ export function linearConnector({ fetch = globalThis.fetch } = {}) {
     }).catch(() => Promise.reject(bad(502, "Could not reach Linear.")));
     const body = await r.json().catch(() => ({}));
     if (r.status === 401 || body.errors?.some((e) => e.extensions?.type === "authentication error")) throw bad(401, "Linear did not accept this API key.");
-    if (!r.ok || body.errors) throw Object.assign(bad(502, body.errors?.[0]?.message ?? `Linear answered ${r.status}`), { graphql: !!body.errors?.length });
+    if (!r.ok || body.errors) throw Object.assign(bad(502, body.errors?.[0]?.message ?? `Linear answered ${r.status}`), { graphql: !!body.errors?.length, rateLimited: !!body.errors?.some((e) => e.extensions?.code === "RATELIMITED") });
     return body.data;
   }
   const keyOf = async (ctx) => (await ctx.secrets.get("key")) || null;
@@ -85,7 +85,7 @@ export function linearConnector({ fetch = globalThis.fetch } = {}) {
           const key = await needKey(ctx);
           const q = typeof query === "string" ? query.trim() : "";
           if (/^[A-Za-z][A-Za-z0-9]*-\d+$/.test(q)) {
-            const d = await gql(key, `query($id: String!) { issue(id: $id) { ${ISSUE} } }`, { id: q.toUpperCase() }).catch((err) => (err.graphql ? { issue: null } : Promise.reject(err)));
+            const d = await gql(key, `query($id: String!) { issue(id: $id) { ${ISSUE} } }`, { id: q.toUpperCase() }).catch((err) => (err.graphql && !err.rateLimited ? { issue: null } : Promise.reject(err)));
             return { issues: d.issue ? [toItem(d.issue)] : [] };
           }
           if (q) return { issues: (await gql(key, `query($q: String!) { searchIssues(term: $q, first: ${LIMIT}) { nodes { ${ISSUE} } } }`, { q })).searchIssues.nodes.map(toItem) };

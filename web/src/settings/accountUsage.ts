@@ -1,6 +1,6 @@
 import type { Limits } from '../statusbar/UsageMeter';
 
-type Win = { usedPercent: number; resetsAt: string | number };
+type Win = NonNullable<Limits['session']>;
 
 const STATUS: Record<Limits['status'], string> = {
   ok: 'Ready', expired: 'Sign-in expired', 'signed-out': 'Signed out',

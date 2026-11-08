@@ -11,7 +11,7 @@ const canopyCfg = (settings) => { try { return JSON.parse(settings ?? "").canopy
 const label = (t) => String(t).replace(/[\r\n]+/g, " ").replace(/[[\]()]/g, "").trim().slice(0, 90) || "Card";
 
 /** The list with the role from board settings, else the first list whose title matches. */
-const roleList = (lists, names, re) => (Array.isArray(names) && names.length ? lists.find((l) => names.includes(l.title)) : lists.find((l) => re.test(l.title.trim())));
+const roleList = (lists, names, re) => (Array.isArray(names) && names.length && lists.find((l) => names.includes(l.title))) || lists.find((l) => re.test(l.title.trim()));
 
 /** A chat uses a slot while it starts, runs a turn, or waits on a permission. */
 const using = (s) => s.status === "starting" || s.busy || s.pending?.length > 0;
@@ -50,7 +50,7 @@ export function pullBoard(board, sessions, start, origin) {
   let room = Math.max(1, Number(cfg.wip?.[working.title]) || DEFAULT_LIMIT) - busy.size;
   for (const card of [...next.cards]) {
     if (room <= 0) break;
-    if (card.checked || chatKeysOf(card.text).length) continue;
+    if (card.checked || !card.text.trim() || chatKeysOf(card.text).length) continue;
     const prompt = card.text.trim();
     const title = label(prompt.split("\n")[0]);
     let id;

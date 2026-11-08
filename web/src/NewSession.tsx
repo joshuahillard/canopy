@@ -154,7 +154,7 @@ export function NewChatPage({ initialCwd, initialPrompt, initialHost, onStarted,
   };
 
   // A portaled dialog (the folder browser) bubbles its keys here through React; its Escape closes only the dialog.
-  return <section aria-labelledby="new-chat-heading" onKeyDown={e => { if (e.key === 'Escape' && !busy && e.currentTarget.contains(e.target as Node)) { e.preventDefault(); onCancel(); } }}
+  return <section aria-labelledby="new-chat-heading" onKeyDown={e => { if (e.key === 'Escape' && !busy && e.currentTarget.contains(e.target as Node) && !composing(e.nativeEvent)) { e.preventDefault(); onCancel(); } }}
     className="relative isolate flex h-full min-h-0 flex-col overflow-y-auto bg-surface px-4 sm:px-8">
     <LeafBreeze />
     <div className="mx-auto w-full max-w-[880px] pb-16 pt-[26vh]">

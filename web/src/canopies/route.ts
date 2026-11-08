@@ -20,10 +20,10 @@ const url = () => route.project ? `?view=canopy&project=${encodeURIComponent(rou
 
 if (typeof window !== 'undefined') window.addEventListener('popstate', () => set(read(route)));
 
-export function openCanopy(id: string, mode: CanopyMode = 'chat') {
+export function openCanopy(id: string, mode: CanopyMode = 'chat', replace = false) {
   closeBoard(); closeInbox(); closeAutomations();
   route = { id, mode };
-  if (location.search !== url()) history.pushState(null, '', url());
+  if (location.search !== url()) history[replace ? 'replaceState' : 'pushState'](null, '', url());
   set(route);
 }
 

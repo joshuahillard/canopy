@@ -7,7 +7,7 @@ import { writeAtomic } from "./jsonFile.mjs";
 import { fail } from "./http.mjs";
 
 const PAIR_MS = 2 * 60_000, CHALLENGE_MS = 2 * 60_000, IDLE_MS = 15 * 60_000, MAX_MS = 12 * 3600_000;
-const LOCK_MS = 10 * 60_000, MAX_FAILS = 5, MAX_UNLOCK_FAILS = 10, MAX_CHALLENGES = 20, LOG_KEEP = 200;
+const LOCK_MS = 10 * 60_000, MAX_FAILS = 5, MAX_UNLOCK_FAILS = 10, MAX_CHALLENGES = 20, ANY_LOGIN = 3, LOG_KEEP = 200;
 
 const b64u = (buf) => Buffer.from(buf).toString("base64url");
 const sha256 = (buf) => createHash("sha256").update(buf).digest();
@@ -56,7 +56,9 @@ function readAuthData(authData, rpId, withKey = false) {
     const key = cbor(authData, 55 + len).value;
     // Only ES256 on P-256 is requested, which is what iPhone passkeys use.
     if (key.get(1) !== 2 || key.get(3) !== -7 || key.get(-1) !== 1) throw fail(400, "unsupported passkey type");
-    out.jwk = { kty: "EC", crv: "P-256", x: b64u(key.get(-2)), y: b64u(key.get(-3)) };
+    const [x, y] = [key.get(-2), key.get(-3)];
+    if (!Buffer.isBuffer(x) || !Buffer.isBuffer(y)) throw fail(400, "unsupported passkey type");
+    out.jwk = { kty: "EC", crv: "P-256", x: b64u(x), y: b64u(y) };
   }
   return out;
 }
@@ -79,7 +81,22 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
   const file = path.join(dir, "phones.json");
   let phones;
   const load = () => {
-    if (!phones) { try { phones = JSON.parse(fs.readFileSync(file, "utf8")).phones ?? []; } catch { phones = []; } }
+    if (phones) return phones;
+    let text;
+    try { text = fs.readFileSync(file, "utf8"); } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+      return (phones = []);
+    }
+    try {
+      const parsed = JSON.parse(text).phones ?? [];
+      if (!Array.isArray(parsed)) throw new Error("phones is not a list");
+      phones = parsed;
+    } catch {
+      const bad = `${file}.bad-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+      console.error(`phones.json is unreadable; kept as ${bad}`);
+      fs.renameSync(file, bad);
+      phones = [];
+    }
     return phones;
   };
   const save = () => {
@@ -88,8 +105,10 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
   };
   const sessions = new Map(); // token -> { phoneId, created, seen }
   const ended = []; // listeners told the token of every session that ends, so open sockets close with it
-  const challenges = new Map(); // challenge -> expires
-  let pairing = null, fails = 0, lockedUntil = 0;
+  const challenges = new Map(); // challenge -> { exp, login }
+  // Strikes and locks per Tailscale login, so one login cannot lock out another. The old totals stay as an upper bound, ANY_LOGIN times higher.
+  const byLogin = { claim: new Map(), unlock: new Map() };
+  let pairing = null, fails = [], lockedUntil = 0;
   let unlockFails = [], unlockLockedUntil = 0;
   // Sign-in log: one JSON line per pairing, unlock, failure and removal. Appended; trimmed to LOG_KEEP lines once it doubles.
   // A torn line (a crash mid-write) is skipped, so it never hides the rest.
@@ -125,8 +144,17 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     for (const [t, s] of sessions) if (now() - s.seen > IDLE_MS || now() - s.created > MAX_MS) end(t);
     forgetUnremembered();
   };
+  const lockedFor = (kind, login) => Math.max(0, (byLogin[kind].get(login)?.until ?? 0) - now());
+  const strikeLogin = (kind, login, max) => {
+    const e = byLogin[kind].get(login) ?? { fails: [], until: 0 };
+    e.fails = [...e.fails.filter((t) => now() - t < LOCK_MS), now()];
+    if (e.fails.length >= max) { e.until = now() + LOCK_MS; e.fails = []; }
+    byLogin[kind].set(login, e);
+    return e.until > now();
+  };
   const strike = () => {
-    if (++fails >= MAX_FAILS) { lockedUntil = now() + LOCK_MS; fails = 0; pairing = null; }
+    fails = [...fails.filter((t) => now() - t < LOCK_MS), now()];
+    if (fails.length >= MAX_FAILS * ANY_LOGIN) { lockedUntil = now() + LOCK_MS; fails = []; pairing = null; }
   };
   const livePairing = () => (pairing && now() < pairing.expires ? pairing : (pairing = null));
   const openSession = (phone) => {
@@ -144,7 +172,7 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     const clientData = Buffer.from(String(body.clientDataJSON), "base64url");
     let challenge;
     try { challenge = JSON.parse(clientData.toString("utf8")).challenge; } catch { throw fail(400, "bad client data"); }
-    if (!challenges.has(challenge) || now() >= challenges.get(challenge)) throw fail(403, "Face ID took too long. Try again.");
+    if (!challenges.has(challenge) || now() >= challenges.get(challenge).exp) throw fail(403, "Face ID took too long. Try again.");
     challenges.delete(challenge);
     readClientData(body.clientDataJSON, "webauthn.get", challenge, origin);
     const authData = Buffer.from(String(body.authenticatorData), "base64url");
@@ -175,7 +203,7 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       if (!p || p.state !== "claimed") throw fail(409, "No phone is waiting.");
       if (approve) { p.state = "approved"; p.challenge = newSecret(); p.expires = now() + PAIR_MS; return { state: p.state }; }
       record("denied", { login: p.login });
-      pairing = null; strike();
+      pairing = null; strikeLogin("claim", p.login, MAX_FAILS); strike();
       return { state: "denied" };
     },
     cancel() { pairing = null; },
@@ -183,8 +211,9 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     claim(code, login) {
       const p = livePairing();
       if (!login) throw fail(403, "Open this from a device signed in to your Tailscale.");
+      if (lockedFor("claim", login)) throw fail(429, `This Tailscale login is locked out of pairing for ${Math.ceil(lockedFor("claim", login) / 60_000)} min after failed tries.`);
       if (!p || p.state !== "waiting" || !same(code, p.code)) {
-        if (p) strike();
+        if (p && !same(code, p.code)) { strikeLogin("claim", login, MAX_FAILS); strike(); }
         throw fail(403, "This code has expired or was already used. Make a new one on the PC.");
       }
       Object.assign(p, { state: "claimed", number: newNumber(), ticket: newSecret(), login, expires: now() + PAIR_MS });
@@ -200,12 +229,17 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     register(ticket, body, { origin, rpId, login }) {
       const p = livePairing();
       if (!p || p.state !== "approved" || !same(ticket, p.ticket) || p.login !== login) throw fail(403, "This pairing is no longer open.");
-      readClientData(body.clientDataJSON, "webauthn.create", p.challenge, origin);
-      const att = cbor(Buffer.from(String(body.attestationObject), "base64url")).value;
-      const authData = att.get("authData");
-      if (!Buffer.isBuffer(authData)) throw fail(400, "no passkey in the reply");
-      const auth = readAuthData(authData, rpId, true);
-      pairing = null; fails = 0;
+      let auth;
+      try {
+        readClientData(body.clientDataJSON, "webauthn.create", p.challenge, origin);
+        const att = cbor(Buffer.from(String(body.attestationObject), "base64url")).value;
+        const authData = att instanceof Map && att.get("authData");
+        if (!Buffer.isBuffer(authData)) throw fail(400, "no passkey in the reply");
+        auth = readAuthData(authData, rpId, true);
+      } catch (err) {
+        throw err.status ? err : fail(400, "bad passkey reply");
+      }
+      pairing = null; fails = [];
       const phone = { id: b64u(randomBytes(9)), name: String(body.name || "iPhone").slice(0, 40), login, credentialId: auth.credentialId, jwk: auth.jwk, signCount: auth.signCount, remember: body.remember !== false, created: new Date(now()).toISOString(), lastUsed: null };
       load().push(phone);
       record("paired", { phone: phone.name, id: phone.id, login, remember: phone.remember });
@@ -214,16 +248,16 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
     /** Phone: a fresh challenge for Face ID unlock, with the passkeys this PC knows for that Tailscale login. */
     challenge(login) {
       if (!login) throw fail(403, "Open this from a device signed in to your Tailscale.");
-      for (const [c, exp] of challenges) if (now() >= exp) challenges.delete(c);
-      if (challenges.size >= MAX_CHALLENGES) throw fail(429, "Too many Face ID attempts. Wait two minutes.");
+      for (const [c, v] of challenges) if (now() >= v.exp) challenges.delete(c);
+      if ([...challenges.values()].filter((v) => v.login === login).length >= MAX_CHALLENGES || challenges.size >= MAX_CHALLENGES * ANY_LOGIN) throw fail(429, "Too many Face ID attempts. Wait two minutes.");
       const challenge = newSecret();
-      challenges.set(challenge, now() + CHALLENGE_MS);
+      challenges.set(challenge, { exp: now() + CHALLENGE_MS, login });
       return { challenge, allow: load().filter((p) => p.login === login).map((p) => p.credentialId) };
     },
     /** Phone: check the Face ID signature and sign it in. Ten failures in ten minutes stop unlocks for ten minutes. */
     unlock(body, ctx) {
       if (!ctx.login) throw fail(403, "Open this from a device signed in to your Tailscale.");
-      if (now() < unlockLockedUntil) throw fail(429, `Face ID unlock is paused for ${Math.ceil((unlockLockedUntil - now()) / 60_000)} min after failed tries.`);
+      if (lockedFor("unlock", ctx.login) || now() < unlockLockedUntil) throw fail(429, `Face ID unlock is paused for ${Math.ceil(Math.max(lockedFor("unlock", ctx.login), unlockLockedUntil - now()) / 60_000)} min after failed tries.`);
       try {
         const phone = checkUnlock(body, ctx);
         record("unlocked", { phone: phone.name, id: phone.id, login: ctx.login });
@@ -231,7 +265,8 @@ export function createPhone({ dir, now = Date.now, newSecret = () => b64u(random
       } catch (err) {
         unlockFails = [...unlockFails.filter((t) => now() - t < LOCK_MS), now()];
         record("unlock failed", { login: ctx.login, reason: err.message });
-        if (unlockFails.length >= MAX_UNLOCK_FAILS) { unlockLockedUntil = now() + LOCK_MS; unlockFails = []; record("unlock paused", { login: ctx.login }); }
+        if (strikeLogin("unlock", ctx.login, MAX_UNLOCK_FAILS)) record("unlock paused", { login: ctx.login });
+        if (unlockFails.length >= MAX_UNLOCK_FAILS * ANY_LOGIN) { unlockLockedUntil = now() + LOCK_MS; unlockFails = []; record("unlock paused", { login: ctx.login }); }
         throw err;
       }
     },

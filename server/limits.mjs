@@ -20,7 +20,7 @@ const macKeychain = (service = "Claude Code-credentials") => {
 
 const window = (w) => {
   if (!w || typeof w.utilization !== "number") return null;
-  const at = typeof w.resets_at === "string" ? Date.parse(w.resets_at) : Number(w.resets_at);
+  const at = w.resets_at == null ? NaN : typeof w.resets_at === "string" ? Date.parse(w.resets_at) : Number(w.resets_at);
   return { usedPercent: w.utilization, resetsAt: Number.isFinite(at) ? at : null };
 };
 
@@ -114,7 +114,7 @@ export function createLimits({
     const account = readJson(jsonFile)?.oauthAccount?.emailAddress ?? null;
     const plan = typeof oauth.subscriptionType === "string" ? oauth.subscriptionType.toLowerCase() : null;
     const base = { account: typeof account === "string" ? account : null, plan };
-    const expiresAt = Number(oauth.expiresAt);
+    const expiresAt = oauth.expiresAt == null ? NaN : Number(oauth.expiresAt);
     if (Number.isFinite(expiresAt) && expiresAt <= now()) return result("expired", base);
     try {
       const res = await fetch(URL_USAGE, {
@@ -133,8 +133,11 @@ export function createLimits({
   }
 
   return {
+    get size() { return states.size; },
     async get({ refresh = false, account = null } = {}) {
       const key = account || "claude";
+      // Only known accounts get a cache entry, so callers cannot grow the map with made-up ids.
+      if (account && !states.has(key)) { try { envOf(key); } catch { return result("unavailable", { provider: key.startsWith("codex") ? "codex" : "claude" }); } }
       const st = states.get(key) ?? states.set(key, { cached: null, cachedAt: 0, inflight: null }).get(key);
       if (st.inflight) return st.inflight;
       const age = now() - st.cachedAt;

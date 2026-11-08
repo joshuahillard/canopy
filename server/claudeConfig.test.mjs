@@ -117,3 +117,17 @@ test("the default runner starts Claude when it is a .cmd launcher that is not an
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+test("mcp masks secret-looking stdio args", async () => {
+  const { maskArgs } = await import("./claudeConfig.mjs");
+  assert.deepEqual(
+    maskArgs(["-y", "pkg", "--token", "abc", "--api-key=def", "--port", "80", "sk-live123", "ghp_xyz", "xoxb-1-2", "--password", "--next"]),
+    ["-y", "pkg", "--token", "***", "--api-key=***", "--port", "80", "***", "***", "***", "--password", "--next"],
+  );
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cc-mask-"));
+  const claudeJson = path.join(dir, ".claude.json");
+  fs.writeFileSync(claudeJson, JSON.stringify({ mcpServers: { s: { command: "npx", args: ["--token", "real-secret"] } } }));
+  const cfg = createClaudeConfig({ run: async () => ({ code: 0, stdout: "", stderr: "" }), claudeJson, backupDir: path.join(dir, "b") });
+  assert.deepEqual(cfg.mcp()[0].args, ["--token", "***"]);
+  fs.rmSync(dir, { recursive: true, force: true });
+});

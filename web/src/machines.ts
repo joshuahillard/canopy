@@ -16,6 +16,7 @@ export function setMachines(setup: Setup): void {
   listeners.forEach(fn => fn());
 }
 
+let seq = 0;
 let retryDelay = 1000;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -25,13 +26,16 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
  */
 export function reload(): Promise<void> {
   clearTimeout(retryTimer);
+  const id = ++seq;
   return loading = fetch('api/setup')
     .then(async r => {
-      if (r.status === 404) return setMachines({ ...state, setupDone: true });
+      if (r.status === 404) return id === seq ? setMachines({ ...state, setupDone: true }) : undefined;
       if (!r.ok) throw new Error(`Setup: ${r.status}`);
-      setMachines(await r.json());
+      const setup = await r.json();
+      if (id === seq) setMachines(setup);
     })
-    .then(() => { retryDelay = 1000; }, () => {
+    .then(() => { if (id === seq) retryDelay = 1000; }, () => {
+      if (id !== seq) return;
       retryTimer = setTimeout(() => void reload(), retryDelay);
       retryDelay = Math.min(retryDelay * 2, 10_000);
     });

@@ -31,7 +31,7 @@ export function deleteChat({ key, state, sessions, localName, roots }) {
   if (typeof key !== "string" || !key) throw fail(400, "key required");
   const live = key.startsWith("live:") ? key.slice(5) : null;
   let hosted = live;
-  let ses = live ? null : state.sessions[key];
+  let ses = live || !Object.hasOwn(state.sessions, key) ? null : state.sessions[key];
   if (live) {
     let meta;
     try { meta = sessions.get(live, 0).session; } catch { throw fail(404, "unknown chat"); }

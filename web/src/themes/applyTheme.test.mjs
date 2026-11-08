@@ -41,3 +41,9 @@ test('the pack stylesheet and mascot load from the active theme folder', async (
   assert.match(d, /packHref\(key, 'mascot\.svg'\)/);
   assert.doesNotMatch(d, /fetch\('\/mascot\.svg'\)/);
 });
+
+test('previewVars keeps a font name that contains "url" or "expression" letters', () => {
+  const m = { bg: '#000', surface: '#111', raised: '#222', hover: '#333', border: '#444', text: '#fff', 'text-2': '#ddd', 'text-3': '#aaa', 'accent-fill': '#0af', 'accent-text': '#0cf' };
+  const v = previewVars({ name: 'T', dark: m, light: m, fonts: { sans: '"Curlz MT"' } }, 'dark');
+  assert.equal(v['--font-sans'], '"Curlz MT"');
+});

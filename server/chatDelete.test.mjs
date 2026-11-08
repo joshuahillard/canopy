@@ -132,3 +132,12 @@ test("a chat whose transcript is on another machine still answers 409", () => {
     assert.throws(() => deleteChat({ key: "B:s2", state, sessions: f.sessions, localName: "A", roots: [f.root] }), { status: 409 });
   } finally { fs.rmSync(f.d, { recursive: true, force: true }); }
 });
+
+test("inherited object keys are unknown chats (404)", () => {
+  const f = fixture();
+  try {
+    for (const key of ["constructor", "__proto__", "toString"]) {
+      assert.throws(() => deleteChat({ key, state: { sessions: {} }, sessions: f.sessions, localName: "A", roots: [f.root] }), { status: 404 });
+    }
+  } finally { fs.rmSync(f.d, { recursive: true, force: true }); }
+});

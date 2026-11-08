@@ -8,7 +8,6 @@ const empty = (): InboxSeenState => ({ seeded: false, items: {}, hiddenLinearTea
 
 let state: InboxSeenState | null = null;
 let loaded = false;
-let offline = false;
 let loadPromise: Promise<void> | null = null;
 const subs = new Set<() => void>();
 const notify = () => { subs.forEach((f) => f()); };
@@ -39,25 +38,31 @@ async function ensureLoaded(): Promise<void> {
   if (loaded) return;
   if (loadPromise) return loadPromise;
   loadPromise = getInboxSeen()
-    .then((s) => { adopt(s); loaded = true; offline = false; })
-    .catch(() => { adopt(readLocal()); loaded = true; offline = true; })
+    .then((s) => { adopt(s); loaded = true; })
+    .catch(() => { adopt(readLocal()); loaded = true; })
     .finally(() => { loadPromise = null; });
   return loadPromise;
 }
 
-async function commit(body: Parameters<typeof postInboxSeen>[0]): Promise<void> {
+// Commits run one at a time, so an older reply cannot replace a newer one.
+let committing: Promise<void> = Promise.resolve();
+const commit = (body: SeenBody): Promise<void> =>
+  (committing = committing.catch(() => {}).then(() => commitNow(body)));
+
+type SeenBody = Parameters<typeof postInboxSeen>[0];
+// Writes saved only locally during an outage, sent along with the next POST.
+let unsynced: SeenBody | null = null;
+const joinMaps = (a?: Record<string, number>, b?: Record<string, number>) => (a || b ? { ...a, ...b } : undefined);
+const joinBodies = (a: SeenBody, b: SeenBody): SeenBody => ({ ...a, ...b, seed: joinMaps(a.seed, b.seed), seen: joinMaps(a.seen, b.seen) });
+
+async function commitNow(body: SeenBody): Promise<void> {
   await ensureLoaded();
-  if (offline) {
-    const next = applyLocal(state!, body);
-    adopt(next);
-    writeLocal(next);
-    return;
-  }
+  const send = unsynced ? joinBodies(unsynced, body) : body;
   try {
-    const next = await postInboxSeen(body);
-    adopt(next);
+    adopt(await postInboxSeen(send));
+    unsynced = null;
   } catch {
-    offline = true;
+    unsynced = send;
     const next = applyLocal(state!, body);
     adopt(next);
     writeLocal(next);
@@ -153,7 +158,8 @@ export async function setHiddenLinear(patch: { teams?: string[]; projects?: stri
 export function resetInboxSeen(): void {
   state = null;
   loaded = false;
-  offline = false;
   loadPromise = null;
   seeding = Promise.resolve();
+  committing = Promise.resolve();
+  unsynced = null;
 }

@@ -353,3 +353,12 @@ test('cameraFor centers a working box and uses focus when the box is too big', (
   assert.deepEqual(cameraFor(null, view, 1, bounds), { x: 0, y: 0 });
   assert.equal(cameraFor({ x: 2900, y: 2900, w: 100, h: 100 }, view, 1, bounds).x, -2000);
 });
+
+test('a parent taller than its children span keeps every node inside the bounds', () => {
+  const s = session(1);
+  const heightOf = worker => ('agent_id' in worker ? 56 : 92);
+  const margin = { x: 12, y: 12 };
+  const layout = layoutSession(s, { direction: 'right', margin, heightOf });
+  for (const n of layout.nodes) assert.ok(n.y >= margin.y, `${n.id} y ${n.y} is above the margin`);
+  assert.ok(layout.bounds.height >= Math.max(...layout.nodes.map(n => n.y + n.h)) + margin.y);
+});

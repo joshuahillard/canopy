@@ -86,13 +86,17 @@ export function layoutSession(session: Session, { width = 400, direction = 'down
       node.y = (first.y + first.h / 2 + last.y + last.h / 2) / 2 - node.h / 2;
     }
     place(session.key, 0);
+    // A parent taller than its children's span centers above the first row; shift everything back inside the margin.
+    const shift = margin.y - Math.min(...nodes.map(n => n.y));
+    if (shift > 0) for (const n of nodes) n.y += shift;
+    const bottom = Math.max(...nodes.map(n => n.y + n.h));
     const edges = links.map(link => {
       const from = byId.get(link.from)!, to = byId.get(link.to)!;
       const sx = from.x + from.w, sy = from.y + from.h / 2, tx = to.x, ty = to.y + to.h / 2;
       const mid = (tx - sx) / 2;
       return { ...link, path: `M ${sx} ${sy} C ${sx + mid} ${sy}, ${tx - mid} ${ty}, ${tx} ${ty}` } as LayoutEdge;
     });
-    return { nodes, edges, columns: maxDepth + 1, rows, bounds: { width: margin.x * 2 + (maxDepth + 1) * w + maxDepth * colGap, height: slot - rowGap + margin.y } };
+    return { nodes, edges, columns: maxDepth + 1, rows, bounds: { width: margin.x * 2 + (maxDepth + 1) * w + maxDepth * colGap, height: bottom + margin.y } };
   }
   let y = GAP + NODE_HEIGHT + ROW_GAP;
   function placeChildren(parentId: string) {

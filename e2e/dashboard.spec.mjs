@@ -294,6 +294,48 @@ test('layout menu lists Overview and Cost, not Everything; Overview has no cost 
   if (await models.count()) await expect(models).toContainText('Cost');
 });
 
+test('layout menu works from the keyboard: focus, arrows, Tab and Shift+Tab leave in order, a pick returns focus', async ({ page }) => {
+  await page.goto(`${base}/?view=home`);
+  await expect(page.locator('[data-widget="usageGraph"] .dg-bg-cell').first()).toBeVisible();
+  const trigger = page.getByRole('button', { name: 'Layout and edit' });
+  const items = page.getByRole('menuitemradio');
+  const menu = page.getByRole('menu', { name: 'Layouts' });
+  // Tab-order neighbours of the trigger, read while the menu is closed.
+  const around = await page.evaluate(() => {
+    const t = document.querySelector('button[aria-label="Layout and edit"]');
+    const tabbable = Array.from(document.querySelectorAll('a[href],button,input,select,textarea,[tabindex]'))
+      .filter((e) => !e.disabled && e.tabIndex >= 0 && e.getClientRects().length);
+    const i = tabbable.indexOf(t);
+    const id = (e) => { e.setAttribute('data-kbd', e === tabbable[i - 1] ? 'prev' : 'next'); return true; };
+    id(tabbable[i - 1]); id(tabbable[i + 1]);
+    return i;
+  });
+  expect(around).toBeGreaterThan(0);
+  const reopen = async () => { await trigger.focus(); await page.keyboard.press('Enter'); await expect(menu).toBeVisible(); };
+
+  await reopen();
+  await expect(page.locator('[role="menuitemradio"]:focus')).toHaveCount(1);
+  await expect(page.locator('[role="menuitemradio"]:focus')).toHaveAttribute('aria-checked', 'true');
+  const first = await page.evaluate(() => Array.from(document.querySelectorAll('[role="menuitemradio"]')).indexOf(document.activeElement));
+  await page.keyboard.press('ArrowDown');
+  const second = await page.evaluate(() => Array.from(document.querySelectorAll('[role="menuitemradio"]')).indexOf(document.activeElement));
+  expect(second).toBe((first + 1) % await items.count());
+
+  await page.keyboard.press('Tab');
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('[data-kbd="next"]')).toBeFocused();
+
+  await reopen();
+  await page.keyboard.press('Shift+Tab');
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('[data-kbd="prev"]')).toBeFocused();
+
+  await reopen();
+  await page.keyboard.press('Enter');
+  await expect(menu).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});
+
 test('a saved layout with active Everything loads as Overview', async ({ page }) => {
   await page.addInitScript(() => {
     if (!localStorage.getItem('canopy.seeded')) {
