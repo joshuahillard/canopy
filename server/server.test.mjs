@@ -785,3 +785,25 @@ test("the server serves an installed theme pack under /theme/<id>/ and the old t
     assert.notEqual(await (await fetch(`http://127.0.0.1:${port}/theme.css`)).text(), "old");
   } finally { await close(server); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("a request target the URL parser rejects gets 400, over HTTP and over an upgrade", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw-badurl-"));
+  const server = createServer({ dataDir: dir });
+  const port = await listen(server);
+  const raw = (head) => new Promise((resolve) => {
+    const s = net.connect(port, "127.0.0.1", () => s.write(head));
+    let buf = "";
+    s.on("data", (d) => { buf += d; });
+    s.on("close", () => resolve(buf));
+    s.on("error", () => resolve(buf));
+    setTimeout(() => s.destroy(), 1500);
+  });
+  const ws = "Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n";
+  try {
+    assert.match(await raw(`GET // HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nConnection: close\r\n\r\n`), /^HTTP\/1\.1 400/);
+    assert.match(await raw(`GET // HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n${ws}\r\n`), /^HTTP\/1\.1 400/);
+  } finally {
+    await close(server);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

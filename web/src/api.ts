@@ -162,7 +162,11 @@ async function http(method: string, url: string, body?: unknown): Promise<any> {
     signal: AbortSignal.timeout(15_000),
   });
   const text = await res.text();
-  if (!res.ok) throw Object.assign(new Error(text || `${res.status} ${res.statusText}`), { status: res.status });
+  if (!res.ok) {
+    let msg = text;
+    try { const e = JSON.parse(text)?.error; if (typeof e === 'string' && e) msg = e; } catch { /* plain text */ }
+    throw Object.assign(new Error(msg || `${res.status} ${res.statusText}`), { status: res.status });
+  }
   if (!text) return undefined;
   try { return JSON.parse(text); } catch { return undefined; }
 }
@@ -366,7 +370,7 @@ export async function sessionHandoff(body: SessionHandoffBody): Promise<LiveSess
   const text = await res.text();
   let j: Rec = {};
   try { j = text ? JSON.parse(text) : {}; } catch { /* plain text */ }
-  if (!res.ok) throw new HandoffError(str(j.error) ?? text ?? `Handoff failed: ${res.status}`, str(j.code));
+  if (!res.ok) throw new HandoffError(str(j.error) || text || `Handoff failed: ${res.status}`, str(j.code));
   return toInfo(j);
 }
 /** Opens the session stream: real WebSocket at ws(s)://<host>/ws/sessions/:id, or the mock socket. */

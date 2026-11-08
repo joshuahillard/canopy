@@ -234,7 +234,7 @@ function applyEvent(s, ev, maxTrail) {
         };
         if (sub) d.agent_id = sub.agent_id;
         put(target.trail, d);
-        ses.pending_dispatches.push({
+        push(ses.pending_dispatches, {
           tool_use_id: ev.tool_use_id ?? null,
           // With no type the Agent tool runs general-purpose, and the worker's SubagentStart says so.
           agent_type: input?.subagent_type || "general-purpose",
@@ -242,7 +242,7 @@ function applyEvent(s, ev, maxTrail) {
           description: input?.description ?? null,
           reason: parseReason(prompt),
           by: sub ? sub.agent_id : null,
-        });
+        }, 50);
       }
       break;
     }

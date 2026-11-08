@@ -192,11 +192,12 @@ function defaultFolder(machine) {
 }
 
 const slashed = (p) => p.replace(/[\\]/g, "/");
+const trimmed = (p) => slashed(p).replace(/\/+$/, "") || "/";
 
 /** A machine's home folder, forward slashes: local is this PC's, else machine.home, else C:/Users/<ssh user>. */
 export function machineHome(machine, home = platform.home) {
-  if (machine.local) return slashed(home);
-  if (machine.home) return slashed(machine.home);
+  if (machine.local) return trimmed(home);
+  if (machine.home) return trimmed(machine.home);
   const user = machine.ssh?.includes("@") ? machine.ssh.split("@")[0] : null;
   return user ? `C:/Users/${user}` : null;
 }
@@ -387,16 +388,18 @@ export function createProjects({ file, logosDir = path.join(path.dirname(file), 
   async function route(req, res, url) {
     const m = /^\/api\/projects(?:\/([^/]+)(?:\/(logo|reveal|editor|branches))?)?$/.exec(url.pathname);
     if (!m) return false;
-    const id = m[1] ? decodeURIComponent(m[1]) : null;
     const sub = m[2];
     try {
+      let id = null;
+      try { id = m[1] ? decodeURIComponent(m[1]) : null; } catch { throw fail(400, "Bad project id."); }
       if (req.method === "GET" && !id) { json(res, 200, view()); return true; }
       if (req.method === "GET" && sub === "logo") {
         ensure();
         const p = state.projects.find((x) => x.id === id && !x.deleted);
         const ext = p?.logo ? path.extname(p.logo).slice(1) : "";
         if (!LOGO_TYPES[ext]) { res.writeHead(404); res.end(); return true; }
-        const bytes = fs.readFileSync(path.join(logosDir, path.basename(p.logo)));
+        let bytes;
+        try { bytes = fs.readFileSync(path.join(logosDir, path.basename(p.logo))); } catch { res.writeHead(404); res.end(); return true; }
         res.writeHead(200, { "content-type": LOGO_TYPES[ext], "content-length": bytes.length, "x-content-type-options": "nosniff", "cache-control": "no-cache", "content-security-policy": "default-src 'none'; sandbox" });
         res.end(bytes);
         return true;

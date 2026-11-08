@@ -617,3 +617,14 @@ test("SessionEnd also ends workers the quiet timeout marked done", () => {
   const late = reduce(ended, ev("PreToolUse", { ts: "2026-11-01T10:42:00.000Z", agent_id: "k", tool_name: "Read" }));
   assert.equal(late.sessions["H:w"].subagents.k.status, "done");
 });
+
+test("pending_dispatches keeps the newest 50 when no SubagentStart adopts them", () => {
+  const events = Array.from({ length: 120 }, (_, i) => ({
+    ts: `2026-01-01T00:00:${String(i % 60).padStart(2, "0")}Z`, host: "H", session_id: "s", hook_event_name: "PreToolUse",
+    tool_name: "Agent", tool_use_id: `t${i}`, tool_input: { prompt: "p" },
+  }));
+  const ses = Object.values(run(events).sessions)[0];
+  assert.equal(ses.pending_dispatches.length, 50);
+  assert.equal(ses.pending_dispatches[0].tool_use_id, "t70");
+  assert.ok(!ses.pending_dispatches.some((d) => d.tool_use_id === "t0"));
+});

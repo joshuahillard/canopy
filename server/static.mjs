@@ -21,7 +21,7 @@ export function createStatic(distDir) {
     let file;
     try { file = path.join(distDir, decodeURIComponent(pathname)); } catch { res.writeHead(400); return res.end(); }
     const rel = path.relative(distDir, file);
-    if (rel.startsWith("..") || path.isAbsolute(rel)) { res.writeHead(403); return res.end(); }
+    if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) { res.writeHead(403); return res.end(); }
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(distDir, "index.html");
     fs.readFile(file, (err, buf) => {
       if (err) { res.writeHead(404); return res.end(); }

@@ -14,7 +14,7 @@ const trim = (p) => p.replace(/\/+$/, "");
 
 // Absolute paths in shell commands: drive letters and Git Bash /c/ on Windows; home, volume and system roots on macOS and Linux.
 // A quoted path may hold spaces; an unquoted one ends at the first space, so "git -C /repo status" gives /repo.
-const cmdPaths = (root) => new RegExp(String.raw`(["'])(${root}[^"'\r\n]*)\1|(${root}[^\s"'\`|;&<>]*)`, "g");
+const cmdPaths = (root) => new RegExp(String.raw`(?<![\w.\\/-])(["'])(${root}[^"'\r\n]*)\1|(?<![\w.\\/-])(${root}[^\s"'\`|;&<>]*)`, "g");
 const WIN_CMD = cmdPaths(String.raw`(?:[A-Za-z]:[\\/]|\/[a-z]\/)`);
 const POSIX_CMD = cmdPaths(String.raw`(?:~|\/(?:Users|home|Volumes|private|opt|tmp|var|srv|mnt))\/`);
 

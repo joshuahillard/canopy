@@ -177,3 +177,38 @@ test("another device gets its own HttpOnly device cookie, kept once set", async 
     assert.equal(again.headers["set-cookie"], undefined);
   });
 });
+
+test("an empty access-token or hook-header file is refilled and never matches an empty credential", () => {
+  const secretsDir = fs.mkdtempSync(path.join(os.tmpdir(), "sec-empty-"));
+  try {
+    fs.writeFileSync(path.join(secretsDir, "access-token"), "");
+    fs.writeFileSync(path.join(secretsDir, "hook-header"), "");
+    const auth = createAuth(secretsDir);
+    assert.equal(auth.isAccess(""), false);
+    assert.equal(auth.hasAccess({ headers: { "x-canopy-token": "", cookie: "canopy_access=" } }), false);
+    assert.equal(auth.hasHook({ headers: { "x-canopy-hook-token": "" } }), false);
+    assert.notEqual(auth.accessToken(), "");
+    assert.notEqual(fs.readFileSync(path.join(secretsDir, "hook-header"), "utf8").trim(), "");
+  } finally { fs.rmSync(secretsDir, { recursive: true, force: true }); }
+});
+
+test("/api/trail treats prototype keys as unknown sessions", async () => {
+  await withServer({}, async ({ port }) => {
+    for (const key of ["constructor", "__proto__"]) {
+      const r = await req(port, "GET", `/api/trail?key=${key}`);
+      assert.equal(r.status, 404, key);
+      assert.equal(JSON.parse(r.text).error, "unknown session");
+    }
+  });
+});
+
+test("/api/search with a negative limit still returns the matching chats", async () => {
+  await withServer({}, async ({ port }) => {
+    for (const id of ["s1", "s2"]) {
+      const body = JSON.stringify({ session_id: id, cwd: "C:/x/proj", prompt: "zebrafinch needle" });
+      await req(port, "POST", "/hooks/UserPromptSubmit", { headers: { "content-type": "application/json", "x-agent-host": "MAIN-PC" }, body });
+    }
+    const r = JSON.parse((await req(port, "GET", "/api/search?q=zebrafinch&limit=-1")).text);
+    assert.equal(r.chats.length, 2);
+  });
+});

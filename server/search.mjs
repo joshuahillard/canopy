@@ -14,15 +14,17 @@ const textOf = (e) => {
 
 function snippetOf(text, term) {
   // Table pipes, headings and emphasis marks read as noise in a one-line preview.
-  const flat = text.replace(/-{3,}|[`*#>|]+/g, " ").replace(/\s+/g, " ").trim();
-  const found = flat.toLowerCase().indexOf(term);
+  const flatten = (x) => x.replace(/-{3,}|[`*#>|]+/g, " ").replace(/\s+/g, " ").trim();
+  const flat = flatten(text);
+  const shown = flatten(term);
+  const found = shown ? flat.toLowerCase().indexOf(shown) : -1;
   const at = Math.max(0, found);
   const start = Math.max(0, Math.min(at - 60, flat.length - 160));
   const end = Math.min(flat.length, start + 160);
   const pre = start > 0 ? "…" : "";
   const snippet = pre + flat.slice(start, end) + (end < flat.length ? "…" : "");
   const from = pre.length + at - start;
-  return { snippet, match: found < 0 ? [0, 0] : [from, from + term.length] };
+  return { snippet, match: found < 0 ? [0, 0] : [from, from + shown.length] };
 }
 
 export function searchEvents(events, q, { limit = 40, perChat = 5, titles = {} } = {}) {

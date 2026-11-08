@@ -8,7 +8,7 @@ export const readJson = (file, fallback) => { try { return JSON.parse(fs.readFil
 export function writeAtomic(file, text, expectVersion) {
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, text);
-  return renameRetry(tmp, file, expectVersion == null ? null : () => sha1(fs.readFileSync(file)) === expectVersion);
+  return renameRetry(tmp, file, expectVersion == null ? null : () => { try { return sha1(fs.readFileSync(file)) === expectVersion; } catch { return false; } });
 }
 
 // Windows refuses to rename over a file another process has open. Wait a little and try again; on failure drop the temp file.

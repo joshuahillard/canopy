@@ -12,6 +12,7 @@ const secret = () => randomBytes(32).toString("base64url");
 
 function ensure(file, content) {
   try { fs.writeFileSync(file, content, { mode: 0o600, flag: "wx" }); } catch (e) { if (e.code !== "EEXIST") throw e; }
+  if (!fs.readFileSync(file, "utf8").trim()) fs.writeFileSync(file, content, { mode: 0o600 });
 }
 
 export function createAuth(dir = defaultSecretsDir()) {
@@ -30,7 +31,7 @@ export function createAuth(dir = defaultSecretsDir()) {
     return cached;
   };
   const same = (given, want) => {
-    if (typeof given !== "string") return false;
+    if (typeof given !== "string" || !want) return false;
     const a = Buffer.from(given), b = Buffer.from(want);
     return a.length === b.length && timingSafeEqual(a, b);
   };

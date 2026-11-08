@@ -119,3 +119,20 @@ test("the CLI leaves optional settings unset when their flags are missing", asyn
   const out = JSON.parse(execFileSync(process.execPath, [script, "--db", dbFile, "--sessions", path.join(tmp, "cli-chats"), "--host", "H", "--dry-run"], { encoding: "utf8" }));
   assert.deepEqual(out.byRoot, { none: 1 });
 });
+
+test("a corrupt blocks_json is counted and does not stop the import", () => {
+  const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+  const dbFile = path.join(tmp, "bad.db");
+  const db = new DatabaseSync(dbFile);
+  db.exec("CREATE TABLE sessions (id, cwd, harness, model, runtime_mode, title, provider_session_id, blocks_json, created_at, updated_at, archived, provider_account_id)");
+  const ins = db.prepare("INSERT INTO sessions VALUES (?,?,?,?,?,?,?,?,?,?,?,?)");
+  for (const r of [row({ id: "bad", blocks_json: "{not json" }), row({ id: "good" })])
+    ins.run(r.id, r.cwd, r.harness, r.model, r.runtime_mode, r.title, r.provider_session_id, r.blocks_json, r.created_at, r.updated_at, r.archived, r.provider_account_id);
+  db.close();
+  const sessionsDir = path.join(tmp, "bad-chats");
+  const sum = importChats({ dbFile, sessionsDir, ...opts });
+  assert.equal(sum.imported, 2);
+  assert.equal(sum.badBlocks, 1);
+  assert.equal(fs.readFileSync(path.join(sessionsDir, "bad.jsonl"), "utf8").trim().split("\n").length, 1);
+  assert.equal(fs.readFileSync(path.join(sessionsDir, "good.jsonl"), "utf8").trim().split("\n").length, 7);
+});

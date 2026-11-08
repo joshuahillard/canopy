@@ -135,3 +135,9 @@ test("B085: a folder that becomes a repo is found after the cache expires", () =
     assert.equal(repoRoot(late), fwd(path.join(tmp, "late")));
   } finally { mock.timers.reset(); }
 });
+
+test("pathsFromTool ignores path-like text inside a longer word or path", () => {
+  const win = { platform: "win32" };
+  assert.deepEqual(pathsFromTool("Bash", { command: "cd src/a/x && git -C C:/repo status" }, win), ["C:/repo"]);
+  assert.deepEqual(pathsFromTool("Bash", { command: "ls foo/tmp/x /tmp/y" }, { platform: "linux" }), ["/tmp/y"]);
+});

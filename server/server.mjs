@@ -487,7 +487,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
     const remote = req.socket.remoteAddress ?? "";
     if (!allow(remote) || !knownHost(req)) { res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }); return res.end("Forbidden"); }
-    const url = new URL(req.url, "http://x");
+    let url;
+    try { url = new URL(req.url, "http://x"); } catch { res.writeHead(400, { "content-type": "text/plain; charset=utf-8" }); return res.end("Bad request"); }
     const { pathname } = url;
     if (viaTailnet(req)) {
       if (phoneRoute(req, res, pathname, url)) return;
@@ -716,7 +717,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     }
     if (pathname === "/api/trail") {
       // state carries only the last entries of each worker's trail; this serves the whole of it.
-      const ses = settle().sessions[url.searchParams.get("key") ?? ""];
+      const sessions = settle().sessions, sesKey = url.searchParams.get("key") ?? "";
+      const ses = Object.hasOwn(sessions, sesKey) ? sessions[sesKey] : undefined;
       if (!ses) return json(res, 404, { error: "unknown session" });
       const id = url.searchParams.get("agent_id");
       if (id !== null && !Object.hasOwn(ses.subagents, id)) return json(res, 404, { error: "unknown agent" });
@@ -751,7 +753,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     if (pathname === "/api/search") {
       try {
         const { events, titles } = hostedSearch();
-        return json(res, 200, searchEvents([...await shownEvents(), ...events], url.searchParams.get("q") ?? "", { limit: Math.min(100, parseInt(url.searchParams.get("limit") ?? "40", 10) || 40), titles: { ...shownTitles(), ...titles } }));
+        const wanted = parseInt(url.searchParams.get("limit") ?? "40", 10);
+        return json(res, 200, searchEvents([...await shownEvents(), ...events], url.searchParams.get("q") ?? "", { limit: wanted >= 1 ? Math.min(100, wanted) : 40, titles: { ...shownTitles(), ...titles } }));
       } catch (err) { return json(res, 500, { error: err.message }); }
     }
     if (pathname === "/api/lessons") {
@@ -834,6 +837,8 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   server.on("close", () => { clearInterval(tsTimer); clearInterval(socketTimer); });
   server.on("upgrade", (req, socket) => {
     const deny = (line) => { socket.write(`HTTP/1.1 ${line}\r\n\r\n`); socket.destroy(); };
+    let wsPath;
+    try { wsPath = new URL(req.url, "http://x").pathname; } catch { return deny("400 Bad Request"); }
     if (!knownHost(req) || fromBrowserElsewhere(req)) return deny("403 Forbidden");
     const tailnet = viaTailnet(req);
     if (tailnet ? !phoneOf(req) : (!isLocal(req.socket.remoteAddress ?? "") || proxied(req)) && !auth.hasAccess(req)) return deny("401 Unauthorized");
@@ -844,9 +849,9 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       socket.once("close", () => { phoneSockets.get(token)?.delete(socket); if (!phoneSockets.get(token)?.size) phoneSockets.delete(token); });
     }
     if (!allow(req.socket.remoteAddress ?? "")) return deny("403 Forbidden");
-    if (new URL(req.url, "http://x").pathname === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty, isLocal, authed: tailnet || auth.hasAccess(req) });
+    if (wsPath === "/ws/terminal") return upgradeTerminal(req, socket, { crossSite, terminals: server.terminals, spawnPty, isLocal, authed: tailnet || auth.hasAccess(req) });
     if (crossSite(req)) return deny("403 Forbidden");
-    const m = /^\/ws\/sessions\/([^/]+)$/.exec(new URL(req.url, "http://x").pathname);
+    const m = /^\/ws\/sessions\/([^/]+)$/.exec(wsPath);
     let id = null;
     try { id = m && decodeURIComponent(m[1]); } catch {}
     if (!id || !sessions.has(id)) return deny("404 Not Found");
