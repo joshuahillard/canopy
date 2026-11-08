@@ -212,3 +212,55 @@ test("/api/search with a negative limit still returns the matching chats", async
     assert.equal(r.chats.length, 2);
   });
 });
+
+test("hook intake rejects hostile ids with 400 and does not store them", async () => {
+  await withServer({}, async ({ port, dir }) => {
+    const send = (b) => req(port, "POST", "/hooks/SubagentStart", { headers: { "content-type": "application/json", "x-agent-host": "MAIN-PC" }, body: JSON.stringify(b) });
+    for (const b of [{ session_id: "s", agent_id: "__proto__" }, { session_id: "constructor" }, { session_id: "s", agent_id: "prototype" }, { session_id: ["a"] }]) {
+      assert.equal((await send(b)).status, 400, JSON.stringify(b));
+    }
+    assert.equal((await send({ session_id: "s", agent_id: "a1" })).status, 200);
+    assert.equal(({}).tool_count, undefined);
+    assert.equal(fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("").includes("__proto__"), false);
+  });
+});
+
+test("restart over a day file with hostile ids starts cleanly", async () => {
+  await withServer({}, async ({ dir }) => {
+    const ts = new Date().toISOString();
+    const lines = [{ session_id: "s", event: "SessionStart" }, { session_id: "s", agent_id: "__proto__", event: "SubagentStart" }, { session_id: "__proto__", event: "SessionStart" }]
+      .map((e) => JSON.stringify({ ...e, ts, host: "MAIN-PC" })).join("\n") + "\n";
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), "sec-replay-"));
+    fs.writeFileSync(path.join(dir2, `${ts.slice(0, 10)}.jsonl`), lines);
+    const server = createServer({ dataDir: dir2 });
+    const port = await listen(server);
+    try {
+      const r = await req(port, "GET", "/api/sessions");
+      assert.equal(r.status, 200);
+      assert.equal(({}).agent_id, undefined);
+    } finally { await close(server); fs.rmSync(dir2, { recursive: true, force: true }); }
+  });
+});
+
+test("/api/fs/dirs refuses UNC paths and same-site browser requests", async () => {
+  await withServer({}, async ({ port }) => {
+    const unc = await req(port, "GET", `/api/fs/dirs?path=${encodeURIComponent("\\\\10.255.255.1\\x")}`);
+    assert.equal(unc.status, 400);
+    for (const site of ["same-site", "cross-site"]) {
+      assert.equal((await req(port, "GET", "/api/fs/dirs", { headers: { "sec-fetch-site": site } })).status, 403, site);
+    }
+    assert.equal((await req(port, "GET", "/api/fs/dirs", { headers: { "sec-fetch-site": "same-origin" } })).status, 200);
+  });
+});
+
+test("/api/stream returns 503 once the client cap is reached", async () => {
+  await withServer({ maxStreamClients: 1 }, async ({ port }) => {
+    const ac = new AbortController();
+    try {
+      const a = await fetch(`http://127.0.0.1:${port}/api/stream`, { signal: ac.signal });
+      assert.equal(a.status, 200);
+      const b = await fetch(`http://127.0.0.1:${port}/api/stream`, { signal: ac.signal });
+      assert.equal(b.status, 503);
+    } finally { ac.abort(); }
+  });
+});

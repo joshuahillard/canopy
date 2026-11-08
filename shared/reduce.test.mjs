@@ -628,3 +628,19 @@ test("pending_dispatches keeps the newest 50 when no SubagentStart adopts them",
   assert.equal(ses.pending_dispatches[0].tool_use_id, "t70");
   assert.ok(!ses.pending_dispatches.some((d) => d.tool_use_id === "t0"));
 });
+
+test("hostile ids never throw or pollute Object.prototype", async () => {
+  const { reduceAll, emptyState } = await import("./reduce.mjs");
+  const ts = "2026-11-08T00:00:00.000Z";
+  const events = [];
+  for (const id of ["__proto__", "constructor", "prototype", 5]) {
+    events.push({ session_id: id, event: "SessionStart", ts, host: "H" });
+    events.push({ session_id: "s", agent_id: id, event: "SubagentStart", ts, host: "H" });
+    events.push({ session_id: "s", agent_id: id, event: "PreToolUse", tool_name: "Bash", ts, host: "H" });
+  }
+  const s = reduceAll(emptyState(), [{ session_id: "s", event: "SessionStart", ts, host: "H" }, ...events]);
+  assert.equal(Object.getPrototypeOf(s.sessions["H:s"].subagents), Object.prototype);
+  assert.equal(Object.keys(s.sessions["H:s"].subagents).length, 0);
+  assert.equal(({}).tool_count, undefined);
+  assert.equal(({}).agent_id, undefined);
+});

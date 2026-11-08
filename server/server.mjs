@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFile } from "node:child_process";
 import { createGzip, constants as zlibConstants } from "node:zlib";
-import { emptyState, reduceAll, markStale, MAX_TRAIL } from "../shared/reduce.mjs";
+import { emptyState, reduceAll, markStale, badId, MAX_TRAIL } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { createAutomations } from "./automations.mjs";
 import { createHandoff } from "./handoff.mjs";
@@ -99,7 +99,7 @@ function parseLessons(text) {
 // stage-bundle.mjs writes version.json next to the bundled server; a checkout has none and reports "dev".
 const APP_VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL("./version.json", import.meta.url), "utf8")).version || "dev"; } catch { return "dev"; } })();
 
-export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), forestLink = createForestLink({ file: path.join(dataDir, "..", "forest.json") }), connectors = sharedConnectors } = {}) {
+export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEveryMs = 60_000, staleAfterMs, distDir = DIST, sessionsDir = path.join(dataDir, "sessions"), claudeCommand, claudeEnv, titler, engines, claudeConfig, vault, loadModule = (specifier) => import(specifier), setup = createSetup({ file: configPathFor(dataDir) }), claudeSettings, agentUsage = createAgentUsage(), limits = createLimits(), cloudAgents = createCloudAgents(), spawnPty, shellUpdate = createShellUpdate(), projects = createProjects({ file: path.join(dataDir, "..", "projects.json"), setup }), themes = createThemes({ dir: path.join(dataDir, "..", "themes") }), isLocal = isLoopback, openSpawn = spawnProcess, secretsDir, auth = createAuth(secretsDir), phone = createPhone({ dir: secretsDir ?? dataDir }), lookupTailscale = async () => "", topicClassifier = { get: () => null, queue() {}, version: () => 0 }, breeze = createBreeze(), forestLink = createForestLink({ file: path.join(dataDir, "..", "forest.json") }), connectors = sharedConnectors, maxStreamClients = 64 } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   // loopback plus the ip of each configured machine, read live so setup edits apply.
   allow ??= (addr) => {
@@ -535,6 +535,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
         let body;
         try { body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { return reply(200); }
         if (!body || typeof body !== "object") return reply(200);
+        if (badId(body.session_id) || badId(body.agent_id)) return reply(400);
         const ip = normIp(remote);
         const ev = {
           ...body,
@@ -582,6 +583,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
 
     // Folder browser for the new-chat composer. Non-loopback callers already passed the access check above.
     if (pathname === "/api/fs/dirs" && req.method === "GET") {
+      if (crossSite(req) || !["same-origin", "none", undefined].includes(req.headers["sec-fetch-site"])) { res.writeHead(403); return res.end(); }
       const r = fsBrowse.dirs(url.searchParams.get("path") ?? "");
       return json(res, r.status, r.body, { "cache-control": "no-store" });
     }
@@ -778,6 +780,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return json(res, 200, { from, to: to + 60000, minutes });
     }
     if (pathname === "/api/stream") {
+      if (clients.size >= maxStreamClients) return json(res, 503, { error: "too many open streams" });
       const compress = /\bgzip\b/.test(req.headers["accept-encoding"] ?? "");
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive", vary: "Accept-Encoding", ...(compress ? { "content-encoding": "gzip" } : {}) });
       const stream = compress ? createGzip({ flush: zlibConstants.Z_SYNC_FLUSH }) : res;
