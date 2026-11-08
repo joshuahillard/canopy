@@ -1,0 +1,63 @@
+import { createHash } from "node:crypto";
+import { json, cachedJson, pack } from "./http.mjs";
+
+export function createDashboardRoutes({ loadModule, setup, titler, localFolder, settle, shownSessions, nextVersion, localName }) {
+  let metricsMemo = null;
+  let metricsPending = null;
+
+  function reset() {
+    metricsMemo = null;
+  }
+
+  async function dashboardRoute(req, res, pathname, url) {
+    if (pathname !== "/api/metrics" && pathname !== "/api/pulls" && pathname !== "/api/usage" && pathname !== "/api/usage/facts" && pathname !== "/api/repos" && pathname !== "/api/repos/day") return false;
+    try {
+      // night-dash: usage and repo block graphs
+      if (pathname === "/api/repos/day") return json(res, 200, await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") })), true;
+      if (pathname === "/api/usage/facts") {
+        const [from, to] = ["from", "to"].map((k) => url.searchParams.get(k));
+        for (const d of [from, to]) if (d !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)))) return json(res, 400, { error: "from and to must be YYYY-MM-DD" }), true;
+        const titles = Object.fromEntries(Object.entries(titler?.titles() ?? {}).map(([k, v]) => [k.slice(k.indexOf(":") + 1), v]));
+        const { contentNames, hiddenFolders, historySince } = setup.get();
+        const facts = await (await loadModule("./usage.mjs")).getFacts({ from: from ?? undefined, to: to ?? undefined, hiddenFolders, historySince, names: contentNames, titles, host: localName() });
+        const body = pack(facts);
+        cachedJson(req, res, body, `W/"facts-${createHash("sha1").update(JSON.stringify({ ...facts, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
+        return true;
+      }
+      if (pathname === "/api/usage" || pathname === "/api/repos") {
+        const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
+        if (pathname === "/api/usage") {
+          const body = pack(usage);
+          // Weak validator: only generatedAt can differ between two answers with the same tag.
+          cachedJson(req, res, body, `W/"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
+          return true;
+        }
+        const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
+        json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
+        return true;
+      }
+      if (pathname === "/api/metrics") {
+        if (!metricsMemo || Date.now() - metricsMemo.at >= 10_000) {
+          metricsPending ??= (async () => {
+            const { computeMetrics } = await loadModule("./metrics.mjs");
+            metricsMemo = { at: Date.now(), body: pack(computeMetrics(settle(), shownSessions(), Date.now(), { machines: setup.get().machines, correctionsQueue: setup.get().correctionsQueue })), version: nextVersion() };
+          })().finally(() => { metricsPending = null; });
+          await metricsPending;
+        }
+        cachedJson(req, res, metricsMemo.body, `"metrics-${metricsMemo.version}"`);
+        return true;
+      }
+      const { getPulls, originRepo } = await loadModule("./pulls.mjs");
+      // A chat's folder on this machine names its repo, so only that repo is searched.
+      const folder = localFolder(url.searchParams.get("cwd") ?? "");
+      const repo = folder ? await originRepo(folder) : null;
+      json(res, 200, await getPulls({ branch: url.searchParams.get("branch") ?? undefined, ...(repo && { repo }) }));
+      return true;
+    } catch (err) {
+      json(res, err.code === "ERR_MODULE_NOT_FOUND" ? 503 : 500, { error: err.code === "ERR_MODULE_NOT_FOUND" ? "dashboard module unavailable" : err.message });
+      return true;
+    }
+  }
+
+  return { dashboardRoute, reset };
+}
