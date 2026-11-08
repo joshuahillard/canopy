@@ -50,3 +50,11 @@ Dev server from this worktree on port 8792 with every data path in /tmp/agent-sc
 Pages: home, archived, board, inbox, automations, breeze, forest, settings, health, mock home (`?mock=1`), mock chat. Saved to `~/Documents/Personal/Canopy Screenshots/refactor-structure-before-2026-11-07/` (22 files).
 
 Noise floor, from a second before run two minutes later: the sidebar clock (about 40 px), the health page uptime, inbox times, and the mock data's ages and timers. A difference in the after set counts only outside those areas.
+
+## After (lane head, same machine and method)
+
+- Gate: tests 934, pass 933, fail 0, skipped 1 (one new platform test).
+- Web unit tests: tests 678, pass 676, fail 2 (the same two security-web failures).
+- cargo test: 6 pass, 0 fail, before and after. cargo clippy: the same 4 warnings as main.
+- e2e: 249 tests. 153 passed, 20 failed, 1 skipped, 75 did not run. The 20 failures are exactly the 20 that failed twice on main; chatlist.spec.mjs:56, a load flake on main, passed.
+- Screenshots: `~/Documents/Personal/Canopy Screenshots/refactor-structure-after-2026-11-07/` (22 files). Every pixel difference from the before set is time-driven text: the sidebar clock, the Commits widget count (this lane added commits to the canopy repo), the health page uptime, inbox ages, and the mock data's ages, timers and order. No layout, color or text change.
