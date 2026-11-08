@@ -43,7 +43,7 @@ const MessageRow = memo(function MessageRow({ id, ts, text, mine, streaming, cap
   onQuote?: (text: string) => void; onSend?: (text: string) => void; onOpenTree?: () => void;
 }) {
   return <Settle enter={enter} className={`group/reply relative ${mine && !first ? 'mt-10 mb-6' : 'my-6'}`}>
-    <div data-message-id={id} data-mine={mine || undefined} title={ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : undefined} aria-live={mine ? undefined : 'off'} className={mine ? 'ml-auto w-fit max-w-[80%] text-left whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
+    <div data-message-id={id} data-mine={mine || undefined} title={ts ? new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : undefined} aria-live={mine ? undefined : 'off'} className={mine ? 'ml-auto w-fit max-w-[80%] text-left whitespace-pre-wrap break-words rounded-[var(--radius-m)] border border-white/5 border-t-white/10 bg-raised/65 px-[14px] py-[10px] text-[length:var(--text-bubble)] leading-[1.6] text-text backdrop-blur-md' : 'min-w-0 w-full text-text'}>
       <span className="sr-only">{mine ? 'You: ' : 'Assistant: '}</span>
       {mine ? text : streaming ? <Grow><Markdown text={text} streaming /></Grow> : <Markdown text={text} />}
       {captureLimited && <p className="mt-2 text-[13px] text-text-2">Saved excerpt. Capture was limited to 2,000 characters.</p>}
@@ -271,7 +271,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
       {findOpen && <FindBar scroller={scroller} version={findVersion} reduced={reduced} onClose={() => { setFindOpen(false); textarea.current?.focus(); }} />}
       <LeafDrift busy={!!busy} active={active} />
     <div ref={scroller} onScroll={() => { const el = scroller.current!; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48; setAway(!pinned.current); }} role="log" aria-busy={loading} aria-live="off" aria-relevant="additions" aria-label="Conversation" className="relative z-10 h-full overflow-y-auto scroll-pb-24 px-6 pb-24">
-      <div className="mx-auto max-w-[760px] text-[var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
+      <div className="mx-auto max-w-[760px] text-[length:var(--text-body)] leading-[var(--leading-body)] [font-optical-sizing:auto]">
         {loading && (history.error && !liveId ? <p role="status" className="py-8 text-[13px] text-text-2">History could not load. Retrying…</p>
           : <div role="status" className="flex flex-col gap-2.5 py-6"><span className="sr-only">Loading history…</span>
             <span aria-hidden className="aw-sk aw-boot-bubble" /><span aria-hidden className="aw-sk" style={{ width: '92%' }} /><span aria-hidden className="aw-sk" style={{ width: '84%' }} /><span aria-hidden className="aw-sk" style={{ width: '60%' }} /></div>)}
@@ -292,7 +292,7 @@ function ChatPane({ session, info, liveId, live, onOpenTree, canopyOpen, onToggl
             enter={enteringMessages.has(row.key)} retryText={row.retryText} link={chatKey && row.ts ? messageLink(chatKey, row.ts) : undefined} onQuote={liveId ? quote : undefined} onSend={liveId ? send : undefined} onOpenTree={onOpenTree ? openTree : undefined} />;
         })}
         {!loading && !busy && session && <RecapCard session={session} onOpenPanel={onOpenTree} />}
-        {busy && <div role="status" className="relative my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[var(--text-meta)] text-text-2">
+        {busy && <div role="status" className="relative my-3 ml-[20px] flex min-h-9 items-center gap-2 py-2 text-[length:var(--text-meta)] text-text-2">
           {handle.pending ? <><VineLeaf index={0} />Waiting on you</> : <><Shimmer>Working</Shimmer><WorkingLeaves /></>}
         </div>}
       </div>

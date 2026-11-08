@@ -9,7 +9,7 @@ import { MarkMenuItems } from './qol/MarkUI';
 import type { Project } from './sidebarRows';
 import { usePlaced } from './projects/ProjectRow';
 
-export const itemCls = 'flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text-2 hover:bg-hover hover:text-text';
+export const itemCls = 'flex h-[var(--control-h-lg)] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[length:var(--fs-body)] text-text hover:bg-hover';
 export const navCls = 'flex h-[30px] w-full items-center gap-2 rounded-[var(--radius-s)] px-2 text-left text-[13px] hover:bg-hover';
 export function useOutside(ref: React.RefObject<HTMLElement | null>, close: () => void) {
   useEffect(() => {

@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 
-export const H = ({ children }: { children: ReactNode }) => <h3 className="text-[var(--fs-body)] font-semibold text-text">{children}</h3>;
-export const Hint = ({ children }: { children: ReactNode }) => <p className="text-[var(--fs-meta)] text-text-2">{children}</p>;
+export const H = ({ children }: { children: ReactNode }) => <h3 className="text-[length:var(--fs-body)] font-semibold text-text">{children}</h3>;
+export const Hint = ({ children }: { children: ReactNode }) => <p className="text-[length:var(--fs-meta)] text-text-2">{children}</p>;
 export const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="flex flex-col gap-2"><H>{label}</H>{children}</div>
 );
 export const Row = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
-  <div className="st-row"><div className="min-w-0"><div className="text-[var(--fs-body)] text-text">{label}</div>{hint && <Hint>{hint}</Hint>}</div>{children}</div>
+  <div className="st-row"><div className="min-w-0"><div className="text-[length:var(--fs-body)] text-text">{label}</div>{hint && <Hint>{hint}</Hint>}</div>{children}</div>
 );
 export function Switch({ on, label, busy, onChange }: { on: boolean; label: string; busy?: boolean; onChange: (v: boolean) => void }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={busy} className="st-sw" onClick={() => onChange(!on)} />;
@@ -14,7 +14,7 @@ export function Switch({ on, label, busy, onChange }: { on: boolean; label: stri
 
 export function Slider({ value, label, low, high, onChange }: { value: number; label: string; low: string; high: string; onChange: (v: number) => void }) {
   return (
-    <div className="flex items-center gap-2 text-[var(--fs-meta)] text-text-2">
+    <div className="flex items-center gap-2 text-[length:var(--fs-meta)] text-text-2">
       <span aria-hidden>{low}</span>
       <input type="range" min={0} max={100} step={5} value={value} aria-label={label} aria-valuetext={`${value} percent solid`} className="st-range" onChange={(e) => onChange(Number(e.target.value))} />
       <span aria-hidden>{high}</span>
