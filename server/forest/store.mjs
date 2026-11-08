@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { writeAtomic } from "../vault.mjs";
+import { writeAtomic, readJson } from "../jsonFile.mjs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const ROLES = new Set(["owner", "admin", "member", "viewer"]);
@@ -21,7 +21,6 @@ function writeWithBackup(file, text) {
   writeAtomic(file, text);
 }
 
-const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
 const readLines = (file) => {
   try {
     return fs.readFileSync(file, "utf8").split("\n").flatMap((l) => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } });

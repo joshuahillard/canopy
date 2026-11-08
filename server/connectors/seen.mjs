@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { writeAtomic } from "../vault.mjs";
+import { writeAtomic } from "../jsonFile.mjs";
 
 const MAX_ITEMS = 5000;
 

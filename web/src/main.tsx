@@ -4,7 +4,7 @@ import { addTab, chatLabel, pruneTabs, rowKeyOf, tabsToClose } from './shell';
 import type { CloseMode } from './shell';
 import { STARRED_FILTER } from './qol/chatMarks';
 import { useBuildReload } from './useBuildReload';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { motion, useReducedMotion } from 'motion/react';
 import { Chat } from './Chat';
@@ -32,8 +32,6 @@ import { AwayDigest } from './qol/AwayDigest';
 import { useLive } from './useLive';
 import { useLiveSessions, useTitles } from './useSession';
 import { liveIdFromKey } from './api';
-import type { LiveSessionInfo } from './api';
-import type { State } from './shared';
 import { MODELS } from './models';
 import { LIMITS, ReopenRail, Splitter, BP_NAV, BP_LIST, BP_PHONE, FOLLOW_CHAT, shellGeometry, useFollowWorkers, useLayout, usePageLayout, useViewportWidth, centerColumnMin } from './layout';
 import { workingWorkerIds } from './FlowPanel';
@@ -62,130 +60,22 @@ import { UpdateBubbles } from './updates/UpdateBubbles';
 import { TerminalHost } from './terminal/TerminalHost';
 import { useOldChats } from './qol/oldChats'; // qol lane
 import TitleBar, { inDesktopApp, isMac } from './TitleBar';
-
-const Home = lazy(() => import('./Home').then((m) => ({ default: m.Home })));
-const NewChatPage = lazy(() => import('./NewSession').then((m) => ({ default: m.NewChatPage })));
-const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
-const ForestPage = lazy(() => import('./forest/ForestPage').then((m) => ({ default: m.ForestPage })));
-const BreezePage = lazy(() => import('./breeze/BreezePage').then((m) => ({ default: m.BreezePage })));
-const AutomationsPage = lazy(() => import('./automations/AutomationsPage').then((m) => ({ default: m.AutomationsPage })));
-const InboxPage = lazy(() => import('./inbox/InboxView').then((m) => ({ default: m.InboxPage })));
-const Board = lazy(() => import('./board/Board').then((m) => ({ default: m.Board }))); // board lane
-
-// Same blocks as the boot skeleton in index.html (styles in ui/boot.css), so a page swap does not move anything.
-const pageFallback = (
-  <div className="aw-boot-home" role="status">
-    <span className="aw-sk aw-boot-title" /><span className="aw-sk aw-boot-sub" />
-    <div className="aw-boot-tiles" aria-hidden><span /><span /><span /><span /></div>
-    <span className="aw-sk aw-boot-panel" />
-    <span className="sr-only">Loading…</span>
-  </div>
-);
-const chatFallback = (
-  <div className="aw-boot-chat" role="status">
-    <div className="aw-boot-chat-head" aria-hidden><span className="aw-sk aw-boot-chat-title" /><span className="aw-sk aw-boot-chat-meta" /></div>
-    <div className="aw-boot-chat-log" aria-hidden>
-      <span className="aw-sk aw-boot-bubble" />
-      <span className="aw-sk" style={{ width: '92%' }} /><span className="aw-sk" style={{ width: '84%' }} /><span className="aw-sk" style={{ width: '60%' }} />
-    </div>
-    <span className="aw-sk aw-boot-composer" aria-hidden />
-    <span className="sr-only">Loading chat…</span>
-  </div>
-);
+import {
+  type Route,
+  NAV_KEY,
+  PANEL_KEY,
+  TABS_KEY,
+  parseRoute,
+  syncUrl,
+  chatKnown,
+  readTabs,
+} from './appRoute';
+import { FILTER_KEY } from './sidebarRows';
+import { Home, NewChatPage, Settings, ForestPage, BreezePage, AutomationsPage, InboxPage, Board, pageFallback, chatFallback } from './appPages';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 // ?setup=1 forces setup; e2e browsers skip it otherwise so scratch servers are not blocked.
 const FORCE_SETUP = new URLSearchParams(location.search).get('setup') === '1';
-const NAV_KEY = 'canopy.nav';
-const PANEL_KEY = 'canopy.panel';
-const TABS_KEY = 'canopy.tabs';
-const FILTER_KEY = 'canopy.filter';
-
-type Route = {
-  active: string;
-  listFilter: string;
-  settingsOpen: boolean;
-  settingsSection: string | null;
-};
-
-const readListFilter = (): string => {
-  const p = new URLSearchParams(location.search);
-  const view = p.get('view');
-  if (view === 'archived') return 'archived';
-  if (view === 'home') return 'all';
-  if (view === 'chats') {
-    const project = p.get('project');
-    if (project) return project;
-  }
-  const saved = localStorage.getItem(FILTER_KEY);
-  return saved && saved !== 'inbox' ? saved : 'all';
-};
-
-const parseRoute = (): Route => {
-  const p = new URLSearchParams(location.search);
-  const chat = p.get('chat');
-  const view = p.get('view');
-  if (view === 'settings' || view === 'health') {
-    return {
-      active: chat ?? 'home',
-      listFilter: readListFilter(),
-      settingsOpen: true,
-      settingsSection: view === 'settings' ? p.get('section') : view,
-    };
-  }
-  if (chat) {
-    return { active: chat, listFilter: readListFilter(), settingsOpen: false, settingsSection: null };
-  }
-  const listFilter = readListFilter();
-  const active = view === 'home' || !view || view === 'inbox' || view === 'archived' || view === 'chats' ? 'home' : localStorage.getItem(NAV_KEY) || 'home';
-  return { active, listFilter, settingsOpen: false, settingsSection: null };
-};
-
-const buildSearch = (route: Route): string => {
-  const p = new URLSearchParams();
-  if (route.settingsOpen) {
-    p.set('view', 'settings');
-    if (route.settingsSection) p.set('section', route.settingsSection);
-    if (route.active !== 'home') p.set('chat', route.active);
-    return p.toString();
-  }
-  if (route.active !== 'home') {
-    p.set('chat', route.active);
-    return p.toString();
-  }
-  if (route.listFilter === 'archived') p.set('view', 'archived');
-  else if (route.listFilter !== 'all') {
-    p.set('view', 'chats');
-    p.set('project', route.listFilter);
-  } else p.set('view', 'home');
-  return p.toString();
-};
-
-const syncUrl = (route: Route, push: boolean) => {
-  const q = buildSearch(route);
-  const url = q ? `?${q}` : location.pathname;
-  if (url === location.search) return;
-  if (push) history.pushState(null, '', url);
-  else history.replaceState(null, '', url);
-};
-
-const chatKnown = (key: string, state: State, lives: LiveSessionInfo[]): boolean => {
-  if (key === 'home') return true;
-  if (state.sessions[key]) return true;
-  const liveId = liveIdFromKey(key);
-  if (liveId && lives.some((s) => s.id === liveId)) return true;
-  return mergeLive(state, lives).some((r) => r.key === key);
-};
-
-const readTabs = (): string[] => {
-  try {
-    const raw = localStorage.getItem(TABS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string' && k !== 'home') : [];
-  } catch {
-    return [];
-  }
-};
 
 function App() {
   useBuildReload();

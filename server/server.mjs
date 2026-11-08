@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFile } from "node:child_process";
-import { createGzip, gzipSync, constants as zlibConstants } from "node:zlib";
+import { createGzip, constants as zlibConstants } from "node:zlib";
 import { emptyState, reduceAll, markStale, MAX_TRAIL } from "../shared/reduce.mjs";
 import { createSessionManager } from "./sessions.mjs";
 import { createAutomations } from "./automations.mjs";
@@ -35,40 +35,35 @@ import { MODELS, engineOf } from "./claudeAdapter.mjs";
 import { createAgentUsage } from "./agentUsage.mjs";
 import { createAuth, isLoopback } from "./auth.mjs";
 import { createPhone, tailscaleName } from "./phone.mjs";
-import { pairPage, unlockPage, phoneManifest } from "./phonePages.mjs";
 import { pickFolder } from "./folderPicker.mjs";
 import { openPath } from "./openPath.mjs";
 import { spawn as spawnProcess } from "node:child_process";
 import { createFsBrowse } from "./fsBrowse.mjs";
-import { createVault, scaffoldPlan, writeAtomic, writeScaffold } from "./vault.mjs";
+import { createVault, scaffoldPlan, writeScaffold } from "./vault.mjs";
+import { writeAtomic, readJson } from "./jsonFile.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
 import { createThemes } from "./themes.mjs";
 import { configPathFor, createSetup, detect, detectHooks, fillRemoteHomes, hooksRepair, localName } from "./setup.mjs";
 import { createHarnessUpdates } from "./harnessUpdates.mjs";
-import { deleteChat, sameHost } from "./chatDelete.mjs";
+import { sameHost } from "./chatDelete.mjs";
 import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
-import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
+import { dayFile, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
 import { createExplorer } from "./explorer.mjs";
 import { createForestLink } from "./forestLink.mjs";
 const explorer = createExplorer();
 import { normIp, crossSite, proxied, hostOf, fromBrowserElsewhere, cspFor } from "./httpGuard.mjs";
+import { json, readBody, cachedJson, pack } from "./http.mjs";
+import { createStatic } from "./static.mjs";
+import { createPhoneRoutes } from "./phoneRoutes.mjs";
+import { createDashboardRoutes } from "./dashboardRoutes.mjs";
+import { createSessionRoutes } from "./sessionRoutes.mjs";
 
 export { cspFor };
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.join(HERE, "..", "web", "dist");
 const LESSONS = path.join(HERE, "..", "lessons.md");
-const MIME = {
-  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
-  ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
-  ".ico": "image/x-icon", ".woff2": "font/woff2", ".map": "application/json",
-};
-
-// Files a phone may load before Face ID: the pages' font, icon and stylesheet.
-const PHONE_PUBLIC = new Set(["/fonts/ibm-plex-sans.woff2", "/phone-icon.png", "/app.css"]);
-
 const SECURITY_HEADERS = {
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
@@ -171,8 +166,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   // /api/trail's uncut worker trails, per reduced session object.
   const fullTrails = new WeakMap();
   const deletedFile = path.join(dataDir, "deleted.json");
-  let deletedKeys = [];
-  try { deletedKeys = JSON.parse(fs.readFileSync(deletedFile, "utf8")); } catch {}
+  let deletedKeys = readJson(deletedFile, []);
   const history = createHistory({ since: () => setup.get().historySince, deleted: Array.isArray(deletedKeys) ? deletedKeys : [] });
   let historyLoaded = false;
   // First event time of every saved chat, so a chat from before the cutoff stays hidden when a late event arrives.
@@ -240,10 +234,6 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   let eventVersion = 0;
   let queryVersion = 0;
   const eventQueries = new Map();
-  let metricsMemo = null;
-  let metricsPending = null;
-
-  const pack = (value) => ({ text: JSON.stringify(value), gzip: null });
   const headless = createHeadless({ typedIn: createMonocodeChats() });
   const overridesFile = path.join(dataDir, "..", "project-overrides.json");
   const ovStore = createOverrides({ file: overridesFile, writeAtomic });
@@ -317,29 +307,12 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       .finally(() => { usageScan = null; });
     return usageScan;
   };
-  const cachedJson = (req, res, body, etag, headers = {}) => {
-    const common = { "content-type": "application/json", "cache-control": "private, no-cache", vary: "Accept-Encoding", etag, ...headers };
-    if (req.headers["if-none-match"] === etag) { res.writeHead(304, common); return res.end(); }
-    if (/\bgzip\b/.test(req.headers["accept-encoding"] ?? "")) {
-      body.gzip ??= gzipSync(body.text);
-      res.writeHead(200, { ...common, "content-encoding": "gzip", "content-length": body.gzip.length });
-      return res.end(body.gzip);
-    }
-    res.writeHead(200, common);
-    res.end(body.text);
-  };
-
   // The state is megabytes; encode its frame once per version, not once per open stream.
   const send = (res, type, data) => {
     if (type !== "state" || data !== state) return res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
     const body = stateBody().body;
     return res.write(body.frame ??= Buffer.from(`event: state\ndata: ${body.text}\n\n`));
   };
-  const json = (res, code, obj, headers) => {
-    res.writeHead(code, { "content-type": "application/json", ...headers });
-    res.end(JSON.stringify(obj));
-  };
-
   const shownTitles = () => Object.fromEntries(Object.entries(titler?.titles() ?? {}).filter(([k]) => history.visibleKey(k)));
   const shownSessions = () => { const hide = new Set(automations.hiddenSessions().ids); return sessions.list().filter((x) => history.visibleCreated(x.created) && !hide.has(x.id)); };
   const shownEvents = async () => (history.filters() ? (await allEvents()).filter(history.visibleEvent) : allEvents());
@@ -439,7 +412,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     state = reduceAll(emptyState(), [...rebuilt, ...unseen(rebuilt, held)].filter(history.visibleEvent));
     titler?.scan(state);
     stateMemo = null;
-    metricsMemo = null;
+    dashboardRoutes.reset();
     eventQueries.clear();
     eventVersion++;
     for (const c of clients) send(c, "state", state);
@@ -476,8 +449,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     };
     let connectors = null;
     try { connectors = await Promise.race([sharedConnectors({ extraDir: setup.get().connectorsDir }).list(false), new Promise((r) => setTimeout(r, 4000))]); } catch {}
-    let vaultCfg = null;
-    try { vaultCfg = JSON.parse(fs.readFileSync(path.join(dataDir, "..", "vault.json"), "utf8")); } catch {}
+    const vaultCfg = readJson(path.join(dataDir, "..", "vault.json"), null);
     const hosts = engines?.get().hosts ?? {};
     const { problems, ok } = findProblems({
       port, hooks: { installed: hooks.installed, url: hooks.url }, settingsPath: hooks.settingsPath, machines: body.machines, unknownHosts: body.unknownHosts,
@@ -488,163 +460,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     return { ...body, problems, ok };
   }
 
-  function serveStatic(req, res, pathname) {
-    if (!fs.existsSync(distDir)) {
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-      return res.end("<!doctype html><title>Canopy</title><p>Canopy server is running. Build the web app to see the board.</p>");
-    }
-    let file;
-    try { file = path.join(distDir, decodeURIComponent(pathname)); } catch { res.writeHead(400); return res.end(); }
-    const rel = path.relative(distDir, file);
-    if (rel.startsWith("..") || path.isAbsolute(rel)) { res.writeHead(403); return res.end(); }
-    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(distDir, "index.html");
-    fs.readFile(file, (err, buf) => {
-      if (err) { res.writeHead(404); return res.end(); }
-      const ext = path.extname(file);
-      const hashed = /-[A-Z0-9]{8}\.js$/.test(file);
-      const headers = { "content-type": MIME[ext] ?? "application/octet-stream", "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache", vary: "Accept-Encoding" };
-      if (ext === ".html") headers["content-security-policy"] = cspFor(buf.toString("utf8"));
-      if (/^\.(js|css|html|svg|json)$/.test(ext) && /\bgzip\b/.test(req.headers["accept-encoding"] ?? "")) {
-        const stat = fs.statSync(file);
-        let hit = gzipCache.get(file);
-        if (!hit || hit.mtime !== stat.mtimeMs || hit.size !== buf.length) {
-          hit = { mtime: stat.mtimeMs, size: buf.length, body: gzipSync(buf) };
-          if (stat.size === buf.length) gzipCache.set(file, hit);
-          for (const f of gzipCache.keys()) if (!fs.existsSync(f)) gzipCache.delete(f);
-        }
-        res.writeHead(200, { ...headers, "content-encoding": "gzip", "content-length": hit.body.length });
-        return res.end(hit.body);
-      }
-      res.writeHead(200, headers);
-      res.end(buf);
-    });
-  }
-  const gzipCache = new Map();
-
-  // The pages and calls a phone uses before it is signed in. Returns true when it answered.
-  function phoneRoute(req, res, pathname, url) {
-    const m = req.method;
-    if (m === "GET" && PHONE_PUBLIC.has(pathname)) { serveStatic(req, res, pathname); return true; }
-    if (pathname !== "/pair" && pathname !== "/unlock" && !pathname.startsWith("/phone/")) return false;
-    if (fromBrowserElsewhere(req) || (m !== "GET" && crossSite(req))) { res.writeHead(403); res.end(); return true; }
-    const ctx = { origin: `https://${tsHost}`, rpId: tsHost, login: tsLogin(req) };
-    const page = (html) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy": cspFor(html) }); res.end(html); };
-    const answer = (fn) => { try { json(res, 200, fn(), { "cache-control": "no-store" }); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } };
-    const signIn = ({ token, remember }) => { res.setHeader("set-cookie", [`canopy_phone=${token}; HttpOnly; Secure; SameSite=Strict; Path=/`, `canopy_phone_ui=${remember ? "1" : "s"}; Secure; SameSite=Strict; Path=/`]); return { ok: true }; };
-    if (m === "GET" && pathname === "/pair") page(pairPage(localName()));
-    else if (m === "GET" && pathname === "/unlock") page(unlockPage(localName()));
-    else if (m === "GET" && pathname === "/phone/manifest.webmanifest") { res.writeHead(200, { "content-type": "application/manifest+json" }); res.end(phoneManifest(localName())); }
-    else if (m === "GET" && pathname === "/phone/status") answer(() => phone.status(url.searchParams.get("ticket") ?? ""));
-    else if (m === "POST" && pathname === "/phone/claim") readBody(req, res, (b) => answer(() => phone.claim(String(b.code ?? ""), ctx.login)));
-    else if (m === "POST" && pathname === "/phone/register") readBody(req, res, (b) => answer(() => signIn(phone.register(String(b.ticket ?? ""), b, ctx))));
-    else if (m === "POST" && pathname === "/phone/challenge") answer(() => phone.challenge(ctx.login));
-    else if (m === "POST" && pathname === "/phone/unlock") readBody(req, res, (b) => answer(() => signIn(phone.unlock(b, ctx))));
-    else if (m === "POST" && pathname === "/phone/lock") answer(() => { phone.lock(phoneToken(req)); res.setHeader("set-cookie", "canopy_phone=; Secure; SameSite=Strict; Path=/; Max-Age=0"); return { ok: true }; });
-    else { res.writeHead(404); res.end(); }
-    return true;
-  }
-
-  // Settings > Phone access. Pairing starts only from a Canopy window on this PC, never over the network.
-  function phoneAdmin(req, res, pathname) {
-    const m = req.method;
-    if (pathname !== "/api/phones" && !pathname.startsWith("/api/phone/") && !pathname.startsWith("/api/phones/")) return false;
-    if (!isLocal(req.socket.remoteAddress ?? "") || proxied(req) || crossSite(req)) { json(res, 403, { error: "Phones are paired from Canopy on this PC." }); return true; }
-    const answer = (fn) => Promise.resolve().then(fn).then((v) => json(res, 200, v, { "cache-control": "no-store" }), (err) => json(res, err.status ?? 500, { error: err.message }));
-    if (m === "GET" && pathname === "/api/phones") answer(async () => ({ host: tsHost || await refreshTailscale(), phones: phone.list() }));
-    else if (m === "POST" && pathname === "/api/phone/pair") answer(async () => {
-      const host = tsHost || await refreshTailscale();
-      if (!host) throw Object.assign(new Error("Tailscale is not running or not signed in on this PC."), { status: 409 });
-      const p = phone.start();
-      return { url: `https://${host}/pair#${p.code}`, expires: p.expires };
-    });
-    else if (m === "GET" && pathname === "/api/phone/pair") answer(() => phone.pending());
-    else if (m === "DELETE" && pathname === "/api/phone/pair") answer(() => { phone.cancel(); return { ok: true }; });
-    else if (m === "POST" && pathname === "/api/phone/pair/decide") readBody(req, res, (b) => answer(() => phone.decide(b.approve === true)));
-    else if (m === "POST" && pathname === "/api/phones/signout") answer(() => { phone.signOutAll(); return { ok: true }; });
-    else if (m === "GET" && pathname === "/api/phones/log") answer(() => ({ entries: phone.log() }));
-    else if (m === "DELETE" && /^\/api\/phones\/[\w-]+$/.test(pathname)) answer(() => { phone.remove(pathname.slice(12)); return { ok: true }; });
-    else json(res, 404, { error: "not found" });
-    return true;
-  }
-
-  function readBody(req, res, cb) {
-    const chunks = [];
-    let size = 0;
-    let over = false;
-    req.on("data", (c) => {
-      if (over) return;
-      size += c.length;
-      if (size > 1_000_000) { over = true; json(res, 413, { error: "body too large" }); return; }
-      chunks.push(c);
-    });
-    req.on("end", () => {
-      if (over) return;
-      let body = {};
-      const text = Buffer.concat(chunks).toString("utf8");
-      if (text.trim()) {
-        try { body = JSON.parse(text); } catch { return json(res, 400, { error: "bad JSON" }); }
-      }
-      if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "bad JSON" });
-      cb(body);
-    });
-  }
-
-  function configRoute(req, res, pathname) {
-    if (!claudeConfig) return false;
-    const reply = (p) => p.then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message }));
-    const { method } = req;
-    let m;
-    if (pathname === "/api/config/plugins" && method === "GET") { reply(claudeConfig.plugins()); return true; }
-    if ((m = /^\/api\/config\/plugins\/([^/]+)\/([^/]+)$/.exec(pathname)) && method === "POST") {
-      try { reply(claudeConfig.pluginAction(decodeURIComponent(m[1]), m[2])); } catch { json(res, 400, { error: "bad id" }); }
-      return true;
-    }
-    if (pathname === "/api/config/mcp" && method === "GET") { reply(Promise.resolve().then(() => claudeConfig.mcp())); return true; }
-    if (pathname === "/api/config/mcp" && method === "POST") {
-      readBody(req, res, (b) => reply(claudeConfig.mcpAdd(b.name, b.config)));
-      return true;
-    }
-    if ((m = /^\/api\/config\/mcp\/([^/]+)$/.exec(pathname)) && method === "DELETE") {
-      try { reply(claudeConfig.mcpRemove(decodeURIComponent(m[1]))); } catch { json(res, 400, { error: "bad name" }); }
-      return true;
-    }
-    return false;
-  }
-
-  function sessionRoute(req, res, pathname) {
-    const m = /^\/api\/sessions(?:\/([^/]+)(?:\/(send|permission|stop|archive|unarchive|transfer))?)?$/.exec(pathname);
-    if (!m) return false;
-    let id = m[1];
-    if (id !== undefined) { try { id = decodeURIComponent(id); } catch { json(res, 400, { error: "bad id" }); return true; } }
-    const action = m[2];
-    const run = (code, fn) => {
-      try { json(res, code, fn()); } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
-    };
-    // Another device's connector keys load on demand; a chat it starts waits for them so the child gets them.
-    const warm = (device) => (device && device !== "local" ? sharedConnectors({ extraDir: setup.get().connectorsDir }).ready(device).catch(() => {}) : Promise.resolve());
-    const deviceOfChat = () => { try { return sessions.info(id).device; } catch { return null; } };
-    const { method } = req;
-    if (id === "handoff" && !action && method === "POST") {
-      readBody(req, res, (b) => handoff(b).then((v) => json(res, 200, v), (err) => json(res, err.status ?? 500, { error: err.message, code: err.code })));
-      return true;
-    }
-    if (id === undefined) {
-      if (method === "POST") { const device = deviceOf(req, res); readBody(req, res, (b) => warm(device).then(() => run(201, () => sessions.create({ ...b, device })))); }
-      else if (method === "GET") run(200, () => ({ sessions: shownSessions() }));
-      else return false;
-    } else if (!action) {
-      if (method === "GET") run(200, () => sessions.get(id));
-      else if (method === "DELETE") {
-        try { sessions.remove(id); res.writeHead(204); res.end(); } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
-      } else if (method === "PATCH") readBody(req, res, (b) => run(200, () => sessions.update(id, b)));
-      else return false;
-    } else if (method !== "POST") return false;
-    else if (action === "send") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(202, () => sessions.send(id, b.text, { steer: b.steer === true }))));
-    else if (action === "transfer") readBody(req, res, (b) => warm(deviceOfChat()).then(() => run(201, () => sessions.transfer(id, b))));
-    else if (action === "permission") readBody(req, res, (b) => run(200, () => { sessions.permission(id, b.requestId, !!b.allow, b.message); return { ok: true }; }));
-    else run(200, () => (action === "stop" ? sessions.stop(id) : action === "unarchive" ? sessions.unarchive(id) : sessions.archive(id)));
-    return true;
-  }
+  const serveStatic = createStatic(distDir);
+  const { phoneRoute, phoneAdmin } = createPhoneRoutes({ phone, isLocal, tsHost: () => tsHost, refreshTailscale, tsLogin, phoneToken, serveStatic, localName });
+  const dashboardRoutes = createDashboardRoutes({ loadModule, setup, titler, localFolder, settle, shownSessions, nextVersion: () => ++queryVersion, localName });
+  const { configRoute, sessionRoute, chatsRoute } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName });
 
   const server = http.createServer(async (req, res) => {
     try { await handleRequest(req, res); } catch {
@@ -654,6 +473,15 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   });
 
   const fsBrowse = createFsBrowse();
+  // Feature modules that answer a whole /api/<prefix>; each refuses a cross-site write first.
+  const prefixRoutes = [
+    ["/api/connectors", (req, res, url) => handleConnectors(req, res, url, { json, readBody, device: deviceOf(req, res) }, { extraDir: setup.get().connectorsDir })],
+    ["/api/remote-agents", (req, res, url) => remoteAgents.handle(req, res, url, { json, readBody })],
+    ["/api/canopies", (req, res, url) => canopies.handle(req, res, url, { json, readBody })],
+    ["/api/forest", (req, res, url) => forestLink.handle(req, res, url, { json, readBody })],
+    ["/api/breeze", (req, res, url) => breeze.handle(req, res, url, { json, readBody, device: deviceOf(req, res), sessions })],
+    ["/api/automation", (req, res, url) => automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res) })],
+  ];
 
   async function handleRequest(req, res) {
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.setHeader(k, v);
@@ -783,34 +611,10 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     // An installed theme file's pack: /theme/<id>/theme.css and its images, served from the themes folder.
     if (themes.servePack(req, res, pathname)) return;
 
-    if (pathname.startsWith("/api/connectors")) {
+    for (const [prefix, route] of prefixRoutes) {
+      if (!pathname.startsWith(prefix)) continue;
       if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (handleConnectors(req, res, url, { json, readBody, device: deviceOf(req, res) }, { extraDir: setup.get().connectorsDir })) return;
-    }
-
-    if (pathname.startsWith("/api/remote-agents")) {
-      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (remoteAgents.handle(req, res, url, { json, readBody })) return;
-    }
-
-    if (pathname.startsWith("/api/canopies")) {
-      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (canopies.handle(req, res, url, { json, readBody })) return;
-    }
-
-    if (pathname.startsWith("/api/forest")) {
-      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (await forestLink.handle(req, res, url, { json, readBody })) return;
-    }
-
-    if (pathname.startsWith("/api/breeze")) {
-      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (breeze.handle(req, res, url, { json, readBody, device: deviceOf(req, res), sessions })) return;
-    }
-
-    if (pathname.startsWith("/api/automation")) {
-      if (req.method !== "GET" && crossSite(req)) { res.writeHead(403); return res.end(); }
-      if (automations.handle(req, res, url, { json, readBody, device: deviceOf(req, res) })) return;
+      if (await route(req, res, url)) return;
     }
 
     // Canopy's own config; /api/config/ belongs to the Claude config routes
@@ -850,15 +654,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       try { return json(res, 200, await harnessUpdates.update(hu[1])); } catch (err) { return json(res, err.status ?? 500, { error: err.message }); }
     }
 
-    if (pathname === "/api/chats/project" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => { try { setOverride(b); json(res, 200, { ok: true }); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
-    if (pathname === "/api/chats/delete" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end()) : readBody(req, res, (b) => {
-      try {
-        if (typeof b.key === "string" && history.isDeleted(b.key)) return json(res, 200, { ok: true, removed: [], key: b.key });
-        const r = deleteChat({ key: b.key, state: settle(), sessions, localName: localName() });
-        if (r.key) forgetChat(r.key);
-        json(res, 200, r);
-      } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
-    });
+    if (chatsRoute(req, res, pathname)) return;
     if (pathname.startsWith("/api/sessions")) {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       if (sessionRoute(req, res, pathname)) return;
@@ -890,48 +686,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       return json(res, 200, await limits.get({ refresh, account: url.searchParams.get("account") || null }));
     }
 
-    if (pathname === "/api/metrics" || pathname === "/api/pulls" || pathname === "/api/usage" || pathname === "/api/usage/facts" || pathname === "/api/repos" || pathname === "/api/repos/day") {
-      try {
-        // night-dash: usage and repo block graphs
-        if (pathname === "/api/repos/day") return json(res, 200, await (await loadModule("./repos.mjs")).getRepoDay({ path: url.searchParams.get("path"), day: url.searchParams.get("day") }));
-        if (pathname === "/api/usage/facts") {
-          const [from, to] = ["from", "to"].map((k) => url.searchParams.get(k));
-          for (const d of [from, to]) if (d !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)))) return json(res, 400, { error: "from and to must be YYYY-MM-DD" });
-          const titles = Object.fromEntries(Object.entries(titler?.titles() ?? {}).map(([k, v]) => [k.slice(k.indexOf(":") + 1), v]));
-          const { contentNames, hiddenFolders, historySince } = setup.get();
-          const facts = await (await loadModule("./usage.mjs")).getFacts({ from: from ?? undefined, to: to ?? undefined, hiddenFolders, historySince, names: contentNames, titles, host: localName() });
-          const body = pack(facts);
-          return cachedJson(req, res, body, `W/"facts-${createHash("sha1").update(JSON.stringify({ ...facts, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
-        }
-        if (pathname === "/api/usage" || pathname === "/api/repos") {
-          const usage = await (await loadModule("./usage.mjs")).getUsage({ hiddenFolders: setup.get().hiddenFolders, historySince: setup.get().historySince });
-          if (pathname === "/api/usage") {
-            const body = pack(usage);
-            // Weak validator: only generatedAt can differ between two answers with the same tag.
-            return cachedJson(req, res, body, `W/"usage-${createHash("sha1").update(JSON.stringify({ ...usage, generatedAt: 0 })).digest("base64url").slice(0, 16)}"`);
-          }
-          const folders = [...new Set(usage.days.flatMap((d) => Object.keys(d.byFolder)))];
-          return json(res, 200, await (await loadModule("./repos.mjs")).getRepos({ folders }));
-        }
-        if (pathname === "/api/metrics") {
-          if (!metricsMemo || Date.now() - metricsMemo.at >= 10_000) {
-            metricsPending ??= (async () => {
-              const { computeMetrics } = await loadModule("./metrics.mjs");
-              metricsMemo = { at: Date.now(), body: pack(computeMetrics(settle(), shownSessions(), Date.now(), { machines: setup.get().machines, correctionsQueue: setup.get().correctionsQueue })), version: ++queryVersion };
-            })().finally(() => { metricsPending = null; });
-            await metricsPending;
-          }
-          return cachedJson(req, res, metricsMemo.body, `"metrics-${metricsMemo.version}"`);
-        }
-        const { getPulls, originRepo } = await loadModule("./pulls.mjs");
-        // A chat's folder on this machine names its repo, so only that repo is searched.
-        const folder = localFolder(url.searchParams.get("cwd") ?? "");
-        const repo = folder ? await originRepo(folder) : null;
-        return json(res, 200, await getPulls({ branch: url.searchParams.get("branch") ?? undefined, ...(repo && { repo }) }));
-      } catch (err) {
-        return json(res, err.code === "ERR_MODULE_NOT_FOUND" ? 503 : 500, { error: err.code === "ERR_MODULE_NOT_FOUND" ? "dashboard module unavailable" : err.message });
-      }
-    }
+    if (await dashboardRoutes.dashboardRoute(req, res, pathname, url)) return;
     if (req.method === "GET" && pathname.startsWith("/api/shell-update/")) return shellUpdate.handle(req, res, pathname);
     if (pathname === "/healthz") {
       return json(res, 200, { ok: true, version: APP_VERSION, sessions: Object.keys(settle().sessions).length, uptime: Math.round((Date.now() - started) / 1000) });

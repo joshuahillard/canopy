@@ -169,12 +169,6 @@ export async function mockStop(id: string): Promise<void> {
   setStatus(s, 'idle', false);
 }
 export async function mockArchive(id: string): Promise<void> { get(id).info.archived = true; }
-export async function mockDelete(id: string): Promise<void> {
-  const s = get(id);
-  clearTimers(s);
-  s.sockets.forEach((w) => w.close());
-  sessions.delete(id);
-}
 export async function mockUpdate(id: string, p: { title?: string; model?: string; mode?: PermissionMode }): Promise<void> {
   const s = get(id);
   if (p.title !== undefined) { s.info.title = p.title; emit(s, { type: 'title', title: p.title }); }
@@ -191,7 +185,6 @@ function meta(s: Sess) {
   };
 }
 export function mockList() { return { sessions: [...sessions.values()].map(meta) }; }
-export function mockGet(id: string) { return meta(get(id)); }
 
 export function mockSocket(id: string): WebSocket {
   const s = get(id);

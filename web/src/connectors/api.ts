@@ -21,12 +21,7 @@ export interface Connector {
   actions: { name: string; kind: 'read' | 'write'; label: string }[];
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init);
-  const body = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((body as { error?: string }).error ?? `Request failed (${r.status})`);
-  return body as T;
-}
+import { request } from '../request.ts';
 
 export const getConnectors = async (refresh = false, signal?: AbortSignal) => {
   const list = await request<Connector[]>(`/api/connectors${refresh ? '?refresh=1' : ''}`, { signal });

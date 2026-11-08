@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { platform } from "./platform.mjs";
 
 const fwd = (p) => p.replace(/\\/g, "/");
 // Folder -> { found, at }. Entries expire, so a folder that becomes a repo (git init, a nested .git) is seen without a restart.
@@ -99,7 +100,7 @@ export async function warmRoots(dirs) {
 
 export const _resetRoots = () => roots.clear();
 
-const norm = (p) => (process.platform === "win32" ? trim(fwd(p)).toLowerCase() : trim(fwd(p)));
+const norm = (p) => (platform.win ? trim(fwd(p)).toLowerCase() : trim(fwd(p)));
 const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
 let realTmp = null;
 const within = (p, d) => { const a = norm(p), b = norm(d); return a === b || a.startsWith(`${b}/`); };

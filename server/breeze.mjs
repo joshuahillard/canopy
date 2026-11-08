@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { platform, killTree } from "./platform.mjs";
+import { fail } from "./http.mjs";
 import { runClaude } from "./titles.mjs";
 
 export const MODEL = {
@@ -135,8 +136,6 @@ export function createBreeze({
     fs.writeFileSync(tmp, JSON.stringify({ entries }, null, 1));
     fs.renameSync(tmp, entriesFile);
   };
-  const fail = (status, message) => Object.assign(new Error(message), { status });
-
   async function status(freshMic = false) {
     if (freshMic || micState === null) micState = await mic();
     const have = fs.existsSync(modelFile);

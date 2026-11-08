@@ -11,7 +11,7 @@ test('sidebar Inbox count comes from useInboxUnread and the nav opens the page',
 });
 
 test('the app mounts InboxPage from inbox/InboxView when the route is open', () => {
-  const s = src('./main.tsx');
+  const s = src('./main.tsx') + '\n' + src('./appPages.tsx');
   assert.match(s, /import\('\.\/inbox\/InboxView'\)/);
   assert.match(s, /<InboxPage tab=\{inbox\.tab\} onTab=\{openInbox\}/);
   assert.doesNotMatch(s, /WorkItemsPage/);

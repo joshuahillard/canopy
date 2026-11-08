@@ -1,7 +1,6 @@
 import nodeFs from "node:fs";
 import path from "node:path";
-
-const fail = (status, message) => Object.assign(new Error(message), { status });
+import { fail } from "./http.mjs";
 const SKIP = new Set([".git", "node_modules"]);
 
 export function createExplorer({ fs = nodeFs } = {}) {

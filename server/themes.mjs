@@ -2,7 +2,7 @@
 // A theme is data only. Nothing in one is ever executed, and every one passes shared/theme.mjs before it is stored or returned.
 import fs from "node:fs";
 import path from "node:path";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 import { crossSite } from "./httpGuard.mjs";
 import { validateTheme, slugOf, MODE_KEYS, REQUIRED_MODE_KEYS, MAX_THEME_BYTES } from "../shared/theme.mjs";
 import { claudeJsonPath } from "./homes.mjs";

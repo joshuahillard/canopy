@@ -16,7 +16,7 @@ const defaultRun = (cmd, args) => new Promise((resolve, reject) => {
 // The key is only ever sent in the Authorization header. It is never logged, returned or put in error text.
 const defaultCursorKey = async () => {
   if (process.env.CURSOR_API_KEY) return process.env.CURSOR_API_KEY.trim();
-  if (process.platform !== "win32") return null;
+  if (!platform.win) return null;
   return new Promise((resolve) => execFile("reg.exe", ["query", "HKCU\\Environment", "/v", "CURSOR_API_KEY"], { windowsHide: true, timeout: 5_000 }, (err, stdout) => {
     resolve(err ? null : /CURSOR_API_KEY\s+REG_(?:EXPAND_)?SZ\s+(\S+)/.exec(String(stdout))?.[1] ?? null);
   }));

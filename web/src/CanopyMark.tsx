@@ -62,12 +62,3 @@ export function CanopyMark({ size = 20, className, blooming = false, sprout = fa
     </motion.svg>
   );
 }
-
-export function CanopyWordmark({ blooming = false }: { blooming?: boolean }) {
-  return (
-    <span className="flex items-center gap-2">
-      <CanopyMark size={20} blooming={blooming} sprout />
-      <span className="text-[15px] font-semibold text-text">Canopy</span>
-    </span>
-  );
-}

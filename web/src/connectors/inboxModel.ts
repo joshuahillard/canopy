@@ -53,4 +53,3 @@ export interface InboxSeenState {
   hiddenLinearProjects: string[];
 }
 
-export interface InboxSeenEntry { key: string; updatedAt: number }

@@ -4,9 +4,8 @@
 // so the login check and the cloud write guard apply to every message.
 import fs from "node:fs";
 import path from "node:path";
-
-const fail = (status, message) => Object.assign(new Error(message), { status });
-const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
+import { fail } from "./http.mjs";
+import { readJson } from "./jsonFile.mjs";
 const lines = (file) => { try { return fs.readFileSync(file, "utf8").split("\n").flatMap((l) => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }); } catch { return []; } };
 const REFRESH_MS = 3000;
 // How much of the chat so far goes with a follow-up message, newest kept. A start passes the prompt on the command line.

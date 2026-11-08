@@ -42,11 +42,6 @@ export type { CostDay } from './CostChart';
 /** A model's cost cell: Codex and GPT run on a subscription, so $0 reads "subscription". */
 export const costText = (model: string, cost: number, engine?: string) => (cost === 0 && isSubscription(model, engine) ? 'subscription' : fmtModelCost(model, cost));
 
-/** One line under any table of /api/usage tokens. */
-export function TokenBasis({ text = 'Tokens: input, output and cache writes, excl. cache reads. Cost includes cache reads.' }: { text?: string }) {
-  return <p className="dg-basis">{text}</p>;
-}
-
 function Empty({ height }: { height?: number }) {
   return <div className="dg-empty" style={{ height }}>No usage yet</div>;
 }

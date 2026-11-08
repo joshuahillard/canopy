@@ -3,10 +3,9 @@ import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
-import { writeAtomic } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 import { repoRoot } from "./contentProject.mjs";
-
-const fail = (status, message) => Object.assign(new Error(message), { status });
+import { fail } from "./http.mjs";
 const DEBOUNCE_MS = 5000;
 const CONTEXT_TTL_MS = 60_000;
 const BACKOFF_MIN = 1000;

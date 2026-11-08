@@ -4,9 +4,6 @@ import { clampWords, shortAge } from './live.ts';
 /** A lane that needs attention, with the word shown beside its colour. */
 export type Problem = 'failed' | 'quiet' | 'waiting';
 
-/** One phrasing wherever a worker's usage is missing, with the reason for a tooltip. */
-export const USAGE_MISSING = 'Usage not reported';
-
 export interface Lane {
   branch: Branch;
   /** Indent steps under the section's top level: 0 for the chat and for workers it dispatched. */

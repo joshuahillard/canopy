@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Archive, Bell, ChevronLeft, ChevronRight, Ellipsis, ExternalLink, KanbanSquare, Plus, Search, Settings2, Trash2, X } from 'lucide-react';
+import { Archive, Bell, Ellipsis, ExternalLink, KanbanSquare, Plus, Search, Settings2, Trash2, X } from 'lucide-react';
 import type { State } from '../shared';
 import { Button } from '../ui/buttons';
 import { Menu, type MenuEntry } from '../ui/Menu';
@@ -11,7 +11,7 @@ import { formatKeys, resolveBindings } from '../shortcuts';
 import { COMMAND_EVENT } from '../useShortcuts';
 import { obsidianUrl, useVault } from '../vault/store';
 import { BoardConflict, BoardRefused, boardTitle, createBoard, getBoardFile, leftoverSave, listBoards, newId, putBoardFile, saveBoardEdits, type BoardCard, type BoardFile, type BoardJson, type BoardList, type BoardSummary } from './api';
-import { cardLabel, parseCardLinks, parseCardMeta, rowStatus, setCardDue, setCardTags } from './cardText';
+import { parseCardLinks, parseCardMeta, rowStatus, setCardDue, setCardTags } from './cardText';
 import { parseFields, setField, stampBoard, type FieldKey } from './fields';
 import { defaultView, isCollapsed, moveCollapsed, readCfg, renameListCfg, setCollapsed, writeCfg, type BoardCfg, type View } from './boardCfg';
 import { addPlacement, applyView, colKey, dropPatch, type VCol, type VLane } from './view';
@@ -29,44 +29,11 @@ import { modelLabel } from './Card';
 import { focusAfterRemove, focusTarget, NAV_KEYS } from './nav';
 import { Column, type DropTarget } from './Column';
 import { clearCardTarget, clearFocusRequest, openBoard, useBoardRoute } from './route';
+import { contentKey, folderOf, localDate, moveCard, moveList, nameOf, type ColDrop, type Drag } from './boardEdits';
+import { ColumnScroll, Empty, FilterMenu, NONE, Skeleton } from './BoardParts';
 
-type Drag = { kind: 'card'; cardId: string; fromList: string } | { kind: 'column'; listId: string };
-type ColDrop = { listId: string; side: 'before' | 'after' };
-const NONE = '__none';
 const POLL_MS = 5000;
 const RETRY_MS = [2000, 5000, 10000];
-
-const contentKey = (b: BoardJson) => JSON.stringify([b.archive, b.settings, b.lists.map((l) => [l.title, l.complete, l.cards.map((c) => [c.text, c.checked])])]);
-/** A card's name for announcements: its shown title or link label, never raw markdown. */
-const nameOf = (c?: BoardCard) => (c && cardLabel(c.text)) || 'card';
-const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const folderOf = (cwd: string | null) => cwd?.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? null;
-
-function moveCard(board: BoardJson, cardId: string, to: DropTarget): BoardJson {
-  const from = board.lists.find((l) => l.cards.some((c) => c.id === cardId));
-  const card = from?.cards.find((c) => c.id === cardId);
-  if (!from || !card) return board;
-  let index = to.index;
-  if (from.id === to.listId && from.cards.indexOf(card) < index) index -= 1;
-  const lists = board.lists.map((l) => {
-    const cards = l.id === from.id ? l.cards.filter((c) => c.id !== cardId) : [...l.cards];
-    if (l.id === to.listId) cards.splice(Math.max(0, Math.min(index, cards.length)), 0, from.id === to.listId ? card : { ...card, checked: l.complete });
-    return { ...l, cards };
-  });
-  return { ...board, lists };
-}
-
-function moveList(board: BoardJson, listId: string, drop: ColDrop): BoardJson {
-  const from = board.lists.findIndex((l) => l.id === listId);
-  let at = board.lists.findIndex((l) => l.id === drop.listId);
-  if (from < 0 || at < 0 || listId === drop.listId) return board;
-  if (drop.side === 'after') at += 1;
-  if (from < at) at -= 1;
-  const lists = [...board.lists];
-  const [l] = lists.splice(from, 1);
-  lists.splice(at, 0, l);
-  return { ...board, lists, settings: moveCollapsed(board.settings, board.lists, lists) };
-}
 
 export function Board({ state, now, onOpenChat }: { state: State; now: number; onOpenChat: (key: string) => void }) {
   const vault = useVault();
@@ -928,72 +895,6 @@ export function Board({ state, now, onOpenChat }: { state: State; now: number; o
             <button type="button" className="bd-notice-btn" aria-disabled={grab ? true : undefined} aria-keyshortcuts={undo.keys ? [...new Set(['Control', 'Meta'].map((m) => undo.keys.replace('Mod', m)))].join(' ') : undefined} onClick={undoLast}>Undo</button>
             {undo.keys && <kbd className="bd-notice-key">{formatKeys(undo.keys)}</kbd>}</div>}
       </>, document.body)}
-    </div>
-  );
-}
-
-/** Columns row with a fade and a scroll button on each clipped edge. */
-function ColumnScroll({ reduced, children, onDragLeave }: { reduced: boolean; children: React.ReactNode; onDragLeave: (e: DragEvent<HTMLDivElement>) => void }) {
-  const el = useRef<HTMLDivElement>(null);
-  const [edge, setEdge] = useState({ left: false, right: false });
-  useEffect(() => {
-    const n = el.current;
-    if (!n) return;
-    const measure = () => {
-      const left = n.scrollLeft > 2;
-      const right = n.scrollLeft + n.clientWidth < n.scrollWidth - 2;
-      setEdge((cur) => (cur.left === left && cur.right === right ? cur : { left, right }));
-    };
-    measure();
-    n.addEventListener('scroll', measure, { passive: true });
-    const ro = new ResizeObserver(measure);
-    ro.observe(n);
-    for (const c of n.children) ro.observe(c);
-    const mo = new MutationObserver(() => { measure(); for (const c of n.children) ro.observe(c); });
-    mo.observe(n, { childList: true });
-    return () => { n.removeEventListener('scroll', measure); ro.disconnect(); mo.disconnect(); };
-  }, []);
-  const by = (dir: -1 | 1) => el.current?.scrollBy({ left: dir * Math.max(240, el.current.clientWidth * 0.6), behavior: reduced ? 'auto' : 'smooth' });
-  return (
-    <div className={`bd-scroll ${edge.left ? 'at-left' : ''} ${edge.right ? 'at-right' : ''}`}>
-      <div ref={el} className={`bd-columns ${reduced ? 'is-still' : ''}`} onDragLeave={onDragLeave}>{children}</div>
-      {edge.left && <button type="button" className="bd-scroll-btn is-left nk-icon-btn glass" aria-label="Scroll lists left" onClick={() => by(-1)}><ChevronLeft size={16} aria-hidden /></button>}
-      {edge.right && <button type="button" className="bd-scroll-btn is-right nk-icon-btn glass" aria-label="Scroll lists right" onClick={() => by(1)}><ChevronRight size={16} aria-hidden /></button>}
-    </div>
-  );
-}
-
-function FilterMenu({ label, value, options, onChange, none = 'Not linked', show = (o) => o }: { label: string; value: string; options: string[]; onChange: (v: string) => void; none?: string; show?: (o: string) => string }) {
-  const entries: MenuEntry[] = [{ value: '', label: `All ${label.toLowerCase()}s` }, ...options.map((o) => ({ value: o, label: show(o) })), { value: NONE, label: none }];
-  const shown = value === NONE ? none : value ? show(value) : label;
-  return (
-    <span className={`tb-chip ${value ? 'is-on' : ''}`}>
-      <Menu label={`Filter by ${label.toLowerCase()}`} trigger={<span className="max-w-[160px] truncate">{shown}</span>} entries={entries} value={value} onSelect={onChange} width={220} className="tb-menu" />
-      {value && <button type="button" className="tb-chip-x" aria-label={`Clear ${label.toLowerCase()} filter`} onClick={() => onChange('')}><X size={14} aria-hidden /></button>}
-    </span>
-  );
-}
-
-function Empty({ icon, title, text, children }: { icon?: React.ReactNode; title: string; text: string; children?: React.ReactNode }) {
-  return (
-    <div className="bd-empty">
-      {icon && <div className="bd-empty-icon">{icon}</div>}
-      <h2>{title}</h2>
-      <p>{text}</p>
-      {children && <div className="mt-3 flex gap-2">{children}</div>}
-    </div>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="bd-columns bd-skeleton" aria-busy="true" aria-label="Loading board">
-      {[3, 2, 4].map((n, i) => (
-        <div key={i} className="bd-col">
-          <div className="bd-col-head"><span className="bd-sk" style={{ width: 90 + i * 20, height: 14 }} /></div>
-          <div className="bd-cards">{Array.from({ length: n }, (_, k) => <div key={k} className="bd-sk bd-sk-card" style={{ height: 44 + ((k + i) % 3) * 14 }} />)}</div>
-        </div>
-      ))}
     </div>
   );
 }

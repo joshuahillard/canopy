@@ -8,7 +8,7 @@ Canopy shows every live agent session and subagent on your machines in one page.
 
 - Server: `server/server.mjs`. `createServer` builds the HTTP and upgrade handler. `main` reads the environment, replays the event files and listens on `PORT` (default 8790).
 - Hooks and tailer: `tools/install_hooks.py` POSTs each event to `/hooks/<Event>`; `tailer/tailer.py` polls Claude transcripts and posts assistant text to `/hooks/AssistantText`.
-- Desktop shell: `src-tauri/` (`src/lib.rs`, `src/main.rs`, `ui/index.html`). A window over the live server. It reads the server URL from `server.json` in the app config folder.
+- Desktop shell: `src-tauri/` (`src/lib.rs` window, tray and updater; `src/server.rs` local server process; `src/url.rs` URL helpers; `src/main.rs`; `ui/index.html`). A window over the live server. It reads the server URL from `server.json` in the app config folder.
 - Web: `web/` (esbuild and Tailwind). `web/build.mjs` writes `web/dist`. `npm run build` in `web/` runs `tsc --noEmit` first.
 
 ## Data flow
@@ -19,13 +19,19 @@ Hook POST to `/hooks/*` -> appended to the UTC day file in `events/` -> `shared/
 
 | Module | Role |
 |---|---|
-| server.mjs | `createServer` (routes, `/api/stream`, replay); `main` (listen on PORT) |
+| server.mjs | `createServer` (hook intake, live state, `/api/stream`, replay, route order); `main` (listen on PORT) |
+| http.mjs | `json`, `readBody`, `cachedJson`, `pack` and `fail(status, message)` for every route module |
+| static.mjs | Serves `web/dist` with CSP and a gzip cache |
+| phoneRoutes.mjs | Phone pairing pages, Face ID unlock and Settings > Phone access routes |
+| dashboardRoutes.mjs | `/api/metrics`, `/api/usage`, `/api/usage/facts`, `/api/repos`, `/api/pulls` |
+| sessionRoutes.mjs | `/api/sessions`, `/api/config/*` and the chat menu's `/api/chats/*` |
+| jsonFile.mjs | `readJson` and `writeAtomic` (temp file, rename, retry on a Windows lock) |
 | eventLog.mjs | Day-file JSONL reads, clipping, dedupe of late events |
 | httpGuard.mjs | Cross-site, proxy and CSP helpers |
-| platform.mjs | Every OS-specific choice: data root, python, curl, process-tree kill, env names |
+| platform.mjs | Every OS-specific choice: data root, python, curl, process-tree kill, env names, Obsidian and MonoCode config paths, file manager |
 | auth.mjs | Access token and loopback address check |
 | setup.mjs | Reads and writes `canopy.json`; machine list; hook detection and repair |
-| sessions.mjs | Session manager for chats Canopy runs (spawn, resume) |
+| sessions.mjs | Session manager for chats Canopy runs (spawn, resume). Transcript and meta files in `sessionLog.mjs`, small helpers in `sessionHelpers.mjs` |
 | ws.mjs | WebSocket accept and frames for session streams |
 | terminal.mjs | `/ws/terminal` pseudo-terminal socket |
 | slim.mjs | Trims finished chats' trails for `/api/state`; dashboard totals stay the same |
@@ -36,21 +42,24 @@ Hook POST to `/hooks/*` -> appended to the UTC day file in `events/` -> `shared/
 | engines.mjs | Finds agent CLIs and models per machine; cached in `engines.json` |
 | claudeAdapter.mjs, codexAdapter.mjs, cursorAdapter.mjs | Model lists and CLI argument builders |
 | handoff.mjs | Moves a Claude chat to another machine through GitHub staging |
-| board.mjs, vault.mjs | Board parse and serialize; vault config (`vault.json`) and atomic writes |
-| usage.mjs, metrics.mjs | Token usage scan (cache version 7) and dashboard metrics |
+| board.mjs, vault.mjs | Board parse and serialize; vault config (`vault.json`) and vault routes |
+| automations.mjs, automationRules.mjs | Automation runs and routes; trigger validation, migration and schedule math |
+| autoBoards.mjs, autoCards.mjs | Auto board planning, sync and archive; chat clustering and card text |
+| usage.mjs, metrics.mjs | Token usage scan and dashboard metrics. Transcript line parsing in `usageParse.mjs`, the cache file (version 8) in `usageCache.mjs` |
 | shellUpdate.mjs | Serves desktop shell updates from the private release |
 
 ## Key web modules (web/src)
 
 | Module | Role |
 |---|---|
-| main.tsx | App shell: sidebar, chat pane, right panel, palette, status strip, shortcuts |
+| main.tsx | App shell: sidebar, chat pane, right panel, palette, status strip, shortcuts. URL routes in `appRoute.ts`, lazy pages in `appPages.tsx` |
 | Chat.tsx | Chat view. Row model in `chatRows.ts`, tool steps in `ChatSteps.tsx`, composer and permission card in `Composer.tsx` |
 | Sidebar.tsx | Chat and project list. Row model in `sidebarRows.tsx`, menus and dialogs in `sidebarMenus.tsx` |
 | useLive.ts | SSE connection to `api/stream`, live state, reconnect backoff, `?mock=1` demo |
-| useSession.ts | Session WebSocket and session history |
-| api.ts | Fetch and WebSocket helpers for `/api/*` and `/ws/sessions/*` |
-| Home.tsx | Home view and dashboard widgets |
+| useSession.ts | Session WebSocket and session history. Queued messages in `sessionQueue.ts`, the shared transcript store in `transcriptStore.ts` |
+| api.ts | Fetch and WebSocket helpers for `/api/*` and `/ws/sessions/*`; `request.ts` is the JSON fetch for connectors and setup |
+| Home.tsx | Home view and dashboard widgets. Facts load in `dashboard/factsStore.ts`, query math in `dashboard/facts.ts` |
+| board/Board.tsx | Board page. Pure edits in `boardEdits.ts`, small parts in `BoardParts.tsx` |
 | board/, canopy/, dashboard/, projects/, qol/, settings/, setup/, statusbar/, terminal/, ui/, vault/, connectors/, updates/, mascot/, live/ | One folder per feature area |
 
 ## Where state lives on disk

@@ -3,12 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { platform } from "./platform.mjs";
 
-const defaultFile = () => process.env.CANOPY_MONOCODE_DB ?? (process.platform === "win32"
-  ? path.join(process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"), "com.monocode.desktop", "monocode.db")
-  : process.platform === "darwin"
-    ? path.join(os.homedir(), "Library", "Application Support", "com.monocode.desktop", "monocode.db")
-    : path.join(os.homedir(), ".local", "share", "com.monocode.desktop", "monocode.db"));
+const defaultFile = () => platform.monocodeDb();
 
 const MAVEN_ACCOUNT = "account-e72e1995-87fc-4c2d-99ad-feace4856234";
 const MODES = { auto: "acceptEdits", "full-access": "bypassPermissions", supervised: "default" };

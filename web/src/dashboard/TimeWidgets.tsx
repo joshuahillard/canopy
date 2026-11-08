@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import type { State } from '../shared';
 import { colorOf, SWATCHES, useProjects } from '../projects/projects';
 import { Donut } from './Donut';
@@ -10,7 +10,8 @@ import { factsProductivity, fmtDuration, pctChange, productivity, type ProjectRe
 import { RANGE_LABEL, type UsageRange } from './usageMath';
 import type { UsageResponse } from './usageTypes';
 import { refreshUsage } from './useUsage';
-import { refreshFacts, type Facts } from './facts';
+import type { Facts } from './facts';
+import { refreshFacts } from './factsStore';
 import { isWorking } from '../numbers';
 import { useRangeLabel, useRangeSlot } from './rangeSlot';
 

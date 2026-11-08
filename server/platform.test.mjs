@@ -83,6 +83,27 @@ test("npmCliPath: beside node.exe on Windows, under <prefix>/lib elsewhere", () 
   assert.equal(mac.npmCliPath("/opt/homebrew/Cellar/node/22/bin/node"), "/opt/homebrew/Cellar/node/22/lib/node_modules/npm/bin/npm-cli.js");
 });
 
+test("obsidianConfig and monocodeDb read env overrides and OS default paths", () => {
+  const env = { OBSIDIAN_CONFIG: "/custom/obs.json", CANOPY_MONOCODE_DB: "/custom/mono.db" };
+  for (const platform of ["win32", "darwin", "linux"]) {
+    const p = makePlatform({ platform, env, home: platform === "win32" ? "C:\\Users\\sam" : "/Users/sam", hostname: "h", exists: none });
+    assert.equal(p.obsidianConfig(), "/custom/obs.json");
+    assert.equal(p.monocodeDb(), "/custom/mono.db");
+  }
+  const win = makePlatform({ platform: "win32", env: { APPDATA: "C:\\Roaming" }, home: "C:\\Users\\sam", hostname: "h", exists: none });
+  assert.equal(win.obsidianConfig(), path.win32.join("C:\\Roaming", "obsidian", "obsidian.json"));
+  assert.equal(win.monocodeDb(), path.win32.join("C:\\Roaming", "com.monocode.desktop", "monocode.db"));
+  assert.equal(win.fileManager, "explorer.exe");
+  const mac = makePlatform({ platform: "darwin", env: {}, home: "/Users/sam", hostname: "h", exists: none });
+  assert.equal(mac.obsidianConfig(), "/Users/sam/Library/Application Support/obsidian/obsidian.json");
+  assert.equal(mac.monocodeDb(), "/Users/sam/Library/Application Support/com.monocode.desktop/monocode.db");
+  assert.equal(mac.fileManager, "open");
+  const lin = makePlatform({ platform: "linux", env: {}, home: "/home/sam", hostname: "h", exists: none });
+  assert.equal(lin.obsidianConfig(), "/home/sam/.config/obsidian/obsidian.json");
+  assert.equal(lin.monocodeDb(), "/home/sam/.local/share/com.monocode.desktop/monocode.db");
+  assert.equal(lin.fileManager, "xdg-open");
+});
+
 test("runCommand wraps .cmd/.bat in cmd.exe on Windows only", () => {
   const win = makePlatform({ platform: "win32", env: {}, home: "C:\\u", exists: none });
   assert.deepEqual(win.runCommand("C:\\Users\\a b\\claude.cmd", ["update"]), ["cmd.exe", ["/d", "/s", "/c", '""C:\\Users\\a b\\claude.cmd" "update""'], { windowsVerbatimArguments: true }]);

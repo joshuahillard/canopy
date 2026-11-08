@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fail as bad } from "./http.mjs";
 
 // The start folder goes in as an argument or env var, never into the script text.
 const MAC = [
@@ -26,7 +27,6 @@ const WIN = [
   "if ($d.ShowDialog($o) -eq 'OK') { [Console]::Out.Write($d.SelectedPath) }",
 ].join("; ");
 
-const bad = (status, message) => Object.assign(new Error(message), { status });
 const run = (exec, file, args, env) => new Promise((resolve, reject) =>
   exec(file, args, { env: { ...process.env, ...env }, windowsHide: true, maxBuffer: 64_000 }, (err, out) => (err ? reject(err) : resolve(String(out)))));
 

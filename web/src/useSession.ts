@@ -3,6 +3,11 @@ import type { LiveSessionInfo, SessionEvent, SessionTokens } from './api';
 import { answerPermission, listEvents, listSessions, listTitles, normalizeEvent, unwrapFrame, openSessionSocket, sendMessage, stopSession, sharedPollStore } from './api';
 import type { HookEvent, Session } from './shared';
 import { useChatMarks, withMarkTitles } from './qol/chatMarks';
+import { readQueues, refused, saveQueue, writeQueue } from './sessionQueue';
+import { clearTranscriptStore, notifyTranscriptListeners, publishTranscript, subscribeTranscript, TRANSCRIPT_EMPTY, type Store } from './transcriptStore';
+
+export { dropQueue } from './sessionQueue';
+export { useSessionTranscript } from './transcriptStore';
 
 export interface SessionHistory {
   loading: boolean;
@@ -23,11 +28,11 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
   useEffect(() => {
     if (!key) return;
     savedHistories.set(key, history);
-    for (const listener of transcriptListeners) listener();
+    notifyTranscriptListeners();
   }, [key, history]);
   useEffect(() => () => {
     if (key) savedHistories.delete(key);
-    for (const listener of transcriptListeners) listener();
+    notifyTranscriptListeners();
   }, [key]);
   useEffect(() => {
     const enabled = !!id && new URLSearchParams(location.search).get('mock') !== '1';
@@ -138,40 +143,11 @@ export interface SessionHandle {
   unqueue: (index: number) => void;
 }
 
-interface Store {
-  loading: boolean;
-  hasEarlier: boolean;
-  loadingEarlier: boolean;
-  items: ChatItem[];
-  pending: PendingPermission | null;
-  busy: boolean;
-  ended: boolean;
-  queue: string[];
-  error: string | null;
-  connected: boolean;
-}
-
-const transcriptStores = new Map<string, Store>();
-const transcriptListeners = new Set<() => void>();
-function publishTranscript(id: string, snapshot: Store) {
-  transcriptStores.set(id, snapshot);
-  for (const listener of transcriptListeners) listener();
-}
-const subscribeTranscript = (listener: () => void) => {
-  transcriptListeners.add(listener);
-  return () => { transcriptListeners.delete(listener); };
-};
-
-/** The panel observes the chat's replay without opening a second session socket. */
-export function useSessionTranscript(id: string | null) {
-  return useSyncExternalStore(subscribeTranscript, () => id ? transcriptStores.get(id) ?? EMPTY : EMPTY);
-}
-
 export function useSavedSessionHistory(key: string) {
   return useSyncExternalStore(subscribeTranscript, () => savedHistories.get(key) ?? null);
 }
 
-const EMPTY: Store = { loading: false, hasEarlier: false, loadingEarlier: false, items: [], pending: null, busy: false, ended: false, queue: [], error: null, connected: false };
+const EMPTY: Store = TRANSCRIPT_EMPTY;
 const INERT: SessionHandle = {
   ...EMPTY,
   send: () => {},
@@ -186,28 +162,6 @@ function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-// Queued messages are kept in this browser per chat, so leaving the chat or reloading does not lose them.
-const QUEUES_KEY = 'canopy.queues';
-const readQueues = (): Record<string, string[]> => {
-  try { return JSON.parse(localStorage.getItem(QUEUES_KEY) ?? '{}') ?? {}; } catch { return {}; }
-};
-function saveQueue(id: string, queue: string[]) {
-  const all = readQueues();
-  if (queue.length) all[id] = queue; else delete all[id];
-  localStorage.setItem(QUEUES_KEY, JSON.stringify(all));
-}
-/** A deleted chat's queued messages can never be sent. */
-export const dropQueue = (id: string) => saveQueue(id, []);
-// The server refused the message itself (bad request, no such chat, conflict); sending it again cannot work.
-// Timeouts and rate limits are worth another try.
-const refused = (e: unknown) => {
-  const status = (e as { status?: unknown } | null)?.status;
-  return typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429;
-};
-function writeQueue(st: Store, id: string, queue: string[]) {
-  st.queue = queue;
-  saveQueue(id, queue);
-}
 // The send posted for each chat and not answered yet, resolving to whether the server took it. It outlives leaving the chat,
 // so a chat opened again waits for that answer before it sends the next message.
 const posting = new Map<string, Promise<boolean>>();
@@ -518,8 +472,7 @@ export function useSession(id: string | null): SessionHandle {
       generation.current++;
       closed = true;
       controller.abort();
-      transcriptStores.delete(sid);
-      for (const listener of transcriptListeners) listener();
+      clearTranscriptStore(sid);
       if (timer) clearTimeout(timer);
       if (ws) {
         ws.onclose = null;

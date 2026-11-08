@@ -4,9 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { platform } from "./platform.mjs";
+import { fail } from "./http.mjs";
 
 const VIEW = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".pdf", ".md", ".txt", ".log", ".json", ".csv"]);
-const fail = (status, message) => Object.assign(new Error(message), { status });
 const refuse = () => fail(400, "Only file links on this PC open here.");
 
 export function pathFromHref(href, plat = platform) {

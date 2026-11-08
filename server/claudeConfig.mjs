@@ -5,9 +5,9 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fail } from "./http.mjs";
 
 const ACTIONS = ["enable", "disable", "install", "uninstall", "update"];
-const fail = (status, message) => Object.assign(new Error(message), { status });
 // A server URL can carry a key in its query or a user and password before the host; neither is shown.
 const shownUrl = (url) => url.split("?")[0].replace(/^([a-z][\w+.-]*:\/\/)[^/#]*@/i, "$1");
 

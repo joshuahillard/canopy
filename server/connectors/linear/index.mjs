@@ -1,5 +1,7 @@
 // Linear through each person's own personal API key, kept in the OS keychain. Linear's rate limit is per user,
 // so every key has its own quota. Each device keeps its own key, and chats a device starts get that key as LINEAR_API_KEY.
+import { fail as bad } from "../../http.mjs";
+
 const API = "https://api.linear.app/graphql";
 const PERSON = "name displayName avatarUrl";
 const ISSUE = `id identifier number title url createdAt updatedAt state { name type } team { id key name } project { id name } labels { nodes { name color } } assignee { ${PERSON} } creator { ${PERSON} }`;
@@ -29,8 +31,6 @@ function nest(nodes) {
   for (const n of rows) { const r = root(n.id); (r === n.id ? top : mapped.get(r).replies).push(mapped.get(n.id)); }
   return top;
 }
-
-const bad = (status, message) => Object.assign(new Error(message), { status });
 
 export function linearConnector({ fetch = globalThis.fetch } = {}) {
   async function gql(key, query, variables) {

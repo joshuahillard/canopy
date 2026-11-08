@@ -1,10 +1,12 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { boardRoute, isKanban, parseBoard, serializeBoard, sha1 } from "./board.mjs";
 import { pullBoard } from "./pullWork.mjs";
 import { chatKeysOf, normalizeAuto, syncAutoBoards, safeFolder } from "./autoBoards.mjs";
 import { crossSite } from "./httpGuard.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
+import { fail } from "./http.mjs";
+import { platform } from "./platform.mjs";
 
 const NO_VAULT = "No vault linked. Pick one in Settings.";
 const SKIP_DIRS = new Set(["node_modules"]);
@@ -37,27 +39,6 @@ const readBody = (req, res) => new Promise((resolve) => {
   });
 });
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
-
-// With expectVersion, re-hashes the file before every rename attempt and returns false if it changed.
-export function writeAtomic(file, text, expectVersion) {
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, text);
-  return renameRetry(tmp, file, expectVersion == null ? null : () => sha1(fs.readFileSync(file)) === expectVersion);
-}
-
-// Windows refuses to rename over a file another process has open. Wait a little and try again; on failure drop the temp file.
-export const RENAME_RETRY = new Set(["EPERM", "EACCES", "EBUSY"]);
-function renameRetry(tmp, file, unchanged) {
-  for (let i = 0; ; i++) {
-    if (unchanged && !unchanged()) { fs.rmSync(tmp, { force: true }); return false; }
-    try { fs.renameSync(tmp, file); return true; } catch (err) {
-      if (i >= 4 || !RENAME_RETRY.has(err.code)) { fs.rmSync(tmp, { force: true }); throw err; }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10 * 2 ** i);
-    }
-  }
-}
-
 function realOf(p) {
   let cur = p;
   while (!fs.existsSync(cur)) {
@@ -66,13 +47,6 @@ function realOf(p) {
     cur = up;
   }
   return path.join(fs.realpathSync.native(cur), path.relative(cur, p));
-}
-
-function defaultObsidianConfig() {
-  if (process.env.OBSIDIAN_CONFIG) return process.env.OBSIDIAN_CONFIG;
-  if (process.platform === "win32") return path.join(process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"), "obsidian", "obsidian.json");
-  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "obsidian", "obsidian.json");
-  return path.join(os.homedir(), ".config", "obsidian", "obsidian.json");
 }
 
 function frontmatterOf(text) {
@@ -287,7 +261,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
 
   function known() {
     try {
-      const data = JSON.parse(fs.readFileSync(obsidianConfig ?? defaultObsidianConfig(), "utf8"));
+      const data = JSON.parse(fs.readFileSync(obsidianConfig ?? platform.obsidianConfig(), "utf8"));
       return Object.values(data.vaults ?? {}).filter((v) => v?.path).map((v) => ({ path: v.path, name: path.basename(v.path), open: !!v.open }));
     } catch {
       return [];

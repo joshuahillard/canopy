@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { createVault, writeAtomic, scaffoldPlan, writeScaffold } from "./vault.mjs";
+import { createVault, scaffoldPlan, writeScaffold } from "./vault.mjs";
+import { writeAtomic } from "./jsonFile.mjs";
 import { sha1 } from "./board.mjs";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "vault-test-"));
