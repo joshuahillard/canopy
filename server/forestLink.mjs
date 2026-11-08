@@ -94,7 +94,7 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
   async function hostFetch(pathname, { method = "GET", body, accept = "application/json" } = {}) {
     const url = new URL(pathname.replace(/^\//, ""), hostBase());
     const headers = { authorization: `Bearer ${linked().token}`, accept };
-    const init = { method, headers, signal: AbortSignal.timeout(hostTimeoutMs) };
+    const init = { method, headers, redirect: "error", signal: AbortSignal.timeout(hostTimeoutMs) };
     if (body !== undefined) {
       headers["content-type"] = "application/json";
       init.body = JSON.stringify(body);
@@ -351,6 +351,7 @@ export function createForestLink({ file, fetchImpl = globalThis.fetch, now = Dat
             method: "POST",
             headers: { "content-type": "application/json", accept: "application/json" },
             body: JSON.stringify({ code, name }),
+            redirect: "error",
             signal: AbortSignal.timeout(hostTimeoutMs),
           });
           jraw = await jr.text();

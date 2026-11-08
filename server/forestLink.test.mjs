@@ -534,3 +534,23 @@ test("join reply without a token saves nothing", async () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a host that redirects the join request is not followed", async () => {
+  let landed = 0;
+  const target = http.createServer((req, res) => { landed++; res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ token: "t", memberId: "m", orgName: "X" })); });
+  await new Promise((r) => target.listen(0, "127.0.0.1", r));
+  const redirector = http.createServer((req, res) => { res.writeHead(307, { location: `http://127.0.0.1:${target.address().port}/v1/join` }); res.end(); });
+  await new Promise((r) => redirector.listen(0, "127.0.0.1", r));
+  try {
+    await withHarness("", async ({ file, link, j, readBody }) => {
+      const body = await handleWait(link, {
+        method: "POST",
+        headers: {},
+        on: (ev, fn) => { if (ev === "data") fn(Buffer.from(JSON.stringify({ hostUrl: `http://127.0.0.1:${redirector.address().port}`, code: "abc", name: "Jo" }))); if (ev === "end") fn(); },
+      }, {}, new URL("http://x/api/forest/join"), { json: j, readBody });
+      assert.match(JSON.parse(body).error, /unreachable/);
+      assert.equal(landed, 0);
+      assert.equal(fs.existsSync(file), false);
+    });
+  } finally { redirector.close(); target.close(); }
+});

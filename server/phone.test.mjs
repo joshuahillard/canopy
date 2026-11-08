@@ -102,6 +102,8 @@ test("five wrong codes lock Add phone for 10 minutes; Deny counts as a wrong try
     const { code } = phone.start();
     phone.claim(code, LOGIN);
     assert.equal(phone.decide(false).state, "denied");
+    assert.throws(() => phone.claim("wrong", LOGIN), { status: 429 });
+    for (const other of ["b@x", "c@x"]) for (let i = 0; i < 5; i++) { phone.start(); assert.throws(() => phone.claim("wrong", other), { status: 403 }); }
     assert.throws(() => phone.start(), { status: 429 });
     now.add(10 * 60_000);
     assert.ok(phone.start().code);
@@ -480,4 +482,20 @@ test("re-claiming with the right code is not a strike", () => {
     phone.cancel();
     assert.ok(phone.start().code, "Add phone is not locked");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("one Tailscale login cannot lock another out of claiming, unlocking or challenges", () => {
+  const t = paired();
+  try {
+    const { code } = t.phone.start();
+    for (let i = 0; i < 5; i++) assert.throws(() => t.phone.claim("wrong", "evil@x"), { status: i < 4 ? 403 : 403 });
+    assert.throws(() => t.phone.claim(code, "evil@x"), { status: 429 });
+    assert.ok(t.phone.claim(code, LOGIN).ticket, "the real login still claims, and the pairing was not burned");
+    for (let i = 0; i < 10; i++) assert.throws(() => t.phone.unlock({ id: "nope" }, { ...ctx, login: "evil@x" }), { status: 403 });
+    assert.throws(() => t.phone.unlock({ id: "nope" }, { ...ctx, login: "evil@x" }), { status: 429 });
+    assert.ok(t.phone.unlock(t.device.get(t.phone.challenge(LOGIN).challenge), ctx).token);
+    for (let i = 0; i < 20; i++) t.phone.challenge("evil@x");
+    assert.throws(() => t.phone.challenge("evil@x"), { status: 429 });
+    assert.ok(t.phone.challenge(LOGIN).challenge);
+  } finally { t.done(); }
 });

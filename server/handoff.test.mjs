@@ -257,3 +257,16 @@ test("a failed fast-forward returns the target to the branch it was on", async (
   await assert.rejects(h({ to: "B", id: r.chat().id }), { status: 409, code: "diverged" });
   assert.equal(git(r.dst, "rev-parse", "--abbrev-ref", "HEAD"), "main");
 });
+
+test("sshCommand rejects cmd.exe metacharacters for a Windows target", () => {
+  for (const bad of ['C:/x" & calc & "', "C:/x%PATH%", "C:/x|y", "C:/x\nwhoami"]) {
+    assert.throws(() => sshCommand(bad, ["git", "status"]), (e) => e.status === 400);
+  }
+  assert.throws(() => sshCommand("C:/x", ["git", "checkout", 'a"&calc']), (e) => e.status === 400);
+  assert.equal(sshCommand("C:/x y", ["git", "status"]), "cd /d \"C:\\x y\" && git status");
+  assert.doesNotThrow(() => sshCommand("/home/a&b", ["ls"]));
+});
+
+test("sshGitHubUrl ignores URLs with shell characters", () => {
+  assert.equal(sshGitHubUrl('https://github.com/a/b" & calc'), null);
+});

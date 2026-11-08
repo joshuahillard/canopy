@@ -38,11 +38,12 @@ const readLines = (file) => {
 
 const clip = (s, n = 300) => (typeof s === "string" && s.length > n ? s.slice(0, n) : s);
 
+// Line breaks, tabs, escapes and other control characters, including the Unicode line separators.
+const CONTROL = new RegExp("[\u0000-\u001f\u007f-\u009f\u2028\u2029]+");
 const plainTeammateLine = (s) => {
   if (typeof s !== "string") return "";
   return s
-    .replace(/\r\n/g, "\n")
-    .split("\n")
+    .split(CONTROL)
     .map((line) => line.replace(/^#+\s*/, "").trim())
     .filter(Boolean)
     .join(" ")
@@ -172,7 +173,7 @@ export function createStore(dataDir, now = () => Date.now()) {
       for (const p of readJson(file.plans, [])) {
         if (p.status === "done") continue;
         const title = plainTeammateLine(p.title);
-        lines.push(`- [${p.status}] ${title} (${members.get(p.ownerId) ?? "unknown"})`);
+        lines.push(`- [${p.status}] ${title} (${plainTeammateLine(members.get(p.ownerId)) || "unknown"})`);
       }
       return lines.join("\n").trimEnd() + "\n";
     },

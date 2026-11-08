@@ -11,6 +11,9 @@ const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const isWin = (p) => /^[A-Za-z]:/.test(p);
 const native = (p) => (isWin(p) ? p.replace(/\//g, "\\") : p);
 const SAFE = /^[\w@+=:,./\\-]+$/;
+// cmd.exe metacharacters are rejected, not escaped: no value that carries one is a real path, branch or env value.
+const CMD_META = /["&%|<>^\r\n]/;
+const CMD_ENV = new RegExp(`["%${String.fromCharCode(13, 10)}]`); // inside set "k=v" only a quote, % or a line break can break out
 // cmd.exe takes double quotes; a POSIX shell expands $ and backticks inside them, so it gets single quotes.
 const qWin = (s) => (SAFE.test(s) ? s : `"${s}"`);
 const qSh = (s) => (/^[\w@+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`);
@@ -18,6 +21,8 @@ const qSh = (s) => (/^[\w@+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, 
 /** One command line for the remote shell (cmd.exe on Windows): cd into cwd, set env, run argv. */
 export function sshCommand(cwd, argv, env = {}) {
   const win = cwd ? isWin(cwd) : argv.some((a) => isWin(String(a)));
+  const unsafe = (v, re) => v != null && re.test(String(v));
+  if (win && ([cwd, ...argv, ...Object.keys(env)].some((v) => unsafe(v, CMD_META)) || Object.values(env).some((v) => unsafe(v, CMD_ENV)))) throw bad("A path, branch or value for a Windows machine has a character cmd.exe would run (quote, &, %, |, <, >, ^ or a line break).");
   const q = win ? qWin : qSh;
   const sets = Object.entries(env).map(([k, v]) => (win ? `set "${k}=${v}"&& ` : `${k}=${q(v)} `)).join("");
   const cd = cwd ? (win ? `cd /d "${native(cwd)}" && ` : `cd ${qSh(cwd)} && `) : "";
@@ -61,7 +66,7 @@ const under = (p, folder) => {
 
 /** SSH form of a github.com HTTPS URL, or null. Remote hosts have no HTTPS credentials but do have SSH keys. */
 export function sshGitHubUrl(url) {
-  const m = /^https:\/\/github\.com\/(.+?)(\.git)?\/?$/.exec(String(url).trim());
+  const m = /^https:\/\/github\.com\/([\w./-]+?)(\.git)?\/?$/.exec(String(url).trim());
   return m ? `git@github.com:${m[1]}.git` : null;
 }
 
@@ -111,6 +116,7 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
     const g = (argv, env) => git(from, cwd, argv, env);
     const [gitDir, branch, status] = await Promise.all([g(["rev-parse", "--absolute-git-dir"]), g(["rev-parse", "--abbrev-ref", "HEAD"]), g(["status", "--porcelain"])]);
     const dirty = status.stdout.trim().length > 0;
+    if (CMD_META.test(branch.stdout.trim())) throw bad("The branch name has a character a Windows machine cannot take.");
     const index = `${gitDir.stdout.trim()}/canopy-handoff-index-${process.pid}-${++moves}`;
     const env = { GIT_INDEX_FILE: index };
     let commit;
@@ -205,6 +211,7 @@ export function createHandoff({ sessions, machines, projects, runner = createRun
     }
 
     const toCwd = targetCwd(from, to, cwd);
+    for (const p of [cwd, toCwd]) if (isWin(p) && CMD_META.test(p)) throw bad("cwd has a character a Windows machine cannot take.");
     for (const h of [from, to]) if (!home(h)) throw conflict("no-home", `${h} has no home folder in Canopy's setup. Add one in Settings, then move the chat.`);
     const jsonl = `${home(from)}/.claude/projects/${slugOf(cwd)}/${claudeId}.jsonl`;
     if (!(await exists(from, jsonl))) throw conflict("no-transcript", `The conversation file for this chat is not on ${from}, so it cannot move.`);
