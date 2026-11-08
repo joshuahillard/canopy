@@ -1,4 +1,4 @@
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -53,6 +53,41 @@ test("a set self-hosted environment refuses instead of starting", async () => {
     await assert.rejects(t.ra.start("desk", {}), (err) => err.status === 501);
     assert.equal(t.calls.length, 0);
   } finally { fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+test("writePrivate retries rename on EBUSY and still writes the login file", async () => {
+  const t = setup();
+  const f = path.join(t.login, ".claude.json");
+  const real = fs.renameSync;
+  let calls = 0;
+  const rename = mock.method(fs, "renameSync", (a, b) => {
+    if (calls++ === 0 && String(a).endsWith(".tmp")) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    return real(a, b);
+  });
+  try {
+    await t.ra.start("desk", { prompt: "hi" });
+    assert.equal(JSON.parse(fs.readFileSync(f, "utf8")).projects[t.project].hasTrustDialogAccepted, true);
+    if (process.platform !== "win32") assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+    assert.equal(fs.readdirSync(t.login).some((n) => n.endsWith(".tmp")), false);
+  } finally { rename.mock.restore(); fs.rmSync(t.d, { recursive: true, force: true }); }
+});
+
+test("writePrivate keeps the private file and removes its temp after repeated EBUSY", async () => {
+  const t = setup();
+  const f = path.join(t.login, ".claude.json");
+  const before = fs.readFileSync(f, "utf8");
+  let calls = 0;
+  const rename = mock.method(fs, "renameSync", () => {
+    calls++;
+    throw Object.assign(new Error("busy"), { code: "EBUSY" });
+  });
+  try {
+    await assert.rejects(t.ra.start("desk", { prompt: "hi" }), { code: "EBUSY" });
+    assert.equal(calls, 5);
+    assert.equal(fs.readFileSync(f, "utf8"), before);
+    assert.equal(fs.readdirSync(t.login).some((n) => n.endsWith(".tmp")), false);
+    assert.equal(t.calls.length, 0);
+  } finally { rename.mock.restore(); fs.rmSync(t.d, { recursive: true, force: true }); }
 });
 
 test("starts a background Remote Control session on the login with the soul, rules, MCP servers and write guard", async () => {

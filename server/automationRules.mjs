@@ -59,7 +59,7 @@ function cleanTrigger(raw, uid) {
   if (!raw || typeof raw !== "object") throw fail(400, "Each trigger must be an object.");
   const kind = raw.kind;
   if (UNSUPPORTED.has(kind)) throw fail(400, `${kind} triggers are not supported: ${MISSING_CONNECTOR}.`);
-  if (kind !== "time" && !EVENTS[kind]) throw fail(400, "unknown trigger");
+  if (kind !== "time" && !Object.hasOwn(EVENTS, kind)) throw fail(400, "unknown trigger");
   const id = typeof raw.id === "string" && raw.id && raw.id.length <= 100 ? raw.id : uid();
   if (kind === "time") {
     const sk = raw.scheduleKind;

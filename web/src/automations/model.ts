@@ -279,7 +279,7 @@ export function formatRunAt(at: string | number | null | undefined): string {
 
 export function formatRunDuration(run: Pick<Run, 'status' | 'startedAt' | 'endedAt'>, now = Date.now()): string {
   const start = Date.parse(run.startedAt);
-  const end = run.status === 'pending' || run.status === 'running' ? now : run.endedAt ? Date.parse(run.endedAt) : NaN;
+  const end = run.status === 'pending' || run.status === 'running' || run.status === 'waiting' ? now : run.endedAt ? Date.parse(run.endedAt) : NaN;
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return DASH;
   const minutes = Math.floor((end - start) / 60_000);
   if (minutes < 1) return '< 1m';
