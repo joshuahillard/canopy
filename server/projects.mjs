@@ -127,8 +127,8 @@ const stampOf = (dir, extra) => {
  */
 export function importMonocode({
   machines,
-  remoteFile = platform.win ? path.join(process.env.APPDATA ?? "", "com.monocode.desktop", "remote-machines.json") : null,
-  storageDir = platform.win ? path.join(platform.appDataBase, "com.monocode.desktop", "EBWebView", "Default", "Local Storage", "leveldb") : null,
+  remoteFile = platform.monocodeImport().remoteFile,
+  storageDir = platform.monocodeImport().storageDir,
 }) {
   const entries = [];
   if (!remoteFile && !storageDir) return { entries, source: "defaults", cached: false };

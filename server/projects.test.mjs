@@ -155,6 +155,18 @@ test("MonoCode import reads names, ssh and last folders, never the token, and re
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test("MonoCode import with no paths reads only CANOPY_MONOCODE_DIR", () => {
+  const dir = process.env.CANOPY_MONOCODE_DIR;
+  assert.equal(importMonocode({ machines }).source, "defaults");
+  const store = path.join(dir, "EBWebView", "Default", "Local Storage", "leveldb");
+  fs.mkdirSync(store, { recursive: true });
+  const list = JSON.stringify([{ path: "C:/Scratch/only-here", openedAt: 1 }]);
+  fs.writeFileSync(path.join(store, "000001.log"), Buffer.concat([Buffer.from("monocode.recentProjects"), Buffer.from(list)]));
+  try {
+    assert.deepEqual(importMonocode({ machines }).entries, [{ host: "MAIN-PC", folder: "C:/Scratch/only-here" }]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 const post = (r, body, headers) => r.call("/api/projects", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 
 test("POST creates a project on a configured machine and lists it after the machine's own", async () => {

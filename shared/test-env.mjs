@@ -16,6 +16,7 @@ Object.assign(process.env, {
   CANOPY_USAGE_CACHE: at("usage-cache.json"),
   CANOPY_ACCOUNTS: at("accounts.json"),
   CANOPY_MONOCODE_DB: at("monocode.db"),
+  CANOPY_MONOCODE_DIR: at("monocode"),
   CANOPY_SECRETS_DIR: at("secrets"),
   CLAUDE_PROJECTS: at("claude-projects"),
   CODEX_SESSIONS: at("codex-sessions"),

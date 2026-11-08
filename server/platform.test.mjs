@@ -104,6 +104,17 @@ test("obsidianConfig and monocodeDb read env overrides and OS default paths", ()
   assert.equal(lin.fileManager, "xdg-open");
 });
 
+test("monocodeImport uses CANOPY_MONOCODE_DIR on every OS and defaults on Windows only", () => {
+  const w = makePlatform({ platform: "win32", env: { CANOPY_MONOCODE_DIR: "C:/X" }, home: "C:/X", exists: none });
+  assert.deepEqual(w.monocodeImport(), { remoteFile: path.win32.join("C:/X", "remote-machines.json"), storageDir: path.win32.join("C:/X", "EBWebView", "Default", "Local Storage", "leveldb") });
+  const m = makePlatform({ platform: "darwin", env: { CANOPY_MONOCODE_DIR: "/scratch" }, home: "/Users/sam", exists: none });
+  assert.deepEqual(m.monocodeImport(), { remoteFile: "/scratch/remote-machines.json", storageDir: "/scratch/EBWebView/Default/Local Storage/leveldb" });
+  assert.deepEqual(makePlatform({ platform: "darwin", env: {}, home: "/Users/sam", exists: none }).monocodeImport(), { remoteFile: null, storageDir: null });
+  const d = makePlatform({ platform: "win32", env: { APPDATA: "C:/R", LOCALAPPDATA: "C:/L" }, home: "C:/X", exists: none }).monocodeImport();
+  assert.equal(d.remoteFile, path.win32.join("C:/R", "com.monocode.desktop", "remote-machines.json"));
+  assert.equal(d.storageDir, path.win32.join("C:/L", "com.monocode.desktop", "EBWebView", "Default", "Local Storage", "leveldb"));
+});
+
 test("runCommand wraps .cmd/.bat in cmd.exe on Windows only", () => {
   const win = makePlatform({ platform: "win32", env: {}, home: "C:\\u", exists: none });
   assert.deepEqual(win.runCommand("C:\\Users\\a b\\claude.cmd", ["update"]), ["cmd.exe", ["/d", "/s", "/c", '""C:\\Users\\a b\\claude.cmd" "update""'], { windowsVerbatimArguments: true }]);
