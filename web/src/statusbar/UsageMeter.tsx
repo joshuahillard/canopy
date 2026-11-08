@@ -7,8 +7,8 @@ import { meterWindows } from '../settings/accountUsage';
 export interface Limits {
   status: 'ok' | 'expired' | 'unavailable' | 'rate-limited' | 'failed' | 'signed-out';
   provider?: 'claude' | 'codex'; auth?: string | null; plan: string | null; account: string | null;
-  session: { usedPercent: number; resetsAt: string | number } | null;
-  weekly: { usedPercent: number; resetsAt: string | number } | null;
+  session: { usedPercent: number; resetsAt: string | number | null } | null;
+  weekly: { usedPercent: number; resetsAt: string | number | null } | null;
   updatedAt: number | null;
 }
 
@@ -61,7 +61,7 @@ export function Pop({ testId, popId, label, trigger, children }: {
   </div>;
 }
 
-export function untilReset(at: string | number | undefined, now: number): string {
+export function untilReset(at: string | number | null | undefined, now: number): string {
   const ms = (typeof at === 'number' ? (at < 1e12 ? at * 1000 : at) : Date.parse(at ?? '')) - now;
   if (!Number.isFinite(ms)) return '';
   const m = Math.max(0, Math.floor(ms / 60_000));
