@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRunner, normalizeClaudeLine } from "./runner.mjs";
+
+test("normalizer maps claude stream-json lines", () => {
+  const line = JSON.stringify({ type: "assistant", message: { id: "m", content: [{ type: "text", text: "hi" }, { type: "tool_use", id: "t1", name: "Bash", input: {} }] } });
+  assert.deepEqual(normalizeClaudeLine(line), [{ kind: "text", text: "hi" }, { kind: "tool", name: "Bash" }]);
+  assert.deepEqual(normalizeClaudeLine(JSON.stringify({ type: "result", subtype: "success", result: "done" })), [{ kind: "result", text: "done" }]);
+  assert.deepEqual(normalizeClaudeLine("not json"), []);
+});
+
+async function setup(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "runner-test-"));
+  const script = path.join(dir, "fake.mjs");
+  fs.writeFileSync(script, `
+import readline from "node:readline";
+readline.createInterface({ input: process.stdin }).on("line", (l) => {
+  const text = JSON.parse(l).message.content[0].text;
+  console.log(JSON.stringify({ type: "assistant", message: { id: "m", content: [{ type: "text", text: "echo " + text }] } }));
+  console.log(JSON.stringify({ type: "result", subtype: "success", result: "ok" }));
+});
+`);
+  const runner = createRunner({ env: {
+    CANOPY_AGENT: "claude", CANOPY_AGENT_COMMAND: JSON.stringify([process.execPath, script]),
+    CANOPY_RUNNER_TOKEN: "secret", CANOPY_WORKSPACE: dir,
+  } });
+  await new Promise((r) => runner.server.listen(0, "127.0.0.1", r));
+  t.after(async () => { await runner.close(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
+  return { runner, base: `http://127.0.0.1:${runner.server.address().port}` };
+}
+
+const auth = { authorization: "Bearer secret" };
+
+test("auth: healthz open, everything else needs the token", async (t) => {
+  const { base } = await setup(t);
+  assert.equal((await fetch(`${base}/healthz`)).status, 200);
+  assert.equal((await fetch(`${base}/events`)).status, 401);
+  assert.equal((await fetch(`${base}/events`, { headers: { authorization: "Bearer nope" } })).status, 401);
+  const r = await fetch(`${base}/prompt`, { method: "POST", body: "{}" });
+  assert.equal(r.status, 401);
+});
+
+async function readEvents(base, after, count) {
+  const ctl = new AbortController();
+  const res = await fetch(`${base}/events?after=${after}`, { headers: auth, signal: ctl.signal });
+  assert.match(res.headers.get("content-type"), /x-ndjson/);
+  const out = [];
+  let buf = "";
+  for await (const chunk of res.body) {
+    buf += Buffer.from(chunk).toString();
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) { out.push(JSON.parse(buf.slice(0, i))); buf = buf.slice(i + 1); }
+    if (out.length >= count) break;
+  }
+  ctl.abort();
+  return out;
+}
+
+test("prompt runs the agent; events stream live and replay after seq", async (t) => {
+  const { base } = await setup(t);
+  const post = await fetch(`${base}/prompt`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ text: "one" }) });
+  assert.equal(post.status, 202);
+  const live = await readEvents(base, 0, 4);
+  assert.deepEqual(live.map((e) => e.kind), ["status", "text", "result", "status"]);
+  assert.equal(live[1].text, "echo one");
+  assert.deepEqual(live.map((e) => e.seq), [1, 2, 3, 4]);
+  const replay = await readEvents(base, 2, 2);
+  assert.deepEqual(replay.map((e) => e.seq), [3, 4]);
+});
