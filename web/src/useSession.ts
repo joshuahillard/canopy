@@ -25,6 +25,9 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
   const key = session?.key;
   const host = session?.host;
   const id = session?.session_id;
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const kick = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!key) return;
     savedHistories.set(key, history);
@@ -71,14 +74,17 @@ export function useSessionHistory(session: Session | null, live: boolean): Sessi
         setHistory(previous => ({ ...previous, error: errMsg(error) }));
       } finally {
         pending = false;
-        if ((live || full || failed) && !controller.signal.aborted) timer = setTimeout(load, full ? 0 : 10_000);
+        if ((liveRef.current || full || failed) && !controller.signal.aborted) timer = setTimeout(load, full ? 0 : 10_000);
       }
     };
     const visibility = () => { clearTimeout(timer); if (!document.hidden) void load(); };
     document.addEventListener('visibilitychange', visibility);
+    kick.current = visibility;
     void load();
-    return () => { controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
-  }, [key, host, id, live]);
+    return () => { kick.current = null; controller.abort(); clearTimeout(timer); document.removeEventListener('visibilitychange', visibility); };
+  }, [key, host, id]);
+  // A chat that starts working needs polling again; a poll already scheduled is replaced, not doubled.
+  useEffect(() => { if (live) kick.current?.(); }, [live]);
   return history;
 }
 
@@ -547,7 +553,7 @@ export function useSession(id: string | null): SessionHandle {
       if (generation.current !== epoch) return;
       store.current.error = null;
     } catch (e) {
-      if (generation.current !== epoch) return;
+      if (generation.current !== epoch) { saveQueue(id, [...kept, ...(readQueues()[id] ?? [])]); return; }
       writeQueue(store.current, id, [...kept, ...store.current.queue]);
       store.current.error = errMsg(e);
     }

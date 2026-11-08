@@ -75,7 +75,7 @@ function CodeBlock({ text, language, streaming }: { text: string; language?: str
   </div>;
 }
 
-function renderTokens(tokens: Token[], streaming: boolean): ReactNode[] {
+export function renderTokens(tokens: Token[], streaming: boolean): ReactNode[] {
   return tokens.map((token, key) => {
     const children = 'tokens' in token && token.tokens ? renderTokens(token.tokens, streaming) : 'text' in token ? <StreamingText text={token.text} streaming={streaming} /> : '';
     switch (token.type) {
@@ -106,7 +106,7 @@ function renderTokens(tokens: Token[], streaming: boolean): ReactNode[] {
       case 'list': {
         const items = token.items.map((item: { tokens: Token[]; task?: boolean; checked?: boolean }, i: number) =>
           <li key={i}>{item.task && <input type="checkbox" checked={!!item.checked} disabled aria-label={item.checked ? 'Completed task' : 'Incomplete task'} />}{renderTokens(item.tokens, streaming)}</li>);
-        return token.ordered ? <ol key={key} start={Number(token.start) || 1}>{items}</ol> : <ul key={key}>{items}</ul>;
+        return token.ordered ? <ol key={key} start={Number(token.start)}>{items}</ol> : <ul key={key}>{items}</ul>;
       }
       case 'table': return <div key={key} tabIndex={0} role="region" aria-label="Table, scroll horizontally for more columns" className="my-[0.75em] max-w-full overflow-x-auto [scrollbar-color:var(--text-2)_var(--bg)]"><table className="[overflow-wrap:normal] [word-break:normal]">
         <thead><tr>{token.header.map((cell: { tokens: Token[] }, i: number) => <th key={i} scope="col" className="min-w-[10ch] max-w-[40ch]">{renderTokens(cell.tokens, streaming)}</th>)}</tr></thead>

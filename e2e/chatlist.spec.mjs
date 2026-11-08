@@ -37,7 +37,7 @@ const list = (page) => page.locator('nav[aria-label="Canopy"]');
 const batchOf = (key) => Math.floor(Number(key.split(':').pop().slice(1)) / 20);
 const rowCount = (page) => page.locator('nav[aria-label="Canopy"] [data-chat]').count();
 
-test('300 chats render in the one column, and the oldest is reachable by scrolling', async ({ page }) => {
+test('300 chats window in the one column, and the oldest is reachable by scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await page.goto(base);
   await expect(page.locator('[data-chat]').first()).toBeVisible();
@@ -45,7 +45,7 @@ test('300 chats render in the one column, and the oldest is reachable by scrolli
   const nodes = await list(page).evaluate((el) => el.querySelectorAll('*').length);
   console.log(`chat rows mounted ${rows}, DOM nodes under the list ${nodes}`);
   expect(rows).toBeGreaterThan(5);
-  expect(rows).toBe(N);
+  expect(rows, 'a long list is windowed: only the rows near the viewport mount').toBeLessThan(N);
   const first = await page.locator('[data-chat]').first().getAttribute('data-chat');
   expect(batchOf(first)).toBe(N / 20 - 1);
   const scroller = page.locator('nav[aria-label="Canopy"] .aw-nav-scroll');

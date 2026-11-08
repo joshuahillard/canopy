@@ -12,6 +12,7 @@ import { BrandLogo, logoFor } from './logos';
 import { hostLabel } from './machines';
 import { readSettingsRaw, type AppSettings } from './Settings';
 import { inFolder } from './projects/folder.ts';
+import { composing } from './shortcuts';
 
 type PickerEngine = Engine | 'grok';
 export interface FoundModel { id: string; label: string; blurb?: string; hosts: string[]; recommended: boolean }
@@ -154,7 +155,7 @@ export function ModelPicker({ value, onSelect, disabled, host, cwd }: {
       const i = shown.findIndex((x) => x.id === engine?.id);
       const next = shown[(i + (e.key === 'ArrowRight' ? 1 : shown.length - 1)) % shown.length];
       if (next) setTab(next.id);
-    } else if (e.key === 'Enter' && flat[active]) { e.preventDefault(); pick(flat[active]); }
+    } else if (e.key === 'Enter' && flat[active] && !composing(e.nativeEvent) && !(e.target as Element).closest('[role=tab]')) { e.preventDefault(); pick(flat[active]); }
   };
 
   const row = (m: FoundModel) => {
