@@ -45,6 +45,30 @@ test("CANOPY_DATA_ROOT overrides every OS", () => {
   for (const platform of ["win32", "darwin", "linux"]) assert.equal(makePlatform({ platform, env: { CANOPY_DATA_ROOT: "/tmp/c" }, home: "/h", hostname: "h", exists: none }).dataRoot, "/tmp/c");
 });
 
+test("data roots prefer an existing CanopyData folder, preserve legacy-only installs and honor overrides", () => {
+  for (const [platform, appDataBase] of [
+    ["win32", "C:\\Users\\sam\\AppData\\Local"],
+    ["darwin", "/Users/sam/Library/Application Support"],
+    ["linux", "/Users/sam/.local/share"],
+  ]) {
+    const join = platform === "win32" ? path.win32.join : path.posix.join;
+    const current = join(appDataBase, "CanopyData");
+    const legacy = join(appDataBase, "AgentWatch");
+    for (const [present, expected] of [
+      [[current, legacy], current],
+      [[current], current],
+      [[legacy], legacy],
+      [[], current],
+    ]) {
+      const result = makePlatform({ platform, env: { LOCALAPPDATA: appDataBase }, home: "/Users/sam", exists: (d) => present.includes(d) });
+      assert.equal(result.dataRoot, expected, `${platform}: ${present.join(", ")}`);
+      assert.equal(result.dataPath("events"), join(expected, "events"));
+    }
+    const overridden = makePlatform({ platform, env: { LOCALAPPDATA: appDataBase, CANOPY_DATA_ROOT: "/explicit" }, home: "/Users/sam", exists: () => true });
+    assert.equal(overridden.dataRoot, "/explicit", platform);
+  }
+});
+
 test("python is python on Windows and python3 elsewhere", () => {
   assert.equal(makePlatform({ platform: "win32", env: {}, home: "C:/u", hostname: "b", exists: () => false }).python, "python");
   assert.equal(makePlatform({ platform: "darwin", env: {}, home: "/Users/u", hostname: "b", exists: () => false }).python, "python3");

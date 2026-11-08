@@ -34,9 +34,10 @@ def data_dir(platform=None, env=None, home=None, exists=None):
         base, sep = home.rstrip("/") + "/Library/Application Support", "/"
     else:
         base, sep = env.get("XDG_DATA_HOME") or home.rstrip("/") + "/.local/share", "/"
-    # Old installs: an existing AgentWatch folder keeps being used.
+    # Keep existing CanopyData installations canonical; use AgentWatch only for legacy-only installs.
+    current = base + sep + "CanopyData"
     legacy = base + sep + "AgentWatch"
-    return (legacy if exists(legacy) else base + sep + "CanopyData"), win and not env.get("CANOPY_DATA_ROOT")
+    return (current if exists(current) or not exists(legacy) else legacy), win and not env.get("CANOPY_DATA_ROOT")
 
 
 def machine_name(platform=None, env=None, hostname=None):
