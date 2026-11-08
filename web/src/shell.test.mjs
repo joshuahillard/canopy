@@ -15,6 +15,7 @@ export async function resolve(s, c, next) {
 const { rowKeyOf, chatLabel, unconfirmedPicks, addTab, pruneTabs, tabsToClose } = await import('./shell.ts');
 // A Windows checkout has CRLF line ends; the patterns below use \n.
 const src = (p) => readFileSync(new URL(p, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const mainSrc = () => src('./main.tsx') + '\n' + src('./appRoute.ts');
 
 const lives = [{ id: 'a1', host: 'MAIN-PC', claudeSessionId: 's-9' }, { id: 'b2', host: 'MAIN-PC', claudeSessionId: null }];
 const sessions = {
@@ -57,7 +58,7 @@ test('the shell resolves live:<id> chats through rowKeyOf for the session, tabs,
 });
 
 test('the address is not rewritten when it is already right', () => {
-  assert.match(src('./main.tsx'), /if \(url === location\.search\) return;\n  if \(push\) history\.pushState/);
+  assert.match(mainSrc(), /if \(url === location\.search\) return;\n  if \(push\) history\.pushState/);
 });
 
 test('a deleted chat closes its tab under either key', () => {
