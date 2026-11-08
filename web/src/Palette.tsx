@@ -6,7 +6,7 @@ import { GlassOverlay } from './ui/GlassOverlay';
 import { Button } from './ui';
 import type { Session } from './shared';
 import { sessionTitle } from './sessions';
-import { formatKeys } from './shortcuts';
+import { composing, formatKeys } from './shortcuts';
 import { statusColor, type Status } from './StatusBadge';
 import { useVaultSearch, type VaultHit } from './vault/palette'; // board lane
 import { matchSnippet, requestJump, searchTranscripts, type SearchChat, type SearchHit } from './qol/search';
@@ -193,7 +193,7 @@ export function Palette({
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
       step(-1);
-    } else if (ev.key === 'Enter') {
+    } else if (ev.key === 'Enter' && !composing(ev.nativeEvent)) {
       ev.preventDefault();
       const it = rows[idx];
       if (it && !it.cmd?.status) pick(it);

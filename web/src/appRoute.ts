@@ -67,7 +67,12 @@ export const buildSearch = (route: Route): string => {
   return p.toString();
 };
 
+// Pages such as Board, Inbox, Automations, Breeze, Forest and a Canopy keep their own ?view= URL.
+const SHELL_VIEWS = [null, 'home', 'archived', 'chats', 'settings', 'health'];
+export const shellOwnsUrl = (search: string) => SHELL_VIEWS.includes(new URLSearchParams(search).get('view'));
+
 export const syncUrl = (route: Route, push: boolean) => {
+  if (!push && !shellOwnsUrl(location.search)) return;
   const q = buildSearch(route);
   const url = q ? `?${q}` : location.pathname;
   if (url === location.search) return;
@@ -91,4 +96,10 @@ export const readTabs = (): string[] => {
   } catch {
     return [];
   }
+};
+
+type WindowTitleIn = { settingsOpen: boolean; boardOpen: boolean; inboxOpen: boolean; home: boolean; archived: boolean; chatLabel: string };
+export const windowTitle = (o: WindowTitleIn): string => {
+  const page = o.settingsOpen ? 'Settings' : o.boardOpen ? 'Board' : o.inboxOpen ? 'Inbox' : !o.home ? o.chatLabel : o.archived ? 'Archived' : 'Home';
+  return `${page} - Canopy`;
 };

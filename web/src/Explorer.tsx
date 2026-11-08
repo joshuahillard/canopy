@@ -1,5 +1,5 @@
 import { ChevronRight, FilePlus, FolderPlus } from 'lucide-react';
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { basename } from './chatRows';
 
 type Entry = { name: string; dir: boolean };
@@ -21,16 +21,19 @@ function Folder({ cwd, path, name, depth, startOpen }: { cwd: string; path: stri
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [adding, setAdding] = useState<'file' | 'folder' | null>(null);
   const [error, setError] = useState('');
-  const load = useCallback(() => list(cwd, path).then(setEntries, (e: Error) => setError(e.message)), [cwd, path]);
+  const load = useCallback(() => list(cwd, path).then((r) => { setEntries(r); setError(''); }, (e: Error) => setError(e.message)), [cwd, path]);
   useEffect(() => { if (open && !entries) void load(); }, [open, entries, load]);
 
+  const busy = useRef(false);
   const submit = async (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') { e.stopPropagation(); setAdding(null); setError(''); return; }
     if (e.key !== 'Enter') return;
     const value = e.currentTarget.value.trim();
-    if (!value) return;
+    if (!value || busy.current) return;
+    busy.current = true;
     try { await create(cwd, join(path, value), adding === 'folder'); setAdding(null); setError(''); await load(); }
     catch (err) { setError((err as Error).message); }
+    finally { busy.current = false; }
   };
   const pad = { paddingLeft: depth * 12 + 4 };
   return <li role="treeitem" aria-expanded={open} aria-label={name}>

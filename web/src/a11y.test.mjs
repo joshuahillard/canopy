@@ -188,3 +188,29 @@ test('label-in-name: New chat section is named by its visible heading; permissio
   assert.match(src, /<h1 id="new-chat-heading"/);
   assert.match(src, /<Menu label=\{`\$\{pm\?\.label \?\? 'Default permissions'\}, permissions`\}/);
 });
+
+test('StatusBadge font size is not a raw px under the 11.5px floor', () => {
+  const src = readFileSync(join(SRC, 'StatusBadge.tsx'), 'utf8');
+  assert.doesNotMatch(src, /fontSize:[^,\n]*\b(?:[0-9]|10|11)\b(?!\.)/);
+  assert.match(src, /var\(--fs-floor\)/);
+});
+
+test('animated shell, qol and sidebar css honor prefers-reduced-motion', () => {
+  const block = (f) => readFileSync(join(SRC, f), 'utf8').split('@media (prefers-reduced-motion: reduce)').slice(1).join('\n');
+  const qol = block('qol/qol.css');
+  for (const s of ['.aw-toast', '.aw-reconnect', '.aw-tour', '.aw-findbar', '.aw-away', '.aw-bulkbar', '.aw-jump-flash', '.aw-tour-ring']) assert.ok(qol.includes(s), s);
+  assert.match(block('sidebar.css'), /\.aw-proj-chev svg \{ transition: none/);
+  const shell = block('ui/shell.css');
+  for (const s of ['.aw-tab::before', '.aw-splitter::after', '.aw-tb-btn', '.ph-bar-btn', 'details summary svg']) assert.ok(shell.includes(s), s);
+});
+
+test('Explorer guards double submit and clears the error after a successful load', () => {
+  const src = readFileSync(join(SRC, 'Explorer.tsx'), 'utf8');
+  assert.match(src, /busy\.current\) return;\s*busy\.current = true;[\s\S]*finally \{ busy\.current = false; \}/);
+  assert.match(src, /setEntries\(r\); setError\(''\)/);
+});
+
+test('ProjectFiles fetch handles rejection', () => {
+  const src = readFileSync(join(SRC, 'projects/ProjectPage.tsx'), 'utf8');
+  assert.match(src, /api\/files\?cwd=[^\n]*\.catch\(\(\) => live && setFiles\(\[\]\)\)/);
+});

@@ -26,7 +26,7 @@ export function StatusBadge({ status, size = 'md' }: { status: Status; size?: 's
         alignItems: 'center',
         gap: 6,
         color: 'var(--text-2)',
-        fontSize: size === 'sm' ? 11 : 12,
+        fontSize: size === 'sm' ? 'var(--fs-floor)' : 'var(--fs-meta)',
         lineHeight: 1.4,
         whiteSpace: 'nowrap',
       }}

@@ -141,3 +141,15 @@ test('tabsToClose picks the tabs each menu mode removes', () => {
   assert.deepEqual(tabsToClose(t, 'b', 'left'), ['a']);
   assert.deepEqual(tabsToClose(t, 'b', 'all'), t);
 });
+
+test('window title: pages beat the chat that is still active underneath', async () => {
+  const fn = src('./appRoute.ts').match(/export const windowTitle = [\s\S]*?\n};/)[0].replace(/: WindowTitleIn|: string/g, '');
+  const { windowTitle } = await import('data:text/javascript,' + encodeURIComponent(fn));
+  const base = { settingsOpen: false, boardOpen: false, inboxOpen: false, home: false, archived: false, chatLabel: 'Fix bug' };
+  assert.equal(windowTitle(base), 'Fix bug - Canopy');
+  assert.equal(windowTitle({ ...base, inboxOpen: true }), 'Inbox - Canopy');
+  assert.equal(windowTitle({ ...base, boardOpen: true, inboxOpen: true }), 'Board - Canopy');
+  assert.equal(windowTitle({ ...base, settingsOpen: true, boardOpen: true, inboxOpen: true }), 'Settings - Canopy');
+  assert.equal(windowTitle({ ...base, home: true, archived: true }), 'Archived - Canopy');
+  assert.equal(windowTitle({ ...base, home: true }), 'Home - Canopy');
+});

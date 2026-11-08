@@ -208,3 +208,17 @@ test('a remote project takes a typed path and rejects shell characters; Escape c
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'New project' })).toBeHidden();
 });
+
+test('a click inside the in-app folder browser keeps the New project form open', async ({ page }) => {
+  await page.route('**/api/fs/pick', (route) => route.fulfill({ status: 500, body: '{}' }));
+  await page.goto(base);
+  await page.getByRole('button', { name: 'New project' }).click();
+  const form = page.getByRole('dialog', { name: 'New project' });
+  await form.getByRole('button', { name: 'Choose a folder' }).click();
+  const browser = page.getByRole('dialog', { name: 'Choose a project folder' });
+  await expect(browser).toBeVisible();
+  await browser.getByRole('heading', { name: 'Choose a project folder' }).click();
+  await browser.getByRole('list', { name: 'Folders' }).click();
+  await expect(browser).toBeVisible();
+  await expect(form).toBeAttached();
+});

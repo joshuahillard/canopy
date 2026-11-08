@@ -124,7 +124,7 @@ function ProjectFiles({ folder, nested }: { folder: string; nested: string[] }) 
   const [files, setFiles] = useState<string[] | null>(null);
   useEffect(() => {
     let live = true;
-    void fetch(`api/files?cwd=${encodeURIComponent(folder)}&q=${encodeURIComponent(q)}`).then((r) => (r.ok ? r.json() : { files: [] })).then((j) => live && setFiles(j.files ?? []));
+    void fetch(`api/files?cwd=${encodeURIComponent(folder)}&q=${encodeURIComponent(q)}`).then((r) => (r.ok ? r.json() : { files: [] })).then((j) => live && setFiles(j.files ?? [])).catch(() => live && setFiles([]));
     return () => { live = false; };
   }, [folder, q]);
   return (

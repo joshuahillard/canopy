@@ -17,7 +17,7 @@
   d.style.colorScheme = t;
   try {
     var ct = JSON.parse(localStorage.getItem('canopy.theme') || 'null'), cv = ct && ct.vars && ct.vars[t];
-    if (cv) for (var k in cv) if (/^--[\w-]+$/.test(k) && typeof cv[k] === 'string' && /^[#\w(),.%" \/-]+$/.test(cv[k]) && !/url|expression/i.test(cv[k])) d.style.setProperty(k, cv[k]);
+    if (cv) for (var k in cv) if (/^--[\w-]+$/.test(k) && typeof cv[k] === 'string' && /^[#\w(),.%" \/-]+$/.test(cv[k]) && !/url\s*\(|expression\s*\(/i.test(cv[k])) d.style.setProperty(k, cv[k]);
   } catch (e) {}
   if (s.textSize === 'small') d.style.zoom = '0.9';
   else if (s.textSize === 'large') d.style.zoom = '1.125';

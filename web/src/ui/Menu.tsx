@@ -93,7 +93,7 @@ export function Menu({ label, title, trigger, entries, value, onSelect, disabled
   const onListKey = (e: KeyboardEvent) => {
     const stop = () => { e.preventDefault(); e.stopPropagation(); e.nativeEvent.stopPropagation(); };
     if (e.key === 'Escape') { stop(); close(true); }
-    else if (e.key === 'Tab') { close(false); }
+    else if (e.key === 'Tab') { close(true); }
     else if (e.key === 'ArrowDown') { stop(); step(1); }
     else if (e.key === 'ArrowUp') { stop(); step(-1); }
     else if (e.key === 'Home') { stop(); if (enabled.length) setActive(enabled[0]); }

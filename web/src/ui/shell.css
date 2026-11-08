@@ -83,7 +83,7 @@ details summary svg { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1)
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .spin-slow, .animate-spin, .animate-pulse, details[open] > :not(summary) { animation: none; }
-  .aw-app { transition: none; }
+  .aw-app, .aw-app.is-phone .aw-nav, .aw-tab::before, .aw-splitter::after, .aw-tb-btn, .ph-bar-btn, details summary svg { transition: none; }
 }
 
 .aw-sheet-title { display: none; }

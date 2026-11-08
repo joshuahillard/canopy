@@ -16,6 +16,7 @@ import type { State } from './shared';
 import { fmtElapsed } from './sessions';
 import { deleteChatForever, HandoffError, liveKey, renameSession, sessionHandoff } from './api';
 import { dropQueue, useListSettled, useLiveSessions, useTitles } from './useSession';
+import { composing } from './shortcuts';
 import { rowKeyOf, unconfirmedPicks, type ProjectPick } from './shell';
 import { dashboardActivity, holdWorking, statusWorking } from './numbers';
 import { DUCK_YELLOW, DuckArt, WorkingDuck } from './mascot/Duck';
@@ -358,7 +359,7 @@ export function Sidebar(p: {
       onFocus={(e) => e.currentTarget.select()}
       onBlur={() => finishProject(true)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') finishProject(true);
+        if (e.key === 'Enter' && !composing(e.nativeEvent)) finishProject(true);
         else if (e.key === 'Escape') finishProject(false);
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
@@ -426,7 +427,7 @@ export function Sidebar(p: {
       onFocus={(e) => e.currentTarget.select()}
       onBlur={() => finishFolder(true)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') finishFolder(true);
+        if (e.key === 'Enter' && !composing(e.nativeEvent)) finishFolder(true);
         else if (e.key === 'Escape') finishFolder(false);
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
@@ -492,7 +493,7 @@ export function Sidebar(p: {
               onFocus={(e) => e.currentTarget.select()}
               onBlur={() => finishRename(r, true)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') finishRename(r, true);
+                if (e.key === 'Enter' && !composing(e.nativeEvent)) finishRename(r, true);
                 else if (e.key === 'Escape') finishRename(r, false);
               }}
               className="h-7 w-full rounded-[4px] border border-border bg-transparent px-2 text-[14px] text-text"
