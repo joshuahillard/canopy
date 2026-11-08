@@ -4,6 +4,7 @@ import { createHash, createPublicKey, randomBytes, randomInt, timingSafeEqual, v
 import fs from "node:fs";
 import path from "node:path";
 import { writeAtomic } from "./jsonFile.mjs";
+import { fail } from "./http.mjs";
 
 const PAIR_MS = 2 * 60_000, CHALLENGE_MS = 2 * 60_000, IDLE_MS = 15 * 60_000, MAX_MS = 12 * 3600_000;
 const LOCK_MS = 10 * 60_000, MAX_FAILS = 5, MAX_UNLOCK_FAILS = 10, MAX_CHALLENGES = 20, LOG_KEEP = 200;
@@ -11,7 +12,6 @@ const LOCK_MS = 10 * 60_000, MAX_FAILS = 5, MAX_UNLOCK_FAILS = 10, MAX_CHALLENGE
 const b64u = (buf) => Buffer.from(buf).toString("base64url");
 const sha256 = (buf) => createHash("sha256").update(buf).digest();
 const same = (a, b) => typeof a === "string" && typeof b === "string" && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const fail = (status, message) => Object.assign(new Error(message), { status });
 
 /** Minimal CBOR reader for WebAuthn: integers, byte and text strings, arrays, maps, and true/false/null. */
 export function cbor(buf, at = 0) {

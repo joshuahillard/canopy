@@ -3,12 +3,12 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { platform } from "../platform.mjs";
 import { createStore, id, ROLES, PLAN_STATUS, secret } from "./store.mjs";
+import { fail } from "../http.mjs";
 
 const MAX_BODY = 256 * 1024;
 const WRITE_CAP = 120;
 const WRITE_MS = 60_000;
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
 
 const json = (res, code, obj, extra = {}) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extra });

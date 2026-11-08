@@ -40,7 +40,7 @@ import { openPath } from "./openPath.mjs";
 import { spawn as spawnProcess } from "node:child_process";
 import { createFsBrowse } from "./fsBrowse.mjs";
 import { createVault, scaffoldPlan, writeScaffold } from "./vault.mjs";
-import { writeAtomic } from "./jsonFile.mjs";
+import { writeAtomic, readJson } from "./jsonFile.mjs";
 import { createProjects, importMonocode } from "./projects.mjs";
 import { createThemes } from "./themes.mjs";
 import { configPathFor, createSetup, detect, detectHooks, fillRemoteHomes, hooksRepair, localName } from "./setup.mjs";
@@ -166,8 +166,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   // /api/trail's uncut worker trails, per reduced session object.
   const fullTrails = new WeakMap();
   const deletedFile = path.join(dataDir, "deleted.json");
-  let deletedKeys = [];
-  try { deletedKeys = JSON.parse(fs.readFileSync(deletedFile, "utf8")); } catch {}
+  let deletedKeys = readJson(deletedFile, []);
   const history = createHistory({ since: () => setup.get().historySince, deleted: Array.isArray(deletedKeys) ? deletedKeys : [] });
   let historyLoaded = false;
   // First event time of every saved chat, so a chat from before the cutoff stays hidden when a late event arrives.
@@ -450,8 +449,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
     };
     let connectors = null;
     try { connectors = await Promise.race([sharedConnectors({ extraDir: setup.get().connectorsDir }).list(false), new Promise((r) => setTimeout(r, 4000))]); } catch {}
-    let vaultCfg = null;
-    try { vaultCfg = JSON.parse(fs.readFileSync(path.join(dataDir, "..", "vault.json"), "utf8")); } catch {}
+    const vaultCfg = readJson(path.join(dataDir, "..", "vault.json"), null);
     const hosts = engines?.get().hosts ?? {};
     const { problems, ok } = findProblems({
       port, hooks: { installed: hooks.installed, url: hooks.url }, settingsPath: hooks.settingsPath, machines: body.machines, unknownHosts: body.unknownHosts,

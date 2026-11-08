@@ -1,7 +1,6 @@
 // Lists and switches the local git branches of a project folder. Arguments go to git as an array, never through a shell.
 import { execFile } from "node:child_process";
-
-const fail = (status, message) => Object.assign(new Error(message), { status });
+import { fail } from "./http.mjs";
 
 const run = (folder, args) => new Promise((resolve, reject) => {
   execFile("git", ["-C", folder, ...args], { timeout: 10_000, windowsHide: true }, (err, stdout) => err ? reject(err) : resolve(stdout.trim()));

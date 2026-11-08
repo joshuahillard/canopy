@@ -6,6 +6,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { platform } from "./platform.mjs";
 import { writeAtomic } from "./jsonFile.mjs";
+import { fail as bad } from "./http.mjs";
 import { claudeJsonPath } from "./homes.mjs";
 
 // Per CLI: the env var that moves its config folder, the default folder, and what stays per account.
@@ -17,7 +18,6 @@ export const HOMES = {
 // A default account's id is its connector id.
 const isDefault = (id) => /^[a-z]+$/.test(id);
 
-const bad = (status, message) => Object.assign(new Error(message), { status });
 const cleanName = (v) => {
   if (typeof v !== "string" || !v.trim()) throw bad(400, "Account name is required.");
   return v.trim().slice(0, 60);

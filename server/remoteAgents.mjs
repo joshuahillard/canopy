@@ -8,14 +8,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { envVar, platform } from "./platform.mjs";
 import { cliCommand } from "./codexAdapter.mjs";
+import { fail } from "./http.mjs";
+import { readJson } from "./jsonFile.mjs";
 
 const MAX_RUNS = 200;
 const GUARD = fileURLToPath(new URL("./cloud_write_guard.py", import.meta.url));
 // Credentials that would override the login folder's sign-in.
 const AUTH_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"];
-const fail = (status, message) => Object.assign(new Error(message), { status });
-
-const readJson = (file, fallback) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return fallback; } };
 // Private files: the login's .claude.json and copies of the MCP and hook settings.
 const writePrivate = (file, value) => {
   const tmp = `${file}.${process.pid}.tmp`;
