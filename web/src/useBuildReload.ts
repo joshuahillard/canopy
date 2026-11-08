@@ -3,8 +3,7 @@ import { useEffect } from 'react';
 /** Text that a reload would lose: any filled message box, a filled box you are typing in, or an open dialog. */
 export const unsentText = (doc: Pick<Document, 'activeElement' | 'querySelector' | 'querySelectorAll'>) => {
   const el = doc.activeElement as HTMLElement | null;
-  const nonText = ['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'image', 'hidden'];
-  if (el?.tagName === 'INPUT' ? !nonText.includes((el as HTMLInputElement).type) && (el as HTMLInputElement).value : el?.isContentEditable && el.textContent) return true;
+  if (el?.tagName === 'INPUT' ? (el as HTMLInputElement).value : el?.isContentEditable && el.textContent) return true;
   if (doc.querySelector('[role="dialog"],[aria-modal="true"]')) return true;
   return [...doc.querySelectorAll('textarea')].some((t) => t.value.trim() !== '');
 };
