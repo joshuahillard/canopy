@@ -61,22 +61,24 @@ export function createSessionRoutes({ sessions, handoff, setup, deviceOf, shownS
     return true;
   }
 
-  function handleChatsProject(req, res, pathname) {
-    if (pathname === "/api/chats/project" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end(), true) : (readBody(req, res, (b) => { try { setOverride(b); json(res, 200, { ok: true }); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } }), true);
-    return false;
-  }
-
-  function handleChatsDelete(req, res, pathname) {
-    if (pathname === "/api/chats/delete" && req.method === "POST") return crossSite(req) ? (res.writeHead(403), res.end(), true) : (readBody(req, res, (b) => {
+  // A project pick and a delete from the chat menu.
+  function chatsRoute(req, res, pathname) {
+    if (req.method !== "POST" || (pathname !== "/api/chats/project" && pathname !== "/api/chats/delete")) return false;
+    if (crossSite(req)) { res.writeHead(403); res.end(); return true; }
+    if (pathname === "/api/chats/project") {
+      readBody(req, res, (b) => { try { setOverride(b); json(res, 200, { ok: true }); } catch (err) { json(res, err.status ?? 500, { error: err.message }); } });
+      return true;
+    }
+    readBody(req, res, (b) => {
       try {
         if (typeof b.key === "string" && history.isDeleted(b.key)) return json(res, 200, { ok: true, removed: [], key: b.key });
         const r = deleteChat({ key: b.key, state: settle(), sessions, localName: localName() });
         if (r.key) forgetChat(r.key);
         json(res, 200, r);
       } catch (err) { json(res, err.status ?? 500, { error: err.message }); }
-    }), true);
-    return false;
+    });
+    return true;
   }
 
-  return { configRoute, sessionRoute, handleChatsProject, handleChatsDelete };
+  return { configRoute, sessionRoute, chatsRoute };
 }

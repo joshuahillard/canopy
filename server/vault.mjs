@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { boardRoute, isKanban, parseBoard, serializeBoard, sha1 } from "./board.mjs";
 import { pullBoard } from "./pullWork.mjs";

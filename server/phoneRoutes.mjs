@@ -1,6 +1,6 @@
 import { pairPage, unlockPage, phoneManifest } from "./phonePages.mjs";
 import { fromBrowserElsewhere, crossSite, cspFor, proxied } from "./httpGuard.mjs";
-import { json, readBody } from "./http.mjs";
+import { fail, json, readBody } from "./http.mjs";
 
 // Files a phone may load before Face ID: the pages' font, icon and stylesheet.
 const PHONE_PUBLIC = new Set(["/fonts/ibm-plex-sans.woff2", "/phone-icon.png", "/app.css"]);
@@ -38,7 +38,7 @@ export function createPhoneRoutes({ phone, isLocal, tsHost, refreshTailscale, ts
     if (m === "GET" && pathname === "/api/phones") answer(async () => ({ host: tsHost() || await refreshTailscale(), phones: phone.list() }));
     else if (m === "POST" && pathname === "/api/phone/pair") answer(async () => {
       const host = tsHost() || await refreshTailscale();
-      if (!host) throw Object.assign(new Error("Tailscale is not running or not signed in on this PC."), { status: 409 });
+      if (!host) throw fail(409, "Tailscale is not running or not signed in on this PC.");
       const p = phone.start();
       return { url: `https://${host}/pair#${p.code}`, expires: p.expires };
     });

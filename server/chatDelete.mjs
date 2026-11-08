@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { claudeProjects, codexSessions } from "./homes.mjs";
 import { platform } from "./platform.mjs";
+import { fail } from "./http.mjs";
 
-const fail = (status, error) => Object.assign(new Error(error), { status });
 const fold = (p) => (platform.win ? p.toLowerCase() : p);
 export const sameHost = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 

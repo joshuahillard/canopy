@@ -463,7 +463,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
   const serveStatic = createStatic(distDir);
   const { phoneRoute, phoneAdmin } = createPhoneRoutes({ phone, isLocal, tsHost: () => tsHost, refreshTailscale, tsLogin, phoneToken, serveStatic, localName });
   const dashboardRoutes = createDashboardRoutes({ loadModule, setup, titler, localFolder, settle, shownSessions, nextVersion: () => ++queryVersion, localName });
-  const { configRoute, sessionRoute, handleChatsProject, handleChatsDelete } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName });
+  const { configRoute, sessionRoute, chatsRoute } = createSessionRoutes({ sessions, handoff, setup, deviceOf, shownSessions, claudeConfig, history, settle, forgetChat, setOverride, localName });
 
   const server = http.createServer(async (req, res) => {
     try { await handleRequest(req, res); } catch {
@@ -654,8 +654,7 @@ export function createServer({ dataDir, lessonsFile = LESSONS, allow, staleEvery
       try { return json(res, 200, await harnessUpdates.update(hu[1])); } catch (err) { return json(res, err.status ?? 500, { error: err.message }); }
     }
 
-    if (handleChatsProject(req, res, pathname)) return;
-    if (handleChatsDelete(req, res, pathname)) return;
+    if (chatsRoute(req, res, pathname)) return;
     if (pathname.startsWith("/api/sessions")) {
       if (crossSite(req)) { res.writeHead(403); return res.end(); }
       if (sessionRoute(req, res, pathname)) return;

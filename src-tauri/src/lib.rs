@@ -21,10 +21,9 @@ use tauri_plugin_window_state::StateFlags;
 
 use server::{
     ensure_server, health_body, body_version, needs_restart, restart_local_server, server_token, server_url, stop_server,
-    stop_task_server, ServerChild, StartGuard, STARTING,
+    quiet, stop_task_server, ServerChild, StartGuard, STARTING,
 };
 use url::{host, is_loopback, opens_outside, url_encode};
-use server::quiet;
 
 static UPDATING: AtomicBool = AtomicBool::new(false);
 
@@ -209,8 +208,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .manage(ServerChild(std::sync::Mutex::new(None)))
-        .manage(Shell(std::sync::Mutex::new(None)))
+        .manage(ServerChild(Mutex::new(None)))
+        .manage(Shell(Mutex::new(None)))
         .on_menu_event(|app, e| {
             let id = e.id().as_ref();
             if id == "close-tab" || id == "settings" {

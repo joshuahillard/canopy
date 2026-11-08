@@ -65,12 +65,12 @@ import {
   NAV_KEY,
   PANEL_KEY,
   TABS_KEY,
-  FILTER_KEY,
   parseRoute,
   syncUrl,
   chatKnown,
   readTabs,
 } from './appRoute';
+import { FILTER_KEY } from './sidebarRows';
 import { Home, NewChatPage, Settings, ForestPage, BreezePage, AutomationsPage, InboxPage, Board, pageFallback, chatFallback } from './appPages';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';

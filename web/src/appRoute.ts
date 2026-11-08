@@ -1,12 +1,11 @@
 import { liveIdFromKey } from './api';
 import type { LiveSessionInfo } from './api';
 import type { State } from './shared';
-import { mergeLive } from './sidebarRows';
+import { FILTER_KEY, mergeLive } from './sidebarRows';
 
 export const NAV_KEY = 'canopy.nav';
 export const PANEL_KEY = 'canopy.panel';
 export const TABS_KEY = 'canopy.tabs';
-export const FILTER_KEY = 'canopy.filter';
 
 export type Route = {
   active: string;
