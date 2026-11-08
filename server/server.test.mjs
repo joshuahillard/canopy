@@ -316,6 +316,9 @@ test("security: rebinding hosts, browser hooks, cross-site calls, bad paths and 
     assert.equal((await req("GET", "/", { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" })).statusCode, 200);
     assert.equal((await req("GET", "/%E0%A4%A")).statusCode, 400);
     assert.equal((await req("GET", "/healthz")).statusCode, 200);
+    fs.writeFileSync(path.join(dist, "..hidden.js"), "x");
+    assert.equal((await req("GET", "/..hidden.js")).statusCode, 200);
+    assert.equal((await req("GET", "/..%2fx")).statusCode, 403);
     const page = await req("GET", "/");
     assert.equal(page.headers["x-frame-options"], "DENY");
     const csp = page.headers["content-security-policy"];

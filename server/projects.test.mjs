@@ -393,5 +393,7 @@ test("machineHome drops a trailing separator so a folder under it still matches"
   assert.equal(machineHome({ home: "/Users/j/" }), "/Users/j");
   assert.equal(machineHome({ home: "C:\\Users\\j\\" }), "C:/Users/j");
   assert.equal(machineHome({ home: "/" }), "/");
+  assert.equal(machineHome({ home: "C:/" }), "C:/");
+  assert.equal(machineHome({ home: "C:\\" }), "C:/");
   assert.equal(mapHome("/Users/j/code", machineHome({ home: "/Users/j/" }), "/h"), "/h/code");
 });

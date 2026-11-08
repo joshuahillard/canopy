@@ -10,9 +10,16 @@ const defaultSecretsDir = () =>
 
 const secret = () => randomBytes(32).toString("base64url");
 
-function ensure(file, content) {
-  try { fs.writeFileSync(file, content, { mode: 0o600, flag: "wx" }); } catch (e) { if (e.code !== "EEXIST") throw e; }
-  if (!fs.readFileSync(file, "utf8").trim()) fs.writeFileSync(file, content, { mode: 0o600 });
+const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+// Another process's "wx" create leaves the file empty for a moment, so re-read before refilling it.
+export function ensure(file, content, fsx = fs) {
+  try { fsx.writeFileSync(file, content, { mode: 0o600, flag: "wx" }); } catch (e) { if (e.code !== "EEXIST") throw e; }
+  for (let i = 0; i < 5; i++) {
+    if (fsx.readFileSync(file, "utf8").trim()) return;
+    sleep(10);
+  }
+  fsx.writeFileSync(file, content, { mode: 0o600 });
 }
 
 export function createAuth(dir = defaultSecretsDir()) {

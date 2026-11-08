@@ -133,7 +133,8 @@ test("setup and health routes: read, write, refuse cross-site, map ip to machine
   const setup = createSetup({ file: path.join(dir, "canopy.json") });
   setup.put({ machines: [{ name: "A", local: true }, { name: "B", ip: "127.0.0.1" }] });
   const here = localName();
-  const server = createServer({ dataDir: path.join(dir, "events"), setup, claudeSettings: path.join(dir, "settings.json") });
+  const connectors = () => ({ list: async () => [], env: () => ({}), action: async () => ({}) });
+  const server = createServer({ dataDir: path.join(dir, "events"), setup, claudeSettings: path.join(dir, "settings.json"), connectors });
   const port = await listen(server);
   const url = (p) => `http://127.0.0.1:${port}${p}`;
   const put = (body, headers = {}) => fetch(url("/api/setup"), { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });

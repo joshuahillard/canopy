@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createAuth, isLoopback } from "./auth.mjs";
+import { createAuth, ensure, isLoopback } from "./auth.mjs";
 
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), "canopy-token-scratch-"));
 
@@ -24,4 +24,18 @@ test("creates secrets once and never overwrites", () => {
 test("loopback check", () => {
   for (const a of ["127.0.0.1", "::1", "::ffff:127.0.0.1"]) assert.ok(isLoopback(a));
   assert.ok(!isLoopback("10.0.0.5"));
+});
+
+test("ensure waits for a concurrent creator's empty file instead of overwriting it", () => {
+  let reads = 0;
+  const writes = [];
+  const fsx = {
+    writeFileSync: (f, c, o) => { if (o.flag === "wx") throw Object.assign(new Error("exists"), { code: "EEXIST" }); writes.push(c); },
+    readFileSync: () => (++reads < 3 ? "" : "theirs"),
+  };
+  ensure("f", "mine", fsx);
+  assert.deepEqual(writes, []);
+  reads = -100;
+  ensure("f", "mine", fsx);
+  assert.deepEqual(writes, ["mine"]);
 });

@@ -192,7 +192,10 @@ function defaultFolder(machine) {
 }
 
 const slashed = (p) => p.replace(/[\\]/g, "/");
-const trimmed = (p) => slashed(p).replace(/\/+$/, "") || "/";
+const trimmed = (p) => {
+  const t = slashed(p).replace(/\/+$/, "");
+  return /^[A-Za-z]:$/.test(t) ? `${t}/` : t || "/";
+};
 
 /** A machine's home folder, forward slashes: local is this PC's, else machine.home, else C:/Users/<ssh user>. */
 export function machineHome(machine, home = platform.home) {
