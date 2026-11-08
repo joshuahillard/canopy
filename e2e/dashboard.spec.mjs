@@ -9,9 +9,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../server/server.mjs';
+import { localName } from '../server/setup.mjs';
 import AxeBuilder from '../web/node_modules/@axe-core/playwright/dist/index.mjs';
 
-let dir, server, base;
+let dir, server, base, vault, notes;
 test.describe.configure({ mode: 'serial' });
 test.use({ viewport: { width: 1600, height: 1000 }, colorScheme: 'dark' });
 
@@ -35,6 +36,10 @@ function transcript(cwd, days, scale = 1) {
 
 test.beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'canopy-e2e-dash-'));
+  vault = path.join(dir, 'vault').split(path.sep).join('/');
+  notes = path.join(dir, 'notes').split(path.sep).join('/');
+  fs.mkdirSync(vault, { recursive: true });
+  fs.mkdirSync(notes, { recursive: true });
   const claude = path.join(dir, 'claude', 'C--work-demo');
   fs.mkdirSync(claude, { recursive: true });
   fs.mkdirSync(path.join(dir, 'codex'), { recursive: true });
@@ -42,6 +47,7 @@ test.beforeAll(async () => {
   fs.writeFileSync(path.join(claude, 'dash-e2e-2.jsonl'), transcript('C:/work/other', [1, 5]));
   // One expensive day, so the Typical days scale has a spike to cut.
   fs.writeFileSync(path.join(claude, 'dash-e2e-3.jsonl'), transcript('C:/work/spike', [4], 400));
+  fs.writeFileSync(path.join(dir, 'canopy.json'), JSON.stringify({ version: 1, user: 'Josh', setupDone: true, machines: [{ name: localName(), label: 'Main-PC', local: true }] }));
   process.env.CLAUDE_PROJECTS = path.join(dir, 'claude');
   process.env.CODEX_SESSIONS = path.join(dir, 'codex');
   process.env.CANOPY_USAGE_CACHE = path.join(dir, 'usage-cache.json');
@@ -81,17 +87,17 @@ const COST_WIDGETS = ['costToday', 'costByDay', 'topChats', 'cache', 'month', 'c
 const dialogAxe = async (page) => (await new AxeBuilder({ page }).analyze()).violations
   .filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id}: ${v.nodes[0]?.target.join(' ')}`);
 const factsJson = () => {
-  const row = (d, session, engine, model, folder, project, cost) => ({ day: localDay(d), hour: 10, session, engine, host: 'MAIN-PC', model, folder, project, input: 3000, output: 800, cacheWrite: 0, cacheRead: 5000, cost, msgs: 4 });
+  const row = (d, session, engine, model, folder, project, cost) => ({ day: localDay(d), hour: 10, session, engine, host: localName(), model, folder, project, input: 3000, output: 800, cacheWrite: 0, cacheRead: 5000, cost, msgs: 4 });
   return {
     generatedAt: Date.now(), historySince: null,
     rows: [
-      row(1, 's1', 'claude', 'claude-opus-5-5', 'C:/work/vault', 'Canopy', 2.5),
-      row(2, 's1', 'claude', 'claude-opus-5-5', 'C:/work/vault', 'Canopy', 1.5),
-      row(1, 's2', 'codex', 'gpt-6.1-sol', 'C:/work/notes', 'Library Nook', 0),
+      row(1, 's1', 'claude', 'claude-opus-5-5', vault, 'Canopy', 2.5),
+      row(2, 's1', 'claude', 'claude-opus-5-5', vault, 'Canopy', 1.5),
+      row(1, 's2', 'codex', 'gpt-6.1-sol', notes, 'Library Nook', 0),
     ],
     sessions: {
-      s1: { title: 'Build the dashboard', project: 'Canopy', folder: 'C:/work/vault', engine: 'claude', host: 'MAIN-PC', started: iso(2, 9), last: iso(1, 11), agentMinutes: 120, old: false },
-      s2: { title: 'Notes pass', project: 'Library Nook', folder: 'C:/work/notes', engine: 'codex', host: 'MAIN-PC', started: iso(1, 9), last: iso(1, 10), agentMinutes: 30, old: false },
+      s1: { title: 'Build the dashboard', project: 'Canopy', folder: vault, engine: 'claude', host: localName(), started: iso(2, 9), last: iso(1, 11), agentMinutes: 120, old: false },
+      s2: { title: 'Notes pass', project: 'Library Nook', folder: notes, engine: 'codex', host: localName(), started: iso(1, 9), last: iso(1, 10), agentMinutes: 30, old: false },
     },
     activeMinutes: { [localDay(1)]: 150, [localDay(2)]: 60 },
     tools: [{ day: localDay(1), session: 's1', tool: 'Bash', calls: 10, errors: 2 }],
@@ -411,6 +417,11 @@ test('chart builder: add a bar chart that survives reload, then a single number 
 });
 
 test('the facts route feeds Where your time went and shows subscription for Codex cost', async ({ page }) => {
+  // Rows take the name of the Canopy project whose folder holds the chat, so seed one project per mocked folder.
+  const put = await fetch(`${base}/api/projects`, { method: 'PUT', body: JSON.stringify({ id: localName(), name: 'Canopy', folder: vault, color: 'green' }) });
+  expect(put.ok).toBe(true);
+  const post = await fetch(`${base}/api/projects`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Library Nook', host: localName(), folder: notes, color: 'purple' }) });
+  expect(post.ok).toBe(true);
   await page.route('**/api/usage/facts', (route) => route.fulfill({ json: factsJson() }));
   await open(page);
   await page.getByRole('radio', { name: '7 days' }).click();

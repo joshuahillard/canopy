@@ -127,7 +127,7 @@ test('an older chat lookup never pulls you away from where you went next', async
   await expect(page).toHaveURL(new RegExp(encodeURIComponent(OLD2)));
 });
 
-test('star, pin and tag a chat, then filter by Starred and by tag', async ({ page }) => {
+test('star, pin and tag a chat, then see it under Starred chats and with its tag', async ({ page }) => {
   await page.goto(`${base}/?view=home`);
   const tile = page.locator(`[data-chat="${B}"]`);
   await tile.hover();
@@ -146,10 +146,11 @@ test('star, pin and tag a chat, then filter by Starred and by tag', async ({ pag
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'Tags' }).getByRole('button', { name: 'flaky', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await page.getByRole('button', { name: /^Starred/ }).click();
-  await expect(page.locator('[data-chat]')).toHaveCount(1);
-  await page.getByRole('button', { name: /Show chats tagged flaky/ }).click();
-  await expect(page.locator('[data-chat]')).toHaveCount(1);
+  await page.goto(`${base}/?view=settings&section=archive`);
+  const starred = page.locator('.pv-row').filter({ has: page.getByRole('button', { name: 'Unstar' }) });
+  await expect(starred).toHaveCount(1);
+  await expect(starred).toContainText(/login/i);
+  await page.goto(`${base}/?view=home`);
   await expect(page.locator(`[data-chat="${B}"]`)).toContainText('#flaky');
 });
 

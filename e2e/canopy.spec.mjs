@@ -224,7 +224,11 @@ for (const width of [1024, 768]) {
 }
 
 test('archive and unarchive a chat survive a server restart', async ({ page }) => {
-  const nav = page.getByRole('navigation', { name: 'Canopy' });
+  const show = async (name) => {
+    await page.getByRole('button', { name: /^Filter chats/ }).click();
+    await page.getByRole('menuitemcheckbox', { name, exact: true }).click();
+    await page.keyboard.press('Escape');
+  };
   const restart = async () => { const p = port; await page.goto('about:blank'); await stop(); await start(p); expect(port).toBe(p); };
   await page.goto(`${base}/?view=home`);
   const row = page.locator(`button[data-chat="${OTHER}"]`);
@@ -234,7 +238,7 @@ test('archive and unarchive a chat survive a server restart', async ({ page }) =
   await expect(row).toHaveCount(0);
   await restart();
   await page.goto(`${base}/?view=home`);
-  await nav.getByRole('button', { name: /^Archived/ }).click();
+  await show('Archived');
   await expect(row).toBeVisible();
   await row.hover();
   await page.locator(`[data-more="${OTHER}"]`).click();
@@ -242,7 +246,9 @@ test('archive and unarchive a chat survive a server restart', async ({ page }) =
   await expect(row).toHaveCount(0);
   await restart();
   await page.goto(`${base}/?view=home`);
+  // The filter persists in localStorage across restarts, so go back to the default list first.
+  await show('Not archived');
   await expect(page.locator(`button[data-chat="${OTHER}"]`)).toBeVisible();
-  await nav.getByRole('button', { name: /^Archived/ }).click();
+  await show('Archived');
   await expect(page.locator(`button[data-chat="${OTHER}"]`)).toHaveCount(0);
 });

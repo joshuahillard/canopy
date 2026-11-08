@@ -72,18 +72,6 @@ test.afterAll(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// Transcripts under the temp dir all count as "Scratch" in the real facts; give each folder its own content project.
-const NAMES = { src: 'Alpha', Alpha: 'Alpha', Beta: 'Beta', Loose: 'Loose' };
-test.beforeEach(async ({ page }) => {
-  await page.route('**/api/usage/facts', async (route) => {
-    const f = await (await route.fetch()).json();
-    const name = (folder) => NAMES[folder.split(/[\/]/).filter(Boolean).pop()] ?? 'Scratch';
-    for (const r of f.rows) r.project = name(r.folder);
-    for (const v of Object.values(f.sessions)) v.project = name(v.folder);
-    await route.fulfill({ json: f });
-  });
-});
-
 const range = (page, name) => page.getByRole('radiogroup', { name: 'Range for all widgets' }).getByRole('radio', { name }).click();
 const shot = async (page, name) => { if (process.env.DASH_SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) }); };
 
@@ -103,7 +91,7 @@ test('Home leads with productivity and the time per project and topic', async ({
   await expect(projects.locator('li').nth(0)).toContainText('30 min');
   await expect(projects.locator('li').nth(0)).toContainText('67%');
   await expect(projects.locator('li').nth(1)).toContainText('Beta');
-  await expect(projects.locator('li').nth(2)).toContainText('Loose');
+  await expect(projects.locator('li').nth(2)).toContainText('No project');
   const topics = where.getByRole('list', { name: /time by (folder|topic)/i });
   await expect(where.getByRole('heading', { name: 'By folder' })).toBeVisible();
   await expect(topics.locator('li').first()).toContainText('src');

@@ -34,7 +34,7 @@ test.afterAll(async () => {
 });
 
 for (const scheme of ['dark', 'light']) {
-  test(`only the open tab is a bubble and a long title is ellipsized (${scheme})`, async ({ page }) => {
+  test(`only the open tab is a bubble and a long title fades (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     for (const id of ['tab-b', 'tab-c', 'tab-a']) {
       await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:${id}`)}`);
@@ -44,14 +44,15 @@ for (const scheme of ['dark', 'light']) {
     await expect(tabs).toHaveCount(3);
     await expect(page.locator('.aw-tab.is-active')).toHaveCount(1);
     await page.waitForTimeout(400);
-    const bubble = await tabs.evaluateAll((els) => els.map((e) => ({ active: e.classList.contains('is-active'), bg: getComputedStyle(e, '::before').backgroundColor, edge: getComputedStyle(e, '::before').borderTopColor })));
+    const bubble = await tabs.evaluateAll((els) => els.map((e) => ({ active: e.classList.contains('is-active'), bg: getComputedStyle(e, '::before').backgroundColor, edge: getComputedStyle(e, '::before').borderTopColor, edgeStyle: getComputedStyle(e, '::before').borderTopStyle })));
     for (const t of bubble) {
       if (t.active) expect(t.bg).not.toBe('rgba(0, 0, 0, 0)');
-      else { expect(t.bg).toBe('rgba(0, 0, 0, 0)'); expect(t.edge).toBe('rgba(0, 0, 0, 0)'); }
+      else { expect(t.bg).toBe('rgba(0, 0, 0, 0)'); expect(t.edgeStyle === 'none' || t.edge === 'rgba(0, 0, 0, 0)').toBe(true); }
     }
     const title = page.locator('.aw-tab-title', { hasText: 'Plan the quarterly' });
     expect(await title.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
-    expect(await title.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('ellipsis');
+    expect(await title.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('clip');
+    expect(await title.evaluate((e) => getComputedStyle(e).maskImage)).not.toBe('none');
     const item = page.locator('.aw-tab-item', { has: title });
     expect((await item.boundingBox()).width).toBeLessThanOrEqual(200);
     expect(await page.locator('.aw-tab', { has: title }).getAttribute('title')).toBe((await title.textContent()).trim());
@@ -129,7 +130,7 @@ test('tab close buttons are 24px, inset from the window edge, and clear of capti
 });
 
 for (const mac of [false, true]) {
-  test(`long titles cap at the tab max width and end in an ellipsis (${mac ? 'macOS' : 'Windows controls'})`, async ({ page }) => {
+  test(`long titles cap at the tab max width and fade out (${mac ? 'macOS' : 'Windows controls'})`, async ({ page }) => {
     await page.addInitScript((isMac) => {
       if (isMac) Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' });
       window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) };
@@ -145,11 +146,12 @@ for (const mac of [false, true]) {
     const title = tab.locator('.aw-tab-title');
     expect(await tab.getAttribute('title')).toBe((await title.textContent()).trim());
     expect(await title.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
-    expect(await title.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('ellipsis');
+    expect(await title.evaluate((e) => getComputedStyle(e).textOverflow)).toBe('clip');
+    expect(await title.evaluate((e) => getComputedStyle(e).maskImage)).not.toBe('none');
   });
 }
 
-test('a working chat shows the Canopy mark in place of the model icon; idle keeps the icon', async ({ page }) => {
+test('a working chat shows the Canopy mark in place of the model icon; idle shows a still mark', async ({ page }) => {
   await hook('UserPromptSubmit', { session_id: 'tab-idle', cwd: 'C:/work/demo', prompt: 'Idle finished job' });
   await hook('Stop', { session_id: 'tab-idle', last_assistant_message: 'Done.' });
   await hook('UserPromptSubmit', { session_id: 'tab-work', cwd: 'C:/work/demo', prompt: 'Still running job' });
@@ -161,11 +163,14 @@ test('a working chat shows the Canopy mark in place of the model icon; idle keep
   await page.goto(`${base}/?chat=${encodeURIComponent(`${HOST}:tab-work`)}`);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const working = page.locator('.aw-tab', { hasText: 'Still running job' });
-  await expect(working.locator('.aw-tab-mark')).toHaveCount(1);
+  await expect(working).toHaveAttribute('aria-label', /, working$/);
+  await expect(working.locator('svg.aw-tab-mark.cm-bloom')).toHaveCount(1);
   await expect(working.locator('svg:not(.aw-tab-mark)')).toHaveCount(0);
   const idle = page.locator('.aw-tab', { hasText: 'Idle finished job' });
   await expect(idle).toHaveCount(1);
-  await expect(idle.locator('.aw-tab-mark')).toHaveCount(0);
+  await expect(idle).not.toHaveAttribute('aria-label', /, working$/);
+  await expect(idle.locator('svg.aw-tab-mark.cm-bloom')).toHaveCount(0);
+  await expect(idle.locator('svg.aw-tab-mark')).toHaveCount(1);
   await expect(idle.locator('svg')).toHaveCount(1);
 });
 
@@ -185,7 +190,7 @@ test('a chat whose status is still working keeps the Canopy mark after recent ac
 for (const win of [false, true]) {
   test(`overflowing tabs get edge arrows instead of scrolling (${win ? 'desktop controls' : 'browser'})`, async ({ page }) => {
     if (win) await page.addInitScript(() => { window.__TAURI_INTERNALS__ = { invoke: async (cmd) => (cmd.endsWith('is_maximized') ? false : undefined) }; });
-    const ids = Array.from({ length: 14 }, (_, i) => `ar-${i}`);
+    const ids = Array.from({ length: 24 }, (_, i) => `ar-${i}`);
     for (const id of ids) {
       await hook('UserPromptSubmit', { session_id: id, cwd: 'C:/work/demo', prompt: `${LONG} arrow ${id}` });
       await hook('Stop', { session_id: id, last_assistant_message: 'Done.' });
