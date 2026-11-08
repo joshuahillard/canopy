@@ -37,6 +37,12 @@ pub(crate) fn opens_outside(u: &tauri::Url) -> bool {
     matches!(u.scheme(), "http" | "https" | "mailto") || (u.scheme() == "obsidian" && u.host_str() == Some("open"))
 }
 
+pub(crate) fn is_app_navigation(u: &tauri::Url, server: Option<&tauri::Url>) -> bool {
+    server.is_some_and(|server| u.origin() == server.origin())
+        || (u.scheme() == "tauri" && u.host_str() == Some("localhost"))
+        || (u.scheme() == "http" && u.host_str() == Some("tauri.localhost"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -89,6 +95,23 @@ mod tests {
         }
         for u in ["file:///Applications/Calculator.app", "javascript:alert(1)", "obsidian://advanced-uri?x=1", "smb://host/share"] {
             assert!(!opens_outside(&u.parse().unwrap()), "{u}");
+        }
+    }
+
+    #[test]
+    fn navigation_stays_on_the_configured_server_or_loading_page() {
+        for base in ["http://127.0.0.1:8790", "http://MAIN-PC:8790", "https://canopy.example.com"] {
+            let server = base.parse().unwrap();
+            for suffix in ["/", "/?chat=a", "/__canopy/update", "/settings#appearance"] {
+                assert!(is_app_navigation(&format!("{base}{suffix}").parse().unwrap(), Some(&server)));
+            }
+            for external in ["https://github.com/x", "http://127.0.0.1:8791", "https://MAIN-PC:8790", "https://canopy.example.com.evil.test/__canopy/update", "mailto:a@b.c", "file:///tmp/x"] {
+                assert!(!is_app_navigation(&external.parse().unwrap(), Some(&server)), "{external}");
+            }
+            for loading in ["tauri://localhost/index.html", "http://tauri.localhost/index.html"] {
+                assert!(is_app_navigation(&loading.parse().unwrap(), Some(&server)), "{loading}");
+                assert!(is_app_navigation(&loading.parse().unwrap(), None), "{loading}");
+            }
         }
     }
 }

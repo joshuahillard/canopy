@@ -23,7 +23,7 @@ use server::{
     ensure_server, health_body, body_version, needs_restart, restart_local_server, server_token, server_url, stop_server,
     quiet, ServerChild, StartGuard, STARTING,
 };
-use url::{host, is_loopback, opens_outside, url_encode};
+use url::{host, is_app_navigation, is_loopback, opens_outside, url_encode};
 
 static UPDATING: AtomicBool = AtomicBool::new(false);
 
@@ -251,13 +251,15 @@ pub fn run() {
                 .initialization_script(&format!("window.__CANOPY_SHELL__={{version:{:?}}};", app.package_info().version.to_string()))
                 .on_navigation({
                     let app = app.handle().clone();
+                    let server = server_url(&app).parse::<tauri::Url>().ok();
                     move |u| {
-                        // obsidian: and mailto: links open in the same frame, which the webview cannot load.
-                        if matches!(u.scheme(), "obsidian" | "mailto") {
+                        if !is_app_navigation(u, server.as_ref()) {
                             open_outside(u.clone());
                             return false;
                         }
-                        if u.path() != "/__canopy/update" {
+                        if u.path() != "/__canopy/update"
+                            || !server.as_ref().is_some_and(|server| u.origin() == server.origin())
+                        {
                             return true;
                         }
                         let app = app.clone();
