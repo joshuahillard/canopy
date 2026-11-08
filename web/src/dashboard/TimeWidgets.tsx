@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import type { State } from '../shared';
 import { colorOf, SWATCHES, useProjects } from '../projects/projects';
 import { Donut } from './Donut';

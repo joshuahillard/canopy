@@ -48,7 +48,7 @@ import { createHarnessUpdates } from "./harnessUpdates.mjs";
 import { sameHost } from "./chatDelete.mjs";
 import { handleConnectors, sharedConnectors } from "./connectors/index.mjs";
 import { platform, envVar } from "./platform.mjs";
-import { dayFile, parseLine, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
+import { dayFile, readLines, readLinesSync, clipJson, clipStrings, unseen, endLine } from "./eventLog.mjs";
 import { createExplorer } from "./explorer.mjs";
 import { createForestLink } from "./forestLink.mjs";
 const explorer = createExplorer();
