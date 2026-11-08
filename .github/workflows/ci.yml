@@ -31,3 +31,11 @@ jobs:
           run=$(sed -n 's/^[[:space:]]*run:[[:space:]]*//p' loop.yaml | head -1 | sed -E 's/^"(.*)"$/\1/; s/^'\''(.*)'\''$/\1/')
           if [ -z "$run" ]; then echo "::error::loop.yaml has no run line"; exit 1; fi
           bash -c "$run"
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm
+        run: curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash -s -- --version v3.22.1
+      - name: Chart template and schema check
+        run: bash deploy/helm/check.sh
