@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { claudeProjects, codexSessions } from "./homes.mjs";
+import { platform } from "./platform.mjs";
 
 const fail = (status, error) => Object.assign(new Error(error), { status });
-const fold = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+const fold = (p) => (platform.win ? p.toLowerCase() : p);
 export const sameHost = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 
 /** True when `target` is strictly inside `root` (both already real paths). */

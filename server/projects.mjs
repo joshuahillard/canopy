@@ -7,6 +7,7 @@ import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { writeAtomic } from "./jsonFile.mjs";
 import { crossSite } from "./httpGuard.mjs";
+import { fail } from "./http.mjs";
 import { platform } from "./platform.mjs";
 import { branches, checkout } from "./gitBranch.mjs";
 
@@ -20,8 +21,6 @@ const MAX_PROJECTS = 100;
 const CREATE_FIELDS = new Set(["name", "host", "folder", "color"]);
 const FIELDS = new Set(["id", "name", "folder", "folders", "color", "pinned", "archived", "deleted", "logo"]);
 const LOGO_TYPES = { png: "image/png", jpg: "image/jpeg", webp: "image/webp" };
-
-const fail = (status, message) => Object.assign(new Error(message), { status });
 
 const json = (res, code, obj) => {
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -95,8 +94,7 @@ export const editorExe = ({ plat = platform, env = process.env, exists = fs.exis
 
 const launchDefault = (kind, folder) => {
   if (kind === "reveal") {
-    const cmd = process.platform === "win32" ? "explorer.exe" : process.platform === "darwin" ? "open" : "xdg-open";
-    return execFile(cmd, [folder], { windowsHide: true }, () => {}).unref();
+    return execFile(platform.fileManager, [folder], { windowsHide: true }, () => {}).unref();
   }
   const found = editorExe();
   if (!found) throw fail(404, "No editor found.");

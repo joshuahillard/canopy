@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { claudeJsonPath as defaultClaudeJson } from "./homes.mjs";
 import { accounts } from "./accounts.mjs";
+import { platform } from "./platform.mjs";
 
 const URL_USAGE = "https://api.anthropic.com/api/oauth/usage";
 const FLOOR_MS = 10_000;
@@ -13,7 +14,7 @@ const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8
 const configDir = () => process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude");
 // Claude Code on a Mac keeps its sign-in in the login Keychain instead of .credentials.json.
 const macKeychain = (service = "Claude Code-credentials") => {
-  if (process.platform !== "darwin") return null;
+  if (!platform.mac) return null;
   try { return JSON.parse(execFileSync("security", ["find-generic-password", "-s", service, "-w"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"] })); } catch { return null; }
 };
 

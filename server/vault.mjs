@@ -6,6 +6,8 @@ import { pullBoard } from "./pullWork.mjs";
 import { chatKeysOf, normalizeAuto, syncAutoBoards, safeFolder } from "./autoBoards.mjs";
 import { crossSite } from "./httpGuard.mjs";
 import { writeAtomic } from "./jsonFile.mjs";
+import { fail } from "./http.mjs";
+import { platform } from "./platform.mjs";
 
 const NO_VAULT = "No vault linked. Pick one in Settings.";
 const SKIP_DIRS = new Set(["node_modules"]);
@@ -38,8 +40,6 @@ const readBody = (req, res) => new Promise((resolve) => {
   });
 });
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
-
 function realOf(p) {
   let cur = p;
   while (!fs.existsSync(cur)) {
@@ -48,13 +48,6 @@ function realOf(p) {
     cur = up;
   }
   return path.join(fs.realpathSync.native(cur), path.relative(cur, p));
-}
-
-function defaultObsidianConfig() {
-  if (process.env.OBSIDIAN_CONFIG) return process.env.OBSIDIAN_CONFIG;
-  if (process.platform === "win32") return path.join(process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"), "obsidian", "obsidian.json");
-  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "obsidian", "obsidian.json");
-  return path.join(os.homedir(), ".config", "obsidian", "obsidian.json");
 }
 
 function frontmatterOf(text) {
@@ -269,7 +262,7 @@ export function createVault({ configFile, obsidianConfig } = {}) {
 
   function known() {
     try {
-      const data = JSON.parse(fs.readFileSync(obsidianConfig ?? defaultObsidianConfig(), "utf8"));
+      const data = JSON.parse(fs.readFileSync(obsidianConfig ?? platform.obsidianConfig(), "utf8"));
       return Object.values(data.vaults ?? {}).filter((v) => v?.path).map((v) => ({ path: v.path, name: path.basename(v.path), open: !!v.open }));
     } catch {
       return [];

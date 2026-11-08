@@ -75,6 +75,19 @@ export function makePlatform({ platform = process.platform, env = process.env, h
     openUrlCommand: (url) => win ? ["rundll32", ["url.dll,FileProtocolHandler", url]] : mac ? ["open", [url]] : ["xdg-open", [url]],
     // Cursor ships agent.ps1 on Windows and a cursor-agent binary elsewhere.
     cursorCommand: () => win ? ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", p.join(appDataBase, "cursor-agent", "agent.ps1")] : ["cursor-agent"],
+    obsidianConfig: () => {
+      if (env.OBSIDIAN_CONFIG) return env.OBSIDIAN_CONFIG;
+      if (win) return p.join(env.APPDATA ?? p.join(home, "AppData", "Roaming"), "obsidian", "obsidian.json");
+      if (mac) return p.join(home, "Library", "Application Support", "obsidian", "obsidian.json");
+      return p.join(home, ".config", "obsidian", "obsidian.json");
+    },
+    monocodeDb: () => {
+      if (env.CANOPY_MONOCODE_DB != null) return env.CANOPY_MONOCODE_DB;
+      if (win) return p.join(env.APPDATA ?? p.join(home, "AppData", "Roaming"), "com.monocode.desktop", "monocode.db");
+      if (mac) return p.join(home, "Library", "Application Support", "com.monocode.desktop", "monocode.db");
+      return p.join(home, ".local", "share", "com.monocode.desktop", "monocode.db");
+    },
+    fileManager: win ? "explorer.exe" : mac ? "open" : "xdg-open",
   };
 }
 

@@ -2,10 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { repoRoot, contentProject } from "./contentProject.mjs";
+import { platform } from "./platform.mjs";
 
 const fwd = (p) => String(p).replace(/\\/g, "/");
 const trim = (p) => fwd(p).replace(/\/+$/, "");
-const norm = (p) => (process.platform === "win32" ? trim(p).toLowerCase() : trim(p));
+const norm = (p) => (platform.win ? trim(p).toLowerCase() : trim(p));
 const within = (p, d) => { const a = norm(p), b = norm(d); return a === b || a.startsWith(`${b}/`); };
 const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
 

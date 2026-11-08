@@ -164,13 +164,6 @@ export function detectHooks(settingsPath = path.join(claudeHome(), "settings.jso
   return { installed: url !== null, url, settingsPath };
 }
 
-function obsidianConfig() {
-  if (process.env.OBSIDIAN_CONFIG) return process.env.OBSIDIAN_CONFIG;
-  if (process.platform === "win32") return path.join(process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"), "obsidian", "obsidian.json");
-  if (process.platform === "darwin") return path.join(os.homedir(), "Library", "Application Support", "obsidian", "obsidian.json");
-  return path.join(os.homedir(), ".config", "obsidian", "obsidian.json");
-}
-
 const STORAGE = [["icloud", "iCloud Drive"], ["gdrive", "Google Drive"], ["dropbox", "Dropbox"], ["onedrive", "OneDrive"], ["local", "Documents"]];
 
 /** Cloud storage folders and Documents on this computer: [{ id, label, path, found }]. */
@@ -202,7 +195,7 @@ export function detectStorage({ plat = platform, env = process.env, exists = fs.
 }
 
 /** What this machine has installed, for the first-run screen. */
-export function detect({ engines, local = localName(), claudeSettings, obsidian = obsidianConfig() } = {}) {
+export function detect({ engines, local = localName(), claudeSettings, obsidian = platform.obsidianConfig() } = {}) {
   const found = engines?.get().hosts?.[local]?.engines ?? {};
   let vaults = [];
   try {

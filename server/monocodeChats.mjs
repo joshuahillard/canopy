@@ -1,14 +1,9 @@
 // Which MonoCode chats a person typed in. MonoCode tags each message an agent sends with appRequestId, and an
 // automation's chat opens with the automation's prompt, so a chat with neither of those left over was typed in.
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { platform } from "./platform.mjs";
 
-const defaultFile = () => process.env.CANOPY_MONOCODE_DB ?? (process.platform === "win32"
-  ? path.join(process.env.APPDATA ?? path.join(os.homedir(), "AppData", "Roaming"), "com.monocode.desktop", "monocode.db")
-  : process.platform === "darwin"
-    ? path.join(os.homedir(), "Library", "Application Support", "com.monocode.desktop", "monocode.db")
-    : path.join(os.homedir(), ".local", "share", "com.monocode.desktop", "monocode.db"));
+const defaultFile = () => platform.monocodeDb();
 
 const SQL = `SELECT provider_session_id AS id, updated_at AS at,
   (SELECT count(*) FROM json_each(blocks_json) WHERE json_extract(value, '$.role') = 'user' AND json_extract(value, '$.appRequestId') IS NULL)
