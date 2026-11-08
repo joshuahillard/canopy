@@ -88,3 +88,19 @@ Variant studies only where the pick is unclear; the rest from a spec written aga
 | 6 | Chat view header and Now card | spec |
 | 7 | Join and first run | spec |
 | 8 | One build plan, then the build in lanes | after the picks |
+
+## Steer 2026-11-07: the feel, not the layout
+
+Josh: Apple's and Google's ads, macOS and iOS. The moments where something moves so smoothly or is so intuitive that you say wow. Notion and Obsidian do not give that, which is why Nook exists. The grids and the maps were boring because the thing he wants is in the motion and the interaction, which a screenshot cannot show.
+
+Motion language for Canopy, from Apple's fluid interface rules:
+
+1. One spring for everything that moves: `spring(1, 170, 26)`, about 560 ms with one soft overshoot, as a CSS `linear()` curve so CSS transitions and the Web Animations API share it.
+2. Every animation is interruptible. A second click mid-flight retargets; nothing waits to finish.
+3. Container transform, not navigation. A chat row grows into the chat header; the tab pill slides to the new tab; the content rises in with a 60 ms stagger. Back reverses it.
+4. Large titles collapse. Scroll drives the title from 34 px to the compact bar; the banner parallaxes at 0.35 and fades. Scroll-driven, so it is interruptible by nature.
+5. Act in place. Approve grows into a sheet from the button; confirm morphs the button into a check, the amber dot turns green with a ring, and the status sentence rewrites. No page change to approve.
+6. Press feedback on every control: scale 0.97 on press, spring back. Hover lifts cards 2 px with a soft shadow.
+7. Nothing else moves. No ambient animation except the working duck and the blooming leaf.
+
+Prototype: `motion-study.html` (built by `gen_motion.py` from `motion.html` plus the picked sidebar). Recorded headless at 1712x1000: `motion/motion-study-1712x1000.mp4` (10.8 s) with four keyframes. Headless Chromium applies no backdrop blur, so glass reads flatter in the clip than in the app.
