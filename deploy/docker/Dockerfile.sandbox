@@ -1,0 +1,31 @@
+# Agent sandbox image: the in-pod runner plus the agent CLIs. Build context is the repo root.
+# Build only the CLIs you use, for example: --build-arg AGENT_CLIS="claude"
+FROM node:24-slim
+ARG AGENT_CLIS="claude codex cursor"
+ENV NODE_ENV=production
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
+RUN useradd --uid 10001 --user-group --create-home --home-dir /home/agent --shell /bin/bash agent
+RUN set -eu; \
+    for cli in $AGENT_CLIS; do \
+      case "$cli" in \
+        claude) npm i -g @anthropic-ai/claude-code ;; \
+        codex) npm i -g @openai/codex ;; \
+        cursor) \
+          HOME=/home/agent curl -fsSL https://cursor.com/install | HOME=/home/agent bash; \
+          cp -r "$(dirname "$(readlink -f /home/agent/.local/bin/cursor-agent)")" /opt/cursor-agent; ln -s /opt/cursor-agent/cursor-agent /usr/local/bin/cursor-agent; \
+          rm -rf /home/agent/.local /home/agent/.cursor ;; \
+        *) echo "unknown agent CLI: $cli" >&2; exit 1 ;; \
+      esac; \
+    done; \
+    npm cache clean --force
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts
+COPY server/ ./server/
+COPY shared/ ./shared/
+RUN mkdir -p /workspace && chown 10001:10001 /workspace
+USER 10001
+WORKDIR /workspace
+CMD ["node","/app/server/sandbox/runner.mjs"]

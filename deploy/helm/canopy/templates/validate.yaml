@@ -1,0 +1,31 @@
+{{- $root := . -}}
+{{- $v := .Values -}}
+{{- if not (or (hasPrefix "http://" $v.publicUrl) (hasPrefix "https://" $v.publicUrl)) -}}
+{{- fail "publicUrl must start with http:// or https://" -}}
+{{- end -}}
+{{- if not $v.auth.roleMap -}}
+{{- fail "auth.roleMap needs at least one group to role entry" -}}
+{{- end -}}
+{{- if and $v.otel.enabled (not $v.otel.endpoint) -}}
+{{- fail "otel.enabled is true, so otel.endpoint is required" -}}
+{{- end -}}
+{{- if and $v.otel.headers.existingSecret (not $v.otel.headers.key) -}}
+{{- fail "otel.headers.key is required when otel.headers.existingSecret is set" -}}
+{{- end -}}
+{{- if and $v.ingress.enabled (not $v.ingress.host) -}}
+{{- fail "ingress.host is required when ingress.enabled is true" -}}
+{{- end -}}
+{{- $ports := list -}}
+{{- range $name := list "claude" "codex" "cursor" -}}
+{{- $a := index $root.Values.agents $name -}}
+{{- if and $a.enabled (not $a.credentials.existingSecret) -}}
+{{- fail (printf "agents.%s is enabled, so agents.%s.credentials.existingSecret is required" $name $name) -}}
+{{- end -}}
+{{- if and $a.enabled (ne $name "claude") (not $a.model) -}}
+{{- fail (printf "agents.%s is enabled, so agents.%s.model is required" $name $name) -}}
+{{- end -}}
+{{- $ports = append $ports (toString $a.egress.port) -}}
+{{- end -}}
+{{- if ne (len $ports) (len ($ports | uniq)) -}}
+{{- fail "agent egress ports must be unique" -}}
+{{- end -}}

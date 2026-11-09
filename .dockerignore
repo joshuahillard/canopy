@@ -1,0 +1,12 @@
+node_modules
+web
+src-tauri
+e2e
+test-results
+docs
+release-notes
+.git
+build
+tailer
+tools
+themes

@@ -1,0 +1,123 @@
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: canopy-team
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 2
+
+# External URL users open, for example https://canopy.example.internal
+publicUrl: ""
+
+# Existing Secret holding the database URL, bus URL and session secret.
+existingSecret: ""
+secretKeys:
+  databaseUrl: DATABASE_URL
+  busUrl: BUS_URL
+  sessionSecret: SESSION_SECRET
+
+oidc:
+  issuer: ""
+  clientId: ""
+  existingSecret: ""
+  clientSecretKey: client-secret
+  # offline_access asks for a refresh token, which lets the server re-read groups during a session.
+  scopes: [openid, profile, email, groups, offline_access]
+  groupsClaim: groups
+
+auth:
+  # group name -> owner | admin | member | viewer
+  roleMap: {}
+  noGroupFallback: false
+  sessionHours: 8
+  groupsRefreshMinutes: 15
+
+agents:
+  claude:
+    enabled: false
+    image: {repository: "", tag: ""}
+    command: [claude]
+    credentials: {existingSecret: ""}
+    egress: {port: 3128, allowHosts: [], allowPrivateHosts: [], allowPorts: [443]}
+    permissionMode: bypassPermissions
+    model: ""
+  codex:
+    enabled: false
+    image: {repository: "", tag: ""}
+    command: [codex]
+    credentials: {existingSecret: ""}
+    egress: {port: 3129, allowHosts: [], allowPrivateHosts: [], allowPorts: [443]}
+    permissionMode: bypassPermissions
+    model: ""
+  cursor:
+    enabled: false
+    image: {repository: "", tag: ""}
+    command: [cursor-agent]
+    credentials: {existingSecret: ""}
+    egress: {port: 3130, allowHosts: [], allowPrivateHosts: [], allowPorts: [443]}
+    permissionMode: bypassPermissions
+    model: ""
+
+sandbox:
+  namespace: ""
+  image: {repository: canopy-sandbox, tag: ""}
+  runAsUser: 10001
+  readOnlyRootFilesystem: true
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "2", memory: 4Gi, ephemeral-storage: 12Gi}
+  workspaceSizeLimit: 10Gi
+  maxSessionMinutes: 240
+  maxSessionsPerUser: 3
+  runtimeClassName: ""
+  nodeSelector: {}
+  tolerations: []
+  runnerPort: 7070
+
+egressProxy:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {cpu: 500m, memory: 256Mi}
+
+networkPolicy:
+  enabled: true
+  dns:
+    namespaceSelector:
+      matchLabels: {kubernetes.io/metadata.name: kube-system}
+    podSelector:
+      matchLabels: {k8s-app: kube-dns}
+    ports:
+      - {port: 53, protocol: UDP}
+      - {port: 53, protocol: TCP}
+
+audit: {retentionDays: 90, includePromptText: false}
+events: {retentionDays: 30}
+
+otel:
+  enabled: true
+  endpoint: ""
+  serviceName: canopy
+  resourceAttributes: {}
+  headers: {existingSecret: "", key: ""}
+  metricExportIntervalMs: 60000
+
+service: {type: ClusterIP, port: 80}
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tlsSecretName: ""
+
+resources:
+  requests: {cpu: 100m, memory: 256Mi}
+  limits: {cpu: "1", memory: 512Mi}
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

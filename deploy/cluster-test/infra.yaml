@@ -1,0 +1,163 @@
+apiVersion: v1
+kind: Namespace
+metadata: {name: canopy-test}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: canopy-outside}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: postgres, namespace: canopy-test}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: postgres}}
+  template:
+    metadata: {labels: {app: postgres}}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: POSTGRES_USER, value: canopy}
+            - {name: POSTGRES_DB, value: canopy}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: pg-auth, key: password}}
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+          ports: [{containerPort: 5432}]
+          readinessProbe:
+            exec: {command: [pg_isready, -U, canopy, -d, canopy]}
+            periodSeconds: 3
+          volumeMounts: [{name: data, mountPath: /var/lib/postgresql/data}]
+      volumes: [{name: data, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: postgres, namespace: canopy-test}
+spec:
+  selector: {app: postgres}
+  ports: [{port: 5432, targetPort: 5432}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: redis, namespace: canopy-test}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          ports: [{containerPort: 6379}]
+          readinessProbe:
+            exec: {command: [redis-cli, ping]}
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata: {name: redis, namespace: canopy-test}
+spec:
+  selector: {app: redis}
+  ports: [{port: 6379, targetPort: 6379}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: otel-collector-config, namespace: canopy-test}
+data:
+  config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          http:
+            endpoint: 0.0.0.0:4318
+    exporters:
+      debug:
+        verbosity: detailed
+    service:
+      pipelines:
+        traces: {receivers: [otlp], exporters: [debug]}
+        logs: {receivers: [otlp], exporters: [debug]}
+        metrics: {receivers: [otlp], exporters: [debug]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: otel-collector, namespace: canopy-test}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: otel-collector}}
+  template:
+    metadata: {labels: {app: otel-collector}}
+    spec:
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector:latest
+          imagePullPolicy: IfNotPresent
+          args: ["--config=/etc/otel/config.yaml"]
+          ports: [{containerPort: 4318}]
+          volumeMounts: [{name: config, mountPath: /etc/otel}]
+      volumes: [{name: config, configMap: {name: otel-collector-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: otel-collector, namespace: canopy-test}
+spec:
+  selector: {app: otel-collector}
+  ports: [{port: 4318, targetPort: 4318}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: dex, namespace: canopy-test}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: dex}}
+  template:
+    metadata: {labels: {app: dex}}
+    spec:
+      containers:
+        - name: dex
+          image: ghcr.io/dexidp/dex:v2.46.1
+          imagePullPolicy: IfNotPresent
+          command: [dex, serve, /etc/dex/config.yaml]
+          ports: [{containerPort: 5556}]
+          readinessProbe:
+            httpGet: {path: /dex/healthz, port: 5556}
+            periodSeconds: 3
+          volumeMounts: [{name: config, mountPath: /etc/dex}]
+      volumes: [{name: config, secret: {secretName: dex-config}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: dex, namespace: canopy-test}
+spec:
+  selector: {app: dex}
+  ports: [{port: 5556, targetPort: 5556}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: outside, namespace: canopy-outside}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: outside}}
+  template:
+    metadata: {labels: {app: outside}}
+    spec:
+      containers:
+        - name: outside
+          image: node:24-slim
+          imagePullPolicy: IfNotPresent
+          command: ["node", "-e", "require('http').createServer((q,r)=>r.end('outside-ok')).listen(80)"]
+          ports: [{containerPort: 80}]
+          readinessProbe:
+            tcpSocket: {port: 80}
+            periodSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata: {name: outside, namespace: canopy-outside}
+spec:
+  selector: {app: outside}
+  ports: [{port: 80, targetPort: 80}]
