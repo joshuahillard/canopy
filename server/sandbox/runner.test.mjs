@@ -6,8 +6,10 @@ import path from "node:path";
 import { createRunner, normalizeClaudeLine } from "./runner.mjs";
 
 test("normalizer maps claude stream-json lines", () => {
-  const line = JSON.stringify({ type: "assistant", message: { id: "m", content: [{ type: "text", text: "hi" }, { type: "tool_use", id: "t1", name: "Bash", input: {} }] } });
-  assert.deepEqual(normalizeClaudeLine(line), [{ kind: "text", text: "hi" }, { kind: "tool", name: "Bash" }]);
+  const line = JSON.stringify({ type: "assistant", message: { id: "m", content: [{ type: "text", text: "hi" }, { type: "tool_use", id: "t1", name: "Bash", input: { command: "ls" } }] } });
+  assert.deepEqual(normalizeClaudeLine(line), [{ kind: "text", text: "hi" }, { kind: "tool", name: "Bash", input: { command: "ls" } }]);
+  const big = JSON.stringify({ type: "assistant", message: { id: "m", content: [{ type: "tool_use", id: "t2", name: "Write", input: { file_path: "a.txt", content: "x".repeat(9000), n: 1 } }] } });
+  assert.deepEqual(normalizeClaudeLine(big)[0].input, { file_path: "a.txt", content: "x".repeat(500) });
   assert.deepEqual(normalizeClaudeLine(JSON.stringify({ type: "result", subtype: "success", result: "done" })), [{ kind: "result", text: "done" }]);
   assert.deepEqual(normalizeClaudeLine("not json"), []);
 });
@@ -64,10 +66,11 @@ test("prompt runs the agent; events stream live and replay after seq", async (t)
   const { base } = await setup(t);
   const post = await fetch(`${base}/prompt`, { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({ text: "one" }) });
   assert.equal(post.status, 202);
-  const live = await readEvents(base, 0, 4);
-  assert.deepEqual(live.map((e) => e.kind), ["status", "text", "result", "status"]);
-  assert.equal(live[1].text, "echo one");
-  assert.deepEqual(live.map((e) => e.seq), [1, 2, 3, 4]);
-  const replay = await readEvents(base, 2, 2);
-  assert.deepEqual(replay.map((e) => e.seq), [3, 4]);
+  const live = await readEvents(base, 0, 5);
+  assert.deepEqual(live.map((e) => e.kind), ["user", "status", "text", "result", "status"]);
+  assert.equal(live[0].text, "one");
+  assert.equal(live[2].text, "echo one");
+  assert.deepEqual(live.map((e) => e.seq), [1, 2, 3, 4, 5]);
+  const replay = await readEvents(base, 3, 2);
+  assert.deepEqual(replay.map((e) => e.seq), [4, 5]);
 });

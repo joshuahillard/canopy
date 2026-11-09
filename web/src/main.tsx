@@ -1,3 +1,5 @@
+// First import: in team mode it routes fetch before any other module makes a request.
+import { TEAM, closeAudit, useAuditRoute } from './team';
 import { openTabFor } from './chatKeys';
 import { startPhoneLock } from './phone/lock';
 import { addTab, chatLabel, pruneTabs, rowKeyOf, tabsToClose } from './shell';
@@ -72,6 +74,7 @@ import {
   windowTitle,
 } from './appRoute';
 import { FILTER_KEY } from './sidebarRows';
+import { TeamAudit } from './TeamAudit';
 import { Home, NewChatPage, Settings, ForestPage, BreezePage, AutomationsPage, InboxPage, Board, pageFallback, chatFallback } from './appPages';
 
 const MOCK = new URLSearchParams(location.search).get('mock') === '1';
@@ -186,6 +189,7 @@ function App() {
   useEffect(() => { if (board.open) closeInbox(); }, [board.open]);
   const autoOpen = useAutomationsRoute();
   const breezeOpen = useBreezeRoute();
+  const auditOpen = useAuditRoute();
   const forestOpen = useForestRoute();
   const canopyId = useCanopyRoute();
   const [canopyList] = useCanopies();
@@ -197,7 +201,7 @@ function App() {
   useEffect(() => { if (board.open || inbox.open || autoOpen || canopyId) closeBreeze(); }, [board.open, inbox.open, autoOpen, canopyId]);
   useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || canopyId) closeForest(); }, [board.open, inbox.open, autoOpen, breezeOpen, canopyId]);
   // A page opened from the nav replaces the new-chat screen; it is the default on a bare load and otherwise wins over pages.
-  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || canopyId) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId]);
+  useEffect(() => { if (board.open || inbox.open || autoOpen || breezeOpen || forestOpen || canopyId || auditOpen) setNewChatPage(null); }, [board.open, inbox.open, autoOpen, breezeOpen, forestOpen, canopyId, auditOpen]);
   const machines = useMachines();
   const [forceSetup, setForceSetup] = useState(FORCE_SETUP);
   useEffect(() => {
@@ -258,7 +262,7 @@ function App() {
     setLinkChat(null);
     navGen.current++;
     if (applyingHistory.current) return;
-    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); } // board lane
+    if (patch.active !== undefined || patch.listFilter !== undefined) { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); closeAudit(); } // board lane
     const next: Route = { ...routeRef.current, ...patch };
     routeRef.current = next;
     syncUrl(next, true);
@@ -367,7 +371,7 @@ function App() {
   // While Follow workers holds the screen, the Canopy toggle leaves it instead.
   const leaveFollowRef = useRef<(() => void) | null>(null);
   const togglePanel = useCallback(() => leaveFollowRef.current ? leaveFollowRef.current() : (narrowRef.current ? setSheetWanted : setPanelOpen)((o) => !o), []);
-  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); setNewChatPage({}); }, []);
+  const openNewChat = useCallback(() => { closeBoard(); closeInbox(); closeAutomations(); closeBreeze(); closeForest(); closeCanopy(); closeAudit(); setNewChatPage({}); }, []);
   const openSettings = useCallback(() => {
     setPalette(false);
     setSettingsOpen(true);
@@ -435,7 +439,7 @@ function App() {
 
   const clock = MOCK || !live ? t : Math.max(wall, dataAt);
   const session = home ? null : state.sessions[rowKeyOf(active, lives, state.sessions)] ?? null;
-  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !settingsOpen;
+  const chatRoute = (!home || !!linkChat) && !newChat && !board.open && !inbox.open && !autoOpen && !breezeOpen && !forestOpen && !canopyId && !auditOpen && !settingsOpen;
   chatShownRef.current = chatRoute && !home;
   const narrow = shellGeometry(layout, vw, true, listDrawerOpen).panelOverlay;
   narrowRef.current = narrow;
@@ -620,7 +624,13 @@ function App() {
             <Suspense fallback={pageFallback}>
               <AutomationsPage onOpenChat={openChat} />
             </Suspense>
-          ) : home && linkChat ? chatFallback : home ? (
+          ) : auditOpen ? (
+            <TeamAudit now={clock} />
+          ) : home && linkChat ? chatFallback : home && TEAM ? (
+            <Suspense fallback={pageFallback}>
+              <NewChatPage state={state} onStarted={(key) => openChat(key, true)} onCancel={() => {}} />
+            </Suspense>
+          ) : home ? (
             <>
               {chatNotFound && (
                 <p className="cg-glass-sm mx-auto mt-[var(--space-3)] w-fit rounded-[var(--r-card)] px-[var(--space-4)] py-[var(--space-2)] text-center text-[length:var(--fs-body)] text-text" role="status">
@@ -645,7 +655,7 @@ function App() {
             onChats={() => setPhoneNav((o) => !o)}
             onInbox={() => { setNewChatPage(null); openInbox(); }}
             onBoard={() => { setNewChatPage(null); openBoard(); }} />
-        ) : <StatusBar session={session} state={state} account={lives.find((s) => s.id === liveIdFromKey(active) || (!!session && s.host === session.host && s.claudeSessionId === session.session_id))?.account}
+        ) : !TEAM && <StatusBar session={session} state={state} account={lives.find((s) => s.id === liveIdFromKey(active) || (!!session && s.host === session.host && s.claudeSessionId === session.session_id))?.account}
           mask={settings.providers?.maskEmails} termOpen={termOpen} onToggleTerminal={() => setTermOpen(o => !o)} />}
       </div>
       {chatRoute && <motion.div id="aw-canopy-panel" className="aw-panel" initial={false} inert={!showPanel}

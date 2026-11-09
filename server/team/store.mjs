@@ -9,6 +9,8 @@ CREATE INDEX IF NOT EXISTS web_sessions_expires_idx ON web_sessions (expires_at)
 ALTER TABLE web_sessions ADD COLUMN IF NOT EXISTS refresh_sealed text;
 ALTER TABLE web_sessions ADD COLUMN IF NOT EXISTS groups_at timestamptz NOT NULL DEFAULT now();
 CREATE TABLE IF NOT EXISTS agent_sessions (id text PRIMARY KEY, owner_sub text NOT NULL, owner_email text, agent text NOT NULL, model text, status text NOT NULL, pod_name text, created_at timestamptz NOT NULL DEFAULT now(), ended_at timestamptz);
+ALTER TABLE agent_sessions ADD COLUMN IF NOT EXISTS repo text;
+ALTER TABLE agent_sessions ADD COLUMN IF NOT EXISTS title text;
 CREATE INDEX IF NOT EXISTS agent_sessions_owner_idx ON agent_sessions (owner_sub, created_at DESC);
 CREATE INDEX IF NOT EXISTS agent_sessions_status_idx ON agent_sessions (status);
 CREATE TABLE IF NOT EXISTS session_events (id bigserial PRIMARY KEY, session_id text NOT NULL, seq int NOT NULL, ts timestamptz NOT NULL DEFAULT now(), kind text NOT NULL, data jsonb NOT NULL DEFAULT '{}');
@@ -22,7 +24,7 @@ const ACTIVE = "('starting','running')";
 
 const sessionRow = (r) => r && ({
   id: r.id, ownerSub: r.owner_sub, ownerEmail: r.owner_email, agent: r.agent, model: r.model,
-  status: r.status, podName: r.pod_name, createdAt: r.created_at, endedAt: r.ended_at,
+  status: r.status, podName: r.pod_name, createdAt: r.created_at, endedAt: r.ended_at, repo: r.repo, title: r.title,
 });
 
 export function createStore(databaseUrl) {
@@ -74,9 +76,9 @@ export function createStore(databaseUrl) {
       return rows[0]?.groups ?? null;
     },
 
-    async createSession({ id, ownerSub, ownerEmail, agent, model, status = "starting", podName = null }) {
-      await q("INSERT INTO agent_sessions (id, owner_sub, owner_email, agent, model, status, pod_name) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-        [id, ownerSub, ownerEmail, agent, model ?? null, status, podName]);
+    async createSession({ id, ownerSub, ownerEmail, agent, model, status = "starting", podName = null, repo = null, title = null }) {
+      await q("INSERT INTO agent_sessions (id, owner_sub, owner_email, agent, model, status, pod_name, repo, title) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        [id, ownerSub, ownerEmail, agent, model ?? null, status, podName, repo, title]);
     },
     async getSession(id) {
       const { rows } = await q("SELECT * FROM agent_sessions WHERE id=$1", [id]);

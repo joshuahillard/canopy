@@ -9,6 +9,7 @@ import { shortAge, tokensLabel } from '../canopy/live';
 import { workingAgents } from '../FlowPanel';
 import { hostLabel } from '../machines';
 import { Pop, UsageMeter, useLimits } from './UsageMeter';
+import { TEAM } from '../team';
 
 const PROVIDER = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor' } as Record<string, string>;
 
@@ -23,7 +24,7 @@ export function StatusBar({ session, state, account, mask, termOpen, onToggleTer
   const current = session ? state.sessions[session.key] ?? session : null;
   // The meter follows the open chat: its provider, and its account when it is not the default.
   const engine = current ? engineOf(current.model) : 'claude';
-  const { limits, busy, load } = useLimits(engine === 'claude' || engine === 'codex' ? account ?? engine : null);
+  const { limits, busy, load } = useLimits(!TEAM && (engine === 'claude' || engine === 'codex') ? account ?? engine : null);
   const totals = current ? chatTotals(current, []) : null;
   const last = current ? Date.parse(current.last_seen) : NaN;
   const facts: [string, string][] = current ? [
@@ -43,10 +44,10 @@ export function StatusBar({ session, state, account, mask, termOpen, onToggleTer
         {facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl> : <p className="aw-sb-note">No chat is open.</p>}
     </Pop>
-    <UsageMeter mask={mask} provider={PROVIDER[engine]} limits={limits} now={now} busy={busy} onRefresh={() => void load(true)} />
+    {!TEAM && <UsageMeter mask={mask} provider={PROVIDER[engine]} limits={limits} now={now} busy={busy} onRefresh={() => void load(true)} />}
     <span className="aw-sb-spacer" />
-    <button type="button" data-testid="terminal-button" className="aw-sb-btn" aria-label="Terminal" aria-pressed={termOpen} onClick={onToggleTerminal}>
+    {!TEAM && <button type="button" data-testid="terminal-button" className="aw-sb-btn" aria-label="Terminal" aria-pressed={termOpen} onClick={onToggleTerminal}>
       <SquareTerminal size={14} aria-hidden /><span>Terminal</span>
-    </button>
+    </button>}
   </footer>;
 }

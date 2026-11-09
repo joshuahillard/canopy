@@ -4,6 +4,7 @@ import { Button, IconButton } from './ui';
 import { useReducedMotionLive } from './ui/motion';
 import { COMMAND_EVENT } from './useShortcuts';
 import { composing } from './shortcuts';
+import { TEAM } from './team';
 import { SessionPickers } from './NewSession';
 import { useSlashPrompts } from './qol/SlashPrompts';
 import { useFileMentions } from './qol/FileMentions';
@@ -112,10 +113,10 @@ export function Composer({ liveId, cwd, info, handle, active, refresh, text, set
             } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
           className="block min-h-12 w-full resize-none pr-10 overflow-hidden border-0 bg-transparent text-[14px] leading-[1.6] text-text placeholder:text-text-2" />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <SessionPickers model={model} mode={mode} account={info?.account} disabled={saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value !== model) void handOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })} effort={info?.effort} fast={info?.fast} onEffort={(effort) => void choose({ effort })} onFast={(fast) => void choose({ fast })}
+          <SessionPickers model={model} mode={mode} account={info?.account} disabled={TEAM || saving || !info} host={info?.host} cwd={info?.cwd ?? cwd} onModel={(value) => { if (value !== model) void handOff({ model: value, ...(engineOf(value) === engineOf(model) && info?.account ? { account: info.account } : {}) }); }} onMode={(value) => void choose({ mode: value })} effort={info?.effort} fast={info?.fast} onEffort={(effort) => void choose({ effort })} onFast={(fast) => void choose({ fast })}
             onAccount={(account) => { if (account !== (info?.account ?? engineOf(model))) void handOff({ model, account }); }} />
           <div className="ml-auto flex items-center gap-2">
-            {slash.saveButton}
+            {!TEAM && slash.saveButton}
             {handle.busy && <Button icon={Square} onClick={() => void handle.stop()}>Stop</Button>}
             {handle.busy && <Button disabled={!text.trim() || saving} onClick={() => submit(true)}>{steerDefault ? 'Queue' : 'Steer'}</Button>}
             <Button icon={Send} variant="primary" disabled={!text.trim() || saving} onClick={() => submit()}>{handle.busy ? (steerDefault ? 'Steer' : 'Queue') : 'Send'}</Button>

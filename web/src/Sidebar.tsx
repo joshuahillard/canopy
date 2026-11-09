@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, Trees, Wind, Workflow } from 'lucide-react';
+import { CheckCheck, ChevronRight, PanelLeftClose, PanelLeftOpen, Folder, FolderPlus, Inbox, KanbanSquare, LogOut, MessagesSquare, MoreHorizontal, Pin, Plus, Search, Settings, ShieldCheck, Trees, Wind, Workflow } from 'lucide-react';
+import { TEAM, openAudit, signOut, useAuditRoute, useTeamMe } from './team';
 import { IconButton, Segmented } from './ui';
 import { useAutomationList } from './automations/api';
 import { ProjectAutomations } from './projects/ProjectAutomations';
@@ -243,11 +244,13 @@ export function Sidebar(p: {
   const boardOpen = useBoardRoute().open; // board lane
   const autoOn = useAutomationsRoute() && !boardOpen && !p.settingsOpen;
   const breezeOn = useBreezeRoute() && !boardOpen && !p.settingsOpen;
+  const auditOn = useAuditRoute();
+  const me = useTeamMe();
   const forestOn = useForestRoute() && !boardOpen && !p.settingsOpen;
   // One menu item lights at a time: an open page (Settings, Board) wins over the list filter, which wins over Home.
   const boardOn = boardOpen && !p.settingsOpen;
   const inboxOn = useInboxRoute().open && !boardOpen && !p.settingsOpen;
-  const navFilter = boardOpen || inboxOn || autoOn || breezeOn || forestOn || p.settingsOpen ? '' : filter;
+  const navFilter = boardOpen || inboxOn || autoOn || breezeOn || forestOn || auditOn || p.settingsOpen ? '' : filter;
   const homeOn = p.home && navFilter !== '' && !['archived', STARRED_FILTER].includes(navFilter);
 
   const closeMenu = (refocus = true) => {
@@ -644,6 +647,7 @@ ${projectTip(r)}` : r.title}
               <CanopyMark size={18} />
             </button>
           )}
+          {!TEAM && <>
           {/* board lane */}
           <button type="button" data-nav aria-current={boardOn ? 'page' : undefined} title="Board" onClick={() => openBoard()} className={`${navCls} ${boardOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <KanbanSquare size={16} />
@@ -661,10 +665,17 @@ ${projectTip(r)}` : r.title}
             <Trees size={16} />
             {!navCompact && 'Forest'}
           </button>
+          </>}
           <button type="button" data-nav aria-current={homeOn ? 'page' : undefined} title="Chats" onClick={() => { setFilter('all'); p.onHome(); }} className={`${navCls} ${homeOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <MessagesSquare size={16} />
             {!navCompact && 'Chats'}
           </button>
+          {TEAM ? me?.can.readAudit && (
+            <button type="button" data-nav aria-current={auditOn ? 'page' : undefined} title="Audit" onClick={openAudit} className={`${navCls} ${auditOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
+              <ShieldCheck size={16} />
+              {!navCompact && 'Audit'}
+            </button>
+          ) : <>
           <button type="button" data-nav aria-current={inboxOn ? 'page' : undefined} title="Inbox" onClick={() => openInbox()} className={`${navCls} ${inboxOn ? 'bg-[var(--raised)] text-text' : 'text-text'}${navCompact ? ' aw-nav-icon' : ''}`}>
             <Inbox size={16} />
             {!navCompact && <>Inbox<Count n={waiting.length + inboxUnread} tone="var(--waiting)" /></>}
@@ -675,6 +686,7 @@ ${projectTip(r)}` : r.title}
               {!navCompact && c.name}
             </button>
           ))}
+          </>}
         </div>
 
         <div
@@ -682,10 +694,11 @@ ${projectTip(r)}` : r.title}
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); setDropTarget(null); moveChat(e.dataTransfer.getData('text/canopy-chat'), null); }}
         >
-        <CanopiesSection compact={navCompact} settingsOpen={p.settingsOpen} />
+        {!TEAM && <CanopiesSection compact={navCompact} settingsOpen={p.settingsOpen} />}
 
         {ready && (
           <>
+            {!TEAM && (
             <div className={`aw-nav-section relative mt-4 flex items-center justify-between pb-1 ${navCompact ? 'px-2' : 'px-5'}`}>
               {navCompact ? <span className="text-[length:var(--fs-floor)] uppercase tracking-wider text-text-2" title={machinesLegend}>{heading || 'Projects'}</span> : <FoldTitle open={projectsOpen} onToggle={toggleProjects} label={heading || 'Projects'} title={machinesLegend} />}
               {!navCompact && (
@@ -699,7 +712,8 @@ ${projectTip(r)}` : r.title}
               )}
               {newProject && <NewProject onClose={() => setNewProject(false)} onCreated={(sp) => setFilter(sp.id)} />}
             </div>
-            {(navCompact || projectsOpen || !!query) && <div className={navCompact ? 'px-1' : 'px-3'}>
+            )}
+            {(navCompact || projectsOpen || TEAM || !!query) && <div className={navCompact ? 'px-1' : 'px-3'}>
               {!navCompact && (searchOpen || !!query) && (
                 <label className="aw-list-search flex h-8 min-w-0 items-center gap-2 rounded-[var(--radius-s)] border border-border bg-[var(--raised)] px-2 text-text-3 transition-[border-color] focus-within:border-border-strong">
                   <Search size={14} aria-hidden />
@@ -886,11 +900,19 @@ ${projectTip(r)}` : r.title}
           </button>
         )}
         <div className={`mt-auto flex items-center justify-between border-t border-border py-2 ${navCompact ? 'flex-col gap-1 px-1' : 'gap-2 px-3'}`}>
+          {TEAM ? <>
+            {!navCompact && <span className="min-w-0 px-2 leading-tight">
+              <span className="block truncate text-[length:var(--fs-body)] text-text">{me?.name || me?.email || ''}</span>
+              <span className="block text-[length:var(--fs-meta)] capitalize text-text-2">{me?.role ?? ''}</span>
+            </span>}
+            <IconButton icon={LogOut} label="Sign out" onClick={() => void signOut()} />
+          </> : <>
           <button type="button" title="Settings" onClick={p.onSettings} className={`flex h-8 items-center gap-2 rounded-[var(--radius-s)] px-2 text-[13px] text-text hover:bg-hover${navCompact ? ' w-full justify-center' : ''}`}>
             <Settings size={16} />
             {!navCompact && 'Settings'}
           </button>
           {!navCompact && p.footer}
+          </>}
         </div>
     </nav>
   );

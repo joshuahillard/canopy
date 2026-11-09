@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { createTeamApp } from "./app.mjs";
 import { createAudit } from "./audit.mjs";
+import { memoryStore as fakeStore } from "./memoryStore.mjs";
 
 const ORIGIN = "http://canopy.test";
 const USERS = {
@@ -13,40 +16,6 @@ const USERS = {
   vic: { sub: "s-vic", email: "vic@x.test", name: "Vic", groups: ["canopy-viewers"] },
   nobody: { sub: "s-nobody", email: "nobody@x.test", name: "Nobody", groups: ["unrelated"] },
 };
-
-function fakeStore(clock) {
-  const s = { web: new Map(), sessions: new Map(), events: [], audit: [] };
-  return {
-    s,
-    async createWebSession(w) { const t = randomUUID(); s.web.set(t, { ...w, groupsAt: new Date(clock.t) }); return t; },
-    async claimGroupsRefresh(t, sec) {
-      const w = s.web.get(t);
-      if (!w || clock.t - w.groupsAt.getTime() < sec * 1000) return false;
-      w.groupsAt = new Date(clock.t);
-      return true;
-    },
-    async updateWebSessionGroups(t, u) { Object.assign(s.web.get(t), u, { groupsAt: new Date(clock.t) }); },
-    async getWebSession(t) { return s.web.get(t) ?? null; },
-    async deleteWebSession(t) { s.web.delete(t); },
-    async latestGroups(sub) { return [...s.web.values()].reverse().find((w) => w.sub === sub)?.groups ?? null; },
-    async createSession(r) { s.sessions.set(r.id, { ...r, podName: null }); },
-    async getSession(id) { return s.sessions.get(id) ?? null; },
-    async listSessions({ ownerSub } = {}) { return [...s.sessions.values()].filter((x) => !ownerSub || x.ownerSub === ownerSub); },
-    async countActive(sub) { return [...s.sessions.values()].filter((x) => x.ownerSub === sub && x.status !== "ended").length; },
-    async setStatus(id, status, podName) { Object.assign(s.sessions.get(id), { status, podName }); },
-    async end(id) { s.sessions.get(id).status = "ended"; },
-    async listActive() { return [...s.sessions.values()].filter((x) => x.status !== "ended"); },
-    async appendEvent(id, e) { s.events.push({ id, ...e }); },
-    async events(id, after = 0) { return s.events.filter((e) => e.id === id && e.seq > after).map(({ id: _i, ...e }) => e); },
-    async lastSeq(id) { return Math.max(0, ...s.events.filter((e) => e.id === id).map((e) => e.seq)); },
-    async audit(r) { s.audit.push(r); },
-    async listAudit(n) { return s.audit.slice(-n).reverse(); },
-    async ping() { return true; },
-    locks: new Set(),
-    async tryFollowLock(id) { if (this.locks.has(id)) return false; this.locks.add(id); return true; },
-    async releaseFollowLock(id) { this.locks.delete(id); },
-  };
-}
 
 function fakeTelemetry() {
   const span = () => ({ traceId: "t".repeat(32), spanId: "s".repeat(16), setAttribute() {}, setStatus() {}, end() {}, traceparent: () => "" });
@@ -59,7 +28,7 @@ function fakeTelemetry() {
   };
 }
 
-function setup({ fallback = false, maxPerUser = 3, codexEnabled = false } = {}) {
+function setup({ fallback = false, maxPerUser = 3, codexEnabled = false, distDir } = {}) {
   const clock = { t: Date.UTC(2026, 10, 8) };
   const config = {
     publicUrl: ORIGIN, sessionSecret: "x".repeat(40),
@@ -87,7 +56,7 @@ function setup({ fallback = false, maxPerUser = 3, codexEnabled = false } = {}) 
     refreshed: [],
     refresh: async (rt) => { oidc.refreshed.push(rt); throw new Error("no refresh set"); },
   };
-  const app = createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit, now: () => clock.t });
+  const app = createTeamApp({ config, store, bus, sandbox, telemetry, oidc, audit, distDir, now: () => clock.t });
   return { app, config, store, telemetry, lines, published, calls, sandbox, oidc, clock };
 }
 
@@ -450,5 +419,40 @@ test("a refreshed token for another user ends the session", async () => {
     const bob = await login("bob");
     ctx.clock.t += 15 * 60_000;
     assert.equal((await req("/api/me", { cookie: bob.cookie })).status, 401);
+  });
+});
+
+test("the web app is served with the team marker; api and auth misses stay JSON 404s", async (t) => {
+  const distDir = fs.mkdtempSync(path.join(os.tmpdir(), "team-dist-"));
+  t.after(() => fs.rmSync(distDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(distDir, "index.html"), "<!doctype html><html><head><title>Canopy</title></head><body></body></html>");
+  fs.writeFileSync(path.join(distDir, "app.css"), "body{}");
+  const ctx = setup({ distDir });
+  await serve(ctx, async ({ req }) => {
+    for (const p of ["/", "/chat/abc"]) {
+      const r = await req(p);
+      assert.equal(r.status, 200);
+      assert.match(r.headers.get("content-security-policy"), /default-src/);
+      assert.match(await r.text(), /<head><meta name="canopy-team" content="1">/);
+    }
+    assert.equal(await (await req("/app.css")).text(), "body{}");
+    for (const p of ["/api/nope", "/auth", "/api"]) {
+      const r = await req(p);
+      assert.equal(r.status, 404);
+      assert.deepEqual(await r.json(), { error: "not found" });
+    }
+    assert.equal((await req("/", { method: "POST", body: {} })).status, 404);
+  });
+});
+
+test("a session row keeps its repo and a title from the first prompt line", async () => {
+  const ctx = setup();
+  await serve(ctx, async ({ req, login }) => {
+    const { cookie } = await login("bob");
+    const r = await req("/api/sessions", { method: "POST", cookie, body: { agent: "claude", prompt: "  Fix the login bug\nmore detail", repo: "https://git.test/acme/app" } });
+    assert.equal(r.status, 201);
+    const [row] = await (await req("/api/sessions", { cookie })).json();
+    assert.equal(row.title, "Fix the login bug");
+    assert.equal(row.repo, "https://git.test/acme/app");
   });
 });

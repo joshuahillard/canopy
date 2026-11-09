@@ -8,13 +8,21 @@ import { buildCodexArgs, createCodexParser } from "../codexAdapter.mjs";
 import { buildCursorArgs, createCursorParser } from "../cursorAdapter.mjs";
 
 const MAX_EVENTS = 5000;
+const MAX_INPUT = 4000;
+
+// Keeps a tool's input small enough to store: whole when short, otherwise only its trimmed string fields.
+const capInput = (input) => {
+  if (!input || typeof input !== "object") return undefined;
+  if (JSON.stringify(input).length <= MAX_INPUT) return input;
+  return Object.fromEntries(Object.entries(input).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, v.slice(0, 500)]));
+};
 
 function normalizeEvents(evs) {
   const out = [];
   for (const ev of evs) {
     switch (ev.type) {
       case "assistant_text": if (ev.text) out.push({ kind: "text", text: ev.text }); break;
-      case "tool_use": out.push({ kind: "tool", name: ev.name }); break;
+      case "tool_use": { const input = capInput(ev.input); out.push({ kind: "tool", name: ev.name, ...(input && { input }) }); break; }
       case "result": out.push({ kind: "result", ...(ev.text ? { text: ev.text } : {}) }); break;
       case "error": out.push({ kind: "error", message: ev.message }); break;
     }
@@ -109,6 +117,7 @@ export function createRunner({ env = process.env } = {}) {
   }
 
   async function prompt(text) {
+    emit({ kind: "user", text });
     await prepare();
     status("running");
     if (agent === "claude") {

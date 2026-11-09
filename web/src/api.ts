@@ -1,6 +1,7 @@
 import * as mock from './mock/sessionMock';
 import type { HookEvent } from './shared';
 import { localHost } from './machines';
+import { TEAM, teamSocket } from './team';
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypassPermissions';
 export const PERMISSION_MODES: PermissionMode[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions'];
@@ -376,6 +377,7 @@ export async function sessionHandoff(body: SessionHandoffBody): Promise<LiveSess
 /** Opens the session stream: real WebSocket at ws(s)://<host>/ws/sessions/:id, or the mock socket. */
 export function openSessionSocket(id: string): WebSocket {
   if (MOCK_SESSIONS) return mock.mockSocket(id);
+  if (TEAM) return teamSocket(id);
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const dir = location.pathname.slice(0, location.pathname.lastIndexOf('/') + 1);
   return new WebSocket(`${proto}//${location.host}${dir}ws/sessions/${encodeURIComponent(id)}`);
