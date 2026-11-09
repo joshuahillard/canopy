@@ -961,7 +961,7 @@ test("a send to a chat whose old process is still running ends it first, then re
   let m;
   try {
     fs.mkdirSync(t.dir, { recursive: true });
-    fs.writeFileSync(path.join(t.dir, "orph.json"), JSON.stringify({ id: "orph", cwd: t.cwd, model: null, mode: "default", title: "orph", archived: false, status: "running", claudeSessionId: "sess-9", pid: helper.pid }));
+    fs.writeFileSync(path.join(t.dir, "orph.json"), JSON.stringify({ id: "orph", cwd: t.cwd, model: null, mode: "default", title: "orph", archived: false, status: "running", claudeSessionId: "sess-9", pid: helper.pid, pidAt: Date.now() }));
     m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], env: { FAKE_CLAUDE_ARGV_FILE: t.argvFile } });
     assert.deepEqual(m.send("orph", "hello"), { queued: true });
     await until(() => pidDead(helper.pid));
@@ -969,6 +969,24 @@ test("a send to a chat whose old process is still running ends it first, then re
     await until(() => m.get("orph").transcript.some((e) => e.type === "user" && e.text === "hello"));
     await sleep(300);
     assert.equal(fs.readFileSync(t.argvFile + ".jsonl", "utf8").trim().split("\n").length, 1);
+  } finally {
+    helper.kill();
+    await m?.shutdown();
+    rmBestEffort(t.root);
+  }
+});
+
+test("a send never kills a saved pid that started at another time, since the OS may have reused it", { skip: process.platform === "win32" }, async () => {
+  const t = direct();
+  const helper = spawn(process.execPath, ["-e", "setTimeout(()=>{},60000)"], { stdio: "ignore", detached: true });
+  let m;
+  try {
+    fs.mkdirSync(t.dir, { recursive: true });
+    fs.writeFileSync(path.join(t.dir, "orph.json"), JSON.stringify({ id: "orph", cwd: t.cwd, model: null, mode: "default", title: "orph", archived: false, status: "running", claudeSessionId: "sess-9", pid: helper.pid, pidAt: Date.now() - 3_600_000 }));
+    m = createSessionManager({ dir: t.dir, command: [process.execPath, FAKE], env: { FAKE_CLAUDE_ARGV_FILE: t.argvFile } });
+    m.send("orph", "hello");
+    await until(() => m.get("orph").transcript.some((e) => e.type === "user" && e.text === "hello"));
+    assert.equal(pidDead(helper.pid), false);
   } finally {
     helper.kill();
     await m?.shutdown();

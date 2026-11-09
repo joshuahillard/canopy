@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { platform, killTree } from "./platform.mjs";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -142,6 +142,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     }
     s.child = child;
     s.meta.pid = child.pid;
+    s.meta.pidAt = Date.now();
     save(dir, s);
     let finished = false;
     let done;
@@ -255,6 +256,7 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
     }
     s.child = child;
     s.meta.pid = child.pid;
+    s.meta.pidAt = Date.now();
     save(dir, s);
     let buf = "";
     let sawResult = false;
@@ -341,6 +343,15 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
   }
 
   // A child from before a restart is not ours to attach to; end it, then resume with what was sent meanwhile.
+  // The OS reuses pids, so a saved pid is still ours only if that process started when we spawned it.
+  function startedAt(meta) {
+    if (platform.win || !meta.pidAt) return false;
+    try {
+      const out = execFileSync("ps", ["-o", "lstart=", "-p", String(meta.pid)], { encoding: "utf8", timeout: 2000, env: { ...process.env, LC_ALL: "C" } });
+      return Math.abs(Date.parse(out.trim()) - meta.pidAt) < 5000;
+    } catch { return false; }
+  }
+
   function waitForOrphan(s, text) {
     s.queue.push(text);
     emit(s, { type: "queued", text });
@@ -359,7 +370,14 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
       delete s.meta.pid;
       const queued = s.queue;
       s.queue = [];
-      try { for (const t of queued) api.send(s.meta.id, t); } catch { s.meta.note = "Could not resume after the earlier process stopped."; save(dir, s); }
+      for (const [i, t] of queued.entries()) {
+        try { api.send(s.meta.id, t); } catch {
+          s.queue.push(...queued.slice(i));
+          s.meta.note = "Could not resume after the earlier process stopped.";
+          save(dir, s);
+          return;
+        }
+      }
     }, 100);
     poll.unref();
     return { queued: true };
@@ -471,7 +489,10 @@ export function createSessionManager({ dir, command, env, engineCommands = {}, a
         emit(s, { type: "user", text });
         return { queued: false, steered: true };
       }
-      if (!s.child && pidAlive(s.meta.pid)) return waitForOrphan(s, text);
+      if (!s.child && pidAlive(s.meta.pid)) {
+        if (s.reaping || startedAt(s.meta)) return waitForOrphan(s, text);
+        delete s.meta.pid;
+      }
       if (s.busy || s.restarting || (turnEngine(s) ? alive(s) : alive(s) && (s.child.stopped || s.child.inputClosed))) {
         s.queue.push(text);
         emit(s, { type: "queued", text });
