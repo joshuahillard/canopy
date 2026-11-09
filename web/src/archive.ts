@@ -35,14 +35,14 @@ let callCount = 0;
 
 /** Archive or unarchive a chat here and on the server when it is a live Canopy chat. The row can be a snapshot from before an
  *  earlier change (Undo), so the server is always told. Only a failure of the newest call changes the mark, back to what the server last accepted. */
-export function setRowArchived(r: Row, on: boolean, refresh: () => void, fail: (e: unknown) => void = console.error) {
+export function setRowArchived(r: Row, on: boolean, refresh: () => void, fail: (e: unknown) => void = console.error): Promise<boolean> {
   const call = calls.get(r.key) ?? { latest: 0, accepted: !!archived[r.key] };
   markArchived(r.key, on);
-  if (!r.live) return;
+  if (!r.live) return Promise.resolve(true);
   const n = call.latest = ++callCount;
   calls.set(r.key, call);
-  (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id))
-    .then(() => { call.accepted = on; }, (e) => { if (call.latest === n) markArchived(r.key, call.accepted); fail(e); })
+  return (on ? archiveSession(r.live.id) : unarchiveSession(r.live.id))
+    .then(() => { call.accepted = on; return true; }, (e) => { if (call.latest === n) markArchived(r.key, call.accepted); fail(e); return false; })
     .finally(() => { if (call.latest === n) calls.delete(r.key); refresh(); });
 }
 

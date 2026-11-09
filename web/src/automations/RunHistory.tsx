@@ -56,11 +56,11 @@ export function RunHistory({ automationId, onOpenChat }: { automationId?: string
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [error, setError] = useState('');
 
-  const current = useRef(automationId);
-  current.current = automationId;
+  const seq = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++seq.current;
     const r = await (automationId ? listRuns(automationId) : listAllRuns());
-    if (current.current !== automationId) return;
+    if (seq.current !== mine) return;
     if (r.ok && r.data) { setRuns(r.data.runs); setError(''); } else setError(r.error || 'Could not load the runs.');
   }, [automationId]);
 

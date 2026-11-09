@@ -506,6 +506,37 @@ test('a steer that fails after leaving the chat is back in the saved queue', asy
   assert.deepEqual(open('steer4').render().queue, ['keep me']);
 });
 
+const busyReplay = { type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] };
+
+test('a steer that fails after the chat opened again joins that queue and a later send keeps it', async () => {
+  const a = openSwitchable('steer6');
+  sockets.at(-1).onmessage({ data: JSON.stringify(busyReplay) });
+  a.render().steer('keep me');
+  const steered = sends().at(-1);
+  a.go(null);
+  const b = open('steer6');
+  b.frame(busyReplay);
+  steered.fail('offline');
+  await tick();
+  b.render().send('next');
+  assert.deepEqual(b.render().queue, ['keep me', 'next']);
+});
+
+test('a steer that fails after Stop in the chat opened again is dropped', async () => {
+  const a = openSwitchable('steer7');
+  sockets.at(-1).onmessage({ data: JSON.stringify(busyReplay) });
+  a.render().steer('drop me');
+  const steered = sends().at(-1);
+  a.go(null);
+  const b = open('steer7');
+  b.frame(busyReplay);
+  void b.render().stop();
+  steered.fail('offline');
+  await tick();
+  assert.deepEqual(b.render().queue, []);
+  assert.ok(!(JSON.parse(storage.get('canopy.queues') ?? '{}').steer7 ?? []).includes('drop me'));
+});
+
 test('Steer now takes a queued message out once, even when clicked again', () => {
   const s = open('steer5');
   s.frame({ type: 'replay', events: [ev({ type: 'status', status: 'running', busy: true })] });

@@ -52,4 +52,5 @@ test('close-tab needs Cmd on a Mac and Ctrl+Tab switches; rename editors do not 
   const side = readFileSync(new URL('./Sidebar.tsx', import.meta.url), 'utf8');
   assert.equal((side.match(/if \(!editDone\.current\) finish/g) ?? []).length, 3);
   assert.equal((side.match(/editDone\.current = true; finish/g) ?? []).length, 3);
+  assert.equal((side.match(/e\.key === 'Escape' && !composing\(e\.nativeEvent\)\)\) \{ editDone/g) ?? []).length, 3);
 });

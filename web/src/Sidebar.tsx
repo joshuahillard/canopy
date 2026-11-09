@@ -193,8 +193,10 @@ export function Sidebar(p: {
   const notify = (text: string, undo?: () => void) => setToast({ id: ++toastId.current, text, undo });
   const setArchived = (r: Row, on: boolean, quiet = false) => {
     if (on && !quiet) notify('Chat archived', () => setArchived(r, false));
-    if (on && r.key === activeKey && !p.home) window.dispatchEvent(new CustomEvent('canopy:close-tabs', { detail: { key: p.activeKey, mode: 'this' } }));
-    setRowArchived(r, on, refresh, (e) => notify(`Could not ${on ? 'archive' : 'unarchive'} chat: ${e instanceof Error ? e.message : String(e)}`));
+    const closeTab = on && r.key === activeKey && !p.home;
+    const tab = p.activeKey;
+    void setRowArchived(r, on, refresh, (e) => notify(`Could not ${on ? 'archive' : 'unarchive'} chat: ${e instanceof Error ? e.message : String(e)}`))
+      .then((ok) => { if (ok && closeTab) window.dispatchEvent(new CustomEvent('canopy:close-tabs', { detail: { key: tab, mode: 'this' } })); });
   };
   const setProject = (r: Row, name: string | null, root: string | null) => {
     fetch('api/chats/project', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: r.key, name, root }) })
@@ -363,7 +365,7 @@ export function Sidebar(p: {
       onBlur={() => { if (!editDone.current) finishProject(true); }}
       onKeyDown={(e) => {
         const enter = e.key === 'Enter' && !composing(e.nativeEvent);
-        if (enter || e.key === 'Escape') { editDone.current = true; finishProject(enter); }
+        if (enter || (e.key === 'Escape' && !composing(e.nativeEvent))) { editDone.current = true; finishProject(enter); }
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
     />
@@ -431,7 +433,7 @@ export function Sidebar(p: {
       onBlur={() => { if (!editDone.current) finishFolder(true); }}
       onKeyDown={(e) => {
         const enter = e.key === 'Enter' && !composing(e.nativeEvent);
-        if (enter || e.key === 'Escape') { editDone.current = true; finishFolder(enter); }
+        if (enter || (e.key === 'Escape' && !composing(e.nativeEvent))) { editDone.current = true; finishFolder(enter); }
       }}
       className="h-7 min-w-0 flex-1 rounded-[4px] border border-border bg-transparent px-2 text-[13px] text-text placeholder:text-text-3"
     />
@@ -497,7 +499,7 @@ export function Sidebar(p: {
               onBlur={() => { if (!editDone.current) finishRename(r, true); }}
               onKeyDown={(e) => {
                 const enter = e.key === 'Enter' && !composing(e.nativeEvent);
-                if (enter || e.key === 'Escape') { editDone.current = true; finishRename(r, enter); refocusTile(r.key); }
+                if (enter || (e.key === 'Escape' && !composing(e.nativeEvent))) { editDone.current = true; finishRename(r, enter); refocusTile(r.key); }
               }}
               className="h-7 w-full rounded-[4px] border border-border bg-transparent px-2 text-[14px] text-text"
             />

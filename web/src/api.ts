@@ -205,6 +205,8 @@ export function sharedPollStore<T>(url: string, everyMs: number, load?: () => Pr
   let pending: Promise<void> | null = null;
   let stale = false;
   let followUp: Promise<void> | null = null;
+  // A refresh asked for while the tab was hidden runs as soon as it shows again.
+  let due = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const schedule = () => {
@@ -212,7 +214,8 @@ export function sharedPollStore<T>(url: string, everyMs: number, load?: () => Pr
     if (listeners.size && !document.hidden) timer = setTimeout(() => void refresh(), Math.max(0, last + interval - Date.now()));
   };
   const refresh = (): Promise<void> => {
-    if (document.hidden) return Promise.resolve();
+    if (document.hidden) { due = true; return Promise.resolve(); }
+    due = false;
     // A refresh asked for mid-request means something changed since it began: drop that answer and ask again.
     if (pending) { stale = true; return followUp ??= pending.then(() => { followUp = null; return refresh(); }); }
     clearTimeout(timer);
@@ -224,7 +227,7 @@ export function sharedPollStore<T>(url: string, everyMs: number, load?: () => Pr
   const visibility = () => {
     clearTimeout(timer);
     if (!document.hidden && !pending) {
-      if (Date.now() - last >= interval) void refresh();
+      if (due || Date.now() - last >= interval) void refresh();
       else schedule();
     }
   };
